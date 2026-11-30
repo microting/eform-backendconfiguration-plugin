@@ -992,7 +992,6 @@ public sealed class TaskReminderPlanner(
         WarnOncePerHour(propertyId, e);
     }
 
-    /// <summary>At most one Warning per property per hour (ids only), then Debug.</summary>
     /// <summary>
     /// At most one Warning per property per hour for the app-icon badge (ids only), then Debug. Its
     /// own limit, so it never demotes a planning-failure warning.
@@ -1011,6 +1010,7 @@ public sealed class TaskReminderPlanner(
             propertyId);
     }
 
+    /// <summary>At most one Warning per property per hour (ids only), then Debug.</summary>
     private void WarnOncePerHour(int propertyId, Exception? e)
     {
         var now = timeProvider.GetUtcNow();
