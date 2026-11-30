@@ -269,7 +269,8 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
     }
 
     /// <summary>Optional failure of a read: (kind "today"/"tracker", property, site or null) → throw.</summary>
-    private LiveChangeTestHost NewHost(Reads? reads = null, Func<string, int, int?, bool>? fail = null, bool connected = true)
+    private LiveChangeTestHost NewHost(Reads? reads = null, Func<string, int, int?, bool>? fail = null, bool connected = true,
+        Func<int, Task>? trackerGate = null)
     {
         return new LiveChangeTestHost(ConnectionStringFor("420_eform-backend-configuration-plugin"),
             ConnectionStringFor("420_eform-angular-items-planning-plugin"), _core,
@@ -295,7 +296,17 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
                             if (reads != null) Interlocked.Increment(ref reads.Tracker);
                             if (fail?.Invoke("tracker", propertyId, null) == true)
                                 return Task.FromResult(new OperationDataResult<Dictionary<int, List<CalendarTaskResponseModel>>>(false, "broken"));
-                            return real.GetTaskTrackerListsBySite(propertyId, ci.ArgAt<IReadOnlyCollection<int>>(1), ci.ArgAt<int?>(2));
+                            var sites = ci.ArgAt<IReadOnlyCollection<int>>(1);
+                            var languageId = ci.ArgAt<int?>(2);
+                            return trackerGate is null
+                                ? real.GetTaskTrackerListsBySite(propertyId, sites, languageId)
+                                : GatedAsync();
+
+                            async Task<OperationDataResult<Dictionary<int, List<CalendarTaskResponseModel>>>> GatedAsync()
+                            {
+                                await trackerGate(propertyId);
+                                return await real.GetTaskTrackerListsBySite(propertyId, sites, languageId);
+                            }
                         });
                     calendar.GetTaskTrackerList(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<int?>()).Returns(ci =>
                     {
@@ -491,7 +502,7 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
         var worker = await SiteAsync();
         await TokenAsync(worker, badge: true);
         var place = await PropertyAsync(worker);
-        var series = await SeriesAsync(place, Today, [worker]);
+        await SeriesAsync(place, Today, [worker]);
         using var host = NewHost();
         using var planner = NewPlanner(host);
         await planner.PlanPropertyAsync(place.PropertyId, CancellationToken.None);
@@ -507,7 +518,6 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
         Assert.That(rows[0].Id, Is.EqualTo(first!.Id));
         Assert.That(rows[0].OpenTaskCount, Is.EqualTo(2));
         Assert.That(rows[0].ComputedAtUtc, Is.EqualTo(Now.AddMinutes(3)));
-        Assert.That(series.ArpId, Is.GreaterThan(0));
     }
 
     // ------------------------------------------------------------------ failures
@@ -554,6 +564,49 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
 
         Assert.That(await BadgeAsync(worker), Is.Null, "one of the worker's reads failed");
         Assert.That(await CountAsync(colleague), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ASlowTrackerRead_DoesNotHoldUpRemindersElsewhere_IsNotRetriedInALoop_AndWritesNoCount()
+    {
+        var badgeWorker = await SiteAsync();
+        await TokenAsync(badgeWorker, badge: true);
+        var slow = await PropertyAsync(badgeWorker);
+        await SeriesAsync(slow, Today, [badgeWorker]);
+        var reminderWorker = await SiteAsync();
+        await TokenAsync(reminderWorker, badge: false, reminders: true);
+        var other = await PropertyAsync(reminderWorker);
+        await SeriesAsync(other, Today, [reminderWorker], startHour: 15.0);
+        Assert.That(slow.PropertyId, Is.LessThan(other.PropertyId), "the slow property drains first");
+        _options.BadgeReadTimeout = TimeSpan.FromMilliseconds(200);
+        _options.WorkerReadTimeout = TimeSpan.FromMilliseconds(200);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = new Reads();
+        using var host = NewHost(reads, trackerGate: p => p == slow.PropertyId ? release.Task : Task.CompletedTask);
+        using var planner = NewPlanner(host);
+        try
+        {
+            _signals.MarkProperty(slow.PropertyId);
+            _signals.MarkProperty(other.PropertyId);
+            await planner.RunPassAsync(CancellationToken.None);
+
+            await using (var db = CreateFreshBackendConfigurationDbContext())
+            {
+                Assert.That(await db.TaskNotifications.CountAsync(n => n.PropertyId == other.PropertyId), Is.EqualTo(1),
+                    "the reminder on the other property is planned in the same pass");
+            }
+
+            Assert.That(planner.AbandonedReads, Is.Zero, "a badge read never closes the gate for reminder reads");
+            Assert.That(_signals.IsDirty(slow.PropertyId), Is.False, "not re-queued for the badge read");
+            Assert.That(await BadgeAsync(badgeWorker), Is.Null, "no count this pass");
+
+            for (var i = 0; i < 3; i++) await planner.RunPassAsync(CancellationToken.None);
+            Assert.That(reads.Tracker, Is.EqualTo(1), "not retried in a loop: the minute sweep / 15-minute re-read does it");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
     }
 
     // ------------------------------------------------------------------ parity with the app

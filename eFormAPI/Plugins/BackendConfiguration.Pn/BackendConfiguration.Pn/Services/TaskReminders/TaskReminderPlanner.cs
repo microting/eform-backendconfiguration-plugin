@@ -142,10 +142,11 @@ public sealed class TaskReminderOptions
     public TimeSpan MaxBackoff { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The app-icon badge: a worker's count on one property is summed into their total only while
-    /// it is younger than this (a property is re-read at least every <see cref="ReplanAfter"/>).
+    /// The deadline of each app-icon badge read (a badge-only worker's list of today, a property's
+    /// task tracker). A read past it is abandoned on the badge's own scope: it never holds up
+    /// reminder reads, and the badge is read again at the property's next plan, not sooner.
     /// </summary>
-    public TimeSpan BadgePartMaxAge { get; set; } = TimeSpan.FromMinutes(30);
+    public TimeSpan BadgeReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>Property-local times of tasks, as UTC instants.</summary>
@@ -272,12 +273,13 @@ public sealed record ReminderCandidate(int EventId, int? ComplianceId, DateTime 
 ///     open tasks with a start time that start later than now; due 10 minutes before (at once at short
 ///     notice). Diffed against the day's outbox rows: missing ones planned, unwanted ones cancelled or
 ///     withdrawn, renamed ones re-rendered. A row the helper cannot settle keeps the property dirty.</item>
-///   <item><b>App-icon badge:</b> workers with an <c>AppBadge</c> install are read in the same round
-///     (a reminder worker's read of today is reused). Per property, ONE task tracker read split per
-///     worker (<c>GetTaskTrackerListsBySite</c>) gives the overdue rows; <see cref="TaskBadgeCount"/>
-///     counts them with today's rows. A worker's total over all their properties is written to
-///     <see cref="WorkerTaskBadgeCount"/> only when every one of those properties was read
-///     successfully and recently; a failed read writes nothing for that worker.</item>
+///   <item><b>App-icon badge:</b> after the reminder reads, on its own scope and deadline
+///     (<see cref="TaskReminderOptions.BadgeReadTimeout"/>): a badge worker who also gets reminders
+///     reuses that read of today; a badge-only worker gets one read of today; then ONE task tracker
+///     read split per worker (<c>GetTaskTrackerListsBySite</c>) gives the overdue rows.
+///     <see cref="TaskBadgeTally"/> keeps the per-property counts and writes a worker's total only
+///     when every property of theirs was read successfully and recently. A badge read that fails
+///     or times out writes nothing, never re-queues the property and never delays reminders.</item>
 ///   <item><b>Bounded:</b> at most <see cref="TaskReminderOptions.MaxPropertiesPerPass"/> properties and
 ///     <see cref="TaskReminderOptions.PassBudget"/> per pass; the rest stays dirty for the next pass.</item>
 ///   <item><b>Host safety:</b> nothing escapes the loop, one DI scope per property plan, back-off on
@@ -298,11 +300,16 @@ public sealed class TaskReminderPlanner(
     // while no real change marked the property since and its local day is the same.
     private readonly ConcurrentDictionary<int, Carry> _remaining = new();
 
-    // App-icon badge: a worker's open-task count on one property, as last read successfully, for
-    // the property's local day it was read on. The worker's total is the sum over their properties.
-    private readonly ConcurrentDictionary<(int Site, int PropertyId), BadgePart> _badgeParts = new();
+    private readonly TaskBadgeTally _badges = new(timeProvider, logger);
 
-    private sealed record BadgePart(int Count, string DayKey, DateTime ReadAtUtc);
+    // App-icon badge reads abandoned at their deadline that are still running (each holds the
+    // badge's own scope). While one runs, no new badge read starts; reminder reads are not affected.
+    private int _abandonedBadgeReads;
+
+    internal int AbandonedBadgeReads => Volatile.Read(ref _abandonedBadgeReads);
+
+    // The last badge-only worker read per property: the next plan begins after it.
+    private readonly ConcurrentDictionary<int, int> _lastBadgeSite = new();
 
     /// <summary>A round left for a later pass: the workers to read, and what it was started for.</summary>
     private sealed record Carry(HashSet<int> Sites, long MarkSequence, string DayKey, bool Failed);
@@ -474,7 +481,7 @@ public sealed class TaskReminderPlanner(
                 }
 
                 // A badge worker taken off a property (or off all of them) gets the sum of the ones left.
-                await SettleBadgesAsync(db, sites, cancellationToken).ConfigureAwait(false);
+                await _badges.SettleAsync(db, sites, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -573,15 +580,10 @@ public sealed class TaskReminderPlanner(
                 badgeSites = participants.Where(t => t.AppBadge).Select(t => t.SdkSiteId).ToHashSet();
             }
 
-            // Badge workers no longer on this property (or no longer opted in): its part leaves their total.
-            var toSettle = new HashSet<int>();
-            foreach (var key in _badgeParts.Keys.Where(k => k.PropertyId == propertyId && !badgeSites.Contains(k.Site)))
-            {
-                if (_badgeParts.TryRemove(key, out _)) toSettle.Add(key.Site);
-            }
-
-            // Every worker read this round: reminder workers and badge workers, each read once.
-            var readSites = sites.Union(badgeSites).OrderBy(s => s).ToList();
+            // Badge workers no longer on this property (or no longer opted in): its count leaves their total.
+            var toSettle = _badges.DropAllBut(propertyId, badgeSites);
+            // Reminder workers who also show the badge: site → their read of today (null = failed).
+            var reminderReads = new Dictionary<int, List<CalendarTaskResponseModel>?>();
 
             // Today's rows, plus the outstanding rows of other days (a 23:55 reminder whose task is
             // finished at 00:01): each is reconciled against its own day.
@@ -611,10 +613,10 @@ public sealed class TaskReminderPlanner(
             // This round's workers: the ones earlier passes left (unread, or to redo), if nothing has
             // changed since (no new mark, same local day); otherwise all of them again, beginning after
             // the last worker read so a busy property still reaches everyone within one rotation.
-            if (readSites.Count == 0) _lastSite.TryRemove(propertyId, out _);
+            if (sites.Count == 0) _lastSite.TryRemove(propertyId, out _);
             var rotation = _lastSite.TryGetValue(propertyId, out var lastSite)
-                ? readSites.Where(s => s > lastSite).Concat(readSites.Where(s => s <= lastSite)).ToList()
-                : readSites;
+                ? sites.Where(s => s > lastSite).Concat(sites.Where(s => s <= lastSite)).ToList()
+                : sites;
             var carried = _remaining.TryRemove(propertyId, out var left) && left.MarkSequence == markSequence
                                                                           && left.DayKey == dayKey
                 ? left
@@ -634,10 +636,6 @@ public sealed class TaskReminderPlanner(
                 var calendar = services.GetRequiredService<IBackendConfigurationCalendarService>();
                 // The planner only reads: nothing it might write is announced, and it never deploys.
                 using var readPath = services.GetService<ILiveChanges>()?.BeginReadPath();
-                // The property's task tracker, split per badge worker: read once, when the first badge
-                // worker of this call is reached. Null = not read yet; failed = no badge part this call.
-                Dictionary<int, List<CalendarTaskResponseModel>>? trackerBySite = null;
-                var trackerFailed = false;
                 for (var i = 0; i < round.Count; i++)
                 {
                     if (i > 0 && budget != null && budget.Elapsed > options.PassBudget)
@@ -648,22 +646,11 @@ public sealed class TaskReminderPlanner(
 
                     var site = round[i];
                     _lastSite[propertyId] = site;
-                    var remindsSite = sites.Contains(site);
-                    var badgeSite = badgeSites.Contains(site);
-                    // A badge-only worker needs today only; a reminder worker also the days of its rows.
-                    var days = remindsSite
-                        ? existing.Where(e => e.Key == dayKey || e.Value[site].Any()).Select(e => e.Key).ToList()
-                        : [dayKey];
+                    var days = existing.Where(e => e.Key == dayKey || e.Value[site].Any()).Select(e => e.Key).ToList();
                     var (languageId, languageCode) = languages[site];
-                    if (badgeSite)
-                    {
-                        // Until this worker's reads succeed, their count on this property is unknown.
-                        _badgeParts.TryRemove((site, propertyId), out _);
-                        toSettle.Add(site);
-                    }
+                    if (badgeSites.Contains(site)) reminderReads[site] = null;
                     try
                     {
-                        List<CalendarTaskResponseModel>? todayRows = null;
                         foreach (var key in days)
                         {
                             var result = await ReadBoundedAsync(calendar.GetTasksForWeek(
@@ -674,9 +661,7 @@ public sealed class TaskReminderPlanner(
                                 break;
                             }
 
-                            if (key == dayKey) todayRows = result.Model;
-                            if (!remindsSite) continue;
-
+                            if (key == dayKey && reminderReads.ContainsKey(site)) reminderReads[site] = result.Model;
                             var keyDay = DateOnly.ParseExact(key, "yyyy-MM-dd", CultureInfo.InvariantCulture);
                             var present = Candidates(result.Model, keyDay, zone).Select(task =>
                             {
@@ -689,24 +674,6 @@ public sealed class TaskReminderPlanner(
                                     .ConfigureAwait(false))
                             {
                                 redo.Add(site);
-                            }
-                        }
-
-                        if (badgeSite && todayRows != null && !trackerFailed)
-                        {
-                            if (trackerBySite == null)
-                            {
-                                var tracker = await ReadBoundedAsync(calendar.GetTaskTrackerListsBySite(propertyId,
-                                    badgeSites, languageId)).ConfigureAwait(false);
-                                trackerFailed = !tracker.Success || tracker.Model == null;
-                                trackerBySite = tracker.Model;
-                                if (trackerFailed) failed = true;
-                            }
-
-                            if (!trackerFailed && trackerBySite!.TryGetValue(site, out var overdueRows))
-                            {
-                                _badgeParts[(site, propertyId)] =
-                                    new BadgePart(TaskBadgeCount.Count(overdueRows, todayRows, dayKey), dayKey, now);
                             }
                         }
                     }
@@ -728,20 +695,14 @@ public sealed class TaskReminderPlanner(
                 }
             }
 
-            if (toSettle.Count > 0)
+            if (badgeSites.Count > 0)
             {
-                if (abandoned is null)
-                {
-                    await SettleBadgesAsync(db, toSettle, cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    // The abandoned read still uses this scope's context.
-                    await using var settleScope = scopeFactory.CreateAsyncScope();
-                    await SettleBadgesAsync(ContextFor(settleScope.ServiceProvider), toSettle, cancellationToken)
-                        .ConfigureAwait(false);
-                }
+                toSettle.UnionWith(await CountBadgesAsync(propertyId, dayKey, badgeSites, sites, reminderReads,
+                    readBadgeOnly: carried is null, budget, cancellationToken).ConfigureAwait(false));
             }
+
+            // A reminder read abandoned above still uses this scope's context.
+            await SettleBadgesAsync(abandoned is null ? db : null, toSettle, cancellationToken).ConfigureAwait(false);
 
             var leftOver = unread.Concat(redo).ToHashSet();
             if (leftOver.Count > 0)
@@ -775,7 +736,8 @@ public sealed class TaskReminderPlanner(
 
         // GetTasksForWeek takes no token (giving it one is a wide signature change for its other
         // callers), so the read is bounded from the outside: a wall-clock deadline and the stopping token.
-        async Task<T> ReadBoundedAsync<T>(Task<T> read)
+        async Task<OperationDataResult<List<CalendarTaskResponseModel>>> ReadBoundedAsync(
+            Task<OperationDataResult<List<CalendarTaskResponseModel>>> read)
         {
             try
             {
@@ -791,10 +753,121 @@ public sealed class TaskReminderPlanner(
     }
 
     /// <summary>
-    /// Waits for an abandoned read to end, observes its outcome (no unobserved fault), then frees its
-    /// scope and lets reads start again. Never throws.
+    /// The app-icon badge of one property's badge workers, on its own scope, after the reminder
+    /// reads. Reminder workers' reads of today (<paramref name="reminderReads"/>, null = failed)
+    /// are reused; badge-only workers get their own read of today (only when
+    /// <paramref name="readBadgeOnly"/>: not again in every pass of a round carried over); then one
+    /// task tracker read for all of them. Each read has <see cref="TaskReminderOptions.BadgeReadTimeout"/>;
+    /// a read past it is abandoned with this scope, and no badge read starts until it has ended. A
+    /// failure or timeout records nothing (warned once an hour per property) and is retried at the
+    /// property's next plan; it never touches reminder state. Returns the workers whose count on
+    /// this property was invalidated or recorded, to be settled. Throws only when stopping.
     /// </summary>
-    private async Task EndAbandonedAsync(Task read, AsyncServiceScope scope)
+    private async Task<HashSet<int>> CountBadgesAsync(int propertyId, string dayKey, IReadOnlySet<int> badgeSites,
+        IReadOnlyCollection<int> reminderSites, IReadOnlyDictionary<int, List<CalendarTaskResponseModel>?> reminderReads,
+        bool readBadgeOnly, Stopwatch? budget, CancellationToken cancellationToken)
+    {
+        var touched = new HashSet<int>();
+        foreach (var site in reminderReads.Keys)
+        {
+            _badges.Invalidate(site, propertyId); // known again only if every read below succeeds
+            touched.Add(site);
+        }
+
+        var today = reminderReads.Where(r => r.Value != null).ToDictionary(r => r.Key, r => r.Value!);
+        var badgeOnly = readBadgeOnly ? badgeSites.Where(s => !reminderSites.Contains(s)).Order().ToList() : [];
+        if (today.Count + badgeOnly.Count == 0 || AbandonedBadgeReads > 0) return touched;
+
+        var scope = scopeFactory.CreateAsyncScope();
+        Task? abandoned = null;
+        try
+        {
+            var services = scope.ServiceProvider;
+            var calendar = services.GetRequiredService<IBackendConfigurationCalendarService>();
+            // Only reads: nothing is announced, and nothing is deployed.
+            using var readPath = services.GetService<ILiveChanges>()?.BeginReadPath();
+            var languages = await SiteLanguagesAsync(services, badgeOnly.Concat(today.Keys).ToList(), cancellationToken)
+                .ConfigureAwait(false);
+            if (_lastBadgeSite.TryGetValue(propertyId, out var last))
+                badgeOnly = badgeOnly.Where(s => s > last).Concat(badgeOnly.Where(s => s <= last)).ToList();
+            for (var i = 0; i < badgeOnly.Count; i++)
+            {
+                if (i > 0 && budget != null && budget.Elapsed > options.PassBudget) break; // the rest at the next plan
+                var site = badgeOnly[i];
+                _lastBadgeSite[propertyId] = site;
+                _badges.Invalidate(site, propertyId);
+                touched.Add(site);
+                var result = await ReadBoundedAsync(calendar.GetTasksForWeek(EventsGrpcService.WorkerTaskListRequest(
+                    propertyId, dayKey, dayKey, site, languages[site].Id))).ConfigureAwait(false);
+                if (result.Success && result.Model != null) today[site] = result.Model;
+                else _badges.WarnOncePerHour(propertyId, null);
+            }
+
+            if (today.Count == 0) return touched;
+            var tracker = await ReadBoundedAsync(calendar.GetTaskTrackerListsBySite(propertyId, today.Keys.ToList(),
+                languages[today.Keys.First()].Id)).ConfigureAwait(false);
+            if (!tracker.Success || tracker.Model == null)
+            {
+                _badges.WarnOncePerHour(propertyId, null);
+                return touched;
+            }
+
+            foreach (var (site, rows) in today)
+            {
+                if (tracker.Model.TryGetValue(site, out var overdue))
+                    _badges.Record(site, propertyId, TaskBadgeCount.Count(overdue, rows, dayKey), dayKey);
+            }
+
+            return touched;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _badges.WarnOncePerHour(propertyId, e);
+            return touched;
+        }
+        finally
+        {
+            if (abandoned is null)
+                await scope.DisposeAsync().ConfigureAwait(false);
+            else
+                _ = EndAbandonedAsync(abandoned, scope, () => Interlocked.Decrement(ref _abandonedBadgeReads));
+        }
+
+        async Task<T> ReadBoundedAsync<T>(Task<T> read)
+        {
+            try
+            {
+                return await read.WaitAsync(options.BadgeReadTimeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (!read.IsCompleted)
+            {
+                abandoned = read;
+                Interlocked.Increment(ref _abandonedBadgeReads);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Settles badge totals on <paramref name="db"/>, or on a scope of its own when null.</summary>
+    private async Task SettleBadgesAsync(BackendConfigurationPnDbContext? db, IReadOnlyCollection<int> sites,
+        CancellationToken cancellationToken)
+    {
+        if (sites.Count == 0) return;
+        if (db != null)
+        {
+            await _badges.SettleAsync(db, sites, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        await _badges.SettleAsync(ContextFor(scope.ServiceProvider), sites, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits for an abandoned read to end, observes its outcome (no unobserved fault), then frees its
+    /// scope and lets reads start again (<paramref name="release"/>; reminder reads by default). Never throws.
+    /// </summary>
+    private async Task EndAbandonedAsync(Task read, AsyncServiceScope scope, Action? release = null)
     {
         try
         {
@@ -815,7 +888,8 @@ public sealed class TaskReminderPlanner(
         }
         finally
         {
-            Interlocked.Decrement(ref _abandonedReads);
+            if (release != null) release();
+            else Interlocked.Decrement(ref _abandonedReads);
         }
     }
 
@@ -939,76 +1013,17 @@ public sealed class TaskReminderPlanner(
             .ToList();
     }
 
-    private static string DayKeyOf(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    /// <summary>The eForm installs that show the app-icon badge.</summary>
-    private static IQueryable<DeviceToken> BadgeTokens(BackendConfigurationPnDbContext db) =>
-        LiveTokens(db).Where(t => t.AppBadge);
+    internal static string DayKeyOf(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>The eForm installs the planner works for: reminders or the badge.</summary>
     private static IQueryable<DeviceToken> ParticipatingTokens(BackendConfigurationPnDbContext db) =>
         LiveTokens(db).Where(t => t.TaskReminders || t.AppBadge);
 
     /// <summary>Live eForm installs with a token (as the push sender selects them).</summary>
-    private static IQueryable<DeviceToken> LiveTokens(BackendConfigurationPnDbContext db) =>
+    internal static IQueryable<DeviceToken> LiveTokens(BackendConfigurationPnDbContext db) =>
         db.DeviceTokens.AsNoTracking().Where(t => t.AppId == TaskReminderContract.AppId
                                                   && t.WorkflowState == SdkConstants.WorkflowStates.Created
                                                   && t.FcmToken != null && t.FcmToken != "");
-
-    /// <summary>
-    /// Writes the app-icon badge total of each of <paramref name="candidates"/> that has a badge
-    /// install: the sum of their counts on every property they are on now (a live link to a live
-    /// property, as the planner reads them), but only when each of those counts was read
-    /// successfully for the property's current local day and is recent
-    /// (<see cref="TaskReminderOptions.BadgePartMaxAge"/>). Otherwise nothing is written for that
-    /// worker: the stored count stays, and the push sender stops using it once it is old. A worker
-    /// on no property gets 0. Throws on a database failure.
-    /// </summary>
-    private async Task SettleBadgesAsync(BackendConfigurationPnDbContext db, IReadOnlyCollection<int> candidates,
-        CancellationToken cancellationToken)
-    {
-        if (candidates.Count == 0) return;
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var workers = await BadgeTokens(db).Where(t => candidates.Contains(t.SdkSiteId)).Select(t => t.SdkSiteId)
-            .Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (workers.Count == 0) return;
-        var links = await db.PropertyWorkers.AsNoTracking()
-            .Where(pw => workers.Contains(pw.WorkerId) && pw.WorkflowState != SdkConstants.WorkflowStates.Removed)
-            .Join(db.Properties.AsNoTracking().Where(p => p.WorkflowState != SdkConstants.WorkflowStates.Removed),
-                pw => pw.PropertyId, p => p.Id, (pw, p) => new { pw.WorkerId, PropertyId = p.Id, p.TimeZone })
-            .Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var worker in workers)
-        {
-            var total = 0;
-            var complete = true;
-            foreach (var link in links.Where(l => l.WorkerId == worker).DistinctBy(l => l.PropertyId))
-            {
-                var dayKey = DayKeyOf(TaskReminderTime.LocalToday(now, PropertyTimeZones.Resolve(link.TimeZone)));
-                if (!_badgeParts.TryGetValue((worker, link.PropertyId), out var part) || part.DayKey != dayKey
-                    || now - part.ReadAtUtc > options.BadgePartMaxAge)
-                {
-                    complete = false;
-                    break;
-                }
-
-                total += part.Count;
-            }
-
-            if (complete) await UpsertBadgeCountAsync(db, worker, total, now, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>One row per worker, inserted or updated in place (never deleted); atomic for concurrent writers.</summary>
-    private static async Task UpsertBadgeCountAsync(BackendConfigurationPnDbContext db, int sdkSiteId, int count,
-        DateTime nowUtc, CancellationToken cancellationToken)
-    {
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO WorkerTaskBadgeCounts (SdkSiteId, OpenTaskCount, ComputedAtUtc, CreatedAtUtc, UpdatedAtUtc)
-            VALUES ({sdkSiteId}, {count}, {nowUtc}, {nowUtc}, {nowUtc})
-            ON DUPLICATE KEY UPDATE OpenTaskCount = VALUES(OpenTaskCount), ComputedAtUtc = VALUES(ComputedAtUtc),
-                UpdatedAtUtc = VALUES(UpdatedAtUtc)
-            """, cancellationToken).ConfigureAwait(false);
-    }
 
     /// <summary>
     /// Each site's SDK language (id and code), the language the app's task list is in. Never null: a
