@@ -18,10 +18,10 @@
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
         <PackageReference Include="Testcontainers" Version="4.17.0" />
         <PackageReference Include="Testcontainers.MariaDb" Version="4.17.0" />
-        <PackageReference Include="WireMock.Net" Version="2.31.0" />
+        <PackageReference Include="WireMock.Net" Version="2.35.0" />
     </ItemGroup>
 
     <ItemGroup>
