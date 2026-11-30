@@ -32,9 +32,10 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportS
 /// restructured into five phases so that paging, sorting and per-row enrichment
 /// have somewhere to live:
 ///
-///   A — SQL in the BC context: date window, the soft-removed rule, PropertyId,
-///       TagIds and SiteIds. Projected, not materialised as entities. Completed logs
-///       done in the window but dated outside it join by SDK case id (#1370).
+///   A — SQL in the BC context: date window, the soft-removed rule, removed properties
+///       (#1531), PropertyId, TagIds and SiteIds. Projected, not materialised as
+///       entities. Completed logs done in the window but dated outside it join by SDK
+///       case id (#1370).
 ///       Completions of "no repeat" tasks, which have no Compliance row at all, are
 ///       read from items-planning PlanningCases (#5467, Detaljer and Rapport only).
 ///   B — one SQL query in the SDK context: the backing cases for the candidates.
@@ -367,6 +368,30 @@ public class BackendConfigurationComplianceReportService(
     // ==================================================================
 
     /// <summary>
+    /// Ids of the properties that are not removed (#1531): a deleted property leaves its
+    /// Compliance rows behind, and must not reappear through them. Phase A's Compliances
+    /// query is limited to these as an IN (subquery); the ARP-led sources check after
+    /// their pin, through <see cref="LoadLivePropertyIds"/>.
+    /// </summary>
+    private IQueryable<int> LivePropertyIds =>
+        backendConfigurationPnDbContext.Properties
+            .Where(p => p.WorkflowState != Constants.WorkflowStates.Removed)
+            .Select(p => p.Id);
+
+    /// <summary>
+    /// The live ones among <paramref name="propertyIds"/>. The projection and on-demand
+    /// paths check the property AFTER pinning a planning's lowest-Id ARP (as they do the
+    /// property filter), so a planning whose pinned ARP sits on a removed property is
+    /// dropped rather than re-pinned onto another property's ARP.
+    /// </summary>
+    private async Task<HashSet<int>> LoadLivePropertyIds(IEnumerable<int> propertyIds)
+    {
+        var ids = propertyIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return (await LivePropertyIds.Where(id => ids.Contains(id)).ToListAsync()).ToHashSet();
+    }
+
+    /// <summary>
     /// Runs phases A (BC-context SQL), B (SDK-context SQL for the backing cases)
     /// and C (in-memory occurrence-exception delete/move, effective board and the
     /// status filter) and returns the surviving rows.
@@ -396,7 +421,8 @@ public class BackendConfigurationComplianceReportService(
             // occurrences are soft-removed but retain MicrotingSdkCaseId
             // (same shape as GetTasksForWeek's default branch).
             .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed
-                        || x.MicrotingSdkCaseId > 0);
+                        || x.MicrotingSdkCaseId > 0)
+            .Where(x => LivePropertyIds.Contains(x.PropertyId));
 
         if (filter.PropertyId.HasValue)
         {
@@ -968,12 +994,16 @@ public class BackendConfigurationComplianceReportService(
 
         // Pin first, then filter the property — the order LoadProjectionSources uses, so
         // a planning is judged by the ARP phase C will attach to its row.
-        var propertyIdByPlanningId = (await arpQuery
+        var pinned = (await arpQuery
                 .Select(x => new { x.Id, x.ItemPlanningId, x.PropertyId })
                 .ToListAsync())
             .GroupBy(x => x.ItemPlanningId)
             .Select(g => g.OrderBy(a => a.Id).First())
             .Where(a => !filter.PropertyId.HasValue || a.PropertyId == filter.PropertyId.Value)
+            .ToList();
+        var livePinnedPropertyIds = await LoadLivePropertyIds(pinned.Select(a => a.PropertyId));
+        var propertyIdByPlanningId = pinned
+            .Where(a => livePinnedPropertyIds.Contains(a.PropertyId))
             .ToDictionary(a => a.ItemPlanningId, a => a.PropertyId);
         if (propertyIdByPlanningId.Count == 0) return [];
 
@@ -1140,6 +1170,8 @@ public class BackendConfigurationComplianceReportService(
             .Where(a => a.Status)
             .Where(a => !filter.PropertyId.HasValue || a.PropertyId == filter.PropertyId.Value)
             .ToList();
+        var livePinnedPropertyIds = await LoadLivePropertyIds(pinnedArps.Select(a => a.PropertyId));
+        pinnedArps = pinnedArps.Where(a => livePinnedPropertyIds.Contains(a.PropertyId)).ToList();
 
         var pinnedPlanningIds = pinnedArps.Select(a => a.ItemPlanningId).ToList();
         var planningsById = pinnedPlanningIds.Count > 0
@@ -1440,7 +1472,8 @@ public class BackendConfigurationComplianceReportService(
             {
                 // Rows are created lazily for anything NOT seeded above: a
                 // property excluded from the seed by a calendar/tag/employee
-                // filter, or one soft-removed since its occurrences were written.
+                // filter. A removed property never gets here — BuildCandidateSet
+                // drops its rows (#1531).
                 row = new ComplianceReportOverviewRowModel
                 {
                     PropertyId = candidate.PropertyId,
@@ -2368,9 +2401,9 @@ public class BackendConfigurationComplianceReportService(
     /// The predicate is the one <c>GetCommonDictionary</c> uses verbatim
     /// (non-removed, nothing else), because that endpoint fills the very property
     /// filter on this page — a property selectable there and missing here is the
-    /// reported bug. AT LEAST what that filter offers, not exactly: a soft-removed
-    /// property whose occurrences survive phase A still gets a row through
-    /// <see cref="Aggregate"/>'s lazy branch, exactly as it did before.
+    /// reported bug. A soft-removed property is in neither: <see cref="BuildCandidateSet"/>
+    /// drops its occurrences too (#1531), so <see cref="Aggregate"/>'s lazy branch
+    /// cannot bring it back.
     /// </para>
     /// </summary>
     private async Task<Dictionary<int, string>> LoadAlwaysListedProperties(
