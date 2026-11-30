@@ -17,15 +17,9 @@
 # ("Pn.Integration.Test.<ClassPrefix>"), so they match class-name prefixes and
 # cannot accidentally match a method name.
 #
-# Balance (CI run 45569189220, seconds of test time incl. per-fixture
-# bootstrap; 4 NUnit workers per job; "serial" = fixtures without
-# [Parallelizable], which run one at a time):
-#   shard 1  ~474 s  - bound by BackendConfigurationAssignmentWorkerServiceHelperTest
-#                      alone (473 s, ResetDatabasePerTest, one fixture = one worker)
-#   shard 2  ~308 s  - incl. ~172 s serial (TailBite, calendar/worker-tag fixtures)
-#   shard 3  ~290 s
-#   shard 4  ~286 s  - catch-all
-# Rebalance by moving prefixes between groups; correctness does not depend on it.
+# Balanced on CI run 45569189220 (slowest shard ~474 s, bound by
+# BackendConfigurationAssignmentWorkerServiceHelperTest alone). Rebalance by
+# moving prefixes between groups; correctness does not depend on it.
 set -euo pipefail
 
 NS='Pn.Integration.Test.'

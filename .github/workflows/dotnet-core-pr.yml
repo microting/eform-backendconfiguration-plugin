@@ -316,35 +316,27 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: 11.0.x
-    # Release, so the test step below reuses this build (--no-build) instead of
-    # compiling everything a second time in Release.
+    # Release, so Unit Tests can use --no-build.
     - name: Build
       run: dotnet build -c Release eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.sln
     - name: Unit Tests
       run: dotnet test --no-build -c Release -v n eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Test/BackendConfiguration.Pn.Test.csproj
-  # The integration suite (~65 worker-minutes, one MariaDB Testcontainer per
-  # fixture) is split over parallel jobs. .github/scripts/integration-test-filter.sh
-  # owns the split: every shard but the last runs a set of class-name prefixes,
-  # and the last shard runs everything no prefix matches, so a newly added test
-  # class always runs somewhere. Each shard builds the test project itself:
-  # that takes about as long as downloading a ~600 MB build artifact would, and
-  # the shards start at once instead of waiting for a separate build job.
+  # Integration tests split into shards by .github/scripts/integration-test-filter.sh (last shard = catch-all). Each shard builds the project itself, which is about as fast as downloading a ~600 MB build artifact.
   test-dotnet-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        # Keep in step with `integration-test-filter.sh --count`; the first
-        # step fails the job if they drift apart.
+        # Must equal integration-test-filter.sh --count (checked below).
         shard: [1, 2, 3, 4]
     steps:
     - uses: actions/checkout@v4
     - name: Check shard count
       run: |
         expected=$(.github/scripts/integration-test-filter.sh --count)
-        if [ "$expected" != "4" ]; then
-          echo "::error::integration-test-filter.sh defines $expected shards but the matrix has 4; update matrix.shard"
+        if [ "$expected" != "${{ strategy.job-total }}" ]; then
+          echo "::error::integration-test-filter.sh defines $expected shards but the matrix has ${{ strategy.job-total }}; update matrix.shard"
           exit 1
         fi
     - name: Setup .NET Core
