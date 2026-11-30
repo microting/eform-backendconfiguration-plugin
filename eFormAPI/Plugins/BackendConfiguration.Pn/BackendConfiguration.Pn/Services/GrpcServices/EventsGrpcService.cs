@@ -1479,7 +1479,8 @@ public partial class EventsGrpcService(
         //     (the worker tapped the chip and picked a different date), both
         //     fields receive that override date combined with the wall-clock
         //     time-of-day. The worker's explicit choice trumps the auto
-        //     deadline-dating.
+        //     deadline-dating, except that a date in the future is still
+        //     capped to the completion time (see the clamp below).
         //
         //   • If no override is sent (worker tapped Complete without touching
         //     the chip), `userModifiable` falls back to `dayDoneAt`, which is
@@ -1489,7 +1490,8 @@ public partial class EventsGrpcService(
         //     on Wednesday produces a Monday-dated report so the angular admin
         //     "filled cases" view (queries PlanningCases WHERE
         //     MicrotingSdkCaseDoneAt >= fromDate) and per-rotation history line
-        //     up.
+        //     up — unless that date is in the future, then it is clamped to now
+        //     (see the clamp below).
         //
         // Compliance.Deadline is non-nullable (DateTime, not DateTime?) but can
         // be default(DateTime) on legacy / partially-populated rows; the
@@ -1516,7 +1518,8 @@ public partial class EventsGrpcService(
         // User-overridable variant: the client may override the DATE while
         // wall-clock TIME is preserved. Both DoneAt and DoneAtUserModifiable
         // track this value (see rationale block above); when no override is
-        // sent it falls back to dayDoneAt so the default path is unchanged.
+        // sent it falls back to dayDoneAt so the default path is unchanged
+        // (unless clamped to now below).
         var userModifiable = dayDoneAt;
         if (!string.IsNullOrEmpty(request.DoneAtUserModifiable))
         {
@@ -1551,9 +1554,19 @@ public partial class EventsGrpcService(
                     DateTimeKind.Utc);
             }
         }
+        // Never date a completion in the future: a legacy task's Deadline is the
+        // END of its period (the next run), and a future done date hid the
+        // completion from the compliance report, which never looks past today.
+        // Past dates (a missed rotation closed late) are unchanged.
+        var serverNow = DateTime.UtcNow;
+        if (userModifiable > serverNow)
+        {
+            userModifiable = wall < serverNow ? wall : serverNow;
+        }
         // Wall-clock "when the worker actually closed this on the device" —
         // still used for the comment TsUnix audit trail below. DoneAt fields
-        // now combine deadline DATE + wall TIME (see dayDoneAt above).
+        // now combine deadline DATE + wall TIME (see dayDoneAt above), unless
+        // clamped to now.
         DateTime commentAtUtc = wall;
 
         var caseId = compliance.MicrotingSdkCaseId;
