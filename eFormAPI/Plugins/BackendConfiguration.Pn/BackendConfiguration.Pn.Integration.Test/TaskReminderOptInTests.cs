@@ -7,6 +7,7 @@ using BackendConfiguration.Pn.Services.TaskReminders;
 using global::Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.Settings.V1;
 using NSubstitute;
 
@@ -40,20 +41,23 @@ public class TaskReminderOptInTests : TestBaseSetup
             TestContextLogger<SettingsGrpcService>.Instance, _signals);
     }
 
-    private static RegisterPushTokenRequest Request(bool? taskReminders, string install = "install-1")
+    private static RegisterPushTokenRequest Request(bool? taskReminders, string install = "install-1", bool? appBadge = null)
     {
         var request = new RegisterPushTokenRequest
         {
             FcmToken = Guid.NewGuid().ToString("N"), Platform = "android", AppId = "eform", InstallationId = install
         };
         if (taskReminders is { } value) request.TaskReminders = value;
+        if (appBadge is { } badge) request.AppBadge = badge;
         return request;
     }
 
-    private async Task<bool> StoredAsync(string install = "install-1")
+
+    private async Task<bool> StoredAsync(string install = "install-1", Func<DeviceToken, bool>? field = null)
     {
         await using var db = CreateFreshBackendConfigurationDbContext();
-        return (await db.DeviceTokens.AsNoTracking().SingleAsync(t => t.InstallationId == install)).TaskReminders;
+        var row = await db.DeviceTokens.AsNoTracking().SingleAsync(t => t.InstallationId == install);
+        return (field ?? (t => t.TaskReminders))(row);
     }
 
     [Test]
@@ -173,5 +177,85 @@ public class TaskReminderOptInTests : TestBaseSetup
         await Service().RegisterPushToken(Request(false), Substitute.For<ServerCallContext>());
         Assert.That(await StoredAsync(), Is.False);
         Assert.That(_signals.DrainSites(), Is.EqualTo(new[] { Site }), "turning it off re-plans too (its reminders are retracted)");
+    }
+
+    // ------------------------------------------------------------------ app-icon badge (app_badge = 6)
+
+    [Test]
+    public async Task AnOldRequest_StoresNoBadgeOptIn()
+    {
+        await Service().RegisterPushToken(Request(null), Substitute.For<ServerCallContext>());
+
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.False, "a new row starts without the badge");
+        Assert.That(_signals.AnyOptedIn, Is.False);
+        Assert.That(_signals.DrainSites(), Is.Empty);
+    }
+
+    [Test]
+    public async Task TheBadgeOptIn_IsStored_KeptWhenAbsent_AndCanBeTurnedOff()
+    {
+        await Service().RegisterPushToken(Request(null, appBadge: true), Substitute.For<ServerCallContext>());
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.True);
+        Assert.That(await StoredAsync(), Is.False, "the badge leaves the reminder choice alone");
+        Assert.That(_signals.AnyOptedIn, Is.True, "the capture gate opens at once");
+        Assert.That(_signals.DrainSites(), Is.EqualTo(new[] { Site }), "the worker is counted");
+
+        await Service().RegisterPushToken(Request(null), Substitute.For<ServerCallContext>());
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.True, "absent keeps the stored choice");
+        Assert.That(_signals.DrainSites(), Is.Empty, "nothing changed");
+
+        await Service().RegisterPushToken(Request(false, appBadge: false), Substitute.For<ServerCallContext>());
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.False, "sign-out turns the badge off");
+        Assert.That(await StoredAsync(), Is.False);
+        Assert.That(_signals.DrainSites(), Is.EqualTo(new[] { Site }));
+    }
+
+    [Test]
+    public async Task ANewRowWithTheBadge_StartsWithIt_AndTheReminderFieldStaysIndependent()
+    {
+        await Service().RegisterPushToken(Request(true, appBadge: false), Substitute.For<ServerCallContext>());
+        Assert.That((await StoredAsync(), await StoredAsync(field: t => t.AppBadge)), Is.EqualTo((true, false)));
+
+        await Service().RegisterPushToken(Request(true, install: "install-2", appBadge: true),
+            Substitute.For<ServerCallContext>());
+        Assert.That((await StoredAsync("install-2"), await StoredAsync("install-2", t => t.AppBadge)), Is.EqualTo((true, true)));
+
+        await Service().RegisterPushToken(Request(false, install: "install-2"), Substitute.For<ServerCallContext>());
+        Assert.That((await StoredAsync("install-2"), await StoredAsync("install-2", t => t.AppBadge)), Is.EqualTo((false, true)),
+            "turning reminders off keeps the badge when app_badge is absent");
+    }
+
+    [Test]
+    public async Task ABadgeInstall_TakenOverWithoutTheField_SignalsBothWorkers_AndKeepsTheGateOpen()
+    {
+        await Service().RegisterPushToken(Request(null, appBadge: true), Substitute.For<ServerCallContext>());
+        _signals.DrainSites();
+        _signals.AnyOptedIn = false;
+        const int otherSite = 4712;
+
+        await ServiceFor(otherSite, CreateFreshBackendConfigurationDbContext())
+            .RegisterPushToken(Request(null), Substitute.For<ServerCallContext>());
+
+        Assert.That(_signals.DrainSites(), Is.EquivalentTo(new[] { Site, otherSite }),
+            "the old owner's count and the new owner's count both change");
+        Assert.That(_signals.AnyOptedIn, Is.True);
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.True, "the install keeps its choice");
+    }
+
+    [Test]
+    public async Task ABadgeInstall_RegisteredAgainUnderANewInstallId_SignalsItsOldWorker()
+    {
+        var shared = Request(null, install: "install-1", appBadge: true);
+        await Service().RegisterPushToken(shared, Substitute.For<ServerCallContext>());
+        _signals.DrainSites();
+        const int otherSite = 4712;
+
+        // Another install id (a reinstall) registers the same FCM token for another worker.
+        var again = Request(null, install: "install-2");
+        again.FcmToken = shared.FcmToken;
+        await ServiceFor(otherSite, CreateFreshBackendConfigurationDbContext())
+            .RegisterPushToken(again, Substitute.For<ServerCallContext>());
+
+        Assert.That(_signals.DrainSites(), Does.Contain(Site));
     }
 }

@@ -31,6 +31,15 @@ public interface IBackendConfigurationCalendarService
     /// </summary>
     Task<OperationDataResult<List<CalendarTaskResponseModel>>> GetTaskTrackerList(
         int propertyId, int? sdkSiteIdForFilter, int? languageId = null);
+
+    /// <summary>
+    /// <see cref="GetTaskTrackerList"/> for several workers of one property with ONE
+    /// property-wide load: site id → exactly the rows <c>GetTaskTrackerList(propertyId, site,
+    /// languageId)</c> returns for that site (the same per-row Worker filter, applied per site in
+    /// memory). Every requested site is a key. Read-only. Used by the app-icon badge count.
+    /// </summary>
+    Task<OperationDataResult<Dictionary<int, List<CalendarTaskResponseModel>>>> GetTaskTrackerListsBySite(
+        int propertyId, IReadOnlyCollection<int> sdkSiteIds, int? languageId);
     Task<OperationDataResult<int>> CreateTask(CalendarTaskCreateRequestModel createModel);
     Task<OperationResult> UpdateTask(CalendarTaskUpdateRequestModel updateModel);
     Task<OperationResult> DeleteTask(CalendarTaskDeleteRequestModel deleteModel);

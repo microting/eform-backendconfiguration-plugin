@@ -72,15 +72,18 @@ public class SettingsGrpcService(
         // Task reminders (package 12): only a request that carries the field changes the choice;
         // every older app leaves it as it is (false for a new row).
         bool? taskReminders = request.HasTaskReminders ? request.TaskReminders : null;
-        ReminderEffect effect = null;
+        // App-icon badge: the same rule; released apps never send it, so they never get a badge.
+        bool? appBadge = request.HasAppBadge ? request.AppBadge : null;
+        TakesPartEffect effect = null;
         await UpsertRetryingOnceAsync(async () =>
-            effect = await UpsertPushTokenAsync(appId, installationId, fcmToken, sdkSiteId, platform, taskReminders)
+            effect = await UpsertPushTokenAsync(appId, installationId, fcmToken, sdkSiteId, platform, taskReminders,
+                    appBadge)
                 .ConfigureAwait(false)).ConfigureAwait(false);
 
         if (effect != null && reminders != null)
         {
             // Opening the capture gate at once; the planner's sweep keeps it in step afterwards.
-            if (effect.ReceivesNow) reminders.AnyOptedIn = true;
+            if (effect.TakesPartNow) reminders.AnyOptedIn = true;
             foreach (var site in effect.SitesToPlan) reminders.MarkSite(site); // plan (or retract) now
         }
 
@@ -106,13 +109,14 @@ public class SettingsGrpcService(
     }
 
     /// <summary>
-    /// What a registration changed for task reminders: the workers to plan again (previous and current
-    /// owner of an install that receives, or received, reminders) and whether the install receives them now.
+    /// What a registration changed for task reminders or the app-icon badge: the workers to plan
+    /// (and count) again (previous and current owner of an install that takes part, or took part)
+    /// and whether the install takes part now.
     /// </summary>
-    private sealed record ReminderEffect(IReadOnlyCollection<int> SitesToPlan, bool ReceivesNow);
+    private sealed record TakesPartEffect(IReadOnlyCollection<int> SitesToPlan, bool TakesPartNow);
 
-    private async Task<ReminderEffect> UpsertPushTokenAsync(string appId, string installationId, string fcmToken, int sdkSiteId,
-        string platform, bool? taskReminders = null)
+    private async Task<TakesPartEffect> UpsertPushTokenAsync(string appId, string installationId, string fcmToken, int sdkSiteId,
+        string platform, bool? taskReminders = null, bool? appBadge = null)
     {
         var sitesToPlan = new HashSet<int>();
         // No WorkflowState filter here — soft-deleted rows MUST be found and
@@ -147,13 +151,13 @@ public class SettingsGrpcService(
             .FirstOrDefaultAsync()
             .ConfigureAwait(false);
 
-        bool receivesNow;
+        bool takesPartNow;
         if (existing != null)
         {
-            // Before: did this install receive reminders, and for which worker?
+            // Before: did this install receive reminders or the badge, and for which worker?
             var previousSite = existing.SdkSiteId;
-            var received = existing.TaskReminders && existing.WorkflowState == Constants.WorkflowStates.Created
-                                                  && !string.IsNullOrEmpty(existing.FcmToken);
+            var received = TakesPart(existing) && existing.WorkflowState == Constants.WorkflowStates.Created
+                                               && !string.IsNullOrEmpty(existing.FcmToken);
             existing.InstallationId = installationId;
             existing.FcmToken = fcmToken;
             existing.SdkSiteId = sdkSiteId;
@@ -167,10 +171,18 @@ public class SettingsGrpcService(
                 dbContext.Entry(existing).Property(t => t.TaskReminders).IsModified = true;
             }
 
-            receivesNow = existing.TaskReminders && sdkSiteId > 0 && fcmToken.Length > 0;
-            // Absent field: only an install that receives (or received) reminders, and whose owner or
+            if (appBadge is { } badge)
+            {
+                existing.AppBadge = badge;
+                // Written even when unchanged, for the same reason as TaskReminders above.
+                dbContext.Entry(existing).Property(t => t.AppBadge).IsModified = true;
+            }
+
+            takesPartNow = TakesPart(existing) && sdkSiteId > 0 && fcmToken.Length > 0;
+            // Absent fields: only an install that takes (or took) part, and whose owner or
             // eligibility changed, re-plans; an old app that never opted in stays idle.
-            if (taskReminders.HasValue || ((received || receivesNow) && (previousSite != sdkSiteId || received != receivesNow)))
+            if (taskReminders.HasValue || appBadge.HasValue
+                || ((received || takesPartNow) && (previousSite != sdkSiteId || received != takesPartNow)))
             {
                 if (previousSite > 0) sitesToPlan.Add(previousSite);
                 sitesToPlan.Add(sdkSiteId);
@@ -203,18 +215,22 @@ public class SettingsGrpcService(
                 FcmToken = fcmToken,
                 SdkSiteId = sdkSiteId,
                 Platform = platform,
-                TaskReminders = taskReminders ?? false
+                TaskReminders = taskReminders ?? false,
+                AppBadge = appBadge ?? false
             };
             await deviceToken.Create(dbContext).ConfigureAwait(false);
             existing = deviceToken;
-            receivesNow = deviceToken.TaskReminders;
-            if (taskReminders.HasValue) sitesToPlan.Add(sdkSiteId);
+            takesPartNow = TakesPart(deviceToken);
+            if (taskReminders.HasValue || appBadge.HasValue) sitesToPlan.Add(sdkSiteId);
         }
 
-        // Rows retired for holding the same token: their workers lose this device's reminders.
+        // Rows retired for holding the same token: their workers lose this device's reminders and badge.
         sitesToPlan.UnionWith(await RetireStaleRowsForTokenAsync(appId, fcmToken, existing.Id).ConfigureAwait(false));
-        return new ReminderEffect(sitesToPlan, receivesNow);
+        return new TakesPartEffect(sitesToPlan, takesPartNow);
     }
+
+    /// <summary>The install wants task reminders or the app-icon badge (both are planned per worker).</summary>
+    private static bool TakesPart(DeviceToken token) => token.TaskReminders || token.AppBadge;
 
     public override async Task<ReportInstallResponse> ReportInstall(
         ReportInstallRequest request,
@@ -358,7 +374,7 @@ public class SettingsGrpcService(
             await row.Delete(dbContext).ConfigureAwait(false);
         }
 
-        return stale.Where(r => r.TaskReminders && r.SdkSiteId > 0).Select(r => r.SdkSiteId).Distinct().ToList();
+        return stale.Where(r => TakesPart(r) && r.SdkSiteId > 0).Select(r => r.SdkSiteId).Distinct().ToList();
     }
 
     private static string RequireNonEmpty(string raw, string fieldName)
