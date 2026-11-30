@@ -41,6 +41,33 @@ sends them through Firebase. This note is the contract between the server and th
 - **Old apps see nothing**: they never send the field, so they never get a task reminder, and the
   rest of `RegisterPushToken` behaves as before.
 
+## App-icon badge
+
+- `GetServerInfo.capabilities` contains `"task_badge"` when the server accepts the badge opt-in
+  and counts open tasks. `contract_version` is unchanged.
+- The app opts in per install with `RegisterPushToken`, independent of `task_reminders`:
+
+  ```proto
+  message RegisterPushTokenRequest {
+    ...
+    optional bool app_badge = 6;
+  }
+  ```
+
+  - `true`: this install shows the open-task count on the app icon. `false`: it does not. On
+    sign-out the app sends `task_reminders = false` and `app_badge = false`.
+  - **Absent** (every older app): the stored choice is kept; a new install starts at `false`. A
+    released app never sends it, so it never gets a badge.
+- **The count** (per worker, across every property the worker is on): open **overdue** tasks
+  (task tracker rows with `task_is_expired` and not completed) plus open tasks of **today** (the
+  worker's list of today, not completed), each (`event_id`, `plan_day_key`) once. Upcoming days
+  are not counted. The same reads and rules as the app's lists (`ListTaskTracker` and
+  `ListEvents` for today); "today" is the property's local date, as for reminders.
+- The planner recomputes it in its own pass for every worker with an opted-in install: when a
+  task of one of the worker's properties changes (the same change capture as reminders), and at
+  least every 15 minutes. A count is written only when every property of the worker was read
+  successfully; otherwise the last count stays.
+
 ## Payloads (sent by the background service)
 
 One FCM message per token. Ids are decimal strings, as on the gRPC and hub wires.
@@ -74,6 +101,10 @@ apns: { headers: { apns-collapse-id: "<tag>", apns-expiration: "<planned start a
   site, the same one the app's task titles use), with English as the fallback. Example: title
   `Feeding`, body `Starts at 07:00 · North farm`.
 - On Android an unknown `channel_id` falls back to the app's default channel.
+- **Badge:** to a token whose install opted in with `app_badge = true`, and only while the
+  worker's count is at most 3 hours old, the message also carries the count:
+  `aps.badge: <count>` and `android.notification.notification_count: <count>` (a count of 0 is
+  sent as 0). Every other token gets exactly the message above, without those two fields.
 
 ### `task_withdrawn` (silent), to every live eForm token of the worker, opted in or not
 

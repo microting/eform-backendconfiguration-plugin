@@ -7206,8 +7206,30 @@ public class BackendConfigurationCalendarService(
     /// Expired, uncompleted rows of a task with <c>ComplianceEnabled = false</c> are left
     /// out (#1325, <see cref="HiddenOverdueRule"/>).
     /// </remarks>
-    public async Task<OperationDataResult<List<CalendarTaskResponseModel>>> GetTaskTrackerList(
-        int propertyId, int? sdkSiteIdForFilter, int? languageId = null)
+    public Task<OperationDataResult<List<CalendarTaskResponseModel>>> GetTaskTrackerList(
+        int propertyId, int? sdkSiteIdForFilter, int? languageId = null) =>
+        TaskTrackerListAsync(propertyId, sdkSiteIdForFilter, languageId, bySite: null);
+
+    /// <inheritdoc />
+    public async Task<OperationDataResult<Dictionary<int, List<CalendarTaskResponseModel>>>> GetTaskTrackerListsBySite(
+        int propertyId, IReadOnlyCollection<int> sdkSiteIds, int? languageId)
+    {
+        var bySite = sdkSiteIds.Distinct().ToDictionary(site => site, _ => new List<CalendarTaskResponseModel>());
+        var result = await TaskTrackerListAsync(propertyId, null, languageId, bySite).ConfigureAwait(false);
+        return result.Success
+            ? new OperationDataResult<Dictionary<int, List<CalendarTaskResponseModel>>>(true, bySite)
+            : new OperationDataResult<Dictionary<int, List<CalendarTaskResponseModel>>>(false, result.Message);
+    }
+
+    /// <summary>
+    /// The body of <see cref="GetTaskTrackerList"/>. With <paramref name="bySite"/> (and no
+    /// <paramref name="sdkSiteIdForFilter"/>) every row is also added to the list of each site
+    /// key it passes the per-row Worker filter for, exactly as a call filtered on that site
+    /// would keep it.
+    /// </summary>
+    private async Task<OperationDataResult<List<CalendarTaskResponseModel>>> TaskTrackerListAsync(
+        int propertyId, int? sdkSiteIdForFilter, int? languageId,
+        Dictionary<int, List<CalendarTaskResponseModel>>? bySite)
     {
         try
         {
@@ -7350,6 +7372,17 @@ public class BackendConfigurationCalendarService(
                     .ConfigureAwait(false)
                 : [];
 
+            // Split by site (the badge count): a site is in tag T on this property exactly when it
+            // is a live member of T linked to this property, i.e. one of
+            // GetLiveMemberSiteIdsByPropertyAndTagAsync's members of (propertyId, T) — the same
+            // set GetTagIdsForSitesOnPropertyAsync reads in reverse. One lookup for all sites.
+            var teamMembersOnProperty = bySite is { Count: > 0 }
+                ? await workerTagMembershipService
+                    .GetLiveMemberSiteIdsByPropertyAndTagAsync(complianceWorkerTagIdsByArpId.Values
+                        .SelectMany(tagIds => tagIds).Distinct().Select(tagId => (propertyId, tagId)).ToList())
+                    .ConfigureAwait(false)
+                : new Dictionary<(int PropertyId, int TagId), HashSet<int>>();
+
             foreach (var compliance in compliances)
             {
                 complianceArpDict.TryGetValue(compliance.PlanningId, out var arp);
@@ -7399,6 +7432,23 @@ public class BackendConfigurationCalendarService(
                         && arpWorkerTagIds.Any(effectiveWorkerTagIds.Contains);
 
                     if (!siteMatch && !workerTagMatch)
+                    {
+                        continue;
+                    }
+                }
+
+                List<int>? matchedSites = null;
+                if (bySite != null)
+                {
+                    planningSiteIdsByPlanning.TryGetValue(compliance.PlanningId, out var rowPlanningSiteIds);
+                    var rowTagIds = complianceWorkerTagIdsByArpId.GetValueOrDefault(arp.Id);
+                    matchedSites = bySite.Keys
+                        .Where(site => rowPlanningSiteIds?.Contains(site) == true
+                                       || rowTagIds?.Any(tagId =>
+                                           teamMembersOnProperty.TryGetValue((propertyId, tagId), out var members)
+                                           && members.Contains(site)) == true)
+                        .ToList();
+                    if (matchedSites.Count == 0)
                     {
                         continue;
                     }
@@ -7517,6 +7567,7 @@ public class BackendConfigurationCalendarService(
                 };
 
                 result.Add(model);
+                foreach (var site in matchedSites ?? []) bySite![site].Add(model);
             }
 
             return new OperationDataResult<List<CalendarTaskResponseModel>>(true, result);

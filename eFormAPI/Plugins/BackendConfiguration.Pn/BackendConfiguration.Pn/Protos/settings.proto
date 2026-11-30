@@ -16,6 +16,10 @@ message RegisterPushTokenRequest {
   // Task reminders (capability "task_notifications"): true = this install shows them, false =
   // it does not. Absent (every older app) = the stored choice is kept; a new row starts false.
   optional bool task_reminders = 5;
+  // App-icon badge (capability "task_badge"): true = this install shows the count of open tasks
+  // (overdue + today) on the app icon, so task reminders may carry it; false = it does not.
+  // Absent (every older app) = the stored choice is kept; a new row starts false.
+  optional bool app_badge = 6;
 }
 message RegisterPushTokenResponse {}
 

@@ -62,7 +62,10 @@ public partial class EventsGrpcService
         Hubs.LiveHubContract.Capability,
         // Task reminders (package 12): opt in with RegisterPushToken.task_reminders; the
         // payloads are in docs/task-reminders-contract.md. Outside the proto's version too.
-        TaskReminders.TaskReminderContract.Capability
+        TaskReminders.TaskReminderContract.Capability,
+        // App-icon badge: opt in with RegisterPushToken.app_badge; a task reminder to an opted-in
+        // install carries the worker's open-task count (docs/task-reminders-contract.md).
+        TaskReminders.TaskBadgeContract.Capability
     ];
 
     /// <summary>
