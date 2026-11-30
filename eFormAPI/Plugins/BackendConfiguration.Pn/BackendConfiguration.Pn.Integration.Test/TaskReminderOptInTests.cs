@@ -7,6 +7,7 @@ using BackendConfiguration.Pn.Services.TaskReminders;
 using global::Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.Settings.V1;
 using NSubstitute;
 
@@ -51,16 +52,12 @@ public class TaskReminderOptInTests : TestBaseSetup
         return request;
     }
 
-    private async Task<bool> StoredBadgeAsync(string install = "install-1")
-    {
-        await using var db = CreateFreshBackendConfigurationDbContext();
-        return (await db.DeviceTokens.AsNoTracking().SingleAsync(t => t.InstallationId == install)).AppBadge;
-    }
 
-    private async Task<bool> StoredAsync(string install = "install-1")
+    private async Task<bool> StoredAsync(string install = "install-1", Func<DeviceToken, bool>? field = null)
     {
         await using var db = CreateFreshBackendConfigurationDbContext();
-        return (await db.DeviceTokens.AsNoTracking().SingleAsync(t => t.InstallationId == install)).TaskReminders;
+        var row = await db.DeviceTokens.AsNoTracking().SingleAsync(t => t.InstallationId == install);
+        return (field ?? (t => t.TaskReminders))(row);
     }
 
     [Test]
@@ -189,7 +186,7 @@ public class TaskReminderOptInTests : TestBaseSetup
     {
         await Service().RegisterPushToken(Request(null), Substitute.For<ServerCallContext>());
 
-        Assert.That(await StoredBadgeAsync(), Is.False, "a new row starts without the badge");
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.False, "a new row starts without the badge");
         Assert.That(_signals.AnyOptedIn, Is.False);
         Assert.That(_signals.DrainSites(), Is.Empty);
     }
@@ -198,17 +195,17 @@ public class TaskReminderOptInTests : TestBaseSetup
     public async Task TheBadgeOptIn_IsStored_KeptWhenAbsent_AndCanBeTurnedOff()
     {
         await Service().RegisterPushToken(Request(null, appBadge: true), Substitute.For<ServerCallContext>());
-        Assert.That(await StoredBadgeAsync(), Is.True);
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.True);
         Assert.That(await StoredAsync(), Is.False, "the badge leaves the reminder choice alone");
         Assert.That(_signals.AnyOptedIn, Is.True, "the capture gate opens at once");
         Assert.That(_signals.DrainSites(), Is.EqualTo(new[] { Site }), "the worker is counted");
 
         await Service().RegisterPushToken(Request(null), Substitute.For<ServerCallContext>());
-        Assert.That(await StoredBadgeAsync(), Is.True, "absent keeps the stored choice");
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.True, "absent keeps the stored choice");
         Assert.That(_signals.DrainSites(), Is.Empty, "nothing changed");
 
         await Service().RegisterPushToken(Request(false, appBadge: false), Substitute.For<ServerCallContext>());
-        Assert.That(await StoredBadgeAsync(), Is.False, "sign-out turns the badge off");
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.False, "sign-out turns the badge off");
         Assert.That(await StoredAsync(), Is.False);
         Assert.That(_signals.DrainSites(), Is.EqualTo(new[] { Site }));
     }
@@ -217,14 +214,14 @@ public class TaskReminderOptInTests : TestBaseSetup
     public async Task ANewRowWithTheBadge_StartsWithIt_AndTheReminderFieldStaysIndependent()
     {
         await Service().RegisterPushToken(Request(true, appBadge: false), Substitute.For<ServerCallContext>());
-        Assert.That((await StoredAsync(), await StoredBadgeAsync()), Is.EqualTo((true, false)));
+        Assert.That((await StoredAsync(), await StoredAsync(field: t => t.AppBadge)), Is.EqualTo((true, false)));
 
         await Service().RegisterPushToken(Request(true, install: "install-2", appBadge: true),
             Substitute.For<ServerCallContext>());
-        Assert.That((await StoredAsync("install-2"), await StoredBadgeAsync("install-2")), Is.EqualTo((true, true)));
+        Assert.That((await StoredAsync("install-2"), await StoredAsync("install-2", t => t.AppBadge)), Is.EqualTo((true, true)));
 
         await Service().RegisterPushToken(Request(false, install: "install-2"), Substitute.For<ServerCallContext>());
-        Assert.That((await StoredAsync("install-2"), await StoredBadgeAsync("install-2")), Is.EqualTo((false, true)),
+        Assert.That((await StoredAsync("install-2"), await StoredAsync("install-2", t => t.AppBadge)), Is.EqualTo((false, true)),
             "turning reminders off keeps the badge when app_badge is absent");
     }
 
@@ -242,7 +239,7 @@ public class TaskReminderOptInTests : TestBaseSetup
         Assert.That(_signals.DrainSites(), Is.EquivalentTo(new[] { Site, otherSite }),
             "the old owner's count and the new owner's count both change");
         Assert.That(_signals.AnyOptedIn, Is.True);
-        Assert.That(await StoredBadgeAsync(), Is.True, "the install keeps its choice");
+        Assert.That(await StoredAsync(field: t => t.AppBadge), Is.True, "the install keeps its choice");
     }
 
     [Test]

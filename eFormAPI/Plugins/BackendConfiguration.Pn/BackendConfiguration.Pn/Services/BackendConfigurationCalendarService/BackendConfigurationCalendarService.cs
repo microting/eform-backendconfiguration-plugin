@@ -7372,10 +7372,7 @@ public class BackendConfigurationCalendarService(
                     .ConfigureAwait(false)
                 : [];
 
-            // Split by site (the badge count): a site is in tag T on this property exactly when it
-            // is a live member of T linked to this property, i.e. one of
-            // GetLiveMemberSiteIdsByPropertyAndTagAsync's members of (propertyId, T) — the same
-            // set GetTagIdsForSitesOnPropertyAsync reads in reverse. One lookup for all sites.
+            // Split by site: the members of (propertyId, T) are the reverse of GetTagIdsForSitesOnPropertyAsync.
             var teamMembersOnProperty = bySite is { Count: > 0 }
                 ? await workerTagMembershipService
                     .GetLiveMemberSiteIdsByPropertyAndTagAsync(complianceWorkerTagIdsByArpId.Values
