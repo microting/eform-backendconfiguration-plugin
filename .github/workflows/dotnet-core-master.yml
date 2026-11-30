@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd]
+        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -315,12 +315,40 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: 11.0.x
+    # Release, so Unit Tests can use --no-build.
     - name: Build
-      run: dotnet build eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.sln
+      run: dotnet build -c Release eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.sln
     - name: Unit Tests
-      run: dotnet test --no-restore -c Release -v n eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Test/BackendConfiguration.Pn.Test.csproj
-    - name: Integration Tests
-      run: dotnet test --no-restore -c Release -v n eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/BackendConfiguration.Pn.Integration.Test.csproj
+      run: dotnet test --no-build -c Release -v n eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Test/BackendConfiguration.Pn.Test.csproj
+  # Integration tests split into shards by .github/scripts/integration-test-filter.sh (last shard = catch-all). Each shard builds the project itself, which is about as fast as downloading a ~600 MB build artifact.
+  test-dotnet-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Must equal integration-test-filter.sh --count (checked below).
+        shard: [1, 2, 3, 4]
+    steps:
+    - uses: actions/checkout@v4
+    - name: Check shard count
+      run: |
+        expected=$(.github/scripts/integration-test-filter.sh --count)
+        if [ "$expected" != "${{ strategy.job-total }}" ]; then
+          echo "::error::integration-test-filter.sh defines $expected shards but the matrix has ${{ strategy.job-total }}; update matrix.shard"
+          exit 1
+        fi
+    - name: Setup .NET Core
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+    - name: Build
+      run: dotnet build -c Release eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/BackendConfiguration.Pn.Integration.Test.csproj
+    - name: Integration Tests (shard ${{ matrix.shard }})
+      run: |
+        FILTER=$(.github/scripts/integration-test-filter.sh ${{ matrix.shard }})
+        echo "Filter: $FILTER"
+        dotnet test --no-build -c Release -v n --filter "$FILTER" eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/BackendConfiguration.Pn.Integration.Test.csproj
   test-angular-client:
     runs-on: ubuntu-latest
     steps:
