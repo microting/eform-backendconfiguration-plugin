@@ -4,6 +4,19 @@ import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse 
 import { fillInDialog } from './dialog-helpers';
 
 /**
+ * Steps the OPEN mat-datepicker one month back or forward and waits until its
+ * period label (`.mat-calendar-period-button`, e.g. "NOV. 2026") shows another month.
+ */
+export async function stepDatepickerMonth(page: Page, direction: 'previous' | 'next'): Promise<void> {
+  const calendar = page.locator('.mat-datepicker-content');
+  const periodLabel = calendar.locator('.mat-calendar-period-button');
+  const before = (await periodLabel.innerText({ timeout: UI_TIMEOUT })).trim();
+  await calendar.locator(`.mat-calendar-${direction}-button`).click({ timeout: UI_TIMEOUT });
+  await expect(periodLabel, `the datepicker must leave ${before} after a "${direction}" click`)
+    .not.toHaveText(before, { timeout: UI_TIMEOUT });
+}
+
+/**
  * Page object for the admin-only Task list page
  * (`/plugins/backend-configuration-pn/task-list`). Mirrors the thin,
  * locator-only style of `calendar-ui-enhancements.page.ts` — helpers only
@@ -666,8 +679,7 @@ export class TaskListPage {
     const calendar = this.page.locator('.mat-datepicker-content');
     await calendar.waitFor({ state: 'visible', timeout: 5000 });
     for (let i = 0; i < monthsBack; i++) {
-      await this.page.locator('.mat-calendar-previous-button').click();
-      await this.page.waitForTimeout(250);
+      await stepDatepickerMonth(this.page, 'previous');
     }
     const firstOfMonth = calendar
       .locator('.mat-calendar-body-cell-content')

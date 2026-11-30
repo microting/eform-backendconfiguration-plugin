@@ -1,4 +1,4 @@
-import { test, expect, Page, Response } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { generateRandmString } from '../../../helper-functions';
 import { CalendarUiEnhancementsPage } from '../calendar-ui-enhancements.page';
@@ -12,6 +12,15 @@ import {
   PropertyWorker,
 } from '../BackendConfigurationPropertyWorkers.page';
 import { customerDatabase, runMariadbSql } from '../db-helpers';
+import {
+  DetailsRow,
+  LABEL_CHANGE_EFORM,
+  LABEL_CHANGE_START_DATE,
+  expectApiSuccess,
+  isPrepareComplete,
+  isoDate,
+  loadDetailsRows,
+} from '../compliance-history-fixture';
 import {
   API_TIMEOUT,
   SLOW_API_TIMEOUT,
@@ -59,7 +68,6 @@ import {
  */
 
 const BASE_URL = 'http://localhost:4200';
-const COMPLIANCE_URL = `${BASE_URL}/plugins/backend-configuration-pn/compliance-report`;
 
 const property: PropertyCreateUpdate = {
   name: `oec-${generateRandmString(5)}`,
@@ -79,13 +87,6 @@ const worker: PropertyWorker = {
 const rand = generateRandmString(6);
 const task = `oec-task-${rand}`;
 
-// Danish batch-action labels (BackendConfiguration da.ts), matched as in
-// i/task-list-batch-start-date.spec.ts and x/task-list-batch-eform-tags.spec.ts.
-const LABEL_CHANGE_START_DATE = /Skift startdato/;
-const LABEL_CHANGE_EFORM = /Skift eForm/;
-const LABEL_PERIOD_12_MONTHS = /^\s*12 mdr\.\s*$/;
-const LABEL_STATUS_NOT_DONE = /^\s*Ikke udførte opgaver\s*$/;
-
 // One month back is enough: the 1st of last month is at least 28 days ago, so a
 // weekly series has at least four occurrences before today — and it keeps the
 // synchronous backfill inside change-start-date small.
@@ -94,55 +95,15 @@ const MONTHS_BACK = 1;
 const SDK_DB = customerDatabase('SDK');
 const ITEMS_PLANNING_DB = customerDatabase('eform-angular-items-planning-plugin');
 
-/** The subset of `ComplianceReportRowModel` this spec reads. */
-interface ComplianceRow {
-  complianceId: number;
-  taskDate: string;
-  title: string;
-  completed: boolean;
-  sdkCaseId: number;
-  eformId: number | null;
-  planningId: number;
-  checkListId: number | null;
-}
-
 // State handed from test to test (describe.serial runs them in order, in one worker).
 let seeded = false;
 let backdated = false;
 let eformX = 0;
-let retired: ComplianceRow | undefined;
-let live: ComplianceRow | undefined;
+let retired: DetailsRow | undefined;
+let live: DetailsRow | undefined;
 let emptyFieldValueId = 0;
 let rotationSimulated = false;
 let eformY = 0;
-
-// ---------------------------------------------------------------------------
-// Small utilities
-// ---------------------------------------------------------------------------
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function exactText(value: string): RegExp {
-  return new RegExp(`^\\s*${escapeRegExp(value)}\\s*$`);
-}
-
-function isoDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** Today minus 12 months, clamped at month ends — the page's `addClampedMonths(today, -12)`. */
-function twelveMonthsAgo(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  const targetMonth = d.getMonth() - 12;
-  d.setMonth(targetMonth);
-  if (d.getMonth() !== ((targetMonth % 12) + 12) % 12) {
-    d.setDate(0);
-  }
-  return d;
-}
 
 function requireId(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
@@ -171,79 +132,11 @@ function liveSitesCountSql(caseId: number): string {
   );
 }
 
-/** Asserts a 2xx response whose body carries `success: true`, and returns the parsed body. */
-async function expectApiSuccess(response: Response, what: string): Promise<any> {
-  expect(response.ok(), `${what} must return 2xx`).toBeTruthy();
-  const body = await response.json();
-  expect(body?.success, `${what} must succeed: ${JSON.stringify(body?.message ?? '')}`).toBe(true);
-  return body;
-}
-
 // ---------------------------------------------------------------------------
 // Compliance page
 // ---------------------------------------------------------------------------
 
-/** Opens a page-level mtx-select and picks the option whose label matches `label`. */
-async function pickFilterOption(page: Page, selectId: string, label: RegExp): Promise<void> {
-  await page.locator(selectId).click({ timeout: UI_TIMEOUT });
-  await page.locator('.ng-dropdown-panel .ng-option').filter({ hasText: label }).click({ timeout: UI_TIMEOUT });
-  // `.ng-value-label`, never `.ng-value` (whose innerText carries the × glyph).
-  await expect(page.locator(`${selectId} .ng-value-label`)).toHaveText(label, { timeout: UI_TIMEOUT });
-}
-
-/**
- * Opens Compliance → Detaljer for the seeded property over "12 mdr." under the
- * default "Ikke udførte opgaver" status, and returns the `/index` rows.
- *
- * The response wait is armed BEFORE the first gesture and matches on the request
- * BODY (a property is set and the period starts 12 months back), because each
- * filter change auto-fetches after a debounce: an `/index` for an earlier, partial
- * filter set must not be mistaken for the one this spec reads.
- */
-async function loadDetailsRows(page: Page): Promise<ComplianceRow[]> {
-  await page.goto(COMPLIANCE_URL);
-  await page.locator('#complianceFilterProperty').waitFor({ state: 'visible', timeout: SLOW_API_TIMEOUT });
-
-  const expectedFrom = isoDate(twelveMonthsAgo());
-  const indexResponse = waitForApiResponse(
-    page,
-    `POST compliance-report/index for property "${property.name}" from ${expectedFrom}`,
-    r => {
-      if (!r.url().includes('/api/backend-configuration-pn/compliance-report/index')
-        || r.request().method() !== 'POST') {
-        return false;
-      }
-      let body: any;
-      try {
-        body = r.request().postDataJSON();
-      } catch {
-        return false;
-      }
-      return body?.propertyId != null && body?.dateFrom === expectedFrom && body?.status === 'open';
-    },
-    SLOW_API_TIMEOUT
-  );
-  ignoreUnhandledRejections(indexResponse);
-
-  await pickFilterOption(page, '#complianceFilterProperty', exactText(property.name));
-  await pickFilterOption(page, '#complianceFilterPeriod', LABEL_PERIOD_12_MONTHS);
-  await page.locator('#complianceMode-details').click({ timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceMode-details')).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceFilterStatus .ng-value-label')).toHaveText(LABEL_STATUS_NOT_DONE, {
-    timeout: UI_TIMEOUT,
-  });
-
-  const body = await expectApiSuccess(await indexResponse, 'compliance-report/index');
-  const entities = (body?.model?.entities ?? []) as ComplianceRow[];
-  expect(
-    body?.model?.total,
-    `compliance-report/index paged its result (total ${body?.model?.total}, ${entities.length} rows returned): ` +
-      'the spec only reads the first page — widen the page size or narrow the period'
-  ).toBeLessThanOrEqual(entities.length);
-  return entities;
-}
-
-function findRow(rows: ComplianceRow[], complianceId: number, what: string): ComplianceRow {
+function findRow(rows: DetailsRow[], complianceId: number, what: string): DetailsRow {
   const row = rows.find(r => r.complianceId === complianceId);
   if (!row) {
     throw new Error(
@@ -252,13 +145,6 @@ function findRow(rows: ComplianceRow[], complianceId: number, what: string): Com
     );
   }
   return row;
-}
-
-function isPrepareComplete(r: Response): boolean {
-  return (
-    /\/api\/backend-configuration-pn\/calendar\/tasks\/\d+\/prepare-complete/.test(r.url())
-    && r.request().method() === 'POST'
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -394,7 +280,7 @@ test.describe.serial('Task list — eForm change moves overdue compliance entrie
     test.setTimeout(180000);
     expect(backdated, 'OEC01 must have backdated the event').toBe(true);
 
-    const rows = await loadDetailsRows(page);
+    const rows = await loadDetailsRows(page, property.name, 'not-done');
     const today = isoDate(new Date());
     const overdue = rows
       .filter(r => r.title === task && !r.completed && r.taskDate < today)
@@ -536,7 +422,7 @@ test.describe.serial('Task list — eForm change moves overdue compliance entrie
     test.setTimeout(180000);
     expect(eformY, 'OEC04 must have changed the eForm').toBeGreaterThan(0);
 
-    const rows = await loadDetailsRows(page);
+    const rows = await loadDetailsRows(page, property.name, 'not-done');
     const retiredAfter = findRow(rows, retired!.complianceId, 'retired entry R');
     const liveAfter = findRow(rows, live!.complianceId, 'live entry L');
     for (const [what, after] of [['retired entry R', retiredAfter], ['live entry L', liveAfter]] as const) {
@@ -585,7 +471,7 @@ test.describe.serial('Task list — eForm change moves overdue compliance entrie
     test.setTimeout(300000);
     expect(eformY, 'OEC04 must have changed the eForm').toBeGreaterThan(0);
 
-    await loadDetailsRows(page);
+    await loadDetailsRows(page, property.name, 'not-done');
     const row = page.locator(`.compliance-details .compliance-details__row[data-compliance-id="${retired!.complianceId}"]`);
     await expect(row, 'R must render exactly once in Detaljer').toHaveCount(1, { timeout: API_TIMEOUT });
     await expect(row).toHaveClass(/is-clickable/, { timeout: UI_TIMEOUT });
