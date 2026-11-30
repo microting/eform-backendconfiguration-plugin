@@ -54,8 +54,8 @@ public static class TaskBadgeCount
 internal sealed class TaskBadgeTally(TimeProvider timeProvider)
 {
     /// <summary>
-    /// How long a property's count may be summed: twice <see cref="TaskReminderOptions.ReplanAfter"/>,
-    /// the longest a property goes without a plan.
+    /// How long a property's count may be summed: twice the default
+    /// <see cref="TaskReminderOptions.ReplanAfter"/> (15 min), the longest a property goes without a plan.
     /// </summary>
     private static readonly TimeSpan PartMaxAge = TimeSpan.FromMinutes(30);
 

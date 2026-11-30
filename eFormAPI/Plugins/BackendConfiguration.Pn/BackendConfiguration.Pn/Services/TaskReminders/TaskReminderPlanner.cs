@@ -306,6 +306,8 @@ public sealed class TaskReminderPlanner(
     // badge's own scope). While one runs, no new badge read starts; reminder reads are not affected.
     private int _abandonedBadgeReads;
 
+    private readonly ConcurrentDictionary<int, DateTimeOffset> _badgeWarnings = new();
+
     // The last badge-only worker read per property: the next plan begins after it.
     private readonly ConcurrentDictionary<int, int> _lastBadgeSite = new();
 
@@ -801,7 +803,7 @@ public sealed class TaskReminderPlanner(
                 var result = await ReadBoundedAsync(calendar.GetTasksForWeek(EventsGrpcService.WorkerTaskListRequest(
                     propertyId, dayKey, dayKey, site, languages[site].Id))).ConfigureAwait(false);
                 if (result.Success && result.Model != null) today[site] = result.Model;
-                else WarnOncePerHour(propertyId, null);
+                else WarnBadgeOncePerHour(propertyId, null);
             }
 
             if (today.Count == 0) return touched;
@@ -809,7 +811,7 @@ public sealed class TaskReminderPlanner(
                 languages[today.Keys.First()].Id)).ConfigureAwait(false);
             if (!tracker.Success || tracker.Model == null)
             {
-                WarnOncePerHour(propertyId, null);
+                WarnBadgeOncePerHour(propertyId, null);
                 return touched;
             }
 
@@ -823,7 +825,7 @@ public sealed class TaskReminderPlanner(
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            WarnOncePerHour(propertyId, e);
+            WarnBadgeOncePerHour(propertyId, e);
             return touched;
         }
         finally
@@ -871,7 +873,7 @@ public sealed class TaskReminderPlanner(
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            WarnOncePerHour(propertyId, e);
+            WarnBadgeOncePerHour(propertyId, e);
         }
     }
 
@@ -991,6 +993,24 @@ public sealed class TaskReminderPlanner(
     }
 
     /// <summary>At most one Warning per property per hour (ids only), then Debug.</summary>
+    /// <summary>
+    /// At most one Warning per property per hour for the app-icon badge (ids only), then Debug. Its
+    /// own limit, so it never demotes a planning-failure warning.
+    /// </summary>
+    private void WarnBadgeOncePerHour(int propertyId, Exception? e)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (_badgeWarnings.TryGetValue(propertyId, out var last) && now - last < PropertyWarningRepeat)
+        {
+            logger.LogDebug(e, "Task badge: the count for property {PropertyId} failed again", propertyId);
+            return;
+        }
+
+        _badgeWarnings[propertyId] = now;
+        logger.LogWarning(e, "Task badge: the count for property {PropertyId} could not be read or written; reminders unaffected",
+            propertyId);
+    }
+
     private void WarnOncePerHour(int propertyId, Exception? e)
     {
         var now = timeProvider.GetUtcNow();

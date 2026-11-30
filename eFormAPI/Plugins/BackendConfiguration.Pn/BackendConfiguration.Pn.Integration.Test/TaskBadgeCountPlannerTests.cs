@@ -609,6 +609,27 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
         }
     }
 
+    [Test]
+    public async Task ABadgeFailure_DoesNotSilenceALaterPlanningFailureWarning()
+    {
+        var worker = await SiteAsync();
+        await TokenAsync(worker, badge: true, reminders: true);
+        var place = await PropertyAsync(worker);
+        await SeriesAsync(place, Today, [worker], startHour: 15.0);
+        var failing = "tracker";
+        using var host = NewHost(fail: (kind, _, _) => kind == failing);
+        using var planner = NewPlanner(host);
+
+        await planner.PlanPropertyAsync(place.PropertyId, CancellationToken.None); // the badge read fails
+        Assert.That(host.Warnings.WarningsOf<TaskReminderPlanner>(), Is.EqualTo(1), "one badge warning");
+
+        failing = "today"; // now the reminder read fails: a planning failure, in the same hour
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await planner.PlanPropertyAsync(place.PropertyId, CancellationToken.None);
+        Assert.That(host.Warnings.WarningsOf<TaskReminderPlanner>(), Is.EqualTo(2),
+            "the planning failure is warned too: the badge has its own hourly limit");
+    }
+
     /// <summary>Makes every write of a badge count fail, as a database fault would.</summary>
     private sealed class FailingBadgeWrites : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
     {
