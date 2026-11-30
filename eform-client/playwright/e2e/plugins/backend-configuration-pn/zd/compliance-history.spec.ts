@@ -4,28 +4,25 @@ import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import {
   DetailsRow,
-  LABEL_PERIOD_12_MONTHS,
   OverviewRow,
-  STATUS_FILTER,
   cleanupHistory,
   completeDetailsRow,
   copenhagenDate,
   exactText,
   expectApiSuccess,
-  isCompliancePost,
   loadDetailsRows,
   loadOverview,
   newHistoryFixture,
   openCompliancePage,
-  pickFilterOption,
+  reportCases,
+  reportSection,
   seedHistory,
-  selectComplianceMode,
+  showReport,
   todayCopenhagen,
-  twelveMonthsAgoIso,
+  waitForReport,
 } from '../compliance-history-fixture';
 import {
   API_TIMEOUT,
-  SLOW_API_TIMEOUT,
   UI_TIMEOUT,
   ignoreUnhandledRejections,
   leaveCurrentDocument,
@@ -36,9 +33,10 @@ import {
  * Compliance with real past history (shard zd, #1531).
  *
  * `../compliance-history-fixture.ts` builds a weekly task on its own property,
- * worker and no-mandatory-field eForm, and backdates it two months through the
- * task list's "Skift startdato", whose backfill writes one Compliance row per
- * past occurrence through production code. On top of that history:
+ * worker, no-mandatory-field eForm and report headline, and backdates it two
+ * months through the task list's "Skift startdato", whose backfill writes one
+ * Compliance row per past occurrence through production code. On top of that
+ * history:
  *
  *   CH01  the missed occurrences are overdue in Detaljer and counted in Oversigt;
  *         an occurrence dated today is not (#1374).
@@ -47,7 +45,10 @@ import {
  *   CH03  an occurrence completed TODAY is placed on its done date (#1370), not
  *         on its task date.
  *   CH04  deleting the property, with overdue and completed history, removes it
- *         from Oversigt, Detaljer, Rapport and the property filter (#1531).
+ *         from Oversigt, Detaljer, Rapport and the property filter (#1531). Rapport
+ *         is read BEFORE the delete too: the property's rows under the fixture's
+ *         headline section are the positive control that makes their absence
+ *         afterwards mean something.
  *
  * No count is hard-coded beyond what the scenario itself does (three on-time
  * completions): how many occurrences two months hold depends on the run date, so
@@ -119,14 +120,16 @@ test.describe.serial('Compliance with backdated history — overdue, band, done-
   });
 
   // =========================================================================
-  // Seed — eForm, property, worker, weekly task, "Skift eForm", "Skift startdato".
+  // Seed — eForm, property, worker, weekly task, "Skift eForm",
+  // "Skift rapportoverskrift", "Skift startdato".
   // =========================================================================
   test('seed: weekly task on its own eForm, backdated two months', async ({ page }) => {
-    // 8 min: login (up to 2 min on a cold app), an eForm create, a property, a
+    // 9 min: login (up to 2 min on a cold app), an eForm create, a property, a
     // worker with SDK provisioning (SLOW_API_TIMEOUT alone), the calendar load and
-    // one event create, then two batch actions — change-eform and change-start-date,
-    // whose synchronous backfill goes through the SDK (SLOW_API_TIMEOUT each).
-    test.setTimeout(480000);
+    // one event create, then three batch actions — change-eform, change-report-headline
+    // (a tag create first) and change-start-date, whose synchronous backfill goes
+    // through the SDK (SLOW_API_TIMEOUT each).
+    test.setTimeout(540000);
 
     await seedHistory(page, fx, MONTHS_BACK);
     seeded = true;
@@ -244,10 +247,56 @@ test.describe.serial('Compliance with backdated history — overdue, band, done-
   // CH04 — #1531: a deleted property is gone from every tab. Runs last.
   // =========================================================================
   test('CH04: a deleted property is gone from every tab (#1531)', async ({ page }) => {
-    // 6 min: login (up to 2 min), the property delete (API_TIMEOUT), then an
-    // Oversigt, a Detaljer and a Rapport load (SLOW_API_TIMEOUT each).
-    test.setTimeout(360000);
+    // 7 min: login (up to 2 min), a Rapport load before the delete, the property
+    // delete (API_TIMEOUT), then an Oversigt, a Detaljer and a Rapport load
+    // (SLOW_API_TIMEOUT each).
+    test.setTimeout(420000);
     expect(lateDone, 'CH03 must have left completed history behind').toBe(true);
+
+    // --- Rapport BEFORE the delete: the positive control ---------------------
+    // The fixture headline's section exists only through this task, and it holds
+    // the property's deployed cases (open and CH02/CH03's completed ones). Without
+    // it, "absent after the delete" could pass on a Rapport that never listed the
+    // property.
+    await leaveCurrentDocument(page);
+    const reportBefore = waitForReport(page);
+    await openCompliancePage(page);
+    const groupsBefore = await showReport(page, reportBefore);
+    const ownGroups = groupsBefore.filter(g => g.headlineName === fx.headline);
+    expect(
+      ownGroups,
+      `Rapport must have exactly one section for the fixture headline "${fx.headline}"; got ` +
+        JSON.stringify(groupsBefore.map(g => ({ id: g.headlineTagId, name: g.headlineName })))
+    ).toHaveLength(1);
+    const ownGroup = ownGroups[0];
+    expect(ownGroup.headlineTagId, 'the fixture headline section carries its tag id').not.toBeNull();
+    const ownTagId = ownGroup.headlineTagId!;
+    const ownCases = reportCases([ownGroup]);
+    expect(ownCases.length, 'the fixture headline section must list the property\'s answered cases')
+      .toBeGreaterThanOrEqual(1);
+    for (const c of ownCases) {
+      expect(c.propertyName, `Rapport row ${c.complianceId} must belong to the fixture property`).toBe(fx.propertyName);
+      expect(c.propertyId, `Rapport row ${c.complianceId} must belong to the fixture property`).toBe(propertyId);
+    }
+    expect(
+      ownCases.filter(c => c.completed).length,
+      'the CH02/CH03 completions are answered cases and must be in Rapport'
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      reportCases(groupsBefore).filter(c => c.propertyName === fx.propertyName).length,
+      'every Rapport row of the fixture property sits under its headline'
+    ).toBe(ownCases.length);
+
+    // A fresh shard has far fewer than COMPLIANCE_REPORT_PAGE_ROW_BUDGET (500)
+    // answered rows, so the section's rows are rendered, not collapsed.
+    const ownSection = reportSection(page, ownTagId);
+    await expect(ownSection, 'Rapport must render the fixture headline section once').toHaveCount(1, {
+      timeout: UI_TIMEOUT,
+    });
+    await expect(ownSection.locator('.compliance-report__heading')).toHaveText(exactText(fx.headline), {
+      timeout: UI_TIMEOUT,
+    });
+    await expect(ownSection.locator('mtx-grid')).toContainText(fx.propertyName, { timeout: UI_TIMEOUT });
 
     // --- delete the property, with its overdue and completed history ---------
     const propertiesPage = new BackendConfigurationPropertiesPage(page);
@@ -286,7 +335,6 @@ test.describe.serial('Compliance with backdated history — overdue, band, done-
     ).toHaveCount(0);
 
     // --- Rapport and the property filter, from one page load ------------------
-    const expectedFrom = twelveMonthsAgoIso();
     await leaveCurrentDocument(page);
     const dictionary = waitForApiResponse(
       page,
@@ -294,14 +342,8 @@ test.describe.serial('Compliance with backdated history — overdue, band, done-
       r => r.url().includes('/api/backend-configuration-pn/properties/dictionary') && r.request().method() === 'GET',
       API_TIMEOUT
     );
-    const report = waitForApiResponse(
-      page,
-      `POST compliance-report/eform-columns (status all, from ${expectedFrom})`,
-      r => isCompliancePost(r, 'eform-columns', body =>
-        body?.status === 'all' && body?.dateFrom === expectedFrom && body?.propertyId == null),
-      SLOW_API_TIMEOUT
-    );
-    ignoreUnhandledRejections(dictionary, report);
+    const reportAfter = waitForReport(page);
+    ignoreUnhandledRejections(dictionary);
     await openCompliancePage(page);
 
     const dictionaryBody = await expectApiSuccess(await dictionary, 'properties/dictionary');
@@ -316,17 +358,21 @@ test.describe.serial('Compliance with backdated history — overdue, band, done-
     await page.keyboard.press('Escape');
     await expect(page.locator('.ng-dropdown-panel')).toHaveCount(0, { timeout: UI_TIMEOUT });
 
-    // Rapport lists only tasks with a report headline (#1301), which this fixture's
-    // task has none of — so its absence there is checked on the response as well
-    // as on the page, but cannot fail on that rule alone.
-    await pickFilterOption(page, '#complianceFilterPeriod', LABEL_PERIOD_12_MONTHS);
-    await selectComplianceMode(page, 'report');
-    await pickFilterOption(page, '#complianceFilterStatus', STATUS_FILTER.all.label);
-    const reportBody = await expectApiSuccess(await report, 'compliance-report/eform-columns');
-    expect(JSON.stringify(reportBody?.model ?? null), 'Rapport data must not mention the deleted property')
-      .not.toContain(fx.propertyName);
-    await expect(page.locator('#complianceReportMeta')).toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceCasesRoot')).toHaveAttribute('aria-busy', 'false', { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceCasesRoot')).not.toContainText(fx.propertyName);
+    // Rapport: the rows the positive control saw before the delete are gone, and
+    // with them the fixture headline's section (no other task carries it).
+    const groupsAfter = await showReport(page, reportAfter);
+    expect(
+      reportCases(groupsAfter).filter(c => c.propertyId === propertyId || c.propertyName === fx.propertyName),
+      'Rapport must not list any row of the deleted property'
+    ).toHaveLength(0);
+    expect(
+      groupsAfter.filter(g => g.headlineTagId === ownTagId),
+      'the fixture headline section held only the deleted property\'s rows, so it must be gone'
+    ).toHaveLength(0);
+    await expect(reportSection(page, ownTagId)).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(
+      page.locator('#complianceCasesRoot .compliance-report__heading').filter({ hasText: exactText(fx.headline) })
+    ).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceCasesRoot')).not.toContainText(fx.propertyName, { timeout: UI_TIMEOUT });
   });
 });
