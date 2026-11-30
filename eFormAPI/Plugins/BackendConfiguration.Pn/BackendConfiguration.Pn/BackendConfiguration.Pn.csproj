@@ -282,18 +282,18 @@
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageReference Include="HtmlToOpenXml.dll" Version="3.5.0" />
     <PackageReference Include="Ical.Net" Version="5.2.4" />
-    <PackageReference Include="Microting.eForm" Version="11.0.1" />
+    <PackageReference Include="Microting.eForm" Version="11.0.2" />
     <PackageReference Include="Microting.EformAngularFrontendBase" Version="11.0.0" />
     <PackageReference Include="Microting.eFormApi.BasePn" Version="11.0.1" />
     <PackageReference Include="McMaster.NETCore.Plugins" Version="2.0.0" />
     <PackageReference Include="Microting.EformBackendConfigurationBase" Version="11.0.4" />
     <PackageReference Include="Microting.eFormCaseTemplateBase" Version="11.0.0" />
     <PackageReference Include="Microting.ItemsPlanningBase" Version="11.0.0" />
-    <PackageReference Include="Microting.TimePlanningBase" Version="11.0.0" />
+    <PackageReference Include="Microting.TimePlanningBase" Version="11.0.1" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.4.0.101" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.156.1" />
-    <PackageReference Include="Sentry" Version="7.0.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" />
+    <PackageReference Include="Sentry" Version="7.1.0" />
   </ItemGroup>
 
     <ItemGroup>
