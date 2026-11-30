@@ -300,13 +300,11 @@ public sealed class TaskReminderPlanner(
     // while no real change marked the property since and its local day is the same.
     private readonly ConcurrentDictionary<int, Carry> _remaining = new();
 
-    private readonly TaskBadgeTally _badges = new(timeProvider, logger);
+    private readonly TaskBadgeTally _badges = new(timeProvider);
 
     // App-icon badge reads abandoned at their deadline that are still running (each holds the
     // badge's own scope). While one runs, no new badge read starts; reminder reads are not affected.
     private int _abandonedBadgeReads;
-
-    internal int AbandonedBadgeReads => Volatile.Read(ref _abandonedBadgeReads);
 
     // The last badge-only worker read per property: the next plan begins after it.
     private readonly ConcurrentDictionary<int, int> _lastBadgeSite = new();
@@ -481,7 +479,15 @@ public sealed class TaskReminderPlanner(
                 }
 
                 // A badge worker taken off a property (or off all of them) gets the sum of the ones left.
-                await _badges.SettleAsync(db, sites, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await _badges.SettleAsync(db, sites, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    // Never at a reminder's cost; the properties marked above settle these workers again.
+                    logger.LogDebug(e, "Task badge: settling marked workers failed; their properties settle them");
+                }
             }
             catch
             {
@@ -702,7 +708,8 @@ public sealed class TaskReminderPlanner(
             }
 
             // A reminder read abandoned above still uses this scope's context.
-            await SettleBadgesAsync(abandoned is null ? db : null, toSettle, cancellationToken).ConfigureAwait(false);
+            await SettleBadgesAsync(db, ownScope: abandoned != null, toSettle, propertyId, cancellationToken)
+                .ConfigureAwait(false);
 
             var leftOver = unread.Concat(redo).ToHashSet();
             if (leftOver.Count > 0)
@@ -753,15 +760,9 @@ public sealed class TaskReminderPlanner(
     }
 
     /// <summary>
-    /// The app-icon badge of one property's badge workers, on its own scope, after the reminder
-    /// reads. Reminder workers' reads of today (<paramref name="reminderReads"/>, null = failed)
-    /// are reused; badge-only workers get their own read of today (only when
-    /// <paramref name="readBadgeOnly"/>: not again in every pass of a round carried over); then one
-    /// task tracker read for all of them. Each read has <see cref="TaskReminderOptions.BadgeReadTimeout"/>;
-    /// a read past it is abandoned with this scope, and no badge read starts until it has ended. A
-    /// failure or timeout records nothing (warned once an hour per property) and is retried at the
-    /// property's next plan; it never touches reminder state. Returns the workers whose count on
-    /// this property was invalidated or recorded, to be settled. Throws only when stopping.
+    /// Counts one property's badge workers on the badge's own scope and deadline, reusing reminder
+    /// workers' reads of today. A failure or timeout records nothing, never touches reminder state,
+    /// and is retried at the property's next plan. Returns the workers to settle.
     /// </summary>
     private async Task<HashSet<int>> CountBadgesAsync(int propertyId, string dayKey, IReadOnlySet<int> badgeSites,
         IReadOnlyCollection<int> reminderSites, IReadOnlyDictionary<int, List<CalendarTaskResponseModel>?> reminderReads,
@@ -776,7 +777,7 @@ public sealed class TaskReminderPlanner(
 
         var today = reminderReads.Where(r => r.Value != null).ToDictionary(r => r.Key, r => r.Value!);
         var badgeOnly = readBadgeOnly ? badgeSites.Where(s => !reminderSites.Contains(s)).Order().ToList() : [];
-        if (today.Count + badgeOnly.Count == 0 || AbandonedBadgeReads > 0) return touched;
+        if (today.Count + badgeOnly.Count == 0 || Volatile.Read(ref _abandonedBadgeReads) > 0) return touched;
 
         var scope = scopeFactory.CreateAsyncScope();
         Task? abandoned = null;
@@ -800,7 +801,7 @@ public sealed class TaskReminderPlanner(
                 var result = await ReadBoundedAsync(calendar.GetTasksForWeek(EventsGrpcService.WorkerTaskListRequest(
                     propertyId, dayKey, dayKey, site, languages[site].Id))).ConfigureAwait(false);
                 if (result.Success && result.Model != null) today[site] = result.Model;
-                else _badges.WarnOncePerHour(propertyId, null);
+                else WarnOncePerHour(propertyId, null);
             }
 
             if (today.Count == 0) return touched;
@@ -808,7 +809,7 @@ public sealed class TaskReminderPlanner(
                 languages[today.Keys.First()].Id)).ConfigureAwait(false);
             if (!tracker.Success || tracker.Model == null)
             {
-                _badges.WarnOncePerHour(propertyId, null);
+                WarnOncePerHour(propertyId, null);
                 return touched;
             }
 
@@ -822,7 +823,7 @@ public sealed class TaskReminderPlanner(
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _badges.WarnOncePerHour(propertyId, e);
+            WarnOncePerHour(propertyId, e);
             return touched;
         }
         finally
@@ -848,19 +849,30 @@ public sealed class TaskReminderPlanner(
         }
     }
 
-    /// <summary>Settles badge totals on <paramref name="db"/>, or on a scope of its own when null.</summary>
-    private async Task SettleBadgesAsync(BackendConfigurationPnDbContext? db, IReadOnlyCollection<int> sites,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Settles badge totals on <paramref name="db"/>, or with <paramref name="ownScope"/> on a scope of
+    /// its own (an abandoned read still uses <paramref name="db"/>). A failure never fails the plan:
+    /// it is warned at most once an hour and the totals settle at a later plan.
+    /// </summary>
+    private async Task SettleBadgesAsync(BackendConfigurationPnDbContext db, bool ownScope, IReadOnlyCollection<int> sites,
+        int propertyId, CancellationToken cancellationToken)
     {
         if (sites.Count == 0) return;
-        if (db != null)
+        try
         {
-            await _badges.SettleAsync(db, sites, cancellationToken).ConfigureAwait(false);
-            return;
-        }
+            if (!ownScope)
+            {
+                await _badges.SettleAsync(db, sites, cancellationToken).ConfigureAwait(false);
+                return;
+            }
 
-        await using var scope = scopeFactory.CreateAsyncScope();
-        await _badges.SettleAsync(ContextFor(scope.ServiceProvider), sites, cancellationToken).ConfigureAwait(false);
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await _badges.SettleAsync(ContextFor(scope.ServiceProvider), sites, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            WarnOncePerHour(propertyId, e);
+        }
     }
 
     /// <summary>

@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using SdkConstants = Microting.eForm.Infrastructure.Constants.Constants;
@@ -52,17 +51,17 @@ public static class TaskBadgeCount
 /// <c>WorkerTaskBadgeCounts</c>. A total is written only when every property the worker is on now
 /// has a count read for its current local day within <see cref="PartMaxAge"/>.
 /// </summary>
-internal sealed class TaskBadgeTally(TimeProvider timeProvider, ILogger logger)
+internal sealed class TaskBadgeTally(TimeProvider timeProvider)
 {
-    /// <summary>How long a property's count may be summed (a property is re-read at least every 15 minutes).</summary>
-    internal static readonly TimeSpan PartMaxAge = TimeSpan.FromMinutes(30);
-
-    private static readonly TimeSpan WarningRepeat = TimeSpan.FromHours(1);
+    /// <summary>
+    /// How long a property's count may be summed: twice <see cref="TaskReminderOptions.ReplanAfter"/>,
+    /// the longest a property goes without a plan.
+    /// </summary>
+    private static readonly TimeSpan PartMaxAge = TimeSpan.FromMinutes(30);
 
     private sealed record Part(int Count, string DayKey, DateTime ReadAtUtc);
 
     private readonly ConcurrentDictionary<(int Site, int PropertyId), Part> _parts = new();
-    private readonly ConcurrentDictionary<int, DateTimeOffset> _warnings = new();
 
     /// <summary>The worker's count on the property is unknown until recorded again.</summary>
     public void Invalidate(int site, int propertyId) => _parts.TryRemove((site, propertyId), out _);
@@ -122,20 +121,6 @@ internal sealed class TaskBadgeTally(TimeProvider timeProvider, ILogger logger)
 
             if (complete) await UpsertAsync(db, worker, total, now, cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>At most one Warning per property per hour (ids only), then Debug.</summary>
-    public void WarnOncePerHour(int propertyId, Exception? e)
-    {
-        var now = timeProvider.GetUtcNow();
-        if (_warnings.TryGetValue(propertyId, out var last) && now - last < WarningRepeat)
-        {
-            logger.LogDebug(e, "Task badge: property {PropertyId} could not be counted again", propertyId);
-            return;
-        }
-
-        _warnings[propertyId] = now;
-        logger.LogWarning(e, "Task badge: property {PropertyId} could not be counted; its next plan retries it", propertyId);
     }
 
     /// <summary>One row per worker, inserted or updated in place (never deleted); atomic for concurrent writers.</summary>

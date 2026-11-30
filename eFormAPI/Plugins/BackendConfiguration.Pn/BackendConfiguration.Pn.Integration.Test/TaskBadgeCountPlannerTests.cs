@@ -270,7 +270,7 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
 
     /// <summary>Optional failure of a read: (kind "today"/"tracker", property, site or null) → throw.</summary>
     private LiveChangeTestHost NewHost(Reads? reads = null, Func<string, int, int?, bool>? fail = null, bool connected = true,
-        Func<int, Task>? trackerGate = null)
+        Func<int, Task>? trackerGate = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[]? interceptors = null)
     {
         return new LiveChangeTestHost(ConnectionStringFor("420_eform-backend-configuration-plugin"),
             ConnectionStringFor("420_eform-angular-items-planning-plugin"), _core,
@@ -316,7 +316,7 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
                     return calendar;
                 });
                 s.AddSingleton(_signals);
-            }, connected);
+            }, connected, interceptors);
     }
 
     private TaskReminderPlanner NewPlanner(LiveChangeTestHost host) =>
@@ -607,6 +607,45 @@ public class TaskBadgeCountPlannerTests : TestBaseSetup
         {
             release.TrySetResult();
         }
+    }
+
+    /// <summary>Makes every write of a badge count fail, as a database fault would.</summary>
+    private sealed class FailingBadgeWrites : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("INSERT INTO WorkerTaskBadgeCounts")
+                ? throw new InvalidOperationException("badge write broken")
+                : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    [Test]
+    public async Task AFailingBadgeWrite_NeverCostsAReminder()
+    {
+        var reminderWorker = await SiteAsync();
+        await TokenAsync(reminderWorker, badge: true, reminders: true);
+        var place = await PropertyAsync(reminderWorker);
+        await SeriesAsync(place, Today, [reminderWorker], startHour: 15.0);
+        var unlinked = await SiteAsync(); // on no property: its total (0) is written when it is marked
+        await TokenAsync(unlinked, badge: true);
+        using var host = NewHost(interceptors: [new FailingBadgeWrites()]);
+        using var planner = NewPlanner(host);
+
+        _signals.MarkSite(unlinked);
+        _signals.MarkSite(reminderWorker);
+        await planner.RunPassAsync(CancellationToken.None);
+
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            Assert.That(await db.TaskNotifications.CountAsync(n => n.PropertyId == place.PropertyId), Is.EqualTo(1),
+                "the pass plans the reminder although the badge write fails");
+        }
+
+        Assert.That(await planner.PlanPropertyAsync(place.PropertyId, CancellationToken.None), Is.True,
+            "the plan settles: a badge failure is not a planning failure");
+        Assert.That(await BadgeAsync(reminderWorker), Is.Null);
+        Assert.That(await BadgeAsync(unlinked), Is.Null);
     }
 
     // ------------------------------------------------------------------ parity with the app
