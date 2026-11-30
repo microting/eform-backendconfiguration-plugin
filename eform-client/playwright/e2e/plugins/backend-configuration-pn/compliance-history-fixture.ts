@@ -5,6 +5,7 @@ import { generateRandmString } from '../../helper-functions';
 import { CalendarUiEnhancementsPage } from './calendar-ui-enhancements.page';
 import { TaskListPage, stepDatepickerMonth } from './task-list.page';
 import { BackendConfigurationPropertiesPage } from './BackendConfigurationProperties.page';
+import { dialogReady } from './dialog-helpers';
 import {
   BackendConfigurationPropertyWorkersPage,
   WorkerRowObject,
@@ -34,6 +35,11 @@ import {
  * fields, which is why `p/calendar-complete.spec.ts` cannot save a completion.
  * With this eForm the Detaljer complete dialog saves with no answers at all.
  *
+ * The task also gets its own report headline, created in the task list's
+ * "Skift rapportoverskrift" dialog: Rapport lists only tasks with a headline
+ * (#1301), and a fresh CI database has no planning tags at all, so without it
+ * the task would never reach Rapport.
+ *
  * The catch-up on compliance list reads is throttled per property for 10
  * minutes. Every fixture owns its property, so its first read is never
  * throttled, and the backfill inside change-start-date does not depend on it;
@@ -48,6 +54,7 @@ export const COMPLIANCE_URL = `${BASE_URL}/plugins/backend-configuration-pn/comp
 // Danish labels (BackendConfiguration da.ts), matched as in the OEC spec.
 export const LABEL_CHANGE_START_DATE = /Skift startdato/;
 export const LABEL_CHANGE_EFORM = /Skift eForm/;
+export const LABEL_CHANGE_REPORT_HEADLINE = /Skift rapportoverskrift/;
 export const LABEL_PERIOD_12_MONTHS = /^\s*12 mdr\.\s*$/;
 
 /** The Detaljer/Rapport status control: fixture name → API value and Danish label. */
@@ -66,6 +73,8 @@ export interface HistoryFixture {
   workerName: string;
   workerFirstName: string;
   workerSurname: string;
+  /** The task's report headline (a PlanningTag created by `seedHistory`): its Rapport section's heading. */
+  headline: string;
   /** The backdated start date as the task list renders it (dd-MM-yyyy); empty until `seedHistory`. */
   backdatedTo: string;
 }
@@ -195,6 +204,35 @@ export async function selectComplianceMode(page: Page, mode: 'details' | 'report
   await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
 }
 
+/** One `ComplianceReportCaseModel` — a Rapport row (`POST compliance-report/eform-columns`). */
+export interface ReportCase {
+  complianceId: number;
+  sdkCaseId: number;
+  propertyId: number;
+  propertyName: string;
+  title: string;
+  taskDate: string;
+  completed: boolean;
+}
+
+/** One `ComplianceReportHeadlineGroupModel`: a Rapport section, one table per eForm under it. */
+export interface ReportGroup {
+  headlineTagId: number | null;
+  headlineName: string | null;
+  tagsCaption: string;
+  templates: { checkListId: number; checkListName: string; cases: ReportCase[] }[];
+}
+
+/** Every row of a Rapport response, across its sections and their eForm tables. */
+export function reportCases(groups: ReportGroup[]): ReportCase[] {
+  return groups.flatMap(g => (g.templates ?? []).flatMap(t => t.cases ?? []));
+}
+
+/** A Rapport section, addressed by its `data-section-key` (`h{headlineTagId}`, compliance-report-sections.ts). */
+export function reportSection(page: Page, headlineTagId: number): Locator {
+  return page.locator(`#complianceCasesRoot section.compliance-report__section[data-section-key="h${headlineTagId}"]`);
+}
+
 // ---------------------------------------------------------------------------
 // Fixture lifecycle
 // ---------------------------------------------------------------------------
@@ -210,6 +248,7 @@ export function newHistoryFixture(rand: string): HistoryFixture {
     workerName: `${workerFirstName} ${workerSurname}`,
     workerFirstName,
     workerSurname,
+    headline: `CH Overskrift ${rand}`,
     backdatedTo: '',
   };
 }
@@ -217,7 +256,8 @@ export function newHistoryFixture(rand: string): HistoryFixture {
 /**
  * Builds the history through the UI: eForm (core My eForms), property and worker
  * (SDK site provisioning), a weekly calendar task, "Skift eForm" onto the eForm,
- * then "Skift startdato" `monthsBack` months back, whose synchronous backfill
+ * "Skift rapportoverskrift" onto a headline created in that dialog, then
+ * "Skift startdato" `monthsBack` months back, whose synchronous backfill
  * (`EnsureComplianceForOccurrenceAsync`) writes one Compliance row + SDK case per
  * past occurrence. Expects a logged-in page. Sets `fx.backdatedTo`.
  */
@@ -281,7 +321,56 @@ export async function seedHistory(page: Page, fx: HistoryFixture, monthsBack: nu
     timeout: API_TIMEOUT,
   });
 
-  // 5. "Skift startdato" — the backdate. A saved batch action clears the selection.
+  // 5. "Skift rapportoverskrift" onto a NEW headline, created in the dialog (RH3 in
+  // j/task-list-batch-report-headline.spec.ts). BEFORE the backdate: change-start-date
+  // round-trips the headline (BuildUpdateModel carries ItemPlanningTagId), so the
+  // backfill runs on a task that already has it, and no later task edit can touch
+  // the backfilled history.
+  await taskListPage.selectRow(fx.taskTitle);
+  await taskListPage.pickBatchAction(LABEL_CHANGE_REPORT_HEADLINE);
+  const headlineSelect = page.locator('#batchReportHeadlineSelect');
+  await dialogReady(page, headlineSelect);
+  await headlineSelect.click({ timeout: UI_TIMEOUT });
+  await page.locator('.ng-dropdown-panel').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  const tagCreated = waitForApiResponse(
+    page,
+    'POST items-planning-pn/tags (the new report headline)',
+    r => /\/api\/items-planning-pn\/tags$/.test(r.url().split('?')[0]) && r.request().method() === 'POST',
+    API_TIMEOUT
+  );
+  ignoreUnhandledRejections(tagCreated);
+  // pressSequentially, not fill(): ng-select's addTag path listens to key events.
+  await headlineSelect.locator('input').pressSequentially(fx.headline, { delay: 30 });
+  // The addTag option for exactly the typed name. ng-select renders it as
+  // `<span class="ng-tag-label">Opret ny</span>"<typed>"`: the typed text is a
+  // SIBLING of .ng-tag-label, so the text filter goes on the option itself.
+  const addTagOption = page
+    .locator('.ng-dropdown-panel .ng-option')
+    .filter({ has: page.locator('.ng-tag-label') })
+    .filter({ hasText: fx.headline });
+  await expect(addTagOption, 'the headline select must offer to add the typed headline').toHaveCount(1, {
+    timeout: UI_TIMEOUT,
+  });
+  await addTagOption.click({ timeout: UI_TIMEOUT });
+  await expectApiSuccess(await tagCreated, 'report headline tag create');
+  await expect(headlineSelect.locator('.ng-value-label')).toHaveText(exactText(fx.headline), { timeout: UI_TIMEOUT });
+
+  const changeHeadline = waitForApiResponse(
+    page,
+    'POST task-list/change-report-headline',
+    r => r.url().endsWith('/api/backend-configuration-pn/task-list/change-report-headline') && r.request().method() === 'POST',
+    SLOW_API_TIMEOUT
+  );
+  ignoreUnhandledRejections(changeHeadline);
+  await expect(taskListPage.batchModalSubmitButton()).toBeEnabled({ timeout: UI_TIMEOUT });
+  await taskListPage.submitModal();
+  await expectApiSuccess(await changeHeadline, 'change-report-headline');
+  await taskListPage.waitForModalClosed();
+  await expect(taskListPage.columnCell(fx.taskTitle, 'overskrift')).toHaveText(exactText(fx.headline), {
+    timeout: API_TIMEOUT,
+  });
+
+  // 6. "Skift startdato" — the backdate. A saved batch action clears the selection.
   await taskListPage.selectRow(fx.taskTitle);
   await taskListPage.pickBatchAction(LABEL_CHANGE_START_DATE);
   const expectedDate = await taskListPage.pickPastStartDate(monthsBack);
@@ -498,6 +587,40 @@ export async function loadOverview(page: Page): Promise<OverviewRow[]> {
     'Oversigt must render one row per returned property'
   ).toHaveCount(rows.length, { timeout: UI_TIMEOUT });
   return rows;
+}
+
+/**
+ * Arms the wait for Rapport's `POST compliance-report/eform-columns` over "12 mdr.",
+ * status "all", every property. Call it after `leaveCurrentDocument` and before
+ * `openCompliancePage`, then hand it to `showReport`. Matched on the request BODY:
+ * the mode switch first fetches with the default status.
+ */
+export function waitForReport(page: Page): Promise<Response> {
+  const expectedFrom = twelveMonthsAgoIso();
+  const report = waitForApiResponse(
+    page,
+    `POST compliance-report/eform-columns (status all, from ${expectedFrom}, every property)`,
+    r => isCompliancePost(r, 'eform-columns', body =>
+      body?.status === 'all' && body?.dateFrom === expectedFrom && body?.propertyId == null),
+    SLOW_API_TIMEOUT
+  );
+  ignoreUnhandledRejections(report);
+  return report;
+}
+
+/**
+ * On a loaded Compliance page: "12 mdr.", Rapport, "Alle opgaver". Returns the
+ * `eform-columns` groups (`report` from `waitForReport`) once the page has
+ * rendered them — the meta line is up and the card no longer busy.
+ */
+export async function showReport(page: Page, report: Promise<Response>): Promise<ReportGroup[]> {
+  await pickFilterOption(page, '#complianceFilterPeriod', LABEL_PERIOD_12_MONTHS);
+  await selectComplianceMode(page, 'report');
+  await pickFilterOption(page, '#complianceFilterStatus', STATUS_FILTER.all.label);
+  const body = await expectApiSuccess(await report, 'compliance-report/eform-columns');
+  await expect(page.locator('#complianceReportMeta')).toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceCasesRoot')).toHaveAttribute('aria-busy', 'false', { timeout: UI_TIMEOUT });
+  return (body?.model ?? []) as ReportGroup[];
 }
 
 /**
