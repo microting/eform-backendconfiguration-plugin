@@ -688,10 +688,7 @@ public class ComplianceReportOverviewTests : TestBaseSetup
 
         var gone = await SeedSeries("Ejendom Slettet", "T", today.AddDays(-60));
         await SeedCalendarConfig(gone.ArpId);
-        var goneProperty = await BackendConfigurationPnDbContext!.Properties
-            .FirstAsync(p => p.Id == gone.PropertyId);
-        goneProperty.WorkflowState = Constants.WorkflowStates.Removed;
-        await BackendConfigurationPnDbContext.SaveChangesAsync();
+        await RemoveProperty(gone.PropertyId);
 
         var service = BuildService(core);
         var result = await service.Overview(Request(today.AddDays(-60), today.AddDays(30)));
@@ -702,6 +699,154 @@ public class ComplianceReportOverviewTests : TestBaseSetup
             Assert.That(result.Model!.Rows, Has.Count.EqualTo(1));
             Assert.That(result.Model.Rows[0].PropertyId, Is.EqualTo(kept.PropertyId));
         });
+    }
+
+    /// <summary>
+    /// #1531 — a deleted property keeps its Compliance rows (the property delete never
+    /// touches them), and before the fix those rows brought it back: Oversigt grew a row
+    /// for it through <c>Aggregate</c>'s lazy branch, and Detaljer listed its occurrences.
+    ///
+    /// <para>
+    /// The removed property is given every kind of row the report reads: an open overdue
+    /// occurrence, a completed one, a completed one whose Compliance row is soft-removed
+    /// (the history the #1370 rule keeps for a live property), and a live ARP + planning,
+    /// so the #1332 projection would list its future occurrences too. None may appear.
+    /// A live property with one row proves the endpoints still answer.
+    /// </para>
+    /// </summary>
+    [Test]
+    public async Task ComplianceReport_RemovedPropertyWithRowsInTheWindow_IsListedNowhere()
+    {
+        var core = await GetCore();
+        var today = DateTime.UtcNow.Date;
+
+        var kept = await SeedSeries("Ejendom A", "T", today.AddDays(-60));
+        await SeedCalendarConfig(kept.ArpId);
+        await SeedCompliance(kept.PlanningId, kept.PropertyId, kept.AreaId,
+            today.AddDays(-1), await SeedSdkCase(50));
+
+        var gone = await SeedSeries("Ejendom B (slettet)", "T", today.AddDays(-60));
+        await SeedCalendarConfig(gone.ArpId);
+        await SeedCompliance(gone.PlanningId, gone.PropertyId, gone.AreaId,
+            today.AddDays(-3), await SeedSdkCase(50));
+        await SeedCompliance(gone.PlanningId, gone.PropertyId, gone.AreaId,
+            today.AddDays(-10), await SeedSdkCase(100));
+        await SeedCompliance(gone.PlanningId, gone.PropertyId, gone.AreaId,
+            today.AddDays(-17), await SeedSdkCase(100), removed: true);
+        await RemoveProperty(gone.PropertyId);
+
+        var service = BuildService(core);
+        var from = today.AddDays(-60);
+        var to = today.AddDays(30);
+
+        var overview = await service.Overview(Request(from, to));
+        var index = await service.Index(new ComplianceReportRequestModel
+        {
+            DateFrom = from, DateTo = to, Status = "all", IncludeProjected = true,
+            BoardIds = [], TagIds = [], SiteIds = [],
+            PageIndex = 0, PageSize = 0
+        });
+
+        Assert.That(overview.Success, Is.True, overview.Message);
+        Assert.That(index.Success, Is.True, index.Message);
+        Assert.Multiple(() =>
+        {
+            Assert.That(overview.Model!.Rows.Select(r => r.PropertyId),
+                Is.EqualTo(new[] { kept.PropertyId }), "Oversigt lists the live property only");
+            Assert.That(overview.Model.Totals.Total, Is.EqualTo(1),
+                "the removed property's rows reach no total");
+            Assert.That(index.Model!.Entities.Where(e => e.PropertyId == gone.PropertyId), Is.Empty,
+                "Detaljer lists no occurrence of the removed property, open, done or projected");
+            Assert.That(index.Model.Entities.Where(e => e.PropertyId == kept.PropertyId), Is.Not.Empty);
+        });
+    }
+
+    /// <summary>
+    /// #1531 — the property filter cannot reach a removed property either: a stale id
+    /// (a bookmarked URL, a dropdown loaded before the delete) answers with nothing.
+    /// </summary>
+    [Test]
+    public async Task ComplianceReport_PropertyFilterOnRemovedProperty_ReturnsNothing()
+    {
+        var core = await GetCore();
+        var today = DateTime.UtcNow.Date;
+
+        var gone = await SeedSeries("Ejendom B (slettet)", "T", today.AddDays(-60));
+        await SeedCalendarConfig(gone.ArpId);
+        await SeedCompliance(gone.PlanningId, gone.PropertyId, gone.AreaId,
+            today.AddDays(-3), await SeedSdkCase(50));
+        await RemoveProperty(gone.PropertyId);
+
+        var service = BuildService(core);
+        var from = today.AddDays(-60);
+        var to = today.AddDays(30);
+
+        var overview = await service.Overview(Request(from, to, propertyId: gone.PropertyId));
+        var index = await service.Index(new ComplianceReportRequestModel
+        {
+            DateFrom = from, DateTo = to, Status = "all", IncludeProjected = true,
+            PropertyId = gone.PropertyId,
+            BoardIds = [], TagIds = [], SiteIds = [],
+            PageIndex = 0, PageSize = 0
+        });
+
+        Assert.That(overview.Success, Is.True, overview.Message);
+        Assert.That(index.Success, Is.True, index.Message);
+        Assert.Multiple(() =>
+        {
+            Assert.That(overview.Model!.Rows, Is.Empty);
+            Assert.That(index.Model!.Entities, Is.Empty);
+            Assert.That(index.Model.Total, Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// #1531 — the projection pins a planning's lowest-Id live ARP and only then checks
+    /// the property. When that ARP sits on a removed property, the planning projects
+    /// nothing: it must not surface under the removed property's name.
+    /// </summary>
+    [Test]
+    public async Task ComplianceReport_ProjectionPinnedOnRemovedPropertyArp_ListsNoFutureRow()
+    {
+        var core = await GetCore();
+        var today = DateTime.UtcNow.Date;
+
+        var gone = await SeedSeries("Ejendom B (slettet)", "T", today.AddDays(-60));
+        await SeedCalendarConfig(gone.ArpId);
+        var (keptAreaId, keptPropertyId) = await SeedAreaAndProperty("Ejendom A");
+        var sharedArp = new AreaRulePlanning
+        {
+            AreaRuleId = gone.AreaRuleId, PropertyId = keptPropertyId, AreaId = keptAreaId,
+            ItemPlanningId = gone.PlanningId,
+            StartDate = DateTime.SpecifyKind(today.AddDays(-60), DateTimeKind.Utc), Status = true,
+            RepeatType = 2, RepeatEvery = 1, RepeatWeekdaysCsv = "1", DayOfWeek = 1,
+            ComplianceEnabled = true,
+            WorkflowState = Constants.WorkflowStates.Created, CreatedByUserId = 1, UpdatedByUserId = 1
+        };
+        await BackendConfigurationPnDbContext!.AreaRulePlannings.AddAsync(sharedArp);
+        await BackendConfigurationPnDbContext.SaveChangesAsync();
+        await SeedCalendarConfig(sharedArp.Id);
+        await RemoveProperty(gone.PropertyId);
+
+        var service = BuildService(core);
+        var index = await service.Index(new ComplianceReportRequestModel
+        {
+            DateFrom = today.AddDays(-60), DateTo = today.AddDays(30), Status = "all",
+            IncludeProjected = true,
+            BoardIds = [], TagIds = [], SiteIds = [],
+            PageIndex = 0, PageSize = 0
+        });
+
+        Assert.That(index.Success, Is.True, index.Message);
+        Assert.That(index.Model!.Entities.Where(e => e.PropertyId == gone.PropertyId), Is.Empty);
+    }
+
+    /// <summary>Soft-removes a property the way the property delete does — the property row only.</summary>
+    private async Task RemoveProperty(int propertyId)
+    {
+        var property = await BackendConfigurationPnDbContext!.Properties.FirstAsync(p => p.Id == propertyId);
+        property.WorkflowState = Constants.WorkflowStates.Removed;
+        await BackendConfigurationPnDbContext.SaveChangesAsync();
     }
 
     /// <summary>
