@@ -47,7 +47,7 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  *   materialised Compliance row + SDK case OPEN. This is the same
  *   materialise-then-cancel fixture that `r/calendar-compliance-view.spec.ts`
  *   used before #1170 deleted it; `u/compliance-details-complete-worker-groups
- *   .spec.ts` and `s/compliance-overview.spec.ts` carry it now.
+ *   .spec.ts` and `k/compliance-overview.spec.ts` carry it now.
  *   Only after that does the spec swap the eForm — so the assertions run
  *   against an occurrence that WAS deployed with A, which is exactly the case
  *   the old code got wrong.
@@ -83,11 +83,9 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  * both the UI text and the ids. Picking BY LABEL (never by `.nth()`) matches
  * the project convention — option order shifts whenever the seed list changes.
  *
- * Lives in `t/` — the Playwright shard matrix is one job per subdirectory, and
- * `t/` is one of the lightest calendar shards (2 suites). Its sibling
- * `calendar-edit-fields.spec.ts` is the edit-modal field round-trip suite, so
- * an "edit-modal field change must propagate" regression sits with its closest
- * relative instead of piling a fourth heavy suite onto `p/`.
+ * Shard placement balances CI time; every calendar suite seeds its own data.
+ * Its closest relative is the edit-modal field round-trip suite
+ * `za/calendar-edit-fields.spec.ts`.
  *
  * Matrix coverage (EFC01–EFC03):
  *   EFC01 — one-off event, deployed with A, edited to B: calendar/preview show

@@ -50,8 +50,8 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  *   E16 — edit compliance toggle flips complianceEnabled, forces active.[here]
  *   E17 — past event is read-only.                  [fixme — can't seed past]
  *
- * Lives in `r/` to share the matrix slot with the create/move/resize/copy
- * suites; reuses CalendarUiEnhancementsPage and the same property/worker seed
+ * Shard placement balances CI time; every calendar suite seeds its own data.
+ * Reuses CalendarUiEnhancementsPage and the same property/worker seed
  * pattern as calendar-create-fields.spec.ts. Seeds TWO workers so E13
  * (add/remove assignees) has 2 options to pick.
  */

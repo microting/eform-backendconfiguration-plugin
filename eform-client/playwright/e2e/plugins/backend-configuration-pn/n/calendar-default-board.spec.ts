@@ -30,8 +30,8 @@ const boardB = 'B-' + generateRandmString(5);
 // The panel deliberately stays open across check/uncheck gestures.
 //
 // The locators themselves live on CalendarUiEnhancementsPage so this spec and
-// `r/calendar-ui-enhancements.spec.ts` cannot drift apart; the page object is
-// a thin wrapper over `page`, so constructing one per call is free.
+// `zb/calendar-ui-enhancements-toolbar.spec.ts` cannot drift apart; the page
+// object is a thin wrapper over `page`, so constructing one per call is free.
 function ui(page: import('@playwright/test').Page): CalendarUiEnhancementsPage {
   return new CalendarUiEnhancementsPage(page);
 }

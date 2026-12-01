@@ -47,9 +47,9 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  *   M10 — one-off scope irrelevant: cross-day move, no scope modal, whole
  *         event relocates (day + time).                                    [here]
  *
- * Lives in `r/` to share the matrix slot with the resize / edit-scope /
- * copy suites; reuses CalendarUiEnhancementsPage and the same property/
- * worker seed pattern as calendar-resize.spec.ts.
+ * Shard placement balances CI time; every calendar suite seeds its own data.
+ * Reuses CalendarUiEnhancementsPage and the same property/worker seed pattern
+ * as calendar-resize.spec.ts.
  */
 
 const property: PropertyCreateUpdate = {

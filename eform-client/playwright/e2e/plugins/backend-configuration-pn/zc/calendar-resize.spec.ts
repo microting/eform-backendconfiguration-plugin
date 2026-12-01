@@ -19,8 +19,8 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  * suite proves the UI plumbing (gesture → optimistic update → scope
  * modal → backend → reload) works end to end.
  *
- * Lives in `r/` to share the matrix slot with the existing UI-enhancement
- * suite. Reuses the same property/worker seed pattern.
+ * Shard placement balances CI time; every calendar suite seeds its own data.
+ * Reuses the same property/worker seed pattern.
  */
 
 const property: PropertyCreateUpdate = {

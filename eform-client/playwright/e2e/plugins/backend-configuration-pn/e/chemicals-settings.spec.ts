@@ -7,8 +7,9 @@ import { API_TIMEOUT, UI_TIMEOUT } from '../wait-helpers';
 
 /**
  * W5 "Ejendomsindstillinger - Kemi" (flutter-chemistry spec section 11): stock toggle, digest
- * recipients, fixed thresholds, digest preview. Shard e runs on a fresh database; the spec seeds one
- * property through the UI. The first user (the CI admin) is the only one Kemi is open to until GA.
+ * recipients, fixed thresholds, digest preview. The spec seeds its own property through the UI and
+ * finds it by name, so earlier specs in the same shard do not matter. The first user (the CI admin)
+ * is the only one Kemi is open to until GA.
  */
 const property: PropertyCreateUpdate = {
   name: `Kemi-settings-${generateRandmString(6)}`, chrNumber: generateRandmString(5), address: generateRandmString(5), cvrNumber: '1111111',
