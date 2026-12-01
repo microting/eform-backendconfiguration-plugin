@@ -43,9 +43,9 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  *   R08 — one-off resize below 15 min clamps duration to 0.25 h.          [here]
  *   R09 — completed-occurrence resize rejected (test.fixme — see comment).[here]
  *
- * Lives in `r/` to share the matrix slot with the existing resize / move /
- * edit-scope suites; reuses CalendarUiEnhancementsPage and the same
- * property/worker seed pattern as calendar-resize.spec.ts.
+ * Shard placement balances CI time; every calendar suite seeds its own data.
+ * Reuses CalendarUiEnhancementsPage and the same property/worker seed pattern
+ * as calendar-resize.spec.ts.
  */
 
 const property: PropertyCreateUpdate = {

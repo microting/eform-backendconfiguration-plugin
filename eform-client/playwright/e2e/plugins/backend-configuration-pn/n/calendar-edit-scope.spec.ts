@@ -24,8 +24,8 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  * mutate, then read earlier/later weeks) but exercise an EDIT-modal field
  * change (start time / title) rather than a drag gesture.
  *
- * Lives in `r/` alongside the resize + UI-enhancement suites; reuses the
- * same property/worker seed pattern and the shared page object.
+ * Shard placement balances CI time; every calendar suite seeds its own data.
+ * Reuses the same property/worker seed pattern and the shared page object.
  */
 
 const property: PropertyCreateUpdate = {

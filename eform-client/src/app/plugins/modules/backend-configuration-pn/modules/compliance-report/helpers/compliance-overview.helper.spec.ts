@@ -46,7 +46,7 @@ import {
  *    ported, onto `OVERVIEW_COLUMNS` in the first describe below; Angular's own
  *    interpolation escaping replaces the `escHtml` case; and the remaining four
  *    are asserted against the real DOM by the Playwright suite
- *    `playwright/e2e/plugins/backend-configuration-pn/zg/compliance-overview.spec.ts`
+ *    `playwright/e2e/plugins/backend-configuration-pn/k/compliance-overview.spec.ts`
  *    (column order, sorted-header marking, the empty state, row order).
  *  - **1 export case** — `export rows mirror the rendered table and end with
  *    totals`. That is #1169's, and #1169 is not merged; it belongs with the

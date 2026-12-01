@@ -54,7 +54,7 @@ test.describe.serial('Calendar: re-entering without a page reload (#1292)', () =
   });
 
   test.afterAll(async ({ browser }) => {
-    // Non-fatal teardown, same shape as r/calendar-ui-enhancements.spec.ts.
+    // Non-fatal teardown, same shape as calendar-ui-enhancements.fixture.ts.
     const page = await browser.newPage().catch((err: any) => {
       console.log(`afterAll cleanup failed (non-fatal): could not open a cleanup page: ${err?.message ?? err}`);
       return undefined;

@@ -47,7 +47,7 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  *     else completes silently in place" branch in the UI (that used to gate
  *     on the old ToggleComplete's RequiresForm flag). Every modal opened in
  *     e2e embeds the seeded task's eForm (`app-case-edit-element`), which
- *     carries mandatory fields (see `s/compliance-overview.spec.ts`'s seed
+ *     carries mandatory fields (see `k/compliance-overview.spec.ts`'s seed
  *     comment — inherited from `r/calendar-compliance-view.spec.ts`, deleted
  *     by #1170). `#completeSaveBtn` is gated only on
  *     `selectedWorkerId != null && !!replyElement.doneAt` (both auto-filled
@@ -575,7 +575,7 @@ test.describe.serial('Calendar task completion (#894)', () => {
   //   fixme rationale: materialization now actually happens as soon as the
   //   combined modal opens — `PrepareComplete` calls
   //   `EnsureComplianceForOccurrenceAsync` synchronously inside the
-  //   prepare-complete POST (see `s/compliance-overview.spec.ts`'s seed, which
+  //   prepare-complete POST (see `k/compliance-overview.spec.ts`'s seed, which
   //   already exercises this on-demand-materialize-then-cancel path; it was
   //   `r/calendar-compliance-view.spec.ts`'s until #1170 deleted that file).
   //   What remains unautomatable here is asserting the row PERSISTS through

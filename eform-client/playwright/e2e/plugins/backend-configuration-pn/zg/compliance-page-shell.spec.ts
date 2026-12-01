@@ -24,7 +24,7 @@ import { waitForApiResponse, ignoreUnhandledRejections, API_TIMEOUT, UI_TIMEOUT 
  * `=== 1` races the debounce, so the specs wait for the response instead.
  * The rows themselves belong to #1164 (Oversigt), #1165 (Detaljer) and #1167
  * (Rapport) and are asserted by their own suites — Oversigt's is
- * `compliance-overview.spec.ts`, in this same shard. Where a child has not
+ * `k/compliance-overview.spec.ts`. Where a child has not
  * landed the result container is deliberately empty after a fetch and the
  * pagination reads "Ingen resultater".
  *
