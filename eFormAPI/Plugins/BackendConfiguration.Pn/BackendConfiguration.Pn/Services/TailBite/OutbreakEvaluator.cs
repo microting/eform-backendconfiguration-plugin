@@ -78,11 +78,7 @@ public static class OutbreakEvaluator
             var ends = eligible.Select(r => r.EffectiveAt).Where(x => x >= t && x <= horizon).Distinct().OrderBy(x => x);
             foreach (var windowEnd in ends)
             {
-                var inWindow = eligible.Where(r => r.EffectiveAt > windowEnd - window && r.EffectiveAt <= windowEnd).ToList();
-                var bitten = inWindow.Sum(r => (long)r.Minor + r.Severe);
-                var severe = inWindow.Sum(r => (long)r.Severe);
-                var fires = (rule.MinBittenPigs is { } mb && bitten >= mb) || (rule.MinSevere is { } ms && severe >= ms);
-                if (!fires) continue;
+                if (!FiresInWindow(rule, eligible, windowEnd)) continue;
 
                 // Step 6: open at the earliest window end and link eligible rows in (end-W, t+W].
                 var linked = eligible.Where(r => r.EffectiveAt > windowEnd - window && r.EffectiveAt <= horizon).Select(r => r.RowId).ToList();
@@ -91,6 +87,23 @@ public static class OutbreakEvaluator
             }
         }
         return decisions;
+    }
+
+    /// <summary>
+    /// Whether the rule fires on some window of these rows: a window of the rule's length ending at one of their EffectiveAt
+    /// (the moments a window can first reach a threshold) holding enough bitten (minor + severe) or severe pigs.
+    /// </summary>
+    public static bool FiresInSomeWindow(EvalRule rule, IReadOnlyCollection<EvalRow> rows)
+        => rows.Select(r => r.EffectiveAt).Distinct().Any(windowEnd => FiresInWindow(rule, rows, windowEnd));
+
+    // The rows in (windowEnd - W, windowEnd] reach the rule's bitten or severe threshold (§6.2 step 5).
+    private static bool FiresInWindow(EvalRule rule, IEnumerable<EvalRow> rows, DateTime windowEnd)
+    {
+        var window = TimeSpan.FromDays(rule.WindowDays);
+        var inWindow = rows.Where(r => r.EffectiveAt > windowEnd - window && r.EffectiveAt <= windowEnd).ToList();
+        var bitten = inWindow.Sum(r => (long)r.Minor + r.Severe);
+        var severe = inWindow.Sum(r => (long)r.Severe);
+        return (rule.MinBittenPigs is { } mb && bitten >= mb) || (rule.MinSevere is { } ms && severe >= ms);
     }
 
     public static int Depth(EvaluationSnapshot snapshot, int locationId)
