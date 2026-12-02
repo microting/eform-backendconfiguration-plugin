@@ -76,11 +76,20 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
     public async Task<IReadOnlyList<OutbreakSummary>> ListAsync(int callerSiteId, int propertyId, bool openOnly)
     {
         await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
+        return await SummariesAsync(db, propertyId, openOnly);
+    }
+
+    /// <summary>
+    /// The outbreak list of <see cref="ListAsync"/> without its caller check, for a service that has already checked for an
+    /// enabled tail-bite manager of the property (the overview).
+    /// </summary>
+    internal static async Task<IReadOnlyList<OutbreakSummary>> SummariesAsync(BackendConfigurationPnDbContext db, int propertyId, bool openOnly)
+    {
         var outbreaks = await db.TailBiteOutbreaks.AsNoTracking()
             .Where(o => o.PropertyId == propertyId && o.WorkflowState != Removed && (!openOnly || o.ClosedAt == null))
             .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id).ToListAsync();
         var ids = outbreaks.Select(o => o.Id).ToList();
-        var counts = await PigCountsAsync(ids);
+        var counts = await PigCountsAsync(db, ids);
         var assessments = await db.TailBiteRiskAssessments.AsNoTracking()
             .Where(a => ids.Contains(a.OutbreakId) && a.WorkflowState != Removed)
             .Select(a => new { a.Id, a.OutbreakId }).ToListAsync();
@@ -114,7 +123,7 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
                                      where link.OutbreakId == outbreakId && link.WorkflowState != Removed
                                      orderby row.RegistrationId
                                      select row.RegistrationId).Distinct().ToListAsync();
-        var counts = await PigCountsAsync([outbreakId]);
+        var counts = await PigCountsAsync(db, [outbreakId]);
         var summary = Summary(o, assessment is not null, actions.Count(IsOpenFunc), counts.GetValueOrDefault(outbreakId));
         return new OutbreakDetail(summary, o.RuleId, o.RuleVersion, registrationIds,
             assessment is null ? null : FactorAnswers.FromAssessment(assessment),
@@ -137,7 +146,8 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
 
     // Bitten = minor + severe (spec §5). Cancelled registrations stay linked for the audit trail, and imported rows stay
     // linked for the lists, but neither is counted (TailBiteCounting).
-    private async Task<Dictionary<int, (int Bitten, int Severe)>> PigCountsAsync(IReadOnlyCollection<int> outbreakIds)
+    private static async Task<Dictionary<int, (int Bitten, int Severe)>> PigCountsAsync(BackendConfigurationPnDbContext db,
+        IReadOnlyCollection<int> outbreakIds)
     {
         var rows = await TailBiteOutbreakRows.Of(db, outbreakIds).Counted()
             .Select(x => new { x.OutbreakId, x.Row.MinorCount, x.Row.SevereCount }).ToListAsync();
@@ -354,7 +364,8 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
 
     // ---------- helpers ----------
 
-    private static readonly Expression<Func<TailBiteAssessmentAction, bool>> IsOpen = a => a.DoneAt == null && a.WithdrawnAt == null;
+    // Internal: the overview counts open follow-ups by the same rule.
+    internal static readonly Expression<Func<TailBiteAssessmentAction, bool>> IsOpen = a => a.DoneAt == null && a.WithdrawnAt == null;
     private static readonly Func<TailBiteAssessmentAction, bool> IsOpenFunc = IsOpen.Compile();
 
     // Every outbreak write: the property must have tail biting switched on, checked again on committed state in the lock.

@@ -34,6 +34,7 @@ using BackendConfiguration.Pn.Services.GrpcServices;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
 /// <summary>
 /// Read-only queries for the tail-bite web admin (sub-project 3) that the foundation's services do not answer.
@@ -140,15 +141,22 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
     public async Task<IReadOnlyList<OccupancyDto>> CurrentOccupancyAsync(int callerSiteId, int propertyId)
     {
         await RequireWorkerOrNoAccessAsync(callerSiteId, propertyId);
-        var now = clock.GetUtcNow().UtcDateTime;
+        return (await CurrentOccupancyRecordsAsync(db, propertyId, clock.GetUtcNow().UtcDateTime))
+            .Select(o => new OccupancyDto(o.LocationId, o.PigCount, o.Source, Utc(o.ValidFrom)))
+            .ToList();
+    }
+
+    /// <summary>The current record of each live location, ordered by location id; no caller check (the callers make their own).</summary>
+    internal static async Task<IReadOnlyList<TailBiteOccupancy>> CurrentOccupancyRecordsAsync(BackendConfigurationPnDbContext db,
+        int propertyId, DateTime nowUtc)
+    {
         var rows = await (from o in db.TailBiteOccupancies.AsNoTracking()
                           join l in db.TailBiteLocations on o.LocationId equals l.Id
-                          where l.PropertyId == propertyId && l.WorkflowState != Removed && o.WorkflowState != Removed && o.ValidFrom <= now
+                          where l.PropertyId == propertyId && l.WorkflowState != Removed && o.WorkflowState != Removed && o.ValidFrom <= nowUtc
                           select o).ToListAsync();
         return rows.GroupBy(o => o.LocationId)
             .Select(g => g.OrderByDescending(o => o.ValidFrom).ThenByDescending(o => o.Id).First())
             .OrderBy(o => o.LocationId)
-            .Select(o => new OccupancyDto(o.LocationId, o.PigCount, o.Source, Utc(o.ValidFrom)))
             .ToList();
     }
 
