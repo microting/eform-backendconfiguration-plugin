@@ -431,9 +431,11 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
     public async Task ListAndGet_PigCounts_LeaveOutImportedCancelledAndRemovedRows()
     {
         var id = await SetUpManagerWithOutbreakAsync();
-        var (live, liveRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 2, 1), (Pen310Id, 3, 0));
-        var imported = new TailBiteRegistrationLocation { RegistrationId = live.Id, LocationId = Pen310Id, MinorCount = 4, SevereCount = 2,
-            CountUnknown = true };
+        var (_, liveRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 2, 1), (Pen310Id, 3, 0));
+        // (RegistrationId, LocationId) is unique: the imported row needs its own registration.
+        var (importedReg, _) = await SeedRegistrationAsync(Now, false);
+        var imported = new TailBiteRegistrationLocation { RegistrationId = importedReg.Id, LocationId = Pen309Id,
+            MinorCount = 4, SevereCount = 2, CountUnknown = true };
         await imported.Create(Db);
         var (_, cancelledRows) = await SeedRegistrationAsync(Now, true, (Pen309Id, 5, 5));
         var (removedReg, removedRegRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 7, 7));
