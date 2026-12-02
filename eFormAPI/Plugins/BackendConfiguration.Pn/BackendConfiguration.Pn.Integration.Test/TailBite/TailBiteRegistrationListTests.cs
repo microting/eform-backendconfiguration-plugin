@@ -271,9 +271,10 @@ public class TailBiteRegistrationListTests : TailBiteTestBase
         await outbreak.Create(Db);
         await new TailBiteOutbreakLink { OutbreakId = outbreak.Id, RegistrationLocationId = mineRows[0] }.Create(Db);
         await new TailBiteOutbreakLink { OutbreakId = outbreak.Id, RegistrationLocationId = mineRows[1] }.Create(Db);
+        // On another location: only one open outbreak per location is allowed (IX_TailBiteOutbreaks_OpenKey).
         var removedOutbreak = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = StableAId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = mine.Id
+            PropertyId = PropertyId, LocationId = SectionId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = mine.Id
         };
         await removedOutbreak.Create(Db);
         await new TailBiteOutbreakLink { OutbreakId = removedOutbreak.Id, RegistrationLocationId = mineRows[0] }.Create(Db);
