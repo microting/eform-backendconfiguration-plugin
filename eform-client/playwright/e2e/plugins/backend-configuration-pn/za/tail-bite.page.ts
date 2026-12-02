@@ -5,6 +5,8 @@ import { fillInDialog } from '../dialog-helpers';
 const BASE_URL = 'http://localhost:4200';
 const API = '/api/backend-configuration-pn/tail-bite';
 
+// A copy of TAIL_BITE_TABS in the app's modules/tail-bite/shared/tail-bite-route.ts (Playwright cannot import app code):
+// keep the paths and the `tailBiteTab<X>` ids in sync with it.
 export type TailBiteTab = 'outbreaks' | 'locations' | 'rules' | 'action-types';
 const TAB_IDS: Record<TailBiteTab, string> = {
   outbreaks: 'Outbreaks',

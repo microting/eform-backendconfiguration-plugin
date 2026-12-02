@@ -42,8 +42,9 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
     private TailBiteWebQueryService Sut()
     {
         var access = NewAccess();
-        return new(Db, access, Resolver(), Clock, new TailBiteOutbreakService(Db, new TailBitePropertyLock(Db), access, Clock, CoreHelper()),
-            new TailBitePhotoQuery(Db));
+        var propertyLock = new TailBitePropertyLock(Db);
+        return new(Db, access, Resolver(), Clock, new TailBiteOutbreakService(Db, propertyLock, access, Clock, CoreHelper()),
+            new TailBitePhotoQuery(Db), new TailBiteSetupService(Db, propertyLock, access, new TailBiteSnapshotLoader(Db), Clock));
     }
 
     // ---------- properties and workers ----------
@@ -99,6 +100,24 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
             new TailBitePropertyStatus(PropertyId, "Ejendom Test", true),
         }));
         Assert.That(await Sut().ListCallerPropertiesAsync(ForeignSite), Is.Empty);
+    }
+
+    [Test]
+    public async Task ListCallerProperties_FlagsWhetherTheCallerIsATailBiteManagerOfEachProperty()
+    {
+        await SeedTreeAsync(enabled: true);
+        await SeedWorkerAsync(ManagerSite);
+        await SeedWorkerAsync(ManagerSite, manager: true);   // manager if any of the caller's rows says so
+        await SeedWorkerAsync(WorkerSite);
+
+        Assert.That(await Sut().ListCallerPropertiesAsync(ManagerSite), Is.EqualTo(new[]
+        {
+            new TailBitePropertyStatus(PropertyId, "Ejendom Test", true, IsManager: true),
+        }));
+        Assert.That(await Sut().ListCallerPropertiesAsync(WorkerSite), Is.EqualTo(new[]
+        {
+            new TailBitePropertyStatus(PropertyId, "Ejendom Test", true, IsManager: false),
+        }));
     }
 
     [Test]

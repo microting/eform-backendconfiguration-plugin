@@ -26,6 +26,8 @@ export interface TailBitePropertyStatus {
   propertyId: number;
   name: string;
   enabled: boolean;
+  /** The caller is a tail-bite manager of the property. Filled by my-properties only; the plugin-admin list leaves it false. */
+  isManager: boolean;
 }
 
 /**
