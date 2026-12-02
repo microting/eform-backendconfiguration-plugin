@@ -320,14 +320,9 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
         if (outbreaks.Count == 0) return;
 
         var ids = outbreaks.Select(o => o.Id).ToList();
-        // PigCountsAsync's rows, less those with an unknown count (as TailBiteSnapshotLoader feeds the evaluator).
-        var liveRowsByOutbreak = (await (from link in db.TailBiteOutbreakLinks.AsNoTracking()
-                                         join row in db.TailBiteRegistrationLocations.AsNoTracking() on link.RegistrationLocationId equals row.Id
-                                         join reg in db.TailBiteRegistrations.AsNoTracking() on row.RegistrationId equals reg.Id
-                                         where ids.Contains(link.OutbreakId) && link.WorkflowState != Removed
-                                               && row.WorkflowState != Removed && reg.WorkflowState != Removed && reg.CancelledAt == null
-                                               && !row.CountUnknown
-                                         select new { link.OutbreakId, row.Id, row.LocationId, reg.EffectiveAt, row.MinorCount, row.SevereCount })
+        // The rows that count (TailBiteCounting), the same ones PigCountsAsync sums and TailBiteSnapshotLoader feeds the evaluator.
+        var liveRowsByOutbreak = (await TailBiteOutbreakRows.Of(db, ids).Counted()
+                .Select(x => new { x.OutbreakId, x.Row.Id, x.Row.LocationId, x.Registration.EffectiveAt, x.Row.MinorCount, x.Row.SevereCount })
                 .ToListAsync())
             .ToLookup(x => x.OutbreakId, x => new EvalRow(x.Id, x.LocationId, x.EffectiveAt, x.MinorCount, x.SevereCount,
                 Cancelled: false, LinkedToClosed: false));
