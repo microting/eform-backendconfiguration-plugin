@@ -12,6 +12,7 @@ import {
   TailBiteOutbreakDetail,
   TailBiteOutbreakRegistrations,
   TailBiteOutbreakSummary,
+  TailBiteOverview,
   TailBitePropertyStatus,
   TailBiteRule,
   TailBiteRuleInput,
@@ -206,7 +207,12 @@ export class BackendConfigurationPnTailBiteService {
     return this.apiBaseService.getBlobData(this.url(`photos/${photoUuid}`));
   }
 
-  // ---------- reports (manager only) ----------
+  // ---------- overview and reports (manager only) ----------
+
+  /** The Overview tab: the weeks from the week of `from` ("yyyy-MM-dd") to this week. */
+  getOverview(propertyId: number, from: string): Observable<OperationDataResult<TailBiteOverview>> {
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/overview`), {from});
+  }
 
   /** "What triggers outbreaks": yes answers per risk factor over the last `months` months (1..36). */
   getFactorReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteFactorReport>> {

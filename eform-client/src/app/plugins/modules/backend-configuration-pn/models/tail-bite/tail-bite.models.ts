@@ -244,3 +244,43 @@ export interface TailBiteFactorReport {
   notAssessed: number;
   factors: TailBiteFactorCount[];
 }
+
+/** GET .../properties/{id}/overview (the Overview tab). Weeks are named by their Monday ("yyyy-MM-dd", Copenhagen). */
+export interface TailBiteOverview {
+  weeks: {weekStart: string}[];
+  kpis: TailBiteOverviewKpis;
+  /** Barns (depth 1) and their sections (depth 2) in tree order, bitten pigs per week of `weeks`. */
+  heat: TailBiteOverviewHeatRow[];
+  weekly: TailBiteOverviewWeekCount[];
+  openOutbreaks: TailBiteOverviewOutbreak[];
+}
+
+export interface TailBiteOverviewKpis {
+  last7: {minor: number; severe: number};
+  /** Bitten pigs of the last 7 days per 100 pigs over the barns with a pig count; null when none has one. */
+  per100Last7: {value: number | null; locationsWithCount: number; locationsTotal: number};
+  openOutbreaks: {count: number; withoutAssessment: number};
+  followUpsOverdue: {count: number; oldestFollowUpDate: string | null};
+}
+
+export interface TailBiteOverviewHeatRow {
+  locationId: number;
+  parentId: number | null;
+  name: string;
+  depth: number;
+  weekly: number[];
+  total: number;
+  pigs: number | null;
+}
+
+export interface TailBiteOverviewWeekCount {
+  weekStart: string;
+  minor: number;
+  severe: number;
+}
+
+export interface TailBiteOverviewOutbreak {
+  summary: TailBiteOutbreakSummary;
+  /** The earliest follow-up date ("yyyy-MM-dd") of its open actions. */
+  oldestOpenFollowUp: string | null;
+}

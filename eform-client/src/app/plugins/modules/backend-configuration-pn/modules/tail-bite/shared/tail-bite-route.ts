@@ -8,9 +8,11 @@ export const TAIL_BITE_BASE = '/plugins/backend-configuration-pn/tail-bite';
  * The tail-bite tabs in display order: the one list the URL parser and the shell read. The Playwright page object
  * (za/tail-bite.page.ts) cannot import app code and keeps its own copy of the paths and ids in sync with this one.
  * `managerOnly`: the tab's GET endpoints need a tail-bite manager of the property (TailBiteAccess.RequireEnabledManagerAsync),
- * so the shell hides it from a caller whose my-properties entry has isManager false; the other tabs need a worker.
+ * so the shell hides it from a caller whose my-properties entry has isManager false; the other tabs need a worker. The first
+ * visible tab is where the shell lands: Overview for a manager, Locations for a worker.
  */
 export const TAIL_BITE_TABS = [
+  {path: 'overview', id: 'tailBiteTabOverview', label: 'Overview', managerOnly: true},
   {path: 'outbreaks', id: 'tailBiteTabOutbreaks', label: 'Outbreaks', managerOnly: true},
   {path: 'locations', id: 'tailBiteTabLocations', label: 'Locations and QR', managerOnly: false},
   {path: 'rules', id: 'tailBiteTabRules', label: 'Outbreak rules', managerOnly: false},
