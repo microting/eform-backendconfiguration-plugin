@@ -619,6 +619,39 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.screenshot('reports');
   });
 
+  // Roadmap A3: "Compare properties" lists every property the caller manages over the last N weeks.
+  test('reports: compare properties shows the property with its bitten pigs and a missing per-100 figure', async ({ page }) => {
+    test.setTimeout(300000);
+    const tailBite = new TailBitePage(page);
+    const compare = waitForApiResponse(page, 'GET tail-bite reports/compare',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/tail-bite/reports/compare'),
+      SLOW_API_TIMEOUT); // covers the whole goto
+    ignoreUnhandledRejections(compare);
+    await tailBite.goto('reports', property.name);
+    const response = await compare;
+    expect(new URL(response.url()).searchParams.get('weeks')).toBe('12');
+    const body = await response.json();
+    expect(body.success, `GET reports/compare -> ${body.message}`).toBe(true);
+
+    // The two seeded registrations: the cancelled one (2 minor) is not counted, the other has 2 minor + 1 severe.
+    const cell = (column: string) => page.locator(`#tailBiteReportCompare${column}-${seededPropertyId}`);
+    await expect(cell('')).toContainText(property.name, { timeout: UI_TIMEOUT });
+    await expect(cell('Bitten')).toHaveText('3');
+    await expect(cell('Severe')).toHaveText('1');
+    // The locations test set the pig count from today, so the earlier weeks have none.
+    await expect(cell('Per100')).toHaveText(/Missing pig count|Mangler grisetal/);
+
+    // Another period (4, 12, 26 or 52 weeks; picked by position) asks again.
+    await page.locator('#tailBiteReportCompareWeeks').click({ timeout: UI_TIMEOUT });
+    const panel = page.locator('.ng-dropdown-panel');
+    await panel.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    const shorter = await tailBite.expectApi('GET', /^\/reports\/compare$/,
+      () => panel.locator('.ng-option').nth(0).click({ timeout: UI_TIMEOUT }));
+    expect(new URL(shorter.url()).searchParams.get('weeks')).toBe('4');
+    await expect(cell('Bitten')).toHaveText('3', { timeout: UI_TIMEOUT });
+    await tailBite.screenshot('reports-compare');
+  });
+
   // The manager-only tabs (Outbreaks, Reports) are shown only when my-properties flags the caller a manager of the property; the
   // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
   test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {

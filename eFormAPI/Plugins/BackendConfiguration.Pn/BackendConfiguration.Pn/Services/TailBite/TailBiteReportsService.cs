@@ -41,9 +41,12 @@ public interface ITailBiteReportsService
 {
     /// <summary>The <paramref name="months"/> (1..36) before today in Copenhagen: how often each risk factor was answered yes.</summary>
     Task<TailBiteFactorReport> FactorsAsync(int callerSiteId, int propertyId, int months);
+
+    /// <summary>"Compare properties": the last <paramref name="weeks"/> (4..52) Copenhagen weeks of every property the caller manages.</summary>
+    Task<TailBiteCompareReport> CompareAsync(int callerSiteId, int weeks);
 }
 
-public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBiteAccess access, TimeProvider clock) : ITailBiteReportsService
+public partial class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBiteAccess access, TimeProvider clock) : ITailBiteReportsService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const int MaxMonths = 36;
