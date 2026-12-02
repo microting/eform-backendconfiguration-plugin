@@ -286,6 +286,7 @@ public class TailBiteControllersTests
 
     [TestCase(typeof(TailBiteSetupController))]
     [TestCase(typeof(TailBiteOutbreaksController))]
+    [TestCase(typeof(TailBiteOverviewController))]
     public void Controllers_CarryClassLevelAuthorize(Type controller)
         => Assert.That(controller.GetCustomAttributes<AuthorizeAttribute>(inherit: false), Is.Not.Empty);
 }
