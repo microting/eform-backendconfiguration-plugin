@@ -36,6 +36,8 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
   properties: TailBitePropertyStatus[] | null = null;
   /** The property whose page is shown; null until the URL is known to be one the caller may open (no page meanwhile). */
   propertyId: number | null = null;
+  /** The selected property's open outbreaks, the badge on the Outbreaks tab; 0 hides it. */
+  openOutbreaks = 0;
   private sub?: Subscription;
 
   ngOnInit(): void {

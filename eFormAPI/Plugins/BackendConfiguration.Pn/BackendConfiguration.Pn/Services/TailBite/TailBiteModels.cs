@@ -85,6 +85,8 @@ public sealed record FactorAnswers(bool Water, bool Feed, bool ActivityMaterial,
 public sealed record ActionInput(TailBiteFactor Factor, string Description, int ResponsibleSiteId, DateTime FollowUpDate);
 public sealed record OutbreakSummary(int Id, int LocationId, DateTime OpenedAt, bool Assessed, int OpenActions, bool Closed,
     int BittenPigs = 0, int SeverePigs = 0);
+// The Outbreaks tab badge: the property's open outbreaks, and how many of them have no risk assessment yet.
+public sealed record OpenOutbreakCount(int Open, int WithoutAssessment);
 public sealed record OutbreakActionDetail(int Id, TailBiteFactor Factor, string Description, int ResponsibleSiteId, DateTime FollowUpDate,
     DateTime? DoneAt, DateTime? WithdrawnAt);
 public sealed record OutbreakDetail(OutbreakSummary Summary, int RuleId, int RuleVersion, IReadOnlyList<int> RegistrationIds,

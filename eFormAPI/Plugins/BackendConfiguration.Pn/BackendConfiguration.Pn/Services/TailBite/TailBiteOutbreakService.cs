@@ -45,6 +45,7 @@ public interface ITailBiteOutbreakService
 {
     Task<IReadOnlyList<OutbreakSummary>> ListAsync(int callerSiteId, int propertyId, bool openOnly);
     Task<OutbreakDetail> GetAsync(int callerSiteId, int outbreakId);
+    Task<OpenOutbreakCount> OpenCountAsync(int callerSiteId, int propertyId);
     // The property's active workers (manager-only), for the responsible picker.
     Task<IReadOnlyList<int>> ListWorkerSiteIdsAsync(int callerSiteId, int propertyId);
     // The same workers with the resigned ones kept and flagged (manager-only): names for past responsibles on the web.
@@ -96,6 +97,8 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
             return Summary(o, assessed, assessed ? openByAssessment.GetValueOrDefault(assessmentId) : 0, counts.GetValueOrDefault(o.Id));
         }).ToList();
     }
+
+    public Task<OpenOutbreakCount> OpenCountAsync(int callerSiteId, int propertyId) => throw new NotImplementedException();
 
     public async Task<OutbreakDetail> GetAsync(int callerSiteId, int outbreakId)
     {
