@@ -1229,6 +1229,7 @@ export const plPL = {
   "Only an administrator can change a leader's login": "Tylko administrator może zmienić login kierownika",
   'Only administrators and leaders can do this': 'Tylko administratorzy i kierownicy mogą to zrobić',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Przeniesienie zmienia, kto może czytać dokumenty. Tylko administrator lub kierownik może to zrobić.',
+  'Authority report': 'Raport dla urzędu',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Raporty',
   'What triggers outbreaks': 'Co wywołuje ogniska',

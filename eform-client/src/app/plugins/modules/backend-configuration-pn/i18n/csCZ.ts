@@ -1106,6 +1106,7 @@ export const csCZ = {
   "Only an administrator can change a leader's login": "Přihlášení vedoucího může změnit pouze administrátor",
   'Only administrators and leaders can do this': 'Toto mohou dělat pouze administrátoři a vedoucí',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Přesun změní, kdo může dokumenty číst. To může udělat pouze administrátor nebo vedoucí.',
+  'Authority report': 'Zpráva pro úřady',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Přehledy',
   'What triggers outbreaks': 'Co spouští ohniska',

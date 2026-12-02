@@ -1106,6 +1106,7 @@ export const lvLV = {
   "Only an administrator can change a leader's login": "Tikai administrators var mainīt vadītāja pieteikšanos",
   'Only administrators and leaders can do this': 'To var izdarīt tikai administratori un vadītāji',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Pārvietošana maina, kas var lasīt dokumentus. To var izdarīt tikai administrators vai vadītājs.',
+  'Authority report': 'Ziņojums iestādēm',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Pārskati',
   'What triggers outbreaks': 'Kas izraisa uzliesmojumus',

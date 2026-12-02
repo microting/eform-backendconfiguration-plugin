@@ -1106,6 +1106,7 @@ export const ltLT = {
   "Only an administrator can change a leader's login": "Tik administratorius gali pakeisti vadovo prisijungimą",
   'Only administrators and leaders can do this': 'Tai gali padaryti tik administratoriai ir vadovai',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Perkėlimas pakeičia, kas gali skaityti dokumentus. Tai gali padaryti tik administratorius arba vadovas.',
+  'Authority report': 'Ataskaita institucijoms',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Ataskaitos',
   'What triggers outbreaks': 'Kas sukelia protrūkius',

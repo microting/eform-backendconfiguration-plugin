@@ -1106,6 +1106,7 @@ export const elGR = {
   "Only an administrator can change a leader's login": "Μόνο ένας διαχειριστής μπορεί να αλλάξει τη σύνδεση ενός υπευθύνου",
   'Only administrators and leaders can do this': 'Μόνο οι διαχειριστές και οι υπεύθυνοι μπορούν να το κάνουν αυτό',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Η μετακίνηση αλλάζει ποιος μπορεί να διαβάσει τα έγγραφα. Μόνο ένας διαχειριστής ή ένας υπεύθυνος μπορεί να το κάνει.',
+  'Authority report': 'Αναφορά για τις αρχές',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Αναφορές',
   'What triggers outbreaks': 'Τι προκαλεί τα κρούσματα',

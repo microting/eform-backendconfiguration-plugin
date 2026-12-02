@@ -1106,6 +1106,7 @@ export const isIS = {
   "Only an administrator can change a leader's login": "Aðeins kerfisstjóri getur breytt innskráningu yfirmanns",
   'Only administrators and leaders can do this': 'Aðeins kerfisstjórar og yfirmenn geta gert þetta',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Flutningurinn breytir því hverjir geta lesið skjölin. Aðeins kerfisstjóri eða yfirmaður getur gert það.',
+  'Authority report': 'Skýrsla til yfirvalda',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Skýrslur',
   'What triggers outbreaks': 'Hvað veldur faröldrum',
