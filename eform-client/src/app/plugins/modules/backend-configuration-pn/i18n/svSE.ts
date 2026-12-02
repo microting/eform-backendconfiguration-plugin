@@ -1238,4 +1238,9 @@ export const svSE = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Myndighetsrapport',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporter',
+  'What triggers outbreaks': 'Vad utlöser utbrott',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrott där riskbedömningen svarade ja, senaste {{months}} månaderna.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrott bedömda',
 };

@@ -1238,4 +1238,9 @@ export const noNO = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Myndighetsrapport',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporter',
+  'What triggers outbreaks': 'Hva utløser utbrudd',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrudd der risikovurderingen svarte ja, siste {{months}} måneder.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrudd vurdert',
 };

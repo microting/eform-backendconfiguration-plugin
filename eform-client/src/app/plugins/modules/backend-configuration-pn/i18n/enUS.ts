@@ -1490,4 +1490,9 @@ export const enUS= {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Authority report',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Reports',
+  'What triggers outbreaks': 'What triggers outbreaks',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Outbreaks where the risk assessment answered yes, last {{months}} months.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} of {{total}} outbreaks assessed',
 };

@@ -1115,4 +1115,9 @@ export const hrHR = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Izvješće za nadležna tijela',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Izvješća',
+  'What triggers outbreaks': 'Što pokreće izbijanja',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbijanja u kojima je procjena rizika odgovorila da, zadnjih {{months}} mjeseci.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Procijenjeno {{assessed}} od {{total}} izbijanja',
 };

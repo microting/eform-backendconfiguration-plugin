@@ -1238,4 +1238,9 @@ export const plPL = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Raport dla urzędu',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Raporty',
+  'What triggers outbreaks': 'Co wywołuje ogniska',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ogniska, w których ocena ryzyka odpowiedziała tak, ostatnie {{months}} miesięcy.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Ocenione ogniska: {{assessed}} z {{total}}',
 };

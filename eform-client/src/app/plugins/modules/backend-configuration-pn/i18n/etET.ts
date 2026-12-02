@@ -1115,4 +1115,9 @@ export const etET = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Aruanne ametiasutustele',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Aruanded',
+  'What triggers outbreaks': 'Mis puhanguid põhjustab',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhangud, kus riskihindamine vastas jah, viimased {{months}} kuud.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} puhangut {{total}}-st hinnatud',
 };

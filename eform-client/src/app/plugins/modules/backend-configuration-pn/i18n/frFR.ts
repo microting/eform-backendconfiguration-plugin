@@ -1237,4 +1237,9 @@ export const frFR = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Rapport pour les autorités',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapports',
+  'What triggers outbreaks': 'Ce qui déclenche les foyers',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Foyers pour lesquels l\'évaluation des risques a répondu oui, {{months}} derniers mois.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} foyers évalués sur {{total}}',
 };

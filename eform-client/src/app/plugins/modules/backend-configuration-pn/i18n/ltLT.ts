@@ -1115,4 +1115,9 @@ export const ltLT = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Ataskaita institucijoms',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Ataskaitos',
+  'What triggers outbreaks': 'Kas sukelia protrūkius',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Protrūkiai, kuriuose rizikos vertinimas atsakė taip, paskutiniai {{months}} mėn.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Įvertinta {{assessed}} iš {{total}} protrūkių',
 };

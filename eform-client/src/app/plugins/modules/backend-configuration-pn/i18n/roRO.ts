@@ -1115,4 +1115,9 @@ export const roRO = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Raport pentru autorități',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapoarte',
+  'What triggers outbreaks': 'Ce declanșează focarele',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Focare în care evaluarea riscului a răspuns da, ultimele {{months}} luni.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} din {{total}} focare evaluate',
 };

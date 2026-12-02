@@ -1115,4 +1115,9 @@ export const csCZ = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Zpráva pro úřady',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Přehledy',
+  'What triggers outbreaks': 'Co spouští ohniska',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniska, kde hodnocení rizik odpovědělo ano, posledních {{months}} měsíců.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnoceno {{assessed}} z {{total}} ohnisek',
 };

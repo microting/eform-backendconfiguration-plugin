@@ -1238,4 +1238,9 @@ export const ukUA = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Звіт для органів влади',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Звіти',
+  'What triggers outbreaks': 'Що спричиняє спалахи',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Спалахи, де оцінка ризику відповіла «так», за останні {{months}} місяців.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Оцінено {{assessed}} з {{total}} спалахів',
 };

@@ -27,11 +27,12 @@ describe('tail-bite routes', () => {
       ['locations', 'tailBiteTabLocations'],
       ['rules', 'tailBiteTabRules'],
       ['action-types', 'tailBiteTabActionTypes'],
+      ['reports', 'tailBiteTabReports'],
     ]);
   });
 
-  it('hides only the manager-only tabs (outbreaks, registrations) from a caller who is not a tail-bite manager', () => {
-    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['outbreaks', 'registrations', 'locations', 'rules', 'action-types']);
+  it('hides only the manager-only tabs (outbreaks, registrations, reports) from a caller who is not a tail-bite manager', () => {
+    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['outbreaks', 'registrations', 'locations', 'rules', 'action-types', 'reports']);
     expect(visibleTailBiteTabs(false).map((t) => t.path)).toEqual(['locations', 'rules', 'action-types']);
   });
 

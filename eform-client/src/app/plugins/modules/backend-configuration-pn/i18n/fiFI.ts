@@ -1238,4 +1238,9 @@ export const fiFI = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Viranomaisraportti',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Raportit',
+  'What triggers outbreaks': 'Mikä laukaisee puhkeamiset',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhkeamiset, joissa riskinarviointi vastasi kyllä, viimeiset {{months}} kuukautta.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}}/{{total}} puhkeamista arvioitu',
 };

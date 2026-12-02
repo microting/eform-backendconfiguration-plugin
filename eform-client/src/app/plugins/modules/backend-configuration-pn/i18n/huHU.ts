@@ -1115,4 +1115,9 @@ export const huHU = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Hatósági jelentés',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Jelentések',
+  'What triggers outbreaks': 'Mi váltja ki a kitöréseket',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Kitörések, ahol a kockázatértékelés igennel válaszolt, az utolsó {{months}} hónapban.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{total}} kitörésből {{assessed}} értékelve',
 };

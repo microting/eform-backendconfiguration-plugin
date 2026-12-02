@@ -267,3 +267,22 @@ export const TAIL_BITE_FACTORS: ReadonlyArray<{
   {factor: TailBiteFactor.Management, answerKey: 'management', label: 'Farm management',
     question: 'Have routines, stocking or staffing changed?'},
 ];
+
+/** How many of the period's assessed outbreaks answered yes for one factor. */
+export interface TailBiteFactorCount {
+  factor: TailBiteFactor;
+  yes: number;
+}
+
+/**
+ * GET .../reports/factors ("What triggers outbreaks"): the outbreaks opened from `from` (UTC) to `to` (now). `factors` lists all
+ * six, most yes answers first; an outbreak without a risk assessment is counted in notAssessed only.
+ */
+export interface TailBiteFactorReport {
+  from: string;
+  to: string;
+  outbreaks: number;
+  assessed: number;
+  notAssessed: number;
+  factors: TailBiteFactorCount[];
+}

@@ -1115,4 +1115,9 @@ export const lvLV = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Ziņojums iestādēm',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Pārskati',
+  'What triggers outbreaks': 'Kas izraisa uzliesmojumus',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uzliesmojumi, kuros riska novērtējums atbildēja jā, pēdējie {{months}} mēneši.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Novērtēti {{assessed}} no {{total}} uzliesmojumiem',
 };

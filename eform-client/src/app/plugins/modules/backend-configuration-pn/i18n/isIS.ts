@@ -1115,4 +1115,9 @@ export const isIS = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Skýrsla til yfirvalda',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Skýrslur',
+  'What triggers outbreaks': 'Hvað veldur faröldrum',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Faraldrar þar sem áhættumatið svaraði já, síðustu {{months}} mánuði.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} faröldrum metnir',
 };

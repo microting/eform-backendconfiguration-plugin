@@ -1115,4 +1115,9 @@ export const skSK = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Správa pre úrady',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Prehľady',
+  'What triggers outbreaks': 'Čo spúšťa ohniská',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniská, kde hodnotenie rizík odpovedalo áno, posledných {{months}} mesiacov.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnotených {{assessed}} z {{total}} ohnísk',
 };

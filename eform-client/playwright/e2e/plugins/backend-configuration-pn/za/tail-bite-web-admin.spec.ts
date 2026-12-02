@@ -635,7 +635,39 @@ test.describe.serial('Tail biting web admin', () => {
     await expect(page.locator('#complianceFilterProperty')).not.toContainText(property.name);
   });
 
-  // The manager-only tabs (Outbreaks) are shown only when my-properties flags the caller a manager of the property; the
+  // Roadmap A1: the Reports tab's "What triggers outbreaks" counts the yes answers of the period's risk assessments.
+  test("reports: what triggers outbreaks counts the assessment's yes answers", async ({ page }) => {
+    test.setTimeout(300000);
+    const tailBite = new TailBitePage(page);
+    const factors = waitForApiResponse(page, 'GET tail-bite reports/factors',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/properties/${seededPropertyId}/reports/factors`),
+      SLOW_API_TIMEOUT); // covers the whole goto: area load, property pick and tab click
+    ignoreUnhandledRejections(factors);
+    await tailBite.goto('reports', property.name);
+    const body = await (await factors).json();
+    expect(body.success, `GET reports/factors -> ${body.message}`).toBe(true);
+
+    // The seeded outbreak is the property's only one; its assessment answered yes for Feed only (the assessment test).
+    await expect(page.locator('#tailBiteReportFactorCount-Feed')).toHaveText('1', { timeout: UI_TIMEOUT });
+    for (const factor of ['Water', 'ActivityMaterial', 'Climate', 'Health', 'Management']) {
+      await expect(page.locator(`#tailBiteReportFactorCount-${factor}`)).toHaveText('0');
+    }
+    // Most yes answers first.
+    await expect(page.locator('[id^="tailBiteReportFactor-"]').first()).toHaveId('tailBiteReportFactor-Feed');
+    await expect(page.locator('#tailBiteReportFactorsAssessed')).toContainText(/1 (of|af) 1/);
+
+    // Another period (the options are 6, 12 and 24 months; picked by position, the labels are translated) asks again.
+    await page.locator('#tailBiteReportFactorsMonths').click({ timeout: UI_TIMEOUT });
+    const panel = page.locator('.ng-dropdown-panel');
+    await panel.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    const longer = await tailBite.expectApi('GET', /^\/properties\/\d+\/reports\/factors$/,
+      () => panel.locator('.ng-option').nth(2).click({ timeout: UI_TIMEOUT }));
+    expect(new URL(longer.url()).searchParams.get('months')).toBe('24');
+    await expect(page.locator('#tailBiteReportFactorCount-Feed')).toHaveText('1', { timeout: UI_TIMEOUT });
+    await tailBite.screenshot('reports');
+  });
+
+  // The manager-only tabs (Outbreaks, Reports) are shown only when my-properties flags the caller a manager of the property; the
   // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
   test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {
     const mine = waitForApiResponse(page, 'GET tail-bite my-properties',
@@ -647,7 +679,7 @@ test.describe.serial('Tail biting web admin', () => {
     const seeded = (body.model ?? []).find((p: { propertyId: number }) => p.propertyId === seededPropertyId);
     expect(seeded?.isManager).toBe(true);
     await expect(page.locator('#tailBiteTabOutbreaks')).toBeVisible({ timeout: UI_TIMEOUT });
-    for (const id of ['Locations', 'Rules', 'ActionTypes']) {
+    for (const id of ['Locations', 'Rules', 'ActionTypes', 'Reports']) {
       await expect(page.locator(`#tailBiteTab${id}`)).toBeVisible();
     }
   });

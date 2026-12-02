@@ -90,13 +90,13 @@ describe('TailBiteShellComponent', () => {
   it('offers every tab on a property the caller manages, and only the worker tabs elsewhere', () => {
     const workerTabs = ['tailBiteTabLocations', 'tailBiteTabRules', 'tailBiteTabActionTypes'];
     create(`${base}/1/locations`);
-    expect(component.links.map((l) => l.id)).toEqual(['tailBiteTabOutbreaks', 'tailBiteTabRegistrations', ...workerTabs]);
+    expect(component.links.map((l) => l.id)).toEqual(['tailBiteTabOutbreaks', 'tailBiteTabRegistrations', ...workerTabs, 'tailBiteTabReports']);
     router.url = `${base}/3/locations`;
     router.events.next(new NavigationEnd(1, router.url, router.url));
     expect(component.links.map((l) => l.id)).toEqual(workerTabs);
   });
 
-  it.each(['outbreaks', 'outbreaks/12'])('sends a plain worker from %s to the first tab they can open', (rest) => {
+  it.each(['outbreaks', 'outbreaks/12', 'registrations', 'reports'])('sends a plain worker from %s to the first tab they can open', (rest) => {
     create(`${base}/3/${rest}`);
     expect(router.navigate).toHaveBeenCalledWith([base, 3, 'locations'], {replaceUrl: true});
     // No page under the hidden tab while the redirect runs: it would only call endpoints that refuse the caller.

@@ -1238,4 +1238,9 @@ export const itIT = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Rapporto per le autorità',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Report',
+  'What triggers outbreaks': 'Cosa scatena i focolai',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Focolai in cui la valutazione del rischio ha risposto sì, ultimi {{months}} mesi.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} di {{total}} focolai valutati',
 };

@@ -36,6 +36,11 @@ describe('BackendConfigurationPnTailBiteService', () => {
     expect(api.get).toHaveBeenCalledWith(url);
   });
 
+  it('getFactorReport passes months as a query parameter', () => {
+    service.getFactorReport(3, 24).subscribe();
+    expect(api.get).toHaveBeenCalledWith(`${base}/properties/3/reports/factors`, {months: 24});
+  });
+
   it('getOpenOutbreakCount GETs without a toast (the badge refreshes on every navigation)', () => {
     service.getOpenOutbreakCount(3).subscribe();
     expect(api.getNoToast).toHaveBeenCalledWith(`${base}/properties/3/outbreaks/open-count`);

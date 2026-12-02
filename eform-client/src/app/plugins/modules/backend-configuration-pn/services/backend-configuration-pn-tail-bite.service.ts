@@ -5,6 +5,7 @@ import {ApiBaseService} from 'src/app/common/services';
 import {
   TailBiteActionType,
   TailBiteAssignableWorker,
+  TailBiteFactorReport,
   TailBiteLocationTree,
   TailBiteOccupancy,
   TailBiteOpenOutbreakCount,
@@ -211,5 +212,12 @@ export class BackendConfigurationPnTailBiteService {
    */
   getPhotoBlob(photoUuid: string): Observable<Blob> {
     return this.apiBaseService.getBlobData(this.url(`photos/${photoUuid}`));
+  }
+
+  // ---------- reports (manager only) ----------
+
+  /** "What triggers outbreaks": yes answers per risk factor over the last `months` months (1..36). */
+  getFactorReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteFactorReport>> {
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/factors`), {months});
   }
 }

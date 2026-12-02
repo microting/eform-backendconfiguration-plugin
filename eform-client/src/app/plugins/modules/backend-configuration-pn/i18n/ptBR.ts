@@ -1238,4 +1238,9 @@ export const ptBR = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Relatório para as autoridades',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Relatórios',
+  'What triggers outbreaks': 'O que desencadeia surtos',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Surtos em que a avaliação de risco respondeu sim, últimos {{months}} meses.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} surtos avaliados',
 };

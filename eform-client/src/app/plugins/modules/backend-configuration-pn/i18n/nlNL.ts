@@ -1238,4 +1238,9 @@ export const nlNL = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Rapport voor de autoriteiten',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporten',
+  'What triggers outbreaks': 'Wat uitbraken veroorzaakt',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uitbraken waarbij de risicobeoordeling ja antwoordde, laatste {{months}} maanden.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} van {{total}} uitbraken beoordeeld',
 };

@@ -1238,4 +1238,9 @@ export const esES = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Informe para las autoridades',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Informes',
+  'What triggers outbreaks': 'Qué desencadena los brotes',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Brotes en los que la evaluación de riesgos respondió sí, últimos {{months}} meses.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} brotes evaluados',
 };

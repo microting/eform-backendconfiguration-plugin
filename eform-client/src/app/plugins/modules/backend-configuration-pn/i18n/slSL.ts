@@ -1115,4 +1115,9 @@ export const slSL = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Poročilo za organe',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Poročila',
+  'What triggers outbreaks': 'Kaj sproži izbruhe',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbruhi, pri katerih je ocena tveganja odgovorila da, zadnjih {{months}} mesecev.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Ocenjenih {{assessed}} od {{total}} izbruhov',
 };

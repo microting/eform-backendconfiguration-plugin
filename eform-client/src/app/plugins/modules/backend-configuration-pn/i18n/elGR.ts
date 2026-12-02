@@ -1115,4 +1115,9 @@ export const elGR = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Αναφορά για τις αρχές',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Αναφορές',
+  'What triggers outbreaks': 'Τι προκαλεί τα κρούσματα',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Κρούσματα όπου η εκτίμηση κινδύνου απάντησε ναι, τελευταίοι {{months}} μήνες.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} από {{total}} κρούσματα αξιολογήθηκαν',
 };

@@ -1115,4 +1115,9 @@ export const bgBG = {
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Доклад за властите',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Отчети',
+  'What triggers outbreaks': 'Какво предизвиква огнищата',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Огнища, при които оценката на риска е отговорила с да, последните {{months}} месеца.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Оценени {{assessed}} от {{total}} огнища',
 };
