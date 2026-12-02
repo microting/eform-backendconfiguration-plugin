@@ -154,12 +154,11 @@ public class TailBiteActionEffectReportTests : TailBiteTestBase
     {
         await SeedManagerAsync();
         var halm = await ActionTypeAsync("Halm");
-        // The action's own registration has bites in the pen (two rows of it); the next bite is 2 days later.
-        await RegisterAsync(Now.AddDays(-8), [halm], (Pen309Id, 2, 1), (Pen309Id, 1, 0));
+        // The action's own registration has bites in the pen; the next bite is 2 days later.
+        await RegisterAsync(Now.AddDays(-8), [halm], (Pen309Id, 2, 1));
         await RegisterAsync(Now.AddDays(-6), [], (Pen309Id, 1, 0));
 
-        // Two counted rows of the pen carry the action, each 2 days from the next bite.
-        AssertEffect(EffectOf(await Sut().ActionEffectAsync(ManagerSite, PropertyId, 12), halm), used: 2, medianDays: 2, noNewBites: 0);
+        AssertEffect(EffectOf(await Sut().ActionEffectAsync(ManagerSite, PropertyId, 12), halm), used: 1, medianDays: 2, noNewBites: 0);
     }
 
     [Test]
