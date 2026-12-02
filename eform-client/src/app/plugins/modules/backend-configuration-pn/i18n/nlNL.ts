@@ -1236,4 +1236,12 @@ export const nlNL = {
   'What triggers outbreaks': 'Wat uitbraken veroorzaakt',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uitbraken waarbij de risicobeoordeling ja antwoordde, laatste {{months}} maanden.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} van {{total}} uitbraken beoordeeld',
+  'Compare properties': 'Bedrijven vergelijken',
+  'Last {{weeks}} weeks': 'Laatste {{weeks}} weken',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Laatste {{weeks}} weken, alle bedrijven die u beheert. Per 100 varkens wordt alleen getoond waar er voor de hele periode een varkensaantal is.',
+  'No properties to compare': 'Geen bedrijven om te vergelijken',
+  'Share severe': 'Aandeel ernstig',
+  'Per 100 pigs per week': 'Per 100 varkens per week',
+  'Missing pig count': 'Varkensaantal ontbreekt',
+  'Median days to close': 'Mediaan dagen tot sluiten',
 };

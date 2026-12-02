@@ -1113,4 +1113,12 @@ export const hrHR = {
   'What triggers outbreaks': 'Što pokreće izbijanja',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbijanja u kojima je procjena rizika odgovorila da, zadnjih {{months}} mjeseci.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Procijenjeno {{assessed}} od {{total}} izbijanja',
+  'Compare properties': 'Usporedi farme',
+  'Last {{weeks}} weeks': 'Zadnjih {{weeks}} tjedana',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Zadnjih {{weeks}} tjedana, sve farme kojima upravljate. Na 100 svinja prikazuje se samo gdje postoji broj svinja za cijelo razdoblje.',
+  'No properties to compare': 'Nema farmi za usporedbu',
+  'Share severe': 'Udio teških',
+  'Per 100 pigs per week': 'Na 100 svinja tjedno',
+  'Missing pig count': 'Nedostaje broj svinja',
+  'Median days to close': 'Medijan dana do zatvaranja',
 };

@@ -1113,4 +1113,12 @@ export const roRO = {
   'What triggers outbreaks': 'Ce declanșează focarele',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Focare în care evaluarea riscului a răspuns da, ultimele {{months}} luni.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} din {{total}} focare evaluate',
+  'Compare properties': 'Compară fermele',
+  'Last {{weeks}} weeks': 'Ultimele {{weeks}} săptămâni',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Ultimele {{weeks}} săptămâni, toate fermele pe care le gestionați. La 100 de porci se afișează doar unde există un număr de porci pentru întreaga perioadă.',
+  'No properties to compare': 'Nu există ferme de comparat',
+  'Share severe': 'Pondere grave',
+  'Per 100 pigs per week': 'La 100 de porci pe săptămână',
+  'Missing pig count': 'Lipsește numărul de porci',
+  'Median days to close': 'Mediana zilelor până la închidere',
 };

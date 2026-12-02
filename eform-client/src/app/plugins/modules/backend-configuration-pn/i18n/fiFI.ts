@@ -1236,4 +1236,12 @@ export const fiFI = {
   'What triggers outbreaks': 'Mikä laukaisee puhkeamiset',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhkeamiset, joissa riskinarviointi vastasi kyllä, viimeiset {{months}} kuukautta.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}}/{{total}} puhkeamista arvioitu',
+  'Compare properties': 'Vertaa tiloja',
+  'Last {{weeks}} weeks': 'Viimeiset {{weeks}} viikkoa',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Viimeiset {{weeks}} viikkoa, kaikki tilat, joita hallinnoit. 100 sikaa kohden näytetään vain, jos sikamäärä on koko jaksolta.',
+  'No properties to compare': 'Ei vertailtavia tiloja',
+  'Share severe': 'Vakavien osuus',
+  'Per 100 pigs per week': '100 sikaa kohden viikossa',
+  'Missing pig count': 'Sikamäärä puuttuu',
+  'Median days to close': 'Mediaani päiviä sulkemiseen',
 };

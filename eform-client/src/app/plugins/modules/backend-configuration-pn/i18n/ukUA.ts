@@ -1236,4 +1236,12 @@ export const ukUA = {
   'What triggers outbreaks': 'Що спричиняє спалахи',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Спалахи, де оцінка ризику відповіла «так», за останні {{months}} місяців.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Оцінено {{assessed}} з {{total}} спалахів',
+  'Compare properties': 'Порівняти господарства',
+  'Last {{weeks}} weeks': 'Останні {{weeks}} тижнів',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Останні {{weeks}} тижнів, усі господарства, якими ви керуєте. На 100 свиней показується лише там, де є кількість свиней за весь період.',
+  'No properties to compare': 'Немає господарств для порівняння',
+  'Share severe': 'Частка тяжких',
+  'Per 100 pigs per week': 'На 100 свиней на тиждень',
+  'Missing pig count': 'Бракує кількості свиней',
+  'Median days to close': 'Медіана днів до закриття',
 };

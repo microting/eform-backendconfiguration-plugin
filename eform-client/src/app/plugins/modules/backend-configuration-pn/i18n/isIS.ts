@@ -1113,4 +1113,12 @@ export const isIS = {
   'What triggers outbreaks': 'Hvað veldur faröldrum',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Faraldrar þar sem áhættumatið svaraði já, síðustu {{months}} mánuði.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} faröldrum metnir',
+  'Compare properties': 'Bera saman eignir',
+  'Last {{weeks}} weeks': 'Síðustu {{weeks}} vikur',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Síðustu {{weeks}} vikur, allar eignir sem þú stjórnar. Á hver 100 svín er aðeins sýnt þar sem svínafjöldi er til fyrir allt tímabilið.',
+  'No properties to compare': 'Engar eignir til að bera saman',
+  'Share severe': 'Hlutfall alvarlegra',
+  'Per 100 pigs per week': 'Á hver 100 svín á viku',
+  'Missing pig count': 'Svínafjölda vantar',
+  'Median days to close': 'Miðgildi daga til lokunar',
 };

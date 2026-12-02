@@ -1236,4 +1236,12 @@ export const plPL = {
   'What triggers outbreaks': 'Co wywołuje ogniska',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ogniska, w których ocena ryzyka odpowiedziała tak, ostatnie {{months}} miesięcy.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Ocenione ogniska: {{assessed}} z {{total}}',
+  'Compare properties': 'Porównaj gospodarstwa',
+  'Last {{weeks}} weeks': 'Ostatnie {{weeks}} tygodni',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Ostatnie {{weeks}} tygodni, wszystkie gospodarstwa, którymi zarządzasz. Na 100 świń jest pokazywane tylko tam, gdzie jest liczba świń za cały okres.',
+  'No properties to compare': 'Brak gospodarstw do porównania',
+  'Share severe': 'Udział ciężkich',
+  'Per 100 pigs per week': 'Na 100 świń na tydzień',
+  'Missing pig count': 'Brak liczby świń',
+  'Median days to close': 'Mediana dni do zamknięcia',
 };

@@ -1113,4 +1113,12 @@ export const slSL = {
   'What triggers outbreaks': 'Kaj sproži izbruhe',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbruhi, pri katerih je ocena tveganja odgovorila da, zadnjih {{months}} mesecev.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Ocenjenih {{assessed}} od {{total}} izbruhov',
+  'Compare properties': 'Primerjaj kmetije',
+  'Last {{weeks}} weeks': 'Zadnjih {{weeks}} tednov',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Zadnjih {{weeks}} tednov, vse kmetije, ki jih upravljate. Na 100 prašičev je prikazano le, kjer je število prašičev za celotno obdobje.',
+  'No properties to compare': 'Ni kmetij za primerjavo',
+  'Share severe': 'Delež hudih',
+  'Per 100 pigs per week': 'Na 100 prašičev na teden',
+  'Missing pig count': 'Manjka število prašičev',
+  'Median days to close': 'Mediana dni do zaprtja',
 };

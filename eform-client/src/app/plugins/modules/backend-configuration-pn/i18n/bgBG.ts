@@ -1113,4 +1113,12 @@ export const bgBG = {
   'What triggers outbreaks': 'Какво предизвиква огнищата',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Огнища, при които оценката на риска е отговорила с да, последните {{months}} месеца.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Оценени {{assessed}} от {{total}} огнища',
+  'Compare properties': 'Сравнение на ферми',
+  'Last {{weeks}} weeks': 'Последните {{weeks}} седмици',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Последните {{weeks}} седмици, всички ферми, които управлявате. На 100 прасета се показва само където има брой прасета за целия период.',
+  'No properties to compare': 'Няма ферми за сравнение',
+  'Share severe': 'Дял тежки',
+  'Per 100 pigs per week': 'На 100 прасета седмично',
+  'Missing pig count': 'Липсва брой прасета',
+  'Median days to close': 'Медиана на дните до затваряне',
 };

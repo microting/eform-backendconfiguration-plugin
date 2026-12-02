@@ -1113,4 +1113,12 @@ export const csCZ = {
   'What triggers outbreaks': 'Co spouští ohniska',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniska, kde hodnocení rizik odpovědělo ano, posledních {{months}} měsíců.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnoceno {{assessed}} z {{total}} ohnisek',
+  'Compare properties': 'Porovnat farmy',
+  'Last {{weeks}} weeks': 'Posledních {{weeks}} týdnů',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Posledních {{weeks}} týdnů, všechny farmy, které spravujete. Na 100 prasat se zobrazuje jen tam, kde je počet prasat za celé období.',
+  'No properties to compare': 'Žádné farmy k porovnání',
+  'Share severe': 'Podíl závažných',
+  'Per 100 pigs per week': 'Na 100 prasat za týden',
+  'Missing pig count': 'Chybí počet prasat',
+  'Median days to close': 'Medián dnů do uzavření',
 };

@@ -5,6 +5,7 @@ import {ApiBaseService} from 'src/app/common/services';
 import {
   TailBiteActionType,
   TailBiteAssignableWorker,
+  TailBiteCompareReport,
   TailBiteFactorReport,
   TailBiteLocationTree,
   TailBiteOccupancy,
@@ -211,5 +212,10 @@ export class BackendConfigurationPnTailBiteService {
   /** "What triggers outbreaks": yes answers per risk factor over the last `months` months (1..36). */
   getFactorReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteFactorReport>> {
     return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/factors`), {months});
+  }
+
+  /** "Compare properties": every property the caller manages over the last `weeks` weeks (4..52); not tied to one property. */
+  getCompareReport(weeks: number): Observable<OperationDataResult<TailBiteCompareReport>> {
+    return this.apiBaseService.get(this.url('reports/compare'), {weeks});
   }
 }

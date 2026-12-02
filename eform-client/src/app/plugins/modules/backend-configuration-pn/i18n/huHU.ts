@@ -1113,4 +1113,12 @@ export const huHU = {
   'What triggers outbreaks': 'Mi váltja ki a kitöréseket',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Kitörések, ahol a kockázatértékelés igennel válaszolt, az utolsó {{months}} hónapban.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{total}} kitörésből {{assessed}} értékelve',
+  'Compare properties': 'Gazdaságok összehasonlítása',
+  'Last {{weeks}} weeks': 'Utolsó {{weeks}} hét',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Utolsó {{weeks}} hét, minden gazdaság, amelyet kezel. A 100 sertésre jutó érték csak ott látható, ahol a teljes időszakra van sertéslétszám.',
+  'No properties to compare': 'Nincs összehasonlítható gazdaság',
+  'Share severe': 'Súlyosak aránya',
+  'Per 100 pigs per week': '100 sertésenként hetente',
+  'Missing pig count': 'Hiányzó sertéslétszám',
+  'Median days to close': 'Medián napok a lezárásig',
 };

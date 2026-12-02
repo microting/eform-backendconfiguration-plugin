@@ -1236,4 +1236,12 @@ export const esES = {
   'What triggers outbreaks': 'Qué desencadena los brotes',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Brotes en los que la evaluación de riesgos respondió sí, últimos {{months}} meses.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} brotes evaluados',
+  'Compare properties': 'Comparar explotaciones',
+  'Last {{weeks}} weeks': 'Últimas {{weeks}} semanas',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Últimas {{weeks}} semanas, todas las explotaciones que gestiona. Por cada 100 cerdos solo se muestra donde hay un número de cerdos para todo el período.',
+  'No properties to compare': 'No hay explotaciones para comparar',
+  'Share severe': 'Proporción grave',
+  'Per 100 pigs per week': 'Por cada 100 cerdos por semana',
+  'Missing pig count': 'Falta el número de cerdos',
+  'Median days to close': 'Mediana de días hasta el cierre',
 };

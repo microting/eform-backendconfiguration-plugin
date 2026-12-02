@@ -1113,4 +1113,12 @@ export const lvLV = {
   'What triggers outbreaks': 'Kas izraisa uzliesmojumus',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uzliesmojumi, kuros riska novērtējums atbildēja jā, pēdējie {{months}} mēneši.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Novērtēti {{assessed}} no {{total}} uzliesmojumiem',
+  'Compare properties': 'Salīdzināt saimniecības',
+  'Last {{weeks}} weeks': 'Pēdējās {{weeks}} nedēļas',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Pēdējās {{weeks}} nedēļas, visas saimniecības, kuras pārvaldāt. Uz 100 cūkām tiek rādīts tikai tur, kur ir cūku skaits par visu periodu.',
+  'No properties to compare': 'Nav saimniecību, ko salīdzināt',
+  'Share severe': 'Smago daļa',
+  'Per 100 pigs per week': 'Uz 100 cūkām nedēļā',
+  'Missing pig count': 'Trūkst cūku skaita',
+  'Median days to close': 'Dienu līdz slēgšanai mediāna',
 };

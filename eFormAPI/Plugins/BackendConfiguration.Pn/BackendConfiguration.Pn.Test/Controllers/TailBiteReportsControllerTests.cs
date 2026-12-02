@@ -66,4 +66,29 @@ public class TailBiteReportsControllerTests
         Assert.That(res.Success, Is.False);
         Assert.That(res.Message, Is.EqualTo(TailBiteForbiddenException.NotFoundOrNoAccess));
     }
+
+    [Test]
+    public async Task Compare_PassesTheResolvedSiteAndWeeks_AndWrapsTheReport()
+    {
+        var reports = Substitute.For<ITailBiteReportsService>();
+        var report = new TailBiteCompareReport([], []);
+        reports.CompareAsync(7, 26).Returns(report);
+
+        var res = await new TailBiteReportsController(AccessWithSite(), reports).Compare(26);
+
+        Assert.That(res.Success, Is.True);
+        Assert.That(res.Model, Is.SameAs(report));
+    }
+
+    [Test]
+    public async Task Compare_ATooShortPeriod_IsAFailedResultWithTheMessage()
+    {
+        var reports = Substitute.For<ITailBiteReportsService>();
+        reports.CompareAsync(7, 3).Throws(new TailBiteValidationException("Weeks must be between 4 and 52."));
+
+        var res = await new TailBiteReportsController(AccessWithSite(), reports).Compare(3);
+
+        Assert.That(res.Success, Is.False);
+        Assert.That(res.Message, Is.EqualTo("Weeks must be between 4 and 52."));
+    }
 }

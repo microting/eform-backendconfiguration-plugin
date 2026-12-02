@@ -1235,4 +1235,12 @@ export const frFR = {
   'What triggers outbreaks': 'Ce qui déclenche les foyers',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Foyers pour lesquels l\'évaluation des risques a répondu oui, {{months}} derniers mois.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} foyers évalués sur {{total}}',
+  'Compare properties': 'Comparer les exploitations',
+  'Last {{weeks}} weeks': '{{weeks}} dernières semaines',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': '{{weeks}} dernières semaines, toutes les exploitations que vous gérez. Le taux pour 100 porcs n\'est affiché que s\'il existe un effectif pour toute la période.',
+  'No properties to compare': 'Aucune exploitation à comparer',
+  'Share severe': 'Part grave',
+  'Per 100 pigs per week': 'Pour 100 porcs par semaine',
+  'Missing pig count': 'Effectif manquant',
+  'Median days to close': 'Médiane de jours avant clôture',
 };

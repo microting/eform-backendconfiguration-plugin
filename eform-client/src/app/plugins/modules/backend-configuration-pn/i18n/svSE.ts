@@ -1236,4 +1236,12 @@ export const svSE = {
   'What triggers outbreaks': 'Vad utlöser utbrott',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrott där riskbedömningen svarade ja, senaste {{months}} månaderna.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrott bedömda',
+  'Compare properties': 'Jämför fastigheter',
+  'Last {{weeks}} weeks': 'Senaste {{weeks}} veckorna',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Senaste {{weeks}} veckorna, alla fastigheter du ansvarar för. Per 100 grisar visas bara där det finns ett grisantal för hela perioden.',
+  'No properties to compare': 'Inga fastigheter att jämföra',
+  'Share severe': 'Andel allvarliga',
+  'Per 100 pigs per week': 'Per 100 grisar per vecka',
+  'Missing pig count': 'Grisantal saknas',
+  'Median days to close': 'Median dagar till stängning',
 };

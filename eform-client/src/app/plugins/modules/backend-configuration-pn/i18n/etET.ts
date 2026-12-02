@@ -1113,4 +1113,12 @@ export const etET = {
   'What triggers outbreaks': 'Mis puhanguid põhjustab',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhangud, kus riskihindamine vastas jah, viimased {{months}} kuud.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} puhangut {{total}}-st hinnatud',
+  'Compare properties': 'Võrdle farme',
+  'Last {{weeks}} weeks': 'Viimased {{weeks}} nädalat',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Viimased {{weeks}} nädalat, kõik farmid, mida haldate. 100 sea kohta näidatakse ainult seal, kus on kogu perioodi seaarv.',
+  'No properties to compare': 'Pole farme, mida võrrelda',
+  'Share severe': 'Raskete osakaal',
+  'Per 100 pigs per week': '100 sea kohta nädalas',
+  'Missing pig count': 'Seaarv puudub',
+  'Median days to close': 'Päevi sulgemiseni (mediaan)',
 };

@@ -1388,4 +1388,12 @@ export const da = {
   'What triggers outbreaks': 'Hvad udløser udbrud',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Udbrud hvor risikovurderingen svarede ja, de sidste {{months}} måneder.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} udbrud vurderet',
+  'Compare properties': 'Sammenlign ejendomme',
+  'Last {{weeks}} weeks': 'Sidste {{weeks}} uger',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Sidste {{weeks}} uger, alle ejendomme du er leder for. Pr. 100 grise vises kun, hvor der er et grisetal for hele perioden.',
+  'No properties to compare': 'Ingen ejendomme at sammenligne',
+  'Share severe': 'Andel alvorlige',
+  'Per 100 pigs per week': 'Pr. 100 grise pr. uge',
+  'Missing pig count': 'Mangler grisetal',
+  'Median days to close': 'Median dage til lukning',
 };

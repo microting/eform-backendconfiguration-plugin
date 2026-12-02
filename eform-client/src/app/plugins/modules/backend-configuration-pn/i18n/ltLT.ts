@@ -1113,4 +1113,12 @@ export const ltLT = {
   'What triggers outbreaks': 'Kas sukelia protrūkius',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Protrūkiai, kuriuose rizikos vertinimas atsakė taip, paskutiniai {{months}} mėn.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Įvertinta {{assessed}} iš {{total}} protrūkių',
+  'Compare properties': 'Palyginti ūkius',
+  'Last {{weeks}} weeks': 'Paskutinės {{weeks}} savaitės',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Paskutinės {{weeks}} savaitės, visi ūkiai, kuriuos valdote. 100 kiaulių rodiklis rodomas tik ten, kur yra viso laikotarpio kiaulių skaičius.',
+  'No properties to compare': 'Nėra ūkių palyginti',
+  'Share severe': 'Sunkių dalis',
+  'Per 100 pigs per week': '100 kiaulių per savaitę',
+  'Missing pig count': 'Trūksta kiaulių skaičiaus',
+  'Median days to close': 'Dienų iki uždarymo mediana',
 };

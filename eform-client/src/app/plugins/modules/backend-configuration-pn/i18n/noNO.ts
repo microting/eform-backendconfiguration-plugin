@@ -1236,4 +1236,12 @@ export const noNO = {
   'What triggers outbreaks': 'Hva utløser utbrudd',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrudd der risikovurderingen svarte ja, siste {{months}} måneder.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrudd vurdert',
+  'Compare properties': 'Sammenlign eiendommer',
+  'Last {{weeks}} weeks': 'Siste {{weeks}} uker',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Siste {{weeks}} uker, alle eiendommer du er leder for. Per 100 griser vises bare der det finnes et griseantall for hele perioden.',
+  'No properties to compare': 'Ingen eiendommer å sammenligne',
+  'Share severe': 'Andel alvorlige',
+  'Per 100 pigs per week': 'Per 100 griser per uke',
+  'Missing pig count': 'Mangler griseantall',
+  'Median days to close': 'Median dager til lukking',
 };

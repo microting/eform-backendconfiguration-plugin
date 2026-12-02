@@ -1236,4 +1236,12 @@ export const ptPT = {
   'What triggers outbreaks': 'O que desencadeia surtos',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Surtos em que a avaliação de risco respondeu sim, últimos {{months}} meses.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} surtos avaliados',
+  'Compare properties': 'Comparar explorações',
+  'Last {{weeks}} weeks': 'Últimas {{weeks}} semanas',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Últimas {{weeks}} semanas, todas as explorações que gere. Por 100 suínos só é mostrado onde existe um número de suínos para todo o período.',
+  'No properties to compare': 'Sem explorações para comparar',
+  'Share severe': 'Proporção grave',
+  'Per 100 pigs per week': 'Por 100 suínos por semana',
+  'Missing pig count': 'Falta o número de suínos',
+  'Median days to close': 'Mediana de dias até ao fecho',
 };

@@ -1113,4 +1113,12 @@ export const skSK = {
   'What triggers outbreaks': 'Čo spúšťa ohniská',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniská, kde hodnotenie rizík odpovedalo áno, posledných {{months}} mesiacov.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnotených {{assessed}} z {{total}} ohnísk',
+  'Compare properties': 'Porovnať farmy',
+  'Last {{weeks}} weeks': 'Posledných {{weeks}} týždňov',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Posledných {{weeks}} týždňov, všetky farmy, ktoré spravujete. Na 100 ošípaných sa zobrazuje len tam, kde je počet ošípaných za celé obdobie.',
+  'No properties to compare': 'Žiadne farmy na porovnanie',
+  'Share severe': 'Podiel závažných',
+  'Per 100 pigs per week': 'Na 100 ošípaných za týždeň',
+  'Missing pig count': 'Chýba počet ošípaných',
+  'Median days to close': 'Medián dní do uzavretia',
 };

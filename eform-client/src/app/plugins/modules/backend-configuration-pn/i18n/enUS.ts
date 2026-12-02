@@ -1488,4 +1488,12 @@ export const enUS= {
   'What triggers outbreaks': 'What triggers outbreaks',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Outbreaks where the risk assessment answered yes, last {{months}} months.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} of {{total}} outbreaks assessed',
+  'Compare properties': 'Compare properties',
+  'Last {{weeks}} weeks': 'Last {{weeks}} weeks',
+  'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.': 'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.',
+  'No properties to compare': 'No properties to compare',
+  'Share severe': 'Share severe',
+  'Per 100 pigs per week': 'Per 100 pigs per week',
+  'Missing pig count': 'Missing pig count',
+  'Median days to close': 'Median days to close',
 };
