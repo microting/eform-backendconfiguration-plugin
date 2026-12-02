@@ -157,6 +157,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.TailBite.ITailBitePushSender, Services.TailBite.TailBitePushSender>();
         services.AddTransient<Services.TailBite.ITailBiteOutbreakNotifier, Services.TailBite.TailBiteOutbreakNotifier>();
         services.AddTransient<Services.TailBite.ITailBiteWebQueryService, Services.TailBite.TailBiteWebQueryService>();
+        services.AddTransient<Services.TailBite.ITailBiteOverviewService, Services.TailBite.TailBiteOverviewService>();
         services.AddTransient<Services.TailBite.ITailBiteOutbreakPhotoService, Services.TailBite.TailBiteOutbreakPhotoService>();
         services.AddTransient<Services.TailBite.ITailBiteComplianceReportService, Services.TailBite.TailBiteComplianceReportService>();
         services.AddTransient<Services.TailBite.ITailBiteReportsService, Services.TailBite.TailBiteReportsService>();
