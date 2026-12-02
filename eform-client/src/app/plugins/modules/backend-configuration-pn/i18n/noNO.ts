@@ -831,6 +831,7 @@ export const noNO = {
   'counted per level {{depth}}': 'counted per level {{depth}}',
   'Tail biting': 'Tail biting',
   'Outbreaks': 'Outbreaks',
+  '{{count}} open outbreaks': '{{count}} åpne',
   'Locations and QR': 'Locations and QR',
   'Outbreak rules': 'Outbreak rules',
   'Action types': 'Action types',

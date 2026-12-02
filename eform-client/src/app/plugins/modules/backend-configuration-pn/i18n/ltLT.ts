@@ -595,6 +595,7 @@ export const ltLT = {
   'Change start date': 'Keisti pradžios datą',
   '{{count}} tasks': '{{count}} užduočių',
   '{{count}} open occurrences will be retracted': '{{count}} atvirų įvykių bus atšaukta',
+  '{{count}} open outbreaks': '{{count}} atviri',
   '{{count}} completed will be preserved': '{{count}} užbaigtų bus išsaugota',
   '{{count}} overdue tasks will be created': '{{count}} pradelstų užduočių bus sukurta',
   'Calculating preview': 'Skaičiuojama peržiūra',

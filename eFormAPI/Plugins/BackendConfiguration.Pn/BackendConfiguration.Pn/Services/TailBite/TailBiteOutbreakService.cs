@@ -45,6 +45,7 @@ public interface ITailBiteOutbreakService
 {
     Task<IReadOnlyList<OutbreakSummary>> ListAsync(int callerSiteId, int propertyId, bool openOnly);
     Task<OutbreakDetail> GetAsync(int callerSiteId, int outbreakId);
+    Task<OpenOutbreakCount> OpenCountAsync(int callerSiteId, int propertyId);
     // The property's active workers (manager-only), for the responsible picker.
     Task<IReadOnlyList<int>> ListWorkerSiteIdsAsync(int callerSiteId, int propertyId);
     // The same workers with the resigned ones kept and flagged (manager-only): names for past responsibles on the web.
@@ -95,6 +96,18 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
             var assessed = assessmentOf.TryGetValue(o.Id, out var assessmentId);
             return Summary(o, assessed, assessed ? openByAssessment.GetValueOrDefault(assessmentId) : 0, counts.GetValueOrDefault(o.Id));
         }).ToList();
+    }
+
+    // Two COUNTs over the (PropertyId, ClosedAt) index; the second adds a NOT EXISTS on the live assessment.
+    public async Task<OpenOutbreakCount> OpenCountAsync(int callerSiteId, int propertyId)
+    {
+        await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
+        var openOutbreaks = db.TailBiteOutbreaks.AsNoTracking()
+            .Where(o => o.PropertyId == propertyId && o.ClosedAt == null && o.WorkflowState != Removed);
+        return new OpenOutbreakCount(
+            Open: await openOutbreaks.CountAsync(),
+            WithoutAssessment: await openOutbreaks.CountAsync(o =>
+                !db.TailBiteRiskAssessments.Any(a => a.OutbreakId == o.Id && a.WorkflowState != Removed)));
     }
 
     public async Task<OutbreakDetail> GetAsync(int callerSiteId, int outbreakId)

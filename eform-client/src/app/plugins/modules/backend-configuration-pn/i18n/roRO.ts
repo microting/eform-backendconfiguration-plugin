@@ -595,6 +595,7 @@ export const roRO = {
   'Change start date': 'Modificați data de început',
   '{{count}} tasks': '{{count}} sarcini',
   '{{count}} open occurrences will be retracted': '{{count}} apariții deschise vor fi retrase',
+  '{{count}} open outbreaks': '{{count}} deschise',
   '{{count}} completed will be preserved': '{{count}} finalizate vor fi păstrate',
   '{{count}} overdue tasks will be created': '{{count}} sarcini restante vor fi create',
   'Calculating preview': 'Se calculează previzualizarea',

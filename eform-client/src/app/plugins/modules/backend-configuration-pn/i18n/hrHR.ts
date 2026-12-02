@@ -595,6 +595,7 @@ export const hrHR = {
   'Change start date': 'Promijeni datum početka',
   '{{count}} tasks': '{{count}} zadataka',
   '{{count}} open occurrences will be retracted': '{{count}} otvorenih pojavljivanja bit će povučeno',
+  '{{count}} open outbreaks': '{{count}} otvoreno',
   '{{count}} completed will be preserved': '{{count}} dovršenih bit će sačuvano',
   '{{count}} overdue tasks will be created': '{{count}} zakašnjelih zadataka bit će stvoreno',
   'Calculating preview': 'Izračun pretpregleda',

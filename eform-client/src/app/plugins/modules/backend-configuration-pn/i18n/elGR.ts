@@ -595,6 +595,7 @@ export const elGR = {
   'Change start date': 'Αλλαγή ημερομηνίας έναρξης',
   '{{count}} tasks': '{{count}} εργασίες',
   '{{count}} open occurrences will be retracted': '{{count}} ανοιχτές εμφανίσεις θα ανακληθούν',
+  '{{count}} open outbreaks': '{{count}} ανοιχτά',
   '{{count}} completed will be preserved': '{{count}} ολοκληρωμένες θα διατηρηθούν',
   '{{count}} overdue tasks will be created': '{{count}} εκπρόθεσμες εργασίες θα δημιουργηθούν',
   'Calculating preview': 'Υπολογισμός προεπισκόπησης',

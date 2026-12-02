@@ -10,6 +10,7 @@ describe('TailBiteShellComponent', () => {
   const base = '/plugins/backend-configuration-pn/tail-bite';
   let router: {url: string; events: Subject<unknown>; navigate: Mock; navigateByUrl: Mock};
   let getMyProperties: Mock;
+  let getOpenOutbreakCount: Mock;
   let component: TailBiteShellComponent;
 
   const create = (url: string) => {
@@ -17,11 +18,16 @@ describe('TailBiteShellComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         {provide: Router, useValue: router},
-        {provide: BackendConfigurationPnTailBiteService, useValue: {getMyProperties}},
+        {provide: BackendConfigurationPnTailBiteService, useValue: {getMyProperties, getOpenOutbreakCount}},
       ],
     });
     component = TestBed.runInInjectionContext(() => new TailBiteShellComponent());
     component.ngOnInit();
+  };
+
+  const navigateTo = (url: string) => {
+    router.url = url;
+    router.events.next(new NavigationEnd(1, url, url));
   };
 
   beforeEach(() => {
@@ -31,6 +37,7 @@ describe('TailBiteShellComponent', () => {
       {propertyId: 1, name: 'Ejendom Nord', enabled: true, isManager: true},
       {propertyId: 3, name: 'Ejendom Vest', enabled: true, isManager: false},
     ]}));
+    getOpenOutbreakCount = vi.fn().mockReturnValue(of({success: true, model: {open: 2, withoutAssessment: 1}}));
   });
 
   afterEach(() => component.ngOnDestroy());
@@ -127,5 +134,72 @@ describe('TailBiteShellComponent', () => {
     create(`${base}/2/rules`);
     expect(component.propertyId).toBeNull();
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  describe('open-outbreaks badge', () => {
+    it('shows the open count on a property the caller manages', () => {
+      create(`${base}/1/locations`);
+      expect(getOpenOutbreakCount).toHaveBeenCalledWith(1);
+      expect(component.openOutbreaks).toBe(2);
+    });
+
+    it('never asks for the count on a property the caller only works on (the tab and its badge are hidden)', () => {
+      create(`${base}/3/locations`);
+      expect(getOpenOutbreakCount).not.toHaveBeenCalled();
+      expect(component.openOutbreaks).toBe(0);
+    });
+
+    it('clears the badge when switching from a managed property to one the caller only works on', () => {
+      create(`${base}/1/locations`);
+      navigateTo(`${base}/3/locations`);
+      expect(getOpenOutbreakCount).toHaveBeenCalledTimes(1);
+      expect(component.openOutbreaks).toBe(0);
+    });
+
+    it.each([
+      ['the count is 0', () => of({success: true, model: {open: 0, withoutAssessment: 0}})],
+      ['the call is refused', () => of({success: false, message: 'Not found or no access.'})],
+      ['the call fails', () => throwError(() => new Error('500'))],
+    ])('clears a shown badge when %s', (_case, answer) => {
+      create(`${base}/1/locations`);
+      expect(component.openOutbreaks).toBe(2);
+      getOpenOutbreakCount.mockReturnValue(answer());
+      navigateTo(`${base}/1/rules`);
+      expect(component.openOutbreaks).toBe(0);
+    });
+
+    it('refreshes on every navigation, so closing an outbreak updates it', () => {
+      create(`${base}/1/outbreaks/12`);
+      expect(component.openOutbreaks).toBe(2);
+      getOpenOutbreakCount.mockReturnValue(of({success: true, model: {open: 1, withoutAssessment: 0}}));
+      navigateTo(`${base}/1/outbreaks`);
+      expect(getOpenOutbreakCount).toHaveBeenCalledTimes(2);
+      expect(component.openOutbreaks).toBe(1);
+    });
+
+    it('drops a stale answer for the previous property, and does not show it while the new one loads', () => {
+      getMyProperties.mockReturnValue(of({success: true, model: [
+        {propertyId: 1, name: 'Ejendom Nord', enabled: true, isManager: true},
+        {propertyId: 4, name: 'Ejendom Syd', enabled: true, isManager: true},
+      ]}));
+      const answers: Record<number, Subject<unknown>> = {1: new Subject(), 4: new Subject()};
+      getOpenOutbreakCount.mockImplementation((id: number) => answers[id]);
+      create(`${base}/1/locations`);
+      navigateTo(`${base}/4/locations`);
+      expect(component.openOutbreaks).toBe(0);
+      answers[4].next({success: true, model: {open: 5, withoutAssessment: 5}});
+      answers[1].next({success: true, model: {open: 9, withoutAssessment: 0}});
+      expect(component.openOutbreaks).toBe(5);
+    });
+
+    it('keeps the current count on the same property until the refreshed one arrives', () => {
+      create(`${base}/1/locations`);
+      const refresh = new Subject<unknown>();
+      getOpenOutbreakCount.mockReturnValue(refresh);
+      navigateTo(`${base}/1/rules`);
+      expect(component.openOutbreaks).toBe(2);
+      refresh.next({success: true, model: {open: 3, withoutAssessment: 0}});
+      expect(component.openOutbreaks).toBe(3);
+    });
   });
 });

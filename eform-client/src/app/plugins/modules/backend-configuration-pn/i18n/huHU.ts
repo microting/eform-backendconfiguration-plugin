@@ -595,6 +595,7 @@ export const huHU = {
   'Change start date': 'Kezdő dátum módosítása',
   '{{count}} tasks': '{{count}} feladat',
   '{{count}} open occurrences will be retracted': '{{count}} nyitott előfordulás visszavonásra kerül',
+  '{{count}} open outbreaks': '{{count}} nyitott',
   '{{count}} completed will be preserved': '{{count}} befejezett megmarad',
   '{{count}} overdue tasks will be created': '{{count}} lejárt feladat jön létre',
   'Calculating preview': 'Előnézet számítása',

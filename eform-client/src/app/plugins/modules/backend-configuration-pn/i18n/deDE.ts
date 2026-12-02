@@ -924,6 +924,7 @@ export const deDE = {
   'counted per level {{depth}}': 'gezählt pro Ebene {{depth}}',
   'Tail biting': 'Schwanzbeißen',
   'Outbreaks': 'Ausbrüche',
+  '{{count}} open outbreaks': '{{count}} offen',
   'Locations and QR': 'Standorte und QR',
   'Outbreak rules': 'Ausbruchsregeln',
   'Action types': 'Maßnahmenarten',

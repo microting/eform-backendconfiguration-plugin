@@ -8,6 +8,7 @@ import {
   TailBiteFactorReport,
   TailBiteLocationTree,
   TailBiteOccupancy,
+  TailBiteOpenOutbreakCount,
   TailBiteOutbreakDetail,
   TailBiteOutbreakRegistrations,
   TailBiteOutbreakSummary,
@@ -153,6 +154,13 @@ export class BackendConfigurationPnTailBiteService {
 
   getOutbreaks(propertyId: number, openOnly: boolean): Observable<OperationDataResult<TailBiteOutbreakSummary[]>> {
     return this.apiBaseService.get(this.url(`properties/${propertyId}/outbreaks`), {openOnly});
+  }
+
+  /**
+   * The Outbreaks tab badge. `getNoToast`: the shell refreshes it on every navigation, and a failure only hides the badge.
+   */
+  getOpenOutbreakCount(propertyId: number): Observable<OperationDataResult<TailBiteOpenOutbreakCount>> {
+    return this.apiBaseService.getNoToast(this.url(`properties/${propertyId}/outbreaks/open-count`));
   }
 
   getOutbreak(id: number): Observable<OperationDataResult<TailBiteOutbreakDetail>> {
