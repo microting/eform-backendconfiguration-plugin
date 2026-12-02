@@ -6,6 +6,7 @@ using BackendConfiguration.Pn.Services.TailBite;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using NSubstitute;
 using NUnit.Framework;
 
 namespace BackendConfiguration.Pn.Integration.Test.TailBite;
@@ -23,8 +24,9 @@ public class TailBiteCancelReleaseTests : TailBiteTestBase
 
     private DateTime Now => Clock.GetUtcNow().UtcDateTime;
 
-    private TailBiteOutbreakService OutbreakSut()
-        => new(Db, new TailBitePropertyLock(Db), NewAccess(), Clock, CoreHelper());
+    private TailBiteOutbreakService OutbreakSut(ITailBiteOutbreakNotifier? notifier = null)
+        => new(Db, new TailBitePropertyLock(Db), NewAccess(), Clock, CoreHelper(), new TailBiteSnapshotLoader(Db),
+            new TailBiteDecisionWriter(Db), notifier);
 
     private TailBiteRegistrationService RegistrationSut()
         => new(Db, new TailBitePropertyLock(Db), new TailBiteSnapshotLoader(Db), new TailBiteDecisionWriter(Db), NewAccess(Db),
@@ -185,7 +187,8 @@ public class TailBiteCancelReleaseTests : TailBiteTestBase
         await rule.Update(Db);
         Db.ChangeTracker.Clear();
 
-        await OutbreakSut().CancelRegistrationAsync(Manager, cancelled.Id, WrongPen);
+        var notifier = Substitute.For<ITailBiteOutbreakNotifier>();
+        await OutbreakSut(notifier).CancelRegistrationAsync(Manager, cancelled.Id, WrongPen);
 
         var outbreaks = await OutbreaksAsync();
         Assert.That(outbreaks.Single(o => o.Id == closedId).ClosedAt, Is.Not.Null);
@@ -193,7 +196,20 @@ public class TailBiteCancelReleaseTests : TailBiteTestBase
         Assert.That(reopened.ClosedAt, Is.Null);
         Assert.That(reopened.LocationId, Is.EqualTo(StableAId));
         Assert.That(reopened.RuleVersion, Is.EqualTo(2));
+        Assert.That(reopened.OpenedByRegistrationId, Is.EqualTo(b.Id));
         Assert.That(await LiveLinkedRegistrationIdsAsync(reopened.Id), Is.EqualTo(new[] { b.Id, c.Id }));
+        // The managers get the same push as when a registration opens an outbreak.
+        await notifier.Received(1).NotifyOpenedAsync(PropertyId,
+            Arg.Is<IReadOnlyList<OutbreakOutcome>>(x => x.Single().OutbreakId == reopened.Id && x.Single().Opened));
+    }
+
+    [Test]
+    public async Task CancelClose_NothingReopens_NoPush()
+    {
+        var (_, cancelled, _, _) = await SeedCancelCloseAsync();
+        var notifier = Substitute.For<ITailBiteOutbreakNotifier>();
+        await OutbreakSut(notifier).CancelRegistrationAsync(Manager, cancelled.Id, WrongPen);
+        await notifier.DidNotReceiveWithAnyArgs().NotifyOpenedAsync(default, default!);
     }
 
     [Test]
