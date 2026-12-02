@@ -1106,4 +1106,9 @@ export const lvLV = {
   "Only an administrator can change a leader's login": "Tikai administrators var mainīt vadītāja pieteikšanos",
   'Only administrators and leaders can do this': 'To var izdarīt tikai administratori un vadītāji',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Pārvietošana maina, kas var lasīt dokumentus. To var izdarīt tikai administrators vai vadītājs.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Pārskati',
+  'What triggers outbreaks': 'Kas izraisa uzliesmojumus',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uzliesmojumi, kuros riska novērtējums atbildēja jā, pēdējie {{months}} mēneši.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Novērtēti {{assessed}} no {{total}} uzliesmojumiem',
 };

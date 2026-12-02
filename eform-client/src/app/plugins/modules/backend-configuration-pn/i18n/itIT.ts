@@ -1229,4 +1229,9 @@ export const itIT = {
   "Only an administrator can change a leader's login": "Solo un amministratore può modificare l'accesso di un responsabile",
   'Only administrators and leaders can do this': 'Solo gli amministratori e i responsabili possono farlo',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Lo spostamento cambia chi può leggere i documenti. Solo un amministratore o un responsabile può farlo.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Report',
+  'What triggers outbreaks': 'Cosa scatena i focolai',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Focolai in cui la valutazione del rischio ha risposto sì, ultimi {{months}} mesi.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} di {{total}} focolai valutati',
 };

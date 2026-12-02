@@ -36,6 +36,11 @@ describe('BackendConfigurationPnTailBiteService', () => {
     expect(api.get).toHaveBeenCalledWith(url);
   });
 
+  it('getFactorReport passes months as a query parameter', () => {
+    service.getFactorReport(3, 24).subscribe();
+    expect(api.get).toHaveBeenCalledWith(`${base}/properties/3/reports/factors`, {months: 24});
+  });
+
   it('getOutbreaks passes openOnly as a query parameter', () => {
     service.getOutbreaks(3, false).subscribe();
     expect(api.get).toHaveBeenCalledWith(`${base}/properties/3/outbreaks`, {openOnly: false});

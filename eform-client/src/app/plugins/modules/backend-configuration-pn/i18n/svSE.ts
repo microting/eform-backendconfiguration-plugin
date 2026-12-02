@@ -1229,4 +1229,9 @@ export const svSE = {
   "Only an administrator can change a leader's login": "Endast en administratör kan ändra en ledares inloggning",
   'Only administrators and leaders can do this': 'Endast administratörer och ledare kan göra detta',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Flytten ändrar vem som kan läsa dokumenten. Endast en administratör eller en ledare kan göra det.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporter',
+  'What triggers outbreaks': 'Vad utlöser utbrott',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrott där riskbedömningen svarade ja, senaste {{months}} månaderna.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrott bedömda',
 };

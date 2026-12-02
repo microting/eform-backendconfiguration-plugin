@@ -1229,4 +1229,9 @@ export const ukUA = {
   "Only an administrator can change a leader's login": "Лише адміністратор може змінити вхід керівника",
   'Only administrators and leaders can do this': 'Це можуть робити лише адміністратори та керівники',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Переміщення змінює, хто може читати документи. Це може зробити лише адміністратор або керівник.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Звіти',
+  'What triggers outbreaks': 'Що спричиняє спалахи',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Спалахи, де оцінка ризику відповіла «так», за останні {{months}} місяців.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Оцінено {{assessed}} з {{total}} спалахів',
 };

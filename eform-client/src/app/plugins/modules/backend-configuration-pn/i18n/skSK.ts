@@ -1106,4 +1106,9 @@ export const skSK = {
   "Only an administrator can change a leader's login": "Prihlásenie vedúceho môže zmeniť iba administrátor",
   'Only administrators and leaders can do this': 'Toto môžu robiť iba administrátori a vedúci',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Presun zmení, kto môže dokumenty čítať. To môže urobiť iba administrátor alebo vedúci.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Prehľady',
+  'What triggers outbreaks': 'Čo spúšťa ohniská',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniská, kde hodnotenie rizík odpovedalo áno, posledných {{months}} mesiacov.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnotených {{assessed}} z {{total}} ohnísk',
 };

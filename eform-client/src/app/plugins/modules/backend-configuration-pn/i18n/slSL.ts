@@ -1106,4 +1106,9 @@ export const slSL = {
   "Only an administrator can change a leader's login": "Prijavo vodje lahko spremeni samo skrbnik",
   'Only administrators and leaders can do this': 'To lahko storijo samo skrbniki in vodje',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Premik spremeni, kdo lahko bere dokumente. To lahko stori samo skrbnik ali vodja.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Poročila',
+  'What triggers outbreaks': 'Kaj sproži izbruhe',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbruhi, pri katerih je ocena tveganja odgovorila da, zadnjih {{months}} mesecev.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Ocenjenih {{assessed}} od {{total}} izbruhov',
 };

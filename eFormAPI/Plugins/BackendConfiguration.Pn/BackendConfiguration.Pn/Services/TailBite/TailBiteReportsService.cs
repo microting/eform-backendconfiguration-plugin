@@ -28,8 +28,13 @@ SOFTWARE.
 namespace BackendConfiguration.Pn.Services.TailBite;
 
 using System;
+using System.Linq;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
+using Microsoft.EntityFrameworkCore;
+using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
 /// <summary>The reports on the tail-bite Reports tab, one method per report card. Every report is for a tail-bite manager of the property.</summary>
 public interface ITailBiteReportsService
@@ -40,6 +45,35 @@ public interface ITailBiteReportsService
 
 public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBiteAccess access, TimeProvider clock) : ITailBiteReportsService
 {
-    public Task<TailBiteFactorReport> FactorsAsync(int callerSiteId, int propertyId, int months)
-        => throw new NotImplementedException();
+    private const string Removed = Constants.WorkflowStates.Removed;
+    private const int MaxMonths = 36;
+
+    public async Task<TailBiteFactorReport> FactorsAsync(int callerSiteId, int propertyId, int months)
+    {
+        if (months is < 1 or > MaxMonths) throw new TailBiteValidationException($"Months must be between 1 and {MaxMonths}.");
+        await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var today = ComplianceFutureTaskGuard.TodayInCopenhagen(now);
+        var from = ComplianceFutureTaskGuard.UtcFromCopenhagen(today.AddMonths(-months)); // Utc kind
+        // A query, not a list: counted here and reused below as a subquery.
+        var outbreakIds = db.TailBiteOutbreaks
+            .Where(o => o.PropertyId == propertyId && o.WorkflowState != Removed && o.OpenedAt >= from)
+            .Select(o => o.Id);
+        var outbreakCount = await outbreakIds.CountAsync();
+        // One live assessment per outbreak; DistinctBy guards the counts should a second one ever exist.
+        var answers = (await db.TailBiteRiskAssessments.AsNoTracking()
+                .Where(a => a.WorkflowState != Removed && outbreakIds.Contains(a.OutbreakId))
+                .OrderBy(a => a.Id)
+                .ToListAsync())
+            .DistinctBy(a => a.OutbreakId)
+            .Select(a => FactorAnswers.FromAssessment(a).ToDictionary())
+            .ToList();
+
+        var factors = Enum.GetValues<TailBiteFactor>()
+            .Select(f => new TailBiteFactorCount(f, answers.Count(a => a[f])))
+            .OrderByDescending(f => f.Yes) // stable: a tie keeps the factor order
+            .ToList();
+        return new TailBiteFactorReport(from, now, outbreakCount, answers.Count, outbreakCount - answers.Count, factors);
+    }
 }

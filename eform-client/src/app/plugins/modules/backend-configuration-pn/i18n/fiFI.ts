@@ -1229,4 +1229,9 @@ export const fiFI = {
   "Only an administrator can change a leader's login": "Vain ylläpitäjä voi muuttaa esihenkilön kirjautumistietoja",
   'Only administrators and leaders can do this': 'Vain ylläpitäjät ja esihenkilöt voivat tehdä tämän',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Siirto muuttaa sitä, kuka voi lukea asiakirjat. Vain ylläpitäjä tai esihenkilö voi tehdä sen.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Raportit',
+  'What triggers outbreaks': 'Mikä laukaisee puhkeamiset',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhkeamiset, joissa riskinarviointi vastasi kyllä, viimeiset {{months}} kuukautta.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}}/{{total}} puhkeamista arvioitu',
 };

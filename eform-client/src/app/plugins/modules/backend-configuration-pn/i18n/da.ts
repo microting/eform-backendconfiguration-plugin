@@ -1381,4 +1381,9 @@ export const da = {
   'Risk assessed': 'Risikovurderet',
   'Yes factors': 'Ja-faktorer',
   'Not assessed': 'Mangler vurdering',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporter',
+  'What triggers outbreaks': 'Hvad udløser udbrud',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Udbrud hvor risikovurderingen svarede ja, de sidste {{months}} måneder.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} udbrud vurderet',
 };

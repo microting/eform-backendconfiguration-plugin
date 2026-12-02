@@ -1229,4 +1229,9 @@ export const esES = {
   "Only an administrator can change a leader's login": "Solo un administrador puede cambiar el inicio de sesión de un responsable",
   'Only administrators and leaders can do this': 'Solo los administradores y los responsables pueden hacer esto',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'El traslado cambia quién puede leer los documentos. Solo un administrador o un responsable puede hacerlo.',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Informes',
+  'What triggers outbreaks': 'Qué desencadena los brotes',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Brotes en los que la evaluación de riesgos respondió sí, últimos {{months}} meses.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} brotes evaluados',
 };
