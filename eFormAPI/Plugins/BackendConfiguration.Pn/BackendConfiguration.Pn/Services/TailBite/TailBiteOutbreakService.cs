@@ -296,11 +296,68 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
             var reg = await db.TailBiteRegistrations.SingleOrDefaultAsync(r => r.Id == registrationId && r.WorkflowState != Removed)
                       ?? throw new TailBiteNotFoundException("Registration not found.");
             if (reg.CancelledAt != null) return; // idempotent; the first reason stands
-            reg.CancelledAt = clock.GetUtcNow().UtcDateTime;
+            var cancelledAt = clock.GetUtcNow().UtcDateTime;
+            reg.CancelledAt = cancelledAt;
             reg.CancelledBySiteId = callerSiteId;
             reg.CancelReason = trimmed;
             await reg.Update(db);
+            await CloseOutbreaksNoLongerMetAsync(registrationId, callerSiteId, cancelledAt);
         });
+    }
+
+    /// <summary>
+    /// A cancel can leave an outbreak with too little behind it (D1). Each open outbreak the registration fed is re-checked
+    /// against the rule version that opened it, over the live rows still linked to it; one that no longer fires is closed by
+    /// the canceller at the cancel's moment, whatever its assessment and follow-ups. There is no close-reason column: the
+    /// closure is traced by its ClosedAt/ClosedBySiteId matching the registration's CancelledAt/CancelledBySiteId and CancelReason.
+    /// An outbreak whose rule version cannot be found stays open, unless nothing live is left behind it.
+    /// </summary>
+    private async Task CloseOutbreaksNoLongerMetAsync(int registrationId, int callerSiteId, DateTime cancelledAt)
+    {
+        var fedOutbreakIds = from link in db.TailBiteOutbreakLinks
+                             join row in db.TailBiteRegistrationLocations on link.RegistrationLocationId equals row.Id
+                             where row.RegistrationId == registrationId && link.WorkflowState != Removed
+                             select link.OutbreakId;
+        var outbreaks = await db.TailBiteOutbreaks
+            .Where(o => fedOutbreakIds.Contains(o.Id) && o.ClosedAt == null && o.WorkflowState != Removed).ToListAsync();
+        if (outbreaks.Count == 0) return;
+
+        var ids = outbreaks.Select(o => o.Id).ToList();
+        // PigCountsAsync's rows, less those with an unknown count (as TailBiteSnapshotLoader feeds the evaluator).
+        var liveRowsByOutbreak = (await (from link in db.TailBiteOutbreakLinks.AsNoTracking()
+                                         join row in db.TailBiteRegistrationLocations.AsNoTracking() on link.RegistrationLocationId equals row.Id
+                                         join reg in db.TailBiteRegistrations.AsNoTracking() on row.RegistrationId equals reg.Id
+                                         where ids.Contains(link.OutbreakId) && link.WorkflowState != Removed
+                                               && row.WorkflowState != Removed && reg.WorkflowState != Removed && reg.CancelledAt == null
+                                               && !row.CountUnknown
+                                         select new { link.OutbreakId, row.Id, row.LocationId, reg.EffectiveAt, row.MinorCount, row.SevereCount })
+                .ToListAsync())
+            .ToLookup(x => x.OutbreakId, x => new EvalRow(x.Id, x.LocationId, x.EffectiveAt, x.MinorCount, x.SevereCount,
+                Cancelled: false, LinkedToClosed: false));
+
+        // The delete of a rule writes a version row too (WorkflowState removed); it repeats the last settings and is left out.
+        var ruleIds = outbreaks.Select(o => o.RuleId).Distinct().ToList();
+        var ruleVersions = (await db.TailBiteRuleVersions.AsNoTracking()
+                .Where(v => ruleIds.Contains(v.TailBiteRuleId) && v.WorkflowState != Removed)
+                .OrderByDescending(v => v.Id)
+                .Select(v => new EvalRule(v.TailBiteRuleId, v.Version, v.LocationId, v.MinBittenPigs, v.MinSevere, v.WindowDays, v.CountDepth))
+                .ToListAsync())
+            .GroupBy(r => (r.Id, r.Version)).ToDictionary(g => g.Key, g => g.First());
+
+        bool StillMet(TailBiteOutbreak o, IReadOnlyCollection<EvalRow> rows)
+        {
+            if (rows.Count == 0) return false;
+            if (!ruleVersions.TryGetValue((o.RuleId, o.RuleVersion), out var rule)) return true; // version not found: leave it open
+            return OutbreakEvaluator.FiresInSomeWindow(rule, rows);
+        }
+
+        foreach (var o in outbreaks)
+        {
+            if (StillMet(o, liveRowsByOutbreak[o.Id].ToList())) continue;
+            o.ClosedAt = cancelledAt;
+            o.ClosedBySiteId = callerSiteId;
+            await o.Update(db);
+        }
     }
 
     // ---------- helpers ----------
