@@ -36,11 +36,10 @@ internal static class TailBiteWeeks
 {
     /// <summary>The Monday of the week a stored instant falls in, in Copenhagen. An Unspecified instant is read as UTC.</summary>
     public static DateOnly WeekOf(DateTime utcInstant)
-    {
-        var day = DateOnly.FromDateTime(ComplianceFutureTaskGuard.CopenhagenTimeOf(utcInstant));
-        var daysSinceMonday = ((int)day.DayOfWeek + 6) % 7;
-        return day.AddDays(-daysSinceMonday);
-    }
+        => MondayOf(DateOnly.FromDateTime(ComplianceFutureTaskGuard.CopenhagenTimeOf(utcInstant)));
+
+    /// <summary>The Monday of the ISO week a calendar date falls in.</summary>
+    public static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
     /// <summary>The UTC instant the week starts: Monday 00:00 in Copenhagen. A week is 167 or 169 hours around a DST change.</summary>
     public static DateTime StartUtc(DateOnly monday)
