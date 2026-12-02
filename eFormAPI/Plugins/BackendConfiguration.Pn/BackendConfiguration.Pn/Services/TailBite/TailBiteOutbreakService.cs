@@ -135,15 +135,12 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
     private static OutbreakSummary Summary(TailBiteOutbreak o, bool assessed, int openActions, (int Bitten, int Severe) pigs)
         => new(o.Id, o.LocationId, o.OpenedAt, assessed, openActions, o.ClosedAt != null, pigs.Bitten, pigs.Severe);
 
-    // Bitten = minor + severe (spec §5). Cancelled registrations stay linked for the audit trail but are not counted.
+    // Bitten = minor + severe (spec §5). Cancelled registrations stay linked for the audit trail, and imported rows stay
+    // linked for the lists, but neither is counted (TailBiteCounting).
     private async Task<Dictionary<int, (int Bitten, int Severe)>> PigCountsAsync(IReadOnlyCollection<int> outbreakIds)
     {
-        var rows = await (from link in db.TailBiteOutbreakLinks.AsNoTracking()
-                          join row in db.TailBiteRegistrationLocations.AsNoTracking() on link.RegistrationLocationId equals row.Id
-                          join reg in db.TailBiteRegistrations.AsNoTracking() on row.RegistrationId equals reg.Id
-                          where outbreakIds.Contains(link.OutbreakId) && link.WorkflowState != Removed
-                                && row.WorkflowState != Removed && reg.WorkflowState != Removed && reg.CancelledAt == null
-                          select new { link.OutbreakId, row.MinorCount, row.SevereCount }).ToListAsync();
+        var rows = await TailBiteOutbreakRows.Of(db, outbreakIds).Counted()
+            .Select(x => new { x.OutbreakId, x.Row.MinorCount, x.Row.SevereCount }).ToListAsync();
         return rows.GroupBy(r => r.OutbreakId)
             .ToDictionary(g => g.Key, g => (g.Sum(r => r.MinorCount + r.SevereCount), g.Sum(r => r.SevereCount)));
     }

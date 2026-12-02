@@ -85,7 +85,9 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         if (outbreaks.Count == 0) return new TailBiteComplianceReport([], new TailBiteReportTotals(0, 0, 0, 0, 0, 0));
         var outbreakIds = outbreaks.Select(o => o.Id).ToList();
 
-        // Cancelled registrations stay linked for the audit trail but are neither listed nor counted.
+        // Cancelled registrations stay linked for the audit trail but are neither listed nor counted. Imported rows
+        // (CountUnknown) are listed with their registration but not counted, so this filter is deliberately not Counted():
+        // the sums below apply IsCounted (TailBiteCounting).
         var rows = await TailBiteOutbreakRows.Of(db, outbreakIds)
             .Where(x => x.Registration.CancelledAt == null)
             .OrderBy(x => x.Registration.EffectiveAt).ThenBy(x => x.Registration.Id).ThenBy(x => x.Row.Id)
@@ -150,9 +152,10 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
             var outbreakRegistrations = rowsByOutbreak[o.Id].GroupBy(x => x.Registration.Id).Select(g =>
             {
                 var reg = g.First().Registration;
+                var counted = g.Where(x => x.IsCounted()).ToList();
                 return new TailBiteReportRegistration(reg.Id, Utc(reg.EffectiveAt),
                     string.Join(ListSeparator, g.Select(x => LocationName(x.Row.LocationId)).Distinct()),
-                    g.Sum(x => x.Row.MinorCount), g.Sum(x => x.Row.SevereCount),
+                    counted.Sum(x => x.Row.MinorCount), counted.Sum(x => x.Row.SevereCount),
                     string.Join(ListSeparator, actionTypeNames[reg.Id]), names[reg.SiteId], photos[reg.Id].ToList());
             }).ToList();
             var assessment = assessments.GetValueOrDefault(o.Id);
