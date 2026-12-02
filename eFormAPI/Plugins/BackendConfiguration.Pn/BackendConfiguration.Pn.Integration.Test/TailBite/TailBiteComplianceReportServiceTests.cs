@@ -246,6 +246,34 @@ public class TailBiteComplianceReportServiceTests : TailBiteTestBase
         Assert.That((o.BittenPigs, o.SeverePigs), Is.EqualTo((4, 1)));
     }
 
+    // D4: imported old rows (CountUnknown) are listed with their registration but never counted.
+    [Test]
+    public async Task ImportedRows_AreListed_ButNotCounted()
+    {
+        await SeedManagerAsync();
+        var outbreak = await OutbreakAsync(InPeriod, locationId: SectionId);
+        var mixed = await LinkedRegistrationAsync(outbreak, false, (Pen309Id, 2, 1));
+        var (onlyImported, _) = await SeedRegistrationAsync(InPeriod.AddHours(1), false);
+        foreach (var registrationId in new[] { mixed.Id, onlyImported.Id })
+        {
+            var row = new TailBiteRegistrationLocation { RegistrationId = registrationId, LocationId = Pen310Id, MinorCount = 4,
+                SevereCount = 2, CountUnknown = true };
+            await row.Create(Db);
+            await new TailBiteOutbreakLink { OutbreakId = outbreak.Id, RegistrationLocationId = row.Id }.Create(Db);
+        }
+
+        var report = await Sut().BuildAsync(Request(PropertyId));
+
+        var o = report!.Outbreaks.Single();
+        Assert.That(o.Registrations.Select(r => (r.Id, r.Pens, r.Minor, r.Severe)), Is.EqualTo(new[]
+        {
+            (mixed.Id, "Sti 309, Sti 310", 2, 1),
+            (onlyImported.Id, "Sti 310", 0, 0)
+        }));
+        Assert.That((o.BittenPigs, o.SeverePigs), Is.EqualTo((3, 1)));
+        Assert.That((report.Totals.BittenPigs, report.Totals.SeverePigs), Is.EqualTo((3, 1)));
+    }
+
     [Test]
     public async Task LocationPath_AncestorsBelowRootPlusItself()
     {

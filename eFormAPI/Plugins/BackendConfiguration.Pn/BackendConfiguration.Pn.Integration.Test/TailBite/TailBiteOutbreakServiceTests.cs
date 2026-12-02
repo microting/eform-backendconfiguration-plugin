@@ -426,6 +426,32 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         Assert.That((detail.Summary.BittenPigs, detail.Summary.SeverePigs), Is.EqualTo((6, 1)));
     }
 
+    // D4: imported old rows (CountUnknown) are never counted; neither are cancelled or removed registrations and removed rows.
+    [Test]
+    public async Task ListAndGet_PigCounts_LeaveOutImportedCancelledAndRemovedRows()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var (live, liveRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 2, 1), (Pen310Id, 3, 0));
+        var imported = new TailBiteRegistrationLocation { RegistrationId = live.Id, LocationId = Pen310Id, MinorCount = 4, SevereCount = 2,
+            CountUnknown = true };
+        await imported.Create(Db);
+        var (_, cancelledRows) = await SeedRegistrationAsync(Now, true, (Pen309Id, 5, 5));
+        var (removedReg, removedRegRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 7, 7));
+        await removedReg.Delete(Db); // registration removed: its rows never count
+        var (_, removedRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 8, 8));
+        var removedRow = await Db.TailBiteRegistrationLocations.SingleAsync(r => r.Id == removedRows[0]);
+        await removedRow.Delete(Db); // row removed: never counts
+        var linked = liveRows.Append(imported.Id).Concat(cancelledRows).Concat(removedRegRows).Concat(removedRows);
+        foreach (var rowId in linked)
+            await new TailBiteOutbreakLink { OutbreakId = id, RegistrationLocationId = rowId }.Create(Db);
+        Db.ChangeTracker.Clear();
+
+        var summary = (await Sut().ListAsync(7, PropertyId, openOnly: true)).Single();
+        Assert.That((summary.BittenPigs, summary.SeverePigs), Is.EqualTo((6, 1)));
+        var detail = await Sut().GetAsync(7, id);
+        Assert.That((detail.Summary.BittenPigs, detail.Summary.SeverePigs), Is.EqualTo((6, 1)));
+    }
+
     [Test]
     public async Task ListWorkerSiteIds_ManagerGetsTheActiveWorkersOfTheProperty()
     {
