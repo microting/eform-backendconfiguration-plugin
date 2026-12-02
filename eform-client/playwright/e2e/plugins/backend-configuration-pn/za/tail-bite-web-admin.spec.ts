@@ -409,6 +409,11 @@ test.describe.serial('Tail biting web admin', () => {
     await expect(page.locator(`#tailBiteOutbreakRow-${outbreakId}`)).toContainText('Stald A', { timeout: API_TIMEOUT });
     await expect(page.locator(`#tailBiteOutbreakStatus-${outbreakId}`)).toHaveClass(/badge-error/);
     await tailBite.screenshot('outbreaks');
+    // The Outbreaks tab carries the open count, announced as "1 open".
+    const badge = page.locator('#tailBiteTabOutbreaks #tailBiteOpenOutbreaksBadge');
+    await expect(badge).toHaveText('1', { timeout: API_TIMEOUT });
+    await expect(badge).toHaveClass(/badge-error/);
+    await expect(badge).toHaveAttribute('aria-label', /^1 (open|åbne)$/);
   });
 
   test('outbreak: the registrations behind it, and cancelling one with a reason', async ({ page }) => {
@@ -540,6 +545,8 @@ test.describe.serial('Tail biting web admin', () => {
 
     await page.locator('#tailBiteBackToOutbreaks').click();
     await expect(page.locator(`#tailBiteOutbreakRow-${outbreakId}`)).toHaveCount(0, { timeout: API_TIMEOUT });
+    // The only open outbreak is closed: the badge on the Outbreaks tab is gone (refreshed on the navigation back).
+    await expect(page.locator('#tailBiteTabOutbreaks #tailBiteOpenOutbreaksBadge')).toHaveCount(0, { timeout: API_TIMEOUT });
     await page.locator('#tailBiteShowClosed button').click();
     await expect(page.locator(`#tailBiteOutbreakStatus-${outbreakId}`)).toHaveClass(/badge-success/, { timeout: API_TIMEOUT });
   });

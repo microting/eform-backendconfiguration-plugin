@@ -831,6 +831,7 @@ export const ukUA = {
   'counted per level {{depth}}': 'counted per level {{depth}}',
   'Tail biting': 'Tail biting',
   'Outbreaks': 'Outbreaks',
+  '{{count}} open outbreaks': '{{count}} відкритих',
   'Locations and QR': 'Locations and QR',
   'Outbreak rules': 'Outbreak rules',
   'Action types': 'Action types',

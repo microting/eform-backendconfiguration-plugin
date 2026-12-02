@@ -37,6 +37,27 @@ public class TailBiteControllersTests
     }
 
     [Test]
+    public async Task OpenCount_PassesCallerSiteAndWrapsData()
+    {
+        var svc = Substitute.For<ITailBiteOutbreakService>();
+        var count = new OpenOutbreakCount(2, 1);
+        svc.OpenCountAsync(7, 3).Returns(count);
+        var res = await new TailBiteOutbreaksController(AccessWithSite(), svc).OpenCount(3);
+        Assert.That(res.Success, Is.True);
+        Assert.That(res.Model, Is.SameAs(count));
+    }
+
+    [Test]
+    public async Task OpenCount_NoAccess_ReturnsFailedResult()
+    {
+        var svc = Substitute.For<ITailBiteOutbreakService>();
+        svc.OpenCountAsync(7, 3).Throws(TailBiteForbiddenException.NoAccess());
+        var res = await new TailBiteOutbreaksController(AccessWithSite(), svc).OpenCount(3);
+        Assert.That(res.Success, Is.False);
+        Assert.That(res.Message, Is.EqualTo(TailBiteForbiddenException.NotFoundOrNoAccess));
+    }
+
+    [Test]
     public async Task SetManager_CallsServiceWithoutSite()
     {
         var access = Substitute.For<ITailBiteAccess>();
