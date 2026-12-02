@@ -30,10 +30,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
 /// <summary>
 /// Read-only queries for the tail-bite web admin (sub-project 3) that the foundation's services do not answer.
@@ -155,28 +157,103 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
         await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
         var rows = await TailBiteOutbreakRows.Of(db, [outbreakId])
             .OrderBy(x => x.Registration.EffectiveAt).ThenBy(x => x.Row.Id).ToListAsync();
-        var registrationIds = rows.Select(x => x.Registration.Id).Distinct().ToList();
+        var details = await RegistrationDetailsAsync(propertyId, rows.Select(x => x.Registration).ToList());
+        return new OutbreakRegistrations(propertyId, rows.Select(x => new OutbreakRegistrationRow(
+            x.Registration.Id, x.Row.Id, x.Row.LocationId, Utc(x.Registration.EffectiveAt), x.Row.MinorCount, x.Row.SevereCount,
+            details.ActionTypeIds[x.Registration.Id].Order().ToList(), x.Registration.SiteId, details.Names[x.Registration.SiteId],
+            x.Registration.CancelledAt != null, x.Registration.CancelReason,
+            details.PhotoCount.GetValueOrDefault(x.Registration.Id))).ToList(), details.ActionTypes, details.Photos);
+    }
+
+    private const int MaxPageSize = 200;
+    private const int DefaultPeriodDays = 30;
+
+    public async Task<RegistrationList> RegistrationsAsync(int callerSiteId, int propertyId, RegistrationListQuery query)
+    {
+        await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
+        var today = ComplianceFutureTaskGuard.TodayInCopenhagen(clock.GetUtcNow().UtcDateTime);
+        var to = query.To?.Date ?? today;
+        var from = query.From?.Date ?? to.AddDays(1 - DefaultPeriodDays);
+        if (from > to) throw new TailBiteValidationException("The period starts after it ends.");
+        var start = ComplianceFutureTaskGuard.UtcFromCopenhagen(from);
+        var end = ComplianceFutureTaskGuard.UtcFromCopenhagen(to.AddDays(1));
+        var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var page = Math.Max(query.Page, 1);
+
+        var registrations = db.TailBiteRegistrations.AsNoTracking()
+            .Where(r => r.PropertyId == propertyId && r.WorkflowState != Removed && r.EffectiveAt >= start && r.EffectiveAt < end);
+        if (!query.IncludeCancelled) registrations = registrations.Where(r => r.CancelledAt == null);
+        if (query.SiteId is { } siteId) registrations = registrations.Where(r => r.SiteId == siteId);
+        if (query.LocationId is { } locationId)
+        {
+            var subtree = await SubtreeAsync(propertyId, locationId);
+            registrations = registrations.Where(r => db.TailBiteRegistrationLocations.Any(l =>
+                l.RegistrationId == r.Id && l.WorkflowState != Removed && subtree.Contains(l.LocationId)));
+        }
+
+        var total = await registrations.CountAsync();
+        // One page of registrations first; their rows, links and the rest are loaded for that page only.
+        var pageRegistrations = await registrations.OrderByDescending(r => r.EffectiveAt).ThenByDescending(r => r.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var ids = pageRegistrations.Select(r => r.Id).ToList();
+        var rows = (await db.TailBiteRegistrationLocations.AsNoTracking()
+                .Where(l => ids.Contains(l.RegistrationId) && l.WorkflowState != Removed)
+                .OrderBy(l => l.Id).ToListAsync())
+            .ToLookup(l => l.RegistrationId);
+        var outbreakIds = (await (from link in db.TailBiteOutbreakLinks.AsNoTracking()
+                                  join row in db.TailBiteRegistrationLocations on link.RegistrationLocationId equals row.Id
+                                  join o in db.TailBiteOutbreaks on link.OutbreakId equals o.Id
+                                  where ids.Contains(row.RegistrationId) && link.WorkflowState != Removed
+                                        && row.WorkflowState != Removed && o.WorkflowState != Removed
+                                  select new { row.RegistrationId, link.OutbreakId }).Distinct().ToListAsync())
+            .ToLookup(x => x.RegistrationId, x => x.OutbreakId);
+        var details = await RegistrationDetailsAsync(propertyId, pageRegistrations);
+
+        var items = pageRegistrations.Select(r => new RegistrationListItem(r.Id, Utc(r.EffectiveAt), r.SiteId, details.Names[r.SiteId],
+            r.Comment, rows[r.Id].Select(l => new RegistrationListPen(l.LocationId, l.MinorCount, l.SevereCount)).ToList(),
+            details.ActionTypeIds[r.Id].Order().ToList(), details.PhotoCount.GetValueOrDefault(r.Id), r.CancelledAt != null,
+            r.CancelReason, r.LegacyCaseId != null || rows[r.Id].Any(l => l.CountUnknown), r.LegacyRawText,
+            outbreakIds[r.Id].Order().ToList())).ToList();
+        return new RegistrationList(total, items, details.ActionTypes, details.Photos);
+    }
+
+    // The location and every location below it, removed ones included (a registration on a since-deleted pen is still
+    // found through its barn). A location of another property, or none, is refused like a foreign id.
+    private async Task<List<int>> SubtreeAsync(int propertyId, int locationId)
+    {
+        var children = (await db.TailBiteLocations.AsNoTracking().Where(l => l.PropertyId == propertyId)
+                .Select(l => new { l.Id, l.ParentId }).ToListAsync())
+            .ToLookup(l => l.ParentId, l => l.Id);
+        if (!children.SelectMany(g => g).Contains(locationId)) throw TailBiteForbiddenException.NoAccess();
+        var subtree = new HashSet<int>();
+        var pending = new Stack<int>([locationId]);
+        while (pending.TryPop(out var id))
+            if (subtree.Add(id))
+                foreach (var child in children[id]) pending.Push(child);
+        return subtree.ToList();
+    }
+
+    private sealed record RegistrationDetails(ILookup<int, int> ActionTypeIds, IReadOnlyList<ActionTypeName> ActionTypes,
+        IReadOnlyList<RegistrationPhoto> Photos, IReadOnlyDictionary<int, int> PhotoCount, IReadOnlyDictionary<int, string> Names);
+
+    // What a registration row shows beyond its own columns: its action types (names of deleted types included: the tree lists
+    // live types only), its shown photos (the common rule of ITailBitePhotoQuery) and the registering worker's name.
+    private async Task<RegistrationDetails> RegistrationDetailsAsync(int propertyId, IReadOnlyCollection<TailBiteRegistration> registrations)
+    {
+        var registrationIds = registrations.Select(r => r.Id).Distinct().ToList();
         var actionTypes = (await db.TailBiteRegistrationActions.AsNoTracking()
                 .Where(a => registrationIds.Contains(a.RegistrationId) && a.WorkflowState != Removed)
                 .Select(a => new { a.RegistrationId, a.ActionTypeId }).ToListAsync())
             .ToLookup(a => a.RegistrationId, a => a.ActionTypeId);
-        // Names for every type the rows name, deleted ones included: the tree lists live types only.
         var actionTypeIds = actionTypes.SelectMany(g => g).Distinct().ToList();
         var actionTypeNames = await db.TailBiteActionTypes.AsNoTracking()
             .Where(a => a.PropertyId == propertyId && actionTypeIds.Contains(a.Id))
             .OrderBy(a => a.Id).Select(a => new ActionTypeName(a.Id, a.Name)).ToListAsync();
-        var photos = await photoQuery.ForRegistrationsAsync(rows.Select(x => x.Registration).ToList());
+        var photos = await photoQuery.ForRegistrationsAsync(registrations);
         var photoCount = photos.GroupBy(p => p.RegistrationId).ToDictionary(g => g.Key, g => g.Count());
-        var names = await siteResolver.DisplayNamesAsync(rows.Select(x => x.Registration.SiteId));
-        return new OutbreakRegistrations(propertyId, rows.Select(x => new OutbreakRegistrationRow(
-            x.Registration.Id, x.Row.Id, x.Row.LocationId, Utc(x.Registration.EffectiveAt), x.Row.MinorCount, x.Row.SevereCount,
-            actionTypes[x.Registration.Id].Order().ToList(), x.Registration.SiteId, names[x.Registration.SiteId],
-            x.Registration.CancelledAt != null, x.Registration.CancelReason,
-            photoCount.GetValueOrDefault(x.Registration.Id))).ToList(), actionTypeNames, photos);
+        var names = await siteResolver.DisplayNamesAsync(registrations.Select(r => r.SiteId));
+        return new RegistrationDetails(actionTypes, actionTypeNames, photos, photoCount, names);
     }
-
-    public Task<RegistrationList> RegistrationsAsync(int callerSiteId, int propertyId, RegistrationListQuery query)
-        => throw new NotImplementedException();
 
     // "Not a worker on that property" reads exactly like "no such id" (or no such property).
     private async Task RequireWorkerOrNoAccessAsync(int callerSiteId, int propertyId)

@@ -12,6 +12,7 @@ export const TAIL_BITE_BASE = '/plugins/backend-configuration-pn/tail-bite';
  */
 export const TAIL_BITE_TABS = [
   {path: 'outbreaks', id: 'tailBiteTabOutbreaks', label: 'Outbreaks', managerOnly: true},
+  {path: 'registrations', id: 'tailBiteTabRegistrations', label: 'Registrations', managerOnly: true},
   {path: 'locations', id: 'tailBiteTabLocations', label: 'Locations and QR', managerOnly: false},
   {path: 'rules', id: 'tailBiteTabRules', label: 'Outbreak rules', managerOnly: false},
   {path: 'action-types', id: 'tailBiteTabActionTypes', label: 'Action types', managerOnly: false},

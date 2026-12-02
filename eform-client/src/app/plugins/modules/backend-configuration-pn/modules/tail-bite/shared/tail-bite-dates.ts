@@ -73,3 +73,21 @@ export function dateOnlyToLocal(value: ServerDate): Date {
   const [y, m, d] = serverDay(value).split('-').map(Number);
   return new Date(y, m - 1, d);
 }
+
+let copenhagenFormat: Intl.DateTimeFormat | null = null;
+
+/**
+ * An instant as "dd.MM.yyyy HH:mm" on the Copenhagen clock, whatever the browser's time zone: the registrations tab filters
+ * by Copenhagen calendar days, so a row must show the day it was counted under.
+ */
+export function copenhagenDateTime(value: Date | null): string {
+  if (!value) {
+    return '';
+  }
+  copenhagenFormat ??= new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Copenhagen', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const parts = copenhagenFormat.formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('day')}.${part('month')}.${part('year')} ${part('hour')}:${part('minute')}`;
+}

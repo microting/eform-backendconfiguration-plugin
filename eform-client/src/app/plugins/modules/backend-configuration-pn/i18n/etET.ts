@@ -1106,4 +1106,11 @@ export const etET = {
   "Only an administrator can change a leader's login": "Ainult administraator saab muuta juhi sisselogimist",
   'Only administrators and leaders can do this': 'Seda saavad teha ainult administraatorid ja juhid',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Teisaldamine muudab, kes saavad dokumente lugeda. Seda saab teha ainult administraator või juht.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
 };

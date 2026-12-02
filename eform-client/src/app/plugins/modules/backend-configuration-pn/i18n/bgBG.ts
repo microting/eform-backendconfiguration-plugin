@@ -1106,4 +1106,11 @@ export const bgBG = {
   "Only an administrator can change a leader's login": "Само администратор може да промени входа на ръководител",
   'Only administrators and leaders can do this': 'Само администратори и ръководители могат да направят това',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Преместването променя кой може да чете документите. Само администратор или ръководител може да направи това.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
 };

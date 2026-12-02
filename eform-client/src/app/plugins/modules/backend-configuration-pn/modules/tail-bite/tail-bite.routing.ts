@@ -30,6 +30,11 @@ export const routes: Routes = [
               .then((m) => m.TailBiteOutbreakDetailComponent),
           },
           {
+            path: 'registrations',
+            loadComponent: () => import('./components/tail-bite-registrations-page/tail-bite-registrations-page.component')
+              .then((m) => m.TailBiteRegistrationsPageComponent),
+          },
+          {
             path: 'locations',
             loadComponent: () => import('./components/tail-bite-locations-page/tail-bite-locations-page.component')
               .then((m) => m.TailBiteLocationsPageComponent),

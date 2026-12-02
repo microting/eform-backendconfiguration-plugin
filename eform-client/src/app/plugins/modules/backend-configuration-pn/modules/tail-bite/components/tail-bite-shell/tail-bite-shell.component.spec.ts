@@ -83,7 +83,7 @@ describe('TailBiteShellComponent', () => {
   it('offers every tab on a property the caller manages, and only the worker tabs elsewhere', () => {
     const workerTabs = ['tailBiteTabLocations', 'tailBiteTabRules', 'tailBiteTabActionTypes'];
     create(`${base}/1/locations`);
-    expect(component.links.map((l) => l.id)).toEqual(['tailBiteTabOutbreaks', ...workerTabs]);
+    expect(component.links.map((l) => l.id)).toEqual(['tailBiteTabOutbreaks', 'tailBiteTabRegistrations', ...workerTabs]);
     router.url = `${base}/3/locations`;
     router.events.next(new NavigationEnd(1, router.url, router.url));
     expect(component.links.map((l) => l.id)).toEqual(workerTabs);

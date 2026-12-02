@@ -1106,4 +1106,11 @@ export const huHU = {
   "Only an administrator can change a leader's login": "Csak rendszergazda módosíthatja egy vezető bejelentkezését",
   'Only administrators and leaders can do this': 'Ezt csak rendszergazdák és vezetők tehetik meg',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Az áthelyezés megváltoztatja, ki olvashatja a dokumentumokat. Ezt csak rendszergazda vagy vezető teheti meg.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
 };

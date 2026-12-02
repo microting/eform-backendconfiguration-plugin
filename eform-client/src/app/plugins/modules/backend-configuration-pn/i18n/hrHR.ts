@@ -1106,4 +1106,11 @@ export const hrHR = {
   "Only an administrator can change a leader's login": "Samo administrator može promijeniti prijavu voditelja",
   'Only administrators and leaders can do this': 'Samo administratori i voditelji to mogu učiniti',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Premještanje mijenja tko može čitati dokumente. To može učiniti samo administrator ili voditelj.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
 };

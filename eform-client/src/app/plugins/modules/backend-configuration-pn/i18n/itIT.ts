@@ -1229,4 +1229,11 @@ export const itIT = {
   "Only an administrator can change a leader's login": "Solo un amministratore può modificare l'accesso di un responsabile",
   'Only administrators and leaders can do this': 'Solo gli amministratori e i responsabili possono farlo',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Lo spostamento cambia chi può leggere i documenti. Solo un amministratore o un responsabile può farlo.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
 };

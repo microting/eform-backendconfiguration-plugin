@@ -1229,4 +1229,11 @@ export const ukUA = {
   "Only an administrator can change a leader's login": "Лише адміністратор може змінити вхід керівника",
   'Only administrators and leaders can do this': 'Це можуть робити лише адміністратори та керівники',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Переміщення змінює, хто може читати документи. Це може зробити лише адміністратор або керівник.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
 };

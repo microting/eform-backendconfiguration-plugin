@@ -23,14 +23,15 @@ describe('tail-bite routes', () => {
   it('keeps the tab ids the Playwright page object and the e2e tests select by', () => {
     expect(TAIL_BITE_TABS.map((t) => [t.path, t.id])).toEqual([
       ['outbreaks', 'tailBiteTabOutbreaks'],
+      ['registrations', 'tailBiteTabRegistrations'],
       ['locations', 'tailBiteTabLocations'],
       ['rules', 'tailBiteTabRules'],
       ['action-types', 'tailBiteTabActionTypes'],
     ]);
   });
 
-  it('hides only the manager-only tabs (outbreaks) from a caller who is not a tail-bite manager', () => {
-    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['outbreaks', 'locations', 'rules', 'action-types']);
+  it('hides only the manager-only tabs (outbreaks, registrations) from a caller who is not a tail-bite manager', () => {
+    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['outbreaks', 'registrations', 'locations', 'rules', 'action-types']);
     expect(visibleTailBiteTabs(false).map((t) => t.path)).toEqual(['locations', 'rules', 'action-types']);
   });
 

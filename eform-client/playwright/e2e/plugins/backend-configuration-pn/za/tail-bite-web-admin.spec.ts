@@ -432,7 +432,7 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.expectApi('PUT', /^\/registrations\/\d+\/cancel$/, () => tailBite.answerTextDialog('Dobbelt registreret'));
     // Cancelled registrations are hidden until "show cancelled" is on; then it is back, marked.
     await expect(row(importedId)).toHaveCount(0, { timeout: API_TIMEOUT });
-    await tailBite.expectApi('GET', listCall, () => page.locator('#tailBiteRegListShowCancelled').click());
+    await tailBite.expectApi('GET', listCall, () => page.locator('#tailBiteRegListShowCancelled button').click());
     await expect(page.locator(`#tailBiteRegListCancelled-${importedId}`)).toBeVisible({ timeout: API_TIMEOUT });
     await expect(page.locator(`#tailBiteRegListCancel-${importedId}`)).toHaveCount(0);
   });
