@@ -595,6 +595,7 @@ export const lvLV = {
   'Change start date': 'Mainīt sākuma datumu',
   '{{count}} tasks': '{{count}} uzdevumi',
   '{{count}} open occurrences will be retracted': '{{count}} atvērti gadījumi tiks atsaukti',
+  '{{count}} open outbreaks': '{{count}} atvērti',
   '{{count}} completed will be preserved': '{{count}} pabeigti tiks saglabāti',
   '{{count}} overdue tasks will be created': '{{count}} nokavēti uzdevumi tiks izveidoti',
   'Calculating preview': 'Priekšskatījuma aprēķināšana',

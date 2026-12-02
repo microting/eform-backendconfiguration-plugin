@@ -10,12 +10,12 @@ import {BackendConfigurationPnTailBiteService} from './backend-configuration-pn-
  */
 describe('BackendConfigurationPnTailBiteService', () => {
   const base = 'api/backend-configuration-pn/tail-bite';
-  let api: {get: Mock; post: Mock; postNoToast: Mock; put: Mock; delete: Mock; getBlobData: Mock};
+  let api: {get: Mock; getNoToast: Mock; post: Mock; postNoToast: Mock; put: Mock; delete: Mock; getBlobData: Mock};
   let service: BackendConfigurationPnTailBiteService;
 
   beforeEach(() => {
     const ok = () => vi.fn().mockReturnValue(of({success: true}));
-    api = {get: ok(), post: ok(), postNoToast: ok(), put: ok(), delete: ok(), getBlobData: ok()};
+    api = {get: ok(), getNoToast: ok(), post: ok(), postNoToast: ok(), put: ok(), delete: ok(), getBlobData: ok()};
     service = new BackendConfigurationPnTailBiteService(api as any);
   });
 
@@ -34,6 +34,12 @@ describe('BackendConfigurationPnTailBiteService', () => {
   ])('%s GETs the right route', (_name, call, url) => {
     (call as () => any)().subscribe();
     expect(api.get).toHaveBeenCalledWith(url);
+  });
+
+  it('getOpenOutbreakCount GETs without a toast (the badge refreshes on every navigation)', () => {
+    service.getOpenOutbreakCount(3).subscribe();
+    expect(api.getNoToast).toHaveBeenCalledWith(`${base}/properties/3/outbreaks/open-count`);
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   it('getOutbreaks passes openOnly as a query parameter', () => {

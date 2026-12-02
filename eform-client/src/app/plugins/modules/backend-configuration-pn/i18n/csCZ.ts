@@ -595,6 +595,7 @@ export const csCZ = {
   'Change start date': 'Změnit datum zahájení',
   '{{count}} tasks': '{{count}} úkolů',
   '{{count}} open occurrences will be retracted': '{{count}} otevřených výskytů bude staženo',
+  '{{count}} open outbreaks': '{{count}} otevřené',
   '{{count}} completed will be preserved': '{{count}} dokončených bude zachováno',
   '{{count}} overdue tasks will be created': '{{count}} úkolů po termínu bude vytvořeno',
   'Calculating preview': 'Výpočet náhledu',

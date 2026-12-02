@@ -534,6 +534,49 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
     }
 
     [Test]
+    public async Task OpenCount_CountsOpenOutbreaks_AndThoseWithoutAnAssessment()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7, manager: true);
+        var sut = Sut();
+        await OpenOutbreakAsync(StableAId); // open, not assessed
+        var assessed = await OpenOutbreakAsync(StableBId);
+        await sut.SaveAssessmentAsync(7, assessed, AllNo, []); // open, assessed
+        var withRemovedAssessment = await OpenOutbreakAsync(SectionId);
+        var dropped = new TailBiteRiskAssessment { OutbreakId = withRemovedAssessment, AssessedBySiteId = 7, AssessedAt = Now };
+        await dropped.Create(BackendConfigurationPnDbContext!);
+        await dropped.Delete(BackendConfigurationPnDbContext!); // open, its only assessment removed: not assessed
+        await CloseDirectlyAsync(await OpenOutbreakAsync(Pen310Id)); // closed
+        var cancelledAway = await OpenOutbreakAsync(Pen501Id);
+        var reg = await LinkedRegistrationAsync(cancelledAway, Now, 3, 1);
+        await sut.CancelRegistrationAsync(7, reg.Id, WrongPen); // closed by cancelling its only registration
+        Assert.That(ReloadOutbreak(cancelledAway).ClosedAt, Is.Not.Null); // precondition
+        var removed = ReloadOutbreak(await OpenOutbreakAsync(RootId));
+        await removed.Delete(BackendConfigurationPnDbContext!); // removed
+        var (otherPropertyId, _) = await SeedOtherManagedPropertyWithOutbreakAsync(7); // another property's open outbreak
+
+        Assert.That(await sut.OpenCountAsync(7, PropertyId), Is.EqualTo(new OpenOutbreakCount(3, 2)));
+        Assert.That(await sut.OpenCountAsync(7, otherPropertyId), Is.EqualTo(new OpenOutbreakCount(1, 1)));
+    }
+
+    [Test]
+    public async Task OpenCount_NoOutbreaks_IsZero()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7, manager: true);
+        Assert.That(await Sut().OpenCountAsync(7, PropertyId), Is.EqualTo(new OpenOutbreakCount(0, 0)));
+    }
+
+    [Test]
+    public async Task OpenCount_NonManagerForeignAndMissingProperty_RefusedAlike()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7); await OpenOutbreakAsync(); await NewForeignOutbreakAsync();
+        var sut = Sut();
+        await AssertRefused(() => sut.OpenCountAsync(7, PropertyId));
+        await AssertRefusedAlike(
+            () => sut.OpenCountAsync(7, int.MaxValue),
+            () => sut.OpenCountAsync(7, PropertyId + 1000));
+    }
+
+    [Test]
     public async Task ListAndGet_SumBittenAndSeverePigs_OverNonCancelledLinkedRows()
     {
         var id = await SetUpManagerWithOutbreakAsync();
@@ -627,6 +670,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         await AssertRefused(() => sut.GetAsync(7, pausedId));
         await AssertRefused(() => sut.GetForActionAsync(7, actionId));
         await AssertRefused(() => sut.ListAsync(7, PropertyId, openOnly: true));
+        await AssertRefused(() => sut.OpenCountAsync(7, PropertyId));
         await AssertRefused(() => sut.ListWorkerSitesAsync(7, PropertyId));
         await AssertRefused(() => sut.SaveAssessmentAsync(7, pausedId, AllNo with { Climate = true }, []));
         await AssertRefused(() => sut.SetActionDoneAsync(7, actionId, true));
@@ -637,6 +681,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         await AssertRefused(() => sut.CancelRegistrationAsync(7, registration.Id, "Forkert"));
         Assert.That((await sut.GetAsync(7, otherOutbreakId)).Summary.Id, Is.EqualTo(otherOutbreakId));
         Assert.That(await sut.ListAsync(7, otherPropertyId, openOnly: true), Has.Count.EqualTo(1));
+        Assert.That((await sut.OpenCountAsync(7, otherPropertyId)).Open, Is.EqualTo(1));
 
         await SetEnabledAsync(true);
 

@@ -111,6 +111,12 @@ export interface TailBiteOccupancy {
   validFrom: string | Date;
 }
 
+/** The Outbreaks tab badge: the property's open outbreaks, and how many of them have no risk assessment yet. */
+export interface TailBiteOpenOutbreakCount {
+  open: number;
+  withoutAssessment: number;
+}
+
 export interface TailBiteOutbreakSummary {
   id: number;
   locationId: number;
