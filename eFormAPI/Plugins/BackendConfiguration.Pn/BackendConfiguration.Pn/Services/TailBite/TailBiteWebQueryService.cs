@@ -55,7 +55,8 @@ public interface ITailBiteWebQueryService
 }
 
 public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBiteAccess access, IGrpcSiteResolver siteResolver,
-    TimeProvider clock, ITailBiteOutbreakService outbreaks, ITailBitePhotoQuery photoQuery) : ITailBiteWebQueryService
+    TimeProvider clock, ITailBiteOutbreakService outbreaks, ITailBitePhotoQuery photoQuery, ITailBiteSetupService setup)
+    : ITailBiteWebQueryService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
@@ -70,18 +71,11 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
         return properties.Select(p => new TailBitePropertyStatus(p.Id, p.Name ?? "", enabled.Contains(p.Id))).ToList();
     }
 
-    // The properties the caller can open in the web admin: tail biting enabled and the caller an active worker there.
+    // The properties the caller can open in the web admin, and whether they manage tail biting there: the same list the
+    // app gets over gRPC (tail biting enabled, the caller an active worker; manager if any of their rows says so).
     public async Task<IReadOnlyList<TailBitePropertyStatus>> ListCallerPropertiesAsync(int callerSiteId)
-    {
-        var properties = await (from p in db.Properties.AsNoTracking()
-                                join t in db.TailBiteProperties on p.Id equals t.PropertyId
-                                where t.Enabled && p.WorkflowState != Removed
-                                      && db.PropertyWorkers.Any(pw => pw.PropertyId == p.Id && pw.WorkerId == callerSiteId
-                                                                      && pw.WorkflowState != Removed)
-                                orderby p.Name, p.Id
-                                select new { p.Id, p.Name }).ToListAsync();
-        return properties.Select(p => new TailBitePropertyStatus(p.Id, p.Name ?? "", true)).ToList();
-    }
+        => (await setup.ListEnabledPropertiesAsync(callerSiteId))
+            .Select(p => new TailBitePropertyStatus(p.PropertyId, p.Name, true, p.IsManager)).ToList();
 
     public async Task<IReadOnlyList<TailBiteWorker>> ListWorkersAsync(int propertyId)
     {

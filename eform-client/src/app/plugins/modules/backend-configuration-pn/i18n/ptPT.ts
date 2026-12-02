@@ -1229,4 +1229,5 @@ export const ptPT = {
   "Only an administrator can change a leader's login": "Apenas um administrador pode alterar o início de sessão de um líder",
   'Only administrators and leaders can do this': 'Apenas administradores e líderes podem fazer isto',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'A mudança altera quem pode ler os documentos. Apenas um administrador ou um líder pode fazê-lo.',
+  'Authority report': 'Relatório para as autoridades',
 };

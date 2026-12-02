@@ -25,10 +25,11 @@ describe('TailBiteShellComponent', () => {
   };
 
   beforeEach(() => {
-    // The caller's properties: the server returns only enabled ones where the caller is a worker (not 2 here).
+    // The caller's properties: the server returns only enabled ones where the caller is a worker (not 2 here);
+    // the caller is a tail-bite manager of 1 and a plain worker on 3.
     getMyProperties = vi.fn().mockReturnValue(of({success: true, model: [
-      {propertyId: 1, name: 'Ejendom Nord', enabled: true},
-      {propertyId: 3, name: 'Ejendom Vest', enabled: true},
+      {propertyId: 1, name: 'Ejendom Nord', enabled: true, isManager: true},
+      {propertyId: 3, name: 'Ejendom Vest', enabled: true, isManager: false},
     ]}));
   });
 
@@ -74,9 +75,37 @@ describe('TailBiteShellComponent', () => {
   });
 
   it('leaves an outbreak page of an offered property alone', () => {
-    create(`${base}/3/outbreaks/12`);
+    create(`${base}/1/outbreaks/12`);
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('offers every tab on a property the caller manages, and only the worker tabs elsewhere', () => {
+    const workerTabs = ['tailBiteTabLocations', 'tailBiteTabRules', 'tailBiteTabActionTypes'];
+    create(`${base}/1/locations`);
+    expect(component.links.map((l) => l.id)).toEqual(['tailBiteTabOutbreaks', ...workerTabs]);
+    router.url = `${base}/3/locations`;
+    router.events.next(new NavigationEnd(1, router.url, router.url));
+    expect(component.links.map((l) => l.id)).toEqual(workerTabs);
+  });
+
+  it.each(['outbreaks', 'outbreaks/12'])('sends a plain worker from %s to the first tab they can open', (rest) => {
+    create(`${base}/3/${rest}`);
+    expect(router.navigate).toHaveBeenCalledWith([base, 3, 'locations'], {replaceUrl: true});
+    // No page under the hidden tab while the redirect runs: it would only call endpoints that refuse the caller.
+    expect(component.propertyId).toBeNull();
+  });
+
+  it('opens a plain worker\'s only property from the bare URL on the first tab they can open', () => {
+    getMyProperties.mockReturnValue(of({success: true, model: [{propertyId: 3, name: 'Ejendom Vest', enabled: true, isManager: false}]}));
+    create(base);
+    expect(router.navigate).toHaveBeenCalledWith([base, 3, 'locations'], {replaceUrl: true});
+  });
+
+  it('switches from a manager-only tab to a property the caller only works on, onto its first tab', () => {
+    create(`${base}/1/outbreaks`);
+    component.select(3);
+    expect(router.navigate).toHaveBeenLastCalledWith([base, 3, 'locations']);
   });
 
   it('shows the empty state when the properties cannot be loaded', () => {

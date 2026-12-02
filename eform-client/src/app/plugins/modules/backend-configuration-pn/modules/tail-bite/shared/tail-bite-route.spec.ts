@@ -1,7 +1,7 @@
 import {describe, it, expect} from 'vitest';
 import {ActivatedRoute, convertToParamMap} from '@angular/router';
 import {BehaviorSubject} from 'rxjs';
-import {parseTailBiteUrl, propertyIdParam} from './tail-bite-route';
+import {TAIL_BITE_TABS, parseTailBiteUrl, propertyIdParam, visibleTailBiteTabs} from './tail-bite-route';
 
 describe('tail-bite routes', () => {
   it.each([
@@ -14,6 +14,24 @@ describe('tail-bite routes', () => {
     ['/plugins/backend-configuration-pn/tail-bite/3abc', null, null],
   ])('parses %s', (url, propertyId, tab) => {
     expect(parseTailBiteUrl(url)).toEqual({propertyId, tab});
+  });
+
+  it.each(TAIL_BITE_TABS.map((t) => t.path))('parses every tab in the tab list: %s', (tab) => {
+    expect(parseTailBiteUrl(`/plugins/backend-configuration-pn/tail-bite/5/${tab}`)).toEqual({propertyId: 5, tab});
+  });
+
+  it('keeps the tab ids the Playwright page object and the e2e tests select by', () => {
+    expect(TAIL_BITE_TABS.map((t) => [t.path, t.id])).toEqual([
+      ['outbreaks', 'tailBiteTabOutbreaks'],
+      ['locations', 'tailBiteTabLocations'],
+      ['rules', 'tailBiteTabRules'],
+      ['action-types', 'tailBiteTabActionTypes'],
+    ]);
+  });
+
+  it('hides only the manager-only tabs (outbreaks) from a caller who is not a tail-bite manager', () => {
+    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['outbreaks', 'locations', 'rules', 'action-types']);
+    expect(visibleTailBiteTabs(false).map((t) => t.path)).toEqual(['locations', 'rules', 'action-types']);
   });
 
   it('emits each valid property id once', () => {

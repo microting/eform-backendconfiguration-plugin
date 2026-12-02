@@ -5,6 +5,7 @@ vi.mock('ng2-pdf-viewer', () => ({PdfViewerModule: class {}, PdfViewerComponent:
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialog} from '@angular/material/dialog';
+import {ActivatedRoute, Params, convertToParamMap} from '@angular/router';
 import {TranslateModule} from '@ngx-translate/core';
 import {Store} from '@ngrx/store';
 import {of} from 'rxjs';
@@ -12,6 +13,11 @@ import {BackendConfigurationPnComplianceReportService} from '../../../../service
 import {ComplianceReportStateService} from '../../store';
 import {ComplianceReportPageComponent} from './compliance-report-page.component';
 import {CommonModule} from '@angular/common';
+
+/** The page reads only the query of its route, once, on entry. */
+function routeWithQuery(query: Params = {}) {
+  return {provide: ActivatedRoute, useValue: {snapshot: {queryParamMap: convertToParamMap(query)}}};
+}
 
 /**
  * The Oversigt/Detaljer/Rapport switcher. Since #5562 it is the workspace
@@ -74,6 +80,7 @@ describe('ComplianceReportPageComponent — mode switcher', () => {
         {provide: BackendConfigurationPnComplianceReportService, useValue: {export: vi.fn()}},
         {provide: MatDialog, useValue: {open: vi.fn()}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({id: USER_ID}))}},
+        routeWithQuery(),
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(ComplianceReportPageComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
@@ -299,7 +306,7 @@ describe('ComplianceReportPageComponent — mode switcher', () => {
 describe('ComplianceReportPageComponent — remembered period on entry', () => {
   const USER_ID = 7;
 
-  function create(userId: number | null) {
+  function create(userId: number | null, query: Params = {}) {
     const state = new ComplianceReportStateService();
     TestBed.configureTestingModule({
       imports: [ComplianceReportPageComponent, TranslateModule.forRoot()],
@@ -308,6 +315,7 @@ describe('ComplianceReportPageComponent — remembered period on entry', () => {
         {provide: BackendConfigurationPnComplianceReportService, useValue: {export: vi.fn()}},
         {provide: MatDialog, useValue: {open: vi.fn()}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of(userId == null ? null : {id: userId}))}},
+        routeWithQuery(query),
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(ComplianceReportPageComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
@@ -347,6 +355,37 @@ describe('ComplianceReportPageComponent — remembered period on entry', () => {
 
     expect(state.filters.periodPreset).toBe('ytd');
     expect(state.reportVisible).toBe(true);
+    fixture.destroy();
+  });
+
+  // Roadmap Q2: the tail-bite area's "Authority report" links here with ?mode=report&propertyId=<id>.
+  it('a link with mode and property opens that mode for the property, loaded, with the saved period', () => {
+    window.localStorage.setItem(`bcpn.compliance.period.${USER_ID}`, JSON.stringify({periodPreset: '3'}));
+    const state = create(USER_ID, {mode: 'report', propertyId: '12'});
+    const enter = vi.spyOn(state, 'enterPage');
+
+    const fixture = TestBed.createComponent(ComplianceReportPageComponent);
+    fixture.detectChanges();
+
+    expect(state.mode).toBe('report');
+    expect(state.filters.propertyId).toBe(12);
+    expect(state.filters.periodPreset).toBe('3');
+    expect(state.reportVisible).toBe(true);
+    expect(enter).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('#complianceMode-report').getAttribute('aria-checked')).toBe('true');
+    fixture.destroy();
+  });
+
+  it('a link with only invalid values is ignored: a normal entry in Oversigt', () => {
+    const state = create(USER_ID, {mode: 'bogus', propertyId: 'abc'});
+    const enter = vi.spyOn(state, 'enterPage');
+
+    const fixture = TestBed.createComponent(ComplianceReportPageComponent);
+    fixture.detectChanges();
+
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(state.mode).toBe('overview');
+    expect(state.filters.propertyId).toBeNull();
     fixture.destroy();
   });
 });

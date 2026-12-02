@@ -1481,4 +1481,5 @@ export const enUS= {
   'Risk assessed': 'Risk assessed',
   'Yes factors': 'Yes factors',
   'Not assessed': 'Not assessed',
+  'Authority report': 'Authority report',
 };
