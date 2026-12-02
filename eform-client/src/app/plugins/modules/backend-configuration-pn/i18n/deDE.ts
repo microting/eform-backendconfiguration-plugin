@@ -1413,4 +1413,5 @@ export const deDE = {
   'All locations': 'Alle Standorte',
   'Outbreak': 'Ausbruch',
   'No registrations in the period': 'Keine Registrierungen im Zeitraum',
+  'Authority report': 'Behördenbericht',
 };

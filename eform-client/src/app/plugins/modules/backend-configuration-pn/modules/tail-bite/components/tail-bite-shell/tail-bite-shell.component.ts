@@ -3,6 +3,7 @@ import {Component, OnDestroy, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatCardModule} from '@angular/material/card';
 import {MatFormFieldModule} from '@angular/material/form-field';
+import {MatIconModule} from '@angular/material/icon';
 import {MatTabsModule} from '@angular/material/tabs';
 import {NavigationEnd, Router, RouterModule} from '@angular/router';
 import {MtxSelectModule} from '@ng-matero/extensions/select';
@@ -12,9 +13,11 @@ import {TailBitePropertyStatus} from '../../../../models';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {TAIL_BITE_BASE, TailBiteTab, TailBiteTabLink, parseTailBiteUrl, visibleTailBiteTabs} from '../../shared/tail-bite-route';
 import {PropertySelectWidthDirective} from '../../../../directives';
+import {COMPLIANCE_REPORT_BASE} from '../../../compliance-report/store';
 
 /**
- * The tail-bite area: property picker, the tabs (TAIL_BITE_TABS) and the page below them. The property lives in the URL
+ * The tail-bite area: property picker, the "Authority report" link, the tabs (TAIL_BITE_TABS) and the page below
+ * them. The property lives in the URL
  * (`tail-bite/<propertyId>/<tab>`); the picker navigates, the pages read the route. The picker offers only the
  * properties with tail biting enabled where the caller is a worker (every page call is refused elsewhere); the bare
  * `tail-bite` URL opens the first of them. A manager-only tab is shown only on a property the caller manages; a URL on
@@ -23,13 +26,15 @@ import {PropertySelectWidthDirective} from '../../../../directives';
 @Component({
   selector: 'app-tail-bite-shell',
   templateUrl: './tail-bite-shell.component.html',
-  imports: [NgFor, NgIf, FormsModule, RouterModule, MatCardModule, MatFormFieldModule, MatTabsModule, MtxSelectModule, TranslateModule, PropertySelectWidthDirective],
+  imports: [NgFor, NgIf, FormsModule, RouterModule, MatCardModule, MatFormFieldModule, MatIconModule, MatTabsModule, MtxSelectModule, TranslateModule, PropertySelectWidthDirective],
 })
 export class TailBiteShellComponent implements OnInit, OnDestroy {
   private service = inject(BackendConfigurationPnTailBiteService);
   private router = inject(Router);
 
   readonly base = TAIL_BITE_BASE;
+  /** The authority report is the Halebid section of the compliance Rapport; the header links to it for the property. */
+  readonly complianceReportUrl = COMPLIANCE_REPORT_BASE;
   /** The tabs the caller may open on the selected property. */
   links: TailBiteTabLink[] = [];
   /** null until loaded; then the caller's properties with tail biting enabled, possibly none. */

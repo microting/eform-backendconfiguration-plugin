@@ -1113,4 +1113,5 @@ export const huHU = {
   'All locations': 'All locations',
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
+  'Authority report': 'Hatósági jelentés',
 };

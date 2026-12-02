@@ -1388,4 +1388,5 @@ export const da = {
   'All locations': 'Alle lokationer',
   'Outbreak': 'Udbrud',
   'No registrations in the period': 'Ingen registreringer i perioden',
+  'Authority report': 'Myndighedsrapport',
 };

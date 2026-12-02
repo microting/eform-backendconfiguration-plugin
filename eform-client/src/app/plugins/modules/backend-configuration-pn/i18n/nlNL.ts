@@ -1236,4 +1236,5 @@ export const nlNL = {
   'All locations': 'All locations',
   'Outbreak': 'Outbreak',
   'No registrations in the period': 'No registrations in the period',
+  'Authority report': 'Rapport voor de autoriteiten',
 };
