@@ -548,6 +548,23 @@ test.describe.serial('Tail biting web admin', () => {
     await new TailBitePage(page).screenshot('compliance-report-halebid');
   });
 
+  // The manager-only tabs (Outbreaks) are shown only when my-properties flags the caller a manager of the property; the
+  // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
+  test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {
+    const mine = waitForApiResponse(page, 'GET tail-bite my-properties',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/tail-bite/my-properties'), API_TIMEOUT);
+    ignoreUnhandledRejections(mine);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/locations`);
+    const body = await (await mine).json();
+    expect(body.success, `GET my-properties -> ${body.message}`).toBe(true);
+    const seeded = (body.model ?? []).find((p: { propertyId: number }) => p.propertyId === seededPropertyId);
+    expect(seeded?.isManager).toBe(true);
+    await expect(page.locator('#tailBiteTabOutbreaks')).toBeVisible({ timeout: UI_TIMEOUT });
+    for (const id of ['Locations', 'Rules', 'ActionTypes']) {
+      await expect(page.locator(`#tailBiteTab${id}`)).toBeVisible();
+    }
+  });
+
   // #1477: switching Halebid off hides the property (its data is kept); switching it on again shows it as it was.
   test('toggle: switched off the property leaves the tail-bite page, switched on it is back with its data', async ({ page }) => {
     test.setTimeout(300000);

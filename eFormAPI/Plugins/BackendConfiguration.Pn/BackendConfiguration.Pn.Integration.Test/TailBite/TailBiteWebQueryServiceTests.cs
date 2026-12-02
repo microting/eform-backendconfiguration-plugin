@@ -102,6 +102,24 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
     }
 
     [Test]
+    public async Task ListCallerProperties_FlagsWhetherTheCallerIsATailBiteManagerOfEachProperty()
+    {
+        await SeedTreeAsync(enabled: true);
+        await SeedWorkerAsync(ManagerSite);
+        await SeedWorkerAsync(ManagerSite, manager: true);   // manager if any of the caller's rows says so
+        await SeedWorkerAsync(WorkerSite);
+
+        Assert.That(await Sut().ListCallerPropertiesAsync(ManagerSite), Is.EqualTo(new[]
+        {
+            new TailBitePropertyStatus(PropertyId, "Ejendom Test", true, IsManager: true),
+        }));
+        Assert.That(await Sut().ListCallerPropertiesAsync(WorkerSite), Is.EqualTo(new[]
+        {
+            new TailBitePropertyStatus(PropertyId, "Ejendom Test", true, IsManager: false),
+        }));
+    }
+
+    [Test]
     public async Task ListWorkers_GroupsRowsPerSite_ManagerIfAnyRow_NamesFromSdk()
     {
         await SeedTreeAsync();
