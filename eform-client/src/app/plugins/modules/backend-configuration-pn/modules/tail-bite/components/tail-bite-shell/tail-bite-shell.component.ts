@@ -41,6 +41,11 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
   properties: TailBitePropertyStatus[] | null = null;
   /** The property whose page is shown; null until the URL is known to be one the caller may open (no page meanwhile). */
   propertyId: number | null = null;
+  /** The selected property's open outbreaks, the badge on the Outbreaks tab; 0 hides it. */
+  openOutbreaks = 0;
+  /** The property `openOutbreaks` belongs to, and the latest count request: an answer to an older one is dropped. */
+  private countPropertyId: number | null = null;
+  private countRequest = 0;
   private sub?: Subscription;
 
   ngOnInit(): void {
@@ -61,6 +66,7 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.sub?.unsubscribe();
+    this.countRequest++; // drops an answer still in flight
   }
 
   select(propertyId: number | null): void {
@@ -99,6 +105,32 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
     }
     this.propertyId = property.propertyId;
     this.links = visible;
+    this.refreshOpenOutbreaks(property);
+  }
+
+  /**
+   * Loads the open-outbreaks badge, on a property change and after every navigation (closing an outbreak or cancelling a
+   * registration can change it). Only for a manager: the endpoint is manager-only, like the Outbreaks tab it sits on. A
+   * new property starts without a badge; the same property keeps its count until the refreshed one arrives.
+   */
+  private refreshOpenOutbreaks(property: TailBitePropertyStatus): void {
+    const request = ++this.countRequest;
+    if (!property.isManager || property.propertyId !== this.countPropertyId) {
+      this.openOutbreaks = 0;
+    }
+    this.countPropertyId = property.propertyId;
+    if (!property.isManager) {
+      return;
+    }
+    const answer = (open: number) => {
+      if (request === this.countRequest) {
+        this.openOutbreaks = open;
+      }
+    };
+    this.service.getOpenOutbreakCount(property.propertyId).subscribe({
+      next: (res) => answer(res?.success ? res.model.open : 0),
+      error: () => answer(0),
+    });
   }
 
   /** `tab` when the caller may open it on the property, else the property's first visible tab. */

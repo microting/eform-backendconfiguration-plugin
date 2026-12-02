@@ -35,7 +35,13 @@
       routerLinkActive
       #rla="routerLinkActive"
       [active]="rla.isActive"
-    >{{ link.label | translate }}</a>
+    >{{ link.label | translate }}<span
+        *ngIf="link.path === 'outbreaks' && openOutbreaks > 0"
+        id="tailBiteOpenOutbreaksBadge"
+        class="badge badge-error ml-2"
+        role="img"
+        attr.aria-label="{{ '{{count}} open outbreaks' | translate: {count: openOutbreaks} }}"
+      >{{ openOutbreaks }}</span></a>
   </nav>
 </mat-card>
 <mat-tab-nav-panel #tabPanel>

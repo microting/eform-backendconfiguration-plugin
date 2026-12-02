@@ -595,6 +595,7 @@ export const etET = {
   'Change start date': 'Muuda alguskuupäeva',
   '{{count}} tasks': '{{count}} ülesannet',
   '{{count}} open occurrences will be retracted': '{{count}} avatud esinemist võetakse tagasi',
+  '{{count}} open outbreaks': '{{count}} avatud',
   '{{count}} completed will be preserved': '{{count}} lõpetatut säilitatakse',
   '{{count}} overdue tasks will be created': '{{count}} tähtaja ületanud ülesannet luuakse',
   'Calculating preview': 'Eelvaate arvutamine',
