@@ -41,6 +41,9 @@ public interface ITailBiteReportsService
 {
     /// <summary>The <paramref name="months"/> (1..36) before today in Copenhagen: how often each risk factor was answered yes.</summary>
     Task<TailBiteFactorReport> FactorsAsync(int callerSiteId, int propertyId, int months);
+
+    /// <summary>The <paramref name="months"/> (1..36) before today in Copenhagen: per action type, days to the next bite in the same pen.</summary>
+    Task<TailBiteActionEffectReport> ActionEffectAsync(int callerSiteId, int propertyId, int months);
 }
 
 public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBiteAccess access, TimeProvider clock) : ITailBiteReportsService
@@ -76,4 +79,7 @@ public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBit
             .ToList();
         return new TailBiteFactorReport(from, now, outbreakCount, answers.Count, outbreakCount - answers.Count, factors);
     }
+
+    public Task<TailBiteActionEffectReport> ActionEffectAsync(int callerSiteId, int propertyId, int months)
+        => throw new NotImplementedException();
 }
