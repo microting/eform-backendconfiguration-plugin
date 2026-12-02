@@ -1230,4 +1230,5 @@ export const nlNL = {
   "Only an administrator can change a leader's login": "Alleen een beheerder kan de login van een leidinggevende wijzigen",
   'Only administrators and leaders can do this': 'Alleen beheerders en leidinggevenden kunnen dit doen',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'De verplaatsing verandert wie de documenten kan lezen. Alleen een beheerder of een leidinggevende kan dat doen.',
+  'Authority report': 'Rapport voor de autoriteiten',
 };

@@ -1230,4 +1230,5 @@ export const noNO = {
   "Only an administrator can change a leader's login": "Bare en administrator kan endre en leders pålogging",
   'Only administrators and leaders can do this': 'Bare administratorer og ledere kan gjøre dette',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Flyttingen endrer hvem som kan lese dokumentene. Bare en administrator eller en leder kan gjøre det.',
+  'Authority report': 'Myndighetsrapport',
 };

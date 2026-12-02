@@ -1407,4 +1407,5 @@ export const deDE = {
   'Risk assessed': 'Risiko bewertet',
   'Yes factors': 'Ja-Faktoren',
   'Not assessed': 'Nicht bewertet',
+  'Authority report': 'Behördenbericht',
 };

@@ -1,18 +1,30 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3">
   <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
     <h2 class="m-0">{{ 'Tail biting' | translate }}</h2>
-    <mat-form-field [appPropertySelectWidth]="properties" *ngIf="properties?.length">
-      <mat-label>{{ 'Property' | translate }}</mat-label>
-      <mtx-select
-        id="tailBitePropertySelect"
-        [items]="properties"
-        bindLabel="name"
-        bindValue="propertyId"
-        [clearable]="false"
-        [ngModel]="propertyId"
-        (ngModelChange)="select($event)"
-      ></mtx-select>
-    </mat-form-field>
+    <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+      <a
+        *ngIf="propertyId !== null"
+        id="tailBiteAuthorityReportBtn"
+        class="btn-secondary btn-secondary--icon-left"
+        [routerLink]="complianceReportUrl"
+        [queryParams]="{mode: 'report', propertyId: propertyId}"
+      >
+        <mat-icon>description</mat-icon>
+        <span>{{ 'Authority report' | translate }}</span>
+      </a>
+      <mat-form-field [appPropertySelectWidth]="properties" *ngIf="properties?.length">
+        <mat-label>{{ 'Property' | translate }}</mat-label>
+        <mtx-select
+          id="tailBitePropertySelect"
+          [items]="properties"
+          bindLabel="name"
+          bindValue="propertyId"
+          [clearable]="false"
+          [ngModel]="propertyId"
+          (ngModelChange)="select($event)"
+        ></mtx-select>
+      </mat-form-field>
+    </div>
   </div>
   <nav mat-tab-nav-bar [tabPanel]="tabPanel" *ngIf="propertyId !== null">
     <a
