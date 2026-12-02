@@ -79,7 +79,9 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
     if (fromUrl.propertyId === null) {
       // Bare URL: open the first property on its first tab.
       this.router.navigate([this.base, first, this.tabOn(first, null)], {replaceUrl: true});
-    } else if (!property) {
+      return;
+    }
+    if (!property) {
       // Not offered (switched off, unknown; outbreak pages too, #1477): swap only the property segment, keep the rest.
       this.router.navigateByUrl(this.router.url.replace(/\/tail-bite\/\d+/, `/tail-bite/${first}`), {replaceUrl: true});
       return;
@@ -88,10 +90,10 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
     if (fromUrl.tab !== null && !visible.some((t) => t.path === fromUrl.tab)) {
       // A tab hidden from the caller on this property (its detail pages too): the property's first visible tab instead.
       this.router.navigate([this.base, property.propertyId, visible[0].path], {replaceUrl: true});
-    } else {
-      this.propertyId = property.propertyId;
-      this.links = visible;
+      return;
     }
+    this.propertyId = property.propertyId;
+    this.links = visible;
   }
 
   /** `tab` when the caller may open it on the property, else the property's first visible tab. */
