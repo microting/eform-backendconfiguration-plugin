@@ -160,6 +160,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.TailBite.ITailBiteOverviewService, Services.TailBite.TailBiteOverviewService>();
         services.AddTransient<Services.TailBite.ITailBiteOutbreakPhotoService, Services.TailBite.TailBiteOutbreakPhotoService>();
         services.AddTransient<Services.TailBite.ITailBiteComplianceReportService, Services.TailBite.TailBiteComplianceReportService>();
+        services.AddTransient<Services.TailBite.ITailBiteReportsService, Services.TailBite.TailBiteReportsService>();
         // flutter-chemistry: the inventory service, its readers and the chemicalbase client.
         services.AddChemicalInventory();
         // flutter-chemistry Plan E: the digest preview and (later) the reports.

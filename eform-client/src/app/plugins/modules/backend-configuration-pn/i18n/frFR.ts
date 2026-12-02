@@ -1230,4 +1230,9 @@ export const frFR = {
   'Only administrators and leaders can do this': 'Seuls les administrateurs et les responsables peuvent faire cela',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Le déplacement change qui peut lire les documents. Seul un administrateur ou un responsable peut le faire.',
   'Authority report': 'Rapport pour les autorités',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapports',
+  'What triggers outbreaks': 'Ce qui déclenche les foyers',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Foyers pour lesquels l\'évaluation des risques a répondu oui, {{months}} derniers mois.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} foyers évalués sur {{total}}',
 };

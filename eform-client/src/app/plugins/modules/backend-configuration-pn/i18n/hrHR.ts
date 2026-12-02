@@ -1108,4 +1108,9 @@ export const hrHR = {
   'Only administrators and leaders can do this': 'Samo administratori i voditelji to mogu učiniti',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Premještanje mijenja tko može čitati dokumente. To može učiniti samo administrator ili voditelj.',
   'Authority report': 'Izvješće za nadležna tijela',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Izvješća',
+  'What triggers outbreaks': 'Što pokreće izbijanja',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbijanja u kojima je procjena rizika odgovorila da, zadnjih {{months}} mjeseci.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Procijenjeno {{assessed}} od {{total}} izbijanja',
 };

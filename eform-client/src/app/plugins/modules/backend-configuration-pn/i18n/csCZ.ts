@@ -1108,4 +1108,9 @@ export const csCZ = {
   'Only administrators and leaders can do this': 'Toto mohou dělat pouze administrátoři a vedoucí',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Přesun změní, kdo může dokumenty číst. To může udělat pouze administrátor nebo vedoucí.',
   'Authority report': 'Zpráva pro úřady',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Přehledy',
+  'What triggers outbreaks': 'Co spouští ohniska',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniska, kde hodnocení rizik odpovědělo ano, posledních {{months}} měsíců.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnoceno {{assessed}} z {{total}} ohnisek',
 };

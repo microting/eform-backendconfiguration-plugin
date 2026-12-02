@@ -44,6 +44,11 @@ export const routes: Routes = [
             loadComponent: () => import('./components/tail-bite-action-types-page/tail-bite-action-types-page.component')
               .then((m) => m.TailBiteActionTypesPageComponent),
           },
+          {
+            path: 'reports',
+            loadComponent: () => import('./components/tail-bite-reports-page/tail-bite-reports-page.component')
+              .then((m) => m.TailBiteReportsPageComponent),
+          },
         ],
       },
     ],

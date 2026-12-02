@@ -1108,4 +1108,9 @@ export const huHU = {
   'Only administrators and leaders can do this': 'Ezt csak rendszergazdák és vezetők tehetik meg',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Az áthelyezés megváltoztatja, ki olvashatja a dokumentumokat. Ezt csak rendszergazda vagy vezető teheti meg.',
   'Authority report': 'Hatósági jelentés',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Jelentések',
+  'What triggers outbreaks': 'Mi váltja ki a kitöréseket',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Kitörések, ahol a kockázatértékelés igennel válaszolt, az utolsó {{months}} hónapban.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{total}} kitörésből {{assessed}} értékelve',
 };

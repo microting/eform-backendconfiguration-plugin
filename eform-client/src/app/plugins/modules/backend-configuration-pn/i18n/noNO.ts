@@ -1231,4 +1231,9 @@ export const noNO = {
   'Only administrators and leaders can do this': 'Bare administratorer og ledere kan gjøre dette',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Flyttingen endrer hvem som kan lese dokumentene. Bare en administrator eller en leder kan gjøre det.',
   'Authority report': 'Myndighetsrapport',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporter',
+  'What triggers outbreaks': 'Hva utløser utbrudd',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrudd der risikovurderingen svarte ja, siste {{months}} måneder.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrudd vurdert',
 };
