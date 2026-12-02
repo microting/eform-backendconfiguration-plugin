@@ -831,6 +831,7 @@ export const esES = {
   'counted per level {{depth}}': 'counted per level {{depth}}',
   'Tail biting': 'Tail biting',
   'Outbreaks': 'Outbreaks',
+  '{{count}} open outbreaks': '{{count}} abiertos',
   'Locations and QR': 'Locations and QR',
   'Outbreak rules': 'Outbreak rules',
   'Action types': 'Action types',

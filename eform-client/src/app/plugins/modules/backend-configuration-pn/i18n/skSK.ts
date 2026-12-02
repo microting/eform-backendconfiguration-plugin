@@ -595,6 +595,7 @@ export const skSK = {
   'Change start date': 'Zmeniť dátum začiatku',
   '{{count}} tasks': '{{count}} úloh',
   '{{count}} open occurrences will be retracted': '{{count}} otvorených výskytov bude stiahnutých',
+  '{{count}} open outbreaks': '{{count}} otvorené',
   '{{count}} completed will be preserved': '{{count}} dokončených bude zachovaných',
   '{{count}} overdue tasks will be created': '{{count}} úloh po termíne bude vytvorených',
   'Calculating preview': 'Výpočet náhľadu',

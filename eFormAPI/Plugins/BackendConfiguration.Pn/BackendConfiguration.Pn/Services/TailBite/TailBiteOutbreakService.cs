@@ -98,7 +98,17 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
         }).ToList();
     }
 
-    public Task<OpenOutbreakCount> OpenCountAsync(int callerSiteId, int propertyId) => throw new NotImplementedException();
+    // Two COUNTs over the (PropertyId, ClosedAt) index; the second adds a NOT EXISTS on the live assessment.
+    public async Task<OpenOutbreakCount> OpenCountAsync(int callerSiteId, int propertyId)
+    {
+        await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
+        var openOutbreaks = db.TailBiteOutbreaks.AsNoTracking()
+            .Where(o => o.PropertyId == propertyId && o.ClosedAt == null && o.WorkflowState != Removed);
+        return new OpenOutbreakCount(
+            Open: await openOutbreaks.CountAsync(),
+            WithoutAssessment: await openOutbreaks.CountAsync(o =>
+                !db.TailBiteRiskAssessments.Any(a => a.OutbreakId == o.Id && a.WorkflowState != Removed)));
+    }
 
     public async Task<OutbreakDetail> GetAsync(int callerSiteId, int outbreakId)
     {

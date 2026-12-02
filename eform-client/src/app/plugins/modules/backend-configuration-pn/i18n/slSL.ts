@@ -595,6 +595,7 @@ export const slSL = {
   'Change start date': 'Spremeni datum začetka',
   '{{count}} tasks': '{{count}} opravil',
   '{{count}} open occurrences will be retracted': '{{count}} odprtih pojavitev bo preklicanih',
+  '{{count}} open outbreaks': '{{count}} odprtih',
   '{{count}} completed will be preserved': '{{count}} dokončanih bo ohranjenih',
   '{{count}} overdue tasks will be created': '{{count}} zapadlih opravil bo ustvarjenih',
   'Calculating preview': 'Izračun predogleda',

@@ -595,6 +595,7 @@ export const bgBG = {
   'Change start date': 'Промяна на началната дата',
   '{{count}} tasks': '{{count}} задачи',
   '{{count}} open occurrences will be retracted': '{{count}} отворени случая ще бъдат оттеглени',
+  '{{count}} open outbreaks': '{{count}} отворени',
   '{{count}} completed will be preserved': '{{count}} завършени ще бъдат запазени',
   '{{count}} overdue tasks will be created': '{{count}} просрочени задачи ще бъдат създадени',
   'Calculating preview': 'Изчисляване на визуализацията',

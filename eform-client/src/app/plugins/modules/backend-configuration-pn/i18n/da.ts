@@ -899,6 +899,7 @@ export const da = {
   'counted per level {{depth}}': 'talt pr. niveau {{depth}}',
   'Tail biting': 'Halebid',
   'Outbreaks': 'Udbrud',
+  '{{count}} open outbreaks': '{{count}} åbne',
   'Locations and QR': 'Lokationer og QR',
   'Outbreak rules': 'Udbrudsregler',
   'Action types': 'Handlingstyper',

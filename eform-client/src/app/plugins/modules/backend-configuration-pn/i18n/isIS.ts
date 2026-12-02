@@ -595,6 +595,7 @@ export const isIS = {
   'Change start date': 'Breyta upphafsdagsetningu',
   '{{count}} tasks': '{{count}} verkefni',
   '{{count}} open occurrences will be retracted': '{{count}} opin tilvik verða afturkölluð',
+  '{{count}} open outbreaks': '{{count}} opin',
   '{{count}} completed will be preserved': '{{count}} lokið verða varðveitt',
   '{{count}} overdue tasks will be created': '{{count}} verkefni í vanskilum verða búin til',
   'Calculating preview': 'Reiknar forskoðun',
