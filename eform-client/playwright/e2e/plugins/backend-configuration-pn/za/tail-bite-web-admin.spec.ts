@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, Response, test } from '@playwright/test';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import LoginConstants from '../../../Constants/LoginConstants';
@@ -68,6 +68,28 @@ async function apiGet<T>(page: Page, path: string): Promise<T> {
 function int(value: unknown, what: string): number {
   expect(Number.isInteger(value), `${what} is an integer`).toBe(true);
   return value as number;
+}
+
+/** The Rapport's Halebid-section request; start waiting before the action that triggers it. */
+function waitForTailBiteSection(page: Page): Promise<Response> {
+  const section = waitForApiResponse(page, 'POST compliance-report tail-bite',
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/compliance-report/tail-bite'),
+    SLOW_API_TIMEOUT);
+  ignoreUnhandledRejections(section);
+  return section;
+}
+
+/** Rapport is open for the seeded property, and its Halebid section lists the outbreak the tests above closed. */
+async function expectHalebidRapport(page: Page, section: Response): Promise<void> {
+  const body = await section.json();
+  expect(body.success, `POST compliance-report/tail-bite -> ${body.message}`).toBe(true);
+  await expect(page.locator('#complianceMode-report')).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceFilterProperty')).toContainText(property.name, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceTailBiteSection')).toBeVisible({ timeout: UI_TIMEOUT });
+  const row = page.locator(`#complianceTailBiteRow-${outbreakId}`);
+  await expect(row).toContainText('Stald A', { timeout: UI_TIMEOUT });
+  // Feed yes, its one action done.
+  await expect(row).toContainText(/1 (of|af) 1/);
 }
 
 /** A 1x1 PNG: the smallest image the browser decodes, so the test can tell a shown photo from a broken one. */
@@ -523,29 +545,39 @@ test.describe.serial('Tail biting web admin', () => {
   });
 
   // #1517: the compliance report's Rapport lists the period's outbreaks of the properties the caller manages.
-  test('compliance report: Rapport shows the outbreak in the Halebid section', async ({ page }) => {
+  // Roadmap Q2: the tail-bite area links to it ("Authority report"), opening Rapport for the selected property.
+  test('compliance report: the Authority report button opens Rapport for the property, with the outbreak in the Halebid section', async ({ page }) => {
     test.setTimeout(300000);
-    // Reached by URL: the plugin's menu seeding does not add the page on an existing database.
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/compliance-report`);
-    await page.locator('#complianceFilterProperty').waitFor({ state: 'visible', timeout: SLOW_API_TIMEOUT });
-    // The default period ("År til dato") covers today, when the outbreak opened and was closed.
-    const section = waitForApiResponse(page, 'POST compliance-report tail-bite',
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/compliance-report/tail-bite'),
-      SLOW_API_TIMEOUT);
-    ignoreUnhandledRejections(section);
-    await page.locator('#complianceMode-report').click();
-    const body = await (await section).json();
-    expect(body.success, `POST compliance-report/tail-bite -> ${body.message}`).toBe(true);
-
-    await expect(page.locator('#complianceTailBiteSection')).toBeVisible({ timeout: UI_TIMEOUT });
-    const row = page.locator(`#complianceTailBiteRow-${outbreakId}`);
-    await expect(row).toContainText('Stald A', { timeout: UI_TIMEOUT });
-    // Assessed with Feed yes, its one action done, and closed (the tests above).
-    await expect(row).toContainText(/1 (of|af) 1/);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/outbreaks`);
+    const button = page.locator('#tailBiteAuthorityReportBtn');
+    await expect(button).toBeVisible({ timeout: API_TIMEOUT });
+    // The link opens Rapport straight away: the default period ("År til dato") covers today, when the outbreak
+    // opened and was closed.
+    const section = waitForTailBiteSection(page);
+    await button.click();
+    await page.waitForURL(/\/compliance-report\?/, { timeout: API_TIMEOUT });
+    const url = new URL(page.url());
+    expect(url.searchParams.get('mode')).toBe('report');
+    expect(url.searchParams.get('propertyId')).toBe(String(seededPropertyId));
+    await expectHalebidRapport(page, await section);
 
     await page.locator(`#complianceTailBiteToggle-${outbreakId}`).click();
     await expect(page.locator(`#complianceTailBiteDetail-${outbreakId}`)).toContainText('Kontrollér foderautomaten', { timeout: UI_TIMEOUT });
     await new TailBitePage(page).screenshot('compliance-report-halebid');
+  });
+
+  test('compliance report: a direct link with mode=report and propertyId opens the same state; invalid values are ignored', async ({ page }) => {
+    test.setTimeout(300000);
+    const section = waitForTailBiteSection(page);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/compliance-report?mode=report&propertyId=${seededPropertyId}`);
+    await expectHalebidRapport(page, await section);
+
+    // Garbage in the query: the page opens as it always has, in Oversigt with all properties.
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/compliance-report?mode=nonsense&propertyId=abc`);
+    await page.locator('#complianceFilterProperty').waitFor({ state: 'visible', timeout: SLOW_API_TIMEOUT });
+    await expect(page.locator('#complianceMode-overview')).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceFilterProperty')).toContainText(/All properties|Alle ejendomme/, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceFilterProperty')).not.toContainText(property.name);
   });
 
   // The manager-only tabs (Outbreaks) are shown only when my-properties flags the caller a manager of the property; the

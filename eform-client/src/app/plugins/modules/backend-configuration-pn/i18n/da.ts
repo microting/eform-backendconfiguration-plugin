@@ -1381,4 +1381,5 @@ export const da = {
   'Risk assessed': 'Risikovurderet',
   'Yes factors': 'Ja-faktorer',
   'Not assessed': 'Mangler vurdering',
+  'Authority report': 'Myndighedsrapport',
 };

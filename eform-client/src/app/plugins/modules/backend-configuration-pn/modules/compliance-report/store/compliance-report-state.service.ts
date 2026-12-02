@@ -1,6 +1,7 @@
 import {Injectable} from '@angular/core';
 import {BehaviorSubject, Observable, ReplaySubject} from 'rxjs';
 import {filter as rxFilter} from 'rxjs/operators';
+import {ParamMap} from '@angular/router';
 import {
   ComplianceReportRequestModel,
   ComplianceReportSortKey,
@@ -22,6 +23,30 @@ export type ComplianceMode = 'overview' | 'details' | 'report';
 export type CompliancePeriodPreset = '1' | '3' | '6' | '12' | 'ytd' | 'ytd1y' | 'custom';
 
 export const COMPLIANCE_MODES: ComplianceMode[] = ['overview', 'details', 'report'];
+
+/** The page's URL. A link may add the query `parseComplianceLink` reads. */
+export const COMPLIANCE_REPORT_BASE = '/plugins/backend-configuration-pn/compliance-report';
+
+/**
+ * What a link into the page may preselect (roadmap Q2): `?mode=<mode>` and
+ * `?propertyId=<id>`, e.g. the tail-bite area's "Authority report" button,
+ * which opens Rapport for the property being worked on. Each is null when the
+ * link does not carry a valid value, so a bad value is simply ignored.
+ */
+export interface ComplianceLink {
+  mode: ComplianceMode | null;
+  propertyId: number | null;
+}
+
+/** Reads a `ComplianceLink` from the query; anything but a known mode or a positive integer id is dropped. */
+export function parseComplianceLink(query: Pick<ParamMap, 'get'>): ComplianceLink {
+  const mode = query.get('mode') as ComplianceMode | null;
+  const propertyId = query.get('propertyId');
+  return {
+    mode: mode !== null && COMPLIANCE_MODES.includes(mode) ? mode : null,
+    propertyId: propertyId !== null && /^[1-9]\d{0,9}$/.test(propertyId) ? Number(propertyId) : null,
+  };
+}
 
 /** Rows per page. Matches the prototype's PAGE_SIZE (compliance.js:3). */
 export const COMPLIANCE_PAGE_SIZE = 10;
@@ -736,6 +761,38 @@ export class ComplianceReportStateService {
     this.showAllSubject.next(false);
     this.totalSubject.next(0);
     this.loadingSubject.next(false);
+  }
+
+  /**
+   * Page entry through a link that preselects the mode and/or the property
+   * (`parseComplianceLink`). Called INSTEAD of `enterPage()`, after
+   * `restoreSavedPeriod()`; returns false, changing nothing, when the link
+   * carries nothing valid — the caller then enters normally.
+   *
+   * Following the link is the user's gesture, so the page loads at once in
+   * every mode (unlike a plain re-entry into Detaljer/Rapport). The property
+   * becomes the user's own (a different one clears the property-scoped
+   * calendars and employees, as the filter bar does), so `Oversigt` keeps it.
+   * The period is not touched: the saved one applies.
+   * Whatever the previous visit left is hidden first, so an uncommitted
+   * `Sæt periode` (which `requestFetch` refuses) shows the placeholder rather
+   * than the previous visit's rows.
+   */
+  enterPageFromLink(link: ComplianceLink): boolean {
+    if (link.mode === null && link.propertyId === null) {
+      return false;
+    }
+    this.pendingRowHighlight = null;
+    this.reportVisibleSubject.next(false);
+    if (link.propertyId !== null) {
+      this.drillOrigin = null;
+      if (link.propertyId !== this.filters.propertyId) {
+        this.filtersSubject.next({...this.filters, propertyId: link.propertyId, boardIds: [], siteIds: []});
+      }
+    }
+    this.setMode(link.mode ?? this.mode);
+    this.requestFetch();
+    return true;
   }
 
   /**
