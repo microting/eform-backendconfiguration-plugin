@@ -42,8 +42,9 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
     private TailBiteWebQueryService Sut()
     {
         var access = NewAccess();
-        return new(Db, access, Resolver(), Clock, new TailBiteOutbreakService(Db, new TailBitePropertyLock(Db), access, Clock, CoreHelper()),
-            new TailBitePhotoQuery(Db));
+        var propertyLock = new TailBitePropertyLock(Db);
+        return new(Db, access, Resolver(), Clock, new TailBiteOutbreakService(Db, propertyLock, access, Clock, CoreHelper()),
+            new TailBitePhotoQuery(Db), new TailBiteSetupService(Db, propertyLock, access, new TailBiteSnapshotLoader(Db), Clock));
     }
 
     // ---------- properties and workers ----------
