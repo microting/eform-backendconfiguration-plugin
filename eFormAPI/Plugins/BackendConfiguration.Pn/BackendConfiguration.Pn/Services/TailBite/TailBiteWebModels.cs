@@ -32,7 +32,9 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
 // Web-admin read models (sub-project 3). Every timestamp is UTC with DateTimeKind.Utc set, so Newtonsoft writes a trailing Z.
 
-public sealed record TailBitePropertyStatus(int PropertyId, string Name, bool Enabled);
+// IsManager is the caller's own flag (any of their PropertyWorker rows is a tail-bite manager), filled only by the caller-scoped
+// my-properties list; the plugin-admin list is not about one worker and leaves it false.
+public sealed record TailBitePropertyStatus(int PropertyId, string Name, bool Enabled, bool IsManager = false);
 
 // A worker can hold more than one PropertyWorker row on a property; the manager toggle sets every one of them.
 public sealed record TailBiteWorker(int SiteId, string Name, bool IsManager, IReadOnlyList<int> PropertyWorkerIds);
