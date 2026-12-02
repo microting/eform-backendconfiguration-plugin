@@ -10,11 +10,11 @@ import {routes} from './tail-bite.routing';
 describe('TailBiteRouting', () => {
   const propertyRoute = () => routes[0].children!.find((r) => r.path === ':propertyId')!;
 
-  it('puts every page under the property id, opening the outbreaks by default', () => {
+  it('puts every page under the property id, opening the overview by default', () => {
     expect(propertyRoute().component).toBeUndefined();
     expect(propertyRoute().children!.map((r) => r.path))
-      .toEqual(['', 'outbreaks', 'outbreaks/:id', 'locations', 'rules', 'action-types', 'reports']);
-    expect(propertyRoute().children![0].redirectTo).toBe('outbreaks');
+      .toEqual(['', 'overview', 'outbreaks', 'outbreaks/:id', 'locations', 'rules', 'action-types', 'reports']);
+    expect(propertyRoute().children![0].redirectTo).toBe('overview');
   });
 
   it('loads each page on demand', async () => {

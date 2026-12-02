@@ -119,6 +119,11 @@ async function storeTestPhoto(): Promise<number> {
   return uploadedDataId;
 }
 
+async function liveLocationId(page: Page, propertyId: number, name: string): Promise<number> {
+  const tree = await apiGet<{ locations: { id: number; name: string; removed: boolean }[] }>(page, `properties/${propertyId}/tree`);
+  return int(tree.locations.find((l) => l.name === name && !l.removed)?.id, `location ${name}`);
+}
+
 async function tailBitePropertyId(page: Page): Promise<number> {
   const properties = await apiGet<{ propertyId: number; name: string }[]>(page, 'properties');
   return int(properties.find((p) => p.name === property.name)?.propertyId, 'property id');
@@ -416,6 +421,46 @@ test.describe.serial('Tail biting web admin', () => {
     await expect(badge).toHaveAttribute('aria-label', /^1 (open|åbne)$/);
   });
 
+  // Roadmap O2: the Overblik page, a manager's landing tab, from the two registrations and the outbreak seeded above.
+  test('overview: the first tab, opened by default, shows the seeded bites, where they are and the open outbreak', async ({ page }) => {
+    test.setTimeout(300000);
+    const sectionId = await liveLocationId(page, seededPropertyId, 'Sektion 4');
+    const overview = waitForApiResponse(page, 'GET tail-bite overview',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/properties/${seededPropertyId}/overview`),
+      SLOW_API_TIMEOUT);
+    ignoreUnhandledRejections(overview);
+    // The property without a tab opens the overview.
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}`);
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/${seededPropertyId}/overview$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('a[id^="tailBiteTab"]').first()).toHaveId('tailBiteTabOverview', { timeout: UI_TIMEOUT });
+    const body = await (await overview).json();
+    expect(body.success, `GET overview -> ${body.message}`).toBe(true);
+
+    // 2 minor two days ago in Sti 301, 2 minor and 1 severe an hour ago in Sti 302: 5 bitten pigs in Stald A (360 pigs).
+    await expect(page.locator('#tailBiteKpi-last7 strong')).toHaveText('5', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#tailBiteKpi-last7')).toContainText(/4 (minor|mindre).*1 (severe|alvorlig)/);
+    await expect(page.locator('#tailBiteKpi-per100 strong')).toHaveText(/^1[.,]4$/);
+    await expect(page.locator('#tailBiteKpi-openOutbreaks strong')).toHaveText('1');
+    await expect(page.locator('#tailBiteKpi-followUpsOverdue strong')).toHaveText('0');
+
+    // The pens count for their section: 5 in the period, in the week(s) the two registrations fell in (the server's weeks).
+    await expect(page.locator(`#tailBiteHeatTotal-${sectionId}`)).toHaveText('5');
+    const weekly: number[] = body.model.heat.find((r: { locationId: number }) => r.locationId === sectionId)?.weekly ?? [];
+    expect(weekly.reduce((a, b) => a + b, 0)).toBe(5);
+    for (const [index, pigs] of weekly.entries()) {
+      if (pigs > 0) {
+        await expect(page.locator(`#tailBiteHeat-${sectionId}-${index}`)).toHaveAttribute('title', new RegExp(`Sektion 4.*: ${pigs}$`));
+      }
+    }
+
+    const outbreak = page.locator(`#tailBiteOverviewOutbreak-${outbreakId}`);
+    await expect(outbreak).toContainText('Stald A');
+    await expect(outbreak.locator('.badge')).toHaveClass(/badge-error/);
+    await expect(outbreak).toHaveAttribute('href', new RegExp(`/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}$`));
+    await expect(page.locator('#tailBiteWeekly-11')).toBeVisible();
+    await new TailBitePage(page).screenshot('overview');
+  });
+
   test('outbreak: the registrations behind it, and cancelling one with a reason', async ({ page }) => {
     test.setTimeout(300000);
     const tailBite = new TailBitePage(page);
@@ -619,7 +664,7 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.screenshot('reports');
   });
 
-  // The manager-only tabs (Outbreaks, Reports) are shown only when my-properties flags the caller a manager of the property; the
+  // The manager-only tabs (Overview, Outbreaks, Reports) are shown only when my-properties flags the caller a manager of the property; the
   // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
   test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {
     const mine = waitForApiResponse(page, 'GET tail-bite my-properties',
@@ -631,7 +676,7 @@ test.describe.serial('Tail biting web admin', () => {
     const seeded = (body.model ?? []).find((p: { propertyId: number }) => p.propertyId === seededPropertyId);
     expect(seeded?.isManager).toBe(true);
     await expect(page.locator('#tailBiteTabOutbreaks')).toBeVisible({ timeout: UI_TIMEOUT });
-    for (const id of ['Locations', 'Rules', 'ActionTypes', 'Reports']) {
+    for (const id of ['Overview', 'Locations', 'Rules', 'ActionTypes', 'Reports']) {
       await expect(page.locator(`#tailBiteTab${id}`)).toBeVisible();
     }
   });
