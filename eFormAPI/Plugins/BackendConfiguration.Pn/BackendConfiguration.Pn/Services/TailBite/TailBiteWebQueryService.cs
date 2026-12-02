@@ -51,6 +51,7 @@ public interface ITailBiteWebQueryService
     Task<IReadOnlyList<RuleVersionDto>> RuleHistoryAsync(int callerSiteId, int ruleId);
     Task<IReadOnlyList<OccupancyDto>> CurrentOccupancyAsync(int callerSiteId, int propertyId);
     Task<OutbreakRegistrations> OutbreakRegistrationsAsync(int callerSiteId, int outbreakId);
+    Task<RegistrationList> RegistrationsAsync(int callerSiteId, int propertyId, RegistrationListQuery query);
 }
 
 public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBiteAccess access, IGrpcSiteResolver siteResolver,
@@ -173,6 +174,9 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
             x.Registration.CancelledAt != null, x.Registration.CancelReason,
             photoCount.GetValueOrDefault(x.Registration.Id))).ToList(), actionTypeNames, photos);
     }
+
+    public Task<RegistrationList> RegistrationsAsync(int callerSiteId, int propertyId, RegistrationListQuery query)
+        => throw new NotImplementedException();
 
     // "Not a worker on that property" reads exactly like "no such id" (or no such property).
     private async Task RequireWorkerOrNoAccessAsync(int callerSiteId, int propertyId)
