@@ -13,7 +13,7 @@ describe('TailBiteRouting', () => {
   it('puts every page under the property id, opening the outbreaks by default', () => {
     expect(propertyRoute().component).toBeUndefined();
     expect(propertyRoute().children!.map((r) => r.path))
-      .toEqual(['', 'outbreaks', 'outbreaks/:id', 'locations', 'rules', 'action-types']);
+      .toEqual(['', 'outbreaks', 'outbreaks/:id', 'locations', 'rules', 'action-types', 'reports']);
     expect(propertyRoute().children![0].redirectTo).toBe('outbreaks');
   });
 

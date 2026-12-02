@@ -1231,4 +1231,9 @@ export const ptBR = {
   'Only administrators and leaders can do this': 'Somente administradores e líderes podem fazer isso',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'A movimentação altera quem pode ler os documentos. Somente um administrador ou um líder pode fazer isso.',
   'Authority report': 'Relatório para as autoridades',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Relatórios',
+  'What triggers outbreaks': 'O que desencadeia surtos',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Surtos em que a avaliação de risco respondeu sim, últimos {{months}} meses.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} surtos avaliados',
 };

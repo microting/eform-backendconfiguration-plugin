@@ -15,6 +15,7 @@ export const TAIL_BITE_TABS = [
   {path: 'locations', id: 'tailBiteTabLocations', label: 'Locations and QR', managerOnly: false},
   {path: 'rules', id: 'tailBiteTabRules', label: 'Outbreak rules', managerOnly: false},
   {path: 'action-types', id: 'tailBiteTabActionTypes', label: 'Action types', managerOnly: false},
+  {path: 'reports', id: 'tailBiteTabReports', label: 'Reports', managerOnly: true},
 ] as const;
 
 export type TailBiteTabLink = (typeof TAIL_BITE_TABS)[number];

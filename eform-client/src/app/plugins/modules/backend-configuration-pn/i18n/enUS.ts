@@ -1483,4 +1483,9 @@ export const enUS= {
   'Yes factors': 'Yes factors',
   'Not assessed': 'Not assessed',
   'Authority report': 'Authority report',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Reports',
+  'What triggers outbreaks': 'What triggers outbreaks',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Outbreaks where the risk assessment answered yes, last {{months}} months.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} of {{total}} outbreaks assessed',
 };

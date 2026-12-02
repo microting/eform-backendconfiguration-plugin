@@ -1108,4 +1108,9 @@ export const elGR = {
   'Only administrators and leaders can do this': 'Μόνο οι διαχειριστές και οι υπεύθυνοι μπορούν να το κάνουν αυτό',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Η μετακίνηση αλλάζει ποιος μπορεί να διαβάσει τα έγγραφα. Μόνο ένας διαχειριστής ή ένας υπεύθυνος μπορεί να το κάνει.',
   'Authority report': 'Αναφορά για τις αρχές',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Αναφορές',
+  'What triggers outbreaks': 'Τι προκαλεί τα κρούσματα',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Κρούσματα όπου η εκτίμηση κινδύνου απάντησε ναι, τελευταίοι {{months}} μήνες.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} από {{total}} κρούσματα αξιολογήθηκαν',
 };

@@ -1408,4 +1408,9 @@ export const deDE = {
   'Yes factors': 'Ja-Faktoren',
   'Not assessed': 'Nicht bewertet',
   'Authority report': 'Behördenbericht',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Berichte',
+  'What triggers outbreaks': 'Was Ausbrüche auslöst',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ausbrüche, bei denen die Risikobewertung mit Ja beantwortet wurde, letzte {{months}} Monate.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} von {{total}} Ausbrüchen bewertet',
 };

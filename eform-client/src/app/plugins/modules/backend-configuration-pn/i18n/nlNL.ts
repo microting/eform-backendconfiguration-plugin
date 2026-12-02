@@ -1231,4 +1231,9 @@ export const nlNL = {
   'Only administrators and leaders can do this': 'Alleen beheerders en leidinggevenden kunnen dit doen',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'De verplaatsing verandert wie de documenten kan lezen. Alleen een beheerder of een leidinggevende kan dat doen.',
   'Authority report': 'Rapport voor de autoriteiten',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Rapporten',
+  'What triggers outbreaks': 'Wat uitbraken veroorzaakt',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uitbraken waarbij de risicobeoordeling ja antwoordde, laatste {{months}} maanden.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} van {{total}} uitbraken beoordeeld',
 };

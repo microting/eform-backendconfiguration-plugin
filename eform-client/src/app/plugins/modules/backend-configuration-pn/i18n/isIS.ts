@@ -1108,4 +1108,9 @@ export const isIS = {
   'Only administrators and leaders can do this': 'Aðeins kerfisstjórar og yfirmenn geta gert þetta',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Flutningurinn breytir því hverjir geta lesið skjölin. Aðeins kerfisstjóri eða yfirmaður getur gert það.',
   'Authority report': 'Skýrsla til yfirvalda',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Skýrslur',
+  'What triggers outbreaks': 'Hvað veldur faröldrum',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Faraldrar þar sem áhættumatið svaraði já, síðustu {{months}} mánuði.',
+  '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} faröldrum metnir',
 };

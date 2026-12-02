@@ -1108,4 +1108,9 @@ export const bgBG = {
   'Only administrators and leaders can do this': 'Само администратори и ръководители могат да направят това',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Преместването променя кой може да чете документите. Само администратор или ръководител може да направи това.',
   'Authority report': 'Доклад за властите',
+  // Tail-bite Reports tab (roadmap A1).
+  'Reports': 'Отчети',
+  'What triggers outbreaks': 'Какво предизвиква огнищата',
+  'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Огнища, при които оценката на риска е отговорила с да, последните {{months}} месеца.',
+  '{{assessed}} of {{total}} outbreaks assessed': 'Оценени {{assessed}} от {{total}} огнища',
 };
