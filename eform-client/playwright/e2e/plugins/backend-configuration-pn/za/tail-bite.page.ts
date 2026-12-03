@@ -5,30 +5,57 @@ import { fillInDialog } from '../dialog-helpers';
 const BASE_URL = 'http://localhost:4200';
 const API = '/api/backend-configuration-pn/tail-bite';
 
-// A copy of TAIL_BITE_TABS in the app's modules/tail-bite/shared/tail-bite-route.ts (Playwright cannot import app code):
-// keep the paths and the `tailBiteTab<X>` ids in sync with it.
-export type TailBiteTab = 'overview' | 'outbreaks' | 'registrations' | 'locations' | 'rules' | 'action-types' | 'reports';
-const TAB_IDS: Record<TailBiteTab, string> = {
-  overview: 'Overview',
-  outbreaks: 'Outbreaks',
-  registrations: 'Registrations',
-  locations: 'Locations',
-  rules: 'Rules',
-  'action-types': 'ActionTypes',
-  reports: 'Reports',
-};
+// A copy of the page paths in TAIL_BITE_TABS (the app's modules/tail-bite/shared/tail-bite-route.ts; Playwright cannot
+// import app code), in menu order. Each page is a child of the Halebid menu group `#backend-configuration-pn-tail-bite`
+// with the E2EId `backend-configuration-pn-tail-bite-<path>` (EformBackendConfigurationPlugin.GetNavigationMenu).
+export const TAIL_BITE_PAGES = ['overview', 'outbreaks', 'registrations', 'locations', 'rules', 'action-types', 'reports'] as const;
+export type TailBiteTab = (typeof TAIL_BITE_PAGES)[number];
 
 /** Page object for the tail-bite (halebid) web admin under /plugins/backend-configuration-pn/tail-bite. */
 export class TailBitePage {
   constructor(private page: Page) {}
 
-  /** Opens the tail-bite area (it lands on the first enabled property), picks `propertyName` and opens `tab`. */
+  /** Opens the page `tab` by URL (`tail-bite/<tab>`), picks `propertyName` and waits for its `?propertyId=`. */
   async goto(tab: TailBiteTab, propertyName: string): Promise<void> {
-    await this.page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite`);
+    await this.page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${tab}`);
     await this.page.locator('#tailBitePropertySelect').waitFor({ state: 'visible', timeout: API_TIMEOUT });
     await this.pick('tailBitePropertySelect', propertyName);
-    await this.page.locator(`#tailBiteTab${TAB_IDS[tab]}`).click();
-    await this.page.waitForURL(new RegExp(`/tail-bite/\\d+/${tab}$`), { timeout: API_TIMEOUT });
+    await expect(this.page.locator('#tailBitePropertySelect')).toContainText(propertyName, { timeout: UI_TIMEOUT });
+    await this.page.waitForURL(new RegExp(`/tail-bite/${tab}\\?propertyId=\\d+$`), { timeout: API_TIMEOUT });
+  }
+
+  /** The Halebid group in the sidebar. */
+  menuGroup(): Locator {
+    return this.page.locator('#backend-configuration-pn-tail-bite');
+  }
+
+  /** The sidebar child that opens `tab`. */
+  menuChild(tab: TailBiteTab): Locator {
+    return this.page.locator(`#backend-configuration-pn-tail-bite-${tab}`);
+  }
+
+  /** Every Halebid child in the sidebar, in DOM (menu) order. */
+  menuChildren(): Locator {
+    return this.page.locator(TAIL_BITE_PAGES.map((tab) => `#backend-configuration-pn-tail-bite-${tab}`).join(', '));
+  }
+
+  /** Expands the plugin dropdown and the Halebid group, each only if the next level is hidden, until the children show. */
+  async expandMenu(): Promise<void> {
+    const first = this.menuChild('overview');
+    if (!(await first.isVisible())) {
+      if (!(await this.menuGroup().isVisible())) {
+        await this.page.locator('#backend-configuration-pn').click({ timeout: UI_TIMEOUT });
+      }
+      await this.menuGroup().click({ timeout: UI_TIMEOUT });
+    }
+    await first.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  /** Opens `tab` through the sidebar: Halebid > the page. */
+  async gotoViaMenu(tab: TailBiteTab): Promise<void> {
+    await this.expandMenu();
+    await this.menuChild(tab).click({ timeout: UI_TIMEOUT });
+    await this.page.waitForURL(new RegExp(`/tail-bite/${tab}(\\?|$)`), { timeout: API_TIMEOUT });
   }
 
   /** Waits for the tail-bite call `method` + `pathPattern` (a regex on the URL path after .../tail-bite/) and asserts success. */
