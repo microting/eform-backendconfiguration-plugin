@@ -1107,6 +1107,13 @@ export const elGR = {
   "Only an administrator can change a leader's login": "Μόνο ένας διαχειριστής μπορεί να αλλάξει τη σύνδεση ενός υπευθύνου",
   'Only administrators and leaders can do this': 'Μόνο οι διαχειριστές και οι υπεύθυνοι μπορούν να το κάνουν αυτό',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Η μετακίνηση αλλάζει ποιος μπορεί να διαβάσει τα έγγραφα. Μόνο ένας διαχειριστής ή ένας υπεύθυνος μπορεί να το κάνει.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Αναφορά για τις αρχές',
   // Tail-bite Overview tab (roadmap O2).
   'Last 4 weeks': 'Τελευταίες 4 εβδομάδες',

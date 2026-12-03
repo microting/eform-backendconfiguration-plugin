@@ -1230,6 +1230,13 @@ export const noNO = {
   "Only an administrator can change a leader's login": "Bare en administrator kan endre en leders pålogging",
   'Only administrators and leaders can do this': 'Bare administratorer og ledere kan gjøre dette',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Flyttingen endrer hvem som kan lese dokumentene. Bare en administrator eller en leder kan gjøre det.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Myndighetsrapport',
   // Tail-bite Overview tab (roadmap O2).
   'Last 4 weeks': 'Siste 4 uker',

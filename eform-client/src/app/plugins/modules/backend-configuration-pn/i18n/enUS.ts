@@ -1482,6 +1482,13 @@ export const enUS= {
   'Risk assessed': 'Risk assessed',
   'Yes factors': 'Yes factors',
   'Not assessed': 'Not assessed',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Authority report',
   // Tail-bite Overview tab (roadmap O2).
   'Last 4 weeks': 'Last 4 weeks',

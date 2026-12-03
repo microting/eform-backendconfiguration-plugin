@@ -7,6 +7,7 @@ import {
 } from '../../../../models';
 import {parseServerUtc} from '../../shared/tail-bite-dates';
 import {TailBiteOutbreakStatus, outbreakStatus} from '../../shared/tail-bite-outbreak-status';
+import {actionTypeLabel, actionTypeNames, photosByRegistration} from '../../shared/tail-bite-registration-labels';
 import {buildTreeRows, countingOccupancy, locationTitle, nodeMap} from '../../shared/tail-bite-tree';
 
 export interface TailBiteOutbreakRowView {
@@ -67,12 +68,8 @@ export function buildOutbreakView(
 ): TailBiteOutbreakView {
   const byId = nodeMap(tree.locations);
   const name = (id: number) => (byId.has(id) ? locationTitle(id, byId) : deletedLocationLabel);
-  // The registrations' own list names deleted types too; the tree's live list covers the rest.
-  const actionName = new Map([...tree.actionTypes, ...registrations.actionTypes].map((a) => [a.id, a.name]));
-  const photosOf = new Map<number, string[]>();
-  for (const p of registrations.photos) {
-    photosOf.set(p.registrationId, [...(photosOf.get(p.registrationId) ?? []), p.photoUuid]);
-  }
+  const actionName = actionTypeNames(tree.actionTypes, registrations.actionTypes);
+  const photosOf = photosByRegistration(registrations.photos);
   const rows = registrations.rows.map((r, index): TailBiteOutbreakRowView => {
     const firstOfRegistration = registrations.rows.findIndex((x) => x.registrationId === r.registrationId) === index;
     return {
@@ -83,7 +80,7 @@ export function buildOutbreakView(
       effectiveAt: parseServerUtc(r.effectiveAt),
       minor: r.minor,
       severe: r.severe,
-      actions: r.actionTypeIds.map((id) => actionName.get(id) ?? `#${id}`).join(', ') || '–',
+      actions: actionTypeLabel(r.actionTypeIds, actionName),
       siteName: r.siteName,
       cancelled: r.cancelled,
       cancelReason: r.cancelReason,

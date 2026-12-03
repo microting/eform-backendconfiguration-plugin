@@ -1230,6 +1230,13 @@ export const esES = {
   "Only an administrator can change a leader's login": "Solo un administrador puede cambiar el inicio de sesión de un responsable",
   'Only administrators and leaders can do this': 'Solo los administradores y los responsables pueden hacer esto',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'El traslado cambia quién puede leer los documentos. Solo un administrador o un responsable puede hacerlo.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Informe para las autoridades',
   // Tail-bite Overview tab (roadmap O2).
   'Last 4 weeks': 'Últimas 4 semanas',

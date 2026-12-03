@@ -1230,6 +1230,13 @@ export const fiFI = {
   "Only an administrator can change a leader's login": "Vain ylläpitäjä voi muuttaa esihenkilön kirjautumistietoja",
   'Only administrators and leaders can do this': 'Vain ylläpitäjät ja esihenkilöt voivat tehdä tämän',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Siirto muuttaa sitä, kuka voi lukea asiakirjat. Vain ylläpitäjä tai esihenkilö voi tehdä sen.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Viranomaisraportti',
   // Tail-bite Overview tab (roadmap O2).
   'Last 4 weeks': 'Viimeiset 4 viikkoa',

@@ -1407,6 +1407,13 @@ export const deDE = {
   'Risk assessed': 'Risiko bewertet',
   'Yes factors': 'Ja-Faktoren',
   'Not assessed': 'Nicht bewertet',
+  'Registrations': 'Registrierungen',
+  'Imported': 'Importiert',
+  'Imported from the old system. Not counted.': 'Aus dem alten System importiert. Wird nicht gezählt.',
+  'Show cancelled': 'Stornierte anzeigen',
+  'All locations': 'Alle Standorte',
+  'Outbreak': 'Ausbruch',
+  'No registrations in the period': 'Keine Registrierungen im Zeitraum',
   'Authority report': 'Behördenbericht',
   // Tail-bite Overview tab (roadmap O2).
   'Last 4 weeks': 'Letzte 4 Wochen',

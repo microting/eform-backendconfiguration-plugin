@@ -25,6 +25,7 @@ describe('tail-bite routes', () => {
     expect(TAIL_BITE_TABS.map((t) => [t.path, t.id])).toEqual([
       ['overview', 'tailBiteTabOverview'],
       ['outbreaks', 'tailBiteTabOutbreaks'],
+      ['registrations', 'tailBiteTabRegistrations'],
       ['locations', 'tailBiteTabLocations'],
       ['rules', 'tailBiteTabRules'],
       ['action-types', 'tailBiteTabActionTypes'],
@@ -32,8 +33,8 @@ describe('tail-bite routes', () => {
     ]);
   });
 
-  it('hides only the manager-only tabs (overview, outbreaks, reports) from a caller who is not a tail-bite manager', () => {
-    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['overview', 'outbreaks', 'locations', 'rules', 'action-types', 'reports']);
+  it('hides only the manager-only tabs (overview, outbreaks, registrations, reports) from a caller who is not a tail-bite manager', () => {
+    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['overview', 'outbreaks', 'registrations', 'locations', 'rules', 'action-types', 'reports']);
     expect(visibleTailBiteTabs(false).map((t) => t.path)).toEqual(['locations', 'rules', 'action-types']);
   });
 

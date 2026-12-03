@@ -192,6 +192,48 @@ export interface TailBiteOutbreakRegistrations {
   photos: TailBitePhotoRef[];
 }
 
+/** The registrations tab's filter. from/to are Copenhagen calendar days ("yyyy-MM-dd"), both included. */
+export interface TailBiteRegistrationListQuery {
+  from: string;
+  to: string;
+  locationId: number | null;
+  includeCancelled: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export interface TailBiteRegistrationListPen {
+  locationId: number;
+  minor: number;
+  severe: number;
+}
+
+/** One registration of the registrations tab. `imported`: brought over from the old eForm, listed but never counted. */
+export interface TailBiteRegistrationListItem {
+  registrationId: number;
+  effectiveAt: string | Date;
+  siteId: number;
+  siteName: string;
+  comment: string | null;
+  pens: TailBiteRegistrationListPen[];
+  actionTypeIds: number[];
+  photoCount: number;
+  cancelled: boolean;
+  cancelReason: string | null;
+  imported: boolean;
+  /** What the old form said, for an imported registration. */
+  legacyRawText: string | null;
+  outbreakIds: number[];
+}
+
+export interface TailBiteRegistrationList {
+  /** Every match; `items` holds one page of them, newest first. */
+  total: number;
+  items: TailBiteRegistrationListItem[];
+  actionTypes: TailBiteActionTypeName[];
+  photos: TailBitePhotoRef[];
+}
+
 /** followUpDate is a date-only "yyyy-MM-dd" string, so the picked day never shifts across a UTC offset. */
 export interface TailBiteNewAction {
   factor: TailBiteFactor;
