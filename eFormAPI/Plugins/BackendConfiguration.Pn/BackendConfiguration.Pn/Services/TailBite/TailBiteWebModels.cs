@@ -62,3 +62,21 @@ public sealed record ActionTypeName(int Id, string Name);
 // counts the same photos, so a registration covering several pens repeats it on each of its rows.
 public sealed record OutbreakRegistrations(int PropertyId, IReadOnlyList<OutbreakRegistrationRow> Rows,
     IReadOnlyList<ActionTypeName> ActionTypes, IReadOnlyList<RegistrationPhoto> Photos);
+
+// The registrations list (manager only). From and To are Copenhagen calendar days, both included; null means the last 30 days
+// (today and the 29 days before). LocationId takes the whole subtree (a barn includes its sections and pens); a registration
+// is found through any of its live rows and lists all of them, in row order. PageSize is capped at 200.
+public sealed record RegistrationListQuery(DateTime? From = null, DateTime? To = null, int? LocationId = null, int? SiteId = null,
+    bool IncludeCancelled = false, int Page = 1, int PageSize = 50);
+
+public sealed record RegistrationListPen(int LocationId, int Minor, int Severe);
+
+// Imported: an old registration brought over from the eForm (a CountUnknown row or a legacy case id). It is listed, never
+// counted (TailBiteCounting); LegacyRawText is what the old form said. OutbreakIds: the live outbreaks its rows are linked to.
+public sealed record RegistrationListItem(int RegistrationId, DateTime EffectiveAt, int SiteId, string SiteName, string? Comment,
+    IReadOnlyList<RegistrationListPen> Pens, IReadOnlyList<int> ActionTypeIds, int PhotoCount, bool Cancelled, string? CancelReason,
+    bool Imported, string? LegacyRawText, IReadOnlyList<int> OutbreakIds);
+
+// Total counts every match, Items holds one page; ActionTypes and Photos cover the page's registrations as in OutbreakRegistrations.
+public sealed record RegistrationList(int Total, IReadOnlyList<RegistrationListItem> Items, IReadOnlyList<ActionTypeName> ActionTypes,
+    IReadOnlyList<RegistrationPhoto> Photos);

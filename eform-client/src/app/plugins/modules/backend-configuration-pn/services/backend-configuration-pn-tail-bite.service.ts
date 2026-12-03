@@ -14,6 +14,8 @@ import {
   TailBiteOutbreakRegistrations,
   TailBiteOutbreakSummary,
   TailBitePropertyStatus,
+  TailBiteRegistrationList,
+  TailBiteRegistrationListQuery,
   TailBiteRule,
   TailBiteRuleInput,
   TailBiteRulePreview,
@@ -170,6 +172,12 @@ export class BackendConfigurationPnTailBiteService {
 
   getOutbreakRegistrations(id: number): Observable<OperationDataResult<TailBiteOutbreakRegistrations>> {
     return this.apiBaseService.get(this.url(`outbreaks/${id}/registrations`));
+  }
+
+  /** The registrations tab (manager only): one page of the property's registrations in the period, newest first. */
+  getRegistrations(propertyId: number, query: TailBiteRegistrationListQuery): Observable<OperationDataResult<TailBiteRegistrationList>> {
+    // ApiBaseService leaves out a null parameter, so no locationId means every location.
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/registrations`), query);
   }
 
   saveAssessment(outbreakId: number, request: TailBiteSaveAssessmentRequest): Observable<OperationResult> {

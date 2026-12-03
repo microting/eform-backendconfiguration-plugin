@@ -1107,6 +1107,13 @@ export const roRO = {
   "Only an administrator can change a leader's login": "Doar un administrator poate modifica autentificarea unui responsabil",
   'Only administrators and leaders can do this': 'Doar administratorii și responsabilii pot face acest lucru',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Mutarea schimbă cine poate citi documentele. Doar un administrator sau un responsabil poate face acest lucru.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Raport pentru autorități',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Rapoarte',

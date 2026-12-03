@@ -1382,6 +1382,13 @@ export const da = {
   'Risk assessed': 'Risikovurderet',
   'Yes factors': 'Ja-faktorer',
   'Not assessed': 'Mangler vurdering',
+  'Registrations': 'Registreringer',
+  'Imported': 'Importeret',
+  'Imported from the old system. Not counted.': 'Importeret fra det gamle system. Tæller ikke med.',
+  'Show cancelled': 'Vis annullerede',
+  'All locations': 'Alle lokationer',
+  'Outbreak': 'Udbrud',
+  'No registrations in the period': 'Ingen registreringer i perioden',
   'Authority report': 'Myndighedsrapport',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Rapporter',

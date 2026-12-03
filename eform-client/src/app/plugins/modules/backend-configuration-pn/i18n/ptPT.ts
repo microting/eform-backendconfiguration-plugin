@@ -1230,6 +1230,13 @@ export const ptPT = {
   "Only an administrator can change a leader's login": "Apenas um administrador pode alterar o início de sessão de um líder",
   'Only administrators and leaders can do this': 'Apenas administradores e líderes podem fazer isto',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'A mudança altera quem pode ler os documentos. Apenas um administrador ou um líder pode fazê-lo.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Relatório para as autoridades',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Relatórios',

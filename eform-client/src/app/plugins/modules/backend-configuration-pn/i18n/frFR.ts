@@ -1229,6 +1229,13 @@ export const frFR = {
   "Only an administrator can change a leader's login": "Seul un administrateur peut modifier la connexion d'un responsable",
   'Only administrators and leaders can do this': 'Seuls les administrateurs et les responsables peuvent faire cela',
   'The move changes who can read the documents. Only an administrator or a leader can do that.': 'Le déplacement change qui peut lire les documents. Seul un administrateur ou un responsable peut le faire.',
+  'Registrations': 'Registrations',
+  'Imported': 'Imported',
+  'Imported from the old system. Not counted.': 'Imported from the old system. Not counted.',
+  'Show cancelled': 'Show cancelled',
+  'All locations': 'All locations',
+  'Outbreak': 'Outbreak',
+  'No registrations in the period': 'No registrations in the period',
   'Authority report': 'Rapport pour les autorités',
   // Tail-bite Reports tab (roadmap A1).
   'Reports': 'Rapports',
