@@ -69,7 +69,7 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         try { site = await access.RequireCallerSiteAsync(); }
         catch (Exception e) when (e is TailBiteForbiddenException or RpcException) { return null; }
 
-        var propertyIds = await ManagedEnabledPropertiesAsync(site, request.PropertyId);
+        var propertyIds = await TailBiteManagedProperties.EnabledAsync(db, site, request.PropertyId);
         if (propertyIds.Count == 0) return null;
 
         var start = ComplianceFutureTaskGuard.UtcFromCopenhagen(request.DateFrom.Date);
@@ -176,13 +176,4 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         return new TailBiteComplianceReport(report, totals);
     }
 
-    // PropertyId (or every property when null) ∩ tail biting enabled ∩ the caller a tail-bite manager there — one query;
-    // the manager test is TailBiteAccess.IsManagerAsync's (an active PropertyWorker row with TailBiteManager).
-    private Task<List<int>> ManagedEnabledPropertiesAsync(int site, int? propertyId) =>
-        db.TailBiteProperties.AsNoTracking()
-            .Where(t => t.Enabled && (propertyId == null || t.PropertyId == propertyId))
-            .Where(t => db.PropertyWorkers.Any(pw => pw.PropertyId == t.PropertyId && pw.WorkerId == site
-                                                     && pw.TailBiteManager && pw.WorkflowState != Removed))
-            .Select(t => t.PropertyId).Distinct().OrderBy(id => id)
-            .ToListAsync();
 }

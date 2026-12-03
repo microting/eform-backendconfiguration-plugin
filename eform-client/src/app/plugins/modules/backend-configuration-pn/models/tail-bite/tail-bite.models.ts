@@ -287,6 +287,30 @@ export interface TailBiteFactorReport {
   factors: TailBiteFactorCount[];
 }
 
+/**
+ * One property's row of "Compare properties" (GET .../reports/compare). bitten = minor + severe of the counted rows registered
+ * in the period; shareSevere is severe ÷ bitten (0..1), null without bites. per100PerWeek is the mean over the weeks of the
+ * week's bitten pigs per 100 pigs (1 decimal), null with per100Missing true when any week has no pig count or 0 pigs.
+ * medianDaysToClose is over the period's closed outbreaks (Copenhagen calendar days), null when none is closed.
+ */
+export interface TailBitePropertyComparison {
+  propertyId: number;
+  name: string;
+  bitten: number;
+  severe: number;
+  shareSevere: number | null;
+  per100PerWeek: number | null;
+  per100Missing: boolean;
+  outbreaks: number;
+  medianDaysToClose: number | null;
+}
+
+/** "Compare properties": every property the caller manages; `weeks` are the week starts (UTC), oldest first. */
+export interface TailBiteCompareReport {
+  weeks: string[];
+  properties: TailBitePropertyComparison[];
+}
+
 /** GET .../properties/{id}/overview (the Overview tab). Weeks are named by their Monday ("yyyy-MM-dd", Copenhagen). */
 export interface TailBiteOverview {
   weeks: {weekStart: string}[];
