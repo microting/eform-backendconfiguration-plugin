@@ -119,6 +119,11 @@ async function storeTestPhoto(): Promise<number> {
   return uploadedDataId;
 }
 
+async function liveLocationId(page: Page, propertyId: number, name: string): Promise<number> {
+  const tree = await apiGet<{ locations: { id: number; name: string; removed: boolean }[] }>(page, `properties/${propertyId}/tree`);
+  return int(tree.locations.find((l) => l.name === name && !l.removed)?.id, `location ${name}`);
+}
+
 async function tailBitePropertyId(page: Page): Promise<number> {
   const properties = await apiGet<{ propertyId: number; name: string }[]>(page, 'properties');
   return int(properties.find((p) => p.name === property.name)?.propertyId, 'property id');
@@ -416,6 +421,94 @@ test.describe.serial('Tail biting web admin', () => {
     await expect(badge).toHaveAttribute('aria-label', /^1 (open|åbne)$/);
   });
 
+  // Roadmap O2: the Overblik page, a manager's landing tab, from the two registrations and the outbreak seeded above.
+  test('overview: the first tab, opened by default, shows the seeded bites, where they are and the open outbreak', async ({ page }) => {
+    test.setTimeout(300000);
+    const sectionId = await liveLocationId(page, seededPropertyId, 'Sektion 4');
+    const overview = waitForApiResponse(page, 'GET tail-bite overview',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/properties/${seededPropertyId}/overview`),
+      SLOW_API_TIMEOUT);
+    ignoreUnhandledRejections(overview);
+    // The property without a tab opens the overview.
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}`);
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/${seededPropertyId}/overview$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('a[id^="tailBiteTab"]').first()).toHaveId('tailBiteTabOverview', { timeout: UI_TIMEOUT });
+    const body = await (await overview).json();
+    expect(body.success, `GET overview -> ${body.message}`).toBe(true);
+
+    // 2 minor two days ago in Sti 301, 2 minor and 1 severe an hour ago in Sti 302: 5 bitten pigs in Stald A (360 pigs).
+    await expect(page.locator('#tailBiteKpi-last7 strong')).toHaveText('5', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#tailBiteKpi-last7')).toContainText(/4 (minor|mindre).*1 (severe|alvorlig)/);
+    await expect(page.locator('#tailBiteKpi-per100 strong')).toHaveText(/^1[.,]4$/);
+    await expect(page.locator('#tailBiteKpi-openOutbreaks strong')).toHaveText('1');
+    await expect(page.locator('#tailBiteKpi-followUpsOverdue strong')).toHaveText('0');
+
+    // The pens count for their section: 5 in the period, in the week(s) the two registrations fell in (the server's weeks).
+    await expect(page.locator(`#tailBiteHeatTotal-${sectionId}`)).toHaveText('5');
+    const weekly: number[] = body.model.heat.find((r: { locationId: number }) => r.locationId === sectionId)?.weekly ?? [];
+    expect(weekly.reduce((a, b) => a + b, 0)).toBe(5);
+    for (const [index, pigs] of weekly.entries()) {
+      if (pigs > 0) {
+        await expect(page.locator(`#tailBiteHeat-${sectionId}-${index}`)).toHaveAttribute('title', new RegExp(`Sektion 4.*: ${pigs}$`));
+      }
+    }
+
+    const outbreak = page.locator(`#tailBiteOverviewOutbreak-${outbreakId}`);
+    await expect(outbreak).toContainText('Stald A');
+    await expect(outbreak.locator('.badge')).toHaveClass(/badge-error/);
+    await expect(outbreak).toHaveAttribute('href', new RegExp(`/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}$`));
+    await expect(page.locator('#tailBiteWeekly-11')).toBeVisible();
+    await new TailBitePage(page).screenshot('overview');
+  });
+
+  // Roadmap R1: the manager-only Registrations tab. A third registration, imported from the old eForm (count unknown) and in no
+  // outbreak, is added here and is the one cancelled, so the outbreak tests below still see their two registrations.
+  test('registrations: the tab lists the seeded registrations, filters by location, and cancels one from the list', async ({ page }) => {
+    test.setTimeout(300000);
+    const tree = await apiGet<{ locations: { id: number; name: string; removed: boolean }[] }>(page, `properties/${seededPropertyId}/tree`);
+    const pen303 = int(tree.locations.find((l) => l.name === 'Sti 303' && !l.removed)?.id, 'location Sti 303');
+    const workers = await apiGet<{ siteId: number; name: string }[]>(page, `properties/${seededPropertyId}/assignable-workers`);
+    const siteId = int(workers.find((w) => w.name === managerName)?.siteId, 'manager site id');
+    const base = "@now, @now, 'created', 0, 0, 1";
+    const importedId = int(Number((await runMariadbSql(`
+      SET @now = UTC_TIMESTAMP(6);
+      INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, LegacyCaseId, LegacyRawText, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (${seededPropertyId}, ${siteId}, @now - INTERVAL 3 HOUR, @now - INTERVAL 3 HOUR, @now - INTERVAL 3 HOUR, UUID(), 4711, 'Gammel registrering sti 303', ${base});
+      SET @r = LAST_INSERT_ID();
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (@r, ${pen303}, 0, 0, 1, ${base});
+      SELECT @r;`, 'seed an imported registration', customerDatabase('eform-backend-configuration-plugin'))).trim()), 'imported id');
+
+    const tailBite = new TailBitePage(page);
+    await tailBite.goto('registrations', property.name);
+    const row = (id: number) => page.locator(`#tailBiteRegListRow-${id}`);
+    const listRows = page.locator('#tailBiteRegListTable tr[id^="tailBiteRegListRow-"]');
+    for (const id of [...registrationIds, importedId]) {
+      await expect(row(id)).toBeVisible({ timeout: API_TIMEOUT });
+    }
+    await expect(row(registrationIds[1])).toContainText('Sti 302');
+    await expect(row(registrationIds[1])).toContainText(managerName);
+    await expect(page.locator(`#tailBiteRegListOutbreak-${registrationIds[1]}-${outbreakId}`)).toBeVisible();
+    await expect(page.locator(`#tailBiteRegListImported-${importedId}`)).toBeVisible();
+    await expect(row(importedId)).toContainText('Gammel registrering sti 303');
+    await tailBite.screenshot('registrations');
+
+    const listCall = /^\/properties\/\d+\/registrations$/;
+    await tailBite.expectApi('GET', listCall, () => tailBite.pick('tailBiteRegListLocation', 'Stald A › Sektion 4 › Sti 302'));
+    await expect(listRows).toHaveCount(1, { timeout: API_TIMEOUT });
+    await expect(row(registrationIds[1])).toBeVisible();
+
+    await tailBite.expectApi('GET', listCall, () => tailBite.pick('tailBiteRegListLocation', 'Stald A › Sektion 4 › Sti 303'));
+    await expect(listRows).toHaveCount(1, { timeout: API_TIMEOUT });
+    await page.locator(`#tailBiteRegListCancel-${importedId}`).click();
+    await tailBite.expectApi('PUT', /^\/registrations\/\d+\/cancel$/, () => tailBite.answerTextDialog('Dobbelt registreret'));
+    // Cancelled registrations are hidden until "show cancelled" is on; then it is back, marked.
+    await expect(row(importedId)).toHaveCount(0, { timeout: API_TIMEOUT });
+    await tailBite.expectApi('GET', listCall, () => page.locator('#tailBiteRegListShowCancelled button').click());
+    await expect(page.locator(`#tailBiteRegListCancelled-${importedId}`)).toBeVisible({ timeout: API_TIMEOUT });
+    await expect(page.locator(`#tailBiteRegListCancel-${importedId}`)).toHaveCount(0);
+  });
+
   test('outbreak: the registrations behind it, and cancelling one with a reason', async ({ page }) => {
     test.setTimeout(300000);
     const tailBite = new TailBitePage(page);
@@ -619,7 +712,56 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.screenshot('reports');
   });
 
-  // Roadmap A3: "Compare properties" lists every property the caller manages over the last N weeks.
+  // Roadmap A2 (owner decision D3): "Which actions work" — days from a registration with an action to the next bite in the pen.
+  test('reports: which actions work shows the days to the next bite in the same pen', async ({ page }) => {
+    test.setTimeout(300000);
+    const actionTypes = await apiGet<{ id: number; name: string }[]>(page, `properties/${seededPropertyId}/action-types`);
+    expect(actionTypes.length, 'the default action types').toBeGreaterThan(0);
+    const actionType = actionTypes[0];
+    const actionTypeId = int(actionType.id, 'action type id');
+    // The outbreak seed's second registration (Sti 302, bitten, not cancelled) and one 3 days before it in the same pen, without
+    // bites: both carry the action. The earlier one's next bite is 3 days later; the later one is never bitten again.
+    const base = "UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 'created', 0, 0, 1";
+    await runMariadbSql(`
+      SELECT EffectiveAt - INTERVAL 3 DAY, SiteId INTO @t, @s FROM TailBiteRegistrations WHERE Id = ${registrationIds[1]};
+      SELECT LocationId INTO @pen FROM TailBiteRegistrationLocations WHERE RegistrationId = ${registrationIds[1]} LIMIT 1;
+      INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (${seededPropertyId}, @s, @t, @t, @t, UUID(), ${base});
+      SET @r = LAST_INSERT_ID();
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (@r, @pen, 0, 0, 0, ${base});
+      INSERT INTO TailBiteRegistrationActions (RegistrationId, ActionTypeId, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (@r, ${actionTypeId}, ${base}), (${registrationIds[1]}, ${actionTypeId}, ${base});`,
+    'seed a registration with an action 3 days before a bite', customerDatabase('eform-backend-configuration-plugin'));
+
+    const tailBite = new TailBitePage(page);
+    const effect = waitForApiResponse(page, 'GET tail-bite reports/action-effect',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/properties/${seededPropertyId}/reports/action-effect`),
+      SLOW_API_TIMEOUT); // covers the whole goto
+    ignoreUnhandledRejections(effect);
+    await tailBite.goto('reports', property.name);
+    const body = await (await effect).json();
+    expect(body.success, `GET reports/action-effect -> ${body.message}`).toBe(true);
+
+    await expect(page.locator(`#tailBiteReportAction-${actionTypeId}`)).toContainText(actionType.name, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#tailBiteReportActionUsed-${actionTypeId}`)).toHaveText('2');
+    await expect(page.locator(`#tailBiteReportActionMedian-${actionTypeId}`)).toHaveText('3');
+    await expect(page.locator(`#tailBiteReportActionNoNewBites-${actionTypeId}`)).toHaveText('1');
+    await expect(page.locator('[id^="tailBiteReportAction-"]')).toHaveCount(1);
+
+    // Another period (picked by position, the labels are translated: the first option is 6 months) asks again.
+    await page.locator('#tailBiteReportActionsMonths').click({ timeout: UI_TIMEOUT });
+    const panel = page.locator('.ng-dropdown-panel');
+    await panel.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    const shorter = await tailBite.expectApi('GET', /^\/properties\/\d+\/reports\/action-effect$/,
+      () => panel.locator('.ng-option').nth(0).click({ timeout: UI_TIMEOUT }));
+    expect(new URL(shorter.url()).searchParams.get('months')).toBe('6');
+    await expect(page.locator(`#tailBiteReportActionMedian-${actionTypeId}`)).toHaveText('3', { timeout: UI_TIMEOUT });
+    await tailBite.screenshot('reports-actions');
+  });
+
+  // Roadmap A3: "Compare properties" lists every property the caller manages over the last N weeks. The registrations test's
+  // imported row and the A2 seed's bite-free row add no bites.
   test('reports: compare properties shows the property with its bitten pigs and a missing per-100 figure', async ({ page }) => {
     test.setTimeout(300000);
     const tailBite = new TailBitePage(page);
@@ -652,7 +794,7 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.screenshot('reports-compare');
   });
 
-  // The manager-only tabs (Outbreaks, Reports) are shown only when my-properties flags the caller a manager of the property; the
+  // The manager-only tabs (Overview, Outbreaks, Registrations, Reports) are shown only when my-properties flags the caller a manager of the property; the
   // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
   test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {
     const mine = waitForApiResponse(page, 'GET tail-bite my-properties',
@@ -664,7 +806,7 @@ test.describe.serial('Tail biting web admin', () => {
     const seeded = (body.model ?? []).find((p: { propertyId: number }) => p.propertyId === seededPropertyId);
     expect(seeded?.isManager).toBe(true);
     await expect(page.locator('#tailBiteTabOutbreaks')).toBeVisible({ timeout: UI_TIMEOUT });
-    for (const id of ['Locations', 'Rules', 'ActionTypes', 'Reports']) {
+    for (const id of ['Overview', 'Registrations', 'Locations', 'Rules', 'ActionTypes', 'Reports']) {
       await expect(page.locator(`#tailBiteTab${id}`)).toBeVisible();
     }
   });

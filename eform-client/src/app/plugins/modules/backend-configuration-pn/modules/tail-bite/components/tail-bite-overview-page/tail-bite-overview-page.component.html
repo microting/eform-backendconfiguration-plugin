@@ -1,0 +1,135 @@
+<!-- Layout only in inline styles; colours are the host theme's tokens (heat steps in tail-bite-overview.ts HEAT_COLORS). -->
+<div class="d-flex flex-column gap-12">
+  <mat-card class="p-3">
+    <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
+      <h3 class="m-0">{{ 'Overview' | translate }}</h3>
+      <mat-form-field style="flex: 0 1 220px">
+        <mat-label>{{ 'Period' | translate }}</mat-label>
+        <mtx-select id="tailBiteOverviewWeeks" [items]="periods" bindValue="weeks" appendTo="body" [clearable]="false"
+                    [searchable]="false" [ngModel]="weeks" (ngModelChange)="setWeeks($event)">
+          <ng-template ng-label-tmp ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+        </mtx-select>
+      </mat-form-field>
+    </div>
+
+    <div *ngIf="overview as o" class="kpi-grid mt-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+      <div class="kpi-card d-flex flex-column" style="gap: 4px" id="tailBiteKpi-last7">
+        <span class="helper-text">{{ 'Bitten pigs, last 7 days' | translate }}</span>
+        <strong>{{ o.kpis.last7.minor + o.kpis.last7.severe }}</strong>
+        <span class="helper-text">{{ '{{minor}} minor, {{severe}} severe' | translate: {minor: o.kpis.last7.minor, severe: o.kpis.last7.severe} }}</span>
+      </div>
+      <div class="kpi-card d-flex flex-column" style="gap: 4px" id="tailBiteKpi-per100">
+        <span class="helper-text">{{ 'Per 100 pigs, last 7 days' | translate }}</span>
+        <strong>{{ o.kpis.per100Last7.value === null ? '–' : (o.kpis.per100Last7.value | number: '1.1-1') }}</strong>
+        <span class="helper-text">
+          {{ 'Barns with a pig count: {{n}} of {{total}}' | translate: {n: o.kpis.per100Last7.locationsWithCount, total: o.kpis.per100Last7.locationsTotal} }}
+        </span>
+      </div>
+      <div class="kpi-card d-flex flex-column" style="gap: 4px" id="tailBiteKpi-openOutbreaks" [style.border-color]="o.kpis.openOutbreaks.count > 0 ? 'var(--error)' : null">
+        <span class="helper-text">{{ 'Open outbreaks' | translate }}</span>
+        <strong>{{ o.kpis.openOutbreaks.count }}</strong>
+        <span class="helper-text">{{ '{{n}} without risk assessment' | translate: {n: o.kpis.openOutbreaks.withoutAssessment} }}</span>
+      </div>
+      <div class="kpi-card d-flex flex-column" style="gap: 4px" id="tailBiteKpi-followUpsOverdue">
+        <span class="helper-text">{{ 'Overdue follow-ups' | translate }}</span>
+        <strong>{{ o.kpis.followUpsOverdue.count }}</strong>
+        <span *ngIf="oldestOverdue" class="helper-text">{{ 'Oldest from {{date}}' | translate: {date: (oldestOverdue | date: 'dd.MM.yyyy')} }}</span>
+      </div>
+    </div>
+  </mat-card>
+
+  <div *ngIf="overview" class="d-flex flex-row flex-wrap gap-12 align-items-start">
+    <mat-card class="p-3" id="tailBiteHeat" style="flex: 2 1 480px; min-width: 0">
+      <h3 class="m-0">{{ 'Where the biting happens' | translate }}</h3>
+      <p class="helper-text mt-1">{{ 'Bitten pigs per week for each location. Darker is more.' | translate }}</p>
+      <p *ngIf="!hasHeat" id="tailBiteOverviewEmpty" class="m-0">{{ 'No bitten pigs in the period' | translate }}</p>
+      <ng-container *ngIf="hasHeat">
+        <!-- Its own horizontal scroller, so 52 weeks on a narrow viewport scroll the table, not the page. -->
+        <div style="overflow-x: auto">
+          <table id="tailBiteHeatTable" style="width: 100%; border-collapse: separate; border-spacing: 3px">
+            <caption class="cdk-visually-hidden">{{ 'Where the biting happens' | translate }}</caption>
+            <thead>
+              <tr>
+                <th scope="col" style="text-align: left">{{ 'Location' | translate }}</th>
+                <th scope="col" *ngFor="let bar of bars" class="helper-text" style="text-align: center; font-weight: normal">{{ bar.week }}</th>
+                <th scope="col" style="text-align: right">{{ 'In total' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of heat" [id]="'tailBiteHeatRow-' + row.locationId">
+                <th scope="row" style="text-align: left; white-space: nowrap"
+                    [style.padding-left.px]="(row.depth - 1) * 18" [style.font-weight]="row.depth === 1 ? 700 : 400">{{ row.name }}</th>
+                <ng-container *ngFor="let cell of row.cells; let i = index">
+                  @let label = '{{location}}, week {{week}}: {{count}}' | translate: {location: row.name, week: cell.week, count: cell.count};
+                  <td [id]="'tailBiteHeat-' + row.locationId + '-' + i" [attr.title]="label"
+                      [style.background]="cell.color" style="height: 22px; min-width: 16px; border-radius: 3px">
+                    <span class="cdk-visually-hidden">{{ label }}</span>
+                  </td>
+                </ng-container>
+                <td [id]="'tailBiteHeatTotal-' + row.locationId" class="mono" style="text-align: right; font-weight: 700">{{ row.total }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex flex-row align-items-center gap-12 mt-2 helper-text" aria-hidden="true">
+          <span>0</span>
+          <span class="d-flex flex-row" style="gap: 3px">
+            <span *ngFor="let color of heatColors" [style.background]="color" style="width: 22px; height: 22px; border-radius: 3px"></span>
+          </span>
+          <span>{{ '{{n}}+ pigs' | translate: {n: heatTop} }}</span>
+        </div>
+      </ng-container>
+    </mat-card>
+
+    <div class="d-flex flex-column gap-12" style="flex: 1 1 300px; min-width: 0">
+      <mat-card class="p-3" id="tailBiteOverviewOutbreaks">
+        <h3 class="m-0 mb-2">{{ 'Open outbreaks' | translate }}</h3>
+        <p *ngIf="outbreaks.length === 0" id="tailBiteOverviewNoOutbreaks" class="m-0">{{ 'No open outbreaks' | translate }}</p>
+        <div class="d-flex flex-column gap-12">
+          <a *ngFor="let row of outbreaks" [id]="'tailBiteOverviewOutbreak-' + row.id" [routerLink]="[base, propertyId, 'outbreaks', row.id]"
+             class="d-flex flex-column p-2" style="gap: 4px; border: 1px solid var(--md-surface-variant); border-radius: 8px; color: inherit; text-decoration: none">
+            <span class="d-flex flex-row align-items-center justify-content-between gap-12">
+              <strong>{{ row.title }}</strong>
+              <span [class]="statusBadge[row.status]">{{ statusLabel[row.status] | translate }}</span>
+            </span>
+            <span class="helper-text">
+              {{ 'Bitten pigs' | translate }}: {{ row.bittenPigs }} · {{ 'Started' | translate }} {{ row.openedAt | date: 'dd.MM.yyyy' }}
+            </span>
+            <span *ngIf="row.oldestOpenFollowUp" class="helper-text">
+              {{ 'Follow-up' | translate }} {{ localDay(row.oldestOpenFollowUp) | date: 'dd.MM.yyyy' }}
+            </span>
+          </a>
+        </div>
+      </mat-card>
+
+      <mat-card class="p-3" id="tailBiteWeeklyChart">
+        <h3 class="m-0">{{ 'Bites per week' | translate }}</h3>
+        <p *ngIf="total === 0" class="mt-2 mb-0">{{ 'No bitten pigs in the period' | translate }}</p>
+        <ng-container *ngIf="total > 0">
+          <div class="d-flex flex-row align-items-end mt-2" style="gap: 4px; height: 140px">
+            <ng-container *ngFor="let bar of bars; let i = index">
+            @let label = ('Week' | translate) + ' ' + bar.week + ': ' + ('{{minor}} minor, {{severe}} severe' | translate: {minor: bar.minor, severe: bar.severe});
+            <div [id]="'tailBiteWeekly-' + i" [attr.title]="label"
+                 class="d-flex flex-column justify-content-end" style="flex: 1 1 0; height: 100%; min-width: 0">
+              <span class="cdk-visually-hidden">{{ label }}</span>
+              <div [style.height.%]="bar.severePercent" style="background: var(--error); border-radius: 2px 2px 0 0"></div>
+              <div [style.height.%]="bar.minorPercent" style="background: var(--warning)"></div>
+            </div>
+            </ng-container>
+          </div>
+          <div class="d-flex flex-row helper-text" style="gap: 4px" aria-hidden="true">
+            <span *ngFor="let bar of bars" style="flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px">{{ bar.week }}</span>
+          </div>
+          <div class="d-flex flex-row flex-wrap gap-12 mt-2 helper-text" aria-hidden="true">
+            <span class="d-flex flex-row align-items-center" style="gap: 6px">
+              <span style="width: 12px; height: 12px; border-radius: 2px; background: var(--warning)"></span>{{ 'Minor bites' | translate }}
+            </span>
+            <span class="d-flex flex-row align-items-center" style="gap: 6px">
+              <span style="width: 12px; height: 12px; border-radius: 2px; background: var(--error)"></span>{{ 'Severe bites' | translate }}
+            </span>
+          </div>
+        </ng-container>
+      </mat-card>
+    </div>
+  </div>
+</div>

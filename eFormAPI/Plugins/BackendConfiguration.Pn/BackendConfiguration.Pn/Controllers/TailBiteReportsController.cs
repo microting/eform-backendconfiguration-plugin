@@ -43,6 +43,10 @@ public class TailBiteReportsController(ITailBiteAccess access, ITailBiteReportsS
     public Task<OperationDataResult<TailBiteFactorReport>> Factors(int propertyId, [FromQuery] int months = 12)
         => Run(access, site => reports.FactorsAsync(site, propertyId, months));
 
+    [HttpGet("properties/{propertyId:int}/reports/action-effect")]
+    public Task<OperationDataResult<TailBiteActionEffectReport>> ActionEffect(int propertyId, [FromQuery] int months = 12)
+        => Run(access, site => reports.ActionEffectAsync(site, propertyId, months));
+
     /// <summary>"Compare properties": every property the caller manages, not one property, so the route has no property id.</summary>
     [HttpGet("reports/compare")]
     public Task<OperationDataResult<TailBiteCompareReport>> Compare([FromQuery] int weeks = 12)

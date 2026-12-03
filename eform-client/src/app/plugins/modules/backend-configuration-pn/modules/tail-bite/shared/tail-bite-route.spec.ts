@@ -6,6 +6,7 @@ import {TAIL_BITE_TABS, parseTailBiteUrl, propertyIdParam, visibleTailBiteTabs} 
 describe('tail-bite routes', () => {
   it.each([
     ['/plugins/backend-configuration-pn/tail-bite/3/locations', 3, 'locations'],
+    ['/plugins/backend-configuration-pn/tail-bite/3/overview', 3, 'overview'],
     ['/plugins/backend-configuration-pn/tail-bite/3/outbreaks/12', 3, 'outbreaks'],
     ['/plugins/backend-configuration-pn/tail-bite/14/action-types?x=1', 14, 'action-types'],
     ['/plugins/backend-configuration-pn/tail-bite/14', 14, null],
@@ -22,7 +23,9 @@ describe('tail-bite routes', () => {
 
   it('keeps the tab ids the Playwright page object and the e2e tests select by', () => {
     expect(TAIL_BITE_TABS.map((t) => [t.path, t.id])).toEqual([
+      ['overview', 'tailBiteTabOverview'],
       ['outbreaks', 'tailBiteTabOutbreaks'],
+      ['registrations', 'tailBiteTabRegistrations'],
       ['locations', 'tailBiteTabLocations'],
       ['rules', 'tailBiteTabRules'],
       ['action-types', 'tailBiteTabActionTypes'],
@@ -30,8 +33,8 @@ describe('tail-bite routes', () => {
     ]);
   });
 
-  it('hides only the manager-only tabs (outbreaks, reports) from a caller who is not a tail-bite manager', () => {
-    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['outbreaks', 'locations', 'rules', 'action-types', 'reports']);
+  it('hides only the manager-only tabs (overview, outbreaks, registrations, reports) from a caller who is not a tail-bite manager', () => {
+    expect(visibleTailBiteTabs(true).map((t) => t.path)).toEqual(['overview', 'outbreaks', 'registrations', 'locations', 'rules', 'action-types', 'reports']);
     expect(visibleTailBiteTabs(false).map((t) => t.path)).toEqual(['locations', 'rules', 'action-types']);
   });
 

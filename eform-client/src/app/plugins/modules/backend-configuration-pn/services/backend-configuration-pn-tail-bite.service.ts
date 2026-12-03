@@ -3,6 +3,7 @@ import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
+  TailBiteActionEffectReport,
   TailBiteActionType,
   TailBiteAssignableWorker,
   TailBiteCompareReport,
@@ -13,7 +14,10 @@ import {
   TailBiteOutbreakDetail,
   TailBiteOutbreakRegistrations,
   TailBiteOutbreakSummary,
+  TailBiteOverview,
   TailBitePropertyStatus,
+  TailBiteRegistrationList,
+  TailBiteRegistrationListQuery,
   TailBiteRule,
   TailBiteRuleInput,
   TailBiteRulePreview,
@@ -172,6 +176,12 @@ export class BackendConfigurationPnTailBiteService {
     return this.apiBaseService.get(this.url(`outbreaks/${id}/registrations`));
   }
 
+  /** The registrations tab (manager only): one page of the property's registrations in the period, newest first. */
+  getRegistrations(propertyId: number, query: TailBiteRegistrationListQuery): Observable<OperationDataResult<TailBiteRegistrationList>> {
+    // ApiBaseService leaves out a null parameter, so no locationId means every location.
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/registrations`), query);
+  }
+
   saveAssessment(outbreakId: number, request: TailBiteSaveAssessmentRequest): Observable<OperationResult> {
     return this.apiBaseService.put(this.url(`outbreaks/${outbreakId}/assessment`), request);
   }
@@ -207,11 +217,21 @@ export class BackendConfigurationPnTailBiteService {
     return this.apiBaseService.getBlobData(this.url(`photos/${photoUuid}`));
   }
 
-  // ---------- reports (manager only) ----------
+  // ---------- overview and reports (manager only) ----------
+
+  /** The Overview tab: the weeks from the week of `from` ("yyyy-MM-dd") to this week. */
+  getOverview(propertyId: number, from: string): Observable<OperationDataResult<TailBiteOverview>> {
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/overview`), {from});
+  }
 
   /** "What triggers outbreaks": yes answers per risk factor over the last `months` months (1..36). */
   getFactorReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteFactorReport>> {
     return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/factors`), {months});
+  }
+
+  /** "Which actions work": per action type, the median days to the next bite in the same pen over the last `months` months (1..36). */
+  getActionEffectReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteActionEffectReport>> {
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/action-effect`), {months});
   }
 
   /** "Compare properties": every property the caller manages over the last `weeks` weeks (4..52); not tied to one property. */

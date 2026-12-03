@@ -58,13 +58,9 @@ public partial class TailBiteReportsService
 
         var names = await db.Properties.AsNoTracking().Where(p => propertyIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.Name);
-        // Every registration of the period, not only those linked to an outbreak. The join takes the shape of an outbreak's
-        // rows (with no outbreak) so that the one counting rule, Counted(), applies.
-        var rows = (await (from row in db.TailBiteRegistrationLocations.AsNoTracking()
-                           join reg in db.TailBiteRegistrations on row.RegistrationId equals reg.Id
-                           where propertyIds.Contains(reg.PropertyId) && reg.EffectiveAt >= periodStart && reg.EffectiveAt < periodEnd
-                           select new OutbreakRowJoin { OutbreakId = 0, Row = row, Registration = reg })
-                .Counted()
+        // Every registration of the period, not only those linked to an outbreak.
+        var rows = (await CountedRowsOf(db.TailBiteRegistrations
+                    .Where(r => propertyIds.Contains(r.PropertyId) && r.EffectiveAt >= periodStart && r.EffectiveAt < periodEnd))
                 .Select(x => new
                 {
                     x.Registration.PropertyId, x.Registration.EffectiveAt, Bitten = x.Row.MinorCount + x.Row.SevereCount,
@@ -137,12 +133,4 @@ public partial class TailBiteReportsService
 
     // Outbreak timestamps are stored without a kind and are UTC.
     private static DateOnly CopenhagenDate(DateTime utc) => DateOnly.FromDateTime(ComplianceFutureTaskGuard.CopenhagenTimeOf(utc));
-
-    private static double? Median(IReadOnlyCollection<int> values)
-    {
-        if (values.Count == 0) return null;
-        var sorted = values.Order().ToList();
-        var mid = sorted.Count / 2;
-        return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2.0;
-    }
 }

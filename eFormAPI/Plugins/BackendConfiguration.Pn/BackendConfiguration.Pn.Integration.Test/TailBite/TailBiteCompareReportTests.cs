@@ -272,9 +272,10 @@ public class TailBiteCompareReportTests : TailBiteTestBase
     public async Task Compare_MedianOfAnOddCount_IsTheMiddleOne()
     {
         await SeedManagerAsync();
+        // Seeded out of order (6, 1, 5 days): the median sorts them first.
+        await OutbreakAsync(Pen501Id, Week(0), Week(0).AddDays(6));
         await OutbreakAsync(Pen309Id, Week(0), Week(0).AddDays(1));
         await OutbreakAsync(Pen310Id, Week(0), Week(0).AddDays(5));
-        await OutbreakAsync(Pen501Id, Week(0), Week(0).AddDays(6));
 
         var row = await OwnRowAsync();
 

@@ -192,6 +192,48 @@ export interface TailBiteOutbreakRegistrations {
   photos: TailBitePhotoRef[];
 }
 
+/** The registrations tab's filter. from/to are Copenhagen calendar days ("yyyy-MM-dd"), both included. */
+export interface TailBiteRegistrationListQuery {
+  from: string;
+  to: string;
+  locationId: number | null;
+  includeCancelled: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export interface TailBiteRegistrationListPen {
+  locationId: number;
+  minor: number;
+  severe: number;
+}
+
+/** One registration of the registrations tab. `imported`: brought over from the old eForm, listed but never counted. */
+export interface TailBiteRegistrationListItem {
+  registrationId: number;
+  effectiveAt: string | Date;
+  siteId: number;
+  siteName: string;
+  comment: string | null;
+  pens: TailBiteRegistrationListPen[];
+  actionTypeIds: number[];
+  photoCount: number;
+  cancelled: boolean;
+  cancelReason: string | null;
+  imported: boolean;
+  /** What the old form said, for an imported registration. */
+  legacyRawText: string | null;
+  outbreakIds: number[];
+}
+
+export interface TailBiteRegistrationList {
+  /** Every match; `items` holds one page of them, newest first. */
+  total: number;
+  items: TailBiteRegistrationListItem[];
+  actionTypes: TailBiteActionTypeName[];
+  photos: TailBitePhotoRef[];
+}
+
 /** followUpDate is a date-only "yyyy-MM-dd" string, so the picked day never shifts across a UTC offset. */
 export interface TailBiteNewAction {
   factor: TailBiteFactor;
@@ -267,4 +309,65 @@ export interface TailBitePropertyComparison {
 export interface TailBiteCompareReport {
   weeks: string[];
   properties: TailBitePropertyComparison[];
+}
+
+/** GET .../properties/{id}/overview (the Overview tab). Weeks are named by their Monday ("yyyy-MM-dd", Copenhagen). */
+export interface TailBiteOverview {
+  weeks: {weekStart: string}[];
+  kpis: TailBiteOverviewKpis;
+  /** Barns (depth 1) and their sections (depth 2) in tree order, bitten pigs per week of `weeks`. */
+  heat: TailBiteOverviewHeatRow[];
+  weekly: TailBiteOverviewWeekCount[];
+  openOutbreaks: TailBiteOverviewOutbreak[];
+}
+
+export interface TailBiteOverviewKpis {
+  last7: {minor: number; severe: number};
+  /** Bitten pigs of the last 7 days per 100 pigs over the barns with a pig count; null when none has one. */
+  per100Last7: {value: number | null; locationsWithCount: number; locationsTotal: number};
+  openOutbreaks: {count: number; withoutAssessment: number};
+  followUpsOverdue: {count: number; oldestFollowUpDate: string | null};
+}
+
+export interface TailBiteOverviewHeatRow {
+  locationId: number;
+  parentId: number | null;
+  name: string;
+  depth: number;
+  weekly: number[];
+  total: number;
+  pigs: number | null;
+}
+
+export interface TailBiteOverviewWeekCount {
+  weekStart: string;
+  minor: number;
+  severe: number;
+}
+
+export interface TailBiteOverviewOutbreak {
+  summary: TailBiteOutbreakSummary;
+  /** The earliest follow-up date ("yyyy-MM-dd") of its open actions. */
+  oldestOpenFollowUp: string | null;
+}
+
+/**
+ * One action type of "Which actions work": `used` counts the pen registrations that carried it in the period; `medianDays` is the
+ * median of whole days from such a registration to the next bite in the same pen (null when none was bitten again); those never
+ * bitten again are counted in `noNewBites` only. A deleted type keeps its name, flagged `deleted`.
+ */
+export interface TailBiteActionEffect {
+  actionTypeId: number;
+  name: string;
+  deleted: boolean;
+  used: number;
+  medianDays: number | null;
+  noNewBites: number;
+}
+
+/** GET .../reports/action-effect ("Which actions work"): the actions registered from `from` (UTC) to `to` (now), most used first. */
+export interface TailBiteActionEffectReport {
+  from: string;
+  to: string;
+  actions: TailBiteActionEffect[];
 }

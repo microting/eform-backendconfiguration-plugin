@@ -21,7 +21,8 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
     private TailBiteOutbreakService Sut()
     {
         var db = BackendConfigurationPnDbContext!;
-        return new TailBiteOutbreakService(db, new TailBitePropertyLock(db), NewAccess(), Clock, CoreHelper());
+        return new TailBiteOutbreakService(db, new TailBitePropertyLock(db), NewAccess(), Clock, CoreHelper(),
+            new TailBiteSnapshotLoader(db), new TailBiteDecisionWriter(db));
     }
 
     private DateTime Now => Clock.GetUtcNow().UtcDateTime;
@@ -204,7 +205,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         var id = await SetUpManagerWithOutbreakAsync();
         var (db1, db2) = (CreateFreshBackendConfigurationDbContext(), CreateFreshBackendConfigurationDbContext());
         TailBiteOutbreakService Fresh(BackendConfigurationPnDbContext db)
-            => new(db, new TailBitePropertyLock(db), NewAccess(db), Clock, CoreHelper());
+            => new(db, new TailBitePropertyLock(db), NewAccess(db), Clock, CoreHelper(), new TailBiteSnapshotLoader(db), new TailBiteDecisionWriter(db));
         var answers = AllNo with { Climate = true };
         await Task.WhenAll(
             Fresh(db1).SaveAssessmentAsync(7, id, answers, [new ActionInput(TailBiteFactor.Climate, "Tjek ventil", 7, Now.AddDays(1))]),

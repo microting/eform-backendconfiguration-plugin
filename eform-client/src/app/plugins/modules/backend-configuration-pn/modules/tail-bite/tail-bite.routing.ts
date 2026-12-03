@@ -18,7 +18,13 @@ export const routes: Routes = [
       {
         path: ':propertyId',
         children: [
-          {path: '', pathMatch: 'full', redirectTo: 'outbreaks'},
+          // A manager's landing page; the shell sends a caller who may not open it on to their first visible tab.
+          {path: '', pathMatch: 'full', redirectTo: 'overview'},
+          {
+            path: 'overview',
+            loadComponent: () => import('./components/tail-bite-overview-page/tail-bite-overview-page.component')
+              .then((m) => m.TailBiteOverviewPageComponent),
+          },
           {
             path: 'outbreaks',
             loadComponent: () => import('./components/tail-bite-outbreaks-page/tail-bite-outbreaks-page.component')
@@ -28,6 +34,11 @@ export const routes: Routes = [
             path: 'outbreaks/:id',
             loadComponent: () => import('./components/tail-bite-outbreak-detail/tail-bite-outbreak-detail.component')
               .then((m) => m.TailBiteOutbreakDetailComponent),
+          },
+          {
+            path: 'registrations',
+            loadComponent: () => import('./components/tail-bite-registrations-page/tail-bite-registrations-page.component')
+              .then((m) => m.TailBiteRegistrationsPageComponent),
           },
           {
             path: 'locations',

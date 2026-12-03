@@ -68,6 +68,19 @@ public class TailBiteReportsControllerTests
     }
 
     [Test]
+    public async Task ActionEffect_PassesTheResolvedSiteAndMonths_AndWrapsTheReport()
+    {
+        var reports = Substitute.For<ITailBiteReportsService>();
+        var report = new TailBiteActionEffectReport(default, default, []);
+        reports.ActionEffectAsync(7, 3, 24).Returns(report);
+
+        var res = await new TailBiteReportsController(AccessWithSite(), reports).ActionEffect(3, 24);
+
+        Assert.That(res.Success, Is.True);
+        Assert.That(res.Model, Is.SameAs(report));
+    }
+
+    [Test]
     public async Task Compare_PassesTheResolvedSiteAndWeeks_AndWrapsTheReport()
     {
         var reports = Substitute.For<ITailBiteReportsService>();

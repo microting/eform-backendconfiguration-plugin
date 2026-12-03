@@ -41,6 +41,11 @@ describe('BackendConfigurationPnTailBiteService', () => {
     expect(api.get).toHaveBeenCalledWith(`${base}/properties/3/reports/factors`, {months: 24});
   });
 
+  it('getActionEffectReport passes months as a query parameter', () => {
+    service.getActionEffectReport(3, 6).subscribe();
+    expect(api.get).toHaveBeenCalledWith(`${base}/properties/3/reports/action-effect`, {months: 6});
+  });
+
   it('getCompareReport passes weeks as a query parameter, with no property in the route', () => {
     service.getCompareReport(26).subscribe();
     expect(api.get).toHaveBeenCalledWith(`${base}/reports/compare`, {weeks: 26});
