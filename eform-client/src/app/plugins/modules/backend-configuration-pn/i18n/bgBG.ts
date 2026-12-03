@@ -1134,4 +1134,11 @@ export const bgBG = {
   'What triggers outbreaks': 'Какво предизвиква огнищата',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Огнища, при които оценката на риска е отговорила с да, последните {{months}} месеца.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Оценени {{assessed}} от {{total}} огнища',
+  'Which actions work': 'Кои мерки действат',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Дни от регистрацията с мярката до следващото ухапване в същата клетка (медиана). Показва връзка, не причина.',
+  'Used': 'Използвана',
+  'Median days': 'Медиана дни',
+  'No new bites': 'Няма нови ухапвания',
+  'No actions registered in the period': 'Няма регистрирани мерки за периода',
+  'Deleted': 'Изтрита',
 };

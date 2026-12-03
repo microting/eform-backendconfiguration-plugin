@@ -1257,4 +1257,11 @@ export const ptPT = {
   'What triggers outbreaks': 'O que desencadeia surtos',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Surtos em que a avaliação de risco respondeu sim, últimos {{months}} meses.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} surtos avaliados',
+  'Which actions work': 'Que ações funcionam',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dias desde o registo com a ação até à mordedura seguinte no mesmo parque (mediana). Mostra uma relação, não uma causa.',
+  'Used': 'Usada',
+  'Median days': 'Dias (mediana)',
+  'No new bites': 'Sem novas mordeduras',
+  'No actions registered in the period': 'Nenhuma ação registada no período',
+  'Deleted': 'Eliminada',
 };

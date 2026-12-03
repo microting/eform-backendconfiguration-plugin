@@ -1134,4 +1134,11 @@ export const isIS = {
   'What triggers outbreaks': 'Hvað veldur faröldrum',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Faraldrar þar sem áhættumatið svaraði já, síðustu {{months}} mánuði.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} faröldrum metnir',
+  'Which actions work': 'Hvaða aðgerðir virka',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dagar frá skráningu með aðgerðinni að næsta biti í sömu stíu (miðgildi). Sýnir tengsl, ekki orsök.',
+  'Used': 'Notað',
+  'Median days': 'Miðgildi daga',
+  'No new bites': 'Engin ný bit',
+  'No actions registered in the period': 'Engar aðgerðir skráðar á tímabilinu',
+  'Deleted': 'Eytt',
 };

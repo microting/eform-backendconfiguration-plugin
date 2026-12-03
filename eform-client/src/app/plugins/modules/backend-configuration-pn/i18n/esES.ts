@@ -1257,4 +1257,11 @@ export const esES = {
   'What triggers outbreaks': 'Qué desencadena los brotes',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Brotes en los que la evaluación de riesgos respondió sí, últimos {{months}} meses.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} de {{total}} brotes evaluados',
+  'Which actions work': 'Qué acciones funcionan',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Días desde el registro con la acción hasta la siguiente mordedura en el mismo corral (mediana). Muestra una relación, no una causa.',
+  'Used': 'Usada',
+  'Median days': 'Días (mediana)',
+  'No new bites': 'Sin nuevas mordeduras',
+  'No actions registered in the period': 'No hay acciones registradas en el periodo',
+  'Deleted': 'Eliminada',
 };

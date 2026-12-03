@@ -1257,4 +1257,11 @@ export const noNO = {
   'What triggers outbreaks': 'Hva utløser utbrudd',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrudd der risikovurderingen svarte ja, siste {{months}} måneder.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrudd vurdert',
+  'Which actions work': 'Hvilke tiltak virker',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dager fra registreringen med tiltaket til neste bitt i samme binge (median). Viser en sammenheng, ikke en årsak.',
+  'Used': 'Brukt',
+  'Median days': 'Mediandager',
+  'No new bites': 'Ingen nye bitt',
+  'No actions registered in the period': 'Ingen tiltak registrert i perioden',
+  'Deleted': 'Slettet',
 };

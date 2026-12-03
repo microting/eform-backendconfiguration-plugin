@@ -1509,4 +1509,11 @@ export const enUS= {
   'What triggers outbreaks': 'What triggers outbreaks',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Outbreaks where the risk assessment answered yes, last {{months}} months.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} of {{total}} outbreaks assessed',
+  'Which actions work': 'Which actions work',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.',
+  'Used': 'Used',
+  'Median days': 'Median days',
+  'No new bites': 'No new bites',
+  'No actions registered in the period': 'No actions registered in the period',
+  'Deleted': 'Deleted',
 };

@@ -1134,4 +1134,11 @@ export const csCZ = {
   'What triggers outbreaks': 'Co spouští ohniska',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniska, kde hodnocení rizik odpovědělo ano, posledních {{months}} měsíců.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnoceno {{assessed}} z {{total}} ohnisek',
+  'Which actions work': 'Která opatření fungují',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dny od registrace s opatřením do dalšího okousání ve stejném kotci (medián). Ukazuje souvislost, ne příčinu.',
+  'Used': 'Použito',
+  'Median days': 'Medián dnů',
+  'No new bites': 'Žádná nová okousání',
+  'No actions registered in the period': 'V období nebyla zaregistrována žádná opatření',
+  'Deleted': 'Smazáno',
 };

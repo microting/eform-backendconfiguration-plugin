@@ -1134,4 +1134,11 @@ export const lvLV = {
   'What triggers outbreaks': 'Kas izraisa uzliesmojumus',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uzliesmojumi, kuros riska novērtējums atbildēja jā, pēdējie {{months}} mēneši.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Novērtēti {{assessed}} no {{total}} uzliesmojumiem',
+  'Which actions work': 'Kuri pasākumi darbojas',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dienas no reģistrācijas ar pasākumu līdz nākamajam kodienam tajā pašā aizgaldā (mediāna). Parāda saistību, nevis cēloni.',
+  'Used': 'Izmantots',
+  'Median days': 'Dienu mediāna',
+  'No new bites': 'Nav jaunu kodienu',
+  'No actions registered in the period': 'Periodā nav reģistrētu pasākumu',
+  'Deleted': 'Dzēsts',
 };

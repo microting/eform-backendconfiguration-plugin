@@ -1134,4 +1134,11 @@ export const huHU = {
   'What triggers outbreaks': 'Mi váltja ki a kitöréseket',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Kitörések, ahol a kockázatértékelés igennel válaszolt, az utolsó {{months}} hónapban.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{total}} kitörésből {{assessed}} értékelve',
+  'Which actions work': 'Mely intézkedések működnek',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Napok az intézkedést tartalmazó regisztrációtól a következő harapásig ugyanabban a kutricában (medián). Kapcsolatot mutat, nem okot.',
+  'Used': 'Használva',
+  'Median days': 'Medián napok',
+  'No new bites': 'Nincs új harapás',
+  'No actions registered in the period': 'Nincs rögzített intézkedés az időszakban',
+  'Deleted': 'Törölve',
 };

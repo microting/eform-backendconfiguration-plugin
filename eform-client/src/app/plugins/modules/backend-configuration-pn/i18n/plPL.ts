@@ -1257,4 +1257,11 @@ export const plPL = {
   'What triggers outbreaks': 'Co wywołuje ogniska',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ogniska, w których ocena ryzyka odpowiedziała tak, ostatnie {{months}} miesięcy.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Ocenione ogniska: {{assessed}} z {{total}}',
+  'Which actions work': 'Które działania działają',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dni od rejestracji z działaniem do następnego pogryzienia w tym samym kojcu (mediana). Pokazuje związek, nie przyczynę.',
+  'Used': 'Użyto',
+  'Median days': 'Mediana dni',
+  'No new bites': 'Brak nowych pogryzień',
+  'No actions registered in the period': 'Brak działań zarejestrowanych w okresie',
+  'Deleted': 'Usunięte',
 };

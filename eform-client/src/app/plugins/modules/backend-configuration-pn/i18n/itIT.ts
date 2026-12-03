@@ -1257,4 +1257,11 @@ export const itIT = {
   'What triggers outbreaks': 'Cosa scatena i focolai',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Focolai in cui la valutazione del rischio ha risposto sì, ultimi {{months}} mesi.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} di {{total}} focolai valutati',
+  'Which actions work': 'Quali azioni funzionano',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Giorni dalla registrazione con l\'azione al morso successivo nello stesso box (mediana). Mostra un legame, non una causa.',
+  'Used': 'Usata',
+  'Median days': 'Giorni mediani',
+  'No new bites': 'Nessun nuovo morso',
+  'No actions registered in the period': 'Nessuna azione registrata nel periodo',
+  'Deleted': 'Eliminata',
 };

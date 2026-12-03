@@ -284,3 +284,24 @@ export interface TailBiteOverviewOutbreak {
   /** The earliest follow-up date ("yyyy-MM-dd") of its open actions. */
   oldestOpenFollowUp: string | null;
 }
+
+/**
+ * One action type of "Which actions work": `used` counts the pen registrations that carried it in the period; `medianDays` is the
+ * median of whole days from such a registration to the next bite in the same pen (null when none was bitten again); those never
+ * bitten again are counted in `noNewBites` only. A deleted type keeps its name, flagged `deleted`.
+ */
+export interface TailBiteActionEffect {
+  actionTypeId: number;
+  name: string;
+  deleted: boolean;
+  used: number;
+  medianDays: number | null;
+  noNewBites: number;
+}
+
+/** GET .../reports/action-effect ("Which actions work"): the actions registered from `from` (UTC) to `to` (now), most used first. */
+export interface TailBiteActionEffectReport {
+  from: string;
+  to: string;
+  actions: TailBiteActionEffect[];
+}
