@@ -23,7 +23,7 @@ describe('TailBiteActionEffectCardComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         {provide: BackendConfigurationPnTailBiteService, useValue: {getActionEffectReport}},
-        {provide: ActivatedRoute, useValue: {paramMap: params}},
+        {provide: ActivatedRoute, useValue: {queryParamMap: params}},
       ],
     });
     component = TestBed.runInInjectionContext(() => new TailBiteActionEffectCardComponent());

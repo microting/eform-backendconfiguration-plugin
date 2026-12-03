@@ -1,11 +1,11 @@
 <div *ngIf="notFound && !view">
-  <a routerLink="../" id="tailBiteBackToOutbreaks">{{ 'Back to outbreaks' | translate }}</a>
+  <a [routerLink]="[base, 'outbreaks']" queryParamsHandling="preserve" id="tailBiteBackToOutbreaks">{{ 'Back to outbreaks' | translate }}</a>
   <p class="mt-2" id="tailBiteOutbreakNotFound">{{ 'Outbreak not found or no access.' | translate }}</p>
 </div>
 
 <div *ngIf="view && detail" class="d-flex flex-column gap-12">
   <div>
-    <a routerLink="../" id="tailBiteBackToOutbreaks">{{ 'Back to outbreaks' | translate }}</a>
+    <a [routerLink]="[base, 'outbreaks']" queryParamsHandling="preserve" id="tailBiteBackToOutbreaks">{{ 'Back to outbreaks' | translate }}</a>
     <div class="d-flex flex-row flex-wrap align-items-center gap-12 mt-2">
       <h2 class="m-0" id="tailBiteOutbreakTitle">{{ view.title }}</h2>
       <span id="tailBiteOutbreakDetailStatus" [class]="statusBadge[view.status]">{{ statusLabel[view.status] | translate }}</span>

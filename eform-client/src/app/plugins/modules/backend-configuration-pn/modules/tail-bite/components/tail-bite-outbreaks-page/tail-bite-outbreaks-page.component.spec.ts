@@ -25,7 +25,7 @@ describe('TailBiteOutbreaksPageComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         {provide: BackendConfigurationPnTailBiteService, useValue: service},
-        {provide: ActivatedRoute, useValue: {paramMap: params}},
+        {provide: ActivatedRoute, useValue: {queryParamMap: params}},
       ],
     });
     component = TestBed.runInInjectionContext(() => new TailBiteOutbreaksPageComponent());

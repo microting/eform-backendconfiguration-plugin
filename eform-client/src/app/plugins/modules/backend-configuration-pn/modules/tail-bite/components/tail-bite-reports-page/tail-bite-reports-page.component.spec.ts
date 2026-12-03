@@ -38,7 +38,7 @@ describe('TailBiteReportsPageComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         {provide: BackendConfigurationPnTailBiteService, useValue: {getFactorReport}},
-        {provide: ActivatedRoute, useValue: {paramMap: params}},
+        {provide: ActivatedRoute, useValue: {queryParamMap: params}},
       ],
     });
     component = TestBed.runInInjectionContext(() => new TailBiteReportsPageComponent());
@@ -59,6 +59,12 @@ describe('TailBiteReportsPageComponent', () => {
     expect(getFactorReport).toHaveBeenLastCalledWith(4, 24);
     component.setMonths(24);
     expect(getFactorReport).toHaveBeenCalledTimes(3);
+  });
+
+  it('links the authority report to the property in the URL', () => {
+    expect(component.propertyId).toBe(3);
+    params.next(convertToParamMap({propertyId: '4'}));
+    expect(component.propertyId).toBe(4);
   });
 
   it('shows nothing after a refused or failed request', () => {

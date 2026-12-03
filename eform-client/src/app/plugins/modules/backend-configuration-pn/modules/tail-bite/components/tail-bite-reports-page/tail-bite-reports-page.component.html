@@ -1,5 +1,18 @@
 <!-- One mat-card per report; a new report adds its own card to this column. -->
 <div class="d-flex flex-column gap-12">
+  <!-- The authority report is the Halebid section of the compliance Rapport, opened for the property. -->
+  <div class="d-flex flex-row justify-content-end">
+    <a
+      *ngIf="propertyId !== null"
+      id="tailBiteAuthorityReportBtn"
+      class="btn-secondary btn-secondary--icon-left"
+      [routerLink]="complianceReportUrl"
+      [queryParams]="{mode: 'report', propertyId: propertyId}"
+    >
+      <mat-icon>description</mat-icon>
+      <span>{{ 'Authority report' | translate }}</span>
+    </a>
+  </div>
   <mat-card class="p-3 w-100" id="tailBiteReportFactors" style="max-width: 720px">
     <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
       <h3 class="m-0">{{ 'What triggers outbreaks' | translate }}</h3>

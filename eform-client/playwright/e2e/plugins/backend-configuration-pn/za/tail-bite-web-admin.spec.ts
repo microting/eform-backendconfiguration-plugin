@@ -8,7 +8,7 @@ import { BackendConfigurationPropertiesPage, PropertyCreateUpdate } from '../Bac
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
 import { customerDatabase, runMariadbSql } from '../db-helpers';
 import { API_TIMEOUT, ignoreUnhandledRejections, SLOW_API_TIMEOUT, UI_TIMEOUT, waitForApiResponse } from '../wait-helpers';
-import { escapeRegExp, TailBitePage } from './tail-bite.page';
+import { escapeRegExp, TAIL_BITE_PAGES, TailBitePage } from './tail-bite.page';
 
 /**
  * Tail biting (halebid) web admin, sub-project 3 of spec 2026-10-04-halebid-app-design.
@@ -414,8 +414,8 @@ test.describe.serial('Tail biting web admin', () => {
     await expect(page.locator(`#tailBiteOutbreakRow-${outbreakId}`)).toContainText('Stald A', { timeout: API_TIMEOUT });
     await expect(page.locator(`#tailBiteOutbreakStatus-${outbreakId}`)).toHaveClass(/badge-error/);
     await tailBite.screenshot('outbreaks');
-    // The Outbreaks tab carries the open count, announced as "1 open".
-    const badge = page.locator('#tailBiteTabOutbreaks #tailBiteOpenOutbreaksBadge');
+    // The Outbreaks page title carries the open count, announced as "1 open".
+    const badge = page.locator('#tailBiteTitle #tailBiteOpenOutbreaksBadge');
     await expect(badge).toHaveText('1', { timeout: API_TIMEOUT });
     await expect(badge).toHaveClass(/badge-error/);
     await expect(badge).toHaveAttribute('aria-label', /^1 (open|åbne)$/);
@@ -429,10 +429,10 @@ test.describe.serial('Tail biting web admin', () => {
       (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/properties/${seededPropertyId}/overview`),
       SLOW_API_TIMEOUT);
     ignoreUnhandledRejections(overview);
-    // The property without a tab opens the overview.
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}`);
-    await expect(page).toHaveURL(new RegExp(`/tail-bite/${seededPropertyId}/overview$`), { timeout: API_TIMEOUT });
-    await expect(page.locator('a[id^="tailBiteTab"]').first()).toHaveId('tailBiteTabOverview', { timeout: UI_TIMEOUT });
+    // The bare tail-bite URL opens the overview, keeping the property.
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite?propertyId=${seededPropertyId}`);
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/overview\\?propertyId=${seededPropertyId}$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('#tailBiteTitle')).toContainText(/^\s*(Overview|Overblik)/, { timeout: UI_TIMEOUT });
     const body = await (await overview).json();
     expect(body.success, `GET overview -> ${body.message}`).toBe(true);
 
@@ -456,7 +456,7 @@ test.describe.serial('Tail biting web admin', () => {
     const outbreak = page.locator(`#tailBiteOverviewOutbreak-${outbreakId}`);
     await expect(outbreak).toContainText('Stald A');
     await expect(outbreak.locator('.badge')).toHaveClass(/badge-error/);
-    await expect(outbreak).toHaveAttribute('href', new RegExp(`/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}$`));
+    await expect(outbreak).toHaveAttribute('href', new RegExp(`/tail-bite/outbreaks/${outbreakId}\\?propertyId=${seededPropertyId}$`));
     await expect(page.locator('#tailBiteWeekly-11')).toBeVisible();
     await new TailBitePage(page).screenshot('overview');
   });
@@ -546,7 +546,7 @@ test.describe.serial('Tail biting web admin', () => {
     const photoLoaded = waitForApiResponse(page, 'GET tail-bite photo',
       (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/tail-bite/photos/${photoUuid}`), API_TIMEOUT);
     ignoreUnhandledRejections(photoLoaded);
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}`);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/outbreaks/${outbreakId}?propertyId=${seededPropertyId}`);
     expect((await photoLoaded).status()).toBe(200);
 
     const thumb = page.locator(`#tailBiteRegPhoto-${registrationIds[1]}-0 img`);
@@ -572,9 +572,9 @@ test.describe.serial('Tail biting web admin', () => {
     test.setTimeout(300000);
     const tailBite = new TailBitePage(page);
     // A link that names another property id is corrected to the outbreak's own property.
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId + 1000}/outbreaks/${outbreakId}`);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/outbreaks/${outbreakId}?propertyId=${seededPropertyId + 1000}`);
     await expect(page.locator('#tailBiteOutbreakTitle')).toHaveText('Stald A', { timeout: API_TIMEOUT });
-    await expect(page).toHaveURL(new RegExp(`/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}$`));
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/outbreaks/${outbreakId}\\?propertyId=${seededPropertyId}$`));
 
     // Before the assessment the close button is disabled, and says why.
     await expect(page.locator('#tailBiteCloseBtn')).toBeDisabled();
@@ -622,14 +622,14 @@ test.describe.serial('Tail biting web admin', () => {
   test('outbreak: marking the follow-up done allows closing; the closed outbreak leaves the open list', async ({ page }) => {
     test.setTimeout(300000);
     const tailBite = new TailBitePage(page);
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}`);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/outbreaks/${outbreakId}?propertyId=${seededPropertyId}`);
     const actionRow = page.locator('#tailBiteFollowUpsTable tr[id^="tailBiteActionRow-"]');
     await expect(actionRow).toHaveCount(1, { timeout: API_TIMEOUT });
 
     await tailBite.expectApi('PUT', /^\/actions\/\d+\/done$/, () => actionRow.locator('[id^="tailBiteActionDone-"]').click());
     await expect(actionRow.locator('[id^="tailBiteActionState-"]')).toHaveClass(/badge-success/, { timeout: API_TIMEOUT });
     await expect(page.locator('#tailBiteCloseBtn')).toBeEnabled();
-    const badge = page.locator('#tailBiteTabOutbreaks #tailBiteOpenOutbreaksBadge');
+    const badge = page.locator('#tailBiteTitle #tailBiteOpenOutbreaksBadge');
     await expect(badge).toHaveText('1', { timeout: API_TIMEOUT });
     await page.locator('#tailBiteCloseBtn').click();
     await tailBite.expectApi('PUT', /^\/outbreaks\/\d+\/close$/, () => tailBite.confirm('tailBiteCloseConfirm'));
@@ -649,10 +649,14 @@ test.describe.serial('Tail biting web admin', () => {
   });
 
   // #1517: the compliance report's Rapport lists the period's outbreaks of the properties the caller manages.
-  // Roadmap Q2: the tail-bite area links to it ("Authority report"), opening Rapport for the selected property.
+  // Roadmap Q2: the Reports page links to it ("Authority report"), opening Rapport for the selected property.
   test('compliance report: the Authority report button opens Rapport for the property, with the outbreak in the Halebid section', async ({ page }) => {
     test.setTimeout(300000);
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/outbreaks`);
+    // Only the Reports page has the button now; the other pages have none.
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/outbreaks?propertyId=${seededPropertyId}`);
+    await expect(page.locator('#tailBiteShowClosed')).toBeVisible({ timeout: API_TIMEOUT });
+    await expect(page.locator('#tailBiteAuthorityReportBtn')).toHaveCount(0);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/reports?propertyId=${seededPropertyId}`);
     const button = page.locator('#tailBiteAuthorityReportBtn');
     await expect(button).toBeVisible({ timeout: API_TIMEOUT });
     // The link opens Rapport straight away: the default period ("År til dato") covers today, when the outbreak
@@ -798,21 +802,55 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.screenshot('reports-compare');
   });
 
-  // The manager-only tabs (Overview, Outbreaks, Registrations, Reports) are shown only when my-properties flags the caller a manager of the property; the
-  // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
-  test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {
+  // The pages are children of the Halebid menu group (no in-page tabs). za is a fresh install, so the host seeds the group
+  // from EformBackendConfigurationPlugin; an existing tenant's old "Tail biting" link is turned into it by PluginMenuSyncService.
+  test('menu: the sidebar shows the Halebid group with its seven pages, and each opens its page for the property', async ({ page }) => {
+    test.setTimeout(300000);
+    const tailBite = new TailBitePage(page);
     const mine = waitForApiResponse(page, 'GET tail-bite my-properties',
       (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/tail-bite/my-properties'), API_TIMEOUT);
     ignoreUnhandledRejections(mine);
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/locations`);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/locations?propertyId=${seededPropertyId}`);
     const body = await (await mine).json();
     expect(body.success, `GET my-properties -> ${body.message}`).toBe(true);
-    const seeded = (body.model ?? []).find((p: { propertyId: number }) => p.propertyId === seededPropertyId);
-    expect(seeded?.isManager).toBe(true);
-    await expect(page.locator('#tailBiteTabOutbreaks')).toBeVisible({ timeout: UI_TIMEOUT });
-    for (const id of ['Overview', 'Registrations', 'Locations', 'Rules', 'ActionTypes', 'Reports']) {
-      await expect(page.locator(`#tailBiteTab${id}`)).toBeVisible();
+    // The admin login is the property's tail-bite manager (the managers test), so the manager-only pages open for it.
+    expect((body.model ?? []).find((p: { propertyId: number }) => p.propertyId === seededPropertyId)?.isManager).toBe(true);
+    await expect(page.locator('#tailBiteTitle')).toContainText(/^\s*(Locations and QR|Lokationer og QR)/, { timeout: API_TIMEOUT });
+    // No tab bar any more.
+    await expect(page.locator('a[id^="tailBiteTab"]')).toHaveCount(0);
+
+    await tailBite.expandMenu();
+    const children = tailBite.menuChildren();
+    await expect(children).toHaveCount(7);
+    for (const [index, tab] of TAIL_BITE_PAGES.entries()) {
+      await expect(children.nth(index)).toHaveId(`backend-configuration-pn-tail-bite-${tab}`);
     }
+    await tailBite.screenshot('menu');
+
+    // A menu link carries no property: the page keeps the one selected.
+    await tailBite.gotoViaMenu('outbreaks');
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/outbreaks\\?propertyId=${seededPropertyId}$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('#tailBiteTitle')).toContainText(/^\s*(Outbreaks|Udbrud)/, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#tailBiteShowClosed')).toBeVisible({ timeout: API_TIMEOUT });
+    await tailBite.gotoViaMenu('reports');
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/reports\\?propertyId=${seededPropertyId}$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('#tailBiteAuthorityReportBtn')).toBeVisible({ timeout: API_TIMEOUT });
+  });
+
+  // Links sent out before the menu group (bookmarks, mails) name the property in the path: they open the same page.
+  test('old links: /tail-bite/<propertyId>/<page> URLs redirect to the page with ?propertyId=', async ({ page }) => {
+    test.setTimeout(300000);
+    const old = `${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}`;
+    await page.goto(`${old}/rules`);
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/rules\\?propertyId=${seededPropertyId}$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('#tailBiteTitle')).toContainText(/^\s*(Outbreak rules|Udbrudsregler)/, { timeout: UI_TIMEOUT });
+
+    await page.goto(`${old}/outbreaks/${outbreakId}`);
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/outbreaks/${outbreakId}\\?propertyId=${seededPropertyId}$`), { timeout: API_TIMEOUT });
+    await expect(page.locator('#tailBiteOutbreakTitle')).toHaveText('Stald A', { timeout: API_TIMEOUT });
+
+    await page.goto(old);
+    await expect(page).toHaveURL(new RegExp(`/tail-bite/overview\\?propertyId=${seededPropertyId}$`), { timeout: API_TIMEOUT });
   });
 
   // #1477: switching Halebid off hides the property (its data is kept); switching it on again shows it as it was.
@@ -849,11 +887,11 @@ test.describe.serial('Tail biting web admin', () => {
     const refusedBody = await refused.json();
     expect(refusedBody.success).toBe(false);
     expect(refusedBody.message).toBe('Not found or no access.');
-    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/${seededPropertyId}/outbreaks/${outbreakId}`);
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/tail-bite/outbreaks/${outbreakId}?propertyId=${seededPropertyId}`);
     if (names.length === 0) {
       await expect(page.locator('#tailBiteNoProperty')).toBeVisible({ timeout: UI_TIMEOUT });
     } else {
-      await expect(page).not.toHaveURL(new RegExp(`/tail-bite/${seededPropertyId}/`), { timeout: UI_TIMEOUT });
+      await expect(page).not.toHaveURL(new RegExp(`propertyId=${seededPropertyId}$`), { timeout: UI_TIMEOUT });
     }
     await expect(page.locator('#tailBiteOutbreakTitle')).toHaveCount(0);
 

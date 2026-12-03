@@ -26,7 +26,7 @@ import {copenhagenDateTime, toDateOnly} from '../../shared/tail-bite-dates';
 import {memoize} from '../../shared/tail-bite-memo';
 import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {TailBitePhotoBlobs} from '../../shared/tail-bite-photo-blobs';
-import {propertyIdParam} from '../../shared/tail-bite-route';
+import {TAIL_BITE_BASE, propertyIdParam} from '../../shared/tail-bite-route';
 import {liveNodes, orderedNodes, pathOptions} from '../../shared/tail-bite-tree';
 import {TailBitePhotoThumbComponent} from '../tail-bite-photo-thumb/tail-bite-photo-thumb.component';
 import {TailBitePhotoViewerComponent, TailBitePhotoViewerData} from '../tail-bite-photo-viewer/tail-bite-photo-viewer.component';
@@ -65,6 +65,7 @@ export class TailBiteRegistrationsPageComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   private openCount = inject(TailBiteOpenCountService);
 
+  readonly base = TAIL_BITE_BASE;
   readonly columns = ['effectiveAt', 'location', 'minor', 'severe', 'actions', 'siteName', 'photos', 'outbreaks', 'status'];
   readonly pageSizeOptions = [25, 50, 100, 200];
   /** The Photos column shows this many thumbnails of a registration, then "+n". */

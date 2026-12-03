@@ -39,7 +39,7 @@ describe('TailBiteLocationsPageComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         {provide: BackendConfigurationPnTailBiteService, useValue: service},
-        {provide: ActivatedRoute, useValue: {paramMap: params}},
+        {provide: ActivatedRoute, useValue: {queryParamMap: params}},
         {provide: ToastrService, useValue: toastr},
         {provide: MatDialog, useValue: {open: dialogOpen}},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: () => ({})}}},

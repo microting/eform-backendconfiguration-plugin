@@ -275,11 +275,13 @@ public class ChemicalsMenuTests
         Assert.That(icon, Is.EqualTo("pets"));
     }
 
+    /// <summary>A default icon names a top-level entry or a page under a group (the Halebid pages).</summary>
     [Test]
-    public void EveryDefaultIconBelongsToATopLevelEntry()
+    public void EveryDefaultIconBelongsToAMenuEntry()
     {
-        var topLevel = Menu().Select(i => i.E2EId).ToHashSet();
+        var menu = Menu();
+        var entries = menu.Select(i => i.E2EId).Concat(menu.SelectMany(i => i.ChildItems).Select(c => c.E2EId)).ToHashSet();
 
-        Assert.That(EformBackendConfigurationPlugin.DefaultMenuIcons.Keys, Is.SubsetOf(topLevel));
+        Assert.That(EformBackendConfigurationPlugin.DefaultMenuIcons.Keys, Is.SubsetOf(entries));
     }
 }

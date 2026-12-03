@@ -6,6 +6,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Consts;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application.NavigationMenu;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Menu;
+using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Permissions;
 
 /// <summary>
 /// PluginMenuSyncService (Plan E ruling E-04): the host seeds a plugin's menu entries
@@ -393,17 +394,18 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         Assert.That(await BaseDbContext.MenuTemplates.CountAsync(x => x.E2EId == PermissionsE2EId), Is.EqualTo(1));
     }
 
-    /// <summary>Kemi and tail biting were seeded without an icon; the sync gives each root its glyph.</summary>
+    /// <summary>Kemi and tail biting were seeded without an icon; the sync gives each group and each tail-biting page its glyph.</summary>
     [Test]
     public async Task ApplyDefaultIcons_GivesTheKemiGroupItsIcon_WhenItHasNone()
     {
         await InstallAsTheHostDoesAsync(Menu());
 
-        Assert.That(ApplyIcons(), Is.EqualTo(2), "the Kemi group and the tail-biting link");
+        Assert.That(ApplyIcons(), Is.EqualTo(9), "the Kemi group, the tail-biting group and its seven children");
 
         Assert.That(await IconOfTheGroupAsync(), Is.EqualTo("science"));
         Assert.That(await BaseDbContext.MenuItems.AsNoTracking().Where(x => x.E2EId == TailBiteE2EId)
             .Select(x => x.IconName).SingleAsync(), Is.EqualTo("pets"));
+        await AssertTailBiteChildIconsAsync();
         Assert.That(ApplyIcons(), Is.EqualTo(0), "a second startup changes nothing");
     }
 
@@ -415,7 +417,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         await BaseDbContext.MenuItems.Where(x => x.E2EId == GroupE2EId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.IconName, "inventory_2"));
 
-        Assert.That(ApplyIcons(), Is.EqualTo(1), "only the tail-biting link");
+        Assert.That(ApplyIcons(), Is.EqualTo(8), "only the tail-biting group and its children");
 
         Assert.That(await IconOfTheGroupAsync(), Is.EqualTo("inventory_2"));
     }
@@ -428,7 +430,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         await BaseDbContext.MenuItems.Where(x => x.E2EId == PermissionsE2EId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.E2EId, GroupE2EId));
 
-        Assert.That(ApplyIcons(), Is.EqualTo(2), "the Kemi group and the tail-biting link, not the child");
+        Assert.That(ApplyIcons(), Is.EqualTo(9), "the Kemi group and the tail-biting group with its children, not the Kemi child");
 
         var icons = await BaseDbContext.MenuItems.AsNoTracking().Where(x => x.E2EId == GroupE2EId)
             .Select(x => new { x.Type, x.IconName }).ToListAsync();
@@ -447,6 +449,106 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         Assert.That(await IconOfTheGroupAsync(), Is.Null);
     }
 
+    /// <summary>A fresh install gets the Halebid group from the host with its seven pages; the sync only adds the icons.</summary>
+    [Test]
+    public async Task FreshInstall_HasTheTailBiteGroupWithSevenChildren_AndTheSyncGivesThemTheirIcons()
+    {
+        await InstallAsTheHostDoesAsync(Menu());
+
+        Assert.That(Run(Menu()), Is.EqualTo(0), "the host loaded every template");
+        var group = await BaseDbContext.MenuItems.AsNoTracking().SingleAsync(x => x.E2EId == TailBiteE2EId);
+        Assert.That(group.Type, Is.EqualTo(MenuItemTypeEnum.Dropdown));
+        Assert.That(group.ParentId, Is.Null);
+        await AssertTailBiteChildrenAsync(group.Id);
+
+        ApplyIcons();
+        await AssertTailBiteChildIconsAsync();
+        Assert.That(await BaseDbContext.MenuItems.AsNoTracking().Where(x => x.Id == group.Id).Select(x => x.IconName).SingleAsync(),
+            Is.EqualTo("pets"));
+    }
+
+    /// <summary>
+    /// A tenant installed before the Halebid group has the single "Tail biting" link (with its template). The next
+    /// startup turns that row into the group in place (same row, place, icon and security groups) and adds the seven
+    /// pages under it, each visible to the security groups that saw the old link; the icons follow. A second startup
+    /// changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ExistingTenantWithTheOldTailBiteLink_GetsItTurnedIntoTheGroupWithItsSevenChildren()
+    {
+        await InstallAsTheHostDoesAsync(WithTheOldTailBiteLink(Menu()));
+        ApplyIcons();
+        var old = await BaseDbContext.MenuItems.AsNoTracking().SingleAsync(x => x.E2EId == TailBiteE2EId);
+        Assert.That(old.Type, Is.EqualTo(MenuItemTypeEnum.Link), "arrange: the old single link");
+        Assert.That(old.IconName, Is.EqualTo("pets"), "arrange: the icon the earlier sync gave it");
+        var securityGroupId = await AddSecurityGroupToAsync(old.Id);
+
+        Assert.That(Run(Menu()), Is.EqualTo(8), "the converted group and its seven children");
+
+        var group = await BaseDbContext.MenuItems.AsNoTracking().Include(x => x.Translations)
+            .SingleAsync(x => x.E2EId == TailBiteE2EId);
+        Assert.That(group.Id, Is.EqualTo(old.Id), "the old row is turned into the group, not duplicated");
+        Assert.That(group.Type, Is.EqualTo(MenuItemTypeEnum.Dropdown));
+        Assert.That(group.Name, Is.EqualTo("Dropdown"));
+        Assert.That(group.Link, Is.EqualTo(""));
+        Assert.That(group.MenuTemplateId, Is.Null);
+        Assert.That(group.ParentId, Is.EqualTo(old.ParentId));
+        Assert.That(group.Position, Is.EqualTo(old.Position), "the entry keeps its place in the menu");
+        Assert.That(group.IconName, Is.EqualTo("pets"));
+        AssertNames(group.Translations.Select(t => (t.LocaleName, t.Name, t.Language)),
+            "Halebid", "Tail biting", "Schwanzbeißen", "Кусання хвостів");
+        await AssertTailBiteChildrenAsync(group.Id);
+        foreach (var e2eId in TailBiteChildren.Select(c => c.E2EId))
+        {
+            var childId = await BaseDbContext.MenuItems.Where(x => x.E2EId == e2eId).Select(x => x.Id).SingleAsync();
+            Assert.That(await BaseDbContext.MenuItemSecurityGroups.Where(x => x.MenuItemId == childId)
+                .Select(x => x.SecurityGroupId).ToListAsync(), Is.EqualTo(new[] { securityGroupId }),
+                $"{e2eId} is visible to whoever saw the old link");
+        }
+
+        Assert.That(ApplyIcons(), Is.EqualTo(7), "the seven children; the group keeps its icon");
+        await AssertTailBiteChildIconsAsync();
+
+        var afterFirst = await SnapshotAsync();
+        Assert.That(Run(Menu()), Is.EqualTo(0), "a second startup adds nothing");
+        Assert.That(ApplyIcons(), Is.EqualTo(0));
+        Assert.That(await SnapshotAsync(), Is.EqualTo(afterFirst));
+        Assert.That(await BaseDbContext.MenuItems.CountAsync(x => x.E2EId == TailBiteE2EId), Is.EqualTo(1));
+    }
+
+    /// <summary>The admin deleted the old "Tail biting" link in the menu editor (its template stays): the group is not brought back.</summary>
+    [Test]
+    public async Task TheOldTailBiteLinkDeletedInTheMenuEditor_IsNotRecreatedAsTheGroup()
+    {
+        await InstallAsTheHostDoesAsync(WithTheOldTailBiteLink(Menu()));
+        var old = await BaseDbContext.MenuItems.SingleAsync(x => x.E2EId == TailBiteE2EId);
+        await BaseDbContext.MenuItemTranslations.Where(x => x.MenuItemId == old.Id).ExecuteDeleteAsync();
+        await BaseDbContext.MenuItems.Where(x => x.Id == old.Id).ExecuteDeleteAsync();
+        BaseDbContext.ChangeTracker.Clear();
+        var afterDelete = await SnapshotAsync();
+
+        Assert.That(Run(Menu()), Is.EqualTo(0));
+
+        Assert.That(await SnapshotAsync(), Is.EqualTo(afterDelete));
+        Assert.That(await BaseDbContext.MenuItems.AnyAsync(x => x.E2EId.StartsWith(TailBiteE2EId)), Is.False);
+    }
+
+    /// <summary>A link an admin made in the menu editor that only shares the E2EId (no plugin template) is left alone.</summary>
+    [Test]
+    public async Task AnAdminMadeLinkWithTheTailBiteE2EId_IsNotTurnedIntoTheGroup()
+    {
+        await InstallAsTheHostDoesAsync(WithTheOldTailBiteLink(Menu()));
+        var old = await BaseDbContext.MenuItems.SingleAsync(x => x.E2EId == TailBiteE2EId);
+        await BaseDbContext.MenuItems.Where(x => x.Id == old.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.MenuTemplateId, (int?)null));
+        BaseDbContext.ChangeTracker.Clear();
+
+        Run(Menu());
+
+        var row = await BaseDbContext.MenuItems.AsNoTracking().SingleAsync(x => x.Id == old.Id);
+        Assert.That(row.Type, Is.EqualTo(MenuItemTypeEnum.Link), "not the plugin's row: never converted");
+        Assert.That(row.Link, Is.EqualTo("/plugins/backend-configuration-pn/tail-bite"));
+    }
+
     private int ApplyIcons() =>
         new PluginMenuSyncService(BaseDbContext).ApplyDefaultIcons(PluginId, EformBackendConfigurationPlugin.DefaultMenuIcons);
 
@@ -457,6 +559,83 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
     private int Run(IReadOnlyList<PluginMenuItemModel> menu) => new PluginMenuSyncService(BaseDbContext).Run(PluginId, menu);
 
     private static List<PluginMenuItemModel> Menu() => new EformBackendConfigurationPlugin().GetNavigationMenu(null!);
+
+    /// <summary>The seven Halebid pages in menu order: E2EId, path, Danish, English, German, Ukrainian name, icon.</summary>
+    private static readonly (string E2EId, string Path, string Danish, string English, string German, string Ukrainian, string Icon)[] TailBiteChildren =
+    [
+        ($"{TailBiteE2EId}-overview", "overview", "Overblik", "Overview", "Überblick", "Огляд", "dashboard"),
+        ($"{TailBiteE2EId}-outbreaks", "outbreaks", "Udbrud", "Outbreaks", "Ausbrüche", "Спалахи", "warning"),
+        ($"{TailBiteE2EId}-registrations", "registrations", "Registreringer", "Registrations", "Registrierungen", "Реєстрації", "list_alt"),
+        ($"{TailBiteE2EId}-locations", "locations", "Lokationer og QR", "Locations and QR", "Standorte und QR", "Локації та QR", "qr_code_2"),
+        ($"{TailBiteE2EId}-rules", "rules", "Udbrudsregler", "Outbreak rules", "Ausbruchsregeln", "Правила спалахів", "rule"),
+        ($"{TailBiteE2EId}-action-types", "action-types", "Handlingstyper", "Action types", "Maßnahmenarten", "Типи дій", "checklist_rtl"),
+        ($"{TailBiteE2EId}-reports", "reports", "Rapporter", "Reports", "Berichte", "Звіти", "bar_chart"),
+    ];
+
+    /// <summary>
+    /// The plugin's menu as it was before the Halebid group: one "Tail biting" link with its own template, at the
+    /// group's position. What a tenant installed before the group has.
+    /// </summary>
+    private static List<PluginMenuItemModel> WithTheOldTailBiteLink(List<PluginMenuItemModel> menu)
+    {
+        const string link = "/plugins/backend-configuration-pn/tail-bite";
+        var index = menu.FindIndex(x => x.E2EId == TailBiteE2EId);
+        var group = menu[index];
+        List<PluginMenuTranslationModel> Names() => group.Translations
+            .Select(t => new PluginMenuTranslationModel { LocaleName = t.LocaleName, Name = t.Name, Language = t.Language }).ToList();
+        menu[index] = new PluginMenuItemModel
+        {
+            Name = "Tail biting", E2EId = TailBiteE2EId, Link = link, Type = MenuItemTypeEnum.Link, Position = group.Position,
+            MenuTemplate = new PluginMenuTemplateModel
+            {
+                Name = "Tail biting", E2EId = TailBiteE2EId, DefaultLink = link, Permissions = [], Translations = Names()
+            },
+            Translations = Names()
+        };
+        return menu;
+    }
+
+    /// <summary>The group holds exactly the seven pages, in order, each a link with its own template and the four names.</summary>
+    private async Task AssertTailBiteChildrenAsync(int groupId)
+    {
+        var children = await BaseDbContext.MenuItems.AsNoTracking().Include(x => x.Translations)
+            .Where(x => x.ParentId == groupId).OrderBy(x => x.Position).ThenBy(x => x.Id).ToListAsync();
+        Assert.That(children.Select(x => x.E2EId), Is.EqualTo(TailBiteChildren.Select(c => c.E2EId)));
+        Assert.That(children.Select(x => x.Position), Is.EqualTo(Enumerable.Range(0, TailBiteChildren.Length)));
+        foreach (var (child, expected) in children.Zip(TailBiteChildren))
+        {
+            Assert.That(child.Type, Is.EqualTo(MenuItemTypeEnum.Link));
+            Assert.That(child.Link, Is.EqualTo($"/plugins/backend-configuration-pn/tail-bite/{expected.Path}"));
+            Assert.That(child.IsInternalLink, Is.True);
+            AssertNames(child.Translations.Select(t => (t.LocaleName, t.Name, t.Language)),
+                expected.Danish, expected.English, expected.German, expected.Ukrainian);
+            var template = await BaseDbContext.MenuTemplates.AsNoTracking().SingleAsync(x => x.E2EId == expected.E2EId);
+            Assert.That(child.MenuTemplateId, Is.EqualTo(template.Id));
+            Assert.That(template.EformPluginId, Is.EqualTo(_pluginRowId));
+            Assert.That(template.DefaultLink, Is.EqualTo(child.Link));
+        }
+    }
+
+    private async Task AssertTailBiteChildIconsAsync()
+    {
+        foreach (var child in TailBiteChildren)
+        {
+            Assert.That(await BaseDbContext.MenuItems.AsNoTracking().Where(x => x.E2EId == child.E2EId)
+                .Select(x => x.IconName).SingleAsync(), Is.EqualTo(child.Icon), child.E2EId);
+        }
+    }
+
+    /// <summary>Gives the menu row a security group (as the menu editor does) and returns the group's id.</summary>
+    private async Task<int> AddSecurityGroupToAsync(int menuItemId)
+    {
+        var securityGroup = new SecurityGroup { Name = $"Svinemestre {Guid.NewGuid():N}" };
+        BaseDbContext.SecurityGroups.Add(securityGroup);
+        await BaseDbContext.SaveChangesAsync();
+        BaseDbContext.MenuItemSecurityGroups.Add(new MenuItemSecurityGroup { MenuItemId = menuItemId, SecurityGroupId = securityGroup.Id });
+        await BaseDbContext.SaveChangesAsync();
+        BaseDbContext.ChangeTracker.Clear();
+        return securityGroup.Id;
+    }
 
     /// <summary>The plugin's menu as it was before the Kemi group: what an existing tenant has.</summary>
     private static List<PluginMenuItemModel> WithoutChemicals(List<PluginMenuItemModel> menu) =>

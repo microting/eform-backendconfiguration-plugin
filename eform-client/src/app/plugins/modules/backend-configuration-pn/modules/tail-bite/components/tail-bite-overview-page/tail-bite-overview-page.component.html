@@ -1,8 +1,7 @@
 <!-- Layout only in inline styles; colours are the host theme's tokens (heat steps in tail-bite-overview.ts HEAT_COLORS). -->
 <div class="d-flex flex-column gap-12">
   <mat-card class="p-3">
-    <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
-      <h3 class="m-0">{{ 'Overview' | translate }}</h3>
+    <div class="d-flex flex-row flex-wrap align-items-center justify-content-end gap-12">
       <mat-form-field style="flex: 0 1 220px">
         <mat-label>{{ 'Period' | translate }}</mat-label>
         <mtx-select id="tailBiteOverviewWeeks" [items]="periods" bindValue="weeks" appendTo="body" [clearable]="false"
@@ -86,7 +85,7 @@
         <h3 class="m-0 mb-2">{{ 'Open outbreaks' | translate }}</h3>
         <p *ngIf="outbreaks.length === 0" id="tailBiteOverviewNoOutbreaks" class="m-0">{{ 'No open outbreaks' | translate }}</p>
         <div class="d-flex flex-column gap-12">
-          <a *ngFor="let row of outbreaks" [id]="'tailBiteOverviewOutbreak-' + row.id" [routerLink]="[base, propertyId, 'outbreaks', row.id]"
+          <a *ngFor="let row of outbreaks" [id]="'tailBiteOverviewOutbreak-' + row.id" [routerLink]="[base, 'outbreaks', row.id]" [queryParams]="{propertyId: propertyId}"
              class="d-flex flex-column p-2" style="gap: 4px; border: 1px solid var(--md-surface-variant); border-radius: 8px; color: inherit; text-decoration: none">
             <span class="d-flex flex-row align-items-center justify-content-between gap-12">
               <strong>{{ row.title }}</strong>
