@@ -4,7 +4,8 @@ import {FormsModule} from '@angular/forms';
 import {MatCardModule} from '@angular/material/card';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {ActivatedRoute} from '@angular/router';
+import {MatIconModule} from '@angular/material/icon';
+import {ActivatedRoute, RouterModule} from '@angular/router';
 import {MtxSelectModule} from '@ng-matero/extensions/select';
 import {TranslateModule} from '@ngx-translate/core';
 import {BehaviorSubject, Subscription, catchError, combineLatest, of, switchMap, tap} from 'rxjs';
@@ -14,6 +15,7 @@ import {TAIL_BITE_REPORT_PERIODS} from '../../shared/tail-bite-report-periods';
 import {propertyIdParam} from '../../shared/tail-bite-route';
 import {TailBiteActionEffectCardComponent} from '../tail-bite-action-effect-card/tail-bite-action-effect-card.component';
 import {TailBiteCompareCardComponent} from '../tail-bite-compare-card/tail-bite-compare-card.component';
+import {COMPLIANCE_REPORT_BASE} from '../../../compliance-report/store';
 
 /** One bar of "What triggers outbreaks": `key` is the factor's enum name (the element ids), `percent` its share of the assessed outbreaks. */
 export interface TailBiteFactorRow {
@@ -37,14 +39,14 @@ export function toFactorRows(report: TailBiteFactorReport): TailBiteFactorRow[] 
 }
 
 /**
- * The Reports tab: one mat-card per report, for a tail-bite manager of the property. The first is "What triggers outbreaks".
+ * The Reports page: the authority report link, then one mat-card per report, for a tail-bite manager of the property. The first is "What triggers outbreaks".
  * The bars are mat-progress-bar rows rather than an ngx-charts chart: they take the theme's colours in light and dark mode
  * without a colour scheme of their own, and the counts are plain text the e2e tests can read.
  */
 @Component({
   selector: 'app-tail-bite-reports-page',
   templateUrl: './tail-bite-reports-page.component.html',
-  imports: [NgFor, NgIf, FormsModule, TailBiteActionEffectCardComponent, MatCardModule, MatFormFieldModule, MatProgressBarModule, MtxSelectModule, TranslateModule,
+  imports: [NgFor, NgIf, FormsModule, TailBiteActionEffectCardComponent, MatCardModule, MatFormFieldModule, MatIconModule, MatProgressBarModule, MtxSelectModule, RouterModule, TranslateModule,
     TailBiteCompareCardComponent],
 })
 export class TailBiteReportsPageComponent implements OnInit, OnDestroy {
@@ -52,6 +54,9 @@ export class TailBiteReportsPageComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   readonly periods = TAIL_BITE_REPORT_PERIODS;
+  readonly complianceReportUrl = COMPLIANCE_REPORT_BASE;
+  /** The property in the URL, for the authority report link; null until known. */
+  propertyId: number | null = null;
   private months$ = new BehaviorSubject(12);
   /** Null while loading, and after a refused or failed request. */
   report: TailBiteFactorReport | null = null;
@@ -64,7 +69,10 @@ export class TailBiteReportsPageComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.sub = combineLatest([propertyIdParam(this.route), this.months$]).pipe(
-      tap(() => this.showFactors(null)),
+      tap(([propertyId]) => {
+        this.propertyId = propertyId;
+        this.showFactors(null);
+      }),
       switchMap(([propertyId, months]) => this.service.getFactorReport(propertyId, months).pipe(catchError(() => of(null)))),
     ).subscribe((res) => this.showFactors(res?.success ? res.model : null));
   }

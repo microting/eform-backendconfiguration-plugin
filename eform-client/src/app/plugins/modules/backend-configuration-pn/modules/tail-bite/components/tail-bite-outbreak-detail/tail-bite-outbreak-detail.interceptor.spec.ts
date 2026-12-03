@@ -7,7 +7,7 @@ import {provideNativeDateAdapter} from '@angular/material/core';
 import {MatDialog} from '@angular/material/dialog';
 import {ActivatedRoute, convertToParamMap, provideRouter} from '@angular/router';
 import {TranslateModule} from '@ngx-translate/core';
-import {BehaviorSubject, Observable, filter, map, of} from 'rxjs';
+import {Observable, filter, map, of} from 'rxjs';
 import {DateInterceptor} from 'src/app/common/interceptors/date.interceptor';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {toDateOnly} from '../../shared/tail-bite-dates';
@@ -61,7 +61,7 @@ describe('TailBiteOutbreakDetailComponent behind the host DateInterceptor', () =
       providers: [
         provideRouter([]),
         provideNativeDateAdapter(),
-        {provide: ActivatedRoute, useValue: {paramMap: new BehaviorSubject(convertToParamMap({propertyId: '3', id: '5'}))}},
+        {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({id: '5'})), queryParamMap: of(convertToParamMap({propertyId: '3'}))}},
         {provide: BackendConfigurationPnTailBiteService, useValue: {
           getOutbreak: () => served(detail),
           getOutbreakRegistrations: () => served(registrations),

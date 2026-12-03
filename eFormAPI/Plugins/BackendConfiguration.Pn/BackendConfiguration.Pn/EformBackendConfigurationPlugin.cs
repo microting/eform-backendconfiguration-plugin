@@ -2211,23 +2211,31 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             },
             new()
             {
-                // Tail biting (halebid) web admin, sub-project 3 of spec 2026-10-04-halebid-app-design. Open to every
-                // plugin user; the tail-bite endpoints check worker/manager access per property. Same first-install
-                // menu seeding limitation as the Compliance entry above.
-                Name = "Tail biting",
-                E2EId = "backend-configuration-pn-tail-bite",
-                Link = "/plugins/backend-configuration-pn/tail-bite",
-                Type = MenuItemTypeEnum.Link,
+                // Tail biting (halebid) web admin, sub-project 3 of spec 2026-10-04-halebid-app-design: one group, one
+                // child per page (roadmap N1, no in-page tabs). The group keeps the E2EId and position of the single
+                // "Tail biting" link it replaces; PluginMenuSyncService turns an existing tenant's link row into it and
+                // adds the children. Open to every plugin user; the tail-bite endpoints check worker/manager access per
+                // property, and the web redirects a non-manager away from the manager-only pages.
+                Name = "Dropdown",
+                E2EId = TailBiteMenuE2EId,
+                Link = "",
+                Type = MenuItemTypeEnum.Dropdown,
                 Position = 14,
-                MenuTemplate = new PluginMenuTemplateModel
-                {
-                    Name = "Tail biting",
-                    E2EId = "backend-configuration-pn-tail-bite",
-                    DefaultLink = "/plugins/backend-configuration-pn/tail-bite",
-                    Permissions = [],
-                    Translations = MenuTranslations("Tail biting", "Schwanzbeißen", "Halebid", "Кусання хвостів")
-                },
-                Translations = MenuTranslations("Tail biting", "Schwanzbeißen", "Halebid", "Кусання хвостів")
+                Translations = MenuTranslations("Tail biting", "Schwanzbeißen", "Halebid", "Кусання хвостів"),
+                ChildItems =
+                [
+                    TailBiteMenuChild("overview", 0, MenuTranslations("Overview", "Überblick", "Overblik", "Огляд")),
+                    TailBiteMenuChild("outbreaks", 1, MenuTranslations("Outbreaks", "Ausbrüche", "Udbrud", "Спалахи")),
+                    TailBiteMenuChild("registrations", 2,
+                        MenuTranslations("Registrations", "Registrierungen", "Registreringer", "Реєстрації")),
+                    TailBiteMenuChild("locations", 3,
+                        MenuTranslations("Locations and QR", "Standorte und QR", "Lokationer og QR", "Локації та QR")),
+                    TailBiteMenuChild("rules", 4,
+                        MenuTranslations("Outbreak rules", "Ausbruchsregeln", "Udbrudsregler", "Правила спалахів")),
+                    TailBiteMenuChild("action-types", 5,
+                        MenuTranslations("Action types", "Maßnahmenarten", "Handlingstyper", "Типи дій")),
+                    TailBiteMenuChild("reports", 6, MenuTranslations("Reports", "Berichte", "Rapporter", "Звіти"))
+                ]
             },
             new()
             {
@@ -2268,26 +2276,49 @@ public class EformBackendConfigurationPlugin : IEformPlugin
     /// <summary>E2EId of the Kemi menu group; each screen's child adds <c>-{path}</c>.</summary>
     private const string ChemicalsMenuE2EId = "backend-configuration-pn-chemicals";
 
+    /// <summary>E2EId of the Halebid (tail biting) menu group; each page's child adds <c>-{path}</c>.</summary>
+    private const string TailBiteMenuE2EId = "backend-configuration-pn-tail-bite";
+
     /// <summary>
-    /// Material Symbols glyph of a top-level menu entry, by E2EId. PluginMenuItemModel has no icon, so
-    /// PluginMenuSyncService.ApplyDefaultIcons writes these onto the menu rows at startup.
+    /// Material Symbols glyph of a menu entry, by E2EId: a group, or a page under one. PluginMenuItemModel has no icon,
+    /// so PluginMenuSyncService.ApplyDefaultIcons writes these onto the menu rows at startup.
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> DefaultMenuIcons = new Dictionary<string, string>
     {
         // Both were seeded without a glyph, unlike their siblings: a flask for Kemi, a paw for tail biting.
         [ChemicalsMenuE2EId] = "science",
-        ["backend-configuration-pn-tail-bite"] = "pets"
+        [TailBiteMenuE2EId] = "pets",
+        [$"{TailBiteMenuE2EId}-overview"] = "dashboard",
+        [$"{TailBiteMenuE2EId}-outbreaks"] = "warning",
+        [$"{TailBiteMenuE2EId}-registrations"] = "list_alt",
+        [$"{TailBiteMenuE2EId}-locations"] = "qr_code_2",
+        [$"{TailBiteMenuE2EId}-rules"] = "rule",
+        [$"{TailBiteMenuE2EId}-action-types"] = "checklist_rtl",
+        [$"{TailBiteMenuE2EId}-reports"] = "bar_chart"
     };
 
     /// <summary>The Kemi module root; each screen's link adds <c>/{path}</c>.</summary>
     private const string ChemicalsLink = "/plugins/backend-configuration-pn/chemicals";
 
+    /// <summary>The Halebid module root; each page's link adds <c>/{path}</c>.</summary>
+    private const string TailBiteLink = "/plugins/backend-configuration-pn/tail-bite";
+
     /// <summary>One Kemi screen: <c>/plugins/backend-configuration-pn/chemicals/{path}</c>.</summary>
     private static PluginMenuItemModel ChemicalsMenuChild(string path, int position,
+        List<PluginMenuTranslationModel> translations) =>
+        GroupMenuChild(ChemicalsMenuE2EId, ChemicalsLink, path, position, translations);
+
+    /// <summary>One Halebid page: <c>/plugins/backend-configuration-pn/tail-bite/{path}</c>.</summary>
+    private static PluginMenuItemModel TailBiteMenuChild(string path, int position,
+        List<PluginMenuTranslationModel> translations) =>
+        GroupMenuChild(TailBiteMenuE2EId, TailBiteLink, path, position, translations);
+
+    /// <summary>One page under a group: E2EId <c>{groupE2EId}-{path}</c>, link <c>{groupLink}/{path}</c>, no permissions.</summary>
+    private static PluginMenuItemModel GroupMenuChild(string groupE2EId, string groupLink, string path, int position,
         List<PluginMenuTranslationModel> translations)
     {
-        var e2eId = $"{ChemicalsMenuE2EId}-{path}";
-        var link = $"{ChemicalsLink}/{path}";
+        var e2eId = $"{groupE2EId}-{path}";
+        var link = $"{groupLink}/{path}";
         var englishName = translations.Single(t => t.LocaleName == LocaleNames.English).Name;
         return new PluginMenuItemModel
         {
@@ -2452,7 +2483,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         }
 
         // Menu entries added after a tenant installed the plugin (the Kemi group and its
-        // children) reach that tenant's menu here; the host seeds MenuItems on install only.
+        // children, the Halebid group that replaces the old "Tail biting" link) reach that
+        // tenant's menu here; the host seeds MenuItems on install only.
         // Runs before the host's startup menu pass. Wrapped: a menu sync failure must not
         // stop the plugin from loading.
         try
@@ -2466,7 +2498,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             // Not retried: later in this boot the host adds the missing templates without
             // their menu items, and the next sync reads a template as "offered" and leaves it.
             const string consequence = "PluginMenuSync failed at startup: menu entries it would have added "
-                + "(the Kemi group) may stay hidden on this tenant and will not be retried. "
+                + "(the Kemi group, the Halebid pages) may stay hidden on this tenant and will not be retried. "
                 + "An admin can add them from Advanced -> Navigation menu.";
             Console.WriteLine($"{consequence} {e}");
             SentrySdk.CaptureException(new InvalidOperationException(consequence, e));

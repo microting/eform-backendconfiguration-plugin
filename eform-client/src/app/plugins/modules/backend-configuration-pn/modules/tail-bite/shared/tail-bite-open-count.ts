@@ -3,7 +3,7 @@ import {Observable, Subject} from 'rxjs';
 
 /**
  * Tells the tail-bite shell that a page changed the property's open outbreaks without navigating (closing an outbreak,
- * saving its assessment, cancelling a registration, which can close one), so the badge on the Outbreaks tab reloads.
+ * saving its assessment, cancelling a registration, which can close one), so the open-outbreak chip in the Outbreaks title reloads.
  */
 @Injectable({providedIn: 'root'})
 export class TailBiteOpenCountService {

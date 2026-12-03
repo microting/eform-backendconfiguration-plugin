@@ -57,7 +57,7 @@ describe('TailBiteOutbreakDetailComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         {provide: BackendConfigurationPnTailBiteService, useValue: service},
-        {provide: ActivatedRoute, useValue: {paramMap: params}},
+        {provide: ActivatedRoute, useValue: {paramMap: params, queryParamMap: params}},
         {provide: Router, useValue: {navigate}},
         {provide: MatDialog, useValue: {open: dialogOpen}},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: () => ({})}}},
@@ -85,7 +85,7 @@ describe('TailBiteOutbreakDetailComponent', () => {
     it('corrects a link with another property id to the outbreak\'s own, without loading that property', () => {
       service.getTree.mockClear();
       params.next(convertToParamMap({propertyId: '4', id: '5'}));
-      expect(navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/tail-bite', 3, 'outbreaks', 5], {replaceUrl: true});
+      expect(navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/tail-bite', 'outbreaks', 5], {queryParams: {propertyId: 3}, replaceUrl: true});
       expect(service.getTree).not.toHaveBeenCalled();
       expect(component.view).toBeNull();
     });
