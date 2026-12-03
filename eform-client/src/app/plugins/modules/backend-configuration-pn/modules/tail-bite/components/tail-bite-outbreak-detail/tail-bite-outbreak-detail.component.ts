@@ -14,6 +14,7 @@ import {dialogConfigHelper} from 'src/app/common/helpers';
 import {TailBiteAssignableWorker, TailBiteOccupancy, TailBiteOutbreakDetail, TailBiteRuleVersion} from '../../../../models';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {openConfirm, whenRefused} from '../../shared/tail-bite-confirm';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {OUTBREAK_STATUS_BADGE, OUTBREAK_STATUS_LABEL} from '../../shared/tail-bite-outbreak-status';
 import {TailBitePhotoBlobs} from '../../shared/tail-bite-photo-blobs';
 import {TAIL_BITE_BASE} from '../../shared/tail-bite-route';
@@ -75,6 +76,7 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
   private dialog = inject(MatDialog);
   private overlay = inject(Overlay);
   private translate = inject(TranslateService);
+  private openCount = inject(TailBiteOpenCountService);
 
   readonly statusLabel = OUTBREAK_STATUS_LABEL;
   readonly statusBadge = OUTBREAK_STATUS_BADGE;
@@ -246,12 +248,18 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
         }),
         finalize(() => (this.busy = false)),
       );
-    }).subscribe({next: () => this.load(), error: () => undefined});
+    }).subscribe({next: () => this.reloadAfterChange(), error: () => undefined});
   }
 
   /** The assessment form emits `saved` only after the server accepted it. */
   assessmentSaved(): void {
+    this.reloadAfterChange();
+  }
+
+  /** After an accepted close, assessment save or cancel: reloads the page and the shell's open-outbreaks badge. */
+  private reloadAfterChange(): void {
     this.load();
+    this.openCount.refresh();
   }
 
   /** Opens the viewer on a photo; previous/next walk the whole gallery. */
@@ -281,6 +289,6 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
     askText(this.dialog, this.overlay, {title: this.translate.instant('Cancel registration'), label: 'Reason', maxLength: 1000},
       (reason) => this.service.cancelRegistration(row.registrationId, reason).pipe(whenRefused(() => this.load())))
       .pipe(finalize(() => (this.busy = false)))
-      .subscribe(() => this.load());
+      .subscribe(() => this.reloadAfterChange());
   }
 }
