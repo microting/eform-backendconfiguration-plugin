@@ -1113,4 +1113,11 @@ export const etET = {
   'What triggers outbreaks': 'Mis puhanguid põhjustab',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhangud, kus riskihindamine vastas jah, viimased {{months}} kuud.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} puhangut {{total}}-st hinnatud',
+  'Which actions work': 'Millised meetmed toimivad',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Päevad meetmega registreerimisest järgmise hammustuseni samas sulus (mediaan). Näitab seost, mitte põhjust.',
+  'Used': 'Kasutatud',
+  'Median days': 'Mediaanpäevad',
+  'No new bites': 'Uusi hammustusi pole',
+  'No actions registered in the period': 'Perioodil pole meetmeid registreeritud',
+  'Deleted': 'Kustutatud',
 };

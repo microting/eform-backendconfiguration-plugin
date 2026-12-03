@@ -1113,4 +1113,11 @@ export const elGR = {
   'What triggers outbreaks': 'Τι προκαλεί τα κρούσματα',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Κρούσματα όπου η εκτίμηση κινδύνου απάντησε ναι, τελευταίοι {{months}} μήνες.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} από {{total}} κρούσματα αξιολογήθηκαν',
+  'Which actions work': 'Ποιες ενέργειες αποδίδουν',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Ημέρες από την καταγραφή με την ενέργεια έως το επόμενο δάγκωμα στο ίδιο κελί (διάμεσος). Δείχνει συσχέτιση, όχι αιτία.',
+  'Used': 'Χρησιμοποιήθηκε',
+  'Median days': 'Διάμεσες ημέρες',
+  'No new bites': 'Κανένα νέο δάγκωμα',
+  'No actions registered in the period': 'Δεν καταγράφηκαν ενέργειες στην περίοδο',
+  'Deleted': 'Διαγράφηκε',
 };

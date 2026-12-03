@@ -42,4 +42,8 @@ public class TailBiteReportsController(ITailBiteAccess access, ITailBiteReportsS
     [HttpGet("properties/{propertyId:int}/reports/factors")]
     public Task<OperationDataResult<TailBiteFactorReport>> Factors(int propertyId, [FromQuery] int months = 12)
         => Run(access, site => reports.FactorsAsync(site, propertyId, months));
+
+    [HttpGet("properties/{propertyId:int}/reports/action-effect")]
+    public Task<OperationDataResult<TailBiteActionEffectReport>> ActionEffect(int propertyId, [FromQuery] int months = 12)
+        => Run(access, site => reports.ActionEffectAsync(site, propertyId, months));
 }

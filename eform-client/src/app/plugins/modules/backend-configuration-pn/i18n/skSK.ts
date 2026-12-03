@@ -1113,4 +1113,11 @@ export const skSK = {
   'What triggers outbreaks': 'Čo spúšťa ohniská',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ohniská, kde hodnotenie rizík odpovedalo áno, posledných {{months}} mesiacov.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Vyhodnotených {{assessed}} z {{total}} ohnísk',
+  'Which actions work': 'Ktoré opatrenia fungujú',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dni od registrácie s opatrením do ďalšieho pohryzenia v tom istom kotci (medián). Ukazuje súvislosť, nie príčinu.',
+  'Used': 'Použité',
+  'Median days': 'Medián dní',
+  'No new bites': 'Žiadne nové pohryzenia',
+  'No actions registered in the period': 'V období neboli zaregistrované žiadne opatrenia',
+  'Deleted': 'Odstránené',
 };

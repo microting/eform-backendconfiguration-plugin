@@ -1113,4 +1113,11 @@ export const slSL = {
   'What triggers outbreaks': 'Kaj sproži izbruhe',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbruhi, pri katerih je ocena tveganja odgovorila da, zadnjih {{months}} mesecev.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Ocenjenih {{assessed}} od {{total}} izbruhov',
+  'Which actions work': 'Kateri ukrepi delujejo',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dnevi od registracije z ukrepom do naslednjega ugriza v istem boksu (mediana). Prikazuje povezavo, ne vzroka.',
+  'Used': 'Uporabljeno',
+  'Median days': 'Mediana dni',
+  'No new bites': 'Ni novih ugrizov',
+  'No actions registered in the period': 'V obdobju ni registriranih ukrepov',
+  'Deleted': 'Izbrisano',
 };
