@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import type {Mock} from 'vitest';
+import type {Mock, MockInstance} from 'vitest';
 import {Overlay} from '@angular/cdk/overlay';
 import {EventEmitter} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
@@ -8,6 +8,7 @@ import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateService} from '@ngx-translate/core';
 import {BehaviorSubject, NEVER, Subject, of, throwError} from 'rxjs';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {TailBitePhotoViewerComponent} from '../tail-bite-photo-viewer/tail-bite-photo-viewer.component';
 import {TailBiteOutbreakDetailComponent} from './tail-bite-outbreak-detail.component';
 
@@ -25,6 +26,8 @@ describe('TailBiteOutbreakDetailComponent', () => {
   let navigate: Mock;
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let component: TailBiteOutbreakDetailComponent;
+  /** The signal that reloads the shell's open-outbreaks badge. */
+  let refreshCount: MockInstance<() => void>;
 
   const detail = (over = {}) => of({success: true, model: {summary: {...summary, ...over}, ruleId: 9, ruleVersion: 1,
     registrationIds: [21], answers: null, actions: []}});
@@ -61,6 +64,7 @@ describe('TailBiteOutbreakDetailComponent', () => {
         {provide: TranslateService, useValue: {instant: (k: string) => k}},
       ],
     });
+    refreshCount = vi.spyOn(TestBed.inject(TailBiteOpenCountService), 'refresh');
     component = TestBed.runInInjectionContext(() => new TailBiteOutbreakDetailComponent());
     component.ngOnInit();
   });
@@ -200,6 +204,13 @@ describe('TailBiteOutbreakDetailComponent', () => {
       expect(service.closeOutbreak).toHaveBeenCalledWith(5);
       expect(service.getOutbreak).toHaveBeenCalledTimes(2);
       expect(component.busy).toBe(false);
+      expect(refreshCount).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not signal the badge before the close is confirmed', () => {
+      confirmDialog();
+      component.close();
+      expect(refreshCount).not.toHaveBeenCalled();
     });
 
     it('does not offer closing while follow-ups are open, and says why', () => {
@@ -250,6 +261,7 @@ describe('TailBiteOutbreakDetailComponent', () => {
       expect(component.busy).toBe(false);
       confirmed.emit({});
       expect(service.closeOutbreak).toHaveBeenCalledTimes(2);
+      expect(refreshCount).not.toHaveBeenCalled();
     });
 
     it('reloads and frees the page when the close request fails', () => {
@@ -259,6 +271,15 @@ describe('TailBiteOutbreakDetailComponent', () => {
       confirmed.emit({});
       expect(service.getOutbreak).toHaveBeenCalledTimes(2);
       expect(component.busy).toBe(false);
+      expect(refreshCount).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('saving the assessment', () => {
+    it('reloads the page and signals the badge (the form emits saved only on success)', () => {
+      component.assessmentSaved();
+      expect(service.getOutbreak).toHaveBeenCalledTimes(2);
+      expect(refreshCount).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -278,6 +299,7 @@ describe('TailBiteOutbreakDetailComponent', () => {
       dialog.cancel();
       expect(service.cancelRegistration).not.toHaveBeenCalled();
       expect(component.busy).toBe(false);
+      expect(refreshCount).not.toHaveBeenCalled();
     });
 
     it('cancels with the reason from the text dialog, then reloads', () => {
@@ -288,6 +310,8 @@ describe('TailBiteOutbreakDetailComponent', () => {
       expect(service.cancelRegistration).toHaveBeenCalledWith(21, 'Registreret på forkert sti');
       expect(service.getOutbreak).toHaveBeenCalledTimes(2);
       expect(component.busy).toBe(false);
+      // A cancel can close the outbreak: the badge reloads.
+      expect(refreshCount).toHaveBeenCalledTimes(1);
     });
 
     it('reloads when the server refuses the cancel, and keeps the dialog open with the reason', () => {
@@ -300,6 +324,7 @@ describe('TailBiteOutbreakDetailComponent', () => {
       expect(component.busy).toBe(true);
       dialog.cancel();
       expect(component.busy).toBe(false);
+      expect(refreshCount).not.toHaveBeenCalled();
     });
 
     it('reloads when the cancel request fails, and lets the user retry from the open dialog', () => {

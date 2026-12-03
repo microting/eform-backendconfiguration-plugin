@@ -249,6 +249,11 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
     }).subscribe({next: () => this.load(), error: () => undefined});
   }
 
+  /** The assessment form emits `saved` only after the server accepted it. */
+  assessmentSaved(): void {
+    this.load();
+  }
+
   /** Opens the viewer on a photo; previous/next walk the whole gallery. */
   openPhoto(photoUuid: string): void {
     const items = this.view?.gallery ?? [];

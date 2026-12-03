@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import type {Mock} from 'vitest';
+import type {Mock, MockInstance} from 'vitest';
 import {Overlay} from '@angular/cdk/overlay';
 import {TestBed} from '@angular/core/testing';
 import {MatDialog} from '@angular/material/dialog';
@@ -7,6 +7,7 @@ import {ActivatedRoute, convertToParamMap} from '@angular/router';
 import {TranslateService} from '@ngx-translate/core';
 import {BehaviorSubject, EMPTY, Subject, of, throwError} from 'rxjs';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {TailBiteRegistrationsPageComponent} from './tail-bite-registrations-page.component';
 
 describe('TailBiteRegistrationsPageComponent', () => {
@@ -20,7 +21,10 @@ describe('TailBiteRegistrationsPageComponent', () => {
     imported: false, legacyRawText: null, outbreakIds: [5],
   };
   const page = (items: unknown[], total = items.length) => of({success: true, model: {total, items, actionTypes: [], photos: []}});
-  let service: {getRegistrations: Mock; getTree: Mock; getPhotoBlob: Mock};
+  let service: {getRegistrations: Mock; getTree: Mock; getPhotoBlob: Mock; cancelRegistration: Mock};
+  let dialogOpen: Mock;
+  /** The signal that reloads the shell's open-outbreaks badge. */
+  let refreshCount: MockInstance<() => void>;
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let component: TailBiteRegistrationsPageComponent;
 
@@ -29,17 +33,20 @@ describe('TailBiteRegistrationsPageComponent', () => {
       getRegistrations: vi.fn().mockReturnValue(page([item], 120)),
       getTree: vi.fn().mockReturnValue(of({success: true, model: tree})),
       getPhotoBlob: vi.fn(),
+      cancelRegistration: vi.fn().mockReturnValue(of({success: true})),
     };
+    dialogOpen = vi.fn();
     params = new BehaviorSubject(convertToParamMap({propertyId: '3'}));
     TestBed.configureTestingModule({
       providers: [
         {provide: BackendConfigurationPnTailBiteService, useValue: service},
         {provide: ActivatedRoute, useValue: {paramMap: params}},
-        {provide: MatDialog, useValue: {}},
-        {provide: Overlay, useValue: {}},
+        {provide: MatDialog, useValue: {open: dialogOpen}},
+        {provide: Overlay, useValue: {scrollStrategies: {reposition: () => ({})}}},
         {provide: TranslateService, useValue: {instant: (key: string) => key}},
       ],
     });
+    refreshCount = vi.spyOn(TestBed.inject(TailBiteOpenCountService), 'refresh');
     component = TestBed.runInInjectionContext(() => new TailBiteRegistrationsPageComponent());
     component.ngOnInit();
   });
@@ -103,5 +110,50 @@ describe('TailBiteRegistrationsPageComponent', () => {
     expect(component.loaded).toBe(false);
     expect(component.filter.locationId).toBeNull();
     expect(service.getRegistrations.mock.lastCall![0]).toBe(4);
+  });
+
+  describe('cancelling a registration', () => {
+    /** The next text dialog: `save(text)` presses Save with that text, `cancel()` closes it. */
+    const textDialog = () => {
+      const saved = new Subject<string>();
+      const closed = new Subject<void>();
+      dialogOpen.mockReturnValueOnce({componentInstance: {saved}, close: vi.fn(() => closed.next()), afterClosed: () => closed});
+      return {save: (text: string) => saved.next(text), cancel: () => closed.next()};
+    };
+
+    it('cancels with the reason, reloads the list and signals the badge (a cancel can close an outbreak)', () => {
+      const loads = service.getRegistrations.mock.calls.length;
+      const dialog = textDialog();
+      component.cancelRegistration(component.rows[0]);
+      dialog.save('Forkert sti');
+      expect(service.cancelRegistration).toHaveBeenCalledWith(9, 'Forkert sti');
+      expect(service.getRegistrations.mock.calls.length).toBe(loads + 1);
+      expect(refreshCount).toHaveBeenCalledTimes(1);
+      expect(component.busy).toBe(false);
+    });
+
+    it('does not signal the badge when the reason dialog is dismissed', () => {
+      const dialog = textDialog();
+      component.cancelRegistration(component.rows[0]);
+      dialog.cancel();
+      expect(service.cancelRegistration).not.toHaveBeenCalled();
+      expect(refreshCount).not.toHaveBeenCalled();
+      expect(component.busy).toBe(false);
+    });
+
+    it.each([
+      ['refused', () => of({success: false, message: 'Registration not found.'})],
+      ['fails', () => throwError(() => new Error('down'))],
+    ])('does not signal the badge when the cancel is %s, and keeps the dialog open', (_case, answer) => {
+      service.cancelRegistration.mockReturnValue(answer());
+      const dialog = textDialog();
+      component.cancelRegistration(component.rows[0]);
+      dialog.save('Fejl');
+      expect(service.cancelRegistration).toHaveBeenCalledTimes(1);
+      expect(refreshCount).not.toHaveBeenCalled();
+      expect(component.busy).toBe(true);
+      dialog.cancel();
+      expect(component.busy).toBe(false);
+    });
   });
 });

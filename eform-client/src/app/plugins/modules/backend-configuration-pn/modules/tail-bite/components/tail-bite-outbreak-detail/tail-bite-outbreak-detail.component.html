@@ -117,7 +117,7 @@
   </mat-card>
 
   <mat-card class="p-3">
-    <app-tail-bite-assessment-form [detail]="detail" [workers]="workers" (saved)="load()"></app-tail-bite-assessment-form>
+    <app-tail-bite-assessment-form [detail]="detail" [workers]="workers" (saved)="assessmentSaved()"></app-tail-bite-assessment-form>
     <div class="d-flex flex-row flex-wrap align-items-center gap-12 mt-3">
       <button id="tailBiteCloseBtn" class="btn-primary" [disabled]="!canClose || busy" (click)="close()">{{ 'Close outbreak' | translate }}</button>
       <span *ngIf="closeBlockedReason" id="tailBiteCloseReason">{{ closeBlockedReason | translate }}</span>

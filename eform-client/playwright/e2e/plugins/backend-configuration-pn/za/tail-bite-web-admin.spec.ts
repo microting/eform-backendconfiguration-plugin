@@ -629,17 +629,21 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.expectApi('PUT', /^\/actions\/\d+\/done$/, () => actionRow.locator('[id^="tailBiteActionDone-"]').click());
     await expect(actionRow.locator('[id^="tailBiteActionState-"]')).toHaveClass(/badge-success/, { timeout: API_TIMEOUT });
     await expect(page.locator('#tailBiteCloseBtn')).toBeEnabled();
+    const badge = page.locator('#tailBiteTabOutbreaks #tailBiteOpenOutbreaksBadge');
+    await expect(badge).toHaveText('1', { timeout: API_TIMEOUT });
     await page.locator('#tailBiteCloseBtn').click();
     await tailBite.expectApi('PUT', /^\/outbreaks\/\d+\/close$/, () => tailBite.confirm('tailBiteCloseConfirm'));
     await expect(page.locator('#tailBiteOutbreakDetailStatus')).toHaveClass(/badge-success/, { timeout: API_TIMEOUT });
+    // The only open outbreak is closed, so the badge goes at once, on the same page, without a navigation.
+    await expect(badge).toHaveCount(0, { timeout: API_TIMEOUT });
     // A closed outbreak's assessment is read-only: the Ja|Nej options are disabled.
     await expect(page.locator('#tailBiteFactor-1-yes')).toBeDisabled();
     await expect(page.locator('#tailBiteFactor-1-no')).toBeDisabled();
 
     await page.locator('#tailBiteBackToOutbreaks').click();
     await expect(page.locator(`#tailBiteOutbreakRow-${outbreakId}`)).toHaveCount(0, { timeout: API_TIMEOUT });
-    // The only open outbreak is closed: the badge on the Outbreaks tab is gone (refreshed on the navigation back).
-    await expect(page.locator('#tailBiteTabOutbreaks #tailBiteOpenOutbreaksBadge')).toHaveCount(0, { timeout: API_TIMEOUT });
+    // ...and stays gone on the list.
+    await expect(badge).toHaveCount(0, { timeout: API_TIMEOUT });
     await page.locator('#tailBiteShowClosed button').click();
     await expect(page.locator(`#tailBiteOutbreakStatus-${outbreakId}`)).toHaveClass(/badge-success/, { timeout: API_TIMEOUT });
   });
