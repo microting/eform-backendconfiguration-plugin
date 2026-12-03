@@ -20,7 +20,8 @@ import {COMPLIANCE_REPORT_BASE} from '../../../compliance-report/store';
  * them. The property lives in the URL
  * (`tail-bite/<propertyId>/<tab>`); the picker navigates, the pages read the route. The picker offers only the
  * properties with tail biting enabled where the caller is a worker (every page call is refused elsewhere); the bare
- * `tail-bite` URL opens the first of them. A manager-only tab is shown only on a property the caller manages; a URL on
+ * `tail-bite` URL opens the first of them on its first visible tab (Overview for a manager). A manager-only tab is shown
+ * only on a property the caller manages; a URL on
  * a hidden tab goes to the property's first visible one.
  */
 @Component({
