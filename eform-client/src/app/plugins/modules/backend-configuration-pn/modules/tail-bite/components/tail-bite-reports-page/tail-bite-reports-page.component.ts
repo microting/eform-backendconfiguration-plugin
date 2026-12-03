@@ -13,6 +13,7 @@ import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {TAIL_BITE_REPORT_PERIODS} from '../../shared/tail-bite-report-periods';
 import {propertyIdParam} from '../../shared/tail-bite-route';
 import {TailBiteActionEffectCardComponent} from '../tail-bite-action-effect-card/tail-bite-action-effect-card.component';
+import {TailBiteCompareCardComponent} from '../tail-bite-compare-card/tail-bite-compare-card.component';
 
 /** One bar of "What triggers outbreaks": `key` is the factor's enum name (the element ids), `percent` its share of the assessed outbreaks. */
 export interface TailBiteFactorRow {
@@ -43,7 +44,8 @@ export function toFactorRows(report: TailBiteFactorReport): TailBiteFactorRow[] 
 @Component({
   selector: 'app-tail-bite-reports-page',
   templateUrl: './tail-bite-reports-page.component.html',
-  imports: [NgFor, NgIf, FormsModule, TailBiteActionEffectCardComponent, MatCardModule, MatFormFieldModule, MatProgressBarModule, MtxSelectModule, TranslateModule],
+  imports: [NgFor, NgIf, FormsModule, TailBiteActionEffectCardComponent, MatCardModule, MatFormFieldModule, MatProgressBarModule, MtxSelectModule, TranslateModule,
+    TailBiteCompareCardComponent],
 })
 export class TailBiteReportsPageComponent implements OnInit, OnDestroy {
   private service = inject(BackendConfigurationPnTailBiteService);

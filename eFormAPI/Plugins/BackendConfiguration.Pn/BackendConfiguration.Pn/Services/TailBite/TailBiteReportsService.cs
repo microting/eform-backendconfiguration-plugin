@@ -45,9 +45,12 @@ public interface ITailBiteReportsService
 
     /// <summary>The <paramref name="months"/> (1..36) before today in Copenhagen: per action type, days to the next bite in the same pen.</summary>
     Task<TailBiteActionEffectReport> ActionEffectAsync(int callerSiteId, int propertyId, int months);
+
+    /// <summary>"Compare properties": the last <paramref name="weeks"/> (4..52) Copenhagen weeks of every property the caller manages.</summary>
+    Task<TailBiteCompareReport> CompareAsync(int callerSiteId, int weeks);
 }
 
-public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBiteAccess access, TimeProvider clock) : ITailBiteReportsService
+public partial class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBiteAccess access, TimeProvider clock) : ITailBiteReportsService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const int MaxMonths = 36;
@@ -95,11 +98,7 @@ public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBit
             .Where(r => r.PropertyId == propertyId && r.EffectiveAt >= start && r.EffectiveAt <= now);
 
         // The property's counted rows from the window start up to now: the action rows and every candidate next bite.
-        // OutbreakId is unused: the join type is built only to reuse the Counted() rule.
-        var rows = await (from row in db.TailBiteRegistrationLocations.AsNoTracking()
-                          join reg in windowRegistrations on row.RegistrationId equals reg.Id
-                          select new OutbreakRowJoin { OutbreakId = 0, Row = row, Registration = reg })
-            .Counted()
+        var rows = await CountedRowsOf(windowRegistrations)
             .Select(x => new
             {
                 x.Registration.Id, x.Row.LocationId, x.Registration.EffectiveAt,
@@ -132,7 +131,7 @@ public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBit
             .Select(t =>
             {
                 var used = days[t.Id].ToList();
-                var bitten = used.Where(d => d.HasValue).Select(d => d!.Value).Order().ToList();
+                var bitten = used.Where(d => d.HasValue).Select(d => d!.Value).ToList();
                 return new TailBiteActionEffect(t.Id, t.Name, t.Deleted, used.Count, Median(bitten), used.Count - bitten.Count);
             })
             .OrderByDescending(e => e.Used).ThenBy(e => e.Name).ThenBy(e => e.ActionTypeId)
@@ -151,11 +150,19 @@ public class TailBiteReportsService(BackendConfigurationPnDbContext db, ITailBit
         return null;
     }
 
-    // The median of values already sorted; null when there are none.
-    private static double? Median(List<int> values)
+    // The median of the values in any order; null when there are none. Shared by ActionEffectAsync and CompareAsync.
+    private static double? Median(IEnumerable<int> values)
     {
-        if (values.Count == 0) return null;
-        var mid = values.Count / 2;
-        return values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2.0;
+        var sorted = values.Order().ToList();
+        if (sorted.Count == 0) return null;
+        var mid = sorted.Count / 2;
+        return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2.0;
     }
+
+    // A registration query's counted rows. OutbreakId is unused: the join type is built only to reuse the Counted() rule.
+    private IQueryable<OutbreakRowJoin> CountedRowsOf(IQueryable<TailBiteRegistration> registrations)
+        => (from row in db.TailBiteRegistrationLocations.AsNoTracking()
+            join reg in registrations on row.RegistrationId equals reg.Id
+            select new OutbreakRowJoin { OutbreakId = 0, Row = row, Registration = reg })
+            .Counted();
 }

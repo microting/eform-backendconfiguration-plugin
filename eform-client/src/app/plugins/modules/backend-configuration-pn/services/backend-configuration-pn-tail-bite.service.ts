@@ -6,6 +6,7 @@ import {
   TailBiteActionEffectReport,
   TailBiteActionType,
   TailBiteAssignableWorker,
+  TailBiteCompareReport,
   TailBiteFactorReport,
   TailBiteLocationTree,
   TailBiteOccupancy,
@@ -231,5 +232,10 @@ export class BackendConfigurationPnTailBiteService {
   /** "Which actions work": per action type, the median days to the next bite in the same pen over the last `months` months (1..36). */
   getActionEffectReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteActionEffectReport>> {
     return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/action-effect`), {months});
+  }
+
+  /** "Compare properties": every property the caller manages over the last `weeks` weeks (4..52); not tied to one property. */
+  getCompareReport(weeks: number): Observable<OperationDataResult<TailBiteCompareReport>> {
+    return this.apiBaseService.get(this.url('reports/compare'), {weeks});
   }
 }
