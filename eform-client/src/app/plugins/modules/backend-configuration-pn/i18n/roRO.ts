@@ -1120,4 +1120,11 @@ export const roRO = {
   'What triggers outbreaks': 'Ce declanșează focarele',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Focare în care evaluarea riscului a răspuns da, ultimele {{months}} luni.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} din {{total}} focare evaluate',
+  'Which actions work': 'Ce acțiuni funcționează',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Zile de la înregistrarea cu acțiunea până la următoarea mușcătură în același țarc (mediană). Arată o legătură, nu o cauză.',
+  'Used': 'Folosită',
+  'Median days': 'Zile (mediană)',
+  'No new bites': 'Fără mușcături noi',
+  'No actions registered in the period': 'Nicio acțiune înregistrată în perioadă',
+  'Deleted': 'Ștearsă',
 };

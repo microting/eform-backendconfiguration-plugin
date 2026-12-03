@@ -32,6 +32,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -67,7 +68,8 @@ public interface ITailBiteOutbreakService
 /// cannot be probed. Once the caller is proven a manager of the property, a missing entity is NotFound.
 /// </remarks>
 public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBitePropertyLock propertyLock, ITailBiteAccess access,
-    TimeProvider clock, IEFormCoreService coreHelper) : ITailBiteOutbreakService
+    TimeProvider clock, IEFormCoreService coreHelper, ITailBiteSnapshotLoader loader, ITailBiteDecisionWriter writer,
+    ITailBiteOutbreakNotifier? notifier = null, ILogger<TailBiteOutbreakService>? logger = null) : ITailBiteOutbreakService
 {
     private const int MaxTextLength = 1000; // the Description / WithdrawnReason / CancelReason columns
     private const string Removed = Constants.WorkflowStates.Removed;
@@ -310,8 +312,10 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
         var propertyId = await db.TailBiteRegistrations.AsNoTracking().Where(r => r.Id == registrationId && r.WorkflowState != Removed)
             .Select(r => (int?)r.PropertyId).SingleOrDefaultAsync()
             ?? throw TailBiteForbiddenException.NoAccess();
+        IReadOnlyList<OutbreakOutcome> outcomes = [];
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
+            outcomes = []; // the lock may retry the work
             var trimmed = ValidReason(reason);
             var reg = await db.TailBiteRegistrations.SingleOrDefaultAsync(r => r.Id == registrationId && r.WorkflowState != Removed)
                       ?? throw new TailBiteNotFoundException("Registration not found.");
@@ -321,8 +325,10 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
             reg.CancelledBySiteId = callerSiteId;
             reg.CancelReason = trimmed;
             await reg.Update(db);
-            await CloseOutbreaksNoLongerMetAsync(registrationId, callerSiteId, cancelledAt);
+            var closedIds = await CloseOutbreaksNoLongerMetAsync(registrationId, callerSiteId, cancelledAt);
+            outcomes = await ReleaseRowsAndReevaluateAsync(propertyId, closedIds);
         });
+        await TailBiteRowEvaluation.NotifyOpenedSafelyAsync(notifier, logger, propertyId, outcomes); // after commit
     }
 
     /// <summary>
@@ -331,8 +337,9 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
     /// the canceller at the cancel's moment, whatever its assessment and follow-ups. There is no close-reason column: the
     /// closure is traced by its ClosedAt/ClosedBySiteId matching the registration's CancelledAt/CancelledBySiteId and CancelReason.
     /// An outbreak whose rule version cannot be found stays open, unless nothing live is left behind it.
+    /// Returns the ids of the outbreaks it closed.
     /// </summary>
-    private async Task CloseOutbreaksNoLongerMetAsync(int registrationId, int callerSiteId, DateTime cancelledAt)
+    private async Task<IReadOnlyList<int>> CloseOutbreaksNoLongerMetAsync(int registrationId, int callerSiteId, DateTime cancelledAt)
     {
         var fedOutbreakIds = from link in db.TailBiteOutbreakLinks
                              join row in db.TailBiteRegistrationLocations on link.RegistrationLocationId equals row.Id
@@ -340,7 +347,7 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
                              select link.OutbreakId;
         var outbreaks = await db.TailBiteOutbreaks
             .Where(o => fedOutbreakIds.Contains(o.Id) && o.ClosedAt == null && o.WorkflowState != Removed).ToListAsync();
-        if (outbreaks.Count == 0) return;
+        if (outbreaks.Count == 0) return [];
 
         var ids = outbreaks.Select(o => o.Id).ToList();
         // The rows that count (TailBiteCounting), the same ones PigCountsAsync sums and TailBiteSnapshotLoader feeds the evaluator.
@@ -366,13 +373,49 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
             return OutbreakEvaluator.FiresInSomeWindow(rule, rows);
         }
 
+        var closedIds = new List<int>();
         foreach (var o in outbreaks)
         {
             if (StillMet(o, liveRowsByOutbreak[o.Id].ToList())) continue;
             o.ClosedAt = cancelledAt;
             o.ClosedBySiteId = callerSiteId;
             await o.Update(db);
+            closedIds.Add(o.Id);
         }
+        return closedIds;
+    }
+
+    /// <summary>
+    /// D6: the rows that still count behind an outbreak a cancel closed are released, so they are free to count toward a new
+    /// outbreak. Their links are soft-removed (the link versions keep the history); cancelled and imported rows stay linked,
+    /// as does everything behind an outbreak closed any other way. The released rows are then evaluated as their
+    /// registrations were when they arrived, oldest first, so together with other free rows they can open a new outbreak.
+    /// </summary>
+    private async Task<IReadOnlyList<OutbreakOutcome>> ReleaseRowsAndReevaluateAsync(int propertyId, IReadOnlyList<int> closedOutbreakIds)
+    {
+        if (closedOutbreakIds.Count == 0) return [];
+        // The counting rule of TailBiteCounting, on tracked links so they can be soft-removed.
+        var released = await (from link in db.TailBiteOutbreakLinks
+                              join row in db.TailBiteRegistrationLocations on link.RegistrationLocationId equals row.Id
+                              join reg in db.TailBiteRegistrations on row.RegistrationId equals reg.Id
+                              where closedOutbreakIds.Contains(link.OutbreakId) && link.WorkflowState != Removed
+                                    && row.WorkflowState != Removed && !row.CountUnknown
+                                    && reg.WorkflowState != Removed && reg.CancelledAt == null
+                              select new { Link = link, row.RegistrationId, reg.EffectiveAt }).ToListAsync();
+        foreach (var x in released)
+            await x.Link.Delete(db);
+
+        var outcomes = new List<OutbreakOutcome>();
+        foreach (var byRegistration in released.GroupBy(x => (x.RegistrationId, x.EffectiveAt))
+                     .OrderBy(g => g.Key.EffectiveAt).ThenBy(g => g.Key.RegistrationId))
+        {
+            var (registrationId, effectiveAt) = byRegistration.Key;
+            // Distinct: one row can sit behind two outbreaks the same cancel closed.
+            var rowIds = byRegistration.Select(x => x.Link.RegistrationLocationId).Distinct().ToList();
+            outcomes.AddRange(await TailBiteRowEvaluation.EvaluateAsync(db, loader, writer, propertyId, registrationId, effectiveAt, rowIds));
+        }
+        // A later registration joins the outbreak an earlier one opened: one outcome per outbreak, opened if any pass opened it.
+        return outcomes.GroupBy(o => o.OutbreakId).Select(g => new OutbreakOutcome(g.Key, g.Any(o => o.Opened))).ToList();
     }
 
     // ---------- helpers ----------

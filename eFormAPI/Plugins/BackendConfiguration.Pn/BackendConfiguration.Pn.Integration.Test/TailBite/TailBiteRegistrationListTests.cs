@@ -29,7 +29,8 @@ public class TailBiteRegistrationListTests : TailBiteTestBase
         });
         var access = NewAccess();
         var propertyLock = new TailBitePropertyLock(Db);
-        return new(Db, access, resolver, Clock, new TailBiteOutbreakService(Db, propertyLock, access, Clock, CoreHelper()),
+        return new(Db, access, resolver, Clock, new TailBiteOutbreakService(Db, propertyLock, access, Clock, CoreHelper(),
+                new TailBiteSnapshotLoader(Db), new TailBiteDecisionWriter(Db)),
             new TailBitePhotoQuery(Db), new TailBiteSetupService(Db, propertyLock, access, new TailBiteSnapshotLoader(Db), Clock));
     }
 

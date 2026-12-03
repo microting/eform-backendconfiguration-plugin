@@ -1120,4 +1120,11 @@ export const ltLT = {
   'What triggers outbreaks': 'Kas sukelia protrūkius',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Protrūkiai, kuriuose rizikos vertinimas atsakė taip, paskutiniai {{months}} mėn.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Įvertinta {{assessed}} iš {{total}} protrūkių',
+  'Which actions work': 'Kurios priemonės veikia',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dienos nuo registracijos su priemone iki kito įkandimo tame pačiame garde (mediana). Rodo ryšį, ne priežastį.',
+  'Used': 'Panaudota',
+  'Median days': 'Dienų mediana',
+  'No new bites': 'Naujų įkandimų nėra',
+  'No actions registered in the period': 'Laikotarpiu priemonių neužregistruota',
+  'Deleted': 'Ištrinta',
 };

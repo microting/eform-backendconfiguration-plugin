@@ -3,6 +3,7 @@ import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
+  TailBiteActionEffectReport,
   TailBiteActionType,
   TailBiteAssignableWorker,
   TailBiteFactorReport,
@@ -219,5 +220,10 @@ export class BackendConfigurationPnTailBiteService {
   /** "What triggers outbreaks": yes answers per risk factor over the last `months` months (1..36). */
   getFactorReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteFactorReport>> {
     return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/factors`), {months});
+  }
+
+  /** "Which actions work": per action type, the median days to the next bite in the same pen over the last `months` months (1..36). */
+  getActionEffectReport(propertyId: number, months: number): Observable<OperationDataResult<TailBiteActionEffectReport>> {
+    return this.apiBaseService.get(this.url(`properties/${propertyId}/reports/action-effect`), {months});
   }
 }

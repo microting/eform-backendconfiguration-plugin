@@ -667,6 +667,54 @@ test.describe.serial('Tail biting web admin', () => {
     await tailBite.screenshot('reports');
   });
 
+  // Roadmap A2 (owner decision D3): "Which actions work" — days from a registration with an action to the next bite in the pen.
+  test('reports: which actions work shows the days to the next bite in the same pen', async ({ page }) => {
+    test.setTimeout(300000);
+    const actionTypes = await apiGet<{ id: number; name: string }[]>(page, `properties/${seededPropertyId}/action-types`);
+    expect(actionTypes.length, 'the default action types').toBeGreaterThan(0);
+    const actionType = actionTypes[0];
+    const actionTypeId = int(actionType.id, 'action type id');
+    // The outbreak seed's second registration (Sti 302, bitten, not cancelled) and one 3 days before it in the same pen, without
+    // bites: both carry the action. The earlier one's next bite is 3 days later; the later one is never bitten again.
+    const base = "UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 'created', 0, 0, 1";
+    await runMariadbSql(`
+      SELECT EffectiveAt - INTERVAL 3 DAY, SiteId INTO @t, @s FROM TailBiteRegistrations WHERE Id = ${registrationIds[1]};
+      SELECT LocationId INTO @pen FROM TailBiteRegistrationLocations WHERE RegistrationId = ${registrationIds[1]} LIMIT 1;
+      INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (${seededPropertyId}, @s, @t, @t, @t, UUID(), ${base});
+      SET @r = LAST_INSERT_ID();
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (@r, @pen, 0, 0, 0, ${base});
+      INSERT INTO TailBiteRegistrationActions (RegistrationId, ActionTypeId, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+        VALUES (@r, ${actionTypeId}, ${base}), (${registrationIds[1]}, ${actionTypeId}, ${base});`,
+    'seed a registration with an action 3 days before a bite', customerDatabase('eform-backend-configuration-plugin'));
+
+    const tailBite = new TailBitePage(page);
+    const effect = waitForApiResponse(page, 'GET tail-bite reports/action-effect',
+      (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/properties/${seededPropertyId}/reports/action-effect`),
+      SLOW_API_TIMEOUT); // covers the whole goto
+    ignoreUnhandledRejections(effect);
+    await tailBite.goto('reports', property.name);
+    const body = await (await effect).json();
+    expect(body.success, `GET reports/action-effect -> ${body.message}`).toBe(true);
+
+    await expect(page.locator(`#tailBiteReportAction-${actionTypeId}`)).toContainText(actionType.name, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#tailBiteReportActionUsed-${actionTypeId}`)).toHaveText('2');
+    await expect(page.locator(`#tailBiteReportActionMedian-${actionTypeId}`)).toHaveText('3');
+    await expect(page.locator(`#tailBiteReportActionNoNewBites-${actionTypeId}`)).toHaveText('1');
+    await expect(page.locator('[id^="tailBiteReportAction-"]')).toHaveCount(1);
+
+    // Another period (picked by position, the labels are translated: the first option is 6 months) asks again.
+    await page.locator('#tailBiteReportActionsMonths').click({ timeout: UI_TIMEOUT });
+    const panel = page.locator('.ng-dropdown-panel');
+    await panel.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    const shorter = await tailBite.expectApi('GET', /^\/properties\/\d+\/reports\/action-effect$/,
+      () => panel.locator('.ng-option').nth(0).click({ timeout: UI_TIMEOUT }));
+    expect(new URL(shorter.url()).searchParams.get('months')).toBe('6');
+    await expect(page.locator(`#tailBiteReportActionMedian-${actionTypeId}`)).toHaveText('3', { timeout: UI_TIMEOUT });
+    await tailBite.screenshot('reports-actions');
+  });
+
   // The manager-only tabs (Outbreaks, Reports) are shown only when my-properties flags the caller a manager of the property; the
   // admin login is the property's tail-bite manager (the managers test), so it is offered every tab.
   test('tabs: a tail-bite manager is flagged as one and is offered the Outbreaks tab', async ({ page }) => {

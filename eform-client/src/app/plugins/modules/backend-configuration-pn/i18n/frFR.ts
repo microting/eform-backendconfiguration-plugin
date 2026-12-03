@@ -1242,4 +1242,11 @@ export const frFR = {
   'What triggers outbreaks': 'Ce qui déclenche les foyers',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Foyers pour lesquels l\'évaluation des risques a répondu oui, {{months}} derniers mois.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} foyers évalués sur {{total}}',
+  'Which actions work': 'Quelles actions fonctionnent',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Jours entre l\'enregistrement avec l\'action et la morsure suivante dans la même case (médiane). Montre un lien, pas une cause.',
+  'Used': 'Utilisée',
+  'Median days': 'Jours médians',
+  'No new bites': 'Aucune nouvelle morsure',
+  'No actions registered in the period': 'Aucune action enregistrée sur la période',
+  'Deleted': 'Supprimée',
 };

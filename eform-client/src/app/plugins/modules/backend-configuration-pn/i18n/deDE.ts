@@ -1420,4 +1420,11 @@ export const deDE = {
   'What triggers outbreaks': 'Was Ausbrüche auslöst',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Ausbrüche, bei denen die Risikobewertung mit Ja beantwortet wurde, letzte {{months}} Monate.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} von {{total}} Ausbrüchen bewertet',
+  'Which actions work': 'Welche Maßnahmen wirken',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Tage von der Registrierung mit der Maßnahme bis zum nächsten Biss in derselben Bucht (Median). Zeigt einen Zusammenhang, keine Ursache.',
+  'Used': 'Verwendet',
+  'Median days': 'Median Tage',
+  'No new bites': 'Keine neuen Bisse',
+  'No actions registered in the period': 'Keine Maßnahmen im Zeitraum registriert',
+  'Deleted': 'Gelöscht',
 };

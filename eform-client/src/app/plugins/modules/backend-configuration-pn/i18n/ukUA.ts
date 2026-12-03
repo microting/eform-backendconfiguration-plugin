@@ -1243,4 +1243,11 @@ export const ukUA = {
   'What triggers outbreaks': 'Що спричиняє спалахи',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Спалахи, де оцінка ризику відповіла «так», за останні {{months}} місяців.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Оцінено {{assessed}} з {{total}} спалахів',
+  'Which actions work': 'Які заходи працюють',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Дні від реєстрації із заходом до наступного укусу в тому самому станку (медіана). Показує зв’язок, а не причину.',
+  'Used': 'Використано',
+  'Median days': 'Медіана днів',
+  'No new bites': 'Нових укусів немає',
+  'No actions registered in the period': 'За період заходів не зареєстровано',
+  'Deleted': 'Видалено',
 };

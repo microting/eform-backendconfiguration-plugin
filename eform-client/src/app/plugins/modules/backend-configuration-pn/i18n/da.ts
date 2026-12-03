@@ -1395,4 +1395,11 @@ export const da = {
   'What triggers outbreaks': 'Hvad udløser udbrud',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Udbrud hvor risikovurderingen svarede ja, de sidste {{months}} måneder.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} af {{total}} udbrud vurderet',
+  'Which actions work': 'Hvilke handlinger virker',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dage fra registreringen med handlingen til næste bid i samme sti (median). Viser en sammenhæng, ikke en årsag.',
+  'Used': 'Brugt',
+  'Median days': 'Mediandage',
+  'No new bites': 'Ingen nye bid',
+  'No actions registered in the period': 'Ingen handlinger registreret i perioden',
+  'Deleted': 'Slettet',
 };
