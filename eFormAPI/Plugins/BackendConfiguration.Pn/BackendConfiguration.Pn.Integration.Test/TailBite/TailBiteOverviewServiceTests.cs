@@ -283,7 +283,8 @@ public class TailBiteOverviewServiceTests : TailBiteTestBase
         var cancelledAway = await OutbreakAsync(StableAId, rowIds: rowIds[0]);
         var stillOpen = await OutbreakAsync(StableBId);
         Db.ChangeTracker.Clear();
-        await new TailBiteOutbreakService(Db, new TailBitePropertyLock(Db), NewAccess(), Clock, CoreHelper())
+        await new TailBiteOutbreakService(Db, new TailBitePropertyLock(Db), NewAccess(), Clock, CoreHelper(),
+                new TailBiteSnapshotLoader(Db), new TailBiteDecisionWriter(Db))
             .CancelRegistrationAsync(ManagerSite, reg.Id, "Registreret på forkert sti");
         Assert.That((await Db.TailBiteOutbreaks.AsNoTracking().SingleAsync(o => o.Id == cancelledAway.Id)).ClosedAt, Is.Not.Null,
             "precondition: the cancel closes the outbreak it fed");
