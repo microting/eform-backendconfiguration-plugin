@@ -11,6 +11,7 @@ import {TranslateModule} from '@ngx-translate/core';
 import {Subscription, filter} from 'rxjs';
 import {TailBitePropertyStatus} from '../../../../models';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {TAIL_BITE_BASE, TailBiteTab, TailBiteTabLink, parseTailBiteUrl, visibleTailBiteTabs} from '../../shared/tail-bite-route';
 import {PropertySelectWidthDirective} from '../../../../directives';
 import {COMPLIANCE_REPORT_BASE} from '../../../compliance-report/store';
@@ -32,6 +33,7 @@ import {COMPLIANCE_REPORT_BASE} from '../../../compliance-report/store';
 export class TailBiteShellComponent implements OnInit, OnDestroy {
   private service = inject(BackendConfigurationPnTailBiteService);
   private router = inject(Router);
+  private openCount = inject(TailBiteOpenCountService);
 
   readonly base = TAIL_BITE_BASE;
   /** The authority report is the Halebid section of the compliance Rapport; the header links to it for the property. */
@@ -51,6 +53,13 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.sub = this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.syncFromUrl());
+    // A page changed the open outbreaks without navigating: reload the badge of the property shown.
+    this.sub.add(this.openCount.changed$.subscribe(() => {
+      const property = this.properties?.find((p) => p.propertyId === this.propertyId);
+      if (property) {
+        this.refreshOpenOutbreaks(property);
+      }
+    }));
     this.syncFromUrl();
     this.service.getMyProperties().subscribe({
       next: (res) => {
@@ -110,8 +119,8 @@ export class TailBiteShellComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Loads the open-outbreaks badge, on a property change and after every navigation (closing an outbreak or cancelling a
-   * registration can change it). Only for a manager: the endpoint is manager-only, like the Outbreaks tab it sits on. A
+   * Loads the open-outbreaks badge, on a property change, after every navigation, and when a page signals a change
+   * through TailBiteOpenCountService. Only for a manager: the endpoint is manager-only, like the Outbreaks tab it sits on. A
    * new property starts without a badge; the same property keeps its count until the refreshed one arrives.
    */
   private refreshOpenOutbreaks(property: TailBitePropertyStatus): void {

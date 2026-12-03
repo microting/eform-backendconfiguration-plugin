@@ -4,6 +4,7 @@ import {TestBed} from '@angular/core/testing';
 import {NavigationEnd, Router} from '@angular/router';
 import {Subject, of, throwError} from 'rxjs';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {TailBiteShellComponent} from './tail-bite-shell.component';
 
 describe('TailBiteShellComponent', () => {
@@ -24,6 +25,8 @@ describe('TailBiteShellComponent', () => {
     component = TestBed.runInInjectionContext(() => new TailBiteShellComponent());
     component.ngOnInit();
   };
+
+  const openCount = () => TestBed.inject(TailBiteOpenCountService);
 
   const navigateTo = (url: string) => {
     router.url = url;
@@ -190,6 +193,37 @@ describe('TailBiteShellComponent', () => {
       answers[4].next({success: true, model: {open: 5, withoutAssessment: 5}});
       answers[1].next({success: true, model: {open: 9, withoutAssessment: 0}});
       expect(component.openOutbreaks).toBe(5);
+    });
+
+    it('reloads the count when a page signals a change, without a navigation', () => {
+      create(`${base}/1/outbreaks/12`);
+      expect(component.openOutbreaks).toBe(2);
+      getOpenOutbreakCount.mockReturnValue(of({success: true, model: {open: 0, withoutAssessment: 0}}));
+      openCount().refresh();
+      expect(getOpenOutbreakCount).toHaveBeenCalledTimes(2);
+      expect(getOpenOutbreakCount).toHaveBeenLastCalledWith(1);
+      expect(component.openOutbreaks).toBe(0);
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('drops the answer a signalled reload has replaced', () => {
+      const answers = [new Subject<unknown>(), new Subject<unknown>()];
+      create(`${base}/1/outbreaks/12`);
+      getOpenOutbreakCount.mockReturnValueOnce(answers[0]).mockReturnValueOnce(answers[1]);
+      openCount().refresh();
+      openCount().refresh();
+      answers[1].next({success: true, model: {open: 1, withoutAssessment: 0}});
+      answers[0].next({success: true, model: {open: 7, withoutAssessment: 0}});
+      expect(component.openOutbreaks).toBe(1);
+    });
+
+    it('ignores a signal on a property where the caller is not a manager, and after the shell is gone', () => {
+      create(`${base}/3/locations`);
+      openCount().refresh();
+      expect(getOpenOutbreakCount).not.toHaveBeenCalled();
+      component.ngOnDestroy();
+      openCount().refresh();
+      expect(getOpenOutbreakCount).not.toHaveBeenCalled();
     });
 
     it('keeps the current count on the same property until the refreshed one arrives', () => {

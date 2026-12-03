@@ -24,6 +24,7 @@ import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {whenRefused} from '../../shared/tail-bite-confirm';
 import {copenhagenDateTime, toDateOnly} from '../../shared/tail-bite-dates';
 import {memoize} from '../../shared/tail-bite-memo';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {TailBitePhotoBlobs} from '../../shared/tail-bite-photo-blobs';
 import {propertyIdParam} from '../../shared/tail-bite-route';
 import {liveNodes, orderedNodes, pathOptions} from '../../shared/tail-bite-tree';
@@ -62,6 +63,7 @@ export class TailBiteRegistrationsPageComponent implements OnInit, OnDestroy {
   private dialog = inject(MatDialog);
   private overlay = inject(Overlay);
   private translate = inject(TranslateService);
+  private openCount = inject(TailBiteOpenCountService);
 
   readonly columns = ['effectiveAt', 'location', 'minor', 'severe', 'actions', 'siteName', 'photos', 'outbreaks', 'status'];
   readonly pageSizeOptions = [25, 50, 100, 200];
@@ -222,6 +224,10 @@ export class TailBiteRegistrationsPageComponent implements OnInit, OnDestroy {
     askText(this.dialog, this.overlay, {title: this.translate.instant('Cancel registration'), label: 'Reason', maxLength: 1000},
       (reason) => this.service.cancelRegistration(row.registrationId, reason).pipe(whenRefused(() => this.load())))
       .pipe(finalize(() => (this.busy = false)))
-      .subscribe(() => this.load());
+      .subscribe(() => {
+        this.load();
+        // A cancel can close an outbreak: the shell reloads its open-outbreaks badge.
+        this.openCount.refresh();
+      });
   }
 }
