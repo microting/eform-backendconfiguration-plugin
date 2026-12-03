@@ -1236,4 +1236,11 @@ export const fiFI = {
   'What triggers outbreaks': 'Mikä laukaisee puhkeamiset',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Puhkeamiset, joissa riskinarviointi vastasi kyllä, viimeiset {{months}} kuukautta.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}}/{{total}} puhkeamista arvioitu',
+  'Which actions work': 'Mitkä toimenpiteet toimivat',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Päivät toimenpiteen sisältävästä kirjauksesta seuraavaan puremaan samassa karsinassa (mediaani). Näyttää yhteyden, ei syytä.',
+  'Used': 'Käytetty',
+  'Median days': 'Mediaanipäivät',
+  'No new bites': 'Ei uusia puremia',
+  'No actions registered in the period': 'Ei kirjattuja toimenpiteitä jaksolla',
+  'Deleted': 'Poistettu',
 };

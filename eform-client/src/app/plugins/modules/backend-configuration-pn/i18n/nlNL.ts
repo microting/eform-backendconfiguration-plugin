@@ -1236,4 +1236,11 @@ export const nlNL = {
   'What triggers outbreaks': 'Wat uitbraken veroorzaakt',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Uitbraken waarbij de risicobeoordeling ja antwoordde, laatste {{months}} maanden.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} van {{total}} uitbraken beoordeeld',
+  'Which actions work': 'Welke maatregelen werken',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dagen van de registratie met de maatregel tot de volgende beet in hetzelfde hok (mediaan). Toont een verband, geen oorzaak.',
+  'Used': 'Gebruikt',
+  'Median days': 'Mediaan dagen',
+  'No new bites': 'Geen nieuwe beten',
+  'No actions registered in the period': 'Geen maatregelen geregistreerd in de periode',
+  'Deleted': 'Verwijderd',
 };

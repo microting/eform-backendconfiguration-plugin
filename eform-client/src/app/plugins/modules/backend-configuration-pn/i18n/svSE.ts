@@ -1236,4 +1236,11 @@ export const svSE = {
   'What triggers outbreaks': 'Vad utlöser utbrott',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Utbrott där riskbedömningen svarade ja, senaste {{months}} månaderna.',
   '{{assessed}} of {{total}} outbreaks assessed': '{{assessed}} av {{total}} utbrott bedömda',
+  'Which actions work': 'Vilka åtgärder fungerar',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dagar från registreringen med åtgärden till nästa bett i samma box (median). Visar ett samband, inte en orsak.',
+  'Used': 'Använd',
+  'Median days': 'Mediandagar',
+  'No new bites': 'Inga nya bett',
+  'No actions registered in the period': 'Inga åtgärder registrerade under perioden',
+  'Deleted': 'Borttagen',
 };

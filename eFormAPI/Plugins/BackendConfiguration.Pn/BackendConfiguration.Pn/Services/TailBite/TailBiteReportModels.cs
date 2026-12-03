@@ -43,3 +43,14 @@ public sealed record TailBiteFactorCount(TailBiteFactor Factor, int Yes);
 /// </summary>
 public sealed record TailBiteFactorReport(DateTime From, DateTime To, int Outbreaks, int Assessed, int NotAssessed,
     IReadOnlyList<TailBiteFactorCount> Factors);
+
+/// <summary>
+/// One action type of "Which actions work" (owner decision D3). <see cref="Used"/> counts the counted registration rows (one per
+/// pen) that carried the action in the period; <see cref="MedianDays"/> is the median of whole days (elapsed time floored) from
+/// such a row to the next bitten counted row in the same pen, null when none was bitten again; those never bitten again are
+/// counted in <see cref="NoNewBites"/> only. A deleted action type keeps its name, flagged <see cref="Deleted"/>.
+/// </summary>
+public sealed record TailBiteActionEffect(int ActionTypeId, string Name, bool Deleted, int Used, double? MedianDays, int NoNewBites);
+
+/// <summary>"Which actions work": the actions registered from <see cref="From"/> (Copenhagen midnight, as UTC) up to <see cref="To"/> (now), most used first.</summary>
+public sealed record TailBiteActionEffectReport(DateTime From, DateTime To, IReadOnlyList<TailBiteActionEffect> Actions);

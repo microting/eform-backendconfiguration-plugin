@@ -10,7 +10,9 @@ import {TranslateModule} from '@ngx-translate/core';
 import {BehaviorSubject, Subscription, catchError, combineLatest, of, switchMap, tap} from 'rxjs';
 import {TAIL_BITE_FACTORS, TailBiteFactor, TailBiteFactorReport} from '../../../../models';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
+import {TAIL_BITE_REPORT_PERIODS} from '../../shared/tail-bite-report-periods';
 import {propertyIdParam} from '../../shared/tail-bite-route';
+import {TailBiteActionEffectCardComponent} from '../tail-bite-action-effect-card/tail-bite-action-effect-card.component';
 
 /** One bar of "What triggers outbreaks": `key` is the factor's enum name (the element ids), `percent` its share of the assessed outbreaks. */
 export interface TailBiteFactorRow {
@@ -41,17 +43,13 @@ export function toFactorRows(report: TailBiteFactorReport): TailBiteFactorRow[] 
 @Component({
   selector: 'app-tail-bite-reports-page',
   templateUrl: './tail-bite-reports-page.component.html',
-  imports: [NgFor, NgIf, FormsModule, MatCardModule, MatFormFieldModule, MatProgressBarModule, MtxSelectModule, TranslateModule],
+  imports: [NgFor, NgIf, FormsModule, TailBiteActionEffectCardComponent, MatCardModule, MatFormFieldModule, MatProgressBarModule, MtxSelectModule, TranslateModule],
 })
 export class TailBiteReportsPageComponent implements OnInit, OnDestroy {
   private service = inject(BackendConfigurationPnTailBiteService);
   private route = inject(ActivatedRoute);
 
-  readonly periods = [
-    {months: 6, label: 'Last 6 months'},
-    {months: 12, label: 'Last 12 months'},
-    {months: 24, label: 'Last 24 months'},
-  ];
+  readonly periods = TAIL_BITE_REPORT_PERIODS;
   private months$ = new BehaviorSubject(12);
   /** Null while loading, and after a refused or failed request. */
   report: TailBiteFactorReport | null = null;

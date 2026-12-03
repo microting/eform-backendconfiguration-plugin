@@ -1113,4 +1113,11 @@ export const hrHR = {
   'What triggers outbreaks': 'Što pokreće izbijanja',
   'Outbreaks where the risk assessment answered yes, last {{months}} months.': 'Izbijanja u kojima je procjena rizika odgovorila da, zadnjih {{months}} mjeseci.',
   '{{assessed}} of {{total}} outbreaks assessed': 'Procijenjeno {{assessed}} od {{total}} izbijanja',
+  'Which actions work': 'Koje mjere djeluju',
+  'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.': 'Dani od registracije s mjerom do sljedećeg ugriza u istom boksu (medijan). Pokazuje povezanost, ne uzrok.',
+  'Used': 'Korišteno',
+  'Median days': 'Medijan dana',
+  'No new bites': 'Nema novih ugriza',
+  'No actions registered in the period': 'Nema mjera registriranih u razdoblju',
+  'Deleted': 'Izbrisano',
 };
