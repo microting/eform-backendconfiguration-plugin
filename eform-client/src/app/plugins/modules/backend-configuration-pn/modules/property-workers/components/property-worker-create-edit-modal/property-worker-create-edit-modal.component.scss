@@ -127,3 +127,15 @@
   }
 }
 
+
+/* Confirmed phone / e-mail: a round check mark in the field (colours: tag-success). */
+.contact-ok-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  border-radius: 50%;
+  font-size: 16px;
+}

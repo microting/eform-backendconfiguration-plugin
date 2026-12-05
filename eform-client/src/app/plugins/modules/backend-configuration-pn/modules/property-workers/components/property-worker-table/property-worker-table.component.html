@@ -81,7 +81,29 @@
 </ng-template>
 
 <ng-template #phoneNumberTpl let-row let-i="index">
-  <div class="phoneNumber" id="phoneNumber-{{i}}">{{ row.phoneNumber }}</div>
+  <div class="contact-cell">
+    <div class="phoneNumber" id="phoneNumber-{{i}}">{{ row.phoneNumber }}</div>
+    @let phoneStatus = contactStatus(row);
+    @if (phoneStatus && row.phoneNumber) {
+      <ng-container *ngTemplateOutlet="phoneContactMarkTpl; context: {confirmed: phoneConfirmed(row, phoneStatus), id: 'phoneNumberContact-' + i}"></ng-container>
+    }
+  </div>
+</ng-template>
+
+<!-- Phone confirmed on my.microting.com: a check mark, or "Ikke bekræftet". -->
+<ng-template #phoneContactMarkTpl let-confirmed="confirmed" let-id="id">
+  @if (confirmed) {
+    <mat-icon
+      class="tag-success contact-ok-mark"
+      [id]="id"
+      data-contact="confirmed"
+      [matTooltip]="'Confirmed' | translate"
+      [attr.aria-label]="'Confirmed' | translate">check</mat-icon>
+  } @else {
+    <mat-chip [id]="id" data-contact="not-confirmed">
+      <span>{{ 'Not confirmed' | translate }}</span>
+    </mat-chip>
+  }
 </ng-template>
 
 <ng-template #languageTpl let-row let-i="index">

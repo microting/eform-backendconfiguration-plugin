@@ -42,3 +42,21 @@
   }
 }
 
+
+/* Phone with its confirmation mark (colours: tag-success, plain chip). */
+.contact-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.contact-ok-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 16px;
+}
