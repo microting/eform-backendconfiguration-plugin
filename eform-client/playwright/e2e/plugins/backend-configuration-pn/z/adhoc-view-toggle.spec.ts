@@ -25,13 +25,13 @@ async function login(page: Page): Promise<void> {
 }
 
 async function expectListChecked(adhocPage: BackendConfigurationAdhocPage): Promise<void> {
-  await expect(adhocPage.viewListBtn()).toHaveClass(/mat-button-toggle-checked/, { timeout: UI_TIMEOUT });
+  await expect(adhocPage.viewListBtn()).toHaveClass(/\bactive\b/, { timeout: UI_TIMEOUT });
   await expect(adhocPage.viewListRadio()).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
   await expect(adhocPage.viewHistoryRadio()).toHaveAttribute('aria-checked', 'false', { timeout: UI_TIMEOUT });
 }
 
 async function expectHistoryChecked(adhocPage: BackendConfigurationAdhocPage): Promise<void> {
-  await expect(adhocPage.viewHistoryBtn()).toHaveClass(/mat-button-toggle-checked/, { timeout: UI_TIMEOUT });
+  await expect(adhocPage.viewHistoryBtn()).toHaveClass(/\bactive\b/, { timeout: UI_TIMEOUT });
   await expect(adhocPage.viewHistoryRadio()).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
   await expect(adhocPage.viewListRadio()).toHaveAttribute('aria-checked', 'false', { timeout: UI_TIMEOUT });
 }
@@ -44,9 +44,9 @@ test.describe('Adhoc overblik — toggle-group switchers (#1331)', () => {
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
 
-    // A stock single-select group: radiogroup semantics, no aria-pressed.
-    await expect(page.locator('mat-button-toggle-group.adhoc-view-toggle')).toHaveAttribute('role', 'radiogroup', { timeout: UI_TIMEOUT });
-    await expect(adhocPage.viewListBtn()).toHaveJSProperty('tagName', 'MAT-BUTTON-TOGGLE', { timeout: UI_TIMEOUT });
+    // The workspace .segmented control: radiogroup semantics, role=radio buttons.
+    await expect(page.locator('.segmented.adhoc-view-toggle')).toHaveAttribute('role', 'radiogroup', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.viewListBtn()).toHaveAttribute('role', 'radio', { timeout: UI_TIMEOUT });
     await expectListChecked(adhocPage);
 
     await adhocPage.goToHistory();
@@ -63,8 +63,7 @@ test.describe('Adhoc overblik — toggle-group switchers (#1331)', () => {
     await adhocPage.historyView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await expectHistoryChecked(adhocPage);
 
-    // Arrow keys select through the group's keydown handler, not a click, so
-    // this proves the navigation hangs off the group's (change).
+    // Arrow keys select through the option's keydown handler, not a click.
     await adhocPage.viewHistoryRadio().focus();
     await page.keyboard.press('ArrowLeft');
     await expect(page).toHaveURL(LIST_URL, { timeout: UI_TIMEOUT });

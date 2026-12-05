@@ -9,8 +9,6 @@ vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class
 import {of, Subject} from 'rxjs';
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {By} from '@angular/platform-browser';
-import {MatButtonToggleGroup, MatButtonToggleModule} from '@angular/material/button-toggle';
 import {TranslateModule} from '@ngx-translate/core';
 import {Router, ActivatedRoute} from '@angular/router';
 import {Store} from '@ngrx/store';
@@ -200,25 +198,20 @@ describe('AdhocContainerComponent', () => {
 });
 
 /**
- * The Overblik/Historik switcher (#1331): a stock mat-button-toggle-group
- * whose value is derived from the route and whose (change) navigates.
- * Rendered through TestBed with only MatButtonToggleModule real; the
- * filters, table, pagination and router-outlet are unknown elements under
- * NO_ERRORS_SCHEMA.
+ * The Overblik/Historik switcher: the workspace `.segmented` radiogroup whose
+ * checked option is derived from the route and whose click/arrow keys
+ * navigate. Rendered through TestBed; the filters, table, pagination and
+ * router-outlet are unknown elements under NO_ERRORS_SCHEMA.
  */
 describe('AdhocContainerComponent — view switcher', () => {
   let fixture: ComponentFixture<AdhocContainerComponent>;
   let routerSpy: {url: string; navigate: Mock};
   let routeStub: {snapshot: {firstChild: any}};
 
-  const group = (): MatButtonToggleGroup =>
-    fixture.debugElement.query(By.directive(MatButtonToggleGroup)).injector.get(MatButtonToggleGroup);
+  const group = (): HTMLElement => fixture.nativeElement.querySelector('.segmented[role="radiogroup"]');
 
-  const toggleHost = (view: AdhocViewMode): HTMLElement =>
+  const option = (view: AdhocViewMode): HTMLButtonElement =>
     fixture.nativeElement.querySelector(`#backend-configuration-pn-adhoc-view-${view}`);
-
-  const innerButton = (view: AdhocViewMode): HTMLButtonElement =>
-    fixture.nativeElement.querySelector(`#backend-configuration-pn-adhoc-view-${view}-button`);
 
   /** Simulates the router landing on a URL: the snapshot is replaced, as on any navigation. */
   const landOn = (view: AdhocViewMode): void => {
@@ -226,12 +219,20 @@ describe('AdhocContainerComponent — view switcher', () => {
     detectChanges(fixture);
   };
 
-  /** Exactly `view` is checked: group value plus aria-checked on both inner buttons. */
+  const press = (view: AdhocViewMode, key: string): void => {
+    option(view).dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+    detectChanges(fixture);
+  };
+
+  /** Exactly `view` is checked: aria-checked, .active and the roving tabindex agree. */
   const expectChecked = (view: AdhocViewMode): void => {
     const other: AdhocViewMode = view === 'list' ? 'history' : 'list';
-    expect(group().value).toBe(view);
-    expect(innerButton(view).getAttribute('aria-checked')).toBe('true');
-    expect(innerButton(other).getAttribute('aria-checked')).toBe('false');
+    expect(option(view).getAttribute('aria-checked')).toBe('true');
+    expect(option(other).getAttribute('aria-checked')).toBe('false');
+    expect(option(view).classList).toContain('active');
+    expect(option(other).classList).not.toContain('active');
+    expect(option(view).getAttribute('tabindex')).toBe('0');
+    expect(option(other).getAttribute('tabindex')).toBe('-1');
   };
 
   beforeEach(() => {
@@ -239,7 +240,7 @@ describe('AdhocContainerComponent — view switcher', () => {
     routeStub = {snapshot: {firstChild: null}};
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), MatButtonToggleModule],
+      imports: [TranslateModule.forRoot()],
       providers: [
         {provide: Router, useValue: routerSpy},
         {provide: ActivatedRoute, useValue: routeStub},
@@ -261,7 +262,7 @@ describe('AdhocContainerComponent — view switcher', () => {
         {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
       ],
       schemas: [NO_ERRORS_SCHEMA],
-    }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule, MatButtonToggleModule], schemas: [NO_ERRORS_SCHEMA]}});
+    }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
 
     fixture = TestBed.createComponent(AdhocContainerComponent);
     detectChanges(fixture);
@@ -271,19 +272,17 @@ describe('AdhocContainerComponent — view switcher', () => {
     fixture.destroy();
   });
 
-  it('renders a toggle group with the ids on the mat-button-toggle hosts and <id>-button inside', () => {
+  it('renders a .segmented radiogroup with role=radio buttons carrying the ids', () => {
     expect(group()).toBeTruthy();
+    expect(group().classList).toContain('segmented');
     for (const view of ['list', 'history'] as const) {
-      expect(toggleHost(view).tagName.toLowerCase()).toBe('mat-button-toggle');
-      expect(innerButton(view)).toBeTruthy();
+      expect(option(view).tagName.toLowerCase()).toBe('button');
+      expect(option(view).getAttribute('role')).toBe('radio');
     }
-    // The old routerLink host would have added a second tab stop (tabindex=0 on the host).
-    expect(toggleHost('list').getAttribute('tabindex')).toBeNull();
   });
 
   it('checks Overblik on the list route', () => {
     expectChecked('list');
-    expect(toggleHost('list').classList).toContain('mat-button-toggle-checked');
   });
 
   it('follows the route in both directions (a click, or browser back/forward)', () => {
@@ -295,7 +294,7 @@ describe('AdhocContainerComponent — view switcher', () => {
   });
 
   it('clicking Historik navigates to the history child route', () => {
-    innerButton('history').click();
+    option('history').click();
     detectChanges(fixture);
 
     expect(routerSpy.navigate).toHaveBeenCalledTimes(1);
@@ -305,7 +304,7 @@ describe('AdhocContainerComponent — view switcher', () => {
   it('clicking Overblik from Historik navigates back to the container route', () => {
     landOn('history');
 
-    innerButton('list').click();
+    option('list').click();
     detectChanges(fixture);
 
     expect(routerSpy.navigate).toHaveBeenCalledTimes(1);
@@ -313,9 +312,34 @@ describe('AdhocContainerComponent — view switcher', () => {
   });
 
   it('re-clicking the already-checked Overblik does not navigate', () => {
-    innerButton('list').click();
+    option('list').click();
     detectChanges(fixture);
 
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+  });
+
+  it('ArrowRight on Overblik navigates to Historik; ArrowLeft on Historik back (wrapping)', () => {
+    press('list', 'ArrowRight');
+    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['history'], {relativeTo: routeStub});
+
+    landOn('history');
+    press('history', 'ArrowLeft');
+    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['./'], {relativeTo: routeStub});
+
+    routerSpy.navigate.mockClear();
+    landOn('list');
+    press('list', 'ArrowLeft'); // wraps to the last option
+    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['history'], {relativeTo: routeStub});
+  });
+
+  it('Home/End select the first/last option; other keys do nothing', () => {
+    landOn('history');
+    press('history', 'Home');
+    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['./'], {relativeTo: routeStub});
+
+    routerSpy.navigate.mockClear();
+    press('history', 'End'); // already the last, checked option
+    press('list', 'a');
     expect(routerSpy.navigate).not.toHaveBeenCalled();
   });
 });
