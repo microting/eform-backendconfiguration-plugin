@@ -23,9 +23,15 @@ const JANE = { siteId: 9101, name: 'Jane Doe', email: 'jane.doe@example.org', ph
 const JOHN = { siteId: 9102, name: 'John Doe', email: 'john.doe@example.org', phone: '+4587654321' };
 const NEW_PHONE = '+4511223344';
 
+/**
+ * A row as index-device-user returns it. createdAt / updatedAt are required: the ID cell formats
+ * them for admins (date-fns `format`), and an undefined date throws there, which stops the grid
+ * rendering every cell after the ID (CI run 47517992069: rows with only "9101" in them).
+ */
 function workerRow(w: typeof JANE): Record<string, unknown> {
   const [first, last] = w.name.split(' ');
   return {
+    createdAt: '2026-11-02T08:00:00', updatedAt: '2026-11-30T08:00:00',
     id: w.siteId, siteId: w.siteId, siteUid: w.siteId, siteName: w.name, fullName: w.name,
     userFirstName: first, userLastName: last, workerEmail: w.email, phoneNumber: w.phone,
     propertyNames: [], propertyIds: [], tags: [], languageCode: 'da', language: 'Dansk', languageId: 1,
