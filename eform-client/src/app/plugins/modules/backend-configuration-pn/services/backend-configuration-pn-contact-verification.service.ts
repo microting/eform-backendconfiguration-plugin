@@ -1,6 +1,6 @@
 import {Injectable, inject} from '@angular/core';
 import {Observable, forkJoin, of} from 'rxjs';
-import {catchError, map} from 'rxjs/operators';
+import {catchError, defaultIfEmpty, map} from 'rxjs/operators';
 import {OperationDataResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 
@@ -54,7 +54,9 @@ export class BackendConfigurationPnContactVerificationService {
 
   /**
    * Status of each e-mail, in batches. A batch that is refused or fails over HTTP (5xx, a host
-   * without the endpoint) adds no rows; the other batches still count.
+   * without the endpoint) adds no rows; the other batches still count. The host's error
+   * interceptor completes some failed GETs without a value (EMPTY), so each batch defaults to
+   * null: forkJoin would otherwise never emit.
    */
   getStatus(emails: string[]): Observable<ContactUserStatusModel[]> {
     const unique = [...new Set(emails.map(e => (e ?? '').trim()).filter(e => e.length > 0))];
@@ -69,7 +71,10 @@ export class BackendConfigurationPnContactVerificationService {
       this.apiBaseService.getNoToast<ContactUserStatusModel[]>(
         BackendConfigurationContactVerificationMethods.Status,
         {emails: batch.join(',')},
-      ).pipe(catchError(() => of(null))) as Observable<OperationDataResult<ContactUserStatusModel[]> | null>,
+      ).pipe(
+        catchError(() => of(null)),
+        defaultIfEmpty(null),
+      ) as Observable<OperationDataResult<ContactUserStatusModel[]> | null>,
     )).pipe(
       map(results => results.flatMap(r => (r?.success && r.model) ? r.model : [])),
     );

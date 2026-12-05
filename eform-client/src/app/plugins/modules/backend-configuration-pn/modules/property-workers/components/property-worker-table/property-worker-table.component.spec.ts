@@ -6,7 +6,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {TranslateService} from '@ngx-translate/core';
 import {Store} from '@ngrx/store';
-import {Observable, of, throwError} from 'rxjs';
+import {NEVER, Observable, of, throwError} from 'rxjs';
 import {AuthService, DeviceUserService} from 'src/app/common/services';
 import {AuthStateService} from 'src/app/common/store';
 import {selectAuthIsAdmin, selectCurrentUserIsFirstUser} from 'src/app/state';
@@ -147,6 +147,25 @@ describe('PropertyWorkerTableComponent contact confirmation status', () => {
     const {component} = createComponent({isAdmin: true, contactRows: statusRows});
     withRows(component);
     expect(component.contactStatus(rows[2])).toBeNull();
+  });
+
+  it('marks the phone confirmed only for the number on the row', () => {
+    const {component} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    const jane = component.contactStatus(rows[0])!;
+    expect(component.phoneConfirmed(rows[0], jane)).toBe(true);
+    expect(component.phoneConfirmed({...rows[0], phoneNumber: '12345678'}, jane)).toBe(true);
+    expect(component.phoneConfirmed({...rows[0], phoneNumber: '+4511223344'}, jane)).toBe(false);
+    expect(component.phoneConfirmed(rows[1], component.contactStatus(rows[1])!)).toBe(false);
+  });
+
+  it('drops the old marks as soon as a reload starts', () => {
+    const {component, getStatus} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    expect(component.contactStatus(rows[0])).not.toBeNull();
+    getStatus.mockReturnValue(NEVER);
+    withRows(component);
+    expect(component.contactStatus(rows[0])).toBeNull();
   });
 
   it('a failing status call leaves no marks and no error', () => {

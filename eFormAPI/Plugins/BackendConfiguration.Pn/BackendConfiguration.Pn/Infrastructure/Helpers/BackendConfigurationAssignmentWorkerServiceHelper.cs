@@ -829,10 +829,54 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
             }
         }
 
-        // The login user carries the phone so the tenant sync reaches my.microting.com;
-        // an empty entry clears it rather than storing blanks.
-        private static string? NormalizedUserPhone(string? phoneNumber) =>
-            string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+        /// <summary>
+        /// The phone as the login user carries it to my.microting.com: E.164 the way the host's
+        /// ContactVerificationService.ToE164 reads it (spaces and dashes dropped, a leading 00 is +,
+        /// 8 digits not starting with 0 are Danish +45). A value that does not parse is kept as
+        /// typed (trimmed); a blank one is null.
+        /// </summary>
+        internal static string? NormalizedUserPhone(string? phoneNumber)
+        {
+            if (string.IsNullOrWhiteSpace(phoneNumber))
+            {
+                return null;
+            }
+
+            var trimmed = phoneNumber.Trim();
+            var compact = new string(trimmed.Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray());
+            if (compact.StartsWith("00", StringComparison.Ordinal))
+            {
+                compact = "+" + compact[2..];
+            }
+            else if (compact.Length == 8 && compact[0] != '0' && compact.All(char.IsAsciiDigit))
+            {
+                compact = "+45" + compact;
+            }
+
+            return compact.Length is >= 8 and <= 16 && compact[0] == '+' && compact[1] != '0' &&
+                   compact.Skip(1).All(char.IsAsciiDigit)
+                ? compact
+                : trimmed;
+        }
+
+        /// <summary>
+        /// What a worker save writes to the login user's phone; null leaves it as it is. The dialog's
+        /// field shows the SDK Worker's phone, while a confirm on Profile / my.microting.com changes the
+        /// login user's, so the login user's phone is only overwritten when the admin changed the
+        /// worker's number in this save, or when the login user has none. A cleared number is written
+        /// as "" (not null) so the sync clears it on my.microting.com too.
+        /// </summary>
+        internal static string? UserPhoneToWrite(string? previousWorkerPhone, string? submittedPhone,
+            string? currentUserPhone)
+        {
+            var submitted = NormalizedUserPhone(submittedPhone);
+            if (submitted != NormalizedUserPhone(previousWorkerPhone))
+            {
+                return submitted ?? "";
+            }
+
+            return string.IsNullOrEmpty(currentUserPhone) ? submitted : null;
+        }
 
         /// <summary>
         /// Calendar follow-up of a device-user edit. Events carrying a tag the worker joined or
@@ -1160,6 +1204,8 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                         }
                         worker.EmployeeNo = deviceUserModel.EmployeeNo;
                         worker.Email = deviceUserModel.WorkerEmail;
+                        // Read before it is overwritten: decides whether the login user's phone follows.
+                        var previousWorkerPhone = worker.PhoneNumber;
                         worker.PhoneNumber = deviceUserModel.PhoneNumber;
                         worker.Resigned = deviceUserModel.Resigned;
                         worker.ResignedAtDate = deviceUserModel.ResignedAtDate;
@@ -1201,7 +1247,12 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             user.UserName = deviceUserModel.WorkerEmail;
                             user.FirstName = deviceUserModel.UserFirstName;
                             user.LastName = deviceUserModel.UserLastName;
-                            user.PhoneNumber = NormalizedUserPhone(deviceUserModel.PhoneNumber);
+                            var userPhone = UserPhoneToWrite(previousWorkerPhone, deviceUserModel.PhoneNumber,
+                                user.PhoneNumber);
+                            if (userPhone != null)
+                            {
+                                user.PhoneNumber = userPhone;
+                            }
                             user.Locale = language.LanguageCode;
                             user.IsActive = !deviceUserModel.Resigned;
                             var result = await userManager.UpdateAsync(user);
@@ -1994,6 +2045,8 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                 worker.EmployeeNo = deviceUserModel.EmployeeNo;
                 worker.PinCode = deviceUserModel.PinCode;
                 worker.Email = deviceUserModel.WorkerEmail;
+                // Read before it is overwritten: decides whether an adopted login user's phone follows.
+                var previousWorkerPhone = worker.PhoneNumber;
                 worker.PhoneNumber = deviceUserModel.PhoneNumber;
                 await worker.Update(sdkDbContext).ConfigureAwait(false);
 
@@ -2063,7 +2116,12 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                     user.UserName = deviceUserModel.WorkerEmail;
                     user.FirstName = deviceUserModel.UserFirstName;
                     user.LastName = deviceUserModel.UserLastName;
-                    user.PhoneNumber = NormalizedUserPhone(deviceUserModel.PhoneNumber);
+                    var userPhone = UserPhoneToWrite(previousWorkerPhone, deviceUserModel.PhoneNumber,
+                        user.PhoneNumber);
+                    if (userPhone != null)
+                    {
+                        user.PhoneNumber = userPhone;
+                    }
                     user.Locale = deviceUserModel.LanguageCode;
                     var result = await userManager.UpdateAsync(user);
                     if (!result.Succeeded)

@@ -154,12 +154,15 @@ test.describe('Property worker — phone and e-mail confirmation', () => {
     await expect(dialog.locator('#contactNeedsSave-email')).toHaveText('Gem medarbejderen først.', { timeout: UI_TIMEOUT });
     await expect(dialog.locator('#contactSendBtn-email')).toBeDisabled({ timeout: UI_TIMEOUT });
 
-    // Cancel: nothing saved, but the list reads the status again and shows the confirmed phone.
+    // Cancel: nothing saved, so the row still lists JANE.phone. The list reads the status again, which
+    // now says NEW_PHONE is confirmed - not the row's number, so the row stays "Ikke bekræftet".
     const reload = statusResponse(page);
     await workersPage.cancelEditBtn().click({ timeout: UI_TIMEOUT });
     await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
-    await reload;
-    await expect(janePhoneMark).toHaveAttribute('data-contact', 'confirmed', { timeout: UI_TIMEOUT });
+    const reloaded = await reload;
+    const janeStatus = (await reloaded.json()).model.find((r: { email: string }) => r.email === JANE.email);
+    expect(janeStatus, 'the reload carries the newly confirmed number').toMatchObject({ phone: NEW_PHONE, phoneConfirmed: true });
+    await expect(janePhoneMark).toHaveAttribute('data-contact', 'not-confirmed', { timeout: UI_TIMEOUT });
   });
 
   test('a worker without a my.microting.com account shows no confirmation, nor does a new worker', async ({ page }) => {

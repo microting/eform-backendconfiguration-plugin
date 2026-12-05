@@ -5,6 +5,7 @@ import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {MtxGridColumn, MtxGrid} from '@ng-matero/extensions/grid';
 import {AppInstallModel, DeviceUserModel, PropertyAssignWorkersModel} from '../../../../models';
 import {BackendConfigurationPnContactVerificationService, ContactUserStatusModel} from '../../../../services';
+import {samePhone} from '../worker-contact-verification/contact-message';
 import {APP_INSTALL_STATE_CLASS, APP_INSTALL_STATE_LABEL, appInstallState, AppInstallState} from './app-install-state';
 import {CallerFlags, LeaderCell, NO_CALLER_FLAGS, leaderCell as leaderCellOf} from '../../leader.helper';
 import {PropertyWorkersStateService} from '../store';
@@ -130,11 +131,17 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
     return this.contactStatusByEmail.get((row?.workerEmail ?? '').trim().toLowerCase()) ?? null;
   }
 
+  /** Confirmed for the number on the row: a check mark for an older number would mislead. */
+  phoneConfirmed(row: DeviceUserModel, status: ContactUserStatusModel): boolean {
+    return status.phoneConfirmed && samePhone(row?.phoneNumber, status.phone);
+  }
+
   loadContactStatus(): void {
     this.contactStatusSub$?.unsubscribe();
+    // No marks while the new status is on its way: the old ones may be stale.
+    this.contactStatusByEmail = new Map();
     const emails = (this.sitesDto ?? []).map((row: DeviceUserModel) => row.workerEmail).filter(e => !!e);
     if (emails.length === 0) {
-      this.contactStatusByEmail = new Map();
       return;
     }
     this.contactStatusSub$ = this.selectAuthIsAdmin$.pipe(

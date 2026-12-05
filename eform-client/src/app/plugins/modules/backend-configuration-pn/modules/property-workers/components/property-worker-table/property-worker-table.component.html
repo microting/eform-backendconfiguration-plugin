@@ -85,7 +85,7 @@
     <div class="phoneNumber" id="phoneNumber-{{i}}">{{ row.phoneNumber }}</div>
     @let phoneStatus = contactStatus(row);
     @if (phoneStatus && row.phoneNumber) {
-      <ng-container *ngTemplateOutlet="phoneContactMarkTpl; context: {confirmed: phoneStatus.phoneConfirmed, id: 'phoneNumberContact-' + i}"></ng-container>
+      <ng-container *ngTemplateOutlet="phoneContactMarkTpl; context: {confirmed: phoneConfirmed(row, phoneStatus), id: 'phoneNumberContact-' + i}"></ng-container>
     }
   </div>
 </ng-template>

@@ -184,7 +184,61 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
 
         Assert.That(result.Success, Is.True, result.Message);
         var user = await BaseDbContext!.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
-        Assert.That(user.PhoneNumber, Is.Null);
+        // "" rather than null, so the tenant sync clears the number on my.microting.com too.
+        Assert.That(user.PhoneNumber, Is.EqualTo(""));
+    }
+
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_CreateDeviceUser_LocalPhone_StoresE164()
+    {
+        var (_, workerEmail, _, _) = await CreateWorkerWithLoginForPhoneTest("12 34 56 78");
+
+        var user = await BaseDbContext!.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
+        Assert.That(user.PhoneNumber, Is.EqualTo("+4512345678"));
+    }
+
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_UpdateDeviceUser_LocalToLocal_StoresNewE164()
+    {
+        var (site, workerEmail, userManager, userService) = await CreateWorkerWithLoginForPhoneTest("12345678");
+
+        var result = await UpdatePhoneOfWorker(site, workerEmail, "87654321", userManager, userService);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await BaseDbContext!.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
+        Assert.That(user.PhoneNumber, Is.EqualTo("+4587654321"));
+    }
+
+    // The dialog shows the SDK Worker's phone; a confirm on Profile / my.microting.com changes the
+    // login user's. A save that does not change the worker's phone must leave the login user's alone.
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_UpdateDeviceUser_PhoneUnchanged_KeepsUserPhone()
+    {
+        var (site, workerEmail, userManager, userService) = await CreateWorkerWithLoginForPhoneTest("+4512345678");
+        await BaseDbContext!.Users.Where(x => x.Email == workerEmail)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.PhoneNumber, "+4599887766"));
+        BaseDbContext.ChangeTracker.Clear();
+
+        var result = await UpdatePhoneOfWorker(site, workerEmail, "+4512345678", userManager, userService);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await BaseDbContext.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
+        Assert.That(user.PhoneNumber, Is.EqualTo("+4599887766"));
+    }
+
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_UpdateDeviceUser_PhoneUnchanged_FillsEmptyUserPhone()
+    {
+        var (site, workerEmail, userManager, userService) = await CreateWorkerWithLoginForPhoneTest("+4512345678");
+        await BaseDbContext!.Users.Where(x => x.Email == workerEmail)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.PhoneNumber, (string?)null));
+        BaseDbContext.ChangeTracker.Clear();
+
+        var result = await UpdatePhoneOfWorker(site, workerEmail, "+4512345678", userManager, userService);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await BaseDbContext.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
+        Assert.That(user.PhoneNumber, Is.EqualTo("+4512345678"));
     }
 
     private async Task<(Site site, string workerEmail, UserManager<EformUser> userManager, IUserService userService)>

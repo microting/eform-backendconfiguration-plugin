@@ -1,7 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {TestBed} from '@angular/core/testing';
-import {of, throwError} from 'rxjs';
+import {EMPTY, of, throwError} from 'rxjs';
 import {ApiBaseService} from 'src/app/common/services';
 import {
   BackendConfigurationPnContactVerificationService,
@@ -70,6 +70,26 @@ describe('BackendConfigurationPnContactVerificationService', () => {
     service.getStatus(emails).subscribe({next: r => rows = r, error: () => failed = true});
     expect(failed).toBe(false);
     expect(rows).toHaveLength(3);
+  });
+
+  it('status: a batch the interceptor completes without a value (EMPTY) still lets the rest emit', () => {
+    const emails = Array.from({length: CONTACT_STATUS_BATCH_SIZE + 3}, (_, i) => `worker${i}@example.org`);
+    api.getNoToast
+      .mockImplementationOnce(() => EMPTY)
+      .mockImplementationOnce((_url: string, params: {emails: string}) => of({
+        success: true,
+        model: params.emails.split(',').map(email => ({email, available: true})),
+      }));
+    let rows: unknown[] | undefined;
+    service.getStatus(emails).subscribe(r => rows = r);
+    expect(rows).toHaveLength(3);
+  });
+
+  it('status: every batch EMPTY still answers with no rows', () => {
+    api.getNoToast.mockReturnValue(EMPTY);
+    let rows: unknown[] | undefined;
+    service.getStatus(['jane.doe@example.org']).subscribe(r => rows = r);
+    expect(rows).toEqual([]);
   });
 
   it('send-code and confirm post the worker e-mail, channel, target (and code)', () => {
