@@ -118,8 +118,9 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
   public selectAuthIsAdmin$ = this.store.select(selectAuthIsAdmin);
 
   /**
-   * Phone / e-mail confirmation per worker, by lower-cased e-mail; only rows the host says are
-   * available (a my.microting.com account, not Local mode). Admins only: the endpoint is admin-only.
+   * Phone confirmation per worker (the list marks the phone only), by lower-cased e-mail; only rows
+   * the host says are available (a my.microting.com account, not Local mode). Admins only: the
+   * endpoint is admin-only. The e-mail is confirmed in the edit dialog.
    */
   contactStatusByEmail = new Map<string, ContactUserStatusModel>();
   contactStatusSub$: Subscription;
@@ -140,10 +141,14 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
       take(1),
       filter(isAdmin => !!isAdmin),
       switchMap(() => this.contactVerificationService.getStatus(emails)),
-    ).subscribe(rows => {
-      this.contactStatusByEmail = new Map(
-        rows.filter(r => r.available).map(r => [(r.email ?? '').trim().toLowerCase(), r] as const),
-      );
+    ).subscribe({
+      next: rows => {
+        this.contactStatusByEmail = new Map(
+          rows.filter(r => r.available).map(r => [(r.email ?? '').trim().toLowerCase(), r] as const),
+        );
+      },
+      // No answer: no marks, rather than marks that may be stale.
+      error: () => this.contactStatusByEmail = new Map(),
     });
   }
 

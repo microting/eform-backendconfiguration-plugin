@@ -4,7 +4,7 @@ import {TestBed} from '@angular/core/testing';
 import {MAT_DIALOG_DATA, MatDialog, MatDialogRef} from '@angular/material/dialog';
 import {TranslateService} from '@ngx-translate/core';
 import {Store} from '@ngrx/store';
-import {of} from 'rxjs';
+import {Observable, of, throwError} from 'rxjs';
 import {AuthStateService} from 'src/app/common/store';
 import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
 import {TimePlanningPnPayRuleSetsService, TimePlanningPnSettingsService} from 'src/app/plugins/modules/time-planning-pn/services';
@@ -30,11 +30,12 @@ function createDialog({
   isAdmin = true,
   rows = [availableRow] as unknown[],
   phoneNumber = '12345678',
-}: {id?: number | null; isAdmin?: boolean; rows?: unknown[]; phoneNumber?: string} = {}): {
+  status,
+}: {id?: number | null; isAdmin?: boolean; rows?: unknown[]; phoneNumber?: string; status?: Observable<unknown>} = {}): {
   component: PropertyWorkerCreateEditModalComponent;
   getStatus: Mock;
 } {
-  const getStatus = vi.fn().mockReturnValue(of(rows));
+  const getStatus = vi.fn().mockReturnValue(status ?? of(rows));
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -98,6 +99,12 @@ describe('PropertyWorkerCreateEditModalComponent contact verification', () => {
   it('hidden when the host says the worker is not available (Local mode, no central account)', () => {
     const {component} = createDialog({rows: [{...availableRow, available: false}]});
     expect(component.contactStatus).toBeNull();
+  });
+
+  it('a failing status call shows no block and raises no error', () => {
+    let result: ReturnType<typeof createDialog> | undefined;
+    expect(() => result = createDialog({status: throwError(() => new Error('500'))})).not.toThrow();
+    expect(result!.component.contactStatus).toBeNull();
   });
 
   it('a confirmed phone and e-mail are marked when the field matches the portal\'s number', () => {

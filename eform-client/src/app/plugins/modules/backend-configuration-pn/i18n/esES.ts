@@ -1295,6 +1295,6 @@ export const esES = {
   'Wrong code. {{triesLeft}} tries left.': 'Código incorrecto. Quedan {{triesLeft}} intentos.',
   'The code has expired. Send a new one.': 'El código ha caducado. Envíe uno nuevo.',
   'The number is already confirmed on another user': 'El número ya está confirmado en otro usuario',
-  'SMS confirmation is not switched on yet.': 'La confirmación por SMS aún no está activada.',
+  'Confirmation is not switched on yet.': 'La confirmación aún no está activada.',
   'That did not work. Try again later.': 'No ha funcionado. Inténtelo de nuevo más tarde.',
 };

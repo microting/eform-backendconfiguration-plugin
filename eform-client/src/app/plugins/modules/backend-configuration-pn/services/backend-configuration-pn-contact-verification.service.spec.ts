@@ -1,7 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {TestBed} from '@angular/core/testing';
-import {of} from 'rxjs';
+import {of, throwError} from 'rxjs';
 import {ApiBaseService} from 'src/app/common/services';
 import {
   BackendConfigurationPnContactVerificationService,
@@ -55,6 +55,21 @@ describe('BackendConfigurationPnContactVerificationService', () => {
     let rows: unknown[] = [];
     service.getStatus(['jane.doe@example.org']).subscribe(r => rows = r);
     expect(rows).toEqual([]);
+  });
+
+  it('status: a batch that fails over HTTP adds no rows; the other batches still count', () => {
+    const emails = Array.from({length: CONTACT_STATUS_BATCH_SIZE + 3}, (_, i) => `worker${i}@example.org`);
+    api.getNoToast
+      .mockImplementationOnce(() => throwError(() => new Error('500')))
+      .mockImplementationOnce((_url: string, params: {emails: string}) => of({
+        success: true,
+        model: params.emails.split(',').map(email => ({email, available: true})),
+      }));
+    let rows: unknown[] | undefined;
+    let failed = false;
+    service.getStatus(emails).subscribe({next: r => rows = r, error: () => failed = true});
+    expect(failed).toBe(false);
+    expect(rows).toHaveLength(3);
   });
 
   it('send-code and confirm post the worker e-mail, channel, target (and code)', () => {

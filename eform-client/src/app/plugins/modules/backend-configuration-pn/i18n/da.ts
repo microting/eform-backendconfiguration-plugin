@@ -1447,6 +1447,6 @@ export const da = {
   'Wrong code. {{triesLeft}} tries left.': 'Forkert kode. {{triesLeft}} forsøg tilbage.',
   'The code has expired. Send a new one.': 'Koden er udløbet. Send en ny.',
   'The number is already confirmed on another user': 'Nummeret er allerede bekræftet på en anden bruger',
-  'SMS confirmation is not switched on yet.': 'SMS-bekræftelse er ikke slået til endnu.',
+  'Confirmation is not switched on yet.': 'Bekræftelse er ikke slået til endnu.',
   'That did not work. Try again later.': 'Det lykkedes ikke. Prøv igen senere.',
 };

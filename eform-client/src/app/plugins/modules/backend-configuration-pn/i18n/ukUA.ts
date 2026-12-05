@@ -1295,6 +1295,6 @@ export const ukUA = {
   'Wrong code. {{triesLeft}} tries left.': 'Неправильний код. Залишилось спроб: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Термін дії коду минув. Надішліть новий.',
   'The number is already confirmed on another user': 'Номер уже підтверджено для іншого користувача',
-  'SMS confirmation is not switched on yet.': 'Підтвердження через SMS ще не ввімкнено.',
+  'Confirmation is not switched on yet.': 'Підтвердження ще не ввімкнено.',
   'That did not work. Try again later.': 'Не вдалося. Спробуйте пізніше.',
 };

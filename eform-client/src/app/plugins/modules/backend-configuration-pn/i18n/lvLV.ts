@@ -1172,6 +1172,6 @@ export const lvLV = {
   'Wrong code. {{triesLeft}} tries left.': 'Nepareizs kods. Atlikuši mēģinājumi: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Koda derīgums beidzies. Nosūtiet jaunu.',
   'The number is already confirmed on another user': 'Numurs jau ir apstiprināts citam lietotājam',
-  'SMS confirmation is not switched on yet.': 'SMS apstiprināšana vēl nav ieslēgta.',
+  'Confirmation is not switched on yet.': 'Apstiprināšana vēl nav ieslēgta.',
   'That did not work. Try again later.': 'Neizdevās. Mēģiniet vēlāk vēlreiz.',
 };

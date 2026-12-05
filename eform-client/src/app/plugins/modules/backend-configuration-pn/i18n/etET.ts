@@ -1172,6 +1172,6 @@ export const etET = {
   'Wrong code. {{triesLeft}} tries left.': 'Vale kood. Jäänud on {{triesLeft}} katset.',
   'The code has expired. Send a new one.': 'Kood on aegunud. Saada uus.',
   'The number is already confirmed on another user': 'Number on juba kinnitatud teisel kasutajal',
-  'SMS confirmation is not switched on yet.': 'SMS-kinnitus pole veel sisse lülitatud.',
+  'Confirmation is not switched on yet.': 'Kinnitamine pole veel sisse lülitatud.',
   'That did not work. Try again later.': 'See ei õnnestunud. Proovi hiljem uuesti.',
 };

@@ -1172,6 +1172,6 @@ export const slSL = {
   'Wrong code. {{triesLeft}} tries left.': 'Napačna koda. Preostali poskusi: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Koda je potekla. Pošljite novo.',
   'The number is already confirmed on another user': 'Številka je že potrjena pri drugem uporabniku',
-  'SMS confirmation is not switched on yet.': 'Potrjevanje prek SMS še ni vklopljeno.',
+  'Confirmation is not switched on yet.': 'Potrjevanje še ni vklopljeno.',
   'That did not work. Try again later.': 'Ni uspelo. Poskusite znova pozneje.',
 };

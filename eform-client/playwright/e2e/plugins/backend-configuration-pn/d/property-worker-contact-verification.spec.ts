@@ -15,7 +15,7 @@ import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiRequest, 
  *  - after confirm: the check mark in the field and the "Bekræftet" chip; editing the number clears the mark;
  *  - e-mail: an unsaved address cannot be sent ("Gem medarbejderen først.");
  *  - a worker the host reports as not available (Local mode / no central account) shows nothing;
- *  - the list shows the check mark / "Ikke bekræftet" per row and reloads the status when the dialog closes.
+ *  - the list shows the phone's check mark / "Ikke bekræftet" per row and reloads the status when the dialog closes.
  * Nothing is saved: every dialog is cancelled. Data is fictional.
  */
 
@@ -98,12 +98,12 @@ test.describe('Property worker — phone and e-mail confirmation', () => {
     const workersPage = new BackendConfigurationPropertyWorkersPage(page);
     await openWorkersPage(page, workersPage);
 
-    // List: Jane's phone is not confirmed, her e-mail is.
+    // List: Jane's phone is not confirmed. The list marks the phone only (the e-mail is confirmed in the dialog).
     const janeRow = workersPage.workerRow(JANE.name);
     const janePhoneMark = janeRow.locator('[id^="phoneNumberContact-"]');
     await expect(janePhoneMark).toHaveAttribute('data-contact', 'not-confirmed', { timeout: UI_TIMEOUT });
     await expect(janePhoneMark).toHaveText('Ikke bekræftet', { timeout: UI_TIMEOUT });
-    await expect(janeRow.locator('[id^="workerEmailContact-"]')).toHaveAttribute('data-contact', 'confirmed', { timeout: UI_TIMEOUT });
+    await expect(janeRow.locator('[data-contact]'), 'only the phone carries a mark').toHaveCount(1, { timeout: UI_TIMEOUT });
 
     const status = statusResponse(page);
     await workersPage.openEditModalFor(JANE.name);

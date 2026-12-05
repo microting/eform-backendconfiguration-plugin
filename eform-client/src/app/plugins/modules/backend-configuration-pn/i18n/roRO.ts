@@ -1172,6 +1172,6 @@ export const roRO = {
   'Wrong code. {{triesLeft}} tries left.': 'Cod greșit. Mai aveți {{triesLeft}} încercări.',
   'The code has expired. Send a new one.': 'Codul a expirat. Trimiteți unul nou.',
   'The number is already confirmed on another user': 'Numărul este deja confirmat la alt utilizator',
-  'SMS confirmation is not switched on yet.': 'Confirmarea prin SMS nu este încă activată.',
+  'Confirmation is not switched on yet.': 'Confirmarea nu este încă activată.',
   'That did not work. Try again later.': 'Nu a reușit. Încercați din nou mai târziu.',
 };

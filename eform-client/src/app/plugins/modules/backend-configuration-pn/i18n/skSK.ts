@@ -1172,6 +1172,6 @@ export const skSK = {
   'Wrong code. {{triesLeft}} tries left.': 'Nesprávny kód. Zostáva pokusov: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Platnosť kódu vypršala. Odošlite nový.',
   'The number is already confirmed on another user': 'Číslo je už potvrdené u iného používateľa',
-  'SMS confirmation is not switched on yet.': 'Potvrdenie cez SMS zatiaľ nie je zapnuté.',
+  'Confirmation is not switched on yet.': 'Potvrdenie zatiaľ nie je zapnuté.',
   'That did not work. Try again later.': 'Nepodarilo sa. Skúste to neskôr.',
 };

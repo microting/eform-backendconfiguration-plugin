@@ -1295,6 +1295,6 @@ export const fiFI = {
   'Wrong code. {{triesLeft}} tries left.': 'Väärä koodi. {{triesLeft}} yritystä jäljellä.',
   'The code has expired. Send a new one.': 'Koodi on vanhentunut. Lähetä uusi.',
   'The number is already confirmed on another user': 'Numero on jo vahvistettu toiselle käyttäjälle',
-  'SMS confirmation is not switched on yet.': 'Tekstiviestivahvistus ei ole vielä käytössä.',
+  'Confirmation is not switched on yet.': 'Vahvistus ei ole vielä käytössä.',
   'That did not work. Try again later.': 'Se ei onnistunut. Yritä myöhemmin uudelleen.',
 };

@@ -1172,6 +1172,6 @@ export const csCZ = {
   'Wrong code. {{triesLeft}} tries left.': 'Nesprávný kód. Zbývá pokusů: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Platnost kódu vypršela. Odešlete nový.',
   'The number is already confirmed on another user': 'Číslo je již potvrzeno u jiného uživatele',
-  'SMS confirmation is not switched on yet.': 'Potvrzení přes SMS zatím není zapnuto.',
+  'Confirmation is not switched on yet.': 'Potvrzení zatím není zapnuto.',
   'That did not work. Try again later.': 'Nepodařilo se. Zkuste to později.',
 };

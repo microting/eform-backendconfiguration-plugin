@@ -6,7 +6,7 @@ import {TranslateModule} from '@ngx-translate/core';
 import {Observable, of, throwError} from 'rxjs';
 import {BackendConfigurationPnContactVerificationService} from '../../../../services';
 import {WorkerContactVerificationComponent} from './worker-contact-verification.component';
-import {contactRefusalMessage, sameEmail, samePhone} from './contact-message';
+import {contactRefusalMessage, sameEmail, samePhone, typedPhoneAsE164} from './contact-message';
 
 const EMAIL = 'jane.doe@example.org';
 const PHONE = '+4512345678';
@@ -174,7 +174,7 @@ describe('contactRefusalMessage', () => {
     ['ContactCodeWrong', {triesLeft: 2}, {key: 'Wrong code. {{triesLeft}} tries left.', params: {triesLeft: 2}}],
     ['ContactCodeExpired', null, {key: 'The code has expired. Send a new one.'}],
     ['ContactPhoneInUse', null, {key: 'The number is already confirmed on another user'}],
-    ['ContactDisabled', null, {key: 'SMS confirmation is not switched on yet.'}],
+    ['ContactDisabled', null, {key: 'Confirmation is not switched on yet.'}],
     ['ContactInvalidTarget', null, {key: 'That did not work. Try again later.'}],
     ['ContactSendFailed', null, {key: 'That did not work. Try again later.'}],
     ['ContactNotLinked', null, {key: 'That did not work. Try again later.'}],
@@ -192,6 +192,23 @@ describe('samePhone / sameEmail', () => {
     expect(samePhone('87654321', '+4512345678')).toBe(false);
     expect(samePhone('', '+4512345678')).toBe(false);
     expect(samePhone('12345678', null)).toBe(false);
+  });
+
+  it('a local number reads as +45 only, so it never matches the same digits in another country', () => {
+    expect(samePhone('12345678', '+4912345678')).toBe(false);
+    expect(samePhone('912345678', '+4912345678')).toBe(false);
+    expect(samePhone('+4912345678', '+4912345678')).toBe(true);
+    expect(samePhone('004912345678', '+4912345678')).toBe(true);
+    expect(samePhone('+4512345678', '+4912345678')).toBe(false);
+    expect(samePhone('5512345678', '+4555123456')).toBe(false);
+  });
+
+  it('reads the typed number as E.164 like the portal', () => {
+    expect(typedPhoneAsE164('12 34 56 78')).toBe('+4512345678');
+    expect(typedPhoneAsE164('+49 30 1234567')).toBe('+49301234567');
+    expect(typedPhoneAsE164('0046701234567')).toBe('+46701234567');
+    expect(typedPhoneAsE164('1234567')).toBeNull();
+    expect(typedPhoneAsE164('')).toBeNull();
   });
 
   it('compares e-mails without case and surrounding spaces', () => {

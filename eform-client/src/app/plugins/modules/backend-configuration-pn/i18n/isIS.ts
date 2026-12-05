@@ -1172,6 +1172,6 @@ export const isIS = {
   'Wrong code. {{triesLeft}} tries left.': 'Rangur kóði. {{triesLeft}} tilraunir eftir.',
   'The code has expired. Send a new one.': 'Kóðinn er útrunninn. Sendu nýjan.',
   'The number is already confirmed on another user': 'Númerið er þegar staðfest á öðrum notanda',
-  'SMS confirmation is not switched on yet.': 'SMS-staðfesting er ekki virk enn.',
+  'Confirmation is not switched on yet.': 'Staðfesting er ekki virk enn.',
   'That did not work. Try again later.': 'Það tókst ekki. Reyndu aftur síðar.',
 };

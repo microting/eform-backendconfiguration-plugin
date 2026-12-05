@@ -1295,6 +1295,6 @@ export const nlNL = {
   'Wrong code. {{triesLeft}} tries left.': 'Verkeerde code. Nog {{triesLeft}} pogingen.',
   'The code has expired. Send a new one.': 'De code is verlopen. Verstuur een nieuwe.',
   'The number is already confirmed on another user': 'Het nummer is al bevestigd bij een andere gebruiker',
-  'SMS confirmation is not switched on yet.': 'Sms-bevestiging is nog niet ingeschakeld.',
+  'Confirmation is not switched on yet.': 'Bevestiging is nog niet ingeschakeld.',
   'That did not work. Try again later.': 'Dat is niet gelukt. Probeer het later opnieuw.',
 };

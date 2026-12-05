@@ -1295,6 +1295,6 @@ export const plPL = {
   'Wrong code. {{triesLeft}} tries left.': 'Błędny kod. Pozostało prób: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Kod wygasł. Wyślij nowy.',
   'The number is already confirmed on another user': 'Numer jest już potwierdzony u innego użytkownika',
-  'SMS confirmation is not switched on yet.': 'Potwierdzanie SMS nie jest jeszcze włączone.',
+  'Confirmation is not switched on yet.': 'Potwierdzanie nie jest jeszcze włączone.',
   'That did not work. Try again later.': 'Nie udało się. Spróbuj ponownie później.',
 };

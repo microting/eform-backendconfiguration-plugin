@@ -1295,6 +1295,6 @@ export const svSE = {
   'Wrong code. {{triesLeft}} tries left.': 'Fel kod. {{triesLeft}} försök kvar.',
   'The code has expired. Send a new one.': 'Koden har gått ut. Skicka en ny.',
   'The number is already confirmed on another user': 'Numret är redan bekräftat på en annan användare',
-  'SMS confirmation is not switched on yet.': 'Sms-bekräftelse är inte påslagen än.',
+  'Confirmation is not switched on yet.': 'Bekräftelse är inte påslagen än.',
   'That did not work. Try again later.': 'Det gick inte. Försök igen senare.',
 };

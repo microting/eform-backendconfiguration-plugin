@@ -1472,6 +1472,6 @@ export const deDE = {
   'Wrong code. {{triesLeft}} tries left.': 'Falscher Code. Noch {{triesLeft}} Versuche.',
   'The code has expired. Send a new one.': 'Der Code ist abgelaufen. Senden Sie einen neuen.',
   'The number is already confirmed on another user': 'Die Nummer ist bereits bei einem anderen Benutzer bestätigt',
-  'SMS confirmation is not switched on yet.': 'Die SMS-Bestätigung ist noch nicht eingeschaltet.',
+  'Confirmation is not switched on yet.': 'Die Bestätigung ist noch nicht eingeschaltet.',
   'That did not work. Try again later.': 'Das hat nicht geklappt. Versuchen Sie es später erneut.',
 };

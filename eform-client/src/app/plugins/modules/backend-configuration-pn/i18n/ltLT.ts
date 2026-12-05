@@ -1172,6 +1172,6 @@ export const ltLT = {
   'Wrong code. {{triesLeft}} tries left.': 'Neteisingas kodas. Liko bandymų: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Kodo galiojimas baigėsi. Išsiųskite naują.',
   'The number is already confirmed on another user': 'Numeris jau patvirtintas kitam naudotojui',
-  'SMS confirmation is not switched on yet.': 'SMS patvirtinimas dar neįjungtas.',
+  'Confirmation is not switched on yet.': 'Patvirtinimas dar neįjungtas.',
   'That did not work. Try again later.': 'Nepavyko. Bandykite vėliau.',
 };

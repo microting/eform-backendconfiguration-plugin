@@ -1172,6 +1172,6 @@ export const elGR = {
   'Wrong code. {{triesLeft}} tries left.': 'Λάθος κωδικός. Απομένουν {{triesLeft}} προσπάθειες.',
   'The code has expired. Send a new one.': 'Ο κωδικός έληξε. Στείλτε νέο.',
   'The number is already confirmed on another user': 'Ο αριθμός έχει ήδη επιβεβαιωθεί σε άλλον χρήστη',
-  'SMS confirmation is not switched on yet.': 'Η επιβεβαίωση μέσω SMS δεν έχει ενεργοποιηθεί ακόμη.',
+  'Confirmation is not switched on yet.': 'Η επιβεβαίωση δεν έχει ενεργοποιηθεί ακόμη.',
   'That did not work. Try again later.': 'Δεν ήταν δυνατό. Δοκιμάστε ξανά αργότερα.',
 };

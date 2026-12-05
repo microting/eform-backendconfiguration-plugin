@@ -177,15 +177,19 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
       take(1),
       filter(isAdmin => !!isAdmin),
       switchMap(() => this.contactVerificationService.getStatus([this.savedEmail])),
-    ).subscribe(rows => {
-      const row = rows.find(r => sameEmail(r.email, this.savedEmail));
-      if (!row?.available) {
-        return;
-      }
-      const phone = this.fieldValue('phoneNumber');
-      this.confirmedPhone = row.phoneConfirmed && samePhone(phone, row.phone) ? phone : null;
-      this.confirmedEmail = row.emailConfirmed ? this.savedEmail : null;
-      this.contactStatus = row;
+    ).subscribe({
+      next: rows => {
+        const row = rows.find(r => sameEmail(r.email, this.savedEmail));
+        if (!row?.available) {
+          return;
+        }
+        const phone = this.fieldValue('phoneNumber');
+        this.confirmedPhone = row.phoneConfirmed && samePhone(phone, row.phone) ? phone : null;
+        this.confirmedEmail = row.emailConfirmed ? this.savedEmail : null;
+        this.contactStatus = row;
+      },
+      // No answer: no confirmation block; the rest of the dialog works as before.
+      error: () => this.contactStatus = null,
     });
   }
   @Output() userUpdated: EventEmitter<void> = new EventEmitter<void>();

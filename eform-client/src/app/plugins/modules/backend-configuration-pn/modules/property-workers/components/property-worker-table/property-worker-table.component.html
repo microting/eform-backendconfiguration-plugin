@@ -77,13 +77,7 @@
 </ng-template>
 
 <ng-template #workerEmailTpl let-row let-i="index">
-  <div class="contact-cell">
-    <div class="workerEmail" id="workerEmail-{{i}}">{{ row.workerEmail }}</div>
-    @let emailStatus = contactStatus(row);
-    @if (emailStatus) {
-      <ng-container *ngTemplateOutlet="contactMarkTpl; context: {confirmed: emailStatus.emailConfirmed, id: 'workerEmailContact-' + i}"></ng-container>
-    }
-  </div>
+  <div class="workerEmail" id="workerEmail-{{i}}">{{ row.workerEmail }}</div>
 </ng-template>
 
 <ng-template #phoneNumberTpl let-row let-i="index">
@@ -91,13 +85,13 @@
     <div class="phoneNumber" id="phoneNumber-{{i}}">{{ row.phoneNumber }}</div>
     @let phoneStatus = contactStatus(row);
     @if (phoneStatus && row.phoneNumber) {
-      <ng-container *ngTemplateOutlet="contactMarkTpl; context: {confirmed: phoneStatus.phoneConfirmed, id: 'phoneNumberContact-' + i}"></ng-container>
+      <ng-container *ngTemplateOutlet="phoneContactMarkTpl; context: {confirmed: phoneStatus.phoneConfirmed, id: 'phoneNumberContact-' + i}"></ng-container>
     }
   </div>
 </ng-template>
 
-<!-- Phone / e-mail confirmed on my.microting.com: a check mark, or "Ikke bekræftet". -->
-<ng-template #contactMarkTpl let-confirmed="confirmed" let-id="id">
+<!-- Phone confirmed on my.microting.com: a check mark, or "Ikke bekræftet". -->
+<ng-template #phoneContactMarkTpl let-confirmed="confirmed" let-id="id">
   @if (confirmed) {
     <mat-icon
       class="tag-success contact-ok-mark"

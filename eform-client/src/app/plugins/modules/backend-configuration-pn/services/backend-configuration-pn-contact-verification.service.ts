@@ -1,6 +1,6 @@
 import {Injectable, inject} from '@angular/core';
 import {Observable, forkJoin, of} from 'rxjs';
-import {map} from 'rxjs/operators';
+import {catchError, map} from 'rxjs/operators';
 import {OperationDataResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 
@@ -52,7 +52,10 @@ export const CONTACT_STATUS_BATCH_SIZE = 50;
 export class BackendConfigurationPnContactVerificationService {
   private apiBaseService = inject(ApiBaseService);
 
-  /** Status of each e-mail, in batches; a batch that failed adds no rows. */
+  /**
+   * Status of each e-mail, in batches. A batch that is refused or fails over HTTP (5xx, a host
+   * without the endpoint) adds no rows; the other batches still count.
+   */
   getStatus(emails: string[]): Observable<ContactUserStatusModel[]> {
     const unique = [...new Set(emails.map(e => (e ?? '').trim()).filter(e => e.length > 0))];
     if (unique.length === 0) {
@@ -66,7 +69,7 @@ export class BackendConfigurationPnContactVerificationService {
       this.apiBaseService.getNoToast<ContactUserStatusModel[]>(
         BackendConfigurationContactVerificationMethods.Status,
         {emails: batch.join(',')},
-      ) as Observable<OperationDataResult<ContactUserStatusModel[]>>,
+      ).pipe(catchError(() => of(null))) as Observable<OperationDataResult<ContactUserStatusModel[]> | null>,
     )).pipe(
       map(results => results.flatMap(r => (r?.success && r.model) ? r.model : [])),
     );

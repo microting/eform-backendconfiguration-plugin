@@ -1547,6 +1547,6 @@ export const enUS= {
   'Wrong code. {{triesLeft}} tries left.': 'Wrong code. {{triesLeft}} tries left.',
   'The code has expired. Send a new one.': 'The code has expired. Send a new one.',
   'The number is already confirmed on another user': 'The number is already confirmed on another user',
-  'SMS confirmation is not switched on yet.': 'SMS confirmation is not switched on yet.',
+  'Confirmation is not switched on yet.': 'Confirmation is not switched on yet.',
   'That did not work. Try again later.': 'That did not work. Try again later.',
 };

@@ -1295,6 +1295,6 @@ export const ptBR = {
   'Wrong code. {{triesLeft}} tries left.': 'Código incorreto. Restam {{triesLeft}} tentativas.',
   'The code has expired. Send a new one.': 'O código expirou. Envie um novo.',
   'The number is already confirmed on another user': 'O número já está confirmado em outro usuário',
-  'SMS confirmation is not switched on yet.': 'A confirmação por SMS ainda não está ativada.',
+  'Confirmation is not switched on yet.': 'A confirmação ainda não está ativada.',
   'That did not work. Try again later.': 'Não deu certo. Tente novamente mais tarde.',
 };

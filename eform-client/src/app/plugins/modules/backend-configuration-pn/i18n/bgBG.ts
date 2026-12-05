@@ -1172,6 +1172,6 @@ export const bgBG = {
   'Wrong code. {{triesLeft}} tries left.': 'Грешен код. Остават {{triesLeft}} опита.',
   'The code has expired. Send a new one.': 'Кодът е изтекъл. Изпратете нов.',
   'The number is already confirmed on another user': 'Номерът вече е потвърден за друг потребител',
-  'SMS confirmation is not switched on yet.': 'Потвърждението чрез SMS все още не е включено.',
+  'Confirmation is not switched on yet.': 'Потвърждението все още не е включено.',
   'That did not work. Try again later.': 'Не се получи. Опитайте отново по-късно.',
 };

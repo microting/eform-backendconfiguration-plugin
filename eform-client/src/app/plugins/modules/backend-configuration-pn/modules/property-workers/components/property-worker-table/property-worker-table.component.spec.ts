@@ -6,7 +6,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {TranslateService} from '@ngx-translate/core';
 import {Store} from '@ngrx/store';
-import {Observable, of} from 'rxjs';
+import {Observable, of, throwError} from 'rxjs';
 import {AuthService, DeviceUserService} from 'src/app/common/services';
 import {AuthStateService} from 'src/app/common/store';
 import {selectAuthIsAdmin, selectCurrentUserIsFirstUser} from 'src/app/state';
@@ -112,7 +112,7 @@ describe('PropertyWorkerTableComponent Chemistry and Halebid columns', () => {
 });
 
 // Contact verification (#1560): the list shows, per worker with a my.microting.com account,
-// whether the phone and the e-mail are confirmed, read from GET api/identity/contact/status.
+// whether the phone is confirmed (the e-mail only in the dialog), from GET api/identity/contact/status.
 describe('PropertyWorkerTableComponent contact confirmation status', () => {
   const rows = [
     {siteId: 1, workerEmail: 'Jane.Doe@example.org', phoneNumber: '+4512345678'},
@@ -147,6 +147,15 @@ describe('PropertyWorkerTableComponent contact confirmation status', () => {
     const {component} = createComponent({isAdmin: true, contactRows: statusRows});
     withRows(component);
     expect(component.contactStatus(rows[2])).toBeNull();
+  });
+
+  it('a failing status call leaves no marks and no error', () => {
+    const {component, getStatus} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    expect(component.contactStatus(rows[0])).not.toBeNull();
+    getStatus.mockReturnValue(throwError(() => new Error('500')));
+    expect(() => withRows(component)).not.toThrow();
+    expect(component.contactStatus(rows[0])).toBeNull();
   });
 
   it('does not ask for non-admins (the endpoint is admin only)', () => {

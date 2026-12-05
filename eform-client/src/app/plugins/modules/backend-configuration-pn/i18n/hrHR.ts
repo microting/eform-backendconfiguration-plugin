@@ -1172,6 +1172,6 @@ export const hrHR = {
   'Wrong code. {{triesLeft}} tries left.': 'Pogrešan kod. Preostalo pokušaja: {{triesLeft}}.',
   'The code has expired. Send a new one.': 'Kod je istekao. Pošaljite novi.',
   'The number is already confirmed on another user': 'Broj je već potvrđen kod drugog korisnika',
-  'SMS confirmation is not switched on yet.': 'Potvrda putem SMS-a još nije uključena.',
+  'Confirmation is not switched on yet.': 'Potvrda još nije uključena.',
   'That did not work. Try again later.': 'Nije uspjelo. Pokušajte ponovno kasnije.',
 };

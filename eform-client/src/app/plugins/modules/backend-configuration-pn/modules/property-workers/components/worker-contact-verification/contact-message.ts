@@ -25,7 +25,7 @@ export const ContactCopy = {
   CodeWrong: 'Wrong code. {{triesLeft}} tries left.',
   CodeExpired: 'The code has expired. Send a new one.',
   PhoneInUse: 'The number is already confirmed on another user',
-  Disabled: 'SMS confirmation is not switched on yet.',
+  Disabled: 'Confirmation is not switched on yet.',
   Failed: 'That did not work. Try again later.',
 } as const;
 
@@ -57,17 +57,30 @@ export function contactRefusalMessage(
 }
 
 /**
+ * The typed number as E.164, the way the portal reads it: "+..." and "00..." carry their own
+ * country code; 8 digits without one are Danish (+45). Anything else has no reading (null).
+ */
+export function typedPhoneAsE164(typed: string | null | undefined): string | null {
+  const value = (typed ?? '').trim();
+  const digits = value.replace(/\D/g, '');
+  if (value.startsWith('+')) {
+    return digits.length > 0 ? `+${digits}` : null;
+  }
+  if (value.startsWith('00')) {
+    return digits.length > 2 ? `+${digits.slice(2)}` : null;
+  }
+  return digits.length === 8 ? `+45${digits}` : null;
+}
+
+/**
  * The tenant's number (as typed: "12345678", "+45 12 34 56 78", "004512345678") is the
- * portal's E.164 number. Compared on digits; a number without country code matches the
- * portal's when it is its tail, as the portal reads such a number as Danish.
+ * portal's E.164 number. Full E.164 comparison; a local number only ever reads as +45, so it
+ * never matches a number in another country (+4912345678).
  */
 export function samePhone(typed: string | null | undefined, e164: string | null | undefined): boolean {
-  const a = (typed ?? '').replace(/\D/g, '');
-  const b = (e164 ?? '').replace(/\D/g, '');
-  if (a.length < 8 || b.length < 8) {
-    return false;
-  }
-  return a.endsWith(b) || b.endsWith(a);
+  const portalDigits = (e164 ?? '').replace(/\D/g, '');
+  const typedE164 = typedPhoneAsE164(typed);
+  return portalDigits.length > 0 && typedE164 !== null && typedE164 === `+${portalDigits}`;
 }
 
 /** Case- and space-insensitive e-mail comparison (the portal normalises the same way). */

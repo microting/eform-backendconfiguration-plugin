@@ -1294,6 +1294,6 @@ export const frFR = {
   'Wrong code. {{triesLeft}} tries left.': 'Code incorrect. Il reste {{triesLeft}} essais.',
   'The code has expired. Send a new one.': 'Le code a expiré. Envoyez-en un nouveau.',
   'The number is already confirmed on another user': 'Le numéro est déjà confirmé pour un autre utilisateur',
-  'SMS confirmation is not switched on yet.': "La confirmation par SMS n'est pas encore activée.",
+  'Confirmation is not switched on yet.': "La confirmation n'est pas encore activée.",
   'That did not work. Try again later.': 'Cela n’a pas fonctionné. Réessayez plus tard.',
 };

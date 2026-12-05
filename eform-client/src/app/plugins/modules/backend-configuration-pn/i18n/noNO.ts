@@ -1295,6 +1295,6 @@ export const noNO = {
   'Wrong code. {{triesLeft}} tries left.': 'Feil kode. {{triesLeft}} forsøk igjen.',
   'The code has expired. Send a new one.': 'Koden er utløpt. Send en ny.',
   'The number is already confirmed on another user': 'Nummeret er allerede bekreftet på en annen bruker',
-  'SMS confirmation is not switched on yet.': 'SMS-bekreftelse er ikke slått på ennå.',
+  'Confirmation is not switched on yet.': 'Bekreftelse er ikke slått på ennå.',
   'That did not work. Try again later.': 'Det lyktes ikke. Prøv igjen senere.',
 };

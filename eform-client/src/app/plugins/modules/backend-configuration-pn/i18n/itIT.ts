@@ -1295,6 +1295,6 @@ export const itIT = {
   'Wrong code. {{triesLeft}} tries left.': 'Codice errato. {{triesLeft}} tentativi rimasti.',
   'The code has expired. Send a new one.': 'Il codice è scaduto. Inviane uno nuovo.',
   'The number is already confirmed on another user': 'Il numero è già confermato su un altro utente',
-  'SMS confirmation is not switched on yet.': 'La conferma via SMS non è ancora attiva.',
+  'Confirmation is not switched on yet.': 'La conferma non è ancora attiva.',
   'That did not work. Try again later.': 'Non è riuscito. Riprova più tardi.',
 };

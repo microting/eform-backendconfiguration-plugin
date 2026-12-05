@@ -1172,6 +1172,6 @@ export const huHU = {
   'Wrong code. {{triesLeft}} tries left.': 'Hibás kód. Még {{triesLeft}} próbálkozás.',
   'The code has expired. Send a new one.': 'A kód lejárt. Küldjön újat.',
   'The number is already confirmed on another user': 'A szám már meg van erősítve egy másik felhasználónál',
-  'SMS confirmation is not switched on yet.': 'Az SMS-es megerősítés még nincs bekapcsolva.',
+  'Confirmation is not switched on yet.': 'A megerősítés még nincs bekapcsolva.',
   'That did not work. Try again later.': 'Nem sikerült. Próbálja újra később.',
 };
