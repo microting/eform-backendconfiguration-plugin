@@ -1,3 +1,6 @@
-// The Overblik/Historik switcher is a stock mat-button-toggle-group (#1331)
-// that takes its colours from the Material theme, so no component-local
-// styling is needed.
+// The Overblik/Historik switcher is the shared `.segmented` control (both themes,
+// focus ring and disabled state live in eform-angular-frontend's scss
+// `_segmented.scss`). It needs only to not stretch across the flex row.
+.adhoc-view-toggle {
+  align-self: flex-start;
+}

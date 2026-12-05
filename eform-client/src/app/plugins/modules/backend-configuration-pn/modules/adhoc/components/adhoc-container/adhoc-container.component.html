@@ -8,24 +8,33 @@
   -->
   <div class="d-flex flex-row flex-wrap align-items-end gap-12">
     <!--
-      Overblik/Historik (#1331). The checked toggle is derived from the route
-      (`viewMode`), so browser back/forward moves it too; `(change)` navigates,
-      which also covers the group's keyboard selection (arrows/Enter/Space do
-      not fire a DOM click, so a routerLink on the toggle would miss them).
+      Overblik/Historik as the workspace `.segmented` control (same build as the
+      compliance report's mode switcher): a radiogroup with one tab stop on the
+      checked option, arrow keys move the selection and navigate. The checked
+      option is derived from the route (`viewMode`), so browser back/forward
+      moves it too.
     -->
-    <mat-button-toggle-group
-      class="adhoc-view-toggle"
-      [value]="viewMode"
+    <div
+      class="segmented adhoc-view-toggle"
+      role="radiogroup"
       [attr.aria-label]="'View mode' | translate"
-      (change)="onViewModeChange($event.value)"
     >
-      <mat-button-toggle id="backend-configuration-pn-adhoc-view-list" value="list">
-        {{ 'Overview' | translate }}
-      </mat-button-toggle>
-      <mat-button-toggle id="backend-configuration-pn-adhoc-view-history" value="history">
-        {{ 'History' | translate }}
-      </mat-button-toggle>
-    </mat-button-toggle-group>
+      <button
+        #viewOption
+        *ngFor="let v of views; let i = index"
+        type="button"
+        role="radio"
+        class="segmented-option"
+        id="backend-configuration-pn-adhoc-view-{{ v.mode }}"
+        [class.active]="viewMode === v.mode"
+        [attr.aria-checked]="viewMode === v.mode"
+        [attr.tabindex]="viewMode === v.mode ? 0 : -1"
+        (click)="onViewModeChange(v.mode)"
+        (keydown)="onViewKeydown($event, i)"
+      >
+        {{ v.label | translate }}
+      </button>
+    </div>
     <app-adhoc-filters *ngIf="!isHistoryView" [counts]="counts"></app-adhoc-filters>
     <!-- Refresh (#1379, same as the task list's #taskListRefreshBtn): reloads
          the active view with its current filters; disabled while in flight. -->

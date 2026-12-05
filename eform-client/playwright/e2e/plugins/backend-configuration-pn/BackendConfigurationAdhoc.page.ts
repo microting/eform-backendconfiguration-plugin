@@ -14,10 +14,9 @@ import { fillInDialog } from './dialog-helpers';
  *   - Nav: `#backend-configuration-pn-adhoc` (E2EId seeded by
  *     `EformBackendConfigurationPlugin.cs`, M5/P1).
  *   - Top bar (`adhoc-container.component.html`): Overblik/Historik
- *     `mat-button-toggle-group` (#1331) - the toggle HOSTS are
- *     `#backend-configuration-pn-adhoc-view-list` / `-view-history`, Material
- *     puts `<id>-button` on the inner radio button that carries
- *     `aria-checked`; "Ny opgave" `#backend-configuration-pn-adhoc-new-task`.
+ *     `.segmented` radiogroup - the option buttons
+ *     `#backend-configuration-pn-adhoc-view-list` / `-view-history` are
+ *     `role=radio` and carry `aria-checked`; "Ny opgave" `#backend-configuration-pn-adhoc-new-task`.
  *   - Toolbar filters (`adhoc-filters.component.html`, rendered inline in
  *     the sub-header card via the plugin's `.filters-inline` convention -
  *     NOT inside `#main-list-view`): `#search` (500ms
@@ -110,13 +109,13 @@ export class BackendConfigurationAdhocPage {
     return this.page.locator('#backend-configuration-pn-adhoc-view-history');
   }
 
-  /** The inner radio `<button>` of a view toggle - it carries `aria-checked`. */
+  /** The view options are themselves the radio buttons; kept as aliases of the option locators. */
   viewListRadio(): Locator {
-    return this.page.locator('#backend-configuration-pn-adhoc-view-list-button');
+    return this.viewListBtn();
   }
 
   viewHistoryRadio(): Locator {
-    return this.page.locator('#backend-configuration-pn-adhoc-view-history-button');
+    return this.viewHistoryBtn();
   }
 
   newTaskBtn(): Locator {

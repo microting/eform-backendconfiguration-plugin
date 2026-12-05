@@ -1,4 +1,4 @@
-import {Component, OnDestroy, OnInit, inject} from '@angular/core';
+import {Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, inject} from '@angular/core';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {ActivatedRoute, Router, RouterOutlet} from '@angular/router';
 import {AppMenuStateService} from 'src/app/common/store';
@@ -17,7 +17,7 @@ import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-moda
 import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
 import {AdhocCompleteModalComponent} from '../adhoc-complete-modal/adhoc-complete-modal.component';
 import {AdhocHistoryComponent} from '../adhoc-history/adhoc-history.component';
-import {NgIf} from '@angular/common';
+import {NgIf, NgFor} from '@angular/common';
 import {TranslatePipe} from '@ngx-translate/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatIconButton} from '@angular/material/button';
@@ -26,7 +26,6 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {EformPaginationComponent} from 'src/app/common/modules/eform-shared/components';
 import {AdhocFiltersComponent} from '../adhoc-filters/adhoc-filters.component';
 import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
-import {MatButtonToggleGroup, MatButtonToggle} from '@angular/material/button-toggle';
 
 export type AdhocViewMode = 'list' | 'history';
 
@@ -41,7 +40,7 @@ export type AdhocViewMode = 'list' | 'history';
 @AutoUnsubscribe()
 @Component({
   selector: 'app-adhoc-container',
-  imports: [NgIf, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, MatButtonToggleGroup, MatButtonToggle],
+  imports: [NgIf, NgFor, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent],
   templateUrl: './adhoc-container.component.html',
   styleUrls: ['./adhoc-container.component.scss'],
 })
@@ -71,6 +70,14 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   private historyComponent?: AdhocHistoryComponent;
 
   private selectAdhocFilters$ = this.store.select(selectAdhocFilters);
+
+  /** The two switcher buttons, in `views` order; the arrow keys move focus along them. */
+  @ViewChildren('viewOption') viewOptions: QueryList<ElementRef<HTMLButtonElement>>;
+
+  readonly views: {mode: AdhocViewMode; label: string}[] = [
+    {mode: 'list', label: 'Overview'},
+    {mode: 'history', label: 'History'},
+  ];
 
   titleSub$: Subscription;
   filtersSub$: Subscription;
@@ -121,7 +128,44 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   onViewModeChange(mode: AdhocViewMode): void {
+    // Re-selecting the checked option is a no-op (as the old toggle group,
+    // which fired no change event for it).
+    if (mode === this.viewMode) {
+      return;
+    }
     this.router.navigate(mode === 'history' ? ['history'] : ['./'], {relativeTo: this.route});
+  }
+
+  /**
+   * Radiogroup keyboard behaviour (as the compliance report's switcher):
+   * ArrowRight/Down checks the next option, ArrowLeft/Up the previous one,
+   * wrapping at both ends, Home/End the first/last. Checking navigates, as a
+   * click does, and focus follows the checked option.
+   */
+  onViewKeydown(event: KeyboardEvent, index: number): void {
+    const count = this.views.length;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        next = (index + 1) % count;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        next = (index - 1 + count) % count;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.onViewModeChange(this.views[next].mode);
+    this.viewOptions?.get(next)?.nativeElement.focus();
   }
 
   /**
