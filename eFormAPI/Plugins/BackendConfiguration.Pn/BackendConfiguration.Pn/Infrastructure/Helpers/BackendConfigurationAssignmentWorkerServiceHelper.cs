@@ -829,6 +829,11 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
             }
         }
 
+        // The login user carries the phone so the tenant sync reaches my.microting.com;
+        // an empty entry clears it rather than storing blanks.
+        private static string? NormalizedUserPhone(string? phoneNumber) =>
+            string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+
         /// <summary>
         /// Calendar follow-up of a device-user edit. Events carrying a tag the worker joined or
         /// left are reconciled (deploy/retract plus translation). A language change (#1384)
@@ -1196,6 +1201,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             user.UserName = deviceUserModel.WorkerEmail;
                             user.FirstName = deviceUserModel.UserFirstName;
                             user.LastName = deviceUserModel.UserLastName;
+                            user.PhoneNumber = NormalizedUserPhone(deviceUserModel.PhoneNumber);
                             user.Locale = language.LanguageCode;
                             user.IsActive = !deviceUserModel.Resigned;
                             var result = await userManager.UpdateAsync(user);
@@ -1238,6 +1244,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                     UserName = deviceUserModel.WorkerEmail,
                                     FirstName = deviceUserModel.UserFirstName.Trim(),
                                     LastName = deviceUserModel.UserLastName.Trim(),
+                                    PhoneNumber = NormalizedUserPhone(deviceUserModel.PhoneNumber),
                                     Locale = deviceUserModel.LanguageCode,
                                     EmailConfirmed = true,
                                     // A worker can be resigned in the same save that first
@@ -2056,6 +2063,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                     user.UserName = deviceUserModel.WorkerEmail;
                     user.FirstName = deviceUserModel.UserFirstName;
                     user.LastName = deviceUserModel.UserLastName;
+                    user.PhoneNumber = NormalizedUserPhone(deviceUserModel.PhoneNumber);
                     user.Locale = deviceUserModel.LanguageCode;
                     var result = await userManager.UpdateAsync(user);
                     if (!result.Succeeded)
@@ -2087,6 +2095,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             UserName = deviceUserModel.WorkerEmail,
                             FirstName = deviceUserModel.UserFirstName.Trim(),
                             LastName = deviceUserModel.UserLastName.Trim(),
+                            PhoneNumber = NormalizedUserPhone(deviceUserModel.PhoneNumber),
                             Locale = deviceUserModel.LanguageCode,
                             EmailConfirmed = true,
                             TwoFactorEnabled = false,

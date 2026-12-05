@@ -134,6 +134,102 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
             "an account with no password set must not accept a blank password");
     }
 
+    // The tenant sync carries EformUser.PhoneNumber to my.microting.com, so the
+    // property-worker dialog's phone must reach the login user, not only the SDK Worker.
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_CreateDeviceUser_SetsEformUserPhoneNumber()
+    {
+        var core = await GetCore();
+        var workerEmail = $"{Guid.NewGuid():N}@example.org";
+        var userService = Substitute.For<IUserService>();
+        userService.UserId.Returns(1);
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+
+        var result = await BackendConfigurationAssignmentWorkerServiceHelper.CreateDeviceUser(new DeviceUserModel
+        {
+            CustomerNo = 0,
+            LanguageCode = "da",
+            TimeRegistrationEnabled = false,
+            UserFirstName = "Jane",
+            UserLastName = "Doe",
+            WorkerEmail = workerEmail,
+            PhoneNumber = " +4512345678 "
+        }, core, 1, TimePlanningPnDbContext!, BaseDbContext!, userService, userManager);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var createdUser = await BaseDbContext!.Users.SingleAsync(x => x.Email == workerEmail);
+        Assert.That(createdUser.PhoneNumber, Is.EqualTo("+4512345678"));
+    }
+
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_UpdateDeviceUser_SetsEformUserPhoneNumber()
+    {
+        var (site, workerEmail, userManager, userService) = await CreateWorkerWithLoginForPhoneTest("+4511111111");
+
+        var result = await UpdatePhoneOfWorker(site, workerEmail, "+4512345678", userManager, userService);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await BaseDbContext!.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
+        Assert.That(user.PhoneNumber, Is.EqualTo("+4512345678"));
+    }
+
+    [Test]
+    public async Task BackendConfigurationAssignmentWorkerServiceHelper_UpdateDeviceUser_EmptyPhone_ClearsIt()
+    {
+        var (site, workerEmail, userManager, userService) = await CreateWorkerWithLoginForPhoneTest("+4512345678");
+        Assert.That((await BaseDbContext!.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail)).PhoneNumber,
+            Is.EqualTo("+4512345678"));
+
+        var result = await UpdatePhoneOfWorker(site, workerEmail, "  ", userManager, userService);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await BaseDbContext!.Users.AsNoTracking().SingleAsync(x => x.Email == workerEmail);
+        Assert.That(user.PhoneNumber, Is.Null);
+    }
+
+    private async Task<(Site site, string workerEmail, UserManager<EformUser> userManager, IUserService userService)>
+        CreateWorkerWithLoginForPhoneTest(string phone)
+    {
+        var core = await GetCore();
+        var workerEmail = $"{Guid.NewGuid():N}@example.org";
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var userService = IdentityTestUtils.CreateRealUserService(BaseDbContext!, userManager);
+
+        var created = await BackendConfigurationAssignmentWorkerServiceHelper.CreateDeviceUser(new DeviceUserModel
+        {
+            CustomerNo = 0,
+            LanguageCode = "da",
+            TimeRegistrationEnabled = false,
+            UserFirstName = "Jane",
+            UserLastName = "Doe",
+            WorkerEmail = workerEmail,
+            PhoneNumber = phone
+        }, core, 1, TimePlanningPnDbContext!, BaseDbContext!, userService, userManager);
+        Assert.That(created.Success, Is.True, created.Message);
+
+        var site = await MicrotingDbContext!.Sites.OrderByDescending(x => x.Id).FirstAsync();
+        return (site, workerEmail, userManager, userService);
+    }
+
+    private async Task<OperationResult> UpdatePhoneOfWorker(Site site, string workerEmail, string phone,
+        UserManager<EformUser> userManager, IUserService userService)
+    {
+        var core = await GetCore();
+        var logger = Substitute.For<ILogger>();
+        return await BackendConfigurationAssignmentWorkerServiceHelper.UpdateDeviceUser(new DeviceUserModel
+        {
+            SiteMicrotingUid = (int)site.MicrotingUid!,
+            CustomerNo = 0,
+            LanguageCode = "da",
+            TimeRegistrationEnabled = false,
+            UserFirstName = "Jane",
+            UserLastName = "Doe",
+            WorkerEmail = workerEmail,
+            PhoneNumber = phone
+        }, core, 1, userService, userManager,
+            BackendConfigurationPnDbContext!, TimePlanningPnDbContext!, BaseDbContext!, logger, ItemsPlanningPnDbContext!);
+    }
+
     // The synthetic address UpdateDeviceUser generates is a credential, not a
     // mailbox, so it counts as an email and still yields a login.
     [Test]
