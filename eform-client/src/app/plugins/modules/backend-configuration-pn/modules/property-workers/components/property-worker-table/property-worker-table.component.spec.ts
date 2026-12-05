@@ -9,22 +9,33 @@ import {Store} from '@ngrx/store';
 import {Observable, of} from 'rxjs';
 import {AuthService, DeviceUserService} from 'src/app/common/services';
 import {AuthStateService} from 'src/app/common/store';
-import {selectCurrentUserIsFirstUser} from 'src/app/state';
+import {selectAuthIsAdmin, selectCurrentUserIsFirstUser} from 'src/app/state';
+import {BackendConfigurationPnContactVerificationService} from '../../../../services';
 import {PropertyWorkersStateService} from '../store';
 import {PropertyWorkerTableComponent} from './property-worker-table.component';
 
 const notSkipped = of({success: true, message: '', model: false});
 
 function createComponent(
-  {skipCloudDeploy = notSkipped, isFirstUser = false}: {skipCloudDeploy?: Observable<unknown>; isFirstUser?: boolean} = {},
-): {component: PropertyWorkerTableComponent; getSkipCloudDeploy: Mock} {
+  {skipCloudDeploy = notSkipped, isFirstUser = false, isAdmin = false, contactRows = []}: {
+    skipCloudDeploy?: Observable<unknown>;
+    isFirstUser?: boolean;
+    isAdmin?: boolean;
+    contactRows?: unknown[];
+  } = {},
+): {component: PropertyWorkerTableComponent; getSkipCloudDeploy: Mock; getStatus: Mock} {
   TestBed.resetTestingModule();
   const getSkipCloudDeploy = vi.fn().mockReturnValue(skipCloudDeploy);
+  const getStatus = vi.fn().mockReturnValue(of(contactRows));
   TestBed.configureTestingModule({
     providers: [
       {
         provide: Store,
-        useValue: {select: vi.fn((selector: unknown) => of(selector === selectCurrentUserIsFirstUser ? isFirstUser : false))},
+        useValue: {
+          select: vi.fn((selector: unknown) => of(
+            selector === selectCurrentUserIsFirstUser ? isFirstUser : selector === selectAuthIsAdmin ? isAdmin : false,
+          )),
+        },
       },
       {provide: TranslateService, useValue: {stream: vi.fn((key: string) => of(key)), instant: vi.fn((key: string) => key)}},
       {provide: AuthStateService, useValue: {}},
@@ -32,13 +43,14 @@ function createComponent(
       {provide: AuthService, useValue: {}},
       {provide: DeviceUserService, useValue: {getSkipCloudDeploy}},
       {provide: MatDialog, useValue: {open: vi.fn()}},
-      {provide: Overlay, useValue: {}},
+      {provide: Overlay, useValue: {scrollStrategies: {reposition: () => ({})}}},
       {provide: ElementRef, useValue: new ElementRef(document.createElement('div'))},
+      {provide: BackendConfigurationPnContactVerificationService, useValue: {getStatus}},
     ],
   });
   const component = TestBed.runInInjectionContext(() => new PropertyWorkerTableComponent());
   component.ngOnInit();
-  return {component, getSkipCloudDeploy};
+  return {component, getSkipCloudDeploy, getStatus};
 }
 
 function fields(component: PropertyWorkerTableComponent): string[] {
@@ -96,5 +108,73 @@ describe('PropertyWorkerTableComponent Chemistry and Halebid columns', () => {
     component.ngOnChanges({showResigned: new SimpleChange(false, true, false)});
     expect(fields(component)).toContain('resignedAtDate');
     expect(fields(component)).not.toContain('chemistryApp');
+  });
+});
+
+// Contact verification (#1560): the list shows, per worker with a my.microting.com account,
+// whether the phone and the e-mail are confirmed, read from GET api/identity/contact/status.
+describe('PropertyWorkerTableComponent contact confirmation status', () => {
+  const rows = [
+    {siteId: 1, workerEmail: 'Jane.Doe@example.org', phoneNumber: '+4512345678'},
+    {siteId: 2, workerEmail: 'john.doe@example.org', phoneNumber: '87654321'},
+    {siteId: 3, workerEmail: 'local.user@example.org', phoneNumber: ''},
+  ] as any[];
+  const statusRows = [
+    {email: 'jane.doe@example.org', userId: 11, available: true, phone: '+4512345678', phoneConfirmed: true, emailConfirmed: true},
+    {email: 'john.doe@example.org', userId: 12, available: true, phone: '+4587654321', phoneConfirmed: false, emailConfirmed: false},
+    {email: 'local.user@example.org', userId: 13, available: false, phone: null, phoneConfirmed: false, emailConfirmed: false},
+  ];
+
+  function withRows(component: PropertyWorkerTableComponent): void {
+    component.sitesDto = rows;
+    component.ngOnChanges({sitesDto: new SimpleChange(undefined, rows, false)});
+  }
+
+  it('asks the status of every row e-mail when the rows change (admin)', () => {
+    const {component, getStatus} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    expect(getStatus).toHaveBeenCalledWith(['Jane.Doe@example.org', 'john.doe@example.org', 'local.user@example.org']);
+  });
+
+  it('gives each row its status, matching the e-mail without case', () => {
+    const {component} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    expect(component.contactStatus(rows[0])).toMatchObject({phoneConfirmed: true, emailConfirmed: true});
+    expect(component.contactStatus(rows[1])).toMatchObject({phoneConfirmed: false, emailConfirmed: false});
+  });
+
+  it('shows nothing for a worker the host says is not available (Local mode, no central account)', () => {
+    const {component} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    expect(component.contactStatus(rows[2])).toBeNull();
+  });
+
+  it('does not ask for non-admins (the endpoint is admin only)', () => {
+    const {component, getStatus} = createComponent({isAdmin: false, contactRows: statusRows});
+    withRows(component);
+    expect(getStatus).not.toHaveBeenCalled();
+    expect(component.contactStatus(rows[0])).toBeNull();
+  });
+
+  it('reloads the status after the edit dialog is cancelled (a confirm may have happened there)', () => {
+    const {component, getStatus} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    getStatus.mockClear();
+    const dialog = TestBed.inject(MatDialog) as unknown as {open: Mock};
+    dialog.open.mockReturnValue({afterClosed: () => of(false)});
+    component.openEditModal(rows[0]);
+    expect(getStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the status reload to the new rows when the dialog saved', () => {
+    const {component, getStatus} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    getStatus.mockClear();
+    const updateTable = vi.spyOn(component.updateTable, 'emit');
+    const dialog = TestBed.inject(MatDialog) as unknown as {open: Mock};
+    dialog.open.mockReturnValue({afterClosed: () => of(true)});
+    component.openEditModal(rows[0]);
+    expect(updateTable).toHaveBeenCalled();
+    expect(getStatus).not.toHaveBeenCalled();
   });
 });

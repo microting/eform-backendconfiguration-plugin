@@ -51,8 +51,22 @@
               <mat-error *ngIf="form.get('workerEmail').hasError('required')">
                 {{ 'Required' | translate }}
               </mat-error>
+              @if (contactStatus && emailConfirmed) {
+                <mat-icon matSuffix class="tag-success contact-ok-mark" id="workerEmailConfirmedMark" [attr.aria-label]="'Confirmed' | translate">check</mat-icon>
+              }
               <mat-hint *ngIf="leaderLoginLocked" id="leaderLoginHint">{{ "Only an administrator can change a leader's login" | translate }}</mat-hint>
             </mat-form-field>
+            @if (contactStatus) {
+              <app-worker-contact-verification
+                channel="email"
+                [email]="savedEmail"
+                [target]="fieldValue('workerEmail')"
+                [targetValid]="!!form.get('workerEmail')?.valid"
+                [confirmed]="emailConfirmed"
+                [needsSave]="emailNeedsSave"
+                (confirmedTarget)="onEmailConfirmed($event)">
+              </app-worker-contact-verification>
+            }
             <mat-form-field>
               <mat-label>{{ 'Employee no' | translate }}</mat-label>
               <input
@@ -104,7 +118,20 @@
                 name="phoneNumber"
                 id="phoneNumber"
                 tabindex="4">
+              @if (contactStatus && phoneConfirmed) {
+                <mat-icon matSuffix class="tag-success contact-ok-mark" id="phoneNumberConfirmedMark" [attr.aria-label]="'Confirmed' | translate">check</mat-icon>
+              }
             </mat-form-field>
+            @if (contactStatus) {
+              <app-worker-contact-verification
+                channel="sms"
+                [email]="savedEmail"
+                [target]="fieldValue('phoneNumber')"
+                [targetValid]="!!form.get('phoneNumber')?.valid"
+                [confirmed]="phoneConfirmed"
+                (confirmedTarget)="onPhoneConfirmed($event)">
+              </app-worker-contact-verification>
+            }
             <mat-form-field>
               <mat-label>{{ 'PIN code' | translate }}</mat-label>
               <input

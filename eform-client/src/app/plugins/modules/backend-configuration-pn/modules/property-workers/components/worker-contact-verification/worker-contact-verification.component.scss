@@ -1,0 +1,40 @@
+// Layout only: colours come from the workspace theme (tag-success, helper, text-danger).
+.contact-verify {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: -8px 0 16px;
+}
+
+.contact-verify-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.contact-verify-chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.contact-verify-code {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  mat-form-field {
+    width: 160px;
+  }
+
+  button {
+    margin-top: 8px;
+  }
+}

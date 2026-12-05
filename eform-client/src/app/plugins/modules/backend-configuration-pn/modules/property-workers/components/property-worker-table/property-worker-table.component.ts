@@ -4,6 +4,7 @@ import {Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, Si
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {MtxGridColumn, MtxGrid} from '@ng-matero/extensions/grid';
 import {AppInstallModel, DeviceUserModel, PropertyAssignWorkersModel} from '../../../../models';
+import {BackendConfigurationPnContactVerificationService, ContactUserStatusModel} from '../../../../services';
 import {APP_INSTALL_STATE_CLASS, APP_INSTALL_STATE_LABEL, appInstallState, AppInstallState} from './app-install-state';
 import {CallerFlags, LeaderCell, NO_CALLER_FLAGS, leaderCell as leaderCellOf} from '../../leader.helper';
 import {PropertyWorkersStateService} from '../store';
@@ -13,7 +14,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {CommonDictionaryModel, SiteNameDto} from 'src/app/common/models';
 import {Sort} from '@angular/material/sort';
-import {debounceTime, map} from 'rxjs/operators';
+import {debounceTime, filter, map, switchMap, take} from 'rxjs/operators';
 import {PropertyWorkerCreateEditModalComponent} from '../property-worker-create-edit-modal/property-worker-create-edit-modal.component';
 import {PropertyWorkerDeleteModalComponent} from '../property-worker-delete-modal/property-worker-delete-modal.component';
 import {PropertyWorkerOtpModalComponent} from '../property-worker-otp-modal/property-worker-otp-modal.component';
@@ -63,6 +64,7 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
   private dialog = inject(MatDialog);
   private overlay = inject(Overlay);
   private el = inject(ElementRef);
+  private contactVerificationService = inject(BackendConfigurationPnContactVerificationService);
 
   //@Input() propertyWorkers: any[] = [];
   @Input() sitesDto: any[] = [];
@@ -115,8 +117,41 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
   public selectPropertyWorkersNameFilters$ = this.store.select(selectPropertyWorkersNameFilters);
   public selectAuthIsAdmin$ = this.store.select(selectAuthIsAdmin);
 
+  /**
+   * Phone / e-mail confirmation per worker, by lower-cased e-mail; only rows the host says are
+   * available (a my.microting.com account, not Local mode). Admins only: the endpoint is admin-only.
+   */
+  contactStatusByEmail = new Map<string, ContactUserStatusModel>();
+  contactStatusSub$: Subscription;
+
+  /** The worker's confirmation status, or null when nothing is to be shown. */
+  contactStatus(row: DeviceUserModel): ContactUserStatusModel | null {
+    return this.contactStatusByEmail.get((row?.workerEmail ?? '').trim().toLowerCase()) ?? null;
+  }
+
+  loadContactStatus(): void {
+    this.contactStatusSub$?.unsubscribe();
+    const emails = (this.sitesDto ?? []).map((row: DeviceUserModel) => row.workerEmail).filter(e => !!e);
+    if (emails.length === 0) {
+      this.contactStatusByEmail = new Map();
+      return;
+    }
+    this.contactStatusSub$ = this.selectAuthIsAdmin$.pipe(
+      take(1),
+      filter(isAdmin => !!isAdmin),
+      switchMap(() => this.contactVerificationService.getStatus(emails)),
+    ).subscribe(rows => {
+      this.contactStatusByEmail = new Map(
+        rows.filter(r => r.available).map(r => [(r.email ?? '').trim().toLowerCase(), r] as const),
+      );
+    });
+  }
+
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['sitesDto']) {
+      this.loadContactStatus();
+    }
     if (changes['sitesDto'] && this.selectedRows.length > 0) {
       // A reload hands mtx-grid new row objects, so the old selection no longer
       // matches anything on screen: start over. Emitted after this change
@@ -413,11 +448,15 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
 
       .afterClosed().subscribe(data => {
         if (data) {
+          // The reload hands new rows, which reloads the confirmation status too.
           if (typeof data === 'number') {
             this.updateTableWithHighlight.emit(data);
           } else {
             this.updateTable.emit();
           }
+        } else {
+          // Cancelled, but a phone or e-mail may have been confirmed in the dialog.
+          this.loadContactStatus();
         }
       });
   }
