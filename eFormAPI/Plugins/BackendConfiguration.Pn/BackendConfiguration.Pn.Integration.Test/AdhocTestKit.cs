@@ -1,5 +1,10 @@
 #nullable enable
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using BackendConfiguration.Pn.Services.UserPropertyAccess;
+using BackendConfiguration.Pn.Services.WorkerTagMembership;
+using Microting.eFormApi.BasePn.Abstractions;
+using NSubstitute;
 using BackendConfiguration.Pn.Services.Leder;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -12,6 +17,16 @@ namespace BackendConfiguration.Pn.Integration.Test;
 public static class AdhocTestKit
 {
     public const string NewClientVersion = "2.0.0+1";
+
+    /// <summary>
+    /// The service over the real database and access resolver. <paramref name="core"/> defaults to a bare substitute
+    /// (no SDK: names stay empty), <paramref name="tags"/> to a substitute with no group members.
+    /// </summary>
+    public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
+        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null) =>
+        new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
+            photos ?? new FakeAdhocPhotoStorage(), new AdhocAccessResolver(db),
+            tags ?? Substitute.For<IWorkerTagMembershipService>());
 
     /// <summary>A worker calling from the app; <paramref name="newClient"/> sends the x-adhoc-client-version header.</summary>
     public static AdhocActor Worker(int siteId, bool newClient = false) =>

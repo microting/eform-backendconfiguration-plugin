@@ -33,6 +33,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -47,21 +48,15 @@ using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedDat
 /// <summary>Complete/uncomplete, archive, reopen, delete.</summary>
 public partial class BackendConfigurationAdhocService
 {
-    public async Task<AdhocTaskModel> SetCompleted(int workerId, int taskId, bool completed, bool isAdmin = false, int? completedByWorkerId = null)
+    public async Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null)
     {
-        var task = await LoadTaskOrThrowAsync(taskId);
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(completed ? AdhocOperation.Complete : AdhocOperation.Uncomplete, access, facts);
         var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        var hasPropertyAccess = isAdmin || await propertyAccess.HasAccessAsync(workerId, task.PropertyId);
-
-        if (!CanSee(task, workerId, isAdmin, hasPropertyAccess, assignedWorkerIds))
-        {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not complete adhoc task {taskId}.");
-        }
 
         if (completed)
         {
-            var stampedWorkerId = workerId;
+            var stampedWorkerId = access.StampSiteFor(task.PropertyId) ?? 0;
             if (completedByWorkerId.HasValue)
             {
                 var performerHasAccess = await propertyAccess.HasAccessAsync(completedByWorkerId.Value, task.PropertyId);
@@ -76,12 +71,10 @@ public partial class BackendConfigurationAdhocService
             }
 
             task.Completed = true;
-            // A web caller (the synthetic workerId 0 the dashboard always
-            // passes) completing without selecting a performer stamps NULL,
-            // not 0 - worker id 0 is not a real SDK site, and history/name
-            // resolution treats a null CompletedByWorkerId as "no recorded
-            // performer". gRPC callers always have a real, positive site id
-            // here.
+            // A web user without a site completing without selecting a
+            // performer stamps NULL, not 0 - 0 is not a real SDK site, and
+            // history/name resolution treats a null CompletedByWorkerId as "no
+            // recorded performer".
             task.CompletedByWorkerId = stampedWorkerId == 0 ? null : stampedWorkerId;
             task.CompletedAt = DateTime.UtcNow;
         }
@@ -97,10 +90,10 @@ public partial class BackendConfigurationAdhocService
         return await MapToModelAsync(task, assignedWorkerIds);
     }
 
-    public async Task<AdhocTaskModel> Archive(int workerId, int taskId, bool isAdmin = false)
+    public async Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId)
     {
-        var task = await LoadTaskOrThrowAsync(taskId);
-        RequireCreator(task, workerId, isAdmin, "archive");
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(AdhocOperation.Archive, access, facts);
 
         task.Archived = true;
         task.ArchivedAt = DateTime.UtcNow;
@@ -110,10 +103,11 @@ public partial class BackendConfigurationAdhocService
         return await MapToModelAsync(task, assignedWorkerIds);
     }
 
-    public async Task<AdhocTaskModel> Reopen(int workerId, int taskId, bool isAdmin = false)
+    public async Task<AdhocTaskModel> Reopen(AdhocActor actor, int taskId)
     {
-        var task = await LoadTaskOrThrowAsync(taskId);
-        RequireCreator(task, workerId, isAdmin, "reopen");
+        // §5.2: a leader restores; the creator may reopen their own task.
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(access.IsLeaderOn(task.PropertyId) ? AdhocOperation.Restore : AdhocOperation.Edit, access, facts);
 
         task.Archived = false;
         task.ArchivedAt = null;
@@ -126,10 +120,10 @@ public partial class BackendConfigurationAdhocService
         return await MapToModelAsync(task, assignedWorkerIds);
     }
 
-    public async Task Delete(int workerId, int taskId, bool isAdmin = false)
+    public async Task Delete(AdhocActor actor, int taskId)
     {
-        var task = await LoadTaskOrThrowAsync(taskId);
-        RequireCreator(task, workerId, isAdmin, "delete");
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(AdhocOperation.Delete, access, facts);
 
         var assignments = await dbContext.AdhocTaskAssignments
             .Where(a => a.AdhocTaskId == taskId && a.WorkflowState != Constants.WorkflowStates.Removed)

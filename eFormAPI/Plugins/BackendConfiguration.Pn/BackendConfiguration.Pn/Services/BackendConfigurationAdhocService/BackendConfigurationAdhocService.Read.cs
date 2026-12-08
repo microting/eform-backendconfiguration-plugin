@@ -33,6 +33,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -47,17 +48,11 @@ using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedDat
 /// <summary>Task reads: the app list, the dashboard index, one task, the Historik table.</summary>
 public partial class BackendConfigurationAdhocService
 {
-    public async Task<List<AdhocTaskModel>> ListTasks(int workerId, TaskScopeFilter scope, int? propertyId, bool isAdmin = false)
+    public async Task<List<AdhocTaskModel>> ListTasks(AdhocActor actor, TaskScopeFilter scope, int? propertyId)
     {
-        var query = dbContext.AdhocTasks
-            .Where(t => t.WorkflowState != Constants.WorkflowStates.Removed);
-
-        HashSet<int>? accessiblePropertyIds = null;
-        if (!isAdmin)
-        {
-            accessiblePropertyIds = (await propertyAccess.GetAccessiblePropertyIdsAsync(workerId)).ToHashSet();
-            query = query.Where(t => accessiblePropertyIds.Contains(t.PropertyId));
-        }
+        var access = await accessResolver.ResolveAsync(actor);
+        var query = await VisibleTasksAsync(
+            dbContext.AdhocTasks.Where(t => t.WorkflowState != Constants.WorkflowStates.Removed), access);
 
         if (propertyId.HasValue)
         {
@@ -73,26 +68,27 @@ public partial class BackendConfigurationAdhocService
         var taskIds = candidates.Select(t => t.Id).ToList();
         var assignmentsByTask = await LoadAssignedWorkerIdsAsync(taskIds);
 
-        var visible = candidates
-            .Where(t => CanSee(t, workerId, isAdmin, isAdmin || accessiblePropertyIds!.Contains(t.PropertyId), assignmentsByTask.GetValueOrDefault(t.Id, [])))
-            .Where(t => MatchesScope(t, scope, workerId, assignmentsByTask.GetValueOrDefault(t.Id, [])))
-            .OrderByDescending(t => t.CreatedAt)
-            .ToList();
-
-        var result = new List<AdhocTaskModel>(visible.Count);
-        foreach (var task in visible)
+        // The SQL above is the visibility rule; the policy check per row keeps the two from drifting apart.
+        var result = new List<AdhocTaskModel>(candidates.Count);
+        foreach (var task in candidates.OrderByDescending(t => t.CreatedAt))
         {
-            result.Add(await MapToModelAsync(task, assignmentsByTask.GetValueOrDefault(task.Id, [])));
+            var facts = await LoadFactsAsync(task);
+            var assigned = assignmentsByTask.GetValueOrDefault(task.Id, []);
+            if (AdhocPolicy.Allows(AdhocOperation.See, access, facts) && MatchesScope(task, scope, access, facts, assigned))
+            {
+                result.Add(await MapToModelAsync(task, assigned));
+            }
         }
 
         return result;
     }
 
-    public async Task<AdhocTaskIndexResultModel> IndexTasks(int workerId, bool isAdmin, AdhocTaskFiltersModel filters)
+    public async Task<AdhocTaskIndexResultModel> IndexTasks(AdhocActor actor, AdhocTaskFiltersModel filters)
     {
         filters ??= new AdhocTaskFiltersModel();
 
-        var query = BuildIndexCandidateQuery(workerId, isAdmin, filters);
+        var access = await accessResolver.ResolveAsync(actor);
+        var query = await BuildIndexCandidateQueryAsync(access, filters);
 
         // Counts reflect every filter above EXCEPT Status, so the mockup's
         // status-tab counts stay meaningful as the caller switches tabs.
@@ -150,22 +146,10 @@ public partial class BackendConfigurationAdhocService
     /// here so <see cref="IndexTasks"/> can compute all three status counts
     /// against the same base query before narrowing to one status.
     /// </summary>
-    private IQueryable<AdhocTaskEntity> BuildIndexCandidateQuery(int workerId, bool isAdmin, AdhocTaskFiltersModel filters)
+    private async Task<IQueryable<AdhocTaskEntity>> BuildIndexCandidateQueryAsync(AdhocAccess access, AdhocTaskFiltersModel filters)
     {
-        var query = dbContext.AdhocTasks
-            .Where(t => t.WorkflowState != Constants.WorkflowStates.Removed);
-
-        if (!isAdmin)
-        {
-            var everyoneRule = (int)AdhocExecutionRuleValue.Everyone;
-            query = query.Where(t =>
-                dbContext.PropertyWorkers.Any(pw =>
-                    pw.PropertyId == t.PropertyId && pw.WorkerId == workerId && pw.WorkflowState != Constants.WorkflowStates.Removed)
-                && (t.CreatedByWorkerId == workerId
-                    || t.ExecutionRule == everyoneRule
-                    || dbContext.AdhocTaskAssignments.Any(a =>
-                        a.AdhocTaskId == t.Id && a.WorkerId == workerId && a.WorkflowState != Constants.WorkflowStates.Removed)));
-        }
+        var query = await VisibleTasksAsync(
+            dbContext.AdhocTasks.Where(t => t.WorkflowState != Constants.WorkflowStates.Removed), access);
 
         if (filters.PropertyId.HasValue)
         {
@@ -218,24 +202,43 @@ public partial class BackendConfigurationAdhocService
         };
     }
 
-    public async Task<AdhocTaskModel> GetTask(int workerId, int taskId, bool isAdmin = false)
+    public async Task<AdhocTaskModel> GetTask(AdhocActor actor, int taskId)
     {
-        var task = await LoadTaskOrThrowAsync(taskId);
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        var hasPropertyAccess = isAdmin || await propertyAccess.HasAccessAsync(workerId, task.PropertyId);
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(AdhocOperation.See, access, facts);
 
-        if (!CanSee(task, workerId, isAdmin, hasPropertyAccess, assignedWorkerIds))
+        return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
+    }
+
+    public async Task<AdhocMeModel> GetMe(AdhocActor actor)
+    {
+        var access = await accessResolver.ResolveAsync(actor);
+        var propertyIds = access.LeaderScopePropertyIds == null
+            ? await dbContext.Properties.Where(p => p.WorkflowState != Constants.WorkflowStates.Removed)
+                .Select(p => p.Id).ToListAsync()
+            : access.LeaderPropertyIds.Union(access.EmployeePropertyIds).ToList();
+
+        return new AdhocMeModel
         {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not view adhoc task {taskId}.");
-        }
-
-        return await MapToModelAsync(task, assignedWorkerIds);
+            ActorKind = actor.Kind,
+            SiteId = actor.PrimarySiteId,
+            UserId = actor.UserId,
+            Name = actor.Name,
+            Role = access.HighestRole switch
+            {
+                AdhocRole.Owner => "owner",
+                AdhocRole.WebAdhoc => "adhoc",
+                AdhocRole.Leader => "leader",
+                AdhocRole.Employee => "employee",
+                _ => "none",
+            },
+            PropertyIds = propertyIds.Order().ToList(),
+        };
     }
 
     // --- History table (#1095, mockup parity) ---
 
-    public async Task<Paged<AdhocTaskHistoryRowModel>> ListHistory(int workerId, bool isAdmin, AdhocHistoryFiltersModel filters)
+    public async Task<Paged<AdhocTaskHistoryRowModel>> ListHistory(AdhocActor actor, AdhocHistoryFiltersModel filters)
     {
         filters ??= new AdhocHistoryFiltersModel();
 
@@ -256,17 +259,7 @@ public partial class BackendConfigurationAdhocService
         // Historik instead of crashing on CompletedAt!.Value below.
         candidateQuery = candidateQuery.Where(t => (t.Completed || t.Archived) && t.CompletedAt.HasValue);
 
-        if (!isAdmin)
-        {
-            var everyoneRule = (int)AdhocExecutionRuleValue.Everyone;
-            candidateQuery = candidateQuery.Where(t =>
-                dbContext.PropertyWorkers.Any(pw =>
-                    pw.PropertyId == t.PropertyId && pw.WorkerId == workerId && pw.WorkflowState != Constants.WorkflowStates.Removed)
-                && (t.CreatedByWorkerId == workerId
-                    || t.ExecutionRule == everyoneRule
-                    || dbContext.AdhocTaskAssignments.Any(a =>
-                        a.AdhocTaskId == t.Id && a.WorkerId == workerId && a.WorkflowState != Constants.WorkflowStates.Removed)));
-        }
+        candidateQuery = await VisibleTasksAsync(candidateQuery, await accessResolver.ResolveAsync(actor));
 
         if (filters.PropertyId.HasValue)
         {

@@ -91,11 +91,7 @@ public class AdhocServiceCopyTests : TestBaseSetup
     {
         var coreHelper = Substitute.For<IEFormCoreService>();
         coreHelper.GetCore().Returns(Task.FromResult(core));
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            coreHelper,
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, coreHelper);
     }
 
     private async Task<Property> CreatePropertyAsync()
@@ -148,10 +144,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         // Copier is worker 9 (not the original creator, worker 1).
-        var copy = await sut.CopyTask(9, isAdmin: true, source.Id, includeComments: false);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 
         Assert.That(copy.Id, Is.Not.EqualTo(source.Id));
         Assert.That(copy.Title, Is.EqualTo("Original title"));
@@ -167,11 +163,11 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, source.Id, true, isAdmin: true);
-        await sut.Archive(1, source.Id, isAdmin: true);
+        var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), source.Id, true);
+        await sut.Archive(AdhocTestKit.Owner(), source.Id);
 
-        var copy = await sut.CopyTask(1, isAdmin: true, source.Id, includeComments: false);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 
         Assert.That(copy.Completed, Is.False);
         Assert.That(copy.CompletedAt, Is.Null);
@@ -186,10 +182,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var tag = await sut.CreateTag(1, "urgent");
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tag.Id], assignedWorkerIds: [7]), isAdmin: true);
+        var tag = await sut.CreateTag(AdhocTestKit.Worker(1), "urgent");
+        var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tag.Id], assignedWorkerIds: [7]));
 
-        var copy = await sut.CopyTask(1, isAdmin: true, source.Id, includeComments: false);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 
         Assert.That(copy.TagIds, Is.EquivalentTo(new[] { tag.Id }));
         Assert.That(copy.AssignedWorkerIds, Is.EquivalentTo(new[] { 7 }));
@@ -203,12 +199,12 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
         var photoBytes = Encoding.UTF8.GetBytes("photo-bytes");
-        var photoId = await sut.SavePhoto(1, source.Id, photoBytes, "image/png", isAdmin: true);
+        var photoId = await sut.SavePhoto(AdhocTestKit.Owner(), source.Id, photoBytes, "image/png");
         var sourcePhotoRow = await BackendConfigurationPnDbContext!.AdhocTaskPhotos.FirstAsync(p => p.Id == photoId);
 
-        var copy = await sut.CopyTask(1, isAdmin: true, source.Id, includeComments: false);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 
         Assert.That(copy.Photos, Has.Count.EqualTo(1));
         var copiedPhotoRow = await BackendConfigurationPnDbContext.AdhocTaskPhotos
@@ -217,7 +213,7 @@ public class AdhocServiceCopyTests : TestBaseSetup
         Assert.That(copiedPhotoRow.UploadedDataId, Is.EqualTo(sourcePhotoRow.UploadedDataId));
 
         // The shared bytes are still retrievable through EITHER task's photo row.
-        var (sourceContent, _) = await sut.GetPhoto(1, photoId, isAdmin: true);
+        var (sourceContent, _) = await sut.GetPhoto(AdhocTestKit.Owner(), photoId);
         using var sourceStream = new System.IO.MemoryStream();
         await sourceContent.CopyToAsync(sourceStream);
         Assert.That(sourceStream.ToArray(), Is.EqualTo(photoBytes));
@@ -229,18 +225,18 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var photoId = await sut.SavePhoto(1, source.Id, Encoding.UTF8.GetBytes("bytes"), "image/png", isAdmin: true);
-        var copy = await sut.CopyTask(1, isAdmin: true, source.Id, includeComments: false);
+        var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var photoId = await sut.SavePhoto(AdhocTestKit.Owner(), source.Id, Encoding.UTF8.GetBytes("bytes"), "image/png");
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
         var copiedPhotoId = copy.Photos.Single().Id;
 
         // Soft-delete the SOURCE task's photo row (e.g. via UpdateTask's
         // photo-list reconciliation omitting it) - the sibling copy's photo
         // row, sharing the same UploadedDataId, must remain readable.
         var updateModel = MakeCreateModel(property.Id); // PhotoIds defaults to [] - omits photoId.
-        await sut.UpdateTask(1, source.Id, updateModel, isAdmin: true);
+        await sut.UpdateTask(AdhocTestKit.Owner(), source.Id, updateModel);
 
-        var (content, _) = await sut.GetPhoto(1, copiedPhotoId, isAdmin: true);
+        var (content, _) = await sut.GetPhoto(AdhocTestKit.Owner(), copiedPhotoId);
         Assert.That(content, Is.Not.Null);
     }
 
@@ -250,10 +246,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.AddComment(1, source.Id, "a comment", isAdmin: true);
+        var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.AddComment(AdhocTestKit.Owner(), source.Id, "a comment");
 
-        var copy = await sut.CopyTask(1, isAdmin: true, source.Id, includeComments: false);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 
         Assert.That(copy.Comments, Is.Empty);
     }
@@ -266,10 +262,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.AddComment(7, source.Id, "from the other worker", isAdmin: true);
+        var source = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.AddComment(AdhocTestKit.Owner(), source.Id, "from the other worker");
 
-        var copy = await sut.CopyTask(1, isAdmin: true, source.Id, includeComments: true);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, true);
 
         Assert.That(copy.Comments, Has.Count.EqualTo(1));
         var copiedComment = copy.Comments.Single();
@@ -285,10 +281,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 99);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var source = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.CopyTask(99, isAdmin: false, source.Id, includeComments: false));
+            await sut.CopyTask(AdhocTestKit.Worker(99), source.Id, false));
     }
 
     [Test]
@@ -298,10 +294,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var source = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var source = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         // Dashboard caller identity (workerId 0) has no PropertyWorker row.
-        var copy = await sut.CopyTask(0, isAdmin: true, source.Id, includeComments: false);
+        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 
         Assert.That(copy.Id, Is.Not.EqualTo(source.Id));
     }
@@ -312,6 +308,6 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var sut = CreateSut(null!);
 
         await Assert.ThrowsAsync<AdhocTaskNotFoundException>(async () =>
-            await sut.CopyTask(1, isAdmin: true, 987654, includeComments: false));
+            await sut.CopyTask(AdhocTestKit.Owner(), 987654, false));
     }
 }

@@ -95,11 +95,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
 
     private BackendConfigurationAdhocService CreateSut(IEFormCoreService? coreHelper = null)
     {
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            coreHelper ?? Substitute.For<IEFormCoreService>(),
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, coreHelper ?? Substitute.For<IEFormCoreService>());
     }
 
     private async Task<Property> CreatePropertyAsync(string? name = null)
@@ -140,7 +136,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         await GrantPropertyAccessAsync(accessible.Id, 1);
         var sut = CreateSut();
 
-        var result = await sut.ListProperties(1);
+        var result = await sut.ListProperties(AdhocTestKit.Worker(1));
 
         Assert.That(result.Select(p => p.Id), Does.Contain(accessible.Id));
         Assert.That(result.Single(p => p.Id == accessible.Id).Name, Is.EqualTo("Accessible"));
@@ -155,7 +151,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         // Deliberately no PropertyWorker rows for worker 1.
         var sut = CreateSut();
 
-        var result = await sut.ListProperties(1, isAdmin: true);
+        var result = await sut.ListProperties(AdhocTestKit.Owner());
 
         Assert.That(result.Select(p => p.Id), Is.SupersetOf(new[] { propertyA.Id, propertyB.Id }));
     }
@@ -176,7 +172,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
 
         var sut = CreateSut();
 
-        var result = await sut.ListAreas(1, property.Id);
+        var result = await sut.ListAreas(AdhocTestKit.Worker(1), property.Id);
 
         Assert.That(result.Select(a => a.Id), Is.EquivalentTo(new[] { area.Id }));
         Assert.That(result.Single().Name, Is.EqualTo("Barn"));
@@ -189,7 +185,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.ListAreas(1, property.Id));
+            await sut.ListAreas(AdhocTestKit.Worker(1), property.Id));
     }
 
     [Test]
@@ -200,7 +196,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         await area.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var result = await sut.ListAreas(1, property.Id, isAdmin: true);
+        var result = await sut.ListAreas(AdhocTestKit.Owner(), property.Id);
 
         Assert.That(result.Select(a => a.Id), Is.EquivalentTo(new[] { area.Id }));
     }
@@ -215,7 +211,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         await area.Delete(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var result = await sut.ListAreas(1, property.Id);
+        var result = await sut.ListAreas(AdhocTestKit.Worker(1), property.Id);
 
         Assert.That(result, Is.Empty);
     }
@@ -248,7 +244,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         coreHelper.GetCore().Returns(Task.FromResult(core));
         var sut = CreateSut(coreHelper);
 
-        var result = await sut.ListWorkers(1, property.Id);
+        var result = await sut.ListWorkers(AdhocTestKit.Worker(1), property.Id);
 
         var worker = result.Single(w => w.WorkerId == site.Id);
         Assert.That(worker.DisplayName, Is.EqualTo("Worker Seven"));
@@ -329,7 +325,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         coreHelper.GetCore().Returns(Task.FromResult(core));
         var sut = CreateSut(coreHelper);
 
-        var result = await sut.ListWorkers(1, property.Id);
+        var result = await sut.ListWorkers(AdhocTestKit.Worker(1), property.Id);
 
         var workerIds = result.Select(w => w.WorkerId).ToList();
         Assert.That(workerIds, Does.Contain(activeSiteId),
@@ -365,7 +361,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         coreHelper.GetCore().Returns(Task.FromResult(core));
         var sut = CreateSut(coreHelper);
 
-        var result = await sut.ListWorkers(1, property.Id, isAdmin: true);
+        var result = await sut.ListWorkers(AdhocTestKit.Owner(), property.Id);
 
         Assert.That(result, Is.Empty,
             "a property whose only assigned worker has resigned lists nobody (#1184)");
@@ -378,7 +374,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.ListWorkers(1, property.Id));
+            await sut.ListWorkers(AdhocTestKit.Worker(1), property.Id));
     }
 
     [Test]
@@ -391,7 +387,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var result = await sut.ListWorkers(1, property.Id, isAdmin: true);
+        var result = await sut.ListWorkers(AdhocTestKit.Owner(), property.Id);
 
         Assert.That(result, Is.Empty);
     }
@@ -410,7 +406,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
 
         var sut = CreateSut();
 
-        var result = await sut.ListTags(1);
+        var result = await sut.ListTags(AdhocTestKit.Worker(1));
 
         Assert.That(result.Select(t => t.Id), Is.EquivalentTo(new[] { globalTag.Id, ownTag.Id }));
         Assert.That(result.Single(t => t.Id == globalTag.Id).IsUserTag, Is.False);
@@ -435,7 +431,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         // DashboardWorkerId (0), mirroring AdhocController.ListTags.
-        var result = await sut.ListTags(0, isAdmin: true);
+        var result = await sut.ListTags(AdhocTestKit.Owner());
 
         Assert.That(
             result.Select(t => t.Id),
@@ -461,7 +457,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
 
         var sut = CreateSut();
 
-        var result = await sut.ListTags(0);
+        var result = await sut.ListTags(AdhocTestKit.Worker(0));
 
         Assert.That(result.Select(t => t.Id), Is.EquivalentTo(new[] { globalTag.Id }));
         Assert.That(result.Select(t => t.Id), Does.Not.Contain(mobileTag.Id));
@@ -472,7 +468,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     {
         var sut = CreateSut();
 
-        var created = await sut.CreateTag(1, "urgent");
+        var created = await sut.CreateTag(AdhocTestKit.Worker(1), "urgent");
 
         Assert.That(created.Name, Is.EqualTo("urgent"));
         Assert.That(created.IsUserTag, Is.True);
@@ -486,7 +482,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     {
         var sut = CreateSut();
 
-        await Assert.ThrowsAsync<ArgumentException>(async () => await sut.CreateTag(1, "  "));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await sut.CreateTag(AdhocTestKit.Worker(1), "  "));
     }
 
     [Test]
@@ -495,7 +491,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         // Dashboard caller identity (workerId 0) curating a shared tag.
-        var created = await sut.CreateTag(0, "shared", isAdmin: true);
+        var created = await sut.CreateTag(AdhocTestKit.Owner(), "shared");
 
         Assert.That(created.IsUserTag, Is.False);
 
@@ -503,7 +499,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         Assert.That(row.OwnerWorkerId, Is.Null);
 
         // Visible to every worker via ListTags' "global OR own" rule.
-        var listedByOtherWorker = await sut.ListTags(42);
+        var listedByOtherWorker = await sut.ListTags(AdhocTestKit.Worker(42));
         Assert.That(listedByOtherWorker.Select(t => t.Id), Does.Contain(created.Id));
     }
 
@@ -511,9 +507,9 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     public async Task RenameTag_RenamesOwnTag()
     {
         var sut = CreateSut();
-        var created = await sut.CreateTag(1, "old-name");
+        var created = await sut.CreateTag(AdhocTestKit.Worker(1), "old-name");
 
-        var renamed = await sut.RenameTag(1, created.Id, "new-name");
+        var renamed = await sut.RenameTag(AdhocTestKit.Worker(1), created.Id, "new-name");
 
         Assert.That(renamed.Name, Is.EqualTo("new-name"));
     }
@@ -526,17 +522,17 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.RenameTag(1, globalTag.Id, "renamed"));
+            await sut.RenameTag(AdhocTestKit.Worker(1), globalTag.Id, "renamed"));
     }
 
     [Test]
     public async Task RenameTag_Throws_ForAnotherWorkersTag()
     {
         var sut = CreateSut();
-        var created = await sut.CreateTag(1, "mine");
+        var created = await sut.CreateTag(AdhocTestKit.Worker(1), "mine");
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.RenameTag(2, created.Id, "stolen"));
+            await sut.RenameTag(AdhocTestKit.Worker(2), created.Id, "stolen"));
     }
 
     [Test]
@@ -545,7 +541,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTagNotFoundException>(async () =>
-            await sut.RenameTag(1, 987654, "renamed"));
+            await sut.RenameTag(AdhocTestKit.Worker(1), 987654, "renamed"));
     }
 
     [Test]
@@ -554,7 +550,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
-        var tag = await sut.CreateTag(1, "to-delete");
+        var tag = await sut.CreateTag(AdhocTestKit.Worker(1), "to-delete");
 
         var task = new AdhocTaskEntity
         {
@@ -567,7 +563,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var join = new AdhocTaskTag { AdhocTaskId = task.Id, AdhocTagId = tag.Id };
         await join.Create(BackendConfigurationPnDbContext!);
 
-        await sut.DeleteTag(1, tag.Id);
+        await sut.DeleteTag(AdhocTestKit.Worker(1), tag.Id);
 
         var tagRow = await BackendConfigurationPnDbContext!.AdhocTags
             .IgnoreQueryFilters()
@@ -584,10 +580,10 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     public async Task DeleteTag_Throws_ForAnotherWorkersTag()
     {
         var sut = CreateSut();
-        var created = await sut.CreateTag(1, "mine");
+        var created = await sut.CreateTag(AdhocTestKit.Worker(1), "mine");
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.DeleteTag(2, created.Id));
+            await sut.DeleteTag(AdhocTestKit.Worker(2), created.Id));
     }
 
     // --- I1: tag management by the REST caller identity. Admins manage
@@ -603,7 +599,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         await globalTag.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var renamed = await sut.RenameTag(0, globalTag.Id, "renamed-global", isAdmin: true);
+        var renamed = await sut.RenameTag(AdhocTestKit.Owner(), globalTag.Id, "renamed-global");
 
         Assert.That(renamed.Name, Is.EqualTo("renamed-global"));
         Assert.That(renamed.IsUserTag, Is.False);
@@ -616,7 +612,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         await globalTag.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        await sut.DeleteTag(0, globalTag.Id, isAdmin: true);
+        await sut.DeleteTag(AdhocTestKit.Owner(), globalTag.Id);
 
         var tagRow = await BackendConfigurationPnDbContext!.AdhocTags
             .IgnoreQueryFilters()
@@ -633,7 +629,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.CreateTag(0, "not-allowed"));
+            await sut.CreateTag(AdhocTestKit.Worker(0), "not-allowed"));
     }
 
     [Test]
@@ -653,7 +649,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.RenameTag(0, zeroOwnedTag.Id, "renamed"));
+            await sut.RenameTag(AdhocTestKit.Worker(0), zeroOwnedTag.Id, "renamed"));
     }
 
     // --- Accepted consequence of the "web is unrestricted" decision
@@ -669,9 +665,9 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
         // Worker 7's own tag, created exactly as the phone creates one
         // (isAdmin false => OwnerWorkerId = 7).
-        var phoneTag = await sut.CreateTag(7, "phone-tag");
+        var phoneTag = await sut.CreateTag(AdhocTestKit.Worker(7), "phone-tag");
 
-        var renamed = await sut.RenameTag(0, phoneTag.Id, "web-renamed", isAdmin: true);
+        var renamed = await sut.RenameTag(AdhocTestKit.Owner(), phoneTag.Id, "web-renamed");
 
         Assert.That(renamed.Name, Is.EqualTo("web-renamed"));
         // Still worker 7's personal tag - the rename does not re-own it.
@@ -689,7 +685,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     {
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
-        var phoneTag = await sut.CreateTag(7, "phone-tag");
+        var phoneTag = await sut.CreateTag(AdhocTestKit.Worker(7), "phone-tag");
 
         // Worker 7's own task, carrying worker 7's own tag.
         var task = new AdhocTaskEntity
@@ -703,7 +699,7 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var join = new AdhocTaskTag { AdhocTaskId = task.Id, AdhocTagId = phoneTag.Id };
         await join.Create(BackendConfigurationPnDbContext!);
 
-        await sut.DeleteTag(0, phoneTag.Id, isAdmin: true);
+        await sut.DeleteTag(AdhocTestKit.Owner(), phoneTag.Id);
 
         var tagRow = await BackendConfigurationPnDbContext!.AdhocTags
             .IgnoreQueryFilters()
@@ -728,6 +724,6 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.DeleteTag(0, zeroOwnedTag.Id));
+            await sut.DeleteTag(AdhocTestKit.Worker(0), zeroOwnedTag.Id));
     }
 }

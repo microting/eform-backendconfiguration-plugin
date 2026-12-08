@@ -33,6 +33,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -40,23 +41,24 @@ using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Sentry;
 using UserPropertyAccess;
+using WorkerTagMembership;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
 
 /// <summary>
-/// Shared task CRUD + visibility implementation. Every read/authorization
-/// check replicates, field for field, the predicates in the Dart
-/// <c>TaskVisibility</c> class (<c>canSee</c>/<c>matchesScope</c>) so the
-/// server is the authoritative mirror of the client's own filtering logic -
-/// see the plan's Architecture section ("Authorization lives server-side
-/// with the same predicates as the client").
+/// Shared task CRUD + visibility implementation. Every entry point takes the resolved <see cref="AdhocActor"/>,
+/// resolves its roles once (<see cref="IAdhocAccessResolver"/>) and asks <see cref="AdhocPolicy"/> (spec §6.3). The
+/// partial files split the members by area so later streams edit disjoint files.
 /// </summary>
 public partial class BackendConfigurationAdhocService(
     BackendConfigurationPnDbContext dbContext,
     IBackendConfigurationUserPropertyAccess propertyAccess,
     IEFormCoreService coreHelper,
-    IAdhocPhotoStorage photoStorage)
+    IAdhocPhotoStorage photoStorage,
+    IAdhocAccessResolver accessResolver,
+    IWorkerTagMembershipService tagMembership)
     : IBackendConfigurationAdhocService
 {
     /// <summary>
@@ -71,46 +73,92 @@ public partial class BackendConfigurationAdhocService(
         return pageSize < 1 ? 25 : Math.Min(pageSize, 100);
     }
 
-    // --- Visibility predicates (mirror TaskVisibility.canSee/matchesScope exactly) ---
+    // --- Access ---
 
-    /// <summary>
-    /// Mirrors <c>TaskVisibility.canSee</c> exactly: property access is an
-    /// unconditional gate checked BEFORE the creator/everyone/assigned
-    /// checks - even the creator is excluded if they no longer have
-    /// property access. <paramref name="hasPropertyAccess"/> is resolved by
-    /// the caller (bulk via <see cref="ListTasks"/>'s accessible-property
-    /// set, or a single <see cref="IBackendConfigurationUserPropertyAccess.HasAccessAsync"/>
-    /// check for the single-task paths) rather than looked up in here, so
-    /// this predicate stays synchronous and directly testable.
-    /// </summary>
-    private static bool CanSee(AdhocTaskEntity task, int workerId, bool isAdmin, bool hasPropertyAccess, List<int> assignedWorkerIds)
+    /// <summary>The live task, the actor's access and the facts <see cref="AdhocPolicy"/> needs about the task.</summary>
+    private async Task<(AdhocTaskEntity Task, AdhocAccess Access, AdhocTaskFacts Facts)> LoadForAsync(AdhocActor actor, int taskId)
     {
-        if (isAdmin)
-        {
-            return true;
-        }
-
-        if (!hasPropertyAccess)
-        {
-            return false;
-        }
-
-        if (task.CreatedByWorkerId == workerId)
-        {
-            return true;
-        }
-
-        if (task.ExecutionRule == (int)AdhocExecutionRuleValue.Everyone)
-        {
-            return true;
-        }
-
-        return assignedWorkerIds.Contains(workerId);
+        var task = await LoadTaskOrThrowAsync(taskId);
+        var access = await accessResolver.ResolveAsync(actor);
+        return (task, access, await LoadFactsAsync(task));
     }
 
-    private static bool MatchesScope(AdhocTaskEntity task, TaskScopeFilter scope, int workerId, List<int> assignedWorkerIds)
+    /// <summary>
+    /// Recipients = explicitly assigned sites ∪ live members of the task's assigned groups on its property. The group
+    /// lookup (SDK) only runs when the task has live group assignments.
+    /// </summary>
+    private async Task<AdhocTaskFacts> LoadFactsAsync(AdhocTaskEntity task)
     {
-        // All = the caller's full canSee set with no scope narrowing at all
+        var recipients = (await LoadAssignedWorkerIdsAsync(task.Id)).ToHashSet();
+        var groupIds = await dbContext.AdhocTaskGroupAssignments
+            .Where(g => g.AdhocTaskId == task.Id && g.WorkflowState != Constants.WorkflowStates.Removed)
+            .Select(g => g.WorkerTagId)
+            .ToListAsync();
+        if (groupIds.Count > 0)
+        {
+            recipients.UnionWith(await tagMembership.GetLiveMemberSiteIdsOnPropertyAsync(groupIds, task.PropertyId));
+        }
+
+        return new AdhocTaskFacts(task.Id, task.PropertyId, task.CreatedByWorkerId, task.CreatedByKind,
+            task.CreatedByEformUserId, task.ExecutionRule, recipients, task.CompletedByWorkerId, task.CompletedByUserId);
+    }
+
+    /// <summary>
+    /// The tasks <paramref name="access"/> may See, as SQL - the same rule as <see cref="AdhocPolicy"/>'s See:
+    /// App (decision F5) = on an employee property AND (creator OR recipient OR everyone); Web = on a leader property,
+    /// OR creator, OR explicit/group recipient, OR (everyone AND on an employee property). Owner/Web Adhoc see all.
+    /// </summary>
+    private async Task<IQueryable<AdhocTaskEntity>> VisibleTasksAsync(IQueryable<AdhocTaskEntity> query, AdhocAccess access)
+    {
+        var actor = access.Actor;
+        var web = actor.Channel == AdhocChannel.Web;
+        if (web && access.LeaderScopePropertyIds == null)
+        {
+            return query;
+        }
+
+        var siteIds = actor.SiteIds.ToList();
+        var userId = actor.UserId ?? -1;
+        // Properties where the actor has at least the Employee role (RoleOn >= Employee).
+        var employeeProperties = access.EmployeePropertyIds.Union(access.LeaderPropertyIds).ToList();
+        var leaderProperties = web ? access.LeaderScopePropertyIds!.ToList() : [];
+        var everyoneRule = (int)AdhocExecutionRuleValue.Everyone;
+
+        // Group recipients: only when any task has a live group assignment, so a tenant without groups never asks the
+        // SDK. A site in tag T on property P is exactly a member of T on P, given the employee row on P.
+        var tagIds = siteIds.Count > 0 && await dbContext.AdhocTaskGroupAssignments
+            .AnyAsync(g => g.WorkflowState != Constants.WorkflowStates.Removed)
+            ? (await tagMembership.GetTagIdsForSitesAsync(siteIds)).ToList()
+            : [];
+
+        var removed = Constants.WorkflowStates.Removed;
+        if (web)
+        {
+            return query.Where(t =>
+                leaderProperties.Contains(t.PropertyId)
+                || (t.ExecutionRule == everyoneRule && employeeProperties.Contains(t.PropertyId))
+                || (t.CreatedByKind == AdhocActorKind.Worker && siteIds.Contains(t.CreatedByWorkerId))
+                || (t.CreatedByKind == AdhocActorKind.User && t.CreatedByEformUserId == userId)
+                || dbContext.AdhocTaskAssignments.Any(a =>
+                    a.AdhocTaskId == t.Id && siteIds.Contains(a.WorkerId) && a.WorkflowState != removed)
+                || dbContext.AdhocTaskGroupAssignments.Any(g =>
+                    g.AdhocTaskId == t.Id && tagIds.Contains(g.WorkerTagId) && g.WorkflowState != removed));
+        }
+
+        return query.Where(t =>
+            employeeProperties.Contains(t.PropertyId)
+            && (t.ExecutionRule == everyoneRule
+                || (t.CreatedByKind == AdhocActorKind.Worker && siteIds.Contains(t.CreatedByWorkerId))
+                || (t.CreatedByKind == AdhocActorKind.User && t.CreatedByEformUserId == userId)
+                || dbContext.AdhocTaskAssignments.Any(a =>
+                    a.AdhocTaskId == t.Id && siteIds.Contains(a.WorkerId) && a.WorkflowState != removed)
+                || dbContext.AdhocTaskGroupAssignments.Any(g =>
+                    g.AdhocTaskId == t.Id && tagIds.Contains(g.WorkerTagId) && g.WorkflowState != removed)));
+    }
+
+    private static bool MatchesScope(AdhocTaskEntity task, TaskScopeFilter scope, AdhocAccess access, AdhocTaskFacts facts, List<int> assignedWorkerIds)
+    {
+        // All = the caller's full See set with no scope narrowing at all
         // (regardless of completed/archived state) - this is what the
         // mobile client requests, filtering scope locally afterwards.
         if (scope == TaskScopeFilter.All)
@@ -122,7 +170,7 @@ public partial class BackendConfigurationAdhocService(
         // creator filter independent of completed/archived state.
         if (scope == TaskScopeFilter.CreatedByMe)
         {
-            return task.CreatedByWorkerId == workerId;
+            return AdhocPolicy.IsCreator(access, facts);
         }
 
         if (task.Completed || task.Archived)
@@ -130,52 +178,13 @@ public partial class BackendConfigurationAdhocService(
             return scope == TaskScopeFilter.Completed;
         }
 
-        var assignedToMe = assignedWorkerIds.Contains(workerId);
+        var assignedToMe = assignedWorkerIds.Any(access.IsOwnSite);
         return scope switch
         {
             TaskScopeFilter.Mine => assignedToMe,
             TaskScopeFilter.Everyone => task.ExecutionRule == (int)AdhocExecutionRuleValue.Everyone && !assignedToMe,
-            TaskScopeFilter.Completed => false,
             _ => false,
         };
-    }
-
-    // --- Authorization helpers ---
-
-    private static void RequireCreator(AdhocTaskEntity task, int workerId, bool isAdmin, string action)
-    {
-        if (isAdmin)
-        {
-            return;
-        }
-
-        // Worker id 0 is the REST dashboard's synthetic caller identity
-        // (AdhocController.DashboardWorkerId), and web-created tasks are
-        // themselves stamped CreatedByWorkerId = 0 - so a plain equality check
-        // would let any (0, isAdmin false) caller pass the creator gate on
-        // every web-created task. Pseudo-identity 0 owns nothing.
-        //
-        // What this guarantees is about gRPC: a mobile caller always resolves
-        // to a real, positive SDK site id (AdhocGrpcService rejects an
-        // unresolvable one with Unauthenticated) and passes isAdmin: false, so
-        // it may only act on tasks it actually created.
-        //
-        // The web path deliberately bypasses this since 2026-08-24:
-        // AdhocController passes DashboardHasFullAccess = true, so the isAdmin
-        // early-return above fires for every authenticated web user and they
-        // may archive/reopen/delete/update any task - including deleting one a
-        // worker created on their phone. That delete is the Microting soft
-        // delete (Delete sets WorkflowState = Removed on the task and cascades
-        // the same onto its assignments, logs, comments and photos), so the
-        // task vanishes from mobile and from every list but the rows remain
-        // recoverable in the database. Accepted consequence of the "web is
-        // unrestricted" decision, not a controller bug. Keep the guard: it is
-        // what still holds the gRPC path narrow.
-        if (workerId == 0 || task.CreatedByWorkerId != workerId)
-        {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not {action} adhoc task {task.Id}: not the creator.");
-        }
     }
 
     private async Task<AdhocTaskEntity> LoadTaskOrThrowAsync(int taskId)
@@ -347,8 +356,25 @@ public partial class BackendConfigurationAdhocService(
                 AuthorWorkerId = c.AuthorWorkerId,
                 CreatedAt = c.CreatedAt,
                 Text = c.Text,
+                AuthorName = c.AuthorName ?? "",
+                AuthorKind = c.AuthorKind,
+                AuthorUserId = c.AuthorUserId,
             })
             .ToListAsync();
+
+        // Rows from before M6 carry no name snapshot: read the SDK site name for display, never write it back.
+        var missingSiteIds = comments.Where(c => c.AuthorName.Length == 0 && c.AuthorKind == AdhocActorKind.Worker)
+            .Select(c => c.AuthorWorkerId).ToList();
+        if (string.IsNullOrEmpty(task.CreatedByName) && task.CreatedByKind == AdhocActorKind.Worker)
+        {
+            missingSiteIds.Add(task.CreatedByWorkerId);
+        }
+
+        var siteNames = await SiteNamesAsync(missingSiteIds);
+        foreach (var comment in comments.Where(c => c.AuthorName.Length == 0 && c.AuthorKind == AdhocActorKind.Worker))
+        {
+            comment.AuthorName = siteNames.GetValueOrDefault(comment.AuthorWorkerId, "");
+        }
 
         return new AdhocTaskModel
         {
@@ -378,7 +404,43 @@ public partial class BackendConfigurationAdhocService(
             Archived = task.Archived,
             ArchivedAt = task.ArchivedAt,
             Comments = comments,
+            EditVersion = task.EditVersion,
+            CreatedByName = string.IsNullOrEmpty(task.CreatedByName)
+                ? siteNames.GetValueOrDefault(task.CreatedByWorkerId, "")
+                : task.CreatedByName,
+            CreatedByKind = task.CreatedByKind,
+            CompletedByName = task.CompletedByName,
+            DeadlineDate = task.DeadlineDate,
+            DeadlineTimeMinutes = task.DeadlineTimeMinutes,
+            FolderId = task.FolderId,
+            Source = task.Source,
+            SourceRef = task.SourceRef,
+            UpdatedAt = task.UpdatedAt ?? task.CreatedAt,
         };
+    }
+
+    /// <summary>
+    /// SDK Sites.Name for the positive ids, in one query. Empty when there is nothing to look up or no core (a test
+    /// double without one): a missing name is a display gap, not an error.
+    /// </summary>
+    private async Task<Dictionary<int, string>> SiteNamesAsync(IEnumerable<int> siteIds)
+    {
+        var ids = siteIds.Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        if (core == null)
+        {
+            return [];
+        }
+
+        await using var sdkDbContext = core.DbContextHelper.GetDbContext();
+        return await sdkDbContext.Sites.AsNoTracking()
+            .Where(s => ids.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.Name ?? "");
     }
 
     private static List<int> DeserializeIds(string json)

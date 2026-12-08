@@ -33,6 +33,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -40,6 +41,7 @@ using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -49,15 +51,16 @@ public partial class BackendConfigurationAdhocService
 {
     // --- Reference data: properties / areas / workers / tags ---
 
-    public async Task<List<AdhocPropertyModel>> ListProperties(int workerId, bool isAdmin = false)
+    public async Task<List<AdhocPropertyModel>> ListProperties(AdhocActor actor)
     {
+        var access = await accessResolver.ResolveAsync(actor);
         var query = dbContext.Properties
             .Where(p => p.WorkflowState != Constants.WorkflowStates.Removed);
 
-        if (!isAdmin)
+        if (access.LeaderScopePropertyIds != null)
         {
-            var accessiblePropertyIds = (await propertyAccess.GetAccessiblePropertyIdsAsync(workerId)).ToHashSet();
-            query = query.Where(p => accessiblePropertyIds.Contains(p.Id));
+            var reachable = access.LeaderPropertyIds.Union(access.EmployeePropertyIds).ToList();
+            query = query.Where(p => reachable.Contains(p.Id));
         }
 
         return await query
@@ -66,9 +69,9 @@ public partial class BackendConfigurationAdhocService
             .ToListAsync();
     }
 
-    public async Task<List<AdhocAreaModel>> ListAreas(int workerId, int propertyId, bool isAdmin = false)
+    public async Task<List<AdhocAreaModel>> ListAreas(AdhocActor actor, int propertyId)
     {
-        await RequirePropertyAccessAsync(workerId, propertyId, isAdmin);
+        await RequirePropertyRoleAsync(actor, propertyId);
 
         return await dbContext.AdhocAreas
             .Where(a => a.PropertyId == propertyId && a.WorkflowState != Constants.WorkflowStates.Removed)
@@ -77,9 +80,9 @@ public partial class BackendConfigurationAdhocService
             .ToListAsync();
     }
 
-    public async Task<List<AdhocWorkerModel>> ListWorkers(int workerId, int propertyId, bool isAdmin = false)
+    public async Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int propertyId)
     {
-        await RequirePropertyAccessAsync(workerId, propertyId, isAdmin);
+        await RequirePropertyRoleAsync(actor, propertyId);
 
         var siteIds = await dbContext.PropertyWorkers
             .Where(pw => pw.PropertyId == propertyId && pw.WorkflowState != Constants.WorkflowStates.Removed)
@@ -134,8 +137,9 @@ public partial class BackendConfigurationAdhocService
             .ToList();
     }
 
-    public async Task<List<AdhocTagModel>> ListTags(int workerId, bool isAdmin = false)
+    public async Task<List<AdhocTagModel>> ListTags(AdhocActor actor)
     {
+        var (workerId, isAdmin) = TagCaller(actor);
         var query = dbContext.AdhocTags
             .Where(t => t.WorkflowState != Constants.WorkflowStates.Removed);
 
@@ -150,8 +154,9 @@ public partial class BackendConfigurationAdhocService
             .ToListAsync();
     }
 
-    public async Task<AdhocTagModel> CreateTag(int workerId, string name, bool isAdmin = false)
+    public async Task<AdhocTagModel> CreateTag(AdhocActor actor, string name)
     {
+        var (workerId, isAdmin) = TagCaller(actor);
         RequireRealIdentityOrAdmin(workerId, isAdmin, "create");
         var trimmedName = RequireNonEmptyTagName(name);
 
@@ -161,8 +166,9 @@ public partial class BackendConfigurationAdhocService
         return new AdhocTagModel { Id = tag.Id, Name = tag.Name, IsUserTag = !isAdmin };
     }
 
-    public async Task<AdhocTagModel> RenameTag(int workerId, int tagId, string name, bool isAdmin = false)
+    public async Task<AdhocTagModel> RenameTag(AdhocActor actor, int tagId, string name)
     {
+        var (workerId, isAdmin) = TagCaller(actor);
         RequireRealIdentityOrAdmin(workerId, isAdmin, "rename");
         var trimmedName = RequireNonEmptyTagName(name);
 
@@ -174,8 +180,9 @@ public partial class BackendConfigurationAdhocService
         return new AdhocTagModel { Id = tag.Id, Name = tag.Name, IsUserTag = tag.OwnerWorkerId != null };
     }
 
-    public async Task DeleteTag(int workerId, int tagId, bool isAdmin = false)
+    public async Task DeleteTag(AdhocActor actor, int tagId)
     {
+        var (workerId, isAdmin) = TagCaller(actor);
         RequireRealIdentityOrAdmin(workerId, isAdmin, "delete");
         var tag = await LoadManageableTagOrThrowAsync(workerId, tagId, isAdmin, "delete");
 
@@ -190,9 +197,9 @@ public partial class BackendConfigurationAdhocService
         await tag.Delete(dbContext);
     }
 
-    public async Task<List<AdhocAreaModel>> CreateAreas(int workerId, int propertyId, List<string> names, bool isAdmin = false)
+    public async Task<List<AdhocAreaModel>> CreateAreas(AdhocActor actor, int propertyId, List<string> names)
     {
-        await RequirePropertyAccessAsync(workerId, propertyId, isAdmin);
+        await RequirePropertyRoleAsync(actor, propertyId);
 
         var propertyExists = await dbContext.Properties
             .AnyAsync(p => p.Id == propertyId && p.WorkflowState != Constants.WorkflowStates.Removed);
@@ -222,14 +229,14 @@ public partial class BackendConfigurationAdhocService
             await area.Create(dbContext);
         }
 
-        return await ListAreas(workerId, propertyId, isAdmin);
+        return await ListAreas(actor, propertyId);
     }
 
-    public async Task<AdhocAreaModel> RenameArea(int workerId, int areaId, string name, bool isAdmin = false)
+    public async Task<AdhocAreaModel> RenameArea(AdhocActor actor, int areaId, string name)
     {
         var trimmedName = RequireNonEmptyAreaName(name);
         var area = await LoadAreaOrThrowAsync(areaId);
-        await RequirePropertyAccessForAreaOrThrowNotFoundAsync(workerId, area, isAdmin);
+        await RequirePropertyRoleForAreaOrThrowNotFoundAsync(actor, area);
 
         var duplicate = await dbContext.AdhocAreas
             .AnyAsync(a => a.Id != areaId
@@ -248,10 +255,10 @@ public partial class BackendConfigurationAdhocService
         return new AdhocAreaModel { Id = area.Id, PropertyId = area.PropertyId, Name = area.Name };
     }
 
-    public async Task DeleteArea(int workerId, int areaId, bool isAdmin = false)
+    public async Task DeleteArea(AdhocActor actor, int areaId)
     {
         var area = await LoadAreaOrThrowAsync(areaId);
-        await RequirePropertyAccessForAreaOrThrowNotFoundAsync(workerId, area, isAdmin);
+        await RequirePropertyRoleForAreaOrThrowNotFoundAsync(actor, area);
 
         // Soft-delete only (spec decision 2): tasks keep their AreaId so
         // history is preserved; ListAreas already filters != Removed, so
@@ -259,17 +266,14 @@ public partial class BackendConfigurationAdhocService
         await area.Delete(dbContext);
     }
 
-    private async Task RequirePropertyAccessAsync(int workerId, int propertyId, bool isAdmin)
+    /// <summary>Areas and workers of a property need at least the Employee role on it.</summary>
+    private async Task RequirePropertyRoleAsync(AdhocActor actor, int propertyId)
     {
-        if (isAdmin)
-        {
-            return;
-        }
-
-        if (!await propertyAccess.HasAccessAsync(workerId, propertyId))
+        var access = await accessResolver.ResolveAsync(actor);
+        if (access.RoleOn(propertyId) < AdhocRole.Employee)
         {
             throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} has no access to property {propertyId}.");
+                $"{actor.Kind} {actor.PrimarySiteId?.ToString() ?? actor.UserId?.ToString() ?? "-"} has no role on property {propertyId}.");
         }
     }
 
@@ -283,11 +287,11 @@ public partial class BackendConfigurationAdhocService
     /// CreateAreas is unaffected - the caller already names the propertyId
     /// explicitly, so there is nothing to enumerate.
     /// </summary>
-    private async Task RequirePropertyAccessForAreaOrThrowNotFoundAsync(int workerId, AdhocArea area, bool isAdmin)
+    private async Task RequirePropertyRoleForAreaOrThrowNotFoundAsync(AdhocActor actor, AdhocArea area)
     {
         try
         {
-            await RequirePropertyAccessAsync(workerId, area.PropertyId, isAdmin);
+            await RequirePropertyRoleAsync(actor, area.PropertyId);
         }
         catch (AdhocTaskUnauthorizedException)
         {
@@ -330,24 +334,13 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
-    /// Tag mutations require a real identity: worker id 0 is the REST
-    /// dashboard's synthetic caller (AdhocController.DashboardWorkerId) and
-    /// owns nothing, so it may not create/rename/delete tags on its own.
-    ///
-    /// What this guarantees is about gRPC: a mobile caller always resolves to
-    /// a real, positive SDK site id (AdhocGrpcService rejects an unresolvable
-    /// one with Unauthenticated) and passes isAdmin: false, so it never
-    /// reaches this throw and never gains the admin tag semantics below.
-    ///
-    /// The web path deliberately bypasses this since 2026-08-24:
-    /// AdhocController passes DashboardHasFullAccess = true at every call
-    /// site, so every authenticated web user takes the isAdmin branch — web
-    /// CreateTag writes global tags (OwnerWorkerId = null) and web
-    /// rename/delete may act on another worker's phone-created tag. That is
-    /// the accepted consequence of the "web is unrestricted" decision, not a
-    /// bug in the controller. Keep the guard: it is what still holds the gRPC
-    /// path narrow.
+    /// The tag rules before the M6 label rules (Task 5): web callers curate global tags and manage every tag; app
+    /// callers own personal tags on their primary site.
     /// </summary>
+    private static (int WorkerId, bool FullAccess) TagCaller(AdhocActor actor) =>
+        (actor.PrimarySiteId ?? 0, actor.Channel == AdhocChannel.Web);
+
+    /// <summary>Identity 0 owns nothing: a caller without a site may not own a personal tag.</summary>
     private static void RequireRealIdentityOrAdmin(int workerId, bool isAdmin, string action)
     {
         if (workerId == 0 && !isAdmin)

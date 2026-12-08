@@ -33,6 +33,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -47,22 +48,16 @@ using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedDat
 /// <summary>Comments and photos.</summary>
 public partial class BackendConfigurationAdhocService
 {
-    public async Task<AdhocTaskModel> AddComment(int workerId, int taskId, string text, bool isAdmin = false)
+    public async Task<AdhocTaskModel> AddComment(AdhocActor actor, int taskId, string text, string? clientRequestId = null)
     {
-        var task = await LoadTaskOrThrowAsync(taskId);
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(AdhocOperation.Comment, access, facts);
         var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        var hasPropertyAccess = isAdmin || await propertyAccess.HasAccessAsync(workerId, task.PropertyId);
-
-        if (!CanSee(task, workerId, isAdmin, hasPropertyAccess, assignedWorkerIds))
-        {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not comment on adhoc task {taskId}.");
-        }
 
         var comment = new AdhocTaskComment
         {
             AdhocTaskId = taskId,
-            AuthorWorkerId = workerId,
+            AuthorWorkerId = actor.PrimarySiteId ?? 0,
             Text = text,
         };
         await comment.Create(dbContext);
@@ -72,7 +67,7 @@ public partial class BackendConfigurationAdhocService
 
     // --- Photos (IAdhocPhotoStorage + SDK UploadedData) ---
 
-    public async Task<int> SavePhoto(int workerId, int taskId, byte[] bytes, string contentType, bool isAdmin = false)
+    public async Task<int> SavePhoto(AdhocActor actor, int taskId, byte[] bytes, string contentType, string? clientRequestId = null)
     {
         if (bytes == null || bytes.Length == 0)
         {
@@ -81,15 +76,8 @@ public partial class BackendConfigurationAdhocService
 
         var extension = NormalizePhotoExtension(contentType);
 
-        var task = await LoadTaskOrThrowAsync(taskId);
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        var hasPropertyAccess = isAdmin || await propertyAccess.HasAccessAsync(workerId, task.PropertyId);
-
-        if (!CanSee(task, workerId, isAdmin, hasPropertyAccess, assignedWorkerIds))
-        {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not attach a photo to adhoc task {taskId}.");
-        }
+        var (_, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(AdhocOperation.AddPhoto, access, facts);
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var sdkDbContext = core.DbContextHelper.GetDbContext();
@@ -155,7 +143,7 @@ public partial class BackendConfigurationAdhocService
         return photo.Id;
     }
 
-    public async Task<(Stream Content, string ContentType)> GetPhoto(int workerId, int photoId, bool isAdmin = false)
+    public async Task<(Stream Content, string ContentType)> GetPhoto(AdhocActor actor, int photoId)
     {
         var photo = await dbContext.AdhocTaskPhotos
             .FirstOrDefaultAsync(p => p.Id == photoId && p.WorkflowState != Constants.WorkflowStates.Removed);
@@ -164,15 +152,8 @@ public partial class BackendConfigurationAdhocService
             throw new AdhocTaskPhotoNotFoundException(photoId);
         }
 
-        var task = await LoadTaskOrThrowAsync(photo.AdhocTaskId);
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(task.Id);
-        var hasPropertyAccess = isAdmin || await propertyAccess.HasAccessAsync(workerId, task.PropertyId);
-
-        if (!CanSee(task, workerId, isAdmin, hasPropertyAccess, assignedWorkerIds))
-        {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not view photo {photoId} on adhoc task {task.Id}.");
-        }
+        var (_, access, facts) = await LoadForAsync(actor, photo.AdhocTaskId);
+        AdhocPolicy.Require(AdhocOperation.See, access, facts);
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var sdkDbContext = core.DbContextHelper.GetDbContext();

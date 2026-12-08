@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Adhoc;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
@@ -15,18 +16,10 @@ using Microsoft.Extensions.Logging;
 namespace BackendConfiguration.Pn.Services.GrpcServices;
 
 /// <summary>
-/// gRPC adapter for the mobile "Adhoc task" feature. Every RPC resolves the
-/// caller's SDK site id via <see cref="IGrpcSiteResolver"/> (mirroring
-/// <c>EventsGrpcService</c>'s convention: <c>RpcException(Unauthenticated)</c>
-/// when the resolver returns 0) and forwards to
-/// <see cref="IBackendConfigurationAdhocService"/> — the shared task CRUD +
-/// visibility service also consumed by <c>AdhocController</c> (B6, dashboard
-/// REST). Mobile callers always pass <c>isAdmin: false</c>, written out at
-/// every call site rather than left to the interface default (2026-08-24), so
-/// that the mobile scoping guarantee does not hinge on a default argument —
-/// <c>AdhocController</c> now passes <c>true</c> unconditionally, and this is
-/// the line that keeps that decision on the web side. Visibility here is
-/// entirely governed by that service's TaskVisibility-mirroring predicates.
+/// gRPC adapter for the mobile "Adhoc task" feature. Every RPC resolves the caller as an <see cref="AdhocActor"/>
+/// (<see cref="IAdhocActorResolver.ResolveGrpcAsync"/>: <c>RpcException(Unauthenticated)</c> when the caller has no SDK
+/// site) and forwards it to <see cref="IBackendConfigurationAdhocService"/>, the service also behind
+/// <c>AdhocController</c>; what the actor may do is decided there by <see cref="AdhocPolicy"/> (spec §6.3).
 ///
 /// Typed service exceptions map to RPC status codes:
 /// <see cref="AdhocTaskNotFoundException"/>/<see cref="AdhocTagNotFoundException"/>/
@@ -34,25 +27,21 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// -&gt; <c>NotFound</c> (in <c>GetPhoto</c> only, a <see cref="FileNotFoundException"/>
 /// from photo storage counts as a missing photo);
 /// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c>;
-/// any other <see cref="ArgumentException"/> (bad input, e.g. an empty tag
-/// name) -&gt; <c>InvalidArgument</c>.
+/// <see cref="AdhocPreconditionException"/> -&gt; <c>FailedPrecondition</c> with the reason as detail;
+/// any other <see cref="ArgumentException"/> (bad input, e.g. an empty tag name) -&gt; <c>InvalidArgument</c>.
 ///
-/// <c>UploadPhoto</c>/<c>GetPhoto</c> follow the same meta-first streaming
-/// shape as <c>EventsGrpcService.UploadPhoto</c>/a 64KB-chunked download, but
-/// delegate the actual S3 round-trip to
-/// <see cref="IBackendConfigurationAdhocService.SavePhoto"/>/<c>GetPhoto</c>
-/// (backed by <c>IAdhocPhotoStorage</c>, B4) rather than touching the SDK
-/// core directly.
+/// <c>UploadPhoto</c>/<c>GetPhoto</c> follow the same meta-first streaming shape as
+/// <c>EventsGrpcService.UploadPhoto</c>/a 64KB-chunked download, delegating storage to the service.
 ///
-/// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated
-/// base until their slice: <c>RemovePhoto</c> S2 (WS-G), <c>Reassign</c> S5
-/// (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> / <c>ListGroups</c> S6
-/// (WS-K). New request fields are ignored and new response fields stay at
-/// their defaults until then (spec §17.2).
+/// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
+/// <c>RemovePhoto</c> S2 (WS-G), <c>Reassign</c> S5 (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> /
+/// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
+/// their slice (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
     IBackendConfigurationAdhocService adhocService,
-    IGrpcSiteResolver siteResolver,
+    IAdhocActorResolver actorResolver,
+    IAdhocAccessResolver accessResolver,
     ILogger<AdhocGrpcService> logger)
     : AdhocGrpc.AdhocGrpcBase
 {
@@ -65,31 +54,30 @@ public class AdhocGrpcService(
         GetCurrentWorkerRequest request,
         ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var access = await accessResolver.ResolveAsync(actor).ConfigureAwait(false);
+        var properties = await adhocService.ListProperties(actor).ConfigureAwait(false);
 
-        // display_name has no home in IBackendConfigurationAdhocService (it's a
-        // gRPC-facade-only concept — REST/dashboard callers have no single SDK
-        // worker identity), so resolve it via the site resolver, mirroring
-        // BackendConfigurationAdhocService.ListWorkers' own Site.Name lookup.
-        var displayName = await siteResolver.GetDisplayNameAsync(workerId).ConfigureAwait(false);
-        var properties = await adhocService.ListProperties(workerId, isAdmin: false).ConfigureAwait(false);
-
+        // worker_id stays GrpcSiteResolver's site (decision F3), so old clients see the id they always saw.
         var response = new CurrentWorker
         {
-            WorkerId = workerId.ToString(CultureInfo.InvariantCulture),
-            DisplayName = displayName
+            WorkerId = actor.PrimarySiteId!.Value.ToString(CultureInfo.InvariantCulture),
+            DisplayName = actor.Name,
+            // A Leder flag on one of the worker's sites; never Owner (the App channel has no global role).
+            IsLeader = access.LeaderPropertyIds.Count > 0,
         };
         response.PropertyIds.AddRange(properties.Select(p => p.Id.ToString(CultureInfo.InvariantCulture)));
+        response.SiteIds.AddRange(actor.SiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         return response;
     }
 
     public override async Task<ListTasksResponse> ListTasks(ListTasksRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var scope = MapScope(request.Scope);
         var propertyId = ParseOptionalId(request.PropertyId);
 
-        var tasks = await adhocService.ListTasks(workerId, scope, propertyId, isAdmin: false).ConfigureAwait(false);
+        var tasks = await adhocService.ListTasks(actor, scope, propertyId).ConfigureAwait(false);
 
         var response = new ListTasksResponse();
         response.Tasks.AddRange(tasks.Select(MapTask));
@@ -98,75 +86,75 @@ public class AdhocGrpcService(
 
     public override async Task<GetTaskResponse> GetTask(GetTaskRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        var task = await RunAsync(() => adhocService.GetTask(workerId, taskId, isAdmin: false)).ConfigureAwait(false);
+        var task = await RunAsync(() => adhocService.GetTask(actor, taskId)).ConfigureAwait(false);
         return new GetTaskResponse { Task = MapTask(task) };
     }
 
     public override async Task<TaskResponse> CreateTask(CreateTaskRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var model = MapCreateModel(request);
 
-        var task = await RunAsync(() => adhocService.CreateTask(workerId, model, isAdmin: false)).ConfigureAwait(false);
+        var task = await RunAsync(() => adhocService.CreateTask(actor, model)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 
     public override async Task<TaskResponse> UpdateTask(UpdateTaskRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.Id, "id");
         var model = MapCreateModel(request);
 
-        var task = await RunAsync(() => adhocService.UpdateTask(workerId, taskId, model, isAdmin: false)).ConfigureAwait(false);
+        var task = await RunAsync(() => adhocService.UpdateTask(actor, taskId, model)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 
     public override async Task<TaskResponse> SetCompleted(SetCompletedRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        var task = await RunAsync(() => adhocService.SetCompleted(workerId, taskId, request.Completed, isAdmin: false))
+        var task = await RunAsync(() => adhocService.SetCompleted(actor, taskId, request.Completed))
             .ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 
     public override async Task<TaskResponse> Archive(ArchiveRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        var task = await RunAsync(() => adhocService.Archive(workerId, taskId, isAdmin: false)).ConfigureAwait(false);
+        var task = await RunAsync(() => adhocService.Archive(actor, taskId)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 
     public override async Task<TaskResponse> Reopen(ReopenRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        var task = await RunAsync(() => adhocService.Reopen(workerId, taskId, isAdmin: false)).ConfigureAwait(false);
+        var task = await RunAsync(() => adhocService.Reopen(actor, taskId)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 
     public override async Task<DeleteResponse> Delete(DeleteRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        await RunVoidAsync(() => adhocService.Delete(workerId, taskId, isAdmin: false)).ConfigureAwait(false);
+        await RunVoidAsync(() => adhocService.Delete(actor, taskId)).ConfigureAwait(false);
         return new DeleteResponse();
     }
 
     public override async Task<TaskResponse> AddComment(AddCommentRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        var task = await RunAsync(() => adhocService.AddComment(workerId, taskId, request.Text ?? string.Empty, isAdmin: false))
+        var task = await RunAsync(() => adhocService.AddComment(actor, taskId, request.Text ?? string.Empty, NullIfEmpty(request.ClientRequestId)))
             .ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
@@ -175,8 +163,8 @@ public class AdhocGrpcService(
         ListAdhocPropertiesRequest request,
         ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
-        var properties = await adhocService.ListProperties(workerId, isAdmin: false).ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var properties = await adhocService.ListProperties(actor).ConfigureAwait(false);
 
         var response = new ListAdhocPropertiesResponse();
         response.Properties.AddRange(properties.Select(p => new PropertyRef
@@ -189,10 +177,10 @@ public class AdhocGrpcService(
 
     public override async Task<ListAreasResponse> ListAreas(ListAreasRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var propertyId = ParseRequiredId(request.PropertyId, "property_id");
 
-        var areas = await RunAsync(() => adhocService.ListAreas(workerId, propertyId, isAdmin: false)).ConfigureAwait(false);
+        var areas = await RunAsync(() => adhocService.ListAreas(actor, propertyId)).ConfigureAwait(false);
 
         var response = new ListAreasResponse();
         response.Areas.AddRange(areas.Select(a => new AreaRef
@@ -206,10 +194,10 @@ public class AdhocGrpcService(
 
     public override async Task<ListWorkersResponse> ListWorkers(ListWorkersRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var propertyId = ParseRequiredId(request.PropertyId, "property_id");
 
-        var workers = await RunAsync(() => adhocService.ListWorkers(workerId, propertyId, isAdmin: false)).ConfigureAwait(false);
+        var workers = await RunAsync(() => adhocService.ListWorkers(actor, propertyId)).ConfigureAwait(false);
 
         var response = new ListWorkersResponse();
         response.Workers.AddRange(workers.Select(w => new WorkerRef
@@ -222,8 +210,8 @@ public class AdhocGrpcService(
 
     public override async Task<ListTagsResponse> ListTags(ListTagsRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
-        var tags = await adhocService.ListTags(workerId, isAdmin: false).ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var tags = await adhocService.ListTags(actor).ConfigureAwait(false);
 
         var response = new ListTagsResponse();
         response.Tags.AddRange(tags.Select(MapTag));
@@ -232,28 +220,28 @@ public class AdhocGrpcService(
 
     public override async Task<TagResponse> CreateTag(CreateTagRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
-        var tag = await RunAsync(() => adhocService.CreateTag(workerId, request.Name ?? string.Empty, isAdmin: false))
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var tag = await RunAsync(() => adhocService.CreateTag(actor, request.Name ?? string.Empty))
             .ConfigureAwait(false);
         return new TagResponse { Tag = MapTag(tag) };
     }
 
     public override async Task<TagResponse> RenameTag(RenameTagRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var tagId = ParseRequiredId(request.Id, "id");
 
-        var tag = await RunAsync(() => adhocService.RenameTag(workerId, tagId, request.Name ?? string.Empty, isAdmin: false))
+        var tag = await RunAsync(() => adhocService.RenameTag(actor, tagId, request.Name ?? string.Empty))
             .ConfigureAwait(false);
         return new TagResponse { Tag = MapTag(tag) };
     }
 
     public override async Task<DeleteTagResponse> DeleteTag(DeleteTagRequest request, ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var tagId = ParseRequiredId(request.Id, "id");
 
-        await RunVoidAsync(() => adhocService.DeleteTag(workerId, tagId, isAdmin: false)).ConfigureAwait(false);
+        await RunVoidAsync(() => adhocService.DeleteTag(actor, tagId)).ConfigureAwait(false);
         return new DeleteTagResponse();
     }
 
@@ -286,7 +274,7 @@ public class AdhocGrpcService(
         var taskId = ParseRequiredId(meta.TaskId, "task_id");
         var contentType = meta.ContentType?.Trim() ?? string.Empty;
 
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
 
         using var ms = new MemoryStream();
         while (await requestStream.MoveNext(context.CancellationToken).ConfigureAwait(false))
@@ -318,7 +306,7 @@ public class AdhocGrpcService(
                 "UploadPhoto stream contained no image bytes."));
         }
 
-        var photoId = await RunAsync(() => adhocService.SavePhoto(workerId, taskId, ms.ToArray(), contentType, isAdmin: false))
+        var photoId = await RunAsync(() => adhocService.SavePhoto(actor, taskId, ms.ToArray(), contentType, NullIfEmpty(meta.ClientRequestId)))
             .ConfigureAwait(false);
 
         return new UploadPhotoResponse { PhotoId = photoId.ToString(CultureInfo.InvariantCulture) };
@@ -335,14 +323,14 @@ public class AdhocGrpcService(
         IServerStreamWriter<PhotoChunk> responseStream,
         ServerCallContext context)
     {
-        var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var photoId = ParseRequiredId(request.PhotoId, "photo_id");
 
         var (content, contentType) = await RunAsync(async () =>
         {
             try
             {
-                return await adhocService.GetPhoto(workerId, photoId, isAdmin: false).ConfigureAwait(false);
+                return await adhocService.GetPhoto(actor, photoId).ConfigureAwait(false);
             }
             catch (FileNotFoundException)
             {
@@ -376,17 +364,7 @@ public class AdhocGrpcService(
     // Helpers
     // ---------------------------------------------------------------------
 
-    private async Task<int> ResolveWorkerIdAsync()
-    {
-        var workerId = await siteResolver.GetSdkSiteIdAsync().ConfigureAwait(false);
-        if (workerId == 0)
-        {
-            logger.LogWarning("AdhocGrpcService: no resolvable SDK worker/site identity for the caller.");
-            throw new RpcException(new Status(StatusCode.Unauthenticated,
-                "Caller has no resolvable SDK worker/site identity."));
-        }
-        return workerId;
-    }
+    private static string NullIfEmpty(string value) => string.IsNullOrEmpty(value) ? null : value;
 
     /// <summary>Runs a service call, mapping the typed Adhoc exceptions to RPC status codes.</summary>
     private static async Task<T> RunAsync<T>(Func<Task<T>> action)
@@ -414,6 +392,10 @@ public class AdhocGrpcService(
         catch (AdhocTaskUnauthorizedException ex)
         {
             throw new RpcException(new Status(StatusCode.PermissionDenied, ex.Message));
+        }
+        catch (AdhocPreconditionException ex)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Reason));
         }
         catch (ArgumentException ex)
         {
@@ -494,7 +476,11 @@ public class AdhocGrpcService(
         VisibleReminderTimeMinutes = request.VisibleReminderMinutes,
         DeadlineReminderTimeMinutes = request.DeadlineReminderMinutes,
         ExecutionRule = (int)request.ExecutionRule,
-        AssignedWorkerIds = ParseIdList(request.AssignedWorkerIds)
+        AssignedWorkerIds = ParseIdList(request.AssignedWorkerIds),
+        GroupIds = ParseIdList(request.GroupIds),
+        DeadlineDate = ParseDeadlineDate(request.DeadlineDate),
+        DeadlineTimeMinutes = request.HasDeadlineTimeMinutes ? request.DeadlineTimeMinutes : null,
+        ClientRequestId = NullIfEmpty(request.ClientRequestId),
     };
 
     private static AdhocTaskCreateModel MapCreateModel(UpdateTaskRequest request) => new()
@@ -514,8 +500,29 @@ public class AdhocGrpcService(
         VisibleReminderTimeMinutes = request.VisibleReminderMinutes,
         DeadlineReminderTimeMinutes = request.DeadlineReminderMinutes,
         ExecutionRule = (int)request.ExecutionRule,
-        AssignedWorkerIds = ParseIdList(request.AssignedWorkerIds)
+        AssignedWorkerIds = ParseIdList(request.AssignedWorkerIds),
+        DeadlineDate = ParseDeadlineDate(request.DeadlineDate),
+        DeadlineTimeMinutes = request.HasDeadlineTimeMinutes ? request.DeadlineTimeMinutes : null,
+        SkipPhotoReconcile = request.SkipPhotoReconcile,
+        SkipAssigneeReconcile = request.SkipAssigneeReconcile,
+        ExpectedEditVersion = request.ExpectedEditVersion,
     };
+
+    /// <summary>"yyyy-MM-dd" (tenant zone) or "" for none; anything else is InvalidArgument.</summary>
+    private static DateOnly? ParseDeadlineDate(string raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
+            return null;
+        }
+
+        if (DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            return date;
+        }
+
+        throw new RpcException(new Status(StatusCode.InvalidArgument, "deadline_date must be yyyy-MM-dd."));
+    }
 
     private static AdhocTask MapTask(AdhocTaskModel model)
     {
@@ -537,8 +544,17 @@ public class AdhocGrpcService(
             ExecutionRule = (ExecutionRule)model.ExecutionRule,
             Completed = model.Completed,
             CompletedBy = model.CompletedByWorkerId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            Archived = model.Archived
+            Archived = model.Archived,
+            // S1 fields; status, events, group_ids and seen_by_me stay default until WS-H/WS-J/WS-K.
+            CreatedByName = model.CreatedByName ?? string.Empty,
+            CompletedByName = model.CompletedByName ?? string.Empty,
+            EditVersion = model.EditVersion,
+            DeadlineDate = model.DeadlineDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+            FolderId = model.FolderId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            UpdatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(model.UpdatedAt, DateTimeKind.Utc))
         };
+
+        if (model.DeadlineTimeMinutes.HasValue) task.DeadlineTimeMinutes = model.DeadlineTimeMinutes.Value;
 
         var visibleFrom = ToTimestamp(model.VisibleFrom);
         if (visibleFrom != null) task.VisibleFrom = visibleFrom;
@@ -574,7 +590,8 @@ public class AdhocGrpcService(
         {
             AuthorId = c.AuthorWorkerId.ToString(CultureInfo.InvariantCulture),
             CreatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(c.CreatedAt, DateTimeKind.Utc)),
-            Text = c.Text
+            Text = c.Text,
+            AuthorName = c.AuthorName ?? string.Empty
         }));
 
         return task;
