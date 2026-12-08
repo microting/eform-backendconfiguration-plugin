@@ -12,4 +12,6 @@ export interface AdhocTaskIndexResultModel extends Paged<AdhocTaskModel> {
   openCount: number;
   completedCount: number;
   archivedCount: number;
+  /** M6: tasks waiting to be dispatched ("fordel"); 0 until S5. */
+  toDistributeCount?: number;
 }

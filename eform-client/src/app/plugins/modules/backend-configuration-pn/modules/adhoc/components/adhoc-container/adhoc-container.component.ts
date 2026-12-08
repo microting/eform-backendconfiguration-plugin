@@ -5,6 +5,7 @@ import {AppMenuStateService} from 'src/app/common/store';
 import {PaginationModel} from 'src/app/common/models';
 import {Store} from '@ngrx/store';
 import {Subscription, skip} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
@@ -82,6 +83,12 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   titleSub$: Subscription;
   filtersSub$: Subscription;
   getTasksSub$: Subscription;
+
+  /**
+   * The server answered 403: with AdhocAccessEnforced on, a user without any Adhoc role (no adhoc_enable, Leder site
+   * or property) is refused. The page shows "Ingen adgang til Adhoc" instead of the table; the session stays.
+   */
+  accessDenied = false;
   loadReferenceDataSub$: Subscription;
   viewTaskSub$: Subscription;
   editTaskSub$: Subscription;
@@ -208,9 +215,13 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
           };
         }
       },
-      // HttpErrorInterceptor already shows the failure to the user; handled here
-      // so it does not also reach RxJS's unhandled-error path.
-      error: () => undefined,
+      // HttpErrorInterceptor already shows other failures to the user; handled here
+      // so they do not also reach RxJS's unhandled-error path.
+      error: (err: unknown) => {
+        if (err instanceof HttpErrorResponse && err.status === 403) {
+          this.accessDenied = true;
+        }
+      },
     });
     return this.getTasksSub$;
   }

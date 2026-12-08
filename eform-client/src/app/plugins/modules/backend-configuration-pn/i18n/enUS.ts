@@ -225,6 +225,7 @@ export const enUS= {
   'Priority': 'Priority',
   'Created by': 'Created by',
   'Created by text': 'Created by text',
+  'No access to Adhoc': 'No access to Adhoc',
   'Show': 'Show',
   'Created date': 'Created date',
   'Last update date': 'Last update date',

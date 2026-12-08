@@ -6,7 +6,8 @@ import type {Mock} from 'vitest';
 // test builder; the gallery is not under test, so stub the package.
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
-import {of, Subject} from 'rxjs';
+import {of, Subject, throwError} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {TranslateModule} from '@ngx-translate/core';
@@ -341,5 +342,64 @@ describe('AdhocContainerComponent — view switcher', () => {
     press('history', 'End'); // already the last, checked option
     press('list', 'a');
     expect(routerSpy.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdhocContainerComponent — no access (403)', () => {
+  let fixture: ComponentFixture<AdhocContainerComponent>;
+  let getTasks: Mock;
+
+  function render(): void {
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [
+        {provide: Router, useValue: {url: '/adhoc-tasks', navigate: vi.fn()}},
+        {provide: ActivatedRoute, useValue: {snapshot: {firstChild: null}}},
+        {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
+        {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
+        {
+          provide: AdhocStateService,
+          useValue: {
+            getTasks,
+            loadProperties: vi.fn().mockReturnValue(of([])),
+            loadTags: vi.fn().mockReturnValue(of([])),
+            resetReferenceData: vi.fn(),
+            currentFilters: {status: 'open'},
+            currentPagination: {},
+          },
+        },
+        {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+
+    fixture = TestBed.createComponent(AdhocContainerComponent);
+    detectChanges(fixture);
+  }
+
+  afterEach(() => {
+    fixture.destroy();
+  });
+
+  it('shows the no-access state on 403', () => {
+    getTasks = vi.fn().mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
+    render();
+
+    expect(fixture.nativeElement.querySelector('#adhoc-no-access')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#main-list-view')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#backend-configuration-pn-adhoc-new-task')).toBeNull();
+    // The page only swaps its body; it has no path to signing the user out (the interceptor keeps the
+    // session on a genuine 403 after its token refresh).
+    expect(fixture.componentInstance.accessDenied).toBe(true);
+  });
+
+  it('keeps the table on other errors', () => {
+    getTasks = vi.fn().mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+    render();
+
+    expect(fixture.nativeElement.querySelector('#adhoc-no-access')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#main-list-view')).not.toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import {OperationDataResult, OperationResult, Paged} from 'src/app/common/models
 import {ApiBaseService} from 'src/app/common/services';
 import {
   AdhocAreaCreateModel,
+  AdhocMeModel,
   AdhocAreaModel,
   AdhocAreaRenameModel,
   AdhocCommentCreateModel,
@@ -30,6 +31,7 @@ import {
  */
 export let BackendConfigurationPnAdhocMethods = {
   Index: 'api/backend-configuration-pn/adhoc/index',
+  Me: 'api/backend-configuration-pn/adhoc/me',
   Tasks: 'api/backend-configuration-pn/adhoc/',
   HistoryIndex: 'api/backend-configuration-pn/adhoc/history/index',
   Properties: 'api/backend-configuration-pn/adhoc/properties',
@@ -49,6 +51,11 @@ export class BackendConfigurationPnAdhocService {
   // -----------------------------------------------------------------
   // Tasks
   // -----------------------------------------------------------------
+
+  /** Who the caller is to Adhoc: kind, name, role and reachable properties. */
+  getMe(): Observable<OperationDataResult<AdhocMeModel>> {
+    return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Me);
+  }
 
   getTasks(model: AdhocTaskFiltersModel): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {
     return this.apiBaseService.post(BackendConfigurationPnAdhocMethods.Index, model);

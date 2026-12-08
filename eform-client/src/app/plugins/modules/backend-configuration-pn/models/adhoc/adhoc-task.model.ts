@@ -2,13 +2,28 @@
  * Mirrors the canonical C# read/write models in
  * BackendConfiguration.Pn/Infrastructure/Models/Adhoc/AdhocTaskModel.cs
  * (M3-B2, extended M5-P2/P3) - field names/shapes are the contract; do not
- * invent fields the C# side doesn't have. Notably there are NO *Name
- * projections here (propertyName/areaName/createdByName/etc.) - the wire
- * model only carries ids (propertyId, areaId, createdByWorkerId,
- * assignedWorkerIds, ...); the table/drawer components resolve display
- * names client-side from the reference-data endpoints
- * (getProperties/getAreas/getWorkers/getTags).
+ * invent fields the C# side doesn't have. Since M6 the model carries the
+ * creator's and comment authors' names (createdByName, authorName); other
+ * display names are still resolved client-side from the reference-data
+ * endpoints (getProperties/getAreas/getWorkers/getTags).
  */
+/** Mirrors AdhocTaskStatus (base, persisted ints). */
+export enum AdhocTaskStatus {
+  Unspecified = 0,
+  ToDistribute = 1,
+  New = 2,
+  InProgress = 3,
+  Done = 4,
+  Archived = 5,
+}
+
+/** Mirrors AdhocActorKind: who did something. */
+export enum AdhocActorKind {
+  Worker = 0,
+  User = 1,
+  System = 2,
+}
+
 export interface AdhocTaskModel {
   id: number;
   createdByWorkerId: number;
@@ -51,6 +66,55 @@ export interface AdhocTaskModel {
   archivedAt: string | null;
 
   comments: AdhocCommentModel[];
+
+  // --- M6 (spec §17.1). Optional here so fixtures built before M6 stay valid; the server always sends them.
+  // createdByName is filled from S1; status/events/seenBy/deadlineState/folderPath/groupIds from later slices. ---
+  status?: AdhocTaskStatus;
+  editVersion?: number;
+  /** Display name of the creator (a site name or a web user's full name); '' for legacy rows without a site. */
+  createdByName?: string;
+  createdByKind?: AdhocActorKind;
+  completedByName?: string | null;
+  groupIds?: number[];
+  events?: AdhocEventModel[];
+  seenBy?: AdhocSeenModel[];
+  /** yyyy-MM-dd in the tenant zone. */
+  deadlineDate?: string | null;
+  deadlineTimeMinutes?: number | null;
+  folderId?: number | null;
+  folderPath?: string | null;
+  source?: number;
+  sourceRef?: string | null;
+  updatedAt?: string;
+  commentCount?: number;
+  assigneeNames?: string[];
+  groupNames?: string[];
+  /** 'none' | 'overdue' | 'yesterday' | 'today' | 'future' | 'done'. */
+  deadlineState?: string;
+}
+
+/** One row of a task's timeline (spec §14). */
+export interface AdhocEventModel {
+  id: number;
+  type: number;
+  actorKind: AdhocActorKind;
+  actorSiteId: number | null;
+  actorUserId: number | null;
+  actorName: string;
+  occurredAt: string;
+  channel: number;
+  addedSiteIds: number[];
+  removedSiteIds: number[];
+  addedGroupIds: number[];
+  removedGroupIds: number[];
+  comment: string | null;
+  folderPath: string | null;
+  synthesized: boolean;
+}
+
+export interface AdhocSeenModel {
+  name: string;
+  at: string;
 }
 
 /**
@@ -67,6 +131,10 @@ export interface AdhocCommentModel {
   authorWorkerId: number;
   createdAt: string;
   text: string;
+  /** M6: the real author; authorWorkerId is 0 for a web user without a site. */
+  authorName?: string;
+  authorKind?: AdhocActorKind;
+  authorUserId?: number | null;
 }
 
 export interface AdhocAssignmentLogModel {

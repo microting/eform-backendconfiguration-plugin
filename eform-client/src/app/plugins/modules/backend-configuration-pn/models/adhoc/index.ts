@@ -8,3 +8,4 @@ export * from './adhoc-area.model';
 export * from './adhoc-property.model';
 export * from './adhoc-worker.model';
 export * from './adhoc-history.model';
+export * from './adhoc-me.model';

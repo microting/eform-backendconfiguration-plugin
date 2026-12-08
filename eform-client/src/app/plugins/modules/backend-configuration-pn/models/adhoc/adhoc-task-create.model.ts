@@ -34,4 +34,16 @@ export interface AdhocTaskCreateModel {
 
   executionRule: number;
   assignedWorkerIds: number[];
+
+  // --- M6 (spec §17.1); applied by the server from their slice. ---
+  clientRequestId?: string | null;
+  groupIds?: number[];
+  /** yyyy-MM-dd in the tenant zone. */
+  deadlineDate?: string | null;
+  deadlineTimeMinutes?: number | null;
+  folderId?: number | null;
+  skipPhotoReconcile?: boolean;
+  skipAssigneeReconcile?: boolean;
+  /** 0 = no version check. */
+  expectedEditVersion?: number;
 }

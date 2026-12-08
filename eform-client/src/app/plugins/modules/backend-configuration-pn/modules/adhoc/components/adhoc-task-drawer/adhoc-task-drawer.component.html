@@ -16,7 +16,7 @@
     end at (#1101 / #1102).
   -->
   <div class="adhoc-drawer__intro" *ngIf="!isCreate">
-    <span>{{ 'Created by' | translate }}: {{ workerName(task?.createdByWorkerId) }}</span>
+    <span>{{ 'Created by' | translate }}: {{ createdByLabel(task) }}</span>
     ·
     <span>{{ propertyName(task?.propertyId) }}</span>
     ·
