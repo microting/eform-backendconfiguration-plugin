@@ -106,9 +106,10 @@ public partial class BackendConfigurationAdhocService(
     /// <summary>
     /// The tasks <paramref name="access"/> may See, as SQL - the same rule as <see cref="AdhocPolicy"/>'s See:
     /// App (decision F5) = on an employee property AND (creator OR recipient OR everyone); Web = on a leader property,
-    /// OR creator, OR explicit recipient, OR (group recipient or everyone, AND on an employee property). Owner/Web Adhoc
-    /// see all. Group membership is installation-wide in the SDK, so it is only trusted together with the actor's
-    /// employee row on the task's property - the same set LoadFactsAsync gets from the property-scoped lookup.
+    /// OR creator, OR explicit/group recipient, OR (everyone AND on an employee property). Owner/Web Adhoc see all.
+    /// A group recipient is a (property, tag) pair: a tag one of the actor's sites is a live member of WHILE linked to
+    /// that same property (D-12) - the rule LoadFactsAsync applies through the property-scoped member lookup, so the
+    /// SQL and AdhocPolicy.Allows(See) cannot disagree.
     /// </summary>
     private async Task<IQueryable<AdhocTaskEntity>> VisibleTasksAsync(IQueryable<AdhocTaskEntity> query, AdhocAccess access)
     {
@@ -126,11 +127,12 @@ public partial class BackendConfigurationAdhocService(
         var leaderProperties = web ? access.LeaderScopePropertyIds!.ToList() : [];
         var everyoneRule = (int)AdhocExecutionRuleValue.Everyone;
 
-        // Group recipients: only when any task has a live group assignment, so a tenant without groups never asks the
-        // SDK. A site in tag T on property P is exactly a member of T on P, given the employee row on P.
-        var tagIds = siteIds.Count > 0 && await dbContext.AdhocTaskGroupAssignments
+        // Group recipients as (property, tag) keys; only looked up when any task has a live group assignment, so a
+        // tenant without groups never asks the SDK.
+        var groupKeys = siteIds.Count > 0 && await dbContext.AdhocTaskGroupAssignments
             .AnyAsync(g => g.WorkflowState != Constants.WorkflowStates.Removed)
-            ? (await tagMembership.GetTagIdsForSitesAsync(siteIds)).ToList()
+            ? (await tagMembership.GetTagIdsForSitesByPropertyAsync(siteIds))
+                .SelectMany(p => p.Value.Select(tagId => GroupKey(p.Key, tagId))).ToList()
             : [];
 
         var removed = Constants.WorkflowStates.Removed;
@@ -143,10 +145,8 @@ public partial class BackendConfigurationAdhocService(
                 || (t.CreatedByKind == AdhocActorKind.User && t.CreatedByEformUserId == userId)
                 || dbContext.AdhocTaskAssignments.Any(a =>
                     a.AdhocTaskId == t.Id && siteIds.Contains(a.WorkerId) && a.WorkflowState != removed)
-                // Group membership counts only on the task's property (D-12): the employee row is what links it.
-                || (employeeProperties.Contains(t.PropertyId)
-                    && dbContext.AdhocTaskGroupAssignments.Any(g =>
-                        g.AdhocTaskId == t.Id && tagIds.Contains(g.WorkerTagId) && g.WorkflowState != removed)));
+                || dbContext.AdhocTaskGroupAssignments.Any(g => g.AdhocTaskId == t.Id && g.WorkflowState != removed
+                    && groupKeys.Contains((long)t.PropertyId * GroupKeyFactor + g.WorkerTagId)));
         }
 
         return query.Where(t =>
@@ -156,9 +156,14 @@ public partial class BackendConfigurationAdhocService(
                 || (t.CreatedByKind == AdhocActorKind.User && t.CreatedByEformUserId == userId)
                 || dbContext.AdhocTaskAssignments.Any(a =>
                     a.AdhocTaskId == t.Id && siteIds.Contains(a.WorkerId) && a.WorkflowState != removed)
-                || dbContext.AdhocTaskGroupAssignments.Any(g =>
-                    g.AdhocTaskId == t.Id && tagIds.Contains(g.WorkerTagId) && g.WorkflowState != removed)));
+                || dbContext.AdhocTaskGroupAssignments.Any(g => g.AdhocTaskId == t.Id && g.WorkflowState != removed
+                    && groupKeys.Contains((long)t.PropertyId * GroupKeyFactor + g.WorkerTagId))));
     }
+
+    /// <summary>One number per (property, tag) pair, so the pair set can be an SQL IN list.</summary>
+    private const long GroupKeyFactor = 1L << 32;
+
+    private static long GroupKey(int propertyId, int tagId) => propertyId * GroupKeyFactor + tagId;
 
     private static bool MatchesScope(AdhocTaskEntity task, TaskScopeFilter scope, AdhocAccess access, AdhocTaskFacts facts, List<int> assignedWorkerIds)
     {

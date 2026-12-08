@@ -391,8 +391,8 @@ public class AdhocServiceActorTests : TestBaseSetup
         var propertyB = await PropertyAsync(NewSite());
         // T's member is linked to A only, so T has no live member on B.
         var tags = Substitute.For<IWorkerTagMembershipService>();
-        tags.GetTagIdsForSitesAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
-            .Returns(new HashSet<int> { tagId });
+        tags.GetTagIdsForSitesByPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<int, HashSet<int>> { [propertyA] = [tagId] });
         tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyA, Arg.Any<CancellationToken>())
             .Returns(new HashSet<int> { member });
         tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyB, Arg.Any<CancellationToken>())
@@ -422,5 +422,49 @@ public class AdhocServiceActorTests : TestBaseSetup
         // The policy agrees with the SQL rule.
         Assert.That((await sut.GetTask(web, onA.Id)).Id, Is.EqualTo(onA.Id));
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => sut.GetTask(web, onB.Id));
+    }
+
+    [Test]
+    public async Task TwoSiteWorker_TagMemberOnlyThroughTheOtherSite_DoesNotSeeTheGroupTask()
+    {
+        await Enforce(true);
+        const int tagId = 912346;
+        var inTag = NewSite();
+        var notInTag = NewSite();
+        var propertyA = await PropertyAsync(inTag);
+        var propertyB = await PropertyAsync(notInTag);
+        // Site inTag is in T and linked to A; site notInTag is linked to B and is not in T.
+        var tags = Substitute.For<IWorkerTagMembershipService>();
+        tags.GetTagIdsForSitesByPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<int, HashSet<int>> { [propertyA] = [tagId] });
+        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyA, Arg.Any<CancellationToken>())
+            .Returns(new HashSet<int> { inTag });
+        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyB, Arg.Any<CancellationToken>())
+            .Returns(new HashSet<int>());
+        var sut = AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, tags: tags);
+        var prefix = Guid.NewGuid().ToString("N");
+        var onA = await sut.CreateTask(AdhocTestKit.Owner(), Model(propertyA, $"{prefix} A"));
+        var onB = await sut.CreateTask(AdhocTestKit.Owner(), Model(propertyB, $"{prefix} B"));
+        foreach (var taskId in new[] { onA.Id, onB.Id })
+        {
+            await new AdhocTaskGroupAssignment { AdhocTaskId = taskId, WorkerTagId = tagId }
+                .Create(BackendConfigurationPnDbContext!);
+            await sut.SetCompleted(AdhocTestKit.Owner(), taskId, true);
+        }
+
+        var web = AdhocTestKit.WebUser(42, false, inTag, notInTag);
+        var app = AdhocActor.AppWorker(inTag, "Jane Doe", allSiteIds: [inTag, notInTag]);
+        var index = (await sut.IndexTasks(web, new AdhocTaskFiltersModel { SearchText = prefix, PageSize = 100 }))
+            .Entities.Select(t => t.Id).ToList();
+        var history = (await sut.ListHistory(web, new AdhocHistoryFiltersModel { PageSize = 100 }))
+            .Entities.Select(r => r.TaskId).ToList();
+        var listed = (await sut.ListTasks(app, TaskScopeFilter.All, null)).Select(t => t.Id).ToList();
+
+        Assert.That(index, Is.EquivalentTo(new[] { onA.Id }));
+        Assert.That(history, Does.Contain(onA.Id).And.Not.Contain(onB.Id));
+        Assert.That(listed, Does.Contain(onA.Id).And.Not.Contain(onB.Id));
+        Assert.That((await sut.GetTask(web, onA.Id)).Id, Is.EqualTo(onA.Id));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => sut.GetTask(web, onB.Id));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => sut.GetTask(app, onB.Id));
     }
 }
