@@ -110,7 +110,7 @@ public class AdhocServiceIndexTabsTests : TestBaseSetup
     }
 
     [Test]
-    public async Task LegacyStatusFilter_StillWorks()
+    public async Task LegacyStatusFilter_KeepsTodaysMeaning()
     {
         await SeedOnePerStatusAsync();
 
@@ -118,7 +118,8 @@ public class AdhocServiceIndexTabsTests : TestBaseSetup
         var completed = await IndexAsync(new AdhocTaskFiltersModel { Status = AdhocTaskStatusFilter.Completed });
         var archived = await IndexAsync(new AdhocTaskFiltersModel { Status = AdhocTaskStatusFilter.Archived });
 
-        Assert.That(open.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "ny", "igang" }));
+        // Today's web page has no "Til fordeling" tab yet: its legacy "open" keeps showing fordel (§11.3).
+        Assert.That(open.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "fordel", "ny", "igang" }));
         Assert.That(completed.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "udf" }));
         Assert.That(archived.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "ark" }));
     }

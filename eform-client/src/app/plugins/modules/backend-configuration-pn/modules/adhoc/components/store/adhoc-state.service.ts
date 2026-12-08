@@ -2,12 +2,13 @@ import {HttpErrorResponse} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {Observable, of} from 'rxjs';
-import {map, switchMap, tap} from 'rxjs/operators';
+import {map, shareReplay, switchMap, tap} from 'rxjs/operators';
 import {updateTableSort} from 'src/app/common/helpers';
 import {CommonPaginationState, OperationDataResult, PaginationModel} from 'src/app/common/models';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {
   AdhocAreaModel,
+  AdhocMeModel,
   AdhocPropertyModel,
   AdhocTagModel,
   AdhocTaskFiltersModel,
@@ -72,6 +73,7 @@ export class AdhocStateService {
   accessDenied = false;
   private areasByProperty = new Map<number, AdhocAreaModel[]>();
   private workersByProperty = new Map<number, AdhocWorkerModel[]>();
+  private me$: Observable<AdhocMeModel | null> | null = null;
 
   constructor(
     private store: Store,
@@ -92,6 +94,18 @@ export class AdhocStateService {
     this.tags = [];
     this.areasByProperty.clear();
     this.workersByProperty.clear();
+    this.me$ = null;
+  }
+
+  /** GET adhoc/me, fetched once and shared (Historik needs the viewer and the tenant zone). Null when refused. */
+  getMe(): Observable<AdhocMeModel | null> {
+    if (!this.me$) {
+      this.me$ = this.service.getMe().pipe(
+        map((res) => (res && res.success && res.model) || null),
+        shareReplay(1)
+      );
+    }
+    return this.me$;
   }
 
   loadProperties(): Observable<AdhocPropertyModel[]> {

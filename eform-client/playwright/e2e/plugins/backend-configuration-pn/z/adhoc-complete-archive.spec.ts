@@ -58,6 +58,8 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(property.name);
     await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
+    // A web task without recipients waits in "fordel" and cannot be completed (spec §5.2, #1575): send it to everyone.
+    await adhocPage.setExecutionRule('everyone');
     await adhocPage.saveDrawer(true);
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });

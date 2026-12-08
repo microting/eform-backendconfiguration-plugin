@@ -1,5 +1,8 @@
+import {TranslateService} from '@ngx-translate/core';
 import {
   AdhocAreaModel,
+  AdhocEventModel,
+  AdhocMeModel,
   AdhocPropertyModel,
   AdhocTagModel,
   AdhocWorkerModel,
@@ -146,4 +149,87 @@ export function deadlineVisual(
   }
   const pct = Math.max(12, 58 - Math.min(d - 6, 24) * 1.5);
   return {band: 'far', pct: Math.round(pct), days: d};
+}
+
+/** AdhocEventType (base enum numbers, spec §14) -> its name; also the `data-type` of a Historik row. */
+export const ADHOC_EVENT_TYPE_NAMES: Record<number, string> = {
+  1: 'Created',
+  2: 'Submitted',
+  3: 'Edited',
+  4: 'Dispatched',
+  5: 'Redispatched',
+  6: 'Reassigned',
+  7: 'Started',
+  8: 'Completed',
+  9: 'Uncompleted',
+  10: 'Archived',
+  11: 'Restored',
+  12: 'Deleted',
+  13: 'Seen',
+  14: 'MovedToFolder',
+  15: 'PhotoAdded',
+  16: 'PhotoRemoved',
+  17: 'RuleApplied',
+};
+
+/** Not shown in Historik in v1 (spec §14). */
+const HIDDEN_EVENT_TYPES = new Set(['PhotoAdded', 'PhotoRemoved', 'Deleted']);
+
+export function adhocEventTypeName(event: AdhocEventModel): string {
+  return ADHOC_EVENT_TYPE_NAMES[event.type] ?? '';
+}
+
+/** True for the events Historik renders (photo and delete events are left out). */
+export function isVisibleAdhocEvent(event: AdhocEventModel): boolean {
+  const name = adhocEventTypeName(event);
+  return !!name && !HIDDEN_EVENT_TYPES.has(name);
+}
+
+/** The parts of `iso` in the tenant zone, as `dd.MM HH.mm` and `HH.mm` (spec §14). */
+function tenantTime(iso: string, timeZone: string | undefined): {at: string; time: string} {
+  const parts = new Intl.DateTimeFormat('da-DK', {
+    timeZone: timeZone || undefined,
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+  const time = `${part('hour')}.${part('minute')}`;
+  return {at: `${part('day')}.${part('month')} ${time}`, time};
+}
+
+/**
+ * The Danish (or English) Historik line for one event (spec §14). "dig"/"you" replaces the name when the viewer is
+ * the actor. `siteName` resolves site ids in recipient lists; unknown ids fall back to the id. Returns '' for the
+ * event types Historik does not show.
+ */
+export function adhocEventText(
+  event: AdhocEventModel,
+  me: AdhocMeModel | null | undefined,
+  t: TranslateService,
+  siteName: (siteId: number) => string = (id) => `${id}`
+): string {
+  const type = adhocEventTypeName(event);
+  if (!isVisibleAdhocEvent(event)) {
+    return '';
+  }
+
+  const isMe = !!me && (
+    (event.actorUserId != null && event.actorUserId === me.userId)
+    || (event.actorSiteId != null && event.actorSiteId === me.siteId));
+  const name = isMe ? t.instant('AdhocYou') : event.actorName;
+  const {at, time} = tenantTime(event.occurredAt, me?.timeZone);
+  const names = (ids: number[] | null | undefined, groups?: number[] | null) =>
+    [...(ids ?? []).map((id) => siteName(id) || `${id}`), ...(groups ?? []).map((id) => `#${id}`)].join(', ');
+
+  return t.instant(`AdhocEvent${type}`, {
+    name,
+    at,
+    time,
+    list: names(event.addedSiteIds, event.addedGroupIds),
+    removed: names(event.removedSiteIds, event.removedGroupIds),
+    path: event.folderPath ?? '',
+  });
 }

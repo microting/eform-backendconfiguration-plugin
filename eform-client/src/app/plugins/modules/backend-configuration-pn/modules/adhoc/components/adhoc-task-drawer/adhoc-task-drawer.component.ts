@@ -21,7 +21,7 @@ import {
 } from '../../../../models';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService} from '../store';
-import {resolvePropertyName, resolveWorkerName} from '../../adhoc-display.util';
+import {adhocEventText, adhocEventTypeName, isVisibleAdhocEvent, resolvePropertyName, resolveWorkerName} from '../../adhoc-display.util';
 import {AdhocPhotoDeleteModalComponent} from '../adhoc-photo-delete-modal/adhoc-photo-delete-modal.component';
 import {NgIf, NgFor, AsyncPipe, DatePipe} from '@angular/common';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -113,6 +113,8 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
   newTagName = '';
   newCommentText = '';
   saving = false;
+  /** Historik (spec §14): one row per shown event, `type` is the event name (the row's data-type). */
+  historyRows: {type: string; text: string}[] = [];
 
   propertyChangeSub$: Subscription;
   saveSub$: Subscription;
@@ -121,6 +123,7 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
   uploadPhotoSub$: Subscription;
   viewPhotosSub$: Subscription;
   photoDeleteSub$: Subscription;
+  historySub$: Subscription;
 
   constructor(
     public dialogRef: MatDialogRef<AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult>,
@@ -137,6 +140,11 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
   ) {
     this.mode = data.mode;
     this.task = data.task ?? null;
+  }
+
+  /** Tasks with events show Historik; the legacy assignment log stays for a task without any (never after S3). */
+  get hasHistory(): boolean {
+    return !!this.task?.events?.length;
   }
 
   get readonly(): boolean {
@@ -194,6 +202,8 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
     this.assignedWorkerIds = [...(this.task?.assignedWorkerIds ?? [])];
     this.executionRule = this.task?.executionRule ?? 0;
 
+    this.loadHistory();
+
     const propertyId = this.form.get('propertyId').value;
     if (propertyId != null) {
       this.loadAreas(propertyId);
@@ -214,6 +224,20 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.queuedPhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+  }
+
+  /** Renders the Historik rows once GET me (viewer + tenant zone) is in. */
+  private loadHistory(): void {
+    const events = (this.task?.events ?? []).filter(isVisibleAdhocEvent);
+    if (!events.length) {
+      return;
+    }
+    this.historySub$ = this.adhocStateService.getMe().subscribe((me) => {
+      this.historyRows = events.map((event) => ({
+        type: adhocEventTypeName(event),
+        text: adhocEventText(event, me, this.translateService, (id) => this.workerName(id)),
+      }));
+    });
   }
 
   private loadAreas(propertyId: number): void {

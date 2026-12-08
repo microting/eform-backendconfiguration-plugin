@@ -118,22 +118,31 @@ public partial class BackendConfigurationAdhocService
         var archivedCount = await query.CountAsync(t => t.Status == AdhocTaskStatus.Archived);
         var toDistributeCount = await query.CountAsync(t => t.Status == AdhocTaskStatus.ToDistribute);
 
-        // Tab 0 Open (ny + igang), 1 Done, 2 Archived, 3 ToDistribute; without a tab the legacy Status filter.
-        var tab = filters.Tab ?? filters.Status switch
+        // Tab 0 Open (ny + igang), 1 Done, 2 Archived, 3 ToDistribute. Without a tab the legacy Status filter keeps
+        // what today's web page shows: its "open" is every task not done or archived, fordel included (§11.3).
+        var tab = filters.Tab;
+        if (tab == null && filters.Status == AdhocTaskStatusFilter.Open)
         {
-            AdhocTaskStatusFilter.Open => IndexTabOpen,
-            AdhocTaskStatusFilter.Completed => IndexTabDone,
-            AdhocTaskStatusFilter.Archived => IndexTabArchived,
-            _ => null,
-        };
-        query = tab switch
+            query = query.Where(t => t.Status == AdhocTaskStatus.ToDistribute || t.Status == AdhocTaskStatus.New
+                                     || t.Status == AdhocTaskStatus.InProgress);
+        }
+        else
         {
-            IndexTabOpen => query.Where(t => t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.InProgress),
-            IndexTabDone => query.Where(t => t.Status == AdhocTaskStatus.Done),
-            IndexTabArchived => query.Where(t => t.Status == AdhocTaskStatus.Archived),
-            IndexTabToDistribute => query.Where(t => t.Status == AdhocTaskStatus.ToDistribute),
-            _ => query,
-        };
+            tab ??= filters.Status switch
+            {
+                AdhocTaskStatusFilter.Completed => IndexTabDone,
+                AdhocTaskStatusFilter.Archived => IndexTabArchived,
+                _ => null,
+            };
+            query = tab switch
+            {
+                IndexTabOpen => query.Where(t => t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.InProgress),
+                IndexTabDone => query.Where(t => t.Status == AdhocTaskStatus.Done),
+                IndexTabArchived => query.Where(t => t.Status == AdhocTaskStatus.Archived),
+                IndexTabToDistribute => query.Where(t => t.Status == AdhocTaskStatus.ToDistribute),
+                _ => query,
+            };
+        }
 
         var zone = await TenantZoneAsync();
         query = ApplyPeriodFilter(query, tab, filters.CompletedFrom, filters.CompletedTo, zone);
@@ -141,7 +150,8 @@ public partial class BackendConfigurationAdhocService
         var total = await query.CountAsync();
 
         var sortColumn = (filters.SortColumn ?? string.Empty).Trim().ToLowerInvariant();
-        query = tab != null && sortColumn is "" or "smart"
+        // The smart order is the new tab UI's default; the legacy Status filter keeps its explicit/CreatedAt order.
+        query = filters.Tab != null && sortColumn is "" or "smart"
             ? ApplySmartSort(query, tab.Value, Clock.GetUtcNow().UtcDateTime, zone)
             : ApplyIndexSort(query, filters.SortColumn, filters.SortAscending);
 
