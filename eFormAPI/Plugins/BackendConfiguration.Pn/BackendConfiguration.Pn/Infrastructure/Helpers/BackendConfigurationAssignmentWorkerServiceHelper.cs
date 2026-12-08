@@ -498,13 +498,27 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
     }
 
     /// <summary>
-    /// What a worker save logs in with: the cleaned e-mail when there is one, else the phone as E.164 (a phone-only
-    /// worker), else null (no login).
+    /// A worker's address as the save and the list read it: <see cref="WorkerEmailSanitizer.Clean"/>, and the
+    /// phone-only synthetic address counts as no address (it is never a worker's own).
     /// </summary>
-    internal static string? LoginKey(DeviceUserModel model)
+    internal static string? CleanWorkerEmail(string? email)
     {
-        var email = WorkerEmailSanitizer.Clean(model.WorkerEmail);
-        return string.IsNullOrEmpty(email) ? PhoneOnlyLogin.ToE164(model.PhoneNumber) : email;
+        var clean = WorkerEmailSanitizer.Clean(email);
+        return PhoneOnlyLogin.IsSynthetic(clean) ? null : clean;
+    }
+
+    /// <summary>The E.164 login of a phone-only worker: no address and a phone that is a number; else null.</summary>
+    private static string? PhoneOnlyLoginOf(string? email, string? phone) =>
+        string.IsNullOrEmpty(email) ? PhoneOnlyLogin.ToE164(phone) : null;
+
+    /// <summary>
+    /// What a worker logs in with: its address when it has one, else its phone as E.164 (a phone-only worker), else
+    /// null (no login).
+    /// </summary>
+    internal static string? LoginKey(string? email, string? phone)
+    {
+        var clean = CleanWorkerEmail(email);
+        return string.IsNullOrEmpty(clean) ? PhoneOnlyLogin.ToE164(phone) : clean;
     }
 
     /// <summary>
@@ -515,7 +529,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
     internal static async Task<EformUser?> FindLoginForWorkerAsync(UserManager<EformUser> userManager,
         string? storedEmail, string? storedPhone)
     {
-        if (!string.IsNullOrEmpty(storedEmail))
+        if (!string.IsNullOrEmpty(CleanWorkerEmail(storedEmail)))
         {
             return await FindLoginByStoredAddressAsync(userManager, storedEmail).ConfigureAwait(false);
         }
@@ -525,8 +539,28 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
     }
 
     /// <summary>The login's user name and e-mail: the address for both, or (phone-only) the number and its synthetic address.</summary>
-    private static (string UserName, string Email) LoginShapeOf(string? email, string? e164) =>
-        string.IsNullOrEmpty(email) ? (e164!, PhoneOnlyLogin.SyntheticEmail(e164!)) : (email, email);
+    private static (string UserName, string Email) LoginShapeOf(string? email, string? e164)
+    {
+        if (!string.IsNullOrEmpty(email))
+        {
+            return (email, email);
+        }
+
+        if (string.IsNullOrEmpty(e164))
+        {
+            throw new ArgumentException("A login needs an e-mail or an E.164 phone.", nameof(e164));
+        }
+
+        return (e164, PhoneOnlyLogin.SyntheticEmail(e164));
+    }
+
+    /// <summary>True when giving <paramref name="user"/> that shape renames it (user name or e-mail differ).</summary>
+    private static bool ShapeRenames(EformUser user, string? email, string? e164)
+    {
+        var (userName, shapeEmail) = LoginShapeOf(email, e164);
+        return !string.Equals(user.Email, shapeEmail, StringComparison.OrdinalIgnoreCase)
+               || !string.Equals(user.UserName, userName, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Gives <paramref name="user"/> the e-mail shape (UserName = Email = address; the phone is left to the caller) or,
@@ -557,19 +591,15 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
             return PhoneNumberIsNotValidKey;
         }
 
-        var holder = await userManager.FindByNameAsync(e164).ConfigureAwait(false)
-                     ?? await userManager.FindByEmailAsync(PhoneOnlyLogin.SyntheticEmail(e164)).ConfigureAwait(false);
-        if (holder != null && holder.Id != ownUserId)
+        // Each lookup on its own: the number and the synthetic address can be held by two different users.
+        var byUserName = await userManager.FindByNameAsync(e164).ConfigureAwait(false);
+        var byEmail = await userManager.FindByEmailAsync(PhoneOnlyLogin.SyntheticEmail(e164)).ConfigureAwait(false);
+        if ((byUserName != null && byUserName.Id != ownUserId) || (byEmail != null && byEmail.Id != ownUserId))
         {
             return PhoneIsAlreadyInUseKey;
         }
 
-        var phonesOfWorkersWithoutEmail = await sdkDbContext.Workers.AsNoTracking()
-            .Where(x => x.Id != ownWorkerId && x.WorkflowState != Constants.WorkflowStates.Removed)
-            .Where(x => (x.Email == null || x.Email == "") && x.PhoneNumber != null)
-            .Select(x => x.PhoneNumber)
-            .ToListAsync().ConfigureAwait(false);
-        if (phonesOfWorkersWithoutEmail.Any(x => PhoneOnlyLogin.ToE164(x) == e164))
+        if (await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, e164, ownWorkerId).ConfigureAwait(false))
         {
             return PhoneIsAlreadyInUseKey;
         }
@@ -577,6 +607,22 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
         var validation = await ValidateCandidateLoginAsync(userManager, e164, PhoneOnlyLogin.SyntheticEmail(e164),
             ownUserId).ConfigureAwait(false);
         return validation.Succeeded ? null : EmailRefusalErrorKey(validation, PhoneNumberIsNotValidKey, phoneOnly: true);
+    }
+
+    /// <summary>
+    /// True when another live worker without an address (null, "" or the synthetic one) has the number: its login
+    /// would be resolved by the same number (<see cref="FindLoginForWorkerAsync"/>).
+    /// </summary>
+    private static async Task<bool> NumberOfAnotherWorkerWithoutEmailAsync(MicrotingDbContext sdkDbContext,
+        string e164, int ownWorkerId)
+    {
+        var phonesOfWorkersWithoutEmail = await sdkDbContext.Workers.AsNoTracking()
+            .Where(x => x.Id != ownWorkerId && x.WorkflowState != Constants.WorkflowStates.Removed)
+            .Where(x => (x.Email == null || x.Email == "" || x.Email.EndsWith("@" + PhoneOnlyLogin.Domain))
+                        && x.PhoneNumber != null)
+            .Select(x => x.PhoneNumber)
+            .ToListAsync().ConfigureAwait(false);
+        return phonesOfWorkersWithoutEmail.Any(x => PhoneOnlyLogin.ToE164(x) == e164);
     }
 
     /// <summary>
@@ -1043,7 +1089,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
         {
             deviceUserModel.UserFirstName = deviceUserModel.UserFirstName.Trim();
             deviceUserModel.UserLastName = deviceUserModel.UserLastName.Trim();
-            deviceUserModel.WorkerEmail = WorkerEmailSanitizer.Clean(deviceUserModel.WorkerEmail);
+            deviceUserModel.WorkerEmail = CleanWorkerEmail(deviceUserModel.WorkerEmail);
             try
             {
                 if (deviceUserModel.SiteMicrotingUid == 0)
@@ -1073,23 +1119,40 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                         .ToList();
 
                     {
-                        var oldEmail = worker.Email;
+                        // A stored synthetic address is the phone-only worker's "no address" (Ruling 10).
+                        var oldEmail = PhoneOnlyLogin.IsSynthetic(worker.Email) ? null : worker.Email;
                         var fullName = deviceUserModel.UserFirstName + " " + deviceUserModel.UserLastName;
 
                         // A phone-only worker (no e-mail, a phone that is E.164): its number is the login
                         // (Ruling 10), and the SDK worker keeps no address. A number that does not normalise
                         // is refused when it changed in this save (Ruling 11); an unchanged one falls through
                         // to the placeholder below, as before.
+                        // A legacy worker without an address whose unchanged number another such worker also has
+                        // cannot be told apart from it by number, so its save leaves the login side alone
+                        // (keepLoginAsIs): no login is created, renamed or given the placeholder. A changed
+                        // number shared that way is refused below.
                         var phoneChanged = NormalizedUserPhone(worker.PhoneNumber)
                                            != NormalizedUserPhone(deviceUserModel.PhoneNumber);
-                        string? phoneLogin = null;
+                        var phoneLogin = PhoneOnlyLoginOf(deviceUserModel.WorkerEmail, deviceUserModel.PhoneNumber);
+                        var keepLoginAsIs = false;
                         if (string.IsNullOrEmpty(deviceUserModel.WorkerEmail)
                             && !string.IsNullOrWhiteSpace(deviceUserModel.PhoneNumber))
                         {
-                            phoneLogin = PhoneOnlyLogin.ToE164(deviceUserModel.PhoneNumber);
                             if (phoneLogin == null && phoneChanged)
                             {
                                 return new OperationDataResult<int>(false, PhoneNumberIsNotValidKey);
+                            }
+
+                            if (phoneLogin != null && !phoneChanged
+                                && await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin, worker.Id)
+                                    .ConfigureAwait(false))
+                            {
+                                logger.LogWarning(
+                                    "[UpdateDeviceUser] worker {WorkerId} shares its number with another worker without an e-mail - saving its own fields, leaving its login as it is",
+                                    worker.Id);
+                                phoneLogin = null;
+                                keepLoginAsIs = true;
+                                deviceUserModel.WorkerEmail = oldEmail;
                             }
 
                             if (phoneLogin != null)
@@ -1098,7 +1161,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             }
                         }
 
-                        if (phoneLogin == null && (string.IsNullOrEmpty(deviceUserModel.WorkerEmail) || !deviceUserModel.WorkerEmail.Contains("@") && deviceUserModel.TimeRegistrationEnabled == false))
+                        if (phoneLogin == null && !keepLoginAsIs && (string.IsNullOrEmpty(deviceUserModel.WorkerEmail) || !deviceUserModel.WorkerEmail.Contains("@") && deviceUserModel.TimeRegistrationEnabled == false))
                         {
                             // generate a fake email
                             deviceUserModel.WorkerEmail = $"user_{worker.Id}_{siteDto.SiteId}@microting.invalid".ToLower();
@@ -1113,7 +1176,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                         // stay editable for. The substituted, per-worker-unique synthetic
                         // address can never collide this way.
                         // A phone-only worker has no address to collide; its number is checked below.
-                        if (phoneLogin == null && sdkDbContext.Workers.Any(x => x.Email == deviceUserModel.WorkerEmail && x.MicrotingUid != siteDto.WorkerUid && x.WorkflowState != Constants.WorkflowStates.Removed))
+                        if (phoneLogin == null && !keepLoginAsIs && sdkDbContext.Workers.Any(x => x.Email == deviceUserModel.WorkerEmail && x.MicrotingUid != siteDto.WorkerUid && x.WorkflowState != Constants.WorkflowStates.Removed))
                         {
                             // this email is already in use
                             return new OperationDataResult<int>(false, EmailIsAlreadyInUseKey);
@@ -1140,14 +1203,15 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                         // login this plugin does not manage, and for one whose address is
                         // invalid but unchanged. Account state still has to follow the
                         // resignation onto it, so keep the pre-existing account here.
-                        var existingLogin = user;
+                        // A login resolved by a number this worker shares is not known to be its own: left alone.
+                        var existingLogin = keepLoginAsIs ? null : user;
 
                         // This plugin writes only to logins it manages - see
                         // IsPluginManagedLoginAsync. A worker linked to any other
                         // account still saves its own fields, but the account's
                         // name, locale, address and groups are never touched.
-                        var skipLoginWork = user != null
-                            && !await IsPluginManagedLoginAsync(userManager, baseDbContext, user).ConfigureAwait(false);
+                        var skipLoginWork = keepLoginAsIs || (user != null
+                            && !await IsPluginManagedLoginAsync(userManager, baseDbContext, user).ConfigureAwait(false));
                         // Blank and null are the same "no address" (a phone-only worker stores null).
                         var emailChanged = !string.Equals(oldEmail ?? "", deviceUserModel.WorkerEmail ?? "",
                             StringComparison.OrdinalIgnoreCase);
@@ -1173,9 +1237,12 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                 return new OperationDataResult<int>(false, PhoneIsAlreadyInUseKey);
                             }
 
-                            logger.LogWarning(
-                                "[UpdateDeviceUser] the login resolved for {Email} is not managed by this plugin - saving the worker's own fields, skipping all login/group work for it",
-                                oldEmail);
+                            if (!keepLoginAsIs)
+                            {
+                                logger.LogWarning(
+                                    "[UpdateDeviceUser] the login resolved for {Email} is not managed by this plugin - saving the worker's own fields, skipping all login/group work for it",
+                                    oldEmail);
+                            }
                             user = null;
                         }
                         else if (phoneLogin != null)
@@ -1246,11 +1313,8 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             (LederSaveRules.IsListedLoginAddress(oldCleanEmail)
                              || LederSaveRules.IsListedLoginAddress(deviceUserModel.WorkerEmail))
                             && !string.Equals(oldCleanEmail, deviceUserModel.WorkerEmail, StringComparison.OrdinalIgnoreCase);
-                        // The shape the login gets below: the address, or (phone-only) the number.
-                        var (targetUserName, targetEmail) = LoginShapeOf(deviceUserModel.WorkerEmail, phoneLogin);
-                        var loginRenamed = user != null
-                            && (!string.Equals(user.Email, targetEmail, StringComparison.OrdinalIgnoreCase)
-                                || !string.Equals(user.UserName, targetUserName, StringComparison.OrdinalIgnoreCase));
+                        // Against the shape the login gets below: the address, or (phone-only) the number.
+                        var loginRenamed = user != null && ShapeRenames(user, deviceUserModel.WorkerEmail, phoneLogin);
                         // The lookups only matter to a real caller, and H2 binds non-admins only.
                         var workerIsLeder = false;
                         if (lederCaller is { IsAdmin: false })
@@ -2007,7 +2071,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
             string siteName = null;
             if (deviceUserModel != null)
             {
-                deviceUserModel.WorkerEmail = WorkerEmailSanitizer.Clean(deviceUserModel.WorkerEmail);
+                deviceUserModel.WorkerEmail = CleanWorkerEmail(deviceUserModel.WorkerEmail);
             }
             // Null-safe so a missing request body reaches the try below and is reported as DeviceUserCouldNotBeCreated.
             var hasWorkerEmail = !string.IsNullOrEmpty(deviceUserModel?.WorkerEmail);
@@ -2080,6 +2144,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                 // A phone-only worker (no e-mail, a phone): its number becomes the login, so a number that
                 // cannot be one, or is already one, refuses the create before any write (Rulings 11, 12).
                 // The SDK worker keeps no address (Ruling 10).
+                var phoneLogin = PhoneOnlyLoginOf(deviceUserModel?.WorkerEmail, deviceUserModel?.PhoneNumber);
                 if (!hasWorkerEmail && !string.IsNullOrWhiteSpace(deviceUserModel?.PhoneNumber))
                 {
                     var phoneRefusal = await PhoneOnlyLoginRefusalAsync(userManager, sdkDbContext,
@@ -2301,7 +2366,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                     // password for them from property-workers. Synthetic
                     // user_{id}_{site}@microting.invalid addresses count: the address is
                     // a credential, not a mailbox. A phone-only worker gets the phone-only shape.
-                    if (LoginKey(deviceUserModel) is { } loginKey)
+                    if (hasWorkerEmail || phoneLogin != null)
                     {
                         user = new EformUser
                         {
@@ -2315,7 +2380,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             TimeZone = "Europe/Copenhagen",
                             Formats = "de-DE"
                         };
-                        ApplyLoginShape(user, deviceUserModel.WorkerEmail, loginKey);
+                        ApplyLoginShape(user, deviceUserModel.WorkerEmail, phoneLogin);
 
                         // No password on purpose - same reasoning as the matching comment
                         // in UpdateDeviceUser.

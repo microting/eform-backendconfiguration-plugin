@@ -717,7 +717,8 @@ public class BackendConfigurationAssignmentWorkerService(
                 deviceUserModel.WorkOrderCases = workOrderCases;
                 deviceUserModel.HasWorkOrdersAssigned = workOrderCases.Count > 0;
 
-                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail, AppUserKey(deviceUserModel)),
+                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail,
+                        BackendConfigurationAssignmentWorkerServiceHelper.LoginKey(deviceUserModel.WorkerEmail, deviceUserModel.PhoneNumber)),
                     appId => installReports.GetValueOrDefault((deviceUserModel.SiteId, appId)),
                     chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId));
             }
@@ -839,7 +840,7 @@ public class BackendConfigurationAssignmentWorkerService(
     private async Task<AppUserLookup> LoadAppUsersByEmail(List<DeviceUserModel> deviceUsers)
     {
         var emails = deviceUsers
-            .Select(AppUserKey)
+            .Select(x => BackendConfigurationAssignmentWorkerServiceHelper.LoginKey(x.WorkerEmail, x.PhoneNumber))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct()
             .ToList();
@@ -865,10 +866,6 @@ public class BackendConfigurationAssignmentWorkerService(
             users.ToLookup(u => u.UserName, StringComparer.OrdinalIgnoreCase),
             users.ToLookup(u => u.Email, StringComparer.OrdinalIgnoreCase));
     }
-
-    /// <summary>What a worker's login is found by: its address, or (no address) its phone as a phone-only user name.</summary>
-    private static string AppUserKey(DeviceUserModel deviceUser) =>
-        string.IsNullOrEmpty(deviceUser.WorkerEmail) ? PhoneOnlyLogin.ToE164(deviceUser.PhoneNumber) : deviceUser.WorkerEmail;
 
     private static AppUserVersions FindAppUser(AppUserLookup lookup, string email)
     {
