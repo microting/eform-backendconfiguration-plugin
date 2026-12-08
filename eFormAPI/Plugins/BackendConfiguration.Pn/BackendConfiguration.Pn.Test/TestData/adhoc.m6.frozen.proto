@@ -1,0 +1,404 @@
+syntax = "proto3";
+
+// Wire contract for ad-hoc tasks (mobile gRPC + future dashboard REST facade
+// share this service layer), per
+// docs/superpowers/plans/2026-07-21-flutter-adhoc-m3-backend-transport.md.
+// Worker ids everywhere on this contract (created_by, assigned_worker_ids,
+// completed_by, comment author_id) are decimal-string renderings of the SDK
+// site id — the same id GrpcSiteResolver.GetSdkSiteIdAsync() returns. Empty
+// string means "unset/null" for optional id/timestamp fields.
+//
+// M6 additions (2026-12-08, spec §17.2): additive only; new fields are at
+// their defaults and new RPCs answer UNIMPLEMENTED until their slice ships;
+// `status` = UNSPECIFIED means "derive from completed/archived".
+
+package backend_configuration;
+
+option csharp_namespace = "BackendConfiguration.Pn.Grpc.Adhoc";
+
+import "google/protobuf/timestamp.proto";
+
+service AdhocGrpc {
+  rpc GetCurrentWorker(GetCurrentWorkerRequest) returns (CurrentWorker);
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
+  rpc CreateTask(CreateTaskRequest) returns (TaskResponse);
+  rpc UpdateTask(UpdateTaskRequest) returns (TaskResponse);
+  rpc SetCompleted(SetCompletedRequest) returns (TaskResponse);
+  rpc Archive(ArchiveRequest) returns (TaskResponse);
+  rpc Reopen(ReopenRequest) returns (TaskResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc AddComment(AddCommentRequest) returns (TaskResponse);
+  rpc ListProperties(ListAdhocPropertiesRequest) returns (ListAdhocPropertiesResponse);
+  rpc ListAreas(ListAreasRequest) returns (ListAreasResponse);
+  rpc ListWorkers(ListWorkersRequest) returns (ListWorkersResponse);
+  rpc ListTags(ListTagsRequest) returns (ListTagsResponse);
+  rpc CreateTag(CreateTagRequest) returns (TagResponse);
+  rpc RenameTag(RenameTagRequest) returns (TagResponse);
+  rpc DeleteTag(DeleteTagRequest) returns (DeleteTagResponse);
+  rpc UploadPhoto(stream UploadPhotoChunk) returns (UploadPhotoResponse);
+  rpc GetPhoto(GetPhotoRequest) returns (stream PhotoChunk);
+  rpc Reassign(ReassignRequest) returns (TaskResponse);                 // S5 (WS-J)
+  rpc MarkSeen(MarkSeenRequest) returns (MarkSeenResponse);             // S6 (WS-K)
+  rpc RemovePhoto(RemoveTaskPhotoRequest) returns (TaskResponse);       // S2 (WS-G)
+  rpc GetCreatePolicy(GetCreatePolicyRequest) returns (CreatePolicy);   // S6 (WS-K)
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);       // S6 (WS-K)
+}
+
+// Who is visible in ListTasks, mirroring TaskVisibility.matchesScope.
+// UNSPECIFIED returns the caller's full visible set (canSee); the mobile
+// client requests UNSPECIFIED and filters scope locally, while the
+// dashboard (M5) can request a narrower scope server-side.
+enum TaskScope {
+  TASK_SCOPE_UNSPECIFIED = 0;
+  TASK_SCOPE_MINE = 1;
+  TASK_SCOPE_EVERYONE = 2;
+  TASK_SCOPE_COMPLETED = 3;
+  TASK_SCOPE_CREATED_BY_ME = 4;
+}
+
+// Mirrors AdhocTaskEntity.ExecutionRule (int column: 0/1).
+enum ExecutionRule {
+  EXECUTION_RULE_ASSIGNED_ONLY = 0;
+  EXECUTION_RULE_EVERYONE = 1;
+}
+
+// Mirrors AdhocTaskEntity.DeadlineReminderRepeat (int column: 0/1).
+enum ReminderRepeat {
+  REMINDER_REPEAT_NONE = 0;
+  REMINDER_REPEAT_WEEKDAYS = 1;
+}
+
+// Mirrors base AdhocTaskStatus. UNSPECIFIED = server has not computed it (pre-S3): use completed/archived.
+enum AdhocStatus {
+  ADHOC_STATUS_UNSPECIFIED = 0;
+  ADHOC_STATUS_TO_DISTRIBUTE = 1;
+  ADHOC_STATUS_NEW = 2;
+  ADHOC_STATUS_IN_PROGRESS = 3;
+  ADHOC_STATUS_DONE = 4;
+  ADHOC_STATUS_ARCHIVED = 5;
+}
+
+// Mirrors base AdhocEventType (same numbers).
+enum AdhocEventType {
+  ADHOC_EVENT_TYPE_UNSPECIFIED = 0;
+  ADHOC_EVENT_TYPE_CREATED = 1;
+  ADHOC_EVENT_TYPE_SUBMITTED = 2;
+  ADHOC_EVENT_TYPE_EDITED = 3;
+  ADHOC_EVENT_TYPE_DISPATCHED = 4;
+  ADHOC_EVENT_TYPE_REDISPATCHED = 5;
+  ADHOC_EVENT_TYPE_REASSIGNED = 6;
+  ADHOC_EVENT_TYPE_STARTED = 7;
+  ADHOC_EVENT_TYPE_COMPLETED = 8;
+  ADHOC_EVENT_TYPE_UNCOMPLETED = 9;
+  ADHOC_EVENT_TYPE_ARCHIVED = 10;
+  ADHOC_EVENT_TYPE_RESTORED = 11;
+  ADHOC_EVENT_TYPE_DELETED = 12;
+  ADHOC_EVENT_TYPE_SEEN = 13;
+  ADHOC_EVENT_TYPE_MOVED_TO_FOLDER = 14;
+  ADHOC_EVENT_TYPE_PHOTO_ADDED = 15;
+  ADHOC_EVENT_TYPE_PHOTO_REMOVED = 16;
+  ADHOC_EVENT_TYPE_RULE_APPLIED = 17;
+}
+
+// Caller identity, resolved server-side via GrpcSiteResolver. The JWT alone
+// does not carry the SDK site id, so the client fetches it once per session
+// to drive TaskVisibility filtering and "created_by == me" UI.
+message GetCurrentWorkerRequest {}
+message CurrentWorker {
+  string worker_id = 1;
+  string display_name = 2;
+  repeated string property_ids = 3;
+  repeated string site_ids = 4; // all of the caller's SDK site ids; empty = not sent yet
+  bool is_leader = 5; // false = not a leader, or not sent yet
+  string min_client_version = 6; // "" = no minimum (§10.5)
+  google.protobuf.Timestamp client_unsupported_after = 7; // unset = no cutoff (§10.5)
+  string time_zone = 8; // IANA tenant zone (§8); "" = not sent yet
+}
+
+message ListTasksRequest {
+  TaskScope scope = 1;
+  string property_id = 2; // "" = all accessible properties
+  string cursor = 3; // "" = full list (today's behaviour)
+}
+message ListTasksResponse {
+  repeated AdhocTask tasks = 1;
+  repeated string removed_task_ids = 2; // delta only; empty on a full list
+  repeated string visible_task_ids = 3; // delta only: the authoritative visible set (§10.1)
+  string next_cursor = 4; // "" = server does not support delta yet
+  bool full_resync = 5; // true = drop the cache and use tasks as the full list
+}
+
+message GetTaskRequest { string task_id = 1; }
+message GetTaskResponse { AdhocTask task = 1; }
+
+// Carries exactly the AdhocTaskDraft fields (the client-editable subset of
+// AdhocTask). photo_ids references AdhocTaskPhoto rows already created via
+// UploadPhoto — the client uploads pending photos inline before calling
+// CreateTask/UpdateTask (see GrpcTaskRepository).
+message CreateTaskRequest {
+  string title = 1;
+  string description = 2;
+  bool urgent = 3;
+  string property_id = 4;
+  string area_id = 5; // "" = none
+  repeated string tag_ids = 6;
+  repeated string photo_ids = 7;
+  google.protobuf.Timestamp visible_from = 8; // unset = null
+  google.protobuf.Timestamp deadline = 9; // unset = null
+  bool visible_reminder = 10;
+  bool deadline_reminder = 11;
+  ReminderRepeat deadline_reminder_repeat = 12;
+  int32 visible_reminder_minutes = 13;
+  int32 deadline_reminder_minutes = 14;
+  ExecutionRule execution_rule = 15;
+  repeated string assigned_worker_ids = 16;
+  string client_request_id = 17; // "" = no dedupe (§10.2)
+  repeated string group_ids = 18; // ignored until S5
+  string deadline_date = 19; // "yyyy-MM-dd" in the tenant zone; "" = none
+  optional int32 deadline_time_minutes = 20; // minutes after midnight; unset = whole day
+}
+
+// id + the same draft fields, full-replace of every editable field
+// (matches TaskRepository.update(AdhocTask)). The server reconciles
+// AdhocTaskPhoto rows against photo_ids (soft-deleting any missing) and
+// AdhocTaskAssignment rows against assigned_worker_ids (appending one
+// AdhocTaskAssignmentLog row when the set changed).
+message UpdateTaskRequest {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  bool urgent = 4;
+  string property_id = 5;
+  string area_id = 6; // "" = none
+  repeated string tag_ids = 7;
+  repeated string photo_ids = 8;
+  google.protobuf.Timestamp visible_from = 9; // unset = null
+  google.protobuf.Timestamp deadline = 10; // unset = null
+  bool visible_reminder = 11;
+  bool deadline_reminder = 12;
+  ReminderRepeat deadline_reminder_repeat = 13;
+  int32 visible_reminder_minutes = 14;
+  int32 deadline_reminder_minutes = 15;
+  ExecutionRule execution_rule = 16;
+  repeated string assigned_worker_ids = 17;
+  bool skip_photo_reconcile = 18; // false = legacy photo keep-set reconcile (§10.3)
+  bool skip_assignee_reconcile = 19; // false = legacy assignee reconcile (§11.2)
+  int32 expected_edit_version = 20; // 0 = no version check (§10.4)
+  string deadline_date = 21; // "yyyy-MM-dd" in the tenant zone; "" = none
+  optional int32 deadline_time_minutes = 22; // minutes after midnight; unset = whole day
+}
+
+// Every mutating RPC returns the updated AdhocTask so the client refreshes
+// its snapshot without a re-list.
+message TaskResponse { AdhocTask task = 1; }
+
+message SetCompletedRequest {
+  string task_id = 1;
+  bool completed = 2;
+}
+
+message ArchiveRequest { string task_id = 1; }
+message ReopenRequest { string task_id = 1; }
+
+message DeleteRequest { string task_id = 1; }
+message DeleteResponse {}
+
+message AddCommentRequest {
+  string task_id = 1;
+  string text = 2;
+  string client_request_id = 3; // "" = no dedupe (§10.2)
+}
+
+message ListAdhocPropertiesRequest {}
+message ListAdhocPropertiesResponse { repeated PropertyRef properties = 1; }
+
+message ListAreasRequest { string property_id = 1; }
+message ListAreasResponse { repeated AreaRef areas = 1; }
+
+message ListWorkersRequest { string property_id = 1; }
+message ListWorkersResponse { repeated WorkerRef workers = 1; }
+
+message ListTagsRequest {}
+message ListTagsResponse { repeated AdhocTag tags = 1; }
+
+message CreateTagRequest { string name = 1; }
+message TagResponse { AdhocTag tag = 1; }
+
+message RenameTagRequest {
+  string id = 1;
+  string name = 2;
+}
+message DeleteTagRequest { string id = 1; }
+message DeleteTagResponse {}
+
+// events.proto-style meta-first oneof client-streaming upload: the first
+// message on the stream carries UploadPhotoMeta, every subsequent message
+// carries a 64KB-ish chunk of bytes.
+message UploadPhotoChunk {
+  oneof kind {
+    UploadPhotoMeta meta = 1;
+    bytes chunk = 2;
+  }
+}
+message UploadPhotoMeta {
+  string task_id = 1;
+  string content_type = 2;
+  string client_request_id = 3; // "" = no dedupe (§10.2)
+}
+message UploadPhotoResponse { string photo_id = 1; }
+
+message GetPhotoRequest { string photo_id = 1; }
+
+// Mirrors UploadPhotoChunk: an optional first PhotoMeta-carrying message,
+// then 64KB chunks of bytes.
+message PhotoChunk {
+  oneof kind {
+    PhotoMeta meta = 1;
+    bytes chunk = 2;
+  }
+}
+message PhotoMeta {
+  string content_type = 1;
+}
+
+// One entry in AdhocTask.events (spec §14).
+// actor_id: SDK site id, or "" for a user/system actor (actor_name is always set).
+message AdhocEvent {
+  string id = 1;
+  AdhocEventType type = 2;
+  string actor_id = 3;
+  string actor_name = 4;
+  google.protobuf.Timestamp at = 5;
+  repeated string added_site_ids = 6;
+  repeated string removed_site_ids = 7;
+  repeated string added_group_ids = 8;
+  repeated string removed_group_ids = 9;
+  string text = 10;
+}
+
+// The new full recipient set (sites + groups); client_request_id is stable across retries (§10.2).
+message ReassignRequest {
+  string task_id = 1;
+  repeated string site_ids = 2;
+  repeated string group_ids = 3;
+  string client_request_id = 4;
+}
+
+message MarkSeenRequest { string task_id = 1; }
+message MarkSeenResponse {}
+
+// Named RemoveTaskPhotoRequest: events.proto already defines backend_configuration.RemovePhotoRequest.
+message RemoveTaskPhotoRequest {
+  string task_id = 1;
+  string photo_id = 2;
+}
+
+message GetCreatePolicyRequest { string property_id = 1; }
+message CreatePolicy {
+  bool locked = 1;
+  bool is_leader = 2;
+  string reason = 3;
+}
+
+message ListGroupsRequest { string property_id = 1; }
+message GroupRef {
+  string id = 1;
+  string name = 2;
+  repeated string member_site_ids = 3;
+}
+message ListGroupsResponse { repeated GroupRef groups = 1; }
+
+// --- Reference types (spec §4.3) ---
+
+// Mirrors AdhocTag{Id, Name, OwnerWorkerId} (OwnerWorkerId null = global tag).
+message AdhocTag {
+  string id = 1;
+  string name = 2;
+  // True when this tag is private to the caller (OwnerWorkerId == caller's
+  // SDK site id); false = global tag (OwnerWorkerId is null).
+  bool is_user_tag = 3;
+}
+
+message PropertyRef {
+  string id = 1;
+  string name = 2;
+}
+
+message AreaRef {
+  string id = 1;
+  string property_id = 2;
+  string name = 3;
+}
+
+message WorkerRef {
+  string id = 1;
+  string display_name = 2;
+}
+
+// A photo attached to a task. localPath/pendingUpload are client-only
+// concepts (TaskPhoto in flutter-adhoc) — the wire only ever carries an
+// already-uploaded photo's id and content type.
+message AdhocPhoto {
+  string id = 1;
+  string content_type = 2;
+}
+
+// One entry in AdhocTask.assignment_log — a single change to the assigned
+// worker set, mirroring AdhocTaskAssignmentLog.
+message AssignmentLogEntry {
+  string changed_by = 1;
+  google.protobuf.Timestamp changed_at = 2;
+  repeated string from_worker_ids = 3;
+  repeated string to_worker_ids = 4;
+}
+
+// A single comment on a task, mirroring AdhocTaskComment.
+message AdhocComment {
+  string author_id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  string text = 3;
+  string author_name = 4; // "" = not sent yet; resolve from author_id
+}
+
+// Canonical task shape. Field numbers below are load-bearing — they match
+// the "Canonical field mapping" table in the M3 plan 1:1; do not renumber.
+message AdhocTask {
+  string id = 1;
+  string created_by = 2;
+  google.protobuf.Timestamp created_at = 3;
+  string title = 4;
+  string description = 5;
+  bool urgent = 6;
+  string property_id = 7;
+  string area_id = 8; // "" = none
+  repeated string tag_ids = 9;
+  repeated AdhocPhoto photos = 10;
+  google.protobuf.Timestamp visible_from = 11; // unset = null
+  google.protobuf.Timestamp deadline = 12; // unset = null
+  bool visible_reminder = 13;
+  bool deadline_reminder = 14;
+  ReminderRepeat deadline_reminder_repeat = 15;
+  int32 visible_reminder_minutes = 16;
+  int32 deadline_reminder_minutes = 17;
+  ExecutionRule execution_rule = 18;
+  repeated string assigned_worker_ids = 19;
+  repeated AssignmentLogEntry assignment_log = 20;
+  bool completed = 21;
+  string completed_by = 22; // "" = null
+  google.protobuf.Timestamp completed_at = 23; // unset = null
+  bool archived = 24;
+  google.protobuf.Timestamp archived_at = 25; // unset = null
+  repeated AdhocComment comments = 26;
+  AdhocStatus status = 27; // UNSPECIFIED = derive from completed/archived
+  string folder_id = 28; // forward compatibility; not shown in the app in v1 (§12)
+  repeated string group_ids = 29; // assigned groups; empty until S5
+  repeated AdhocEvent events = 30; // empty until S3 (§14)
+  bool seen_by_me = 31; // false until S6
+  string created_by_name = 32; // "" = not sent yet
+  int32 edit_version = 33; // 0 = not tracked yet (S2, §10.4)
+  string deadline_date = 34; // "yyyy-MM-dd" in the tenant zone; "" = none
+  optional int32 deadline_time_minutes = 35; // minutes after midnight; unset = whole day
+  google.protobuf.Timestamp updated_at = 36; // unset = not sent yet
+  string completed_by_name = 37; // "" = not completed or not sent yet
+}

@@ -7,6 +7,10 @@ syntax = "proto3";
 // completed_by, comment author_id) are decimal-string renderings of the SDK
 // site id — the same id GrpcSiteResolver.GetSdkSiteIdAsync() returns. Empty
 // string means "unset/null" for optional id/timestamp fields.
+//
+// M6 additions (2026-12-08, spec §17.2): additive only; new fields are at
+// their defaults and new RPCs answer UNIMPLEMENTED until their slice ships;
+// `status` = UNSPECIFIED means "derive from completed/archived".
 
 package backend_configuration;
 
@@ -34,6 +38,11 @@ service AdhocGrpc {
   rpc DeleteTag(DeleteTagRequest) returns (DeleteTagResponse);
   rpc UploadPhoto(stream UploadPhotoChunk) returns (UploadPhotoResponse);
   rpc GetPhoto(GetPhotoRequest) returns (stream PhotoChunk);
+  rpc Reassign(ReassignRequest) returns (TaskResponse);                 // S5 (WS-J)
+  rpc MarkSeen(MarkSeenRequest) returns (MarkSeenResponse);             // S6 (WS-K)
+  rpc RemovePhoto(RemoveTaskPhotoRequest) returns (TaskResponse);       // S2 (WS-G)
+  rpc GetCreatePolicy(GetCreatePolicyRequest) returns (CreatePolicy);   // S6 (WS-K)
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);       // S6 (WS-K)
 }
 
 // Who is visible in ListTasks, mirroring TaskVisibility.matchesScope.
@@ -60,6 +69,38 @@ enum ReminderRepeat {
   REMINDER_REPEAT_WEEKDAYS = 1;
 }
 
+// Mirrors base AdhocTaskStatus. UNSPECIFIED = server has not computed it (pre-S3): use completed/archived.
+enum AdhocStatus {
+  ADHOC_STATUS_UNSPECIFIED = 0;
+  ADHOC_STATUS_TO_DISTRIBUTE = 1;
+  ADHOC_STATUS_NEW = 2;
+  ADHOC_STATUS_IN_PROGRESS = 3;
+  ADHOC_STATUS_DONE = 4;
+  ADHOC_STATUS_ARCHIVED = 5;
+}
+
+// Mirrors base AdhocEventType (same numbers).
+enum AdhocEventType {
+  ADHOC_EVENT_TYPE_UNSPECIFIED = 0;
+  ADHOC_EVENT_TYPE_CREATED = 1;
+  ADHOC_EVENT_TYPE_SUBMITTED = 2;
+  ADHOC_EVENT_TYPE_EDITED = 3;
+  ADHOC_EVENT_TYPE_DISPATCHED = 4;
+  ADHOC_EVENT_TYPE_REDISPATCHED = 5;
+  ADHOC_EVENT_TYPE_REASSIGNED = 6;
+  ADHOC_EVENT_TYPE_STARTED = 7;
+  ADHOC_EVENT_TYPE_COMPLETED = 8;
+  ADHOC_EVENT_TYPE_UNCOMPLETED = 9;
+  ADHOC_EVENT_TYPE_ARCHIVED = 10;
+  ADHOC_EVENT_TYPE_RESTORED = 11;
+  ADHOC_EVENT_TYPE_DELETED = 12;
+  ADHOC_EVENT_TYPE_SEEN = 13;
+  ADHOC_EVENT_TYPE_MOVED_TO_FOLDER = 14;
+  ADHOC_EVENT_TYPE_PHOTO_ADDED = 15;
+  ADHOC_EVENT_TYPE_PHOTO_REMOVED = 16;
+  ADHOC_EVENT_TYPE_RULE_APPLIED = 17;
+}
+
 // Caller identity, resolved server-side via GrpcSiteResolver. The JWT alone
 // does not carry the SDK site id, so the client fetches it once per session
 // to drive TaskVisibility filtering and "created_by == me" UI.
@@ -68,13 +109,25 @@ message CurrentWorker {
   string worker_id = 1;
   string display_name = 2;
   repeated string property_ids = 3;
+  repeated string site_ids = 4; // all of the caller's SDK site ids; empty = not sent yet
+  bool is_leader = 5; // false = not a leader, or not sent yet
+  string min_client_version = 6; // "" = no minimum (§10.5)
+  google.protobuf.Timestamp client_unsupported_after = 7; // unset = no cutoff (§10.5)
+  string time_zone = 8; // IANA tenant zone (§8); "" = not sent yet
 }
 
 message ListTasksRequest {
   TaskScope scope = 1;
   string property_id = 2; // "" = all accessible properties
+  string cursor = 3; // "" = full list (today's behaviour)
 }
-message ListTasksResponse { repeated AdhocTask tasks = 1; }
+message ListTasksResponse {
+  repeated AdhocTask tasks = 1;
+  repeated string removed_task_ids = 2; // delta only; empty on a full list
+  repeated string visible_task_ids = 3; // delta only: the authoritative visible set (§10.1)
+  string next_cursor = 4; // "" = server does not support delta yet
+  bool full_resync = 5; // true = drop the cache and use tasks as the full list
+}
 
 message GetTaskRequest { string task_id = 1; }
 message GetTaskResponse { AdhocTask task = 1; }
@@ -100,6 +153,10 @@ message CreateTaskRequest {
   int32 deadline_reminder_minutes = 14;
   ExecutionRule execution_rule = 15;
   repeated string assigned_worker_ids = 16;
+  string client_request_id = 17; // "" = no dedupe (§10.2)
+  repeated string group_ids = 18; // ignored until S5
+  string deadline_date = 19; // "yyyy-MM-dd" in the tenant zone; "" = none
+  optional int32 deadline_time_minutes = 20; // minutes after midnight; unset = whole day
 }
 
 // id + the same draft fields, full-replace of every editable field
@@ -125,6 +182,11 @@ message UpdateTaskRequest {
   int32 deadline_reminder_minutes = 15;
   ExecutionRule execution_rule = 16;
   repeated string assigned_worker_ids = 17;
+  bool skip_photo_reconcile = 18; // false = legacy photo keep-set reconcile (§10.3)
+  bool skip_assignee_reconcile = 19; // false = legacy assignee reconcile (§11.2)
+  int32 expected_edit_version = 20; // 0 = no version check (§10.4)
+  string deadline_date = 21; // "yyyy-MM-dd" in the tenant zone; "" = none
+  optional int32 deadline_time_minutes = 22; // minutes after midnight; unset = whole day
 }
 
 // Every mutating RPC returns the updated AdhocTask so the client refreshes
@@ -145,6 +207,7 @@ message DeleteResponse {}
 message AddCommentRequest {
   string task_id = 1;
   string text = 2;
+  string client_request_id = 3; // "" = no dedupe (§10.2)
 }
 
 message ListAdhocPropertiesRequest {}
@@ -181,6 +244,7 @@ message UploadPhotoChunk {
 message UploadPhotoMeta {
   string task_id = 1;
   string content_type = 2;
+  string client_request_id = 3; // "" = no dedupe (§10.2)
 }
 message UploadPhotoResponse { string photo_id = 1; }
 
@@ -197,6 +261,53 @@ message PhotoChunk {
 message PhotoMeta {
   string content_type = 1;
 }
+
+// One entry in AdhocTask.events (spec §14).
+// actor_id: SDK site id, or "" for a user/system actor (actor_name is always set).
+message AdhocEvent {
+  string id = 1;
+  AdhocEventType type = 2;
+  string actor_id = 3;
+  string actor_name = 4;
+  google.protobuf.Timestamp at = 5;
+  repeated string added_site_ids = 6;
+  repeated string removed_site_ids = 7;
+  repeated string added_group_ids = 8;
+  repeated string removed_group_ids = 9;
+  string text = 10;
+}
+
+// The new full recipient set (sites + groups); client_request_id is stable across retries (§10.2).
+message ReassignRequest {
+  string task_id = 1;
+  repeated string site_ids = 2;
+  repeated string group_ids = 3;
+  string client_request_id = 4;
+}
+
+message MarkSeenRequest { string task_id = 1; }
+message MarkSeenResponse {}
+
+// Named RemoveTaskPhotoRequest: events.proto already defines backend_configuration.RemovePhotoRequest.
+message RemoveTaskPhotoRequest {
+  string task_id = 1;
+  string photo_id = 2;
+}
+
+message GetCreatePolicyRequest { string property_id = 1; }
+message CreatePolicy {
+  bool locked = 1;
+  bool is_leader = 2;
+  string reason = 3;
+}
+
+message ListGroupsRequest { string property_id = 1; }
+message GroupRef {
+  string id = 1;
+  string name = 2;
+  repeated string member_site_ids = 3;
+}
+message ListGroupsResponse { repeated GroupRef groups = 1; }
 
 // --- Reference types (spec §4.3) ---
 
@@ -247,6 +358,7 @@ message AdhocComment {
   string author_id = 1;
   google.protobuf.Timestamp created_at = 2;
   string text = 3;
+  string author_name = 4; // "" = not sent yet; resolve from author_id
 }
 
 // Canonical task shape. Field numbers below are load-bearing — they match
@@ -278,4 +390,15 @@ message AdhocTask {
   bool archived = 24;
   google.protobuf.Timestamp archived_at = 25; // unset = null
   repeated AdhocComment comments = 26;
+  AdhocStatus status = 27; // UNSPECIFIED = derive from completed/archived
+  string folder_id = 28; // forward compatibility; not shown in the app in v1 (§12)
+  repeated string group_ids = 29; // assigned groups; empty until S5
+  repeated AdhocEvent events = 30; // empty until S3 (§14)
+  bool seen_by_me = 31; // false until S6
+  string created_by_name = 32; // "" = not sent yet
+  int32 edit_version = 33; // 0 = not tracked yet (S2, §10.4)
+  string deadline_date = 34; // "yyyy-MM-dd" in the tenant zone; "" = none
+  optional int32 deadline_time_minutes = 35; // minutes after midnight; unset = whole day
+  google.protobuf.Timestamp updated_at = 36; // unset = not sent yet
+  string completed_by_name = 37; // "" = not completed or not sent yet
 }

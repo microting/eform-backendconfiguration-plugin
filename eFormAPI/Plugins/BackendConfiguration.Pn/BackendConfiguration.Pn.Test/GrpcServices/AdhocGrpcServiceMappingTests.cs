@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Adhoc;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
@@ -30,6 +32,15 @@ public class AdhocGrpcServiceMappingTests
         adhocService ??= Substitute.For<IBackendConfigurationAdhocService>();
         resolver ??= Substitute.For<IGrpcSiteResolver>();
         return new AdhocGrpcService(adhocService, resolver, NullLogger<AdhocGrpcService>.Instance);
+    }
+
+    /// <summary>A SUT whose caller resolves to SDK site 7, with the faked service and resolver for stubbing and asserting.</summary>
+    private static (AdhocGrpcService Sut, IBackendConfigurationAdhocService Service, IGrpcSiteResolver Resolver) NewSut()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        return (CreateSut(adhocService, resolver), adhocService, resolver);
     }
 
     private static AdhocTaskModel SampleTask(int id = 42) => new()
@@ -526,5 +537,195 @@ public class AdhocGrpcServiceMappingTests
         var ex = await Assert.ThrowsAsync<RpcException>(async () =>
             await sut.GetPhoto(new GetPhotoRequest { PhotoId = "101" }, writer, Substitute.For<ServerCallContext>()));
         Assert.That(ex.StatusCode, Is.EqualTo(StatusCode.NotFound));
+    }
+
+    // ---- M6 contract stubs (spec §17.2, #1569): new rpcs UNIMPLEMENTED, new fields at defaults ----
+
+    private static ServerCallContext Ctx() => Substitute.For<ServerCallContext>();
+
+    private static IEnumerable<TestCaseData> NewRpcs()
+    {
+        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.Reassign(new ReassignRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(Reassign)");
+        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(MarkSeen)");
+        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.RemovePhoto(new RemoveTaskPhotoRequest { TaskId = "42", PhotoId = "99" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(RemovePhoto)");
+        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(GetCreatePolicy)");
+        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");
+    }
+
+    /// <summary>
+    /// The M6 rpcs are not overridden until their slice ships (S2 WS-G, S5 WS-J, S6 WS-K), so the
+    /// generated base answers UNIMPLEMENTED. flutter-adhoc parks UNIMPLEMENTED outbox rows for good.
+    /// </summary>
+    [TestCaseSource(nameof(NewRpcs))]
+    public async Task NewRpcs_AnswerUnimplemented(Func<AdhocGrpcService, Task> call)
+    {
+        var (sut, adhocService, resolver) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() => call(sut));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.Unimplemented));
+        Assert.That(adhocService.ReceivedCalls(), Is.Empty, "a stub must not reach the service");
+        Assert.That(resolver.ReceivedCalls(), Is.Empty, "a stub must not resolve the caller");
+    }
+
+    [Test]
+    public async Task MapTask_LeavesEveryNewFieldAtItsDefault()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetTask(7, 42, false).Returns(SampleTask());
+
+        var task = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task;
+
+        // A new client falls back to completed/archived while status is UNSPECIFIED (until S3).
+        Assert.That(task.Status, Is.EqualTo(AdhocStatus.Unspecified));
+        Assert.That(task.FolderId, Is.Empty);
+        Assert.That(task.GroupIds, Is.Empty);
+        Assert.That(task.Events, Is.Empty);
+        Assert.That(task.SeenByMe, Is.False);
+        Assert.That(task.CreatedByName, Is.Empty);
+        Assert.That(task.EditVersion, Is.Zero);
+        Assert.That(task.DeadlineDate, Is.Empty);
+        Assert.That(task.HasDeadlineTimeMinutes, Is.False);
+        Assert.That(task.UpdatedAt, Is.Null);
+        Assert.That(task.CompletedByName, Is.Empty);
+        Assert.That(task.Comments, Has.Count.EqualTo(1));
+        Assert.That(task.Comments[0].AuthorName, Is.Empty);
+    }
+
+    [Test]
+    public async Task GetCurrentWorker_LeavesTheNewFieldsAtTheirDefaults()
+    {
+        var (sut, adhocService, resolver) = NewSut();
+        resolver.GetDisplayNameAsync(7).Returns("Jane Doe");
+        adhocService.ListProperties(7).Returns([new AdhocPropertyModel { Id = 10, Name = "Prop A" }]);
+
+        var worker = await sut.GetCurrentWorker(new GetCurrentWorkerRequest(), Ctx());
+
+        Assert.That(worker.WorkerId, Is.EqualTo("7"));
+        Assert.That(worker.SiteIds, Is.Empty);
+        Assert.That(worker.IsLeader, Is.False);
+        Assert.That(worker.MinClientVersion, Is.Empty);
+        Assert.That(worker.ClientUnsupportedAfter, Is.Null);
+        Assert.That(worker.TimeZone, Is.Empty);
+    }
+
+    [Test]
+    public async Task ListTasks_WithACursor_StillReturnsTheFullList_AndNoDeltaFields()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListTasks(7, TaskScopeFilter.All, null).Returns([SampleTask(42), SampleTask(43)]);
+
+        var response = await sut
+            .ListTasks(new ListTasksRequest { Cursor = "638000000000000000" }, Ctx());
+
+        await adhocService.Received(1).ListTasks(7, TaskScopeFilter.All, null);
+        Assert.That(response.Tasks.Select(t => t.Id), Is.EqualTo(new[] { "42", "43" }));
+        Assert.That(response.RemovedTaskIds, Is.Empty);
+        Assert.That(response.VisibleTaskIds, Is.Empty);
+        Assert.That(response.NextCursor, Is.Empty);
+        Assert.That(response.FullResync, Is.False);
+    }
+
+    [Test]
+    public async Task NewRequestFields_AreIgnored_UntilTheirSlice()
+    {
+        var (sut, adhocService, _) = NewSut();
+        var created = new List<AdhocTaskCreateModel>();
+        var updated = new List<AdhocTaskCreateModel>();
+        adhocService.CreateTask(7, Arg.Do<AdhocTaskCreateModel>(created.Add), false).Returns(SampleTask());
+        adhocService.UpdateTask(7, 42, Arg.Do<AdhocTaskCreateModel>(updated.Add), false).Returns(SampleTask());
+        adhocService.AddComment(7, 42, "hi", false).Returns(SampleTask());
+        adhocService.SavePhoto(7, 42, Arg.Any<byte[]>(), "image/jpeg").Returns(101);
+
+        var create = new CreateTaskRequest { Title = "Fix the leak", PropertyId = "10", AreaId = "3", Urgent = true };
+        create.AssignedWorkerIds.Add("8");
+        var createWithNewFields = create.Clone();
+        createWithNewFields.ClientRequestId = "req-1";
+        createWithNewFields.GroupIds.Add("3");
+        createWithNewFields.DeadlineDate = "2026-12-24";
+        createWithNewFields.DeadlineTimeMinutes = 600;
+        await sut.CreateTask(create, Ctx());
+        await sut.CreateTask(createWithNewFields, Ctx());
+
+        var update = new UpdateTaskRequest { Id = "42", Title = "Fix the leak", PropertyId = "10" };
+        update.PhotoIds.Add("99");
+        var updateWithNewFields = update.Clone();
+        updateWithNewFields.SkipPhotoReconcile = true;
+        updateWithNewFields.SkipAssigneeReconcile = true;
+        updateWithNewFields.ExpectedEditVersion = 5;
+        updateWithNewFields.DeadlineDate = "2026-12-24";
+        updateWithNewFields.DeadlineTimeMinutes = 0;
+        await sut.UpdateTask(update, Ctx());
+        await sut.UpdateTask(updateWithNewFields, Ctx());
+
+        await sut.AddComment(new AddCommentRequest { TaskId = "42", Text = "hi", ClientRequestId = "req-2" }, Ctx());
+
+        var upload = new FakeAsyncStreamReader<UploadPhotoChunk>([
+            new UploadPhotoChunk { Meta = new UploadPhotoMeta { TaskId = "42", ContentType = "image/jpeg", ClientRequestId = "req-3" } },
+            new UploadPhotoChunk { Chunk = ByteString.CopyFrom([1, 2, 3]) }
+        ]);
+        var uploaded = await sut.UploadPhoto(upload, Ctx());
+
+        Assert.That(created, Has.Count.EqualTo(2));
+        Assert.That(JsonSerializer.Serialize(created[1]), Is.EqualTo(JsonSerializer.Serialize(created[0])));
+        Assert.That(updated, Has.Count.EqualTo(2));
+        Assert.That(JsonSerializer.Serialize(updated[1]), Is.EqualTo(JsonSerializer.Serialize(updated[0])));
+        await adhocService.Received(1).AddComment(7, 42, "hi", false);
+        Assert.That(uploaded.PhotoId, Is.EqualTo("101"));
+        await adhocService.Received(1).SavePhoto(7, 42, Arg.Any<byte[]>(), "image/jpeg");
+    }
+
+    // ---- NotFound gaps (spec §17.2 error mapping, #1569): a parked row instead of endless retries ----
+
+    [Test]
+    public async Task CreateTask_AreaNotFound_ThrowsNotFound()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.CreateTask(7, Arg.Any<AdhocTaskCreateModel>(), false)
+            .Returns<AdhocTaskModel>(_ => throw new AdhocAreaNotFoundException(3));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.CreateTask(new CreateTaskRequest { PropertyId = "10", AreaId = "3" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+        Assert.That(ex.Status.Detail, Is.EqualTo("Adhoc area 3 was not found."));
+    }
+
+    [Test]
+    public async Task GetPhoto_FileMissing_ThrowsNotFound()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetPhoto(7, 99, false)
+            .Returns<(System.IO.Stream Content, string ContentType)>(_ => throw new System.IO.FileNotFoundException("photo blob missing"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.GetPhoto(new GetPhotoRequest { PhotoId = "99" }, new FakeServerStreamWriter<PhotoChunk>(), Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+        Assert.That(ex.Status.Detail, Is.EqualTo("Adhoc task photo 99 was not found."));
+    }
+
+    /// <summary>A FileNotFoundException counts as a missing photo only on the GetPhoto path; elsewhere it stays unmapped (UNKNOWN).</summary>
+    [Test]
+    public async Task CreateTask_UnrelatedFileNotFound_StillUnknown()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.CreateTask(7, Arg.Any<AdhocTaskCreateModel>(), false)
+            .Returns<AdhocTaskModel>(_ => throw new System.IO.FileNotFoundException("some other file"));
+
+        await Assert.ThrowsAsync<System.IO.FileNotFoundException>(() =>
+            sut.CreateTask(new CreateTaskRequest { PropertyId = "10" }, Ctx()));
+    }
+
+    /// <summary>The mapping stays narrow: an unrelated failure still surfaces unmapped (UNKNOWN on the wire).</summary>
+    [Test]
+    public async Task GetTask_OtherException_StillUnknown()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetTask(7, 42, false)
+            .Returns<AdhocTaskModel>(_ => throw new InvalidOperationException("boom"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx()));
     }
 }
