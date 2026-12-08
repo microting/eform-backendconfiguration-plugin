@@ -252,4 +252,19 @@ public class AdhocPolicyMatrixTests
         Assert.That(system.Channel, Is.EqualTo(AdhocChannel.System));
         Assert.That(system.UserId, Is.Null);
     }
+
+    [TestCase(AdhocOperation.Complete)]
+    [TestCase(AdhocOperation.Comment)]
+    [TestCase(AdhocOperation.AddPhoto)]
+    [TestCase(AdhocOperation.Reassign)]
+    public void AppRecipient_TakenOffTheProperty_LosesTaskWork_WebRecipientKeepsIt(AdhocOperation op)
+    {
+        var offProperty = new AdhocAccess(AdhocActor.AppWorker(2, "Jane Doe"), true, new HashSet<int>(),
+            new HashSet<int>(), new Dictionary<int, IReadOnlyList<int>>());
+        var webRecipient = new AdhocAccess(AdhocActor.WebUser(9, "Jane Doe", false, false, [2]), true,
+            new HashSet<int>(), new HashSet<int>(), new Dictionary<int, IReadOnlyList<int>>());
+
+        Assert.That(AdhocPolicy.Allows(op, offProperty, Task), Is.False);
+        Assert.That(AdhocPolicy.Allows(op, webRecipient, Task), Is.True);
+    }
 }

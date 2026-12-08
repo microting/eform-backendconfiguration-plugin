@@ -29,6 +29,7 @@ using System.Text;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -146,8 +147,10 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var sut = CreateSut(core);
         var source = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        // Copier is worker 9 (not the original creator, worker 1).
-        var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
+        // Copier is a web user working on site 9 (not the original creator); a
+        // web user WITHOUT a site would be stamped by kind/user id with worker id 0.
+        var copier = AdhocActor.WebUser(5, "Jane Doe", true, false, [9]);
+        var copy = await sut.CopyTask(copier, source.Id, false);
 
         Assert.That(copy.Id, Is.Not.EqualTo(source.Id));
         Assert.That(copy.Title, Is.EqualTo("Original title"));
@@ -263,7 +266,8 @@ public class AdhocServiceCopyTests : TestBaseSetup
         var core = await GetCore();
         var sut = CreateSut(core);
         var source = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
-        await sut.AddComment(AdhocTestKit.Owner(), source.Id, "from the other worker");
+        // The comment author works on site 7, which is linked to the property.
+        await sut.AddComment(AdhocActor.WebUser(5, "Jane Doe", true, false, [7]), source.Id, "from the other worker");
 
         var copy = await sut.CopyTask(AdhocTestKit.Owner(), source.Id, true);
 
