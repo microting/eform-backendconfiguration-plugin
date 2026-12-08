@@ -18,6 +18,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,8 +39,9 @@ internal sealed class ProtoContract
     internal sealed record Method(string Name, string InputType, string OutputType, bool ClientStreaming, bool ServerStreaming);
 
     /// <param name="Type">A scalar keyword ("string", "int32", ...) or a message/enum full name.</param>
-    /// <param name="Oneof">The containing oneof, or null. Proto3 "optional" synthetic oneofs are ignored.</param>
-    internal sealed record Field(string Name, int Number, string Type, bool Repeated, string Oneof);
+    /// <param name="Oneof">The containing real oneof, or null. Proto3 "optional" synthetic oneofs are not oneofs here.</param>
+    /// <param name="Optional">Declared with proto3 <c>optional</c> (explicit presence).</param>
+    internal sealed record Field(string Name, int Number, string Type, bool Repeated, string? Oneof, bool Optional);
 
     public string Package { get; private set; } = "";
     public Dictionary<string, List<Method>> Services { get; } = new();
@@ -84,7 +87,8 @@ internal sealed class ProtoContract
                 f.FieldNumber,
                 TypeName(f),
                 f.IsRepeated,
-                f.RealContainingOneof?.Name))
+                f.RealContainingOneof?.Name,
+                f.ContainingOneof is { IsSynthetic: true }))
             .ToList();
 
         foreach (var nested in message.NestedTypes)
@@ -182,10 +186,10 @@ internal sealed class ProtoContract
         private string _package = "";
 
         // Unresolved type references per field, resolved once every type is known.
-        private readonly List<(string Message, int Index, string Scope, string RawType)> _fieldRefs = [];
+        private readonly List<(string Message, int Index, string RawType)> _fieldRefs = [];
         private readonly List<(string Service, int Index, string RawInput, string RawOutput)> _methodRefs = [];
 
-        private string Peek => _pos < tokens.Count ? tokens[_pos] : null;
+        private string? Peek => _pos < tokens.Count ? tokens[_pos] : null;
 
         private string Next()
         {
@@ -323,7 +327,7 @@ internal sealed class ProtoContract
             Expect("}");
         }
 
-        private void ParseMessageBody(ProtoContract contract, string fullName, List<Field> fields, string oneof)
+        private void ParseMessageBody(ProtoContract contract, string fullName, List<Field> fields, string? oneof)
         {
             while (Peek != "}")
             {
@@ -355,30 +359,26 @@ internal sealed class ProtoContract
                         throw new FormatException($"'{token}' is not supported by ProtoContract.Parse ({fullName}).");
                 }
 
-                var repeated = false;
-                var type = token;
-                if (token is "repeated" or "optional")
-                {
-                    repeated = token == "repeated";
-                    type = Next();
-                }
+                var repeated = token == "repeated";
+                var optional = token == "optional";
+                var type = repeated || optional ? Next() : token;
 
                 var name = Next();
                 Expect("=");
                 var number = int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture);
                 SkipStatement(); // optional [options] then ';'
 
-                _fieldRefs.Add((fullName, fields.Count, fullName, type));
-                fields.Add(new Field(name, number, type, repeated, oneof));
+                _fieldRefs.Add((fullName, fields.Count, type));
+                fields.Add(new Field(name, number, type, repeated, oneof, optional));
             }
         }
 
         public void ResolveTypes(ProtoContract contract)
         {
-            foreach (var (message, index, scope, raw) in _fieldRefs)
+            foreach (var (message, index, raw) in _fieldRefs)
             {
                 var field = contract.Messages[message][index];
-                contract.Messages[message][index] = field with { Type = Resolve(contract, scope, raw) };
+                contract.Messages[message][index] = field with { Type = Resolve(contract, message, raw) };
             }
 
             foreach (var (service, index, rawInput, rawOutput) in _methodRefs)
@@ -481,6 +481,8 @@ internal static class ProtoContractDiff
                     breaks.Add($"{label}: type {field.Type} -> {live.Type}");
                 if (live.Repeated != field.Repeated)
                     breaks.Add($"{label}: {(field.Repeated ? "repeated" : "singular")} -> {(live.Repeated ? "repeated" : "singular")}");
+                if (live.Optional != field.Optional)
+                    breaks.Add($"{label}: presence {(field.Optional ? "explicit" : "implicit")} -> {(live.Optional ? "explicit" : "implicit")}");
                 if (live.Oneof != field.Oneof)
                     breaks.Add($"{label}: oneof '{field.Oneof ?? "(none)"}' -> '{live.Oneof ?? "(none)"}'");
             }
@@ -498,7 +500,7 @@ internal static class ProtoContractDiff
             {
                 if (!currentValues.TryGetValue(valueName, out var liveNumber))
                 {
-                    var renamedTo = currentValues.FirstOrDefault(v => v.Value == number).Key;
+                    string? renamedTo = currentValues.FirstOrDefault(v => v.Value == number).Key;
                     breaks.Add(renamedTo == null
                         ? $"enum {enumName} value {valueName} = {number}: removed"
                         : $"enum {enumName} value {valueName} = {number}: renamed to {renamedTo}");

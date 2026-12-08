@@ -37,15 +37,17 @@ namespace BackendConfiguration.Pn.Test.GrpcServices;
 [TestFixture]
 public class AdhocProtoCompatibilityTests
 {
-    private static string FrozenSource() =>
+    private static readonly string FrozenSource =
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "adhoc.v1.frozen.proto"));
 
-    private static ProtoContract Current() => ProtoContract.FromDescriptor(AdhocReflection.Descriptor);
+    private static readonly ProtoContract Frozen = ProtoContract.Parse(FrozenSource);
+
+    private static readonly ProtoContract Current = ProtoContract.FromDescriptor(AdhocReflection.Descriptor);
 
     [Test]
     public void CompiledContract_KeepsEverythingTheShippedAppWasBuiltFrom()
     {
-        var breaks = ProtoContractDiff.FindBreakingChanges(ProtoContract.Parse(FrozenSource()), Current());
+        var breaks = ProtoContractDiff.FindBreakingChanges(Frozen, Current);
 
         Assert.That(breaks, Is.Empty, ProtoContractDiff.Describe(breaks));
     }
@@ -54,17 +56,15 @@ public class AdhocProtoCompatibilityTests
     [Test]
     public void FrozenFixture_ParsesToTheWholeV1Contract()
     {
-        var frozen = ProtoContract.Parse(FrozenSource());
-
-        Assert.That(frozen.Package, Is.EqualTo("backend_configuration"));
-        Assert.That(frozen.Services.Keys, Is.EqualTo(new[] { "AdhocGrpc" }));
-        Assert.That(frozen.Services["AdhocGrpc"], Has.Count.EqualTo(19));
-        Assert.That(frozen.Enums.Keys, Is.EquivalentTo(new[]
+        Assert.That(Frozen.Package, Is.EqualTo("backend_configuration"));
+        Assert.That(Frozen.Services.Keys, Is.EqualTo(new[] { "AdhocGrpc" }));
+        Assert.That(Frozen.Services["AdhocGrpc"], Has.Count.EqualTo(19));
+        Assert.That(Frozen.Enums.Keys, Is.EquivalentTo(new[]
         {
             "backend_configuration.TaskScope", "backend_configuration.ExecutionRule", "backend_configuration.ReminderRepeat",
         }));
-        Assert.That(frozen.Messages, Has.Count.EqualTo(42));
-        Assert.That(frozen.Messages["backend_configuration.AdhocTask"].Select(f => f.Number), Is.EqualTo(Enumerable.Range(1, 26)));
+        Assert.That(Frozen.Messages, Has.Count.EqualTo(42));
+        Assert.That(Frozen.Messages["backend_configuration.AdhocTask"].Select(f => f.Number), Is.EqualTo(Enumerable.Range(1, 26)));
     }
 
     /// <summary>
@@ -75,16 +75,15 @@ public class AdhocProtoCompatibilityTests
     [Test]
     public void FrozenFixture_ParsesLikeTheCompiler()
     {
-        var frozen = ProtoContract.Parse(FrozenSource());
-        var current = Current();
-
-        foreach (var (name, fields) in frozen.Messages)
+        foreach (var (name, fields) in Frozen.Messages)
         {
-            Assert.That(fields, Is.EqualTo(current.Messages[name].Where(f => fields.Any(x => x.Number == f.Number))), name);
+            Assert.That(Current.Messages.TryGetValue(name, out var compiled), Is.True, $"{name} is missing from the compiled contract");
+            Assert.That(fields, Is.EqualTo(compiled!.Where(f => fields.Any(x => x.Number == f.Number))), name);
         }
-        foreach (var method in frozen.Services["AdhocGrpc"])
+        Assert.That(Current.Services.TryGetValue("AdhocGrpc", out var methods), Is.True, "AdhocGrpc is missing from the compiled contract");
+        foreach (var method in Frozen.Services["AdhocGrpc"])
         {
-            Assert.That(current.Services["AdhocGrpc"], Does.Contain(method));
+            Assert.That(methods, Does.Contain(method));
         }
     }
 
@@ -98,6 +97,12 @@ public class AdhocProtoCompatibilityTests
         "rpc AdhocGrpc.GetPhoto: server streaming True -> False")]
     [TestCase("rpc Delete(DeleteRequest) returns (DeleteResponse);", "rpc Delete(DeleteRequest) returns (TaskResponse);",
         "rpc AdhocGrpc.Delete: response type backend_configuration.DeleteResponse -> backend_configuration.TaskResponse")]
+    [TestCase("rpc Archive(ArchiveRequest)", "rpc Archive(ReopenRequest)",
+        "rpc AdhocGrpc.Archive: request type backend_configuration.ArchiveRequest -> backend_configuration.ReopenRequest")]
+    [TestCase("rpc UploadPhoto(stream UploadPhotoChunk)", "rpc UploadPhoto(UploadPhotoChunk)",
+        "rpc AdhocGrpc.UploadPhoto: client streaming True -> False")]
+    [TestCase("  string completed_by = 22;", "  optional string completed_by = 22;",
+        "message backend_configuration.AdhocTask field 22 'completed_by': presence implicit -> explicit")]
     [TestCase("message ArchiveRequest {", "message ArchiveTaskRequest {",
         "message backend_configuration.ArchiveRequest: removed or renamed")]
     [TestCase("  string completed_by = 22; // \"\" = null\n", "",
@@ -126,7 +131,7 @@ public class AdhocProtoCompatibilityTests
         "package changed: 'backend_configuration' -> 'adhoc.v2'")]
     public void BreakingEdit_IsReported(string from, string to, string expected)
     {
-        var breaks = ProtoContractDiff.FindBreakingChanges(ProtoContract.Parse(FrozenSource()), Edited(from, to));
+        var breaks = ProtoContractDiff.FindBreakingChanges(Frozen, Edited(from, to));
 
         Assert.That(breaks, Does.Contain(expected), ProtoContractDiff.Describe(breaks));
     }
@@ -145,7 +150,7 @@ public class AdhocProtoCompatibilityTests
         TestName = "AdditiveEdit_CommentsAndFieldOptions_Pass")]
     public void AdditiveEdit_IsNotReported(string from, string to)
     {
-        var breaks = ProtoContractDiff.FindBreakingChanges(ProtoContract.Parse(FrozenSource()), Edited(from, to));
+        var breaks = ProtoContractDiff.FindBreakingChanges(Frozen, Edited(from, to));
 
         Assert.That(breaks, Is.Empty, ProtoContractDiff.Describe(breaks));
     }
@@ -153,11 +158,11 @@ public class AdhocProtoCompatibilityTests
     [Test]
     public void SeveralBreaks_AreAllListed()
     {
-        var edited = FrozenSource()
+        var edited = FrozenSource
             .Replace("  bool archived = 24;\n", "")
             .Replace("  rpc Reopen(ReopenRequest) returns (TaskResponse);\n", "");
 
-        var breaks = ProtoContractDiff.FindBreakingChanges(ProtoContract.Parse(FrozenSource()), ProtoContract.Parse(edited));
+        var breaks = ProtoContractDiff.FindBreakingChanges(Frozen, ProtoContract.Parse(edited));
 
         Assert.That(breaks, Is.EquivalentTo(new[]
         {
@@ -169,7 +174,7 @@ public class AdhocProtoCompatibilityTests
     /// <summary>The frozen source with one edit applied, parsed as the "current" contract.</summary>
     private static ProtoContract Edited(string from, string to)
     {
-        var source = FrozenSource();
+        var source = FrozenSource;
         Assert.That(source, Does.Contain(from), "test edit does not match the frozen file");
         return ProtoContract.Parse(source.Replace(from, to));
     }

@@ -180,6 +180,19 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
         (await As(siteId).ListTasks(new ListTasksRequest { Scope = TaskScope.Unspecified, PropertyId = "" }, Ctx()))
         .Tasks.ToList();
 
+    /// <summary>Creator's task, assigned to Assignee, on a property both may see.</summary>
+    private async Task<AdhocTask> SeedAssignedTaskAsync()
+    {
+        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
+        return await CreateAsync(Creator, AppCreateRequest(property.Id, assigned: [Assignee]));
+    }
+
+    private async Task<AdhocTask> CompleteAsync(int siteId, string taskId, bool completed = true) =>
+        (await As(siteId).SetCompleted(new SetCompletedRequest { TaskId = taskId, Completed = completed }, Ctx())).Task;
+
+    private async Task<AdhocTask> ArchiveAsync(int siteId, string taskId) =>
+        (await As(siteId).Archive(new ArchiveRequest { TaskId = taskId }, Ctx())).Task;
+
     private static async Task<StatusCode> StatusOf(Func<Task> call) =>
         (await Assert.ThrowsAsync<RpcException>(async () => await call()))!.StatusCode;
 
@@ -264,9 +277,9 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
         var property = await CreatePropertyAsync("Farm A", Creator, Assignee, Outsider);
         var open = await CreateAsync(Creator, AppCreateRequest(property.Id, "open", assigned: [Assignee]));
         var completed = await CreateAsync(Creator, AppCreateRequest(property.Id, "completed"));
-        await As(Creator).SetCompleted(new SetCompletedRequest { TaskId = completed.Id, Completed = true }, Ctx());
+        await CompleteAsync(Creator, completed.Id);
         var archived = await CreateAsync(Creator, AppCreateRequest(property.Id, "archived"));
-        await As(Creator).Archive(new ArchiveRequest { TaskId = archived.Id }, Ctx());
+        await ArchiveAsync(Creator, archived.Id);
         var everyone = await CreateAsync(Outsider, AppCreateRequest(property.Id, "everyone", rule: ExecutionRule.Everyone));
         var hidden = await CreateAsync(Outsider, AppCreateRequest(property.Id, "outsider only", assigned: [Outsider]));
 
@@ -281,8 +294,7 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
     [Test]
     public async Task ListTasks_ListedTask_HasTheSameShapeAsTheCreateResponse()
     {
-        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
-        var created = await CreateAsync(Creator, AppCreateRequest(property.Id, assigned: [Assignee]));
+        var created = await SeedAssignedTaskAsync();
 
         var listed = (await ListAsync(Creator)).Single();
 
@@ -322,8 +334,7 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
     [Test]
     public async Task UpdateTask_ByAssignee_IsAcceptedAndChangesNothing()
     {
-        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
-        var created = await CreateAsync(Creator, AppCreateRequest(property.Id, assigned: [Assignee]));
+        var created = await SeedAssignedTaskAsync();
         var request = AppUpdateRequest(created);
         request.Title = "assignee edit";
 
@@ -336,11 +347,10 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
     [Test]
     public async Task SetCompleted_ByAssignee_StampsThePerformer_AndUncompleteClearsIt()
     {
-        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
-        var created = await CreateAsync(Creator, AppCreateRequest(property.Id, assigned: [Assignee]));
+        var created = await SeedAssignedTaskAsync();
 
-        var done = (await As(Assignee).SetCompleted(new SetCompletedRequest { TaskId = created.Id, Completed = true }, Ctx())).Task;
-        var undone = (await As(Assignee).SetCompleted(new SetCompletedRequest { TaskId = created.Id, Completed = false }, Ctx())).Task;
+        var done = await CompleteAsync(Assignee, created.Id);
+        var undone = await CompleteAsync(Assignee, created.Id, completed: false);
 
         Assert.That((done.Completed, done.CompletedBy, done.CompletedAt != null), Is.EqualTo((true, Assignee.ToString(), true)));
         Assert.That((undone.Completed, undone.CompletedBy, undone.CompletedAt), Is.EqualTo((false, "", (Timestamp?)null)));
@@ -351,9 +361,9 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
     {
         var property = await CreatePropertyAsync("Farm A", Creator);
         var created = await CreateAsync(Creator, AppCreateRequest(property.Id));
-        await As(Creator).SetCompleted(new SetCompletedRequest { TaskId = created.Id, Completed = true }, Ctx());
+        await CompleteAsync(Creator, created.Id);
 
-        var archived = (await As(Creator).Archive(new ArchiveRequest { TaskId = created.Id }, Ctx())).Task;
+        var archived = await ArchiveAsync(Creator, created.Id);
         var reopened = (await As(Creator).Reopen(new ReopenRequest { TaskId = created.Id }, Ctx())).Task;
 
         Assert.That((archived.Archived, archived.ArchivedAt != null, archived.Completed), Is.EqualTo((true, true, true)));
@@ -364,8 +374,7 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
     [Test]
     public async Task ArchiveReopenDelete_ByNonCreator_ArePermissionDenied()
     {
-        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
-        var created = await CreateAsync(Creator, AppCreateRequest(property.Id, assigned: [Assignee]));
+        var created = await SeedAssignedTaskAsync();
         var assignee = As(Assignee);
 
         Assert.That(await StatusOf(() => assignee.Archive(new ArchiveRequest { TaskId = created.Id }, Ctx())), Is.EqualTo(StatusCode.PermissionDenied));
@@ -391,8 +400,7 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
     [Test]
     public async Task AddComment_ByAssignee_AppendsAuthorTextAndTime()
     {
-        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
-        var created = await CreateAsync(Creator, AppCreateRequest(property.Id, assigned: [Assignee]));
+        var created = await SeedAssignedTaskAsync();
 
         var task = (await As(Assignee).AddComment(new AddCommentRequest { TaskId = created.Id, Text = "On it, æøå" }, Ctx())).Task;
 
