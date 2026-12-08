@@ -29,6 +29,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.eFormCaseTemplateBase.Infrastructure.Data;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
@@ -562,6 +563,13 @@ public class BackendConfigurationAssignmentWorkerService(
                 })
                 .ToListAsync().ConfigureAwait(false);
 
+            // A worker without an address lists "" - never the phone-only synthetic address (spec D.19).
+            foreach (var deviceUser in deviceUsers.Where(x =>
+                         string.IsNullOrEmpty(x.WorkerEmail) || PhoneOnlyLogin.IsSynthetic(x.WorkerEmail)))
+            {
+                deviceUser.WorkerEmail = "";
+            }
+
             var timeRegistrationEnabledSites =await
                 timePlanningDbContext.AssignedSites.Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).ToListAsync().ConfigureAwait(false);
 
@@ -709,7 +717,7 @@ public class BackendConfigurationAssignmentWorkerService(
                 deviceUserModel.WorkOrderCases = workOrderCases;
                 deviceUserModel.HasWorkOrdersAssigned = workOrderCases.Count > 0;
 
-                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail, deviceUserModel.WorkerEmail),
+                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail, AppUserKey(deviceUserModel)),
                     appId => installReports.GetValueOrDefault((deviceUserModel.SiteId, appId)),
                     chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId));
             }
@@ -778,7 +786,9 @@ public class BackendConfigurationAssignmentWorkerService(
     /// </summary>
     private async Task ReadBackLoginAsync(DeviceUserModel deviceUserModel, HashSet<int> adminRoleLoginIds)
     {
-        if (!LederSaveRules.IsListedLoginAddress(deviceUserModel.WorkerEmail))
+        // A placeholder address is no login. No address at all can still be a phone-only login.
+        if (!string.IsNullOrEmpty(deviceUserModel.WorkerEmail)
+            && !LederSaveRules.IsListedLoginAddress(deviceUserModel.WorkerEmail))
         {
             return;
         }
@@ -786,7 +796,8 @@ public class BackendConfigurationAssignmentWorkerService(
         // Read-only lookup: IUserService.GetByUsernameAsync renames and saves a login it finds only by e-mail, so a list
         // load would mutate logins (and let a non-admin rename a Leder's username).
         var user = await BackendConfigurationAssignmentWorkerServiceHelper
-            .FindLoginByStoredAddressAsync(userManager, deviceUserModel.WorkerEmail).ConfigureAwait(false);
+            .FindLoginForWorkerAsync(userManager, deviceUserModel.WorkerEmail, deviceUserModel.PhoneNumber)
+            .ConfigureAwait(false);
         if (user == null)
         {
             return;
@@ -828,7 +839,7 @@ public class BackendConfigurationAssignmentWorkerService(
     private async Task<AppUserLookup> LoadAppUsersByEmail(List<DeviceUserModel> deviceUsers)
     {
         var emails = deviceUsers
-            .Select(x => x.WorkerEmail)
+            .Select(AppUserKey)
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct()
             .ToList();
@@ -854,6 +865,10 @@ public class BackendConfigurationAssignmentWorkerService(
             users.ToLookup(u => u.UserName, StringComparer.OrdinalIgnoreCase),
             users.ToLookup(u => u.Email, StringComparer.OrdinalIgnoreCase));
     }
+
+    /// <summary>What a worker's login is found by: its address, or (no address) its phone as a phone-only user name.</summary>
+    private static string AppUserKey(DeviceUserModel deviceUser) =>
+        string.IsNullOrEmpty(deviceUser.WorkerEmail) ? PhoneOnlyLogin.ToE164(deviceUser.PhoneNumber) : deviceUser.WorkerEmail;
 
     private static AppUserVersions FindAppUser(AppUserLookup lookup, string email)
     {
