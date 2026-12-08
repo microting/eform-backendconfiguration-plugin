@@ -56,6 +56,7 @@ public partial class BackendConfigurationAdhocService
         var access = await accessResolver.ResolveAsync(actor);
         AdhocPolicy.Require(AdhocOperation.Create, access, null, model.PropertyId);
         var workerId = access.StampSiteFor(model.PropertyId) ?? 0;
+        var folderId = await CreateFolderIdAsync(access, model);
 
         var entity = new AdhocTaskEntity
         {
@@ -72,6 +73,7 @@ public partial class BackendConfigurationAdhocService
             VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes,
             ExecutionRule = model.ExecutionRule,
+            FolderId = folderId,
             Completed = false,
             Archived = false,
         };
@@ -96,7 +98,30 @@ public partial class BackendConfigurationAdhocService
             await AppendAssignmentLogAsync(entity.Id, workerId, [], assignedWorkerIds);
         }
 
-        return await MapToModelAsync(entity, assignedWorkerIds);
+        return await WithFolderPathAsync(await MapToModelAsync(entity, assignedWorkerIds));
+    }
+
+    /// <summary>
+    /// A leader on the property may file the new task in a live folder (an unknown or removed one is refused); for
+    /// anyone else the folder is ignored, as folders are managed by leaders (§6.3).
+    /// </summary>
+    private async Task<int?> CreateFolderIdAsync(AdhocAccess access, AdhocTaskCreateModel model)
+    {
+        if (model.FolderId is not { } folderId || !access.IsLeaderOn(model.PropertyId))
+        {
+            return null;
+        }
+
+        return await folders.Exists(folderId)
+            ? folderId
+            : throw new ArgumentException($"Adhoc folder {folderId} was not found.");
+    }
+
+    /// <summary>Write responses carry the folder path like <see cref="GetTask"/>.</summary>
+    private async Task<AdhocTaskModel> WithFolderPathAsync(AdhocTaskModel model)
+    {
+        model.FolderPath = await folders.PathOf(model.FolderId);
+        return model;
     }
 
     public async Task<AdhocTaskModel> UpdateTask(AdhocActor actor, int taskId, AdhocTaskCreateModel model)
@@ -122,7 +147,7 @@ public partial class BackendConfigurationAdhocService
             {
                 Console.WriteLine(
                     $"BackendConfigurationAdhocService.UpdateTask: accepted-and-ignored a no-op update from non-editor worker {actor.PrimarySiteId} on adhoc task {taskId} (created by worker {task.CreatedByWorkerId}).");
-                return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
+                return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
             }
 
             AdhocPolicy.Require(AdhocOperation.Edit, access, facts);
@@ -152,7 +177,7 @@ public partial class BackendConfigurationAdhocService
         await ReconcileTagsAsync(taskId, model.TagIds);
         await ReconcilePhotosAsync(taskId, model.PhotoIds);
 
-        return await MapToModelAsync(task, assignedWorkerIds);
+        return await WithFolderPathAsync(await MapToModelAsync(task, assignedWorkerIds));
     }
 
     public async Task<AdhocTaskModel> CopyTask(AdhocActor actor, int taskId, bool includeComments)
