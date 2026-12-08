@@ -651,6 +651,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
     private const string EmailIsNotValidKey = "EmailIsNotValid";
     private const string PhoneIsAlreadyInUseKey = "PhoneIsAlreadyInUse";
     private const string PhoneNumberIsNotValidKey = "PhoneNumberIsNotValid";
+    private const string PhoneSharedResolveBeforeResignKey = "PhoneSharedResolveBeforeResign";
     private const string DeviceUserCouldNotBeUpdatedKey = "DeviceUserCouldNotBeUpdated";
     private const string DeviceUserCouldNotBeCreatedKey = "DeviceUserCouldNotBeCreated";
 
@@ -1127,10 +1128,9 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                         // (Ruling 10), and the SDK worker keeps no address. A number that does not normalise
                         // is refused when it changed in this save (Ruling 11); an unchanged one falls through
                         // to the placeholder below, as before.
-                        // A legacy worker without an address whose unchanged number another such worker also has
-                        // cannot be told apart from it by number, so its save leaves the login side alone
-                        // (keepLoginAsIs): no login is created, renamed or given the placeholder. A changed
-                        // number shared that way is refused below.
+                        // keepLoginAsIs: the save leaves the login side alone (nothing created, renamed or given
+                        // the placeholder) - see the unchanged-number rule below. A changed number shared with
+                        // another worker without an address is refused below.
                         var phoneChanged = NormalizedUserPhone(worker.PhoneNumber)
                                            != NormalizedUserPhone(deviceUserModel.PhoneNumber);
                         var phoneLogin = PhoneOnlyLoginOf(deviceUserModel.WorkerEmail, deviceUserModel.PhoneNumber);
@@ -1143,16 +1143,44 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                 return new OperationDataResult<int>(false, PhoneNumberIsNotValidKey);
                             }
 
+                            // An unchanged number makes no phone-only login on an ordinary edit (a central account
+                            // and an SMS to someone whose number nobody touched). Only a cleared e-mail, or a
+                            // login that already is phone-only, takes the phone-only path with it.
                             if (phoneLogin != null && !phoneChanged
-                                && await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin, worker.Id)
-                                    .ConfigureAwait(false))
+                                && !LederSaveRules.IsListedLoginAddress(oldEmail))
                             {
-                                logger.LogWarning(
-                                    "[UpdateDeviceUser] worker {WorkerId} shares its number with another worker without an e-mail - saving its own fields, leaving its login as it is",
-                                    worker.Id);
-                                phoneLogin = null;
-                                keepLoginAsIs = true;
-                                deviceUserModel.WorkerEmail = oldEmail;
+                                var storedLogin = await FindLoginForWorkerAsync(userManager, oldEmail, worker.PhoneNumber)
+                                    .ConfigureAwait(false);
+                                if (storedLogin != null && !PhoneOnlyLogin.IsSynthetic(storedLogin.Email))
+                                {
+                                    // A placeholder (or other) login: today's path keeps it.
+                                    phoneLogin = null;
+                                }
+                                else if (storedLogin == null
+                                         || await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin,
+                                             worker.Id).ConfigureAwait(false))
+                                {
+                                    // No login: none is created. A phone-only login whose number another worker
+                                    // without an address shares is not known to be this worker's: left alone.
+                                    // Fail closed: a resignation that leaves an active login on this number open
+                                    // is refused rather than reported as done.
+                                    if (deviceUserModel.Resigned && !worker.Resigned
+                                        && await userManager.FindByNameAsync(phoneLogin).ConfigureAwait(false) is
+                                            { IsActive: true })
+                                    {
+                                        logger.LogWarning(
+                                            "[UpdateDeviceUser] refusing to resign worker {WorkerId}: an active login uses a number it shares",
+                                            worker.Id);
+                                        return new OperationDataResult<int>(false, PhoneSharedResolveBeforeResignKey);
+                                    }
+
+                                    logger.LogInformation(
+                                        "[UpdateDeviceUser] worker {WorkerId}: number unchanged - saving its own fields, leaving the login side as it is",
+                                        worker.Id);
+                                    phoneLogin = null;
+                                    keepLoginAsIs = true;
+                                    deviceUserModel.WorkerEmail = oldEmail;
+                                }
                             }
 
                             if (phoneLogin != null)

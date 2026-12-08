@@ -5698,7 +5698,7 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
     }
 
     private async Task<OperationResult> UpdateWorkerForPhoneOnlyTest(Site site, string? email, string? phone,
-        string firstName = "Jane", LederCaller? caller = null, bool? isLeader = null)
+        string firstName = "Jane", LederCaller? caller = null, bool? isLeader = null, bool resigned = false)
     {
         var core = await GetCore();
         var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
@@ -5713,7 +5713,9 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
             UserLastName = site.Name.Split(' ', 2)[1],
             WorkerEmail = email,
             PhoneNumber = phone,
-            IsLeader = isLeader
+            IsLeader = isLeader,
+            Resigned = resigned,
+            ResignedAtDate = resigned ? DateTime.UtcNow.Date : DateTime.MinValue
         }, core, 1, userService, userManager, BackendConfigurationPnDbContext!, TimePlanningPnDbContext!,
             BaseDbContext!, Substitute.For<ILogger>(), ItemsPlanningPnDbContext!, lederCaller: caller);
     }
@@ -6087,14 +6089,34 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That((await WorkerOfSite(site!)).Email, Is.Null);
     }
 
-    // Pinned: a legacy worker with a NULL address, an unchanged number and no login gets a phone-only login on
-    // its next save (Ruling 10: the placeholder is only for workers with neither value).
+    // Round 2 ruling: an ordinary edit of a legacy worker with no address, an unchanged number and no login
+    // creates no login (a phone-only login would mean a central account and an SMS nobody asked for).
     [Test]
-    public async Task Update_LegacyNullEmailWorker_UnchangedPhoneNoLogin_GetsPhoneLogin()
+    public async Task Update_LegacyNullEmailWorker_UnchangedPhoneNoLogin_CreatesNoLogin()
     {
         var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
         Assert.That(created.Success, Is.True, created.Message);
         await SetWorkerColumns(site!, null, _phone);
+        var usersBefore = (await PhoneOnlyCounts()).users;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
+        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(usersBefore), "no login of any kind");
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.FirstName, Is.EqualTo("Changed"));
+        Assert.That(worker.Email, Is.Null);
+        Assert.That(worker.PhoneNumber, Is.EqualTo(_phone));
+    }
+
+    // ...while giving such a worker a new number does make it a phone-only login.
+    [Test]
+    public async Task Update_LegacyWorkerWithoutLogin_PhoneChanged_CreatesPhoneOnlyLogin()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _otherPhone);
 
         var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone);
 
@@ -6102,10 +6124,43 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         var login = await UserByName(PhoneOnlyE164);
         Assert.That(login, Is.Not.Null);
         Assert.That(login!.Email, Is.EqualTo(PhoneOnlySynthetic));
-        Assert.That(login.FirstName, Is.EqualTo("Jane"));
-        var worker = await WorkerOfSite(site!);
-        Assert.That(worker.Email, Is.Null);
-        Assert.That(worker.PhoneNumber, Is.EqualTo(_phone));
+        Assert.That((await WorkerOfSite(site!)).Email, Is.Null);
+    }
+
+    // Round 2 (fail closed): resigning a worker whose shared number an ACTIVE login uses is refused, and nothing
+    // is written; the save cannot tell whose login that is, so it cannot deactivate it.
+    [Test]
+    public async Task Update_SharedNumber_ResignWithActiveLogin_Refused()
+    {
+        var (phoneOnly, phoneOnlySite) = await CreateWorkerForPhoneOnlyTest("", _phone);
+        var (legacy, legacySite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(phoneOnly.Success && legacy.Success, Is.True);
+        await SetWorkerColumns(legacySite!, "", _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(phoneOnlySite!, "", _phone, "Changed", resigned: true);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneSharedResolveBeforeResign"));
+        var worker = await WorkerOfSite(phoneOnlySite!);
+        Assert.That(worker.Resigned, Is.False);
+        Assert.That(worker.FirstName, Is.EqualTo("Jane"));
+        Assert.That((await UserByName(PhoneOnlyE164))!.IsActive, Is.True);
+    }
+
+    [Test]
+    public async Task Update_SharedNumber_ResignWithoutActiveLogin_Resigns()
+    {
+        var (first, firstSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        var (second, secondSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(first.Success && second.Success, Is.True);
+        await SetWorkerColumns(firstSite!, "", _phone);
+        await SetWorkerColumns(secondSite!, "", _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(firstSite!, "", _phone, resigned: true);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That((await WorkerOfSite(firstSite!)).Resigned, Is.True);
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
     }
 
     [Test]
