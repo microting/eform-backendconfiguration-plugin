@@ -1297,4 +1297,7 @@ export const ptBR = {
   'The number is already confirmed on another user': 'O número já está confirmado em outro usuário',
   'Confirmation is not switched on yet.': 'A confirmação ainda não está ativada.',
   'That did not work. Try again later.': 'Não deu certo. Tente novamente mais tarde.',
+  'Send again': 'Reenviar',
+  'Not connected to my.microting.com': 'Não conectado ao my.microting.com',
+  'Enter e-mail or phone number': 'Informe e-mail ou número de telefone',
 };

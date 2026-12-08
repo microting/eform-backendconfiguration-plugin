@@ -100,4 +100,15 @@ describe('BackendConfigurationPnContactVerificationService', () => {
       ['api/identity/contact/confirm', {email: 'jane.doe@example.org', channel: 'sms', target: '+4512345678', code: '482913'}],
     ]);
   });
+
+  it('a phone-only worker\'s key goes as "00" + E.164 digits, in the query and in the body\'s email field', () => {
+    service.getStatus(['004520000001']).subscribe();
+    expect(api.getNoToast).toHaveBeenCalledWith('api/identity/contact/status', {emails: '004520000001'});
+    service.sendCode('004520000001', 'sms', '+4520000001').subscribe();
+    service.confirm('004520000001', 'sms', '+4520000001', '482913').subscribe();
+    expect(api.postNoToast.mock.calls).toEqual([
+      ['api/identity/contact/send-code', {email: '004520000001', channel: 'sms', target: '+4520000001'}],
+      ['api/identity/contact/confirm', {email: '004520000001', channel: 'sms', target: '+4520000001', code: '482913'}],
+    ]);
+  });
 });

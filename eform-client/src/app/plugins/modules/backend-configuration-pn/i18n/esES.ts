@@ -1297,4 +1297,7 @@ export const esES = {
   'The number is already confirmed on another user': 'El número ya está confirmado en otro usuario',
   'Confirmation is not switched on yet.': 'La confirmación aún no está activada.',
   'That did not work. Try again later.': 'No ha funcionado. Inténtelo de nuevo más tarde.',
+  'Send again': 'Reenviar',
+  'Not connected to my.microting.com': 'No conectado a my.microting.com',
+  'Enter e-mail or phone number': 'Introduzca un correo electrónico o un número de teléfono',
 };

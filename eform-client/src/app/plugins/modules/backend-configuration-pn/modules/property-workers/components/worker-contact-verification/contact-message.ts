@@ -11,6 +11,8 @@ export const DEFAULT_RESEND_SECONDS = 60;
 export const ContactCopy = {
   SendCode: 'Send code',
   SendConfirmation: 'Send confirmation',
+  SendAgain: 'Send again',
+  NotLinked: 'Not connected to my.microting.com',
   Confirm: 'Confirm',
   Confirmed: 'Confirmed',
   NotConfirmed: 'Not confirmed',
@@ -81,6 +83,21 @@ export function samePhone(typed: string | null | undefined, e164: string | null 
   const portalDigits = (e164 ?? '').replace(/\D/g, '');
   const typedE164 = typedPhoneAsE164(typed);
   return portalDigits.length > 0 && typedE164 !== null && typedE164 === `+${portalDigits}`;
+}
+
+/**
+ * The key that names a worker to the host's contact endpoints: its saved e-mail, or for a
+ * phone-only worker its saved number. The number goes as "00" + the E.164 digits, not "+...":
+ * a "+" in a query string decodes to a space on the server. The host reads a key without "@" as a
+ * phone. "" when the worker has neither.
+ */
+export function contactKey(email: string | null | undefined, phone: string | null | undefined): string {
+  const address = (email ?? '').trim();
+  if (address.length > 0) {
+    return address;
+  }
+  const e164 = typedPhoneAsE164(phone);
+  return e164 === null ? '' : `00${e164.slice(1)}`;
 }
 
 /** Case- and space-insensitive e-mail comparison (the portal normalises the same way). */

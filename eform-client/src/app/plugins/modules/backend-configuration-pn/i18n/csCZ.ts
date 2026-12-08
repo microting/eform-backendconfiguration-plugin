@@ -1174,4 +1174,7 @@ export const csCZ = {
   'The number is already confirmed on another user': 'Číslo je již potvrzeno u jiného uživatele',
   'Confirmation is not switched on yet.': 'Potvrzení zatím není zapnuto.',
   'That did not work. Try again later.': 'Nepodařilo se. Zkuste to později.',
+  'Send again': 'Odeslat znovu',
+  'Not connected to my.microting.com': 'Nepropojeno s my.microting.com',
+  'Enter e-mail or phone number': 'Zadejte e-mail nebo telefonní číslo',
 };

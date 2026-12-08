@@ -16,11 +16,21 @@ import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiRequest, 
  *  - e-mail: an unsaved address cannot be sent ("Gem medarbejderen først.");
  *  - a worker the host reports as not available (Local mode / no central account) shows nothing;
  *  - the list shows the phone's check mark / "Ikke bekræftet" per row and reloads the status when the dialog closes.
- * Nothing is saved: every dialog is cancelled. Data is fictional.
+ *
+ * #1562 — e-mail OR phone:
+ *  - a worker with only first name, last name and phone is saved with workerEmail "";
+ *  - a phone-only worker is named to the host by "00" + its E.164 digits (a "+" in a query string
+ *    would arrive as a space), and rows are matched by their `key`;
+ *  - an open code (smsPending) shows "Send igen" and the code field at once;
+ *  - a worker without a my.microting.com link shows "Ikke forbundet til my.microting.com" instead of the buttons.
+ * Saves go to routed endpoints only. Data is fictional.
  */
 
 const JANE = { siteId: 9101, name: 'Jane Doe', email: 'jane.doe@example.org', phone: '+4512345678' };
 const JOHN = { siteId: 9102, name: 'John Doe', email: 'john.doe@example.org', phone: '+4587654321' };
+const ANN = { siteId: 9103, name: 'Ann Doe', email: 'ann.doe@example.org', phone: '+4520000002' };
+const PHONE_ONLY = { siteId: 9104, name: 'Pia Doe', email: '', phone: '20 00 00 01' };
+const PHONE_ONLY_KEY = '004520000001';
 const NEW_PHONE = '+4511223344';
 
 /**
@@ -45,18 +55,46 @@ function workerRow(w: typeof JANE): Record<string, unknown> {
 interface PortalState {
   janePhone: string;
   janePhoneConfirmed: boolean;
+  /** Set by the routed create-device-user: the phone-only worker is on the list from then on. */
+  phoneOnlyCreated?: boolean;
 }
 
-async function routeApi(page: Page, state: PortalState): Promise<{ confirmCodes: string[] }> {
+/** A status row as the host sends it: `key` is the key exactly as asked. */
+function statusRow(key: string, fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    key, email: key.includes('@') ? key : '', userId: null, available: false, notLinked: false, phone: null,
+    phoneConfirmed: false, emailConfirmed: false, smsPending: false, emailPending: false, ...fields,
+  };
+}
+
+async function routeApi(page: Page, state: PortalState): Promise<{ confirmCodes: string[]; created: unknown[] }> {
   const confirmCodes: string[] = [];
+  const created: unknown[] = [];
   await page.route('**/api/backend-configuration-pn/properties/assignment/index-device-user', (route: Route) =>
-    route.fulfill({ json: { success: true, message: '', model: [workerRow(JANE), workerRow(JOHN)] } }));
+    route.fulfill({ json: { success: true, message: '', model: [
+      workerRow(JANE), workerRow(JOHN), workerRow(ANN), ...(state.phoneOnlyCreated ? [workerRow(PHONE_ONLY)] : []),
+    ] } }));
+
+  await page.route('**/api/backend-configuration-pn/properties/assignment/create-device-user', (route: Route) => {
+    created.push(route.request().postDataJSON());
+    state.phoneOnlyCreated = true;
+    return route.fulfill({ json: { success: true, message: '', model: PHONE_ONLY.siteId } });
+  });
 
   await page.route(/\/api\/identity\/contact\/status(\?|$)/, (route: Route) => {
-    const emails = (new URL(route.request().url()).searchParams.get('emails') ?? '').split(',');
-    const model = emails.map(email => email === JANE.email
-      ? { email, userId: 11, available: true, phone: state.janePhone, phoneConfirmed: state.janePhoneConfirmed, emailConfirmed: true }
-      : { email, userId: null, available: false, phone: null, phoneConfirmed: false, emailConfirmed: false });
+    const keys = (new URL(route.request().url()).searchParams.get('emails') ?? '').split(',');
+    const model = keys.map(key => {
+      switch (key) {
+        case JANE.email:
+          return statusRow(key, { userId: 11, available: true, phone: state.janePhone, phoneConfirmed: state.janePhoneConfirmed, emailConfirmed: true });
+        case ANN.email:
+          return statusRow(key, { userId: 13, notLinked: true });
+        case PHONE_ONLY_KEY:
+          return statusRow(key, { userId: 14, available: true, phone: '+4520000001', smsPending: true });
+        default:
+          return statusRow(key);
+      }
+    });
     return route.fulfill({ json: { success: true, message: '', model } });
   });
 
@@ -73,7 +111,7 @@ async function routeApi(page: Page, state: PortalState): Promise<{ confirmCodes:
     state.janePhoneConfirmed = true;
     return route.fulfill({ json: { success: true, message: 'Success', model: { confirmed: true } } });
   });
-  return { confirmCodes };
+  return { confirmCodes, created };
 }
 
 /** Armed before the gesture that causes it; a test that fails earlier must not also report this wait. */
@@ -166,7 +204,7 @@ test.describe('Property worker — phone and e-mail confirmation', () => {
     await workersPage.cancelEditBtn().click({ timeout: UI_TIMEOUT });
     await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
     const reloaded = await reload;
-    const janeStatus = (await reloaded.json()).model.find((r: { email: string }) => r.email === JANE.email);
+    const janeStatus = (await reloaded.json()).model.find((r: { key: string }) => r.key === JANE.email);
     expect(janeStatus, 'the reload carries the newly confirmed number').toMatchObject({ phone: NEW_PHONE, phoneConfirmed: true });
     await expect(janePhoneMark).toHaveAttribute('data-contact', 'not-confirmed', { timeout: UI_TIMEOUT });
   });
@@ -195,6 +233,84 @@ test.describe('Property worker — phone and e-mail confirmation', () => {
     await expect(workersPage.cancelCreateBtn()).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(dialog.locator('app-worker-contact-verification')).toHaveCount(0, { timeout: UI_TIMEOUT });
     await workersPage.cancelCreateBtn().click({ timeout: UI_TIMEOUT });
+    await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
+  });
+
+  test('a phone-only worker: saved with only names and phone, then "Send igen" for the open SMS code', async ({ page }) => {
+    // 2 min: login (cold app) plus routed calls; every wait inside is bounded.
+    test.setTimeout(120000);
+    const state: PortalState = { janePhone: JANE.phone, janePhoneConfirmed: false };
+    const { created } = await routeApi(page, state);
+    const workersPage = new BackendConfigurationPropertyWorkersPage(page);
+    await openWorkersPage(page, workersPage);
+
+    // Create with first name, last name and phone only.
+    await workersPage.newDeviceUserBtn().click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('form[data-form-ready]')).toHaveAttribute('data-form-ready', 'true', { timeout: 30000 });
+    const dialog = page.locator('mat-dialog-container');
+    const [first, last] = PHONE_ONLY.name.split(' ');
+    await dialog.locator('#firstName').fill(first);
+    await dialog.locator('#lastName').fill(last);
+    // Neither e-mail nor phone: the dialog says what it needs and cannot be saved.
+    await dialog.locator('#workerEmail').focus();
+    await dialog.locator('#workerEmail').blur();
+    await expect(dialog.locator('#emailOrPhoneRequired')).toHaveText('Angiv e-mail eller telefonnummer', { timeout: UI_TIMEOUT });
+    await expect(workersPage.saveCreateBtn()).toBeDisabled({ timeout: UI_TIMEOUT });
+
+    await dialog.locator('#phoneNumber').fill(PHONE_ONLY.phone);
+    await expect(dialog.locator('#emailOrPhoneRequired')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(workersPage.saveCreateBtn()).toBeEnabled({ timeout: UI_TIMEOUT });
+    const listReload = waitForApiResponse(page, 'index-device-user after create',
+      r => r.url().includes('/api/backend-configuration-pn/properties/assignment/index-device-user'), API_TIMEOUT);
+    ignoreUnhandledRejections(listReload);
+    await workersPage.saveCreateBtn().click({ timeout: UI_TIMEOUT });
+    await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
+    await listReload;
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ userFirstName: first, userLastName: last, workerEmail: '', phoneNumber: PHONE_ONLY.phone });
+
+    // Reopen: the status is asked by the number key, and the open code shows "Send igen" plus the code field.
+    await expect(workersPage.workerRow(PHONE_ONLY.name)).toBeVisible({ timeout: UI_TIMEOUT });
+    const status = waitForApiRequest(page, 'contact status (phone-only)',
+      r => /\/api\/identity\/contact\/status\?/.test(r.url()) && r.url().includes(PHONE_ONLY_KEY), API_TIMEOUT);
+    ignoreUnhandledRejections(status);
+    await workersPage.openEditModalFor(PHONE_ONLY.name);
+    const statusUrl = new URL((await status).url());
+    expect(statusUrl.searchParams.get('emails'), 'the key carries no "+" (it would arrive as a space)').toBe(PHONE_ONLY_KEY);
+
+    await expect(dialog.locator('#contactSendBtn-sms')).toContainText('Send igen', { timeout: UI_TIMEOUT });
+    await expect(dialog.locator('#contactSendBtn-sms')).not.toContainText('Send igen om', { timeout: UI_TIMEOUT });
+    await expect(dialog.locator('#contactCode-sms')).toBeVisible({ timeout: UI_TIMEOUT });
+    // No e-mail, no e-mail controls.
+    await expect(dialog.locator('app-worker-contact-verification[channel="email"]')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(dialog.locator('#contactSendBtn-email')).toHaveCount(0, { timeout: UI_TIMEOUT });
+
+    // Send igen names the worker by the same key.
+    const sendRequest = waitForApiRequest(page, 'contact send-code (phone-only)', r => r.url().includes('/api/identity/contact/send-code'), API_TIMEOUT);
+    ignoreUnhandledRejections(sendRequest);
+    await dialog.locator('#contactSendBtn-sms').click({ timeout: UI_TIMEOUT });
+    expect((await sendRequest).postDataJSON()).toEqual({ email: PHONE_ONLY_KEY, channel: 'sms', target: PHONE_ONLY.phone });
+
+    await workersPage.cancelEditBtn().click({ timeout: UI_TIMEOUT });
+    await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
+  });
+
+  test('a worker without a my.microting.com link shows the hint instead of the buttons', async ({ page }) => {
+    // 2 min: login (cold app) plus routed calls; every wait inside is bounded.
+    test.setTimeout(120000);
+    await routeApi(page, { janePhone: JANE.phone, janePhoneConfirmed: false });
+    const workersPage = new BackendConfigurationPropertyWorkersPage(page);
+    await openWorkersPage(page, workersPage);
+
+    const status = statusResponse(page);
+    await workersPage.openEditModalFor(ANN.name);
+    await status;
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog.locator('#contactNotLinked-email')).toHaveText('Ikke forbundet til my.microting.com', { timeout: UI_TIMEOUT });
+    await expect(dialog.locator('[id^="contactNotLinked-"]'), 'the hint is shown once').toHaveCount(1, { timeout: UI_TIMEOUT });
+    await expect(dialog.locator('#contactSendBtn-email')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(dialog.locator('#contactSendBtn-sms')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await workersPage.cancelEditBtn().click({ timeout: UI_TIMEOUT });
     await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
   });
 });

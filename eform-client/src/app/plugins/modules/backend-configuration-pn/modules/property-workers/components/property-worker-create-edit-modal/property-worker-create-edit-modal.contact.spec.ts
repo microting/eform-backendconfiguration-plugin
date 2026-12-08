@@ -17,8 +17,15 @@ import {PropertyWorkerCreateEditModalComponent} from './property-worker-create-e
 
 const EMAIL = 'jane.doe@example.org';
 
+const PHONE_KEY = '004520000001';
+
 const availableRow = {
-  email: EMAIL, userId: 11, available: true, phone: '+4512345678', phoneConfirmed: false, emailConfirmed: false,
+  key: EMAIL, email: EMAIL, userId: 11, available: true, notLinked: false, phone: '+4512345678',
+  phoneConfirmed: false, emailConfirmed: false, smsPending: false, emailPending: false,
+};
+
+const phoneOnlyRow = {
+  ...availableRow, key: PHONE_KEY, email: '', phone: '+4520000001',
 };
 
 /**
@@ -29,20 +36,26 @@ function createDialog({
   id = 5,
   isAdmin = true,
   rows = [availableRow] as unknown[],
+  workerEmail = EMAIL,
   phoneNumber = '12345678',
   status,
-}: {id?: number | null; isAdmin?: boolean; rows?: unknown[]; phoneNumber?: string; status?: Observable<unknown>} = {}): {
+}: {
+  id?: number | null; isAdmin?: boolean; rows?: unknown[]; workerEmail?: string; phoneNumber?: string;
+  status?: Observable<unknown>;
+} = {}): {
   component: PropertyWorkerCreateEditModalComponent;
   getStatus: Mock;
+  createSingleDeviceUser: Mock;
 } {
   const getStatus = vi.fn().mockReturnValue(status ?? of(rows));
+  const createSingleDeviceUser = vi.fn().mockReturnValue(of({success: true, model: 77}));
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       {provide: Store, useValue: {select: vi.fn((selector: unknown) => of(selector === selectAuthIsAdmin ? isAdmin : false))}},
       {provide: TranslateService, useValue: {stream: vi.fn((key: string) => of(key)), instant: vi.fn((key: string) => key)}},
       {provide: AuthStateService, useValue: {checkClaim: vi.fn(() => false)}},
-      {provide: BackendConfigurationPnPropertiesService, useValue: {}},
+      {provide: BackendConfigurationPnPropertiesService, useValue: {createSingleDeviceUser}},
       {provide: MatDialogRef, useValue: {close: vi.fn()}},
       {provide: MatDialog, useValue: {open: vi.fn()}},
       {
@@ -61,7 +74,7 @@ function createDialog({
       {
         provide: MAT_DIALOG_DATA,
         useValue: {
-          deviceUser: {id, normalId: id, userFirstName: 'Jane', userLastName: 'Doe', workerEmail: EMAIL, phoneNumber, tags: []},
+          deviceUser: {id, normalId: id, userFirstName: 'Jane', userLastName: 'Doe', workerEmail, phoneNumber, tags: []},
           assignments: [],
           availableProperties: [],
           availableTags: [],
@@ -72,8 +85,11 @@ function createDialog({
   });
   const component = TestBed.runInInjectionContext(() => new PropertyWorkerCreateEditModalComponent());
   component.ngOnInit();
-  return {component, getStatus};
+  return {component, getStatus, createSingleDeviceUser};
 }
+
+/** The access toggles re-set the e-mail validators after a 50 ms debounce. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 80));
 
 describe('PropertyWorkerCreateEditModalComponent contact verification', () => {
   it('edit, admin: asks the status of the saved e-mail and shows the block', () => {
@@ -134,5 +150,96 @@ describe('PropertyWorkerCreateEditModalComponent contact verification', () => {
     expect(component.emailNeedsSave).toBe(true);
     expect(component.emailConfirmed).toBe(false);
     expect(component.savedEmail).toBe(EMAIL);
+  });
+
+  it('a phone-only worker: the status is asked with the number as "00" + E.164 digits and matched by key', () => {
+    const {component, getStatus} = createDialog({workerEmail: '', phoneNumber: '20 00 00 01', rows: [phoneOnlyRow]});
+    expect(getStatus).toHaveBeenCalledWith([PHONE_KEY]);
+    expect(component.contactKey).toBe(PHONE_KEY);
+    expect(component.contactStatus).toMatchObject({key: PHONE_KEY});
+    expect(component.emailConfirmed).toBe(false);
+  });
+
+  it('a phone-only worker whose e-mail the portal calls confirmed still has no confirmed e-mail', () => {
+    const {component} = createDialog({workerEmail: '', phoneNumber: '20000001', rows: [{...phoneOnlyRow, emailConfirmed: true}]});
+    expect(component.emailConfirmed).toBe(false);
+  });
+
+  it('a row for another key is not this worker\'s', () => {
+    const {component} = createDialog({rows: [{...availableRow, key: 'john.doe@example.org'}]});
+    expect(component.contactStatus).toBeNull();
+    expect(component.contactNotLinked).toBe(false);
+  });
+
+  it('a worker with neither e-mail nor phone asks nothing', () => {
+    const {getStatus} = createDialog({workerEmail: '', phoneNumber: ''});
+    expect(getStatus).not.toHaveBeenCalled();
+  });
+
+  it('not linked: no block, but the not-linked hint', () => {
+    const {component} = createDialog({rows: [{...availableRow, available: false, notLinked: true}]});
+    expect(component.contactStatus).toBeNull();
+    expect(component.contactNotLinked).toBe(true);
+  });
+
+  it('an available worker is not "not linked"', () => {
+    const {component} = createDialog();
+    expect(component.contactNotLinked).toBe(false);
+  });
+});
+
+describe('PropertyWorkerCreateEditModalComponent e-mail or phone', () => {
+  function createEmpty() {
+    const dialog = createDialog({id: null, workerEmail: '', phoneNumber: ''});
+    dialog.component.form.patchValue({userFirstName: 'Jane', userLastName: 'Doe'});
+    return dialog;
+  }
+
+  it('no e-mail and no phone: invalid with emailOrPhoneRequired', () => {
+    const {component} = createEmpty();
+    expect(component.form.hasError('emailOrPhoneRequired')).toBe(true);
+    expect(component.form.invalid).toBe(true);
+  });
+
+  it('no e-mail with a phone: valid, and saved with workerEmail ""', () => {
+    const {component, createSingleDeviceUser} = createEmpty();
+    component.form.patchValue({phoneNumber: '20 00 00 01'});
+    expect(component.form.hasError('emailOrPhoneRequired')).toBe(false);
+    expect(component.form.get('workerEmail')!.errors).toBeNull();
+    expect(component.form.valid).toBe(true);
+    component.createDeviceUser();
+    expect(createSingleDeviceUser).toHaveBeenCalledTimes(1);
+    expect(createSingleDeviceUser.mock.calls[0][0]).toMatchObject({workerEmail: '', phoneNumber: '20 00 00 01'});
+  });
+
+  it('an e-mail without a phone is still valid', () => {
+    const {component} = createEmpty();
+    component.form.patchValue({workerEmail: 'jane.doe@example.org'});
+    expect(component.form.valid).toBe(true);
+  });
+
+  it('no e-mail and no phone: nothing is sent', () => {
+    const {component, createSingleDeviceUser} = createEmpty();
+    component.createDeviceUser();
+    expect(createSingleDeviceUser).not.toHaveBeenCalled();
+  });
+
+  it('access switched on: an empty e-mail with a phone is valid; an "invalid" address is still refused', async () => {
+    const {component} = createEmpty();
+    component.form.patchValue({phoneNumber: '20000001', enableMobileAccess: true, webAccessEnabled: true});
+    await settle();
+    expect(component.form.get('workerEmail')!.errors).toBeNull();
+    expect(component.form.valid).toBe(true);
+    component.form.patchValue({workerEmail: 'jane_doe_1234_invalid@example.org'});
+    expect(component.form.get('workerEmail')!.hasError('invalidEmail')).toBe(true);
+    expect(component.form.invalid).toBe(true);
+  });
+
+  it('access switched on: a typed e-mail must be an address', async () => {
+    const {component} = createEmpty();
+    component.form.patchValue({phoneNumber: '20000001', enableMobileAccess: true});
+    await settle();
+    component.form.patchValue({workerEmail: 'not-an-address'});
+    expect(component.form.get('workerEmail')!.invalid).toBe(true);
   });
 });

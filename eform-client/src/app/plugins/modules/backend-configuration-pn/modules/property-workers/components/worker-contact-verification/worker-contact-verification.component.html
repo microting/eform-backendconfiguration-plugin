@@ -1,6 +1,8 @@
 <div class="contact-verify" [attr.data-channel]="channel" [attr.data-confirmed]="confirmed ? 'true' : 'false'">
   <div class="contact-verify-line">
-    @if (confirmed) {
+    @if (notLinked) {
+      <div class="helper" id="contactNotLinked-{{channel}}">{{ copy.NotLinked | translate }}</div>
+    } @else if (confirmed) {
       <mat-chip class="tag-success" id="contactConfirmedChip-{{channel}}">
         <span class="contact-verify-chip-label"><mat-icon>check</mat-icon>{{ copy.Confirmed | translate }}</span>
       </mat-chip>
@@ -22,14 +24,14 @@
     }
   </div>
 
-  @if (confirmed && channel === 'sms') {
+  @if (!notLinked && confirmed && channel === 'sms') {
     <div class="helper" id="contactChangeHint-{{channel}}">{{ copy.ChangeNeedsConfirm | translate }}</div>
   }
-  @if (!confirmed && needsSave) {
+  @if (!notLinked && !confirmed && needsSave) {
     <div class="helper" id="contactNeedsSave-{{channel}}">{{ copy.SaveFirst | translate }}</div>
   }
 
-  @if (!confirmed && codeSentTo !== null) {
+  @if (!notLinked && !confirmed && codeSentTo !== null) {
     <div class="helper" id="contactReadAloud-{{channel}}">{{ copy.ReadCodeAloud | translate }}</div>
     <div class="contact-verify-code">
       <mat-form-field>

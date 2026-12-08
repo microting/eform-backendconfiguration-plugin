@@ -1174,4 +1174,7 @@ export const bgBG = {
   'The number is already confirmed on another user': 'Номерът вече е потвърден за друг потребител',
   'Confirmation is not switched on yet.': 'Потвърждението все още не е включено.',
   'That did not work. Try again later.': 'Не се получи. Опитайте отново по-късно.',
+  'Send again': 'Изпрати отново',
+  'Not connected to my.microting.com': 'Не е свързан с my.microting.com',
+  'Enter e-mail or phone number': 'Въведете имейл или телефонен номер',
 };

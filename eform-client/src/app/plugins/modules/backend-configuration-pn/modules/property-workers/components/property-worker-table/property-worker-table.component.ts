@@ -5,7 +5,7 @@ import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {MtxGridColumn, MtxGrid} from '@ng-matero/extensions/grid';
 import {AppInstallModel, DeviceUserModel, PropertyAssignWorkersModel} from '../../../../models';
 import {BackendConfigurationPnContactVerificationService, ContactUserStatusModel} from '../../../../services';
-import {samePhone} from '../worker-contact-verification/contact-message';
+import {contactKey, samePhone} from '../worker-contact-verification/contact-message';
 import {APP_INSTALL_STATE_CLASS, APP_INSTALL_STATE_LABEL, appInstallState, AppInstallState} from './app-install-state';
 import {CallerFlags, LeaderCell, NO_CALLER_FLAGS, leaderCell as leaderCellOf} from '../../leader.helper';
 import {PropertyWorkersStateService} from '../store';
@@ -119,16 +119,16 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
   public selectAuthIsAdmin$ = this.store.select(selectAuthIsAdmin);
 
   /**
-   * Phone confirmation per worker (the list marks the phone only), by lower-cased e-mail; only rows
+   * Phone confirmation per worker (the list marks the phone only), by lower-cased contact key; only rows
    * the host says are available (a my.microting.com account, not Local mode). Admins only: the
    * endpoint is admin-only. The e-mail is confirmed in the edit dialog.
    */
-  contactStatusByEmail = new Map<string, ContactUserStatusModel>();
+  contactStatusByKey = new Map<string, ContactUserStatusModel>();
   contactStatusSub$: Subscription;
 
   /** The worker's confirmation status, or null when nothing is to be shown. */
   contactStatus(row: DeviceUserModel): ContactUserStatusModel | null {
-    return this.contactStatusByEmail.get((row?.workerEmail ?? '').trim().toLowerCase()) ?? null;
+    return this.contactStatusByKey.get(contactKey(row?.workerEmail, row?.phoneNumber).toLowerCase()) ?? null;
   }
 
   /** Confirmed for the number on the row: a check mark for an older number would mislead. */
@@ -139,23 +139,24 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
   loadContactStatus(): void {
     this.contactStatusSub$?.unsubscribe();
     // No marks while the new status is on its way: the old ones may be stale.
-    this.contactStatusByEmail = new Map();
-    const emails = (this.sitesDto ?? []).map((row: DeviceUserModel) => row.workerEmail).filter(e => !!e);
-    if (emails.length === 0) {
+    this.contactStatusByKey = new Map();
+    const keys = (this.sitesDto ?? []).map((row: DeviceUserModel) => contactKey(row.workerEmail, row.phoneNumber))
+      .filter(k => !!k);
+    if (keys.length === 0) {
       return;
     }
     this.contactStatusSub$ = this.selectAuthIsAdmin$.pipe(
       take(1),
       filter(isAdmin => !!isAdmin),
-      switchMap(() => this.contactVerificationService.getStatus(emails)),
+      switchMap(() => this.contactVerificationService.getStatus(keys)),
     ).subscribe({
       next: rows => {
-        this.contactStatusByEmail = new Map(
-          rows.filter(r => r.available).map(r => [(r.email ?? '').trim().toLowerCase(), r] as const),
+        this.contactStatusByKey = new Map(
+          rows.filter(r => r.available).map(r => [(r.key ?? '').trim().toLowerCase(), r] as const),
         );
       },
       // No answer: no marks, rather than marks that may be stale.
-      error: () => this.contactStatusByEmail = new Map(),
+      error: () => this.contactStatusByKey = new Map(),
     });
   }
 

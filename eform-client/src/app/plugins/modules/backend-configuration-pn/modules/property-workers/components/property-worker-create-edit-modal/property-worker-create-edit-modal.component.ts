@@ -16,7 +16,7 @@ import {
   ContactUserStatusModel,
 } from '../../../../services';
 import {WorkerContactVerificationComponent} from '../worker-contact-verification/worker-contact-verification.component';
-import {sameEmail, samePhone} from '../worker-contact-verification/contact-message';
+import {contactKey, sameEmail, samePhone} from '../worker-contact-verification/contact-message';
 import {
   isLeaderLoginLocked,
   leaderToSend,
@@ -58,6 +58,13 @@ const INVISIBLE_CHARACTERS = /[\p{Cf}\p{Cc}]/gu;
 export function cleanWorkerEmail(email: string | null | undefined): string {
   return (email ?? '').replace(INVISIBLE_CHARACTERS, '').trim();
 }
+
+/** A worker needs an e-mail or a phone (or both): without an e-mail the phone is the login. */
+export const emailOrPhoneRequired: ValidatorFn = (group: AbstractControl): ValidationErrors | null => {
+  const email = (group.get('workerEmail')?.value ?? '').trim();
+  const phone = (group.get('phoneNumber')?.value ?? '').trim();
+  return email || phone ? null : {emailOrPhoneRequired: true};
+};
 
 @AutoUnsubscribe()
 @Component({
@@ -135,11 +142,15 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
 
   /**
    * Phone / e-mail confirmation (edit, admins, a worker with a my.microting.com account).
-   * `savedEmail` names the worker to the host: the e-mail the dialog opened with, not an unsaved edit.
+   * `savedEmail` is the e-mail the dialog opened with, not an unsaved edit. `contactKey` names the worker
+   * to the host: the saved e-mail, or for a phone-only worker the saved number.
    */
   savedEmail = '';
+  contactKey = '';
   /** Null: no confirmation block (create, non-admin, Local mode, no central account, no answer). */
   contactStatus: ContactUserStatusModel | null = null;
+  /** The worker has a login but no my.microting.com link: a hint in place of the buttons. */
+  contactNotLinked = false;
   /** The field values that are confirmed; editing a field away from its value clears the mark. */
   private confirmedPhone: string | null = null;
   private confirmedEmail: string | null = null;
@@ -170,22 +181,27 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
   }
 
   private loadContactStatus(): void {
-    if (!this.edit || !this.savedEmail) {
+    if (!this.edit || !this.contactKey) {
       return;
     }
     this.selectAuthIsAdmin$.pipe(
       take(1),
       filter(isAdmin => !!isAdmin),
-      switchMap(() => this.contactVerificationService.getStatus([this.savedEmail])),
+      switchMap(() => this.contactVerificationService.getStatus([this.contactKey])),
     ).subscribe({
       next: rows => {
-        const row = rows.find(r => sameEmail(r.email, this.savedEmail));
+        const row = rows.find(r => r.key === this.contactKey);
+        if (row?.notLinked) {
+          this.contactNotLinked = true;
+          return;
+        }
         if (!row?.available) {
           return;
         }
         const phone = this.fieldValue('phoneNumber');
         this.confirmedPhone = row.phoneConfirmed && samePhone(phone, row.phone) ? phone : null;
-        this.confirmedEmail = row.emailConfirmed ? this.savedEmail : null;
+        // A phone-only worker has no e-mail to confirm.
+        this.confirmedEmail = row.emailConfirmed && this.savedEmail ? this.savedEmail : null;
         this.contactStatus = row;
       },
       // No answer: no confirmation block; the rest of the dialog works as before.
@@ -297,13 +313,14 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     this.storedRow = {...this.selectedDeviceUser, tags: [...(this.selectedDeviceUser.tags ?? [])]};
     this.leaderControl.setValue(this.storedRow.isLeader === true, {emitEvent: false});
     this.savedEmail = cleanWorkerEmail(this.selectedDeviceUser.workerEmail);
+    this.contactKey = contactKey(this.savedEmail, this.selectedDeviceUser.phoneNumber);
 
     this.form = this.fb.group({
       userFirstName: [this.selectedDeviceUser.userFirstName || '', Validators.required],
       userLastName: [this.selectedDeviceUser.userLastName || '', Validators.required],
+      // Not required on its own: emailOrPhoneRequired below wants an e-mail or a phone.
       workerEmail: [cleanWorkerEmail(this.selectedDeviceUser.workerEmail), [
-        Validators.required,
-        (control) => validator.isEmail(control.value) ? null : {invalidEmail: true}
+        (control) => !control.value || validator.isEmail(control.value) ? null : {invalidEmail: true}
       ]],
       phoneNumber: [this.selectedDeviceUser.phoneNumber || '', [
         (control) => {
@@ -371,7 +388,7 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
       isManager: false,
       managingTagIds: [],
       payRuleSetId: [null as number | null],
-    });
+    }, {validators: emailOrPhoneRequired});
 
     // Build autoBreakSettings form group
     const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -866,10 +883,11 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     const webAccessEnabled = this.form.get('webAccessEnabled')?.value;
     const archiveEnabled = this.form.get('archiveEnabled')?.value;
 
+    // No Validators.required: an empty e-mail with a phone is a phone-only worker (emailOrPhoneRequired).
     if (enableMobileAccess || webAccessEnabled || archiveEnabled) {
-      emailControl?.setValidators([Validators.required, Validators.email, this.validEmailValidator()]);
+      emailControl?.setValidators([Validators.email, this.validEmailValidator()]);
     } else {
-      emailControl?.setValidators([Validators.required, this.validEmailValidator()]);
+      emailControl?.setValidators([this.validEmailValidator()]);
     }
 
     emailControl?.updateValueAndValidity();

@@ -1174,4 +1174,7 @@ export const roRO = {
   'The number is already confirmed on another user': 'Numărul este deja confirmat la alt utilizator',
   'Confirmation is not switched on yet.': 'Confirmarea nu este încă activată.',
   'That did not work. Try again later.': 'Nu a reușit. Încercați din nou mai târziu.',
+  'Send again': 'Retrimite',
+  'Not connected to my.microting.com': 'Neconectat la my.microting.com',
+  'Enter e-mail or phone number': 'Introduceți e-mail sau număr de telefon',
 };

@@ -1174,4 +1174,7 @@ export const slSL = {
   'The number is already confirmed on another user': 'Številka je že potrjena pri drugem uporabniku',
   'Confirmation is not switched on yet.': 'Potrjevanje še ni vklopljeno.',
   'That did not work. Try again later.': 'Ni uspelo. Poskusite znova pozneje.',
+  'Send again': 'Pošlji znova',
+  'Not connected to my.microting.com': 'Ni povezano z my.microting.com',
+  'Enter e-mail or phone number': 'Vnesite e-pošto ali telefonsko številko',
 };
