@@ -47,6 +47,8 @@ public class AdhocFoldersControllerTests
         Assert.That(type.GetCustomAttribute<AuthorizeAttribute>()?.Policy,
             Is.EqualTo(BackendConfigurationClaims.AccessBackendConfigurationPlugin));
         Assert.That(type.GetCustomAttribute<RouteAttribute>()?.Template, Is.EqualTo("api/backend-configuration-pn/adhoc"));
+        Assert.That(type.GetCustomAttribute<TypeFilterAttribute>()?.ImplementationType,
+            Is.EqualTo(typeof(AdhocAccessFilter)));
 
         string Route(string method) => type.GetMethod(method)!.GetCustomAttribute<RouteAttribute>()!.Template;
         string Verb(string method) => type.GetMethod(method)!.GetCustomAttributes()

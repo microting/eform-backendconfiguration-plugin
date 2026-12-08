@@ -19,9 +19,11 @@ using Services.BackendConfigurationLocalizationService;
 /// <summary>
 /// REST for Adhoc folders (spec §12, §17.1). Like <see cref="AdhocController"/> it resolves the web caller as an
 /// <see cref="AdhocActor"/> and leaves every permission decision to the service (<see cref="AdhocPolicy"/>). A W11 move
-/// refusal comes back as <c>success=false</c> with the localized text.
+/// refusal comes back as <c>success=false</c> with the localized text. <see cref="AdhocAccessFilter"/> answers 403 to a
+/// web user without any Adhoc role when access is enforced, as on <see cref="AdhocController"/>.
 /// </summary>
 [Authorize(Policy = BackendConfigurationClaims.AccessBackendConfigurationPlugin)]
+[TypeFilter(typeof(AdhocAccessFilter))]
 [Route("api/backend-configuration-pn/adhoc")]
 public class AdhocFoldersController(
     IAdhocFolderService folderService,
