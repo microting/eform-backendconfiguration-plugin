@@ -63,7 +63,7 @@
                 [targetValid]="!!form.get('workerEmail')?.valid"
                 [confirmed]="emailConfirmed"
                 [needsSave]="emailNeedsSave"
-                [pending]="contactStatus.emailPending"
+                [pending]="emailPending"
                 (confirmedTarget)="onEmailConfirmed($event)">
               </app-worker-contact-verification>
             } @else if (contactNotLinked && savedEmail) {
@@ -132,7 +132,7 @@
                 [target]="fieldValue('phoneNumber')"
                 [targetValid]="!!form.get('phoneNumber')?.valid"
                 [confirmed]="phoneConfirmed"
-                [pending]="contactStatus.smsPending"
+                [pending]="smsPending"
                 (confirmedTarget)="onPhoneConfirmed($event)">
               </app-worker-contact-verification>
             } @else if (contactNotLinked && !savedEmail) {

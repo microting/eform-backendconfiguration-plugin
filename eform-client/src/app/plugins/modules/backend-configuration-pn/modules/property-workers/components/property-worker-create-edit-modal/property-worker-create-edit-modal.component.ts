@@ -16,7 +16,7 @@ import {
   ContactUserStatusModel,
 } from '../../../../services';
 import {WorkerContactVerificationComponent} from '../worker-contact-verification/worker-contact-verification.component';
-import {contactKey, sameEmail, samePhone} from '../worker-contact-verification/contact-message';
+import {contactKey, normalizeContactKey, sameEmail, samePhone} from '../worker-contact-verification/contact-message';
 import {
   isLeaderLoginLocked,
   leaderToSend,
@@ -151,6 +151,12 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
   contactStatus: ContactUserStatusModel | null = null;
   /** The worker has a login but no my.microting.com link: a hint in place of the buttons. */
   contactNotLinked = false;
+  /**
+   * The portal holds an open code for the value in the field ("Send igen" and the code field at once). Only
+   * when the field's value is the portal's: a code for another number or address is no use here.
+   */
+  smsPending = false;
+  emailPending = false;
   /** The field values that are confirmed; editing a field away from its value clears the mark. */
   private confirmedPhone: string | null = null;
   private confirmedEmail: string | null = null;
@@ -190,7 +196,8 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
       switchMap(() => this.contactVerificationService.getStatus([this.contactKey])),
     ).subscribe({
       next: rows => {
-        const row = rows.find(r => r.key === this.contactKey);
+        const key = normalizeContactKey(this.contactKey);
+        const row = rows.find(r => normalizeContactKey(r.key) === key);
         if (row?.notLinked) {
           this.contactNotLinked = true;
           return;
@@ -201,7 +208,10 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
         const phone = this.fieldValue('phoneNumber');
         this.confirmedPhone = row.phoneConfirmed && samePhone(phone, row.phone) ? phone : null;
         // A phone-only worker has no e-mail to confirm.
+        const emailIsPortals = !!this.savedEmail && sameEmail(this.savedEmail, row.email);
         this.confirmedEmail = row.emailConfirmed && this.savedEmail ? this.savedEmail : null;
+        this.smsPending = row.smsPending && samePhone(phone, row.phone);
+        this.emailPending = row.emailPending && emailIsPortals;
         this.contactStatus = row;
       },
       // No answer: no confirmation block; the rest of the dialog works as before.
@@ -884,11 +894,8 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     const archiveEnabled = this.form.get('archiveEnabled')?.value;
 
     // No Validators.required: an empty e-mail with a phone is a phone-only worker (emailOrPhoneRequired).
-    if (enableMobileAccess || webAccessEnabled || archiveEnabled) {
-      emailControl?.setValidators([Validators.email, this.validEmailValidator()]);
-    } else {
-      emailControl?.setValidators([this.validEmailValidator()]);
-    }
+    const accessOn = enableMobileAccess || webAccessEnabled || archiveEnabled;
+    emailControl?.setValidators([...(accessOn ? [Validators.email] : []), this.validEmailValidator()]);
 
     emailControl?.updateValueAndValidity();
   }

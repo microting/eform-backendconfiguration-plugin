@@ -5,7 +5,8 @@ import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {MtxGridColumn, MtxGrid} from '@ng-matero/extensions/grid';
 import {AppInstallModel, DeviceUserModel, PropertyAssignWorkersModel} from '../../../../models';
 import {BackendConfigurationPnContactVerificationService, ContactUserStatusModel} from '../../../../services';
-import {contactKey, samePhone} from '../worker-contact-verification/contact-message';
+import {contactKey, normalizeContactKey, samePhone} from '../worker-contact-verification/contact-message';
+import {WorkerSetPasswordModalComponent} from '../worker-set-password-modal/worker-set-password-modal.component';
 import {APP_INSTALL_STATE_CLASS, APP_INSTALL_STATE_LABEL, appInstallState, AppInstallState} from './app-install-state';
 import {CallerFlags, LeaderCell, NO_CALLER_FLAGS, leaderCell as leaderCellOf} from '../../leader.helper';
 import {PropertyWorkersStateService} from '../store';
@@ -21,7 +22,6 @@ import {PropertyWorkerDeleteModalComponent} from '../property-worker-delete-moda
 import {PropertyWorkerOtpModalComponent} from '../property-worker-otp-modal/property-worker-otp-modal.component';
 import {PropertyWorkerQrModalComponent} from '../property-worker-qr-modal/property-worker-qr-modal.component';
 import {dialogConfigHelper} from 'src/app/common/helpers';
-import {UserSetPasswordComponent} from 'src/app/modules/account-management/components';
 import {AuthService, DeviceUserService} from 'src/app/common/services';
 import {Store} from '@ngrx/store';
 import {
@@ -128,7 +128,7 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
 
   /** The worker's confirmation status, or null when nothing is to be shown. */
   contactStatus(row: DeviceUserModel): ContactUserStatusModel | null {
-    return this.contactStatusByKey.get(contactKey(row?.workerEmail, row?.phoneNumber).toLowerCase()) ?? null;
+    return this.contactStatusByKey.get(normalizeContactKey(contactKey(row?.workerEmail, row?.phoneNumber))) ?? null;
   }
 
   /** Confirmed for the number on the row: a check mark for an older number would mislead. */
@@ -152,7 +152,7 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
     ).subscribe({
       next: rows => {
         this.contactStatusByKey = new Map(
-          rows.filter(r => r.available).map(r => [(r.key ?? '').trim().toLowerCase(), r] as const),
+          rows.filter(r => r.available).map(r => [normalizeContactKey(r.key), r] as const),
         );
       },
       // No answer: no marks, rather than marks that may be stale.
@@ -366,9 +366,16 @@ export class PropertyWorkerTableComponent implements OnInit, OnDestroy, OnChange
       .afterClosed().subscribe(data => data ? this.updateTable.emit() : undefined);
   }
 
+  /**
+   * The login is named by `loginKey` (a phone-only worker's is its synthetic address); the dialog shows the
+   * worker's e-mail, or its phone when it has none, never the key.
+   */
   openSetPasswordModal(row: DeviceUserModel) {
-    const dialogRef = this.dialog.open(UserSetPasswordComponent,
-      dialogConfigHelper(this.overlay, { email: row.workerEmail }));
+    if (!row.hasLogin || !row.loginKey) {
+      return;
+    }
+    const dialogRef = this.dialog.open(WorkerSetPasswordModalComponent,
+      dialogConfigHelper(this.overlay, {email: row.loginKey, contact: row.workerEmail || row.phoneNumber || ''}));
     dialogRef.componentInstance.userPasswordSet?.subscribe(() => {
       dialogRef.close();
     });

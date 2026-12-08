@@ -13,6 +13,7 @@ import {selectAuthIsAdmin, selectCurrentUserIsFirstUser} from 'src/app/state';
 import {BackendConfigurationPnContactVerificationService} from '../../../../services';
 import {PropertyWorkersStateService} from '../store';
 import {PropertyWorkerTableComponent} from './property-worker-table.component';
+import {WorkerSetPasswordModalComponent} from '../worker-set-password-modal/worker-set-password-modal.component';
 
 const notSkipped = of({success: true, message: '', model: false});
 
@@ -214,5 +215,34 @@ describe('PropertyWorkerTableComponent contact confirmation status', () => {
     component.openEditModal(rows[0]);
     expect(updateTable).toHaveBeenCalled();
     expect(getStatus).not.toHaveBeenCalled();
+  });
+});
+
+// #1562: "Set password" follows the login (hasLogin) and names it by loginKey; a phone-only worker's key is a
+// synthetic address that the dialog must not show.
+describe('PropertyWorkerTableComponent set password', () => {
+  function openWith(row: Record<string, unknown>): Mock {
+    const {component} = createComponent({isAdmin: true});
+    const dialog = TestBed.inject(MatDialog) as unknown as {open: Mock};
+    dialog.open.mockReturnValue({componentInstance: {userPasswordSet: of()}, close: vi.fn()});
+    component.openSetPasswordModal(row as any);
+    return dialog.open;
+  }
+
+  it('a phone-only worker: the login key goes to the call, the phone is what the dialog shows', () => {
+    const open = openWith({hasLogin: true, loginKey: '4520000001@phone.invalid', workerEmail: '', phoneNumber: '20 00 00 01'});
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][0]).toBe(WorkerSetPasswordModalComponent);
+    expect(open.mock.calls[0][1].data).toEqual({email: '4520000001@phone.invalid', contact: '20 00 00 01'});
+  });
+
+  it('an e-mail worker: the login key is its user name, the dialog shows the e-mail', () => {
+    const open = openWith({hasLogin: true, loginKey: 'jane.doe@example.org', workerEmail: 'jane.doe@example.org', phoneNumber: ''});
+    expect(open.mock.calls[0][1].data).toEqual({email: 'jane.doe@example.org', contact: 'jane.doe@example.org'});
+  });
+
+  it('no login, or no key: no dialog', () => {
+    expect(openWith({hasLogin: false, loginKey: null, workerEmail: 'jane.doe@example.org'})).not.toHaveBeenCalled();
+    expect(openWith({hasLogin: true, loginKey: null, workerEmail: 'jane.doe@example.org'})).not.toHaveBeenCalled();
   });
 });

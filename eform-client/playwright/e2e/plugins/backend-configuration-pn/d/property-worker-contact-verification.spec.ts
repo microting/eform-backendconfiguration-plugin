@@ -1,6 +1,7 @@
 import { expect, Page, Route, test } from '@playwright/test';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { BackendConfigurationPropertyWorkersPage } from '../BackendConfigurationPropertyWorkers.page';
+import { openRowActionMenu } from '../row-action-menu';
 import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiRequest, waitForApiResponse } from '../wait-helpers';
 
 /**
@@ -31,6 +32,7 @@ const JOHN = { siteId: 9102, name: 'John Doe', email: 'john.doe@example.org', ph
 const ANN = { siteId: 9103, name: 'Ann Doe', email: 'ann.doe@example.org', phone: '+4520000002' };
 const PHONE_ONLY = { siteId: 9104, name: 'Pia Doe', email: '', phone: '20 00 00 01' };
 const PHONE_ONLY_KEY = '004520000001';
+const PHONE_ONLY_LOGIN_KEY = '4520000001@phone.invalid';
 const NEW_PHONE = '+4511223344';
 
 /**
@@ -46,7 +48,10 @@ function workerRow(w: typeof JANE): Record<string, unknown> {
     userFirstName: first, userLastName: last, workerEmail: w.email, phoneNumber: w.phone,
     propertyNames: [], propertyIds: [], tags: [], languageCode: 'da', language: 'Dansk', languageId: 1,
     isLocked: false, resigned: false, isLeader: false, loginIsManaged: true, isAdminLogin: false,
-    canSetLeder: true, canEditWorkerTags: true, timeRegistrationEnabled: false, taskManagementEnabled: false,
+    canSetLeder: true, canEditWorkerTags: true,
+    // #1562: every routed worker has a login; a phone-only worker's key is its synthetic address (never shown).
+    hasLogin: true, loginKey: w.email || PHONE_ONLY_LOGIN_KEY,
+    timeRegistrationEnabled: false, taskManagementEnabled: false,
     enableMobileAccess: false, webAccessEnabled: false, archiveEnabled: false, employeeNo: '', pinCode: '',
   };
 }
@@ -269,8 +274,19 @@ test.describe('Property worker — phone and e-mail confirmation', () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({ userFirstName: first, userLastName: last, workerEmail: '', phoneNumber: PHONE_ONLY.phone });
 
+    // Row menu: "Set password" (it has a login), no "Send reset password email" (it has no e-mail).
+    const phoneOnlyRow = workersPage.workerRow(PHONE_ONLY.name);
+    await expect(phoneOnlyRow).toBeVisible({ timeout: UI_TIMEOUT });
+    const menuItem = await openRowActionMenu(page, phoneOnlyRow, PHONE_ONLY.name);
+    await expect(menuItem('setPasswordBtn')).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(menuItem('sendResetPasswordEmailBtn')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await menuItem('setPasswordBtn').click({ timeout: UI_TIMEOUT });
+    await expect(dialog.locator('#workerSetPasswordContact')).toHaveText(PHONE_ONLY.phone, { timeout: UI_TIMEOUT });
+    await expect(dialog, 'the login key is never shown').not.toContainText('phone.invalid', { timeout: UI_TIMEOUT });
+    await dialog.locator('#userDeleteCancelBtn').click({ timeout: UI_TIMEOUT });
+    await expect(dialog).toBeHidden({ timeout: UI_TIMEOUT });
+
     // Reopen: the status is asked by the number key, and the open code shows "Send igen" plus the code field.
-    await expect(workersPage.workerRow(PHONE_ONLY.name)).toBeVisible({ timeout: UI_TIMEOUT });
     const status = waitForApiRequest(page, 'contact status (phone-only)',
       r => /\/api\/identity\/contact\/status\?/.test(r.url()) && r.url().includes(PHONE_ONLY_KEY), API_TIMEOUT);
     ignoreUnhandledRejections(status);

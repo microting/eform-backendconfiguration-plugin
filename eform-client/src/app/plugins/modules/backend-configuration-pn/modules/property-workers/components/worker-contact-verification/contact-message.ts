@@ -100,6 +100,11 @@ export function contactKey(email: string | null | undefined, phone: string | nul
   return e164 === null ? '' : `00${e164.slice(1)}`;
 }
 
+/** A contact key as compared: rows are matched to workers on this, case- and space-insensitively. */
+export function normalizeContactKey(key: string | null | undefined): string {
+  return (key ?? '').trim().toLowerCase();
+}
+
 /** Case- and space-insensitive e-mail comparison (the portal normalises the same way). */
 export function sameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
   return (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();

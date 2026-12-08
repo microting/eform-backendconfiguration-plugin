@@ -182,6 +182,22 @@ describe('PropertyWorkerCreateEditModalComponent contact verification', () => {
     expect(component.contactNotLinked).toBe(true);
   });
 
+  it('smsPending counts only when the field holds the portal\'s number', () => {
+    expect(createDialog({phoneNumber: '12345678', rows: [{...availableRow, smsPending: true}]}).component.smsPending).toBe(true);
+    expect(createDialog({phoneNumber: '87654321', rows: [{...availableRow, smsPending: true}]}).component.smsPending).toBe(false);
+  });
+
+  it('emailPending counts only for the portal\'s address', () => {
+    expect(createDialog({rows: [{...availableRow, emailPending: true}]}).component.emailPending).toBe(true);
+    expect(createDialog({rows: [{...availableRow, email: 'john.doe@example.org', emailPending: true}]}).component.emailPending)
+      .toBe(false);
+  });
+
+  it('rows are matched by key without case', () => {
+    const {component} = createDialog({rows: [{...availableRow, key: 'JANE.DOE@example.org'}]});
+    expect(component.contactStatus).not.toBeNull();
+  });
+
   it('an available worker is not "not linked"', () => {
     const {component} = createDialog();
     expect(component.contactNotLinked).toBe(false);
