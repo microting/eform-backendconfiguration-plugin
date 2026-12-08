@@ -94,12 +94,14 @@ public class AdhocFoldersControllerTests
         var (sut, service) = CreateSut();
 
         await sut.GetFolders();
+        await sut.CreateFolder(new AdhocFolderCreateModel { Name = "Drift", ParentId = 2 });
         await sut.RenameFolder(4, new AdhocFolderRenameModel { Name = "Drift" });
         await sut.DeleteFolder(4, true);
         await sut.MoveFolder(4, new AdhocFolderMoveModel());
         await sut.MoveTasks(new AdhocTasksMoveModel { TaskIds = [1, 2], FolderId = 4 });
 
         await service.Received(1).GetTree(Actor);
+        await service.Received(1).Create(Actor, Arg.Is<AdhocFolderCreateModel>(m => m.Name == "Drift" && m.ParentId == 2));
         await service.Received(1).Rename(Actor, 4, Arg.Is<AdhocFolderRenameModel>(m => m.Name == "Drift"));
         await service.Received(1).Delete(Actor, 4, true);
         await service.Received(1).Move(Actor, 4, Arg.Any<AdhocFolderMoveModel>());

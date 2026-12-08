@@ -239,9 +239,7 @@ public partial class BackendConfigurationAdhocService
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
 
-        var model = await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
-        model.FolderPath = await folders.PathOf(task.FolderId);
-        return model;
+        return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
     }
 
     public async Task<AdhocMeModel> GetMe(AdhocActor actor)

@@ -15,18 +15,13 @@ namespace BackendConfiguration.Pn.Integration.Test;
 [TestFixture]
 public class AdhocServiceFolderIndexTests : TestBaseSetup
 {
-    private static int _nextSite = 84000;
-
     private static readonly AdhocActor Owner = AdhocTestKit.Owner();
 
     [SetUp]
     public async Task CleanAdhocTables()
     {
-        await BackendConfigurationPnDbContext!.Database.ExecuteSqlRawAsync(
-            "SET FOREIGN_KEY_CHECKS = 0; DELETE FROM AdhocTaskEvents; DELETE FROM AdhocTaskAssignmentLogs; " +
-            "DELETE FROM AdhocTaskAssignments; DELETE FROM AdhocTaskTags; DELETE FROM AdhocTaskVersions; " +
-            "DELETE FROM AdhocTasks; DELETE FROM AdhocFolderVersions; DELETE FROM AdhocFolders; SET FOREIGN_KEY_CHECKS = 1;");
-        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext, false);
+        await AdhocTestKit.CleanAdhocAsync(BackendConfigurationPnDbContext!);
+        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, false);
     }
 
     private BackendConfigurationAdhocService Sut() => AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!);
@@ -110,10 +105,10 @@ public class AdhocServiceFolderIndexTests : TestBaseSetup
         var property = (await AdhocTestKit.CreatePropertyAsync(BackendConfigurationPnDbContext!)).Id;
         var folder = await FolderAsync("Drift");
         await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, true);
-        var leaderSite = Interlocked.Increment(ref _nextSite);
+        var leaderSite = AdhocTestKit.NextSiteId();
         await AdhocTestKit.GrantPropertyAccessAsync(BackendConfigurationPnDbContext!, property, leaderSite);
         await AdhocTestKit.MakeLeaderAsync(BackendConfigurationPnDbContext!, leaderSite);
-        var employeeSite = Interlocked.Increment(ref _nextSite);
+        var employeeSite = AdhocTestKit.NextSiteId();
         await AdhocTestKit.GrantPropertyAccessAsync(BackendConfigurationPnDbContext!, property, employeeSite);
 
         var byLeader = await Sut().CreateTask(AdhocTestKit.WebUser(leaderSite, false, leaderSite),
@@ -122,6 +117,7 @@ public class AdhocServiceFolderIndexTests : TestBaseSetup
             new AdhocTaskCreateModel { Title = "Fix the gate", PropertyId = property, FolderId = folder.Id });
 
         Assert.That(byLeader.FolderId, Is.EqualTo(folder.Id));
+        Assert.That(byLeader.FolderPath, Is.EqualTo("Drift"), "the create response carries the path");
         Assert.That(byEmployee.FolderId, Is.Null, "a non-leader's folder is ignored");
     }
 

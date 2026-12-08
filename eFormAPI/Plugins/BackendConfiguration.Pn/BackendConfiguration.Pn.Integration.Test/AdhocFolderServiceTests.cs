@@ -19,18 +19,13 @@ namespace BackendConfiguration.Pn.Integration.Test;
 [TestFixture]
 public class AdhocFolderServiceTests : TestBaseSetup
 {
-    private static int _nextSite = 83000;
-
-    private static int NewSite() => Interlocked.Increment(ref _nextSite);
+    private static int NewSite() => AdhocTestKit.NextSiteId();
 
     [SetUp]
     public async Task CleanAdhocTables()
     {
-        // Tasks point at folders and folders at their parents (no cascade): clear with the FK checks off.
-        await BackendConfigurationPnDbContext!.Database.ExecuteSqlRawAsync(
-            "SET FOREIGN_KEY_CHECKS = 0; DELETE FROM AdhocTaskEvents; DELETE FROM AdhocTaskVersions; DELETE FROM AdhocTasks; " +
-            "DELETE FROM AdhocFolderVersions; DELETE FROM AdhocFolders; SET FOREIGN_KEY_CHECKS = 1;");
-        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext, false);
+        await AdhocTestKit.CleanAdhocAsync(BackendConfigurationPnDbContext!);
+        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, false);
     }
 
     private AdhocFolderService Sut() =>
@@ -76,6 +71,22 @@ public class AdhocFolderServiceTests : TestBaseSetup
         var site = NewSite();
         await AdhocTestKit.GrantPropertyAccessAsync(BackendConfigurationPnDbContext!, propertyId, site);
         await AdhocTestKit.MakeLeaderAsync(BackendConfigurationPnDbContext!, site);
+        return AdhocTestKit.WebUser(site, false, site);
+    }
+
+    /// <summary>Enforcement on, and a web user with no site, no claim and no admin flag: no Adhoc role at all.</summary>
+    private async Task<AdhocActor> NoRoleAsync()
+    {
+        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, true);
+        return AdhocTestKit.WebUser(NewSite());
+    }
+
+    /// <summary>Enforcement on, and a web user who works on <paramref name="propertyId"/> without being leader.</summary>
+    private async Task<AdhocActor> EmployeeOnAsync(int propertyId)
+    {
+        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, true);
+        var site = NewSite();
+        await AdhocTestKit.GrantPropertyAccessAsync(BackendConfigurationPnDbContext!, propertyId, site);
         return AdhocTestKit.WebUser(site, false, site);
     }
 
@@ -188,10 +199,7 @@ public class AdhocFolderServiceTests : TestBaseSetup
     {
         var property = await PropertyAsync();
         var folder = await FolderAsync("Drift");
-        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, true);
-        var site = NewSite();
-        await AdhocTestKit.GrantPropertyAccessAsync(BackendConfigurationPnDbContext!, property, site);
-        var employee = AdhocTestKit.WebUser(site, false, site);
+        var employee = await EmployeeOnAsync(property);
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
             Sut().Create(employee, new AdhocFolderCreateModel { Name = "Ny" }));
@@ -295,6 +303,20 @@ public class AdhocFolderServiceTests : TestBaseSetup
         Assert.That(tree.Select(f => f.SortOrder), Is.Ordered.Ascending);
         Assert.That(tree.Select(f => f.SortOrder).Distinct().Count(), Is.EqualTo(4));
         Assert.That((await ReadFolderAsync(b.Id)).SortOrder, Is.EqualTo(3072), "the siblings were renumbered");
+    }
+
+    [Test]
+    public async Task Move_BeforeItselfInPlace_IsANoOp()
+    {
+        var a = await FolderAsync("A", null, 1024);
+        var b = await FolderAsync("B", null, 2048);
+
+        await Sut().Move(Owner, b.Id, new AdhocFolderMoveModel { ParentId = null, BeforeId = b.Id });
+
+        var after = await ReadFolderAsync(b.Id);
+        Assert.That(after.SortOrder, Is.EqualTo(2048));
+        Assert.That(after.Version, Is.EqualTo(b.Version));
+        Assert.That((await Sut().GetTree(Owner)).Select(f => f.Id), Is.EqualTo(new[] { a.Id, b.Id }));
     }
 
     [Test]
@@ -505,6 +527,35 @@ public class AdhocFolderServiceTests : TestBaseSetup
     }
 
     [Test]
+    public async Task BulkMove_ByAnEmployee_IsRefused_EvenWithNoTasks()
+    {
+        var property = await PropertyAsync();
+        var target = await FolderAsync("Drift");
+        var task = await TaskAsync(property, null);
+        var employee = await EmployeeOnAsync(property);
+
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().MoveTasks(employee, new AdhocTasksMoveModel { TaskIds = [task.Id], FolderId = target.Id }));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().MoveTasks(employee, new AdhocTasksMoveModel { TaskIds = [], FolderId = target.Id }));
+        Assert.That((await ReadTaskAsync(task.Id)).FolderId, Is.Null);
+    }
+
+    [Test]
+    public async Task NoRoleCaller_IsRefused_OnTreeMoveAndDelete()
+    {
+        var folder = await FolderAsync("Drift");
+        var other = await FolderAsync("Andet", null, 2048);
+        var nobody = await NoRoleAsync();
+
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => Sut().GetTree(nobody));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().Move(nobody, folder.Id, new AdhocFolderMoveModel { ParentId = other.Id }));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => Sut().Delete(nobody, folder.Id, true));
+        Assert.That((await ReadFolderAsync(folder.Id)).ParentId, Is.Null);
+    }
+
+    [Test]
     public async Task BulkMove_MissingTask_OrRemovedFolder_IsRefused()
     {
         var property = await PropertyAsync();
@@ -512,7 +563,8 @@ public class AdhocFolderServiceTests : TestBaseSetup
         var removed = await FolderAsync("Gammel");
         await Sut().Delete(Owner, removed.Id, false);
 
-        await Assert.ThrowsAsync<AdhocTaskNotFoundException>(() =>
+        // An unknown id is refused like a forbidden one, so existence is never revealed.
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
             Sut().MoveTasks(Owner, new AdhocTasksMoveModel { TaskIds = [task.Id, 999999] }));
         await Assert.ThrowsAsync<ArgumentException>(() =>
             Sut().MoveTasks(Owner, new AdhocTasksMoveModel { TaskIds = [task.Id], FolderId = removed.Id }));

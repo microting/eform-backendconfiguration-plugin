@@ -15,6 +15,11 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
 /// <inheritdoc />
+/// <remarks>
+/// Every structural write (create, move, delete) runs in one transaction that first locks the live folder rows
+/// (<c>SELECT … FOR UPDATE</c>), so two concurrent moves are serialised and the W11 rules are always checked against
+/// the committed tree: no cycle, never a fourth level.
+/// </remarks>
 public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdhocAccessResolver accessResolver)
     : IAdhocFolderService
 {
@@ -40,18 +45,15 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
             throw new AdhocTaskUnauthorizedException("The caller has no Adhoc role.");
         }
 
-        var folders = await LiveFoldersAsync(tracked: false);
+        var tree = await LiveTreeAsync();
         var direct = await OpenCountsAsync(access);
-
-        var byParent = folders.ToLookup(f => f.ParentId);
-        var liveIds = folders.Select(f => f.Id).ToHashSet();
-        var result = new List<AdhocFolderModel>(folders.Count);
+        var result = new List<AdhocFolderModel>();
 
         int Visit(AdhocFolder folder, int depth)
         {
             var model = ToModel(folder, depth, direct.GetValueOrDefault(folder.Id));
             result.Add(model);
-            foreach (var child in Ordered(byParent[folder.Id]))
+            foreach (var child in Ordered(tree.ChildrenOf(folder.Id)))
             {
                 model.OpenCountInclSub += Visit(child, depth + 1);
             }
@@ -59,8 +61,8 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
             return model.OpenCountInclSub;
         }
 
-        // A folder whose parent is not live would be unreachable; it is shown at the top level instead of vanishing.
-        foreach (var root in Ordered(folders.Where(f => f.ParentId == null || !liveIds.Contains(f.ParentId.Value))))
+        // A folder whose parent is not live is shown at the top level instead of vanishing.
+        foreach (var root in Ordered(tree.ChildrenOf(null)))
         {
             Visit(root, 1);
         }
@@ -68,27 +70,30 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
         return result;
     }
 
+    public async Task<bool> Exists(int folderId) =>
+        await db.AdhocFolders.AnyAsync(f => f.Id == folderId && f.WorkflowState != Removed);
+
     public async Task<string?> PathOf(int? folderId)
     {
-        if (folderId == null)
+        if (folderId is not { } id)
         {
             return null;
         }
 
-        var folders = await LiveFoldersAsync(tracked: false);
-        return folders.Any(f => f.Id == folderId.Value) ? AdhocFolderTree.Path(folders, folderId.Value) : null;
+        var tree = await LiveTreeAsync();
+        return tree.Contains(id) ? tree.Path(id) : null;
     }
 
     public async Task<IReadOnlyDictionary<int, string>> Paths()
     {
-        var folders = await LiveFoldersAsync(tracked: false);
-        return folders.ToDictionary(f => f.Id, f => AdhocFolderTree.Path(folders, f.Id));
+        var tree = await LiveTreeAsync();
+        return tree.All.ToDictionary(f => f.Id, f => tree.Path(f.Id));
     }
 
     public async Task<IReadOnlyList<int>> SubtreeIds(int folderId)
     {
-        var folders = await LiveFoldersAsync(tracked: false);
-        return folders.Any(f => f.Id == folderId) ? AdhocFolderTree.SubtreeIds(folders, folderId) : [];
+        var tree = await LiveTreeAsync();
+        return tree.Contains(folderId) ? tree.SubtreeIds(folderId) : [];
     }
 
     // ------------------------------------------------------------------
@@ -102,23 +107,26 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
 
         return await AdhocWrite.InTransactionAsync(db, async () =>
         {
-            var folders = await LiveFoldersAsync(tracked: false);
+            var tree = await LockedTreeAsync();
             var parentId = model.ParentId;
-            if (parentId != null)
+            var depth = 1;
+            if (parentId is { } requested)
             {
-                RequireLive(folders, parentId.Value);
+                RequireLive(tree, requested);
+                var parentDepth = tree.Depth(requested);
                 // W9: "Ny mappe" under a level-3 folder creates a sibling of it.
-                if (AdhocFolderTree.Depth(folders, parentId.Value) >= MaxDepth)
+                if (parentDepth >= MaxDepth)
                 {
-                    parentId = folders.Single(f => f.Id == parentId.Value).ParentId;
+                    parentId = tree[requested].ParentId;
+                    parentDepth--;
                 }
+
+                depth = parentDepth + 1;
             }
 
-            var last = folders.Where(f => f.ParentId == parentId).Select(f => (int?)f.SortOrder).Max();
+            var last = tree.ChildrenOf(parentId).Select(f => (int?)f.SortOrder).Max();
             var folder = new AdhocFolder { Name = name, ParentId = parentId, SortOrder = (last ?? 0) + SortGap };
             await folder.Create(db);
-
-            var depth = parentId == null ? 1 : AdhocFolderTree.Depth(folders, parentId.Value) + 1;
             return ToModel(folder, depth, 0);
         });
     }
@@ -128,13 +136,12 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
         var name = ValidName(model.Name);
         await RequireManageFoldersAsync(actor);
 
-        var folders = await LiveFoldersAsync(tracked: true);
-        var folder = RequireLive(folders, folderId);
+        var folder = await db.AdhocFolders.FirstOrDefaultAsync(f => f.Id == folderId && f.WorkflowState != Removed)
+                     ?? throw NotFound(folderId);
         folder.Name = name;
         await folder.Update(db);
 
-        var tree = await GetTree(actor);
-        return tree.Single(f => f.Id == folderId);
+        return (await GetTree(actor)).Single(f => f.Id == folderId);
     }
 
     // ------------------------------------------------------------------
@@ -147,31 +154,37 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
 
         await AdhocWrite.InTransactionAsync(db, async () =>
         {
-            var folders = await LiveFoldersAsync(tracked: true);
-            var folder = RequireLive(folders, folderId);
+            var tree = await LockedTreeAsync();
+            var folder = RequireLive(tree, folderId);
             var parentId = model.ParentId;
+
+            // Dropped on its own place: nothing to do.
+            if (model.BeforeId == folderId && parentId == folder.ParentId)
+            {
+                return true;
+            }
 
             if (parentId == folderId)
             {
                 throw new AdhocFolderValidationException(AdhocFolderValidationException.IntoItself);
             }
 
-            if (parentId != null)
+            if (parentId is { } target)
             {
-                RequireLive(folders, parentId.Value);
-                if (AdhocFolderTree.IsDescendant(folders, folderId, parentId.Value))
+                RequireLive(tree, target);
+                if (tree.IsDescendant(folderId, target))
                 {
                     throw new AdhocFolderValidationException(AdhocFolderValidationException.IntoOwnSubfolder);
                 }
             }
 
-            var parentDepth = parentId == null ? 0 : AdhocFolderTree.Depth(folders, parentId.Value);
-            if (parentDepth + AdhocFolderTree.Height(folders, folderId) > MaxDepth)
+            var parentDepth = parentId is { } p ? tree.Depth(p) : 0;
+            if (parentDepth + tree.Height(folderId) > MaxDepth)
             {
                 throw new AdhocFolderValidationException(AdhocFolderValidationException.TooDeep, folder.Name);
             }
 
-            var siblings = Ordered(folders.Where(f => f.ParentId == parentId && f.Id != folderId)).ToList();
+            var siblings = Ordered(tree.ChildrenOf(parentId).Where(f => f.Id != folderId)).ToList();
             folder.SortOrder = await SortOrderBeforeAsync(siblings, model.BeforeId);
             folder.ParentId = parentId;
             await folder.Update(db);
@@ -224,14 +237,14 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
 
         return await AdhocWrite.InTransactionAsync(db, async () =>
         {
-            var folders = await LiveFoldersAsync(tracked: true);
-            RequireLive(folders, folderId);
-            var subtree = AdhocFolderTree.SubtreeIds(folders, folderId);
+            var tree = await LockedTreeAsync();
+            RequireLive(tree, folderId);
+            var subtree = tree.SubtreeIds(folderId);
 
             // Every task in the subtree, also ones outside the caller's scope: none may keep a removed folder.
             var tasks = await db.AdhocTasks.AsNoTracking()
                 .Where(t => t.FolderId != null && subtree.Contains(t.FolderId.Value) && t.WorkflowState != Removed)
-                .Select(t => new { t.Id, t.PropertyId, t.FolderId })
+                .Select(t => new TaskRef(t.Id, t.PropertyId, t.FolderId))
                 .ToListAsync();
 
             var result = new AdhocFolderDeleteResult
@@ -243,18 +256,12 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
                 return result;
             }
 
-            var taskIds = tasks.Select(t => t.Id).ToList();
-            await SetFolderAsync(taskIds, null);
-            foreach (var task in tasks)
-            {
-                await AppendMovedAsync(access, task.Id, task.PropertyId, task.FolderId, null, "");
-            }
+            await MoveTasksToFolderAsync(access, tasks, null, "");
 
             // Deepest first, so no live folder ever points at a removed parent.
-            foreach (var folder in folders.Where(f => subtree.Contains(f.Id))
-                         .OrderByDescending(f => AdhocFolderTree.Depth(folders, f.Id)))
+            foreach (var id in Enumerable.Reverse(subtree))
             {
-                await folder.Delete(db);
+                await tree[id].Delete(db);
             }
 
             return result;
@@ -267,67 +274,72 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
 
     public async Task<AdhocTasksMoveResult> MoveTasks(AdhocActor actor, AdhocTasksMoveModel model)
     {
-        var access = await accessResolver.ResolveAsync(actor);
+        var access = await RequireManageFoldersAsync(actor);
         var ids = (model.TaskIds ?? []).Distinct().ToList();
         if (ids.Count == 0)
         {
             return new AdhocTasksMoveResult();
         }
 
-        var tasks = await db.AdhocTasks.AsNoTracking()
-            .Where(t => ids.Contains(t.Id) && t.WorkflowState != Removed)
-            .ToListAsync();
-        var missing = ids.Except(tasks.Select(t => t.Id)).ToList();
-        if (missing.Count > 0)
-        {
-            throw new AdhocTaskNotFoundException(missing[0]);
-        }
-
-        // Every task is checked before anything is written: one refusal refuses the whole request.
-        foreach (var task in tasks)
-        {
-            AdhocPolicy.Require(AdhocOperation.ManageFolders, access, Facts(task));
-        }
-
         var target = model.FolderId;
-        var toPath = "";
-        if (target != null)
+        return await AdhocWrite.InTransactionAsync(db, async () =>
         {
-            toPath = await PathOf(target)
-                     ?? throw new ArgumentException($"Adhoc folder {target.Value} was not found.");
-        }
+            var tasks = await db.AdhocTasks.AsNoTracking()
+                .Where(t => ids.Contains(t.Id) && t.WorkflowState != Removed)
+                .ToListAsync();
 
-        var moving = tasks.Where(t => t.FolderId != target).ToList();
-        if (moving.Count == 0)
-        {
-            return new AdhocTasksMoveResult();
-        }
-
-        await AdhocWrite.InTransactionAsync(db, async () =>
-        {
-            await SetFolderAsync(moving.Select(t => t.Id).ToList(), target);
-            foreach (var task in moving)
+            // Every task is checked before anything is written, and an unknown id is refused like a forbidden one,
+            // so the answer never tells which tasks exist outside the caller's scope.
+            var missing = ids.Except(tasks.Select(t => t.Id)).ToList();
+            if (missing.Count > 0)
             {
-                await AppendMovedAsync(access, task.Id, task.PropertyId, task.FolderId, target, toPath);
+                throw new AdhocTaskUnauthorizedException($"May not move adhoc task {missing[0]}.");
             }
 
-            return true;
-        });
+            foreach (var task in tasks)
+            {
+                AdhocPolicy.Require(AdhocOperation.ManageFolders, access, Facts(task));
+            }
 
-        return new AdhocTasksMoveResult { Moved = moving.Count };
+            var toPath = "";
+            if (target is { } folderId)
+            {
+                // Locking the target row makes a concurrent Delete of it wait (or this move fail after it).
+                // Not composed (no Any/Count): the locking clause must stay the outermost statement.
+                var locked = await db.AdhocFolders
+                    .FromSql($"SELECT * FROM AdhocFolders WHERE Id = {folderId} AND WorkflowState <> {Removed} FOR UPDATE")
+                    .AsNoTracking().ToListAsync();
+                if (locked.Count == 0)
+                {
+                    throw NotFound(folderId);
+                }
+
+                toPath = (await LiveTreeAsync()).Path(folderId);
+            }
+
+            var moving = tasks.Where(t => t.FolderId != target)
+                .Select(t => new TaskRef(t.Id, t.PropertyId, t.FolderId)).ToList();
+            await MoveTasksToFolderAsync(access, moving, target, toPath);
+            return new AdhocTasksMoveResult { Moved = moving.Count };
+        });
     }
 
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
-    private async Task<List<AdhocFolder>> LiveFoldersAsync(bool tracked)
-    {
-        var query = db.AdhocFolders.Where(f => f.WorkflowState != Removed);
-        return await (tracked ? query : query.AsNoTracking()).ToListAsync();
-    }
+    private sealed record TaskRef(int Id, int PropertyId, int? FolderId);
 
-    /// <summary>Direct open counts per folder (one grouped query, W6), within the caller's property scope.</summary>
+    private async Task<AdhocFolderTree> LiveTreeAsync() =>
+        new(await db.AdhocFolders.AsNoTracking().Where(f => f.WorkflowState != Removed).ToListAsync());
+
+    /// <summary>The live folders, tracked and row-locked until the surrounding transaction ends.</summary>
+    private async Task<AdhocFolderTree> LockedTreeAsync() =>
+        new(await db.AdhocFolders
+            .FromSql($"SELECT * FROM AdhocFolders WHERE WorkflowState <> {Removed} FOR UPDATE")
+            .ToListAsync());
+
+    /// <summary>Direct open counts per folder (one grouped query, W6), within the caller's property scope (§12).</summary>
     private async Task<Dictionary<int, int>> OpenCountsAsync(AdhocAccess access)
     {
         var query = db.AdhocTasks.Where(t => t.WorkflowState != Removed && t.FolderId != null
@@ -345,17 +357,25 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
     }
 
     /// <summary>
-    /// The folder column only: no Version row and no EditVersion bump (spec §5.2, "Move to folder"); the event append
-    /// that follows touches UpdatedAt for delta sync.
+    /// Sets the folder column only - no Version row, no EditVersion bump (spec §5.2, "Move to folder") - and appends
+    /// one MovedToFolder event per task, which also touches UpdatedAt for delta sync.
     /// </summary>
-    private Task SetFolderAsync(List<int> taskIds, int? folderId) =>
-        db.AdhocTasks.Where(t => taskIds.Contains(t.Id))
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.FolderId, folderId));
+    private async Task MoveTasksToFolderAsync(AdhocAccess access, List<TaskRef> tasks, int? folderId, string toPath)
+    {
+        if (tasks.Count == 0)
+        {
+            return;
+        }
 
-    private Task AppendMovedAsync(AdhocAccess access, int taskId, int propertyId, int? fromFolderId, int? toFolderId,
-        string toPath) =>
-        AdhocEvents.AppendAsync(db, access, taskId, propertyId, AdhocEventType.MovedToFolder,
-            new { fromFolderId, toFolderId, toPath });
+        var taskIds = tasks.Select(t => t.Id).ToList();
+        await db.AdhocTasks.Where(t => taskIds.Contains(t.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.FolderId, folderId));
+        foreach (var task in tasks)
+        {
+            await AdhocEvents.AppendAsync(db, access, task.Id, task.PropertyId, AdhocEventType.MovedToFolder,
+                new { fromFolderId = task.FolderId, toFolderId = folderId, toPath });
+        }
+    }
 
     private async Task<AdhocAccess> RequireManageFoldersAsync(AdhocActor actor)
     {
@@ -369,9 +389,10 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
         new(task.Id, task.PropertyId, task.CreatedByWorkerId, task.CreatedByKind, task.CreatedByEformUserId,
             task.ExecutionRule, new HashSet<int>(), task.CompletedByWorkerId, task.CompletedByUserId);
 
-    private static AdhocFolder RequireLive(List<AdhocFolder> folders, int folderId) =>
-        folders.FirstOrDefault(f => f.Id == folderId)
-        ?? throw new ArgumentException($"Adhoc folder {folderId} was not found.");
+    private static AdhocFolder RequireLive(AdhocFolderTree tree, int folderId) =>
+        tree.Contains(folderId) ? tree[folderId] : throw NotFound(folderId);
+
+    private static ArgumentException NotFound(int folderId) => new($"Adhoc folder {folderId} was not found.");
 
     private static string ValidName(string? name)
     {

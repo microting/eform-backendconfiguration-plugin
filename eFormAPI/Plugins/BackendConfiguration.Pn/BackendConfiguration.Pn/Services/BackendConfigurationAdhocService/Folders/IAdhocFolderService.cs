@@ -30,6 +30,9 @@ public interface IAdhocFolderService
     /// <summary>All or nothing: refused when any task is missing or outside the caller's leader scope.</summary>
     Task<AdhocTasksMoveResult> MoveTasks(AdhocActor actor, AdhocTasksMoveModel model);
 
+    /// <summary>True for a live folder.</summary>
+    Task<bool> Exists(int folderId);
+
     /// <summary>The folder's path joined with " › "; null for null or a removed folder.</summary>
     Task<string?> PathOf(int? folderId);
 

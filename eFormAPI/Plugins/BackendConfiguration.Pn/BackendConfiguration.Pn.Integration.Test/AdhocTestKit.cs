@@ -24,10 +24,35 @@ public static class AdhocTestKit
     /// (no SDK: names stay empty), <paramref name="tags"/> to a substitute with no group members.
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
-        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null) =>
-        new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
-            photos ?? new FakeAdhocPhotoStorage(), new AdhocAccessResolver(db),
-            tags ?? Substitute.For<IWorkerTagMembershipService>(), new AdhocFolderService(db, new AdhocAccessResolver(db)));
+        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null)
+    {
+        var access = new AdhocAccessResolver(db);
+        return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
+            photos ?? new FakeAdhocPhotoStorage(), access, tags ?? Substitute.For<IWorkerTagMembershipService>(),
+            new AdhocFolderService(db, access));
+    }
+
+    private static int _nextSiteId = 90000;
+
+    /// <summary>A site id no seeded PropertyWorker row uses, unique across fixtures.</summary>
+    public static int NextSiteId() => Interlocked.Increment(ref _nextSiteId);
+
+    /// <summary>
+    /// Empties every Adhoc* table (taken from the EF model, so new tables are included). Tasks point at folders and
+    /// folders at their parents without cascade, so the FK checks are off for the statement.
+    /// </summary>
+    public static Task CleanAdhocAsync(BackendConfigurationPnDbContext db)
+    {
+        var tables = db.Model.GetEntityTypes()
+            .Select(e => e.GetTableName())
+            .Where(t => t != null && t.StartsWith("Adhoc", StringComparison.Ordinal))
+            .Distinct()
+            .Select(t => $"DELETE FROM `{t}`;");
+#pragma warning disable EF1002 // table names from the EF model, not user input
+        return db.Database.ExecuteSqlRawAsync(
+            $"SET FOREIGN_KEY_CHECKS = 0; {string.Join(" ", tables)} SET FOREIGN_KEY_CHECKS = 1;");
+#pragma warning restore EF1002
+    }
 
     /// <summary>A worker calling from the app; <paramref name="newClient"/> sends the x-adhoc-client-version header.</summary>
     public static AdhocActor Worker(int siteId, bool newClient = false) =>
