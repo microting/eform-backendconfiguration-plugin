@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
@@ -226,6 +227,9 @@ public class SecurityGroupBackfillService(
             workers = workers
                 .Select(x => x with { Email = WorkerEmailSanitizer.Clean(x.Email) })
                 .Where(x => !string.IsNullOrEmpty(x.Email))
+                // A phone-only worker's synthetic address belongs to its phone-only login (UserName = the number),
+                // which the save creates; the sweep never makes an e-mail-shaped login for it.
+                .Where(x => !PhoneOnlyLogin.IsSynthetic(x.Email))
                 .ToList();
 
             // One round trip per batch to find which of these emails already have an
