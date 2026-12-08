@@ -34,7 +34,12 @@ public sealed class AdhocActorResolver(
     public const string ClientVersionHeader = "x-adhoc-client-version";
     public const string NoSiteDetail = "Caller has no resolvable SDK worker/site identity.";
 
-    public async Task<AdhocActor> ResolveWebAsync()
+    // The access filter and the action resolve the same request: once per scope (a failed lookup stays failed).
+    private Task<AdhocActor>? _web;
+
+    public Task<AdhocActor> ResolveWebAsync() => _web ??= ResolveWebCoreAsync();
+
+    private async Task<AdhocActor> ResolveWebCoreAsync()
     {
         var userId = userService.UserId;
         var sites = await LiveSitesOfCurrentUserAsync();

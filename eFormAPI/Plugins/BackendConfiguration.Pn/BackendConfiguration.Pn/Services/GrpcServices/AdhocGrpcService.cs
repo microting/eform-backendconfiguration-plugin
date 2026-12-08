@@ -33,6 +33,11 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>UploadPhoto</c>/<c>GetPhoto</c> follow the same meta-first streaming shape as
 /// <c>EventsGrpcService.UploadPhoto</c>/a 64KB-chunked download, delegating storage to the service.
 ///
+/// No <c>[Authorize]</c>, although §6.3 asks for it: the host maps plugin endpoints after <c>UseRouting</c> without
+/// <c>UseAuthorization</c>, so endpoint authorization metadata would fail EVERY call (the same reason
+/// <c>BackendConfigurationHub</c> has none). A token-less caller has no current user, so the actor resolver answers
+/// <c>Unauthenticated</c> before the service is reached.
+///
 /// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
 /// <c>RemovePhoto</c> S2 (WS-G), <c>Reassign</c> S5 (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> /
 /// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from

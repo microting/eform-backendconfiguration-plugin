@@ -44,13 +44,14 @@ using Services.BackendConfigurationLocalizationService;
 /// caller as an <see cref="AdhocActor"/> (<see cref="IAdhocActorResolver.ResolveWebAsync"/>) and forwards it; what the
 /// actor may do is decided in the service by <see cref="AdhocPolicy"/> (spec §6.3), never here.
 ///
-/// Reach is bounded twice, server-side: the class-level plugin-access policy keeps users without backend-configuration
-/// access out entirely, and with <c>AdhocAccessEnforced</c> on, a web user without any Adhoc role is refused by the
-/// service. With it off (the default, §7.4) every web actor is Owner everywhere - the behaviour before M6 - but writes
+/// Reach is bounded server-side: the class-level plugin-access policy keeps users without backend-configuration access
+/// out entirely; with <c>AdhocAccessEnforced</c> on, <see cref="AdhocAccessFilter"/> answers 403 to a web user without
+/// any Adhoc role, and the service's policy scopes the rest. With it off (the default, §7.4) every web actor is Owner everywhere - the behaviour before M6 - but writes
 /// now carry the real actor instead of the synthetic worker id 0. Do NOT rely on the Angular route guard: it only hides
 /// the page.
 /// </summary>
 [Authorize(Policy = BackendConfigurationClaims.AccessBackendConfigurationPlugin)]
+[TypeFilter(typeof(AdhocAccessFilter))]
 [Route("api/backend-configuration-pn/adhoc")]
 public class AdhocController : Controller
 {
