@@ -73,6 +73,8 @@ public class AdhocGrpcService(
         };
         response.PropertyIds.AddRange(properties.Select(p => p.Id.ToString(CultureInfo.InvariantCulture)));
         response.SiteIds.AddRange(actor.SiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        var me = await adhocService.GetMe(actor).ConfigureAwait(false);
+        response.TimeZone = me?.TimeZone ?? string.Empty;
         return response;
     }
 
@@ -576,7 +578,8 @@ public class AdhocGrpcService(
             Completed = model.Completed,
             CompletedBy = model.CompletedByWorkerId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             Archived = model.Archived,
-            // S1 fields; status, events, group_ids and seen_by_me stay default until WS-H/WS-J/WS-K.
+            // The proto enum has the base enum's numbers (WS-D P2). group_ids and seen_by_me stay default until WS-J/WS-K.
+            Status = (AdhocStatus)(int)model.Status,
             CreatedByName = model.CreatedByName ?? string.Empty,
             CompletedByName = model.CompletedByName ?? string.Empty,
             EditVersion = model.EditVersion,
@@ -617,6 +620,7 @@ public class AdhocGrpcService(
             entry.ToWorkerIds.AddRange(l.ToWorkerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
             return entry;
         }));
+        task.Events.AddRange(model.Events.Select(MapEvent));
         task.Comments.AddRange(model.Comments.Select(c => new AdhocComment
         {
             AuthorId = c.AuthorWorkerId.ToString(CultureInfo.InvariantCulture),
@@ -626,6 +630,27 @@ public class AdhocGrpcService(
         }));
 
         return task;
+    }
+
+    /// <summary>One timeline entry (spec §14); a synthesized event has no row, so its id is "".</summary>
+    private static AdhocEvent MapEvent(AdhocEventModel model)
+    {
+        static IEnumerable<string> Ids(IEnumerable<int> ids) => ids.Select(id => id.ToString(CultureInfo.InvariantCulture));
+
+        var wire = new AdhocEvent
+        {
+            Id = model.Id > 0 ? model.Id.ToString(CultureInfo.InvariantCulture) : string.Empty,
+            Type = (AdhocEventType)(int)model.Type,
+            ActorId = model.ActorSiteId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            ActorName = model.ActorName ?? string.Empty,
+            At = Timestamp.FromDateTime(DateTime.SpecifyKind(model.OccurredAt, DateTimeKind.Utc)),
+            Text = model.Comment ?? string.Empty,
+        };
+        wire.AddedSiteIds.AddRange(Ids(model.AddedSiteIds));
+        wire.RemovedSiteIds.AddRange(Ids(model.RemovedSiteIds));
+        wire.AddedGroupIds.AddRange(Ids(model.AddedGroupIds));
+        wire.RemovedGroupIds.AddRange(Ids(model.RemovedGroupIds));
+        return wire;
     }
 
     private static AdhocTag MapTag(AdhocTagModel model) => new()

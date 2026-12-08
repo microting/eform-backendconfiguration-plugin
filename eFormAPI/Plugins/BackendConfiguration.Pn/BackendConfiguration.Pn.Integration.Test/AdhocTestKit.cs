@@ -24,12 +24,13 @@ public static class AdhocTestKit
     /// (no SDK: names stay empty), <paramref name="tags"/> to a substitute with no group members.
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
-        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null)
+        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null,
+        TimeProvider? clock = null)
     {
         var access = new AdhocAccessResolver(db);
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
             photos ?? new FakeAdhocPhotoStorage(), access, tags ?? NoGroups(),
-            new AdhocFolderService(db, access));
+            new AdhocFolderService(db, access), clock);
     }
 
     /// <summary>

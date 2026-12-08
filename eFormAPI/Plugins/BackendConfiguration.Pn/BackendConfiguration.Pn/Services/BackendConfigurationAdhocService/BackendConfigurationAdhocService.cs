@@ -60,7 +60,8 @@ public partial class BackendConfigurationAdhocService(
     IAdhocPhotoStorage photoStorage,
     IAdhocAccessResolver accessResolver,
     IWorkerTagMembershipService tagMembership,
-    IAdhocFolderService folders)
+    IAdhocFolderService folders,
+    TimeProvider? timeProvider = null)
     : IBackendConfigurationAdhocService
 {
     /// <summary>
@@ -398,7 +399,7 @@ public partial class BackendConfigurationAdhocService(
             comment.AuthorName = siteNames.GetValueOrDefault(comment.AuthorWorkerId, "");
         }
 
-        return new AdhocTaskModel
+        var model = new AdhocTaskModel
         {
             Id = task.Id,
             CreatedByWorkerId = task.CreatedByWorkerId,
@@ -411,7 +412,6 @@ public partial class BackendConfigurationAdhocService(
             TagIds = tagIds,
             Photos = photos,
             VisibleFrom = task.VisibleFrom,
-            Deadline = task.Deadline,
             VisibleReminder = task.VisibleReminder,
             DeadlineReminder = task.DeadlineReminder,
             DeadlineReminderRepeat = task.DeadlineReminderRepeat,
@@ -426,19 +426,21 @@ public partial class BackendConfigurationAdhocService(
             Archived = task.Archived,
             ArchivedAt = task.ArchivedAt,
             Comments = comments,
+            Status = EffectiveStatus(task),
             EditVersion = task.EditVersion,
             CreatedByName = string.IsNullOrEmpty(task.CreatedByName)
                 ? siteNames.GetValueOrDefault(task.CreatedByWorkerId, "")
                 : task.CreatedByName,
             CreatedByKind = task.CreatedByKind,
             CompletedByName = task.CompletedByName,
-            DeadlineDate = task.DeadlineDate,
-            DeadlineTimeMinutes = task.DeadlineTimeMinutes,
             FolderId = task.FolderId,
             Source = task.Source,
             SourceRef = task.SourceRef,
             UpdatedAt = task.UpdatedAt ?? task.CreatedAt,
         };
+        await MapDeadlineAsync(task, model);
+        await MapEventsAsync(task, model);
+        return model;
     }
 
     /// <summary>

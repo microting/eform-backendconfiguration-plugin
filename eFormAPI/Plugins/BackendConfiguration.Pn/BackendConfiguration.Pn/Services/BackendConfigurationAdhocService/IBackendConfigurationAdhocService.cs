@@ -72,6 +72,9 @@ public interface IBackendConfigurationAdhocService
 
     Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId);
 
+    /// <summary>Leader/owner "Gendan" (§5.2): Archived back to Done when it was completed, else New.</summary>
+    Task<AdhocTaskModel> Restore(AdhocActor actor, int taskId);
+
     /// <summary>Leader (Restore) or creator (Edit): clears archived and completed (§5.2 "Reopen" for old clients).</summary>
     Task<AdhocTaskModel> Reopen(AdhocActor actor, int taskId);
 
