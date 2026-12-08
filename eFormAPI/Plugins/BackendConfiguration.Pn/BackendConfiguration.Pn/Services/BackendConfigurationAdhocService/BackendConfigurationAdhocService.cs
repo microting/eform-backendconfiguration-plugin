@@ -106,7 +106,9 @@ public partial class BackendConfigurationAdhocService(
     /// <summary>
     /// The tasks <paramref name="access"/> may See, as SQL - the same rule as <see cref="AdhocPolicy"/>'s See:
     /// App (decision F5) = on an employee property AND (creator OR recipient OR everyone); Web = on a leader property,
-    /// OR creator, OR explicit/group recipient, OR (everyone AND on an employee property). Owner/Web Adhoc see all.
+    /// OR creator, OR explicit recipient, OR (group recipient or everyone, AND on an employee property). Owner/Web Adhoc
+    /// see all. Group membership is installation-wide in the SDK, so it is only trusted together with the actor's
+    /// employee row on the task's property - the same set LoadFactsAsync gets from the property-scoped lookup.
     /// </summary>
     private async Task<IQueryable<AdhocTaskEntity>> VisibleTasksAsync(IQueryable<AdhocTaskEntity> query, AdhocAccess access)
     {
@@ -141,8 +143,10 @@ public partial class BackendConfigurationAdhocService(
                 || (t.CreatedByKind == AdhocActorKind.User && t.CreatedByEformUserId == userId)
                 || dbContext.AdhocTaskAssignments.Any(a =>
                     a.AdhocTaskId == t.Id && siteIds.Contains(a.WorkerId) && a.WorkflowState != removed)
-                || dbContext.AdhocTaskGroupAssignments.Any(g =>
-                    g.AdhocTaskId == t.Id && tagIds.Contains(g.WorkerTagId) && g.WorkflowState != removed));
+                // Group membership counts only on the task's property (D-12): the employee row is what links it.
+                || (employeeProperties.Contains(t.PropertyId)
+                    && dbContext.AdhocTaskGroupAssignments.Any(g =>
+                        g.AdhocTaskId == t.Id && tagIds.Contains(g.WorkerTagId) && g.WorkflowState != removed)));
         }
 
         return query.Where(t =>

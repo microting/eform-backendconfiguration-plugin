@@ -68,6 +68,14 @@ public class AdhocController : Controller
         _localizationService = localizationService;
     }
 
+    /// <summary>Who the caller is to Adhoc: kind, name, role and reachable properties (spec §17.1).</summary>
+    [HttpGet]
+    [Route("me")]
+    public async Task<OperationDataResult<AdhocMeModel>> GetMe()
+    {
+        return await ExecuteAsync(actor => _adhocService.GetMe(actor), "ErrorWhileGettingAdhocTasks");
+    }
+
     // -----------------------------------------------------------------
     // Tasks
     // -----------------------------------------------------------------

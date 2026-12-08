@@ -338,4 +338,16 @@ public class AdhocControllerTests
         Assert.That(result.Success, Is.False);
         Assert.That(result.Message, Is.EqualTo("edit_conflict"));
     }
+
+    [Test]
+    public async Task GetMe_PassesTheResolvedWebActor()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.GetMe(Actor).Returns(new AdhocMeModel { Role = "adhoc" });
+
+        var result = await CreateSut(adhocService).GetMe();
+
+        Assert.That(result.Model.Role, Is.EqualTo("adhoc"));
+        await adhocService.Received(1).GetMe(Actor);
+    }
 }

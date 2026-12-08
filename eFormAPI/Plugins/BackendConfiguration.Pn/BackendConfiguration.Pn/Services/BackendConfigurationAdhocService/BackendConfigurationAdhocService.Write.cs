@@ -55,7 +55,7 @@ public partial class BackendConfigurationAdhocService
 
         var access = await accessResolver.ResolveAsync(actor);
         AdhocPolicy.Require(AdhocOperation.Create, access, null, model.PropertyId);
-        var workerId = actor.PrimarySiteId ?? 0;
+        var workerId = access.StampSiteFor(model.PropertyId) ?? 0;
 
         var entity = new AdhocTaskEntity
         {
@@ -72,10 +72,10 @@ public partial class BackendConfigurationAdhocService
             VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes,
             ExecutionRule = model.ExecutionRule,
-            CreatedByWorkerId = workerId,
             Completed = false,
             Archived = false,
         };
+        StampCreator(entity, access);
         await entity.Create(dbContext);
 
         foreach (var tagId in model.TagIds.Distinct())
@@ -148,7 +148,7 @@ public partial class BackendConfigurationAdhocService
         task.ExecutionRule = model.ExecutionRule;
         await task.Update(dbContext);
 
-        var assignedWorkerIds = await ReconcileAssignmentsAsync(taskId, actor.PrimarySiteId ?? 0, model.AssignedWorkerIds);
+        var assignedWorkerIds = await ReconcileAssignmentsAsync(taskId, access.StampSiteFor(model.PropertyId) ?? 0, model.AssignedWorkerIds);
         await ReconcileTagsAsync(taskId, model.TagIds);
         await ReconcilePhotosAsync(taskId, model.PhotoIds);
 
@@ -161,7 +161,7 @@ public partial class BackendConfigurationAdhocService
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
         AdhocPolicy.Require(AdhocOperation.Create, access, null, source.PropertyId);
         var sourceAssignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        var workerId = actor.PrimarySiteId ?? 0;
+        var workerId = access.StampSiteFor(source.PropertyId) ?? 0;
 
         // New task, created by the copier (not the original's creator) -
         // REST "duplicate" semantics; starts uncompleted/unarchived
@@ -181,10 +181,10 @@ public partial class BackendConfigurationAdhocService
             VisibleReminderTimeMinutes = source.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = source.DeadlineReminderTimeMinutes,
             ExecutionRule = source.ExecutionRule,
-            CreatedByWorkerId = workerId,
             Completed = false,
             Archived = false,
         };
+        StampCreator(copy, access);
         await copy.Create(dbContext);
 
         var sourceTagIds = await dbContext.AdhocTaskTags
@@ -233,13 +233,16 @@ public partial class BackendConfigurationAdhocService
                 .ToListAsync();
             foreach (var comment in sourceComments)
             {
-                // AuthorWorkerId/Text preserved verbatim; CreatedAt cannot be
+                // Author*/Text preserved verbatim; CreatedAt cannot be
                 // preserved through the shared PnBase.Create helper (always
                 // stamps "now") - see the interface doc comment.
                 var commentCopy = new AdhocTaskComment
                 {
                     AdhocTaskId = copy.Id,
                     AuthorWorkerId = comment.AuthorWorkerId,
+                    AuthorKind = comment.AuthorKind,
+                    AuthorUserId = comment.AuthorUserId,
+                    AuthorName = comment.AuthorName,
                     Text = comment.Text,
                 };
                 await commentCopy.Create(dbContext);
@@ -247,5 +250,19 @@ public partial class BackendConfigurationAdhocService
         }
 
         return await MapToModelAsync(copy, sourceAssignedWorkerIds);
+    }
+
+    /// <summary>
+    /// Who created the row (§6.1): the R-3 site (0 for a web user without a site - the column is NOT NULL, decision
+    /// F2), the actor's kind, login (User kind only) and name snapshot, and where it came from.
+    /// </summary>
+    private static void StampCreator(AdhocTaskEntity task, AdhocAccess access)
+    {
+        var actor = access.Actor;
+        task.CreatedByWorkerId = access.StampSiteFor(task.PropertyId) ?? 0;
+        task.CreatedByKind = actor.Kind;
+        task.CreatedByEformUserId = actor.Kind == AdhocActorKind.User ? actor.UserId : null;
+        task.CreatedByName = actor.Name;
+        task.Source = actor.Channel == AdhocChannel.Web ? AdhocTaskSource.Web : AdhocTaskSource.App;
     }
 }

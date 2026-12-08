@@ -41,6 +41,7 @@ using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -57,7 +58,10 @@ public partial class BackendConfigurationAdhocService
         var comment = new AdhocTaskComment
         {
             AdhocTaskId = taskId,
-            AuthorWorkerId = actor.PrimarySiteId ?? 0,
+            AuthorWorkerId = access.StampSiteFor(task.PropertyId) ?? 0,
+            AuthorKind = actor.Kind,
+            AuthorUserId = actor.Kind == AdhocActorKind.User ? actor.UserId : null,
+            AuthorName = actor.Name,
             Text = text,
         };
         await comment.Create(dbContext);

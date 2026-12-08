@@ -333,11 +333,7 @@ public partial class BackendConfigurationAdhocService
             actorWorkerIds.Add(comment.AuthorWorkerId);
         }
 
-        var core = await coreHelper.GetCore().ConfigureAwait(false);
-        var sdkDbContext = core.DbContextHelper.GetDbContext();
-        var displayNamesById = await sdkDbContext.Sites
-            .Where(s => actorWorkerIds.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, s => s.Name);
+        var displayNamesById = await SiteNamesAsync(actorWorkerIds);
 
         string ActorName(int id) => displayNamesById.GetValueOrDefault(id, "");
 
@@ -354,13 +350,16 @@ public partial class BackendConfigurationAdhocService
                 TaskTitle = task.Title,
                 // Always the completion ("Løst") date - never ArchivedAt.
                 CompletedAt = task.CompletedAt!.Value,
-                CompletedByName = task.CompletedByWorkerId.HasValue ? ActorName(task.CompletedByWorkerId.Value) : "",
+                CompletedByName = !string.IsNullOrEmpty(task.CompletedByName) ? task.CompletedByName
+                    : task.CompletedByWorkerId.HasValue ? ActorName(task.CompletedByWorkerId.Value) : "",
                 Status = task.Archived ? AdhocTaskStatusFilter.Archived : AdhocTaskStatusFilter.Completed,
                 PropertyName = propertyNamesById.GetValueOrDefault(task.PropertyId, ""),
                 AreaName = task.AreaId.HasValue ? areaNamesById.GetValueOrDefault(task.AreaId.Value) : null,
                 TagNames = tagNamesByTask.GetValueOrDefault(task.Id, []),
                 LastCommentText = lastComment?.Text,
-                LastCommentAuthor = lastComment != null ? ActorName(lastComment.AuthorWorkerId) : null,
+                LastCommentAuthor = lastComment == null ? null
+                    : !string.IsNullOrEmpty(lastComment.AuthorName) ? lastComment.AuthorName
+                    : ActorName(lastComment.AuthorWorkerId),
                 LastCommentAt = lastComment?.CreatedAt,
             });
         }

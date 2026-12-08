@@ -139,13 +139,14 @@ public partial class BackendConfigurationAdhocService
 
     public async Task<List<AdhocTagModel>> ListTags(AdhocActor actor)
     {
-        var (workerId, isAdmin) = TagCaller(actor);
         var query = dbContext.AdhocTags
             .Where(t => t.WorkflowState != Constants.WorkflowStates.Removed);
 
-        if (!isAdmin)
+        // The web lists every label, the app the global ones plus the worker's own personal tags.
+        if (actor.Channel != AdhocChannel.Web)
         {
-            query = query.Where(t => t.OwnerWorkerId == null || t.OwnerWorkerId == workerId);
+            var siteIds = actor.SiteIds.ToList();
+            query = query.Where(t => t.OwnerWorkerId == null || siteIds.Contains(t.OwnerWorkerId.Value));
         }
 
         return await query
@@ -156,23 +157,21 @@ public partial class BackendConfigurationAdhocService
 
     public async Task<AdhocTagModel> CreateTag(AdhocActor actor, string name)
     {
-        var (workerId, isAdmin) = TagCaller(actor);
-        RequireRealIdentityOrAdmin(workerId, isAdmin, "create");
+        var personal = await RequireTagRightsAsync(actor, "create");
         var trimmedName = RequireNonEmptyTagName(name);
 
-        var tag = new AdhocTag { Name = trimmedName, OwnerWorkerId = isAdmin ? null : workerId };
+        var tag = new AdhocTag { Name = trimmedName, OwnerWorkerId = personal ? actor.PrimarySiteId : null };
         await tag.Create(dbContext);
 
-        return new AdhocTagModel { Id = tag.Id, Name = tag.Name, IsUserTag = !isAdmin };
+        return new AdhocTagModel { Id = tag.Id, Name = tag.Name, IsUserTag = personal };
     }
 
     public async Task<AdhocTagModel> RenameTag(AdhocActor actor, int tagId, string name)
     {
-        var (workerId, isAdmin) = TagCaller(actor);
-        RequireRealIdentityOrAdmin(workerId, isAdmin, "rename");
+        var personal = await RequireTagRightsAsync(actor, "rename");
         var trimmedName = RequireNonEmptyTagName(name);
 
-        var tag = await LoadManageableTagOrThrowAsync(workerId, tagId, isAdmin, "rename");
+        var tag = await LoadManageableTagOrThrowAsync(actor, personal, tagId, "rename");
 
         tag.Name = trimmedName;
         await tag.Update(dbContext);
@@ -182,9 +181,8 @@ public partial class BackendConfigurationAdhocService
 
     public async Task DeleteTag(AdhocActor actor, int tagId)
     {
-        var (workerId, isAdmin) = TagCaller(actor);
-        RequireRealIdentityOrAdmin(workerId, isAdmin, "delete");
-        var tag = await LoadManageableTagOrThrowAsync(workerId, tagId, isAdmin, "delete");
+        var personal = await RequireTagRightsAsync(actor, "delete");
+        var tag = await LoadManageableTagOrThrowAsync(actor, personal, tagId, "delete");
 
         var joins = await dbContext.AdhocTaskTags
             .Where(tt => tt.AdhocTagId == tagId && tt.WorkflowState != Constants.WorkflowStates.Removed)
@@ -334,23 +332,28 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
-    /// The tag rules before the M6 label rules (Task 5): web callers curate global tags and manage every tag; app
-    /// callers own personal tags on their primary site.
+    /// Labels (§6.3, Q15): the web and new app clients manage shared labels, which takes ManageLabels (a leader
+    /// anywhere; every web user while enforcement is off). An old app client - no x-adhoc-client-version header - keeps
+    /// the v1 personal tags it knows (decision F6) and needs a real site to own them. Returns true for that personal
+    /// mode.
     /// </summary>
-    private static (int WorkerId, bool FullAccess) TagCaller(AdhocActor actor) =>
-        (actor.PrimarySiteId ?? 0, actor.Channel == AdhocChannel.Web);
-
-    /// <summary>Identity 0 owns nothing: a caller without a site may not own a personal tag.</summary>
-    private static void RequireRealIdentityOrAdmin(int workerId, bool isAdmin, string action)
+    private async Task<bool> RequireTagRightsAsync(AdhocActor actor, string action)
     {
-        if (workerId == 0 && !isAdmin)
+        if (actor.Channel == AdhocChannel.App && !actor.IsNewClient)
         {
-            throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not {action} tags: dashboard callers must be admins.");
+            if (actor.PrimarySiteId is not > 0)
+            {
+                throw new AdhocTaskUnauthorizedException($"A caller without a site may not {action} personal tags.");
+            }
+
+            return true;
         }
+
+        AdhocPolicy.Require(AdhocOperation.ManageLabels, await accessResolver.ResolveAsync(actor), null);
+        return false;
     }
 
-    private async Task<AdhocTag> LoadManageableTagOrThrowAsync(int workerId, int tagId, bool isAdmin, string action)
+    private async Task<AdhocTag> LoadManageableTagOrThrowAsync(AdhocActor actor, bool personal, int tagId, string action)
     {
         var tag = await dbContext.AdhocTags
             .FirstOrDefaultAsync(t => t.Id == tagId && t.WorkflowState != Constants.WorkflowStates.Removed);
@@ -359,18 +362,11 @@ public partial class BackendConfigurationAdhocService
             throw new AdhocTagNotFoundException(tagId);
         }
 
-        // A full-access caller manages every tag — the global ones
-        // (OwnerWorkerId == null), which no worker owns and which would
-        // otherwise be unmanageable by anyone, and equally another worker's
-        // personal, phone-created tag. Since 2026-08-24 that is every web
-        // caller, not just admins: an accepted consequence of the "web is
-        // unrestricted" decision. Without the flag a caller manages only
-        // tags they own themselves — which is what holds the gRPC path
-        // narrow.
-        if (!isAdmin && tag.OwnerWorkerId != workerId)
+        // Personal mode manages only the worker's own tags; ManageLabels manages every tag.
+        if (personal && (tag.OwnerWorkerId == null || !actor.SiteIds.Contains(tag.OwnerWorkerId.Value)))
         {
             throw new AdhocTaskUnauthorizedException(
-                $"Worker {workerId} may not {action} tag {tagId}: not the owner.");
+                $"Worker {actor.PrimarySiteId} may not {action} tag {tagId}: not the owner.");
         }
 
         return tag;
