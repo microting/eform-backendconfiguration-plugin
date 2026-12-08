@@ -568,7 +568,6 @@ public class AdhocGrpcServiceMappingTests
     {
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.Reassign(new ReassignRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(Reassign)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(MarkSeen)");
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.RemovePhoto(new RemoveTaskPhotoRequest { TaskId = "42", PhotoId = "99" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(RemovePhoto)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(GetCreatePolicy)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");
     }
@@ -587,6 +586,30 @@ public class AdhocGrpcServiceMappingTests
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.Unimplemented));
         Assert.That(adhocService.ReceivedCalls(), Is.Empty, "a stub must not reach the service");
         Assert.That(resolver.ReceivedCalls(), Is.Empty, "a stub must not resolve the caller");
+    }
+
+    [Test]
+    public async Task RemovePhoto_MapsIdsAndReturnsTheTask()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.RemovePhoto(Site7(), 42, 99).Returns(SampleTask());
+
+        var response = await sut.RemovePhoto(new RemoveTaskPhotoRequest { TaskId = "42", PhotoId = "99" }, Ctx());
+
+        await adhocService.Received(1).RemovePhoto(Site7(), 42, 99);
+        Assert.That(response.Task.Id, Is.EqualTo("42"));
+    }
+
+    [Test]
+    public async Task RemovePhoto_PhotoNotFound_MapsToRpcNotFound()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.RemovePhoto(Site7(), 42, 99).Returns<AdhocTaskModel>(_ => throw new AdhocTaskPhotoNotFoundException(99));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.RemovePhoto(new RemoveTaskPhotoRequest { TaskId = "42", PhotoId = "99" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
     }
 
     [Test]
@@ -672,15 +695,39 @@ public class AdhocGrpcServiceMappingTests
     }
 
     [Test]
-    public async Task ListTasks_WithACursor_StillReturnsTheFullList_AndNoDeltaFields()
+    public async Task ListTasks_WithACursor_UsesTheDelta_AndMapsEveryDeltaField()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListTasksDelta(Site7(), TaskScopeFilter.Mine, 10, "638000000000000000").Returns(
+            new AdhocTaskDeltaModel
+            {
+                Tasks = [SampleTask(42)],
+                RemovedTaskIds = [44],
+                VisibleTaskIds = [42, 43],
+                NextCursor = "638000000000000099",
+                FullResync = true,
+            });
+
+        var response = await sut.ListTasks(
+            new ListTasksRequest { Scope = TaskScope.Mine, PropertyId = "10", Cursor = "638000000000000000" }, Ctx());
+
+        await adhocService.DidNotReceiveWithAnyArgs().ListTasks(default!, default, default);
+        Assert.That(response.Tasks.Select(t => t.Id), Is.EqualTo(new[] { "42" }));
+        Assert.That(response.RemovedTaskIds, Is.EqualTo(new[] { "44" }));
+        Assert.That(response.VisibleTaskIds, Is.EqualTo(new[] { "42", "43" }));
+        Assert.That(response.NextCursor, Is.EqualTo("638000000000000099"));
+        Assert.That(response.FullResync, Is.True);
+    }
+
+    [Test]
+    public async Task ListTasks_WithoutACursor_IsTheFullList_AndNoDeltaFields()
     {
         var (sut, adhocService, _) = NewSut();
         adhocService.ListTasks(Site7(), TaskScopeFilter.All, null).Returns([SampleTask(42), SampleTask(43)]);
 
-        var response = await sut
-            .ListTasks(new ListTasksRequest { Cursor = "638000000000000000" }, Ctx());
+        var response = await sut.ListTasks(new ListTasksRequest(), Ctx());
 
-        await adhocService.Received(1).ListTasks(Site7(), TaskScopeFilter.All, null);
+        await adhocService.DidNotReceiveWithAnyArgs().ListTasksDelta(default!, default, default, default!);
         Assert.That(response.Tasks.Select(t => t.Id), Is.EqualTo(new[] { "42", "43" }));
         Assert.That(response.RemovedTaskIds, Is.Empty);
         Assert.That(response.VisibleTaskIds, Is.Empty);

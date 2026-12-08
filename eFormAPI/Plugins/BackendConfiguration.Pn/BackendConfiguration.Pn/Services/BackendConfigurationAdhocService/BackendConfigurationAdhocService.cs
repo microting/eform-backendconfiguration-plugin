@@ -298,20 +298,31 @@ public partial class BackendConfigurationAdhocService(
         }
     }
 
-    private async Task ReconcilePhotosAsync(int taskId, List<int> keepPhotoIds)
+    /// <summary>
+    /// The legacy keep-set (old apps, §10.3): a photo missing from <paramref name="keepPhotoIds"/> is soft-deleted only
+    /// when it is a legacy photo (no uploader) or the caller's own upload (decision G5). Another user's photo the
+    /// caller has not synced yet survives. Each removal writes PhotoRemoved {photoId}, as RemovePhoto does.
+    /// </summary>
+    private async Task ReconcilePhotosAsync(AdhocAccess access, AdhocTaskEntity task, List<int> keepPhotoIds)
     {
         var keepSet = keepPhotoIds.Distinct().ToList();
 
         var existingPhotos = await dbContext.AdhocTaskPhotos
-            .Where(p => p.AdhocTaskId == taskId && p.WorkflowState != Constants.WorkflowStates.Removed)
+            .Where(p => p.AdhocTaskId == task.Id && p.WorkflowState != Constants.WorkflowStates.Removed)
             .ToListAsync();
 
-        var toRemove = existingPhotos.Where(p => !keepSet.Contains(p.Id)).ToList();
-        foreach (var photo in toRemove)
+        foreach (var photo in existingPhotos.Where(p => !keepSet.Contains(p.Id) && IsLegacyOrOwnPhoto(access.Actor, p)))
         {
             await photo.Delete(dbContext);
+            await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.PhotoRemoved,
+                new AdhocPhotoPayload(photo.Id));
         }
     }
+
+    private static bool IsLegacyOrOwnPhoto(AdhocActor actor, AdhocTaskPhoto photo) =>
+        (photo.UploadedByWorkerId == null && photo.UploadedByUserId == null)
+        || (photo.UploadedByWorkerId is { } siteId && actor.SiteIds.Contains(siteId))
+        || (photo.UploadedByUserId != null && photo.UploadedByUserId == actor.UserId);
 
     // --- Loading / mapping ---
 

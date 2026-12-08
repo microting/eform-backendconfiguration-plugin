@@ -236,7 +236,8 @@ public class AdhocServiceCopyTests : TestBaseSetup
         // Soft-delete the SOURCE task's photo row (e.g. via UpdateTask's
         // photo-list reconciliation omitting it) - the sibling copy's photo
         // row, sharing the same UploadedDataId, must remain readable.
-        var updateModel = MakeCreateModel(property.Id); // PhotoIds defaults to [] - omits photoId.
+        var updateModel = MakeCreateModel(property.Id);
+        updateModel.PhotoIds = []; // omits photoId (null would leave the photos alone, decision G6)
         await sut.UpdateTask(AdhocTestKit.Owner(), source.Id, updateModel);
 
         var (content, _) = await sut.GetPhoto(AdhocTestKit.Owner(), copiedPhotoId);

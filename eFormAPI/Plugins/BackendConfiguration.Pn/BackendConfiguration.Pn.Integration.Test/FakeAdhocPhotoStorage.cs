@@ -23,9 +23,14 @@ namespace BackendConfiguration.Pn.Integration.Test;
 public class FakeAdhocPhotoStorage : IAdhocPhotoStorage
 {
     private readonly ConcurrentDictionary<string, byte[]> _blobs = new();
+    private int _putCount;
+
+    /// <summary>How many blobs were written (an idempotent replay must not write another).</summary>
+    public int PutCount => _putCount;
 
     public Task PutAsync(string fileName, Stream content)
     {
+        System.Threading.Interlocked.Increment(ref _putCount);
         using var ms = new MemoryStream();
         content.CopyTo(ms);
         _blobs[fileName] = ms.ToArray();

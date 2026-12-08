@@ -107,6 +107,49 @@ public static class AdhocTestKit
               VALUES ({0}, {1}, {2}, {2}, 1, {3}, 1, 1)",
             AdhocSettings.AccessEnforcedName, on ? "true" : "false", DateTime.UtcNow, Constants.WorkflowStates.Created);
     }
+
+    // --- WS-G (sync) helpers ---
+
+    /// <summary>A core helper over a real SDK core (photo uploads write UploadedData).</summary>
+    public static IEFormCoreService CoreHelperFor(eFormCore.Core core)
+    {
+        var coreHelper = Substitute.For<IEFormCoreService>();
+        coreHelper.GetCore().Returns(Task.FromResult(core));
+        return coreHelper;
+    }
+
+    /// <summary>A new property with employee access for <paramref name="siteIds"/>.</summary>
+    public static async Task<int> PropertyWithAsync(BackendConfigurationPnDbContext db, params int[] siteIds)
+    {
+        var property = await CreatePropertyAsync(db);
+        foreach (var siteId in siteIds)
+        {
+            await GrantPropertyAccessAsync(db, property.Id, siteId);
+        }
+
+        return property.Id;
+    }
+
+    /// <summary>Rewinds (or sets) a task's UpdatedAt behind the tracker, as the delta tests need.</summary>
+    public static Task SetUpdatedAtAsync(BackendConfigurationPnDbContext db, int taskId, DateTime updatedAt) =>
+        db.AdhocTasks.Where(t => t.Id == taskId).ExecuteUpdateAsync(s => s.SetProperty(t => t.UpdatedAt, updatedAt));
+
+    /// <summary>The gRPC service over the real Adhoc service, as the app signed in as SDK site <paramref name="siteId"/>.</summary>
+    public static BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService GrpcAs(BackendConfigurationPnDbContext db,
+        Microting.EformAngularFrontendBase.Infrastructure.Data.BaseDbContext baseDb, int siteId,
+        IEFormCoreService? coreHelper = null, IAdhocPhotoStorage? photos = null)
+    {
+        coreHelper ??= Substitute.For<IEFormCoreService>();
+        var resolver = Substitute.For<BackendConfiguration.Pn.Services.GrpcServices.IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(siteId);
+        resolver.GetDisplayNameAsync(siteId).Returns($"Worker {siteId}");
+        var actorResolver = new AdhocActorResolver(Substitute.For<Microting.eFormApi.BasePn.Abstractions.IUserService>(),
+            coreHelper, resolver, baseDb, Substitute.For<Microsoft.AspNetCore.Http.IHttpContextAccessor>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdhocActorResolver>.Instance);
+        return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos),
+            actorResolver, new AdhocAccessResolver(db),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService>.Instance);
+    }
 }
 
 /// <summary>A gRPC server call context with chosen request headers; everything else at safe defaults.</summary>

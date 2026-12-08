@@ -457,7 +457,7 @@ public class AdhocServicePhotoTests : TestBaseSetup
         var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
         var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "image/png");
 
-        var updateModel = MakeCreateModel(property.Id); // PhotoIds defaults to [] - omits photoId.
+        var updateModel = MakeCreateModel(property.Id); // PhotoIds [] - omits photoId (the caller's own upload).
         var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, updateModel);
 
         Assert.That(updated.Photos, Is.Empty);

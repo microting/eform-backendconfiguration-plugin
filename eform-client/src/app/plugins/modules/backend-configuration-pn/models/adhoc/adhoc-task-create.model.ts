@@ -19,9 +19,10 @@ export interface AdhocTaskCreateModel {
    * create this is always effectively empty (a photo can only be uploaded,
    * via `uploadPhoto`, against an existing task id). On update this is the
    * reconciliation set: any existing photo row for the task whose id is
-   * missing from this list is soft-deleted server-side.
+   * missing from this list is soft-deleted server-side, if the caller uploaded it.
+   * `null` = leave the photos alone (the drawer removes photos explicitly with `removePhoto`).
    */
-  photoIds: number[];
+  photoIds: number[] | null;
 
   visibleFrom: string | null;
   deadline: string | null;
@@ -33,7 +34,8 @@ export interface AdhocTaskCreateModel {
   deadlineReminderTimeMinutes: number;
 
   executionRule: number;
-  assignedWorkerIds: number[];
+  /** `null` on update = leave the assignees alone. */
+  assignedWorkerIds: number[] | null;
 
   // --- M6 (spec §17.1); applied by the server from their slice. ---
   clientRequestId?: string | null;
@@ -44,6 +46,6 @@ export interface AdhocTaskCreateModel {
   folderId?: number | null;
   skipPhotoReconcile?: boolean;
   skipAssigneeReconcile?: boolean;
-  /** 0 = no version check. */
+  /** The task's `editVersion` when the edit started; 0 = no check. A stale one answers `edit_conflict`. */
   expectedEditVersion?: number;
 }
