@@ -112,7 +112,7 @@ public class DeviceUserModel
     /// <summary>The resolved login has the admin role or is in "eForm admins"; shown for context, it does not gate the Leder toggle.</summary>
     public bool IsAdminLogin { get; set; }
 
-    /// <summary>A login was resolved for this worker (not for a placeholder address), so "Set password" has a target.</summary>
+    /// <summary>A login was resolved for this worker (a placeholder login included), so "Set password" has a target.</summary>
     public bool HasLogin { get; set; }
 
     /// <summary>

@@ -787,10 +787,15 @@ public class BackendConfigurationAssignmentWorkerService(
     /// </summary>
     private async Task ReadBackLoginAsync(DeviceUserModel deviceUserModel, HashSet<int> adminRoleLoginIds)
     {
-        // A placeholder address is no login. No address at all can still be a phone-only login.
+        // A placeholder address lists no login, but its login (if any) is still a "Set password" target, as on stable.
+        // No address at all can still be a phone-only login.
         if (!string.IsNullOrEmpty(deviceUserModel.WorkerEmail)
             && !LederSaveRules.IsListedLoginAddress(deviceUserModel.WorkerEmail))
         {
+            var placeholderLogin = await BackendConfigurationAssignmentWorkerServiceHelper
+                .FindLoginByStoredAddressAsync(userManager, deviceUserModel.WorkerEmail).ConfigureAwait(false);
+            deviceUserModel.HasLogin = placeholderLogin != null;
+            deviceUserModel.LoginKey = placeholderLogin?.UserName;
             return;
         }
 

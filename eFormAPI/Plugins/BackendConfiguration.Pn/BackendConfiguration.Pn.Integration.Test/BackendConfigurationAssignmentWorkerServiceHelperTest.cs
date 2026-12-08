@@ -6209,6 +6209,25 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(row.LoginKey, Is.EqualTo(PhoneOnlySynthetic));
     }
 
+    // A worker with a placeholder login (user_<id>_<site>@microting.invalid) keeps "Set password", as on stable:
+    // hasLogin and loginKey (its UserName) are read back, while the listed address stays the placeholder.
+    [Test]
+    public async Task ReadBack_PlaceholderLogin_HasLoginWithUserNameKey()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        var updated = await UpdateWorkerForPhoneOnlyTest(site!, "", "");
+        Assert.That(updated.Success, Is.True, updated.Message);
+        var placeholder = (await WorkerOfSite(site!)).Email!;
+        Assert.That(placeholder, Does.EndWith("@microting.invalid"));
+
+        var row = (await IndexForPhoneOnlyTest()).Single(x => x.SiteId == site!.Id);
+
+        Assert.That(row.WorkerEmail, Is.EqualTo(placeholder));
+        Assert.That(row.HasLogin, Is.True);
+        Assert.That(row.LoginKey, Is.EqualTo((await UserByName(placeholder))!.UserName));
+    }
+
     [Test]
     public async Task ReadBack_LoginKey_EmailWorkerUsesUserName_WorkerWithoutLoginHasNone()
     {
