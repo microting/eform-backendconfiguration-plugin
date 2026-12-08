@@ -62,11 +62,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
 
     private BackendConfigurationAdhocService CreateSut()
     {
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            Substitute.For<IEFormCoreService>(),
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!);
     }
 
     private async Task<Property> CreatePropertyAsync()
@@ -118,7 +114,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         var model = MakeCreateModel(property.Id, assignedWorkerIds: [7, 9]);
-        var result = await sut.CreateTask(1, model);
+        var result = await sut.CreateTask(AdhocTestKit.Worker(1), model);
 
         Assert.That(result.CreatedByWorkerId, Is.EqualTo(1));
         Assert.That(result.AssignedWorkerIds, Is.EquivalentTo(new[] { 7, 9 }));
@@ -140,7 +136,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var result = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var result = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         Assert.That(result.AssignmentLog, Is.Empty);
     }
@@ -154,7 +150,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await tag.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var result = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tag.Id]));
+        var result = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, tagIds: [tag.Id]));
 
         Assert.That(result.TagIds, Is.EquivalentTo(new[] { tag.Id }));
     }
@@ -172,7 +168,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.CreateTask(1, MakeCreateModel(property.Id, areaId: area.Id)));
+            await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, areaId: area.Id)));
     }
 
     [Test]
@@ -183,7 +179,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.CreateTask(1, MakeCreateModel(property.Id)));
+            await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id)));
     }
 
     [Test]
@@ -194,7 +190,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         // caller identity) — isAdmin must still let the create through.
         var sut = CreateSut();
 
-        var result = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
+        var result = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         Assert.That(result.PropertyId, Is.EqualTo(property.Id));
         Assert.That(result.CreatedByWorkerId, Is.EqualTo(0));
@@ -208,10 +204,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.UpdateTask(2, created.Id, MakeCreateModel(property.Id)));
+            await sut.UpdateTask(AdhocTestKit.Worker(2), created.Id, MakeCreateModel(property.Id)));
     }
 
     [Test]
@@ -221,10 +217,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7, 9]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7, 9]));
 
         var updateModel = MakeCreateModel(property.Id, assignedWorkerIds: [9, 11]);
-        var updated = await sut.UpdateTask(1, created.Id, updateModel);
+        var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, updateModel);
 
         Assert.That(updated.AssignedWorkerIds, Is.EquivalentTo(new[] { 9, 11 }));
         Assert.That(updated.AssignmentLog, Has.Count.EqualTo(2));
@@ -247,8 +243,8 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
-        var updated = await sut.UpdateTask(1, created.Id, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
         Assert.That(updated.AssignmentLog, Has.Count.EqualTo(1));
     }
@@ -264,8 +260,8 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await tagB.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id]));
-        var updated = await sut.UpdateTask(1, created.Id, MakeCreateModel(property.Id, tagIds: [tagB.Id]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, tagIds: [tagA.Id]));
+        var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, MakeCreateModel(property.Id, tagIds: [tagB.Id]));
 
         Assert.That(updated.TagIds, Is.EquivalentTo(new[] { tagB.Id }));
 
@@ -283,7 +279,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         var photoToKeep = new AdhocTaskPhoto { AdhocTaskId = created.Id, UploadedDataId = 1, ContentType = "image/jpeg" };
         await photoToKeep.Create(BackendConfigurationPnDbContext!);
@@ -292,7 +288,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
 
         var updateModel = MakeCreateModel(property.Id);
         updateModel.PhotoIds = [photoToKeep.Id];
-        var updated = await sut.UpdateTask(1, created.Id, updateModel);
+        var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, updateModel);
 
         Assert.That(updated.Photos.Select(p => p.Id), Is.EquivalentTo(new[] { photoToKeep.Id }));
 
@@ -310,8 +306,8 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
-        var completed = await sut.SetCompleted(7, created.Id, true);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var completed = await sut.SetCompleted(AdhocTestKit.Worker(7), created.Id, true);
 
         Assert.That(completed.Completed, Is.True);
         Assert.That(completed.CompletedByWorkerId, Is.EqualTo(7));
@@ -325,9 +321,9 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.SetCompleted(1, created.Id, true);
-        var undone = await sut.SetCompleted(1, created.Id, false);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Worker(1), created.Id, true);
+        var undone = await sut.SetCompleted(AdhocTestKit.Worker(1), created.Id, false);
 
         Assert.That(undone.Completed, Is.False);
         Assert.That(undone.CompletedByWorkerId, Is.Null);
@@ -343,10 +339,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         // assignedOnly, not assigned to 99, not the creator -> not visible.
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.SetCompleted(99, created.Id, true));
+            await sut.SetCompleted(AdhocTestKit.Worker(99), created.Id, true));
     }
 
     // --- SetCompleted with completedByWorkerId (M5/P3 dashboard "Udfør opgave" performer select) ---
@@ -358,11 +354,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         // Dashboard caller identity (workerId 0, isAdmin true) picks worker 7
         // as the performer from the "Vælg hvem der udfører opgaven" select.
-        var completed = await sut.SetCompleted(0, created.Id, true, isAdmin: true, completedByWorkerId: 7);
+        var completed = await sut.SetCompleted(AdhocTestKit.Owner(), created.Id, true, completedByWorkerId: 7);
 
         Assert.That(completed.Completed, Is.True);
         Assert.That(completed.CompletedByWorkerId, Is.EqualTo(7));
@@ -374,12 +370,12 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
     {
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         // Dashboard admin (synthetic workerId 0) completes WITHOUT selecting
         // a performer - worker 0 is not a real SDK site, so nothing must be
         // recorded as the performer (null, not 0).
-        var completed = await sut.SetCompleted(0, created.Id, true, isAdmin: true);
+        var completed = await sut.SetCompleted(AdhocTestKit.Owner(), created.Id, true);
 
         Assert.That(completed.Completed, Is.True);
         Assert.That(completed.CompletedByWorkerId, Is.Null);
@@ -392,11 +388,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         // Worker 99 has no PropertyWorker row for this property.
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.SetCompleted(0, created.Id, true, isAdmin: true, completedByWorkerId: 99));
+            await sut.SetCompleted(AdhocTestKit.Owner(), created.Id, true, completedByWorkerId: 99));
     }
 
     [Test]
@@ -407,10 +403,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.Archive(2, created.Id));
+            await sut.Archive(AdhocTestKit.Worker(2), created.Id));
     }
 
     [Test]
@@ -420,8 +416,8 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var archived = await sut.Archive(1, created.Id);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var archived = await sut.Archive(AdhocTestKit.Worker(1), created.Id);
 
         Assert.That(archived.Archived, Is.True);
         Assert.That(archived.ArchivedAt, Is.Not.Null);
@@ -434,11 +430,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.SetCompleted(1, created.Id, true);
-        await sut.Archive(1, created.Id);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Worker(1), created.Id, true);
+        await sut.Archive(AdhocTestKit.Worker(1), created.Id);
 
-        var reopened = await sut.Reopen(1, created.Id);
+        var reopened = await sut.Reopen(AdhocTestKit.Worker(1), created.Id);
 
         Assert.That(reopened.Archived, Is.False);
         Assert.That(reopened.ArchivedAt, Is.Null);
@@ -455,11 +451,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.Archive(1, created.Id);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.Archive(AdhocTestKit.Worker(1), created.Id);
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.Reopen(2, created.Id));
+            await sut.Reopen(AdhocTestKit.Worker(2), created.Id));
     }
 
     [Test]
@@ -470,10 +466,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.Delete(2, created.Id));
+            await sut.Delete(AdhocTestKit.Worker(2), created.Id));
     }
 
     // --- C1: pseudo-identity 0 never satisfies the creator gate. Web-created
@@ -495,10 +491,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.Archive(0, created.Id));
+            await sut.Archive(AdhocTestKit.Worker(0), created.Id));
     }
 
     [Test]
@@ -507,11 +503,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.Archive(0, created.Id, isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.Archive(AdhocTestKit.Owner(), created.Id);
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.Reopen(0, created.Id));
+            await sut.Reopen(AdhocTestKit.Worker(0), created.Id));
     }
 
     [Test]
@@ -520,10 +516,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.Delete(0, created.Id));
+            await sut.Delete(AdhocTestKit.Worker(0), created.Id));
     }
 
     [Test]
@@ -532,10 +528,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.UpdateTask(0, created.Id, MakeCreateModel(property.Id)));
+            await sut.UpdateTask(AdhocTestKit.Worker(0), created.Id, MakeCreateModel(property.Id)));
     }
 
     [Test]
@@ -544,15 +540,15 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id), isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        var archived = await sut.Archive(0, created.Id, isAdmin: true);
+        var archived = await sut.Archive(AdhocTestKit.Owner(), created.Id);
         Assert.That(archived.Archived, Is.True);
 
-        var reopened = await sut.Reopen(0, created.Id, isAdmin: true);
+        var reopened = await sut.Reopen(AdhocTestKit.Owner(), created.Id);
         Assert.That(reopened.Archived, Is.False);
 
-        await Assert.DoesNotThrowAsync(async () => await sut.Delete(0, created.Id, isAdmin: true));
+        await Assert.DoesNotThrowAsync(async () => await sut.Delete(AdhocTestKit.Owner(), created.Id));
     }
 
     [Test]
@@ -564,12 +560,12 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await tag.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7], tagIds: [tag.Id]));
-        await sut.AddComment(1, created.Id, "a comment");
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7], tagIds: [tag.Id]));
+        await sut.AddComment(AdhocTestKit.Worker(1), created.Id, "a comment");
         var photo = new AdhocTaskPhoto { AdhocTaskId = created.Id, UploadedDataId = 1, ContentType = "image/jpeg" };
         await photo.Create(BackendConfigurationPnDbContext!);
 
-        await sut.Delete(1, created.Id);
+        await sut.Delete(AdhocTestKit.Worker(1), created.Id);
 
         var taskRow = await BackendConfigurationPnDbContext!.AdhocTasks
             .IgnoreQueryFilters()
@@ -619,13 +615,13 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await tag.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(7, MakeCreateModel(property.Id, assignedWorkerIds: [9], tagIds: [tag.Id]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(7), MakeCreateModel(property.Id, assignedWorkerIds: [9], tagIds: [tag.Id]));
         Assert.That(created.CreatedByWorkerId, Is.EqualTo(7));
-        await sut.AddComment(7, created.Id, "from the phone");
+        await sut.AddComment(AdhocTestKit.Worker(7), created.Id, "from the phone");
         var photo = new AdhocTaskPhoto { AdhocTaskId = created.Id, UploadedDataId = 1, ContentType = "image/jpeg" };
         await photo.Create(BackendConfigurationPnDbContext!);
 
-        await sut.Delete(0, created.Id, isAdmin: true);
+        await sut.Delete(AdhocTestKit.Owner(), created.Id);
 
         var taskRow = await BackendConfigurationPnDbContext!.AdhocTasks
             .IgnoreQueryFilters()
@@ -666,8 +662,8 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
-        var withComment = await sut.AddComment(7, created.Id, "on it");
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var withComment = await sut.AddComment(AdhocTestKit.Worker(7), created.Id, "on it");
 
         Assert.That(withComment.Comments, Has.Count.EqualTo(1));
         Assert.That(withComment.Comments[0].AuthorWorkerId, Is.EqualTo(7));
@@ -682,10 +678,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 99);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.AddComment(99, created.Id, "nope"));
+            await sut.AddComment(AdhocTestKit.Worker(99), created.Id, "nope"));
     }
 
     [Test]
@@ -695,11 +691,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.Delete(1, created.Id);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.Delete(AdhocTestKit.Worker(1), created.Id);
 
         await Assert.ThrowsAsync<AdhocTaskNotFoundException>(async () =>
-            await sut.GetTask(1, created.Id));
+            await sut.GetTask(AdhocTestKit.Worker(1), created.Id));
     }
 
     [Test]
@@ -708,7 +704,7 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocTaskNotFoundException>(async () =>
-            await sut.GetTask(1, 987654));
+            await sut.GetTask(AdhocTestKit.Worker(1), 987654));
     }
 
     // The gRPC client sends a full-replacement UpdateTaskRequest even when the
@@ -725,9 +721,9 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
-        var result = await sut.UpdateTask(7, created.Id, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var result = await sut.UpdateTask(AdhocTestKit.Worker(7), created.Id, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
         Assert.That(result.Id, Is.EqualTo(created.Id));
         Assert.That(result.Title, Is.EqualTo(created.Title));
@@ -743,11 +739,11 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
         var hostile = MakeCreateModel(property.Id, assignedWorkerIds: [7]);
         hostile.Title = "hijacked";
-        var result = await sut.UpdateTask(7, created.Id, hostile);
+        var result = await sut.UpdateTask(AdhocTestKit.Worker(7), created.Id, hostile);
 
         Assert.That(result.Title, Is.EqualTo(created.Title));
 
@@ -767,14 +763,14 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
         var creatorPhoto = new AdhocTaskPhoto { AdhocTaskId = created.Id, UploadedDataId = 1, ContentType = "image/jpeg" };
         await creatorPhoto.Create(BackendConfigurationPnDbContext!);
 
         var modelWithNoPhotos = MakeCreateModel(property.Id, assignedWorkerIds: [7]);
         modelWithNoPhotos.PhotoIds = [];
-        var result = await sut.UpdateTask(7, created.Id, modelWithNoPhotos);
+        var result = await sut.UpdateTask(AdhocTestKit.Worker(7), created.Id, modelWithNoPhotos);
 
         Assert.That(result.Photos.Select(p => p.Id), Is.EquivalentTo(new[] { creatorPhoto.Id }));
 
@@ -794,10 +790,10 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
 
         // Worker 3 has property access but is neither creator nor assignee,
         // and the task is AssignedOnly - so CanSee is false.
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.UpdateTask(3, created.Id, MakeCreateModel(property.Id)));
+            await sut.UpdateTask(AdhocTestKit.Worker(3), created.Id, MakeCreateModel(property.Id)));
     }
 
     // The actual reported production scenario: office creates the task on
@@ -813,12 +809,12 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(0, MakeCreateModel(property.Id, assignedWorkerIds: [7]), isAdmin: true);
+        var created = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
         Assert.That(created.CreatedByWorkerId, Is.EqualTo(0));
 
         var hostile = MakeCreateModel(property.Id, assignedWorkerIds: [7]);
         hostile.Title = "hijacked";
-        var result = await sut.UpdateTask(7, created.Id, hostile);
+        var result = await sut.UpdateTask(AdhocTestKit.Worker(7), created.Id, hostile);
 
         Assert.That(result.Id, Is.EqualTo(created.Id));
         Assert.That(result.Title, Is.EqualTo(created.Title));
@@ -847,12 +843,12 @@ public class AdhocServiceTaskCrudTests : TestBaseSetup
 
         var createModel = MakeCreateModel(property.Id);
         createModel.ExecutionRule = 1; // AdhocExecutionRuleValue.Everyone
-        var created = await sut.CreateTask(1, createModel);
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), createModel);
 
         // Worker 42 has property access but is neither creator nor assignee.
         var hostile = MakeCreateModel(property.Id);
         hostile.Title = "hijacked";
-        var result = await sut.UpdateTask(42, created.Id, hostile);
+        var result = await sut.UpdateTask(AdhocTestKit.Worker(42), created.Id, hostile);
 
         Assert.That(result.Id, Is.EqualTo(created.Id));
         Assert.That(result.Title, Is.EqualTo(created.Title));

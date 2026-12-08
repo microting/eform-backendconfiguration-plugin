@@ -49,6 +49,14 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
+  describe('getMe', () => {
+    it('GETs adhoc/me', () => {
+      service.getMe().subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/me');
+    });
+  });
+
   describe('getTask', () => {
     it('GETs Tasks/{id}', () => {
       service.getTask(7).subscribe();

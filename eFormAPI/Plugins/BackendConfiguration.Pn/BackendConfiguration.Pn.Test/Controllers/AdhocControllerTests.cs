@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -15,32 +16,16 @@ using NUnit.Framework;
 namespace BackendConfiguration.Pn.Test.Controllers;
 
 /// <summary>
-/// Access-policy tests for <see cref="AdhocController"/>: the shared
-/// <see cref="IBackendConfigurationAdhocService"/> is faked (NSubstitute), so
-/// these exercise only what the REST façade forwards as caller identity — no
-/// DB, no S3.
-///
-/// The pinned property (2026-08-24): every route passes the synthetic
-/// dashboard worker id <c>0</c> AND full access <c>true</c>, unconditionally.
-/// All 23 routes are pinned one test each - tasks (index/history/get/create/
-/// update/copy/completed/archive/reopen/delete/comment), reference data
-/// (properties/workers/areas + the three area mutations), tags (list/create/
-/// rename/delete) and photos (upload/get) - so adding a route without a
-/// matching test is the only way the claim can go stale. The controller
-/// consults no user/role service to decide visibility, so nothing about the
-/// caller's role can narrow — or widen — what a web user sees. What DOES
-/// bound the reach is the class-level authorization policy —
-/// pinned by <see cref="Controller_RequiresBackendConfigurationPluginAccessPolicy"/>
-/// — which keeps a user with no backend-configuration access out entirely.
-/// The mobile gRPC path is deliberately unaffected; its own hardcoded
-/// <c>isAdmin == false</c> expectations live in
-/// <c>GrpcServices/AdhocGrpcServiceMappingTests</c>.
+/// Wiring tests for <see cref="AdhocController"/>: the shared <see cref="IBackendConfigurationAdhocService"/> and the
+/// <see cref="IAdhocActorResolver"/> are faked (NSubstitute), so these pin only what the REST façade forwards - the web
+/// actor the resolver returns, unchanged, on every one of the routes. What that actor may do is the service's
+/// <see cref="AdhocPolicy"/> (pinned in AdhocPolicyMatrixTests and the integration tests). The class-level plugin
+/// policy is pinned by <see cref="Controller_RequiresBackendConfigurationPluginAccessPolicy"/>.
 /// </summary>
 [TestFixture]
 public class AdhocControllerTests
 {
-    private const int DashboardWorkerId = 0;
-    private const bool FullAccess = true;
+    private static readonly AdhocActor Actor = AdhocActor.WebUser(7, "Jane Doe", false, true);
 
     private static AdhocController CreateSut(
         IBackendConfigurationAdhocService adhocService = null,
@@ -48,54 +33,37 @@ public class AdhocControllerTests
     {
         adhocService ??= Substitute.For<IBackendConfigurationAdhocService>();
         localizationService ??= Substitute.For<IBackendConfigurationLocalizationService>();
-        return new AdhocController(adhocService, localizationService);
-    }
-
-    // ---- the controller has no user/role dependency at all ----
-
-    [Test]
-    public void Constructor_TakesNoUserOrRoleService()
-    {
-        var parameterTypes = typeof(AdhocController)
-            .GetConstructors()
-            .Single()
-            .GetParameters()
-            .Select(p => p.ParameterType.Name)
-            .ToList();
-
-        Assert.That(parameterTypes, Is.EquivalentTo(new[]
-        {
-            nameof(IBackendConfigurationAdhocService),
-            nameof(IBackendConfigurationLocalizationService)
-        }));
+        var actorResolver = Substitute.For<IAdhocActorResolver>();
+        actorResolver.ResolveWebAsync().Returns(Actor);
+        return new AdhocController(adhocService, actorResolver, localizationService);
     }
 
     // ---- tasks ----
 
     [Test]
-    public async Task Index_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task Index_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.Index(new AdhocTaskFiltersModel());
 
-        await adhocService.Received(1).IndexTasks(DashboardWorkerId, FullAccess, Arg.Any<AdhocTaskFiltersModel>());
+        await adhocService.Received(1).IndexTasks(Actor, Arg.Any<AdhocTaskFiltersModel>());
     }
 
     [Test]
-    public async Task GetTask_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task GetTask_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.GetTask(42);
 
-        await adhocService.Received(1).GetTask(DashboardWorkerId, 42, FullAccess);
+        await adhocService.Received(1).GetTask(Actor, 42);
     }
 
     [Test]
-    public async Task CreateTask_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task CreateTask_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var model = new AdhocTaskCreateModel { Title = "Fix the leak", PropertyId = 10 };
@@ -103,11 +71,11 @@ public class AdhocControllerTests
 
         await sut.CreateTask(model);
 
-        await adhocService.Received(1).CreateTask(DashboardWorkerId, model, FullAccess);
+        await adhocService.Received(1).CreateTask(Actor, model);
     }
 
     [Test]
-    public async Task UpdateTask_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task UpdateTask_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var model = new AdhocTaskCreateModel { Title = "Fix the leak", PropertyId = 10 };
@@ -115,22 +83,22 @@ public class AdhocControllerTests
 
         await sut.UpdateTask(42, model);
 
-        await adhocService.Received(1).UpdateTask(DashboardWorkerId, 42, model, FullAccess);
+        await adhocService.Received(1).UpdateTask(Actor, 42, model);
     }
 
     [Test]
-    public async Task DeleteTask_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task DeleteTask_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.DeleteTask(42);
 
-        await adhocService.Received(1).Delete(DashboardWorkerId, 42, FullAccess);
+        await adhocService.Received(1).Delete(Actor, 42);
     }
 
     [Test]
-    public async Task HistoryIndex_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task HistoryIndex_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
@@ -138,106 +106,101 @@ public class AdhocControllerTests
         await sut.HistoryIndex(new AdhocHistoryFiltersModel());
 
         await adhocService.Received(1)
-            .ListHistory(DashboardWorkerId, FullAccess, Arg.Any<AdhocHistoryFiltersModel>());
+            .ListHistory(Actor, Arg.Any<AdhocHistoryFiltersModel>());
     }
 
     [Test]
-    public async Task CopyTask_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task CopyTask_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.CopyTask(42, new AdhocCopyTaskModel { IncludeComments = true });
 
-        await adhocService.Received(1).CopyTask(DashboardWorkerId, FullAccess, 42, true);
+        await adhocService.Received(1).CopyTask(Actor, 42, true);
     }
 
     [Test]
-    public async Task SetCompleted_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task SetCompleted_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.SetCompleted(42, new AdhocSetCompletedModel { Completed = true, CompletedByWorkerId = 7 });
 
-        await adhocService.Received(1).SetCompleted(DashboardWorkerId, 42, true, FullAccess, 7);
+        await adhocService.Received(1).SetCompleted(Actor, 42, true, 7);
     }
 
     [Test]
-    public async Task Archive_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task Archive_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.Archive(42);
 
-        await adhocService.Received(1).Archive(DashboardWorkerId, 42, FullAccess);
+        await adhocService.Received(1).Archive(Actor, 42);
     }
 
     [Test]
-    public async Task Reopen_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task Reopen_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.Reopen(42);
 
-        await adhocService.Received(1).Reopen(DashboardWorkerId, 42, FullAccess);
+        await adhocService.Received(1).Reopen(Actor, 42);
     }
 
     [Test]
-    public async Task AddComment_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task AddComment_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.AddComment(42, new AdhocCommentCreateModel { Text = "looked at it" });
 
-        await adhocService.Received(1).AddComment(DashboardWorkerId, 42, "looked at it", FullAccess);
+        await adhocService.Received(1).AddComment(Actor, 42, "looked at it", null);
     }
 
     // ---- reference data ----
-    //
-    // properties/workers are the "sees more than their own" surface: full
-    // access makes them return every property and every worker name for the
-    // customer, regardless of the caller's PropertyWorker rows. The area
-    // mutations reach the same way.
 
     [Test]
-    public async Task ListProperties_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task ListProperties_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.ListProperties();
 
-        await adhocService.Received(1).ListProperties(DashboardWorkerId, FullAccess);
+        await adhocService.Received(1).ListProperties(Actor);
     }
 
     [Test]
-    public async Task ListWorkers_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task ListWorkers_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.ListWorkers(10);
 
-        await adhocService.Received(1).ListWorkers(DashboardWorkerId, 10, FullAccess);
+        await adhocService.Received(1).ListWorkers(Actor, 10);
     }
 
     [Test]
-    public async Task ListAreas_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task ListAreas_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.ListAreas(10);
 
-        await adhocService.Received(1).ListAreas(DashboardWorkerId, 10, FullAccess);
+        await adhocService.Received(1).ListAreas(Actor, 10);
     }
 
     [Test]
-    public async Task CreateAreas_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task CreateAreas_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var model = new AdhocAreaCreateModel { PropertyId = 10, Names = ["Barn", "Stald"] };
@@ -245,82 +208,75 @@ public class AdhocControllerTests
 
         await sut.CreateAreas(model);
 
-        await adhocService.Received(1).CreateAreas(DashboardWorkerId, 10, model.Names, FullAccess);
+        await adhocService.Received(1).CreateAreas(Actor, 10, model.Names);
     }
 
     [Test]
-    public async Task RenameArea_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task RenameArea_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.RenameArea(5, new AdhocAreaRenameModel { Name = "Lade" });
 
-        await adhocService.Received(1).RenameArea(DashboardWorkerId, 5, "Lade", FullAccess);
+        await adhocService.Received(1).RenameArea(Actor, 5, "Lade");
     }
 
     [Test]
-    public async Task DeleteArea_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task DeleteArea_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.DeleteArea(5);
 
-        await adhocService.Received(1).DeleteArea(DashboardWorkerId, 5, FullAccess);
+        await adhocService.Received(1).DeleteArea(Actor, 5);
     }
 
     // ---- tags ----
-    //
-    // The widest-reaching consequence of the 2026-08-24 change: full access
-    // makes ListTags return every worker's personal tags, makes CreateTag write
-    // a global tag (OwnerWorkerId = null) that shows up in every mobile
-    // worker's tag list, and lets rename/delete act on a tag a worker created
-    // on their phone. These pin that the controller forwards full access on all
-    // four - if one ever stops, the web tag semantics change silently.
 
     [Test]
-    public async Task ListTags_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task ListTags_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.ListTags();
 
-        await adhocService.Received(1).ListTags(DashboardWorkerId, FullAccess);
+        await adhocService.Received(1).ListTags(Actor);
     }
 
     [Test]
-    public async Task CreateTag_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task CreateTag_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.CreateTag(new AdhocTagCreateModel { Name = "Roof" });
 
-        await adhocService.Received(1).CreateTag(DashboardWorkerId, "Roof", FullAccess);
+        await adhocService.Received(1).CreateTag(Actor, "Roof");
     }
 
     [Test]
-    public async Task RenameTag_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task RenameTag_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.RenameTag(7, new AdhocTagCreateModel { Name = "Facade" });
 
-        await adhocService.Received(1).RenameTag(DashboardWorkerId, 7, "Facade", FullAccess);
+        await adhocService.Received(1).RenameTag(Actor, 7, "Facade");
     }
 
     [Test]
-    public async Task DeleteTag_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task DeleteTag_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var sut = CreateSut(adhocService);
 
         await sut.DeleteTag(7);
 
-        await adhocService.Received(1).DeleteTag(DashboardWorkerId, 7, FullAccess);
+        await adhocService.Received(1).DeleteTag(Actor, 7);
     }
 
     // ---- the plugin boundary is enforced server-side ----
@@ -333,10 +289,8 @@ public class AdhocControllerTests
             .Cast<AuthorizeAttribute>()
             .Single();
 
-        // "Unrestricted" means unrestricted for users OF THIS PLUGIN. Without
-        // the policy, any authenticated eForm user could call these routes
-        // directly and get customer-wide tasks, properties and worker names -
-        // the Angular route guard does not stop a REST call.
+        // Without the policy, any authenticated eForm user could call these
+        // routes directly - the Angular route guard does not stop a REST call.
         Assert.That(authorize.Policy,
             Is.EqualTo(BackendConfigurationClaims.AccessBackendConfigurationPlugin));
     }
@@ -344,7 +298,7 @@ public class AdhocControllerTests
     // ---- photos ----
 
     [Test]
-    public async Task UploadPhoto_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task UploadPhoto_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var file = Substitute.For<IFormFile>();
@@ -356,19 +310,44 @@ public class AdhocControllerTests
         await sut.UploadPhoto(42, file);
 
         await adhocService.Received(1)
-            .SavePhoto(DashboardWorkerId, 42, Arg.Any<byte[]>(), "image/png", FullAccess);
+            .SavePhoto(Actor, 42, Arg.Any<byte[]>(), "image/png", null);
     }
 
     [Test]
-    public async Task GetPhoto_PassesDashboardWorkerZeroAndFullAccess()
+    public async Task GetPhoto_PassesTheResolvedWebActor()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
-        adhocService.GetPhoto(DashboardWorkerId, 99, FullAccess)
+        adhocService.GetPhoto(Actor, 99)
             .Returns(((Stream)new MemoryStream([1, 2, 3]), "image/png"));
         var sut = CreateSut(adhocService);
 
         await sut.GetPhoto(99);
 
-        await adhocService.Received(1).GetPhoto(DashboardWorkerId, 99, FullAccess);
+        await adhocService.Received(1).GetPhoto(Actor, 99);
+    }
+
+    [Test]
+    public async Task Precondition_IsAnsweredWithTheBareReason()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.GetTask(Actor, 42)
+            .Returns(Task.FromException<AdhocTaskModel>(new AdhocPreconditionException(AdhocPreconditionException.EditConflict)));
+
+        var result = await CreateSut(adhocService).GetTask(42);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("edit_conflict"));
+    }
+
+    [Test]
+    public async Task GetMe_PassesTheResolvedWebActor()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.GetMe(Actor).Returns(new AdhocMeModel { Role = "adhoc" });
+
+        var result = await CreateSut(adhocService).GetMe();
+
+        Assert.That(result.Model.Role, Is.EqualTo("adhoc"));
+        await adhocService.Received(1).GetMe(Actor);
     }
 }

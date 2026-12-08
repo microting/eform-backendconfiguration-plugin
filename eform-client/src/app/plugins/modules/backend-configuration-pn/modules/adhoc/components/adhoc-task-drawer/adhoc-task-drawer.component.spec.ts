@@ -183,6 +183,18 @@ describe('AdhocTaskDrawerComponent', () => {
     });
   });
 
+  describe('created by (M6)', () => {
+    it('shows createdByName when set', () => {
+      const component = buildComponent({mode: 'view', task: {...existingTask, createdByName: 'Jane Doe'}});
+      expect(component.createdByLabel(component.task)).toBe('Jane Doe');
+    });
+
+    it('falls back to the worker name when createdByName is empty', () => {
+      const component = buildComponent({mode: 'view', task: {...existingTask, createdByName: ''}});
+      expect(component.createdByLabel(component.task)).toBe('Mette Hansen');
+    });
+  });
+
   describe('edit mode', () => {
     let component: AdhocTaskDrawerComponent;
 

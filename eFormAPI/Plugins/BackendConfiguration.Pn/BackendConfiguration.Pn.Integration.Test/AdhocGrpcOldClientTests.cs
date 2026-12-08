@@ -1,5 +1,7 @@
 using BackendConfiguration.Pn.Grpc.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using Microsoft.AspNetCore.Http;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using Google.Protobuf;
@@ -78,12 +80,11 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
         resolver.GetSdkSiteIdAsync().Returns(siteId);
         resolver.GetDisplayNameAsync(siteId).Returns(site?.Name ?? $"Worker {siteId}");
 
-        var adhocService = new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            coreHelper,
-            _photoStorage);
-        return new AdhocGrpcService(adhocService, resolver, NullLogger<AdhocGrpcService>.Instance);
+        var adhocService = AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, coreHelper, _photoStorage);
+        var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), coreHelper, resolver, BaseDbContext,
+            Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance);
+        return new AdhocGrpcService(adhocService, actorResolver,
+            new AdhocAccessResolver(BackendConfigurationPnDbContext!), NullLogger<AdhocGrpcService>.Instance);
     }
 
     private static ServerCallContext Ctx() => Substitute.For<ServerCallContext>();

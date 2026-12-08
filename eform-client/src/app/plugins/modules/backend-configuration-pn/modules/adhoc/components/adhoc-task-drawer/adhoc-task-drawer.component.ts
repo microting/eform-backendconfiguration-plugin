@@ -216,6 +216,11 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
     return resolveWorkerName(this.workers, workerId);
   }
 
+  /** The creator's name snapshot from the server (M6); older payloads fall back to the worker list. */
+  createdByLabel(task: AdhocTaskModel | null | undefined): string {
+    return task?.createdByName || this.workerName(task?.createdByWorkerId);
+  }
+
   propertyName(propertyId: number | null | undefined): string {
     return resolvePropertyName(this.adhocStateService.properties, propertyId);
   }

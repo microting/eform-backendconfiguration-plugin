@@ -204,6 +204,7 @@ export const da = {
   Priority: 'Prioritet',
   'Created by': 'Oprettet af',
   'Created by text': 'Oprettet af (2)',
+  'No access to Adhoc': 'Ingen adgang til Adhoc',
   Show: 'Vis',
   'Created date': 'Oprettet',
   'Last update date': 'Sidst opdateret',

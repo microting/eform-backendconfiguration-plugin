@@ -94,11 +94,7 @@ public class AdhocServiceHistoryTests : TestBaseSetup
     {
         var coreHelper = Substitute.For<IEFormCoreService>();
         coreHelper.GetCore().Returns(Task.FromResult(core));
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            coreHelper,
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, coreHelper);
     }
 
     private async Task<Property> CreatePropertyAsync(string? name = null)
@@ -166,9 +162,9 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         // Created but never completed - the core #1095 regression guard:
         // open tasks (whose created/assigned/commented events used to leak
         // into the old per-event Historik) never appear at all.
-        await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         Assert.That(result.Entities, Is.Empty);
         Assert.That(result.Total, Is.EqualTo(0));
@@ -180,11 +176,11 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync("Main Street 1");
         var core = await GetCore();
         var sut = CreateSut(core);
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id, title: "Fix the roof"), isAdmin: true);
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: "Fix the roof"));
 
-        await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
         Assert.That(row.TaskTitle, Is.EqualTo("Fix the roof"));
@@ -200,13 +196,13 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
         var completedAtStamp = (await BackendConfigurationPnDbContext!.AdhocTasks
             .FirstAsync(t => t.Id == task.Id)).CompletedAt!.Value;
-        await sut.Archive(1, task.Id, isAdmin: true);
+        await sut.Archive(AdhocTestKit.Owner(), task.Id);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         // Exactly ONE row per task - archiving must not add a second row.
         var row = result.Entities.Single(r => r.TaskId == task.Id);
@@ -222,15 +218,15 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
         // Completion at T1, archive at T2 (now) with T2 > T1 - the row must
         // surface T1.
         var completionDate = new DateTime(2026, 3, 10, 11, 30, 0, DateTimeKind.Utc);
         await SetTaskCompletedAtAsync(task.Id, completionDate);
-        await sut.Archive(1, task.Id, isAdmin: true);
+        await sut.Archive(AdhocTestKit.Owner(), task.Id);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
         Assert.That(row.CompletedAt, Is.EqualTo(completionDate));
@@ -245,18 +241,18 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        await sut.AddComment(1, task.Id, "first", isAdmin: true);
-        await sut.AddComment(1, task.Id, "second", isAdmin: true);
+        await sut.AddComment(AdhocTestKit.Owner(), task.Id, "first");
+        await sut.AddComment(AdhocTestKit.Owner(), task.Id, "second");
 
         // Not yet completed -> commented tasks yield NO Historik rows.
-        var beforeCompletion = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var beforeCompletion = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
         Assert.That(beforeCompletion.Entities, Is.Empty);
 
-        await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
         Assert.That(row.LastCommentText, Is.EqualTo("second"));
@@ -269,11 +265,11 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var tag = await sut.CreateTag(1, "urgent");
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tag.Id]), isAdmin: true);
-        await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+        var tag = await sut.CreateTag(AdhocTestKit.Worker(1), "urgent");
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tag.Id]));
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
         Assert.That(row.TagNames, Is.EquivalentTo(new[] { "urgent" }));
@@ -297,10 +293,10 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, site.Id);
 
         var sut = CreateSut(core);
-        var task = await sut.CreateTask(site.Id, MakeCreateModel(property.Id));
-        await sut.SetCompleted(0, task.Id, true, isAdmin: true, completedByWorkerId: site.Id);
+        var task = await sut.CreateTask(AdhocTestKit.Worker(site.Id), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true, completedByWorkerId: site.Id);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
         Assert.That(row.CompletedByName, Is.EqualTo("Jane Doe"));
@@ -312,15 +308,15 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
         // Dashboard-style completion (synthetic workerId 0, no performer
         // selected) stamps a NULL CompletedByWorkerId - the row must carry
         // an empty string (the client renders its own "—" fallback), not
         // null and not a thrown lookup.
-        await sut.SetCompleted(0, task.Id, true, isAdmin: true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
         Assert.That(row.CompletedByName, Is.EqualTo(""));
@@ -332,13 +328,13 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var oldTask = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var recentTask = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, oldTask.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, recentTask.Id, true, isAdmin: true);
+        var oldTask = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var recentTask = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), oldTask.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), recentTask.Id, true);
         await SetTaskCompletedAtAsync(oldTask.Id, DateTime.UtcNow.AddDays(-90));
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel
+        var result = await sut.ListHistory(AdhocTestKit.Owner(),new AdhocHistoryFiltersModel
         {
             DateFrom = DateTime.UtcNow.AddDays(-7),
             DateTo = DateTime.UtcNow.AddDays(1),
@@ -354,10 +350,10 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var onFromDay = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var onToDay = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, onFromDay.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, onToDay.Id, true, isAdmin: true);
+        var onFromDay = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var onToDay = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), onFromDay.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), onToDay.Id, true);
 
         var dateFrom = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc);
         var dateTo = new DateTime(2026, 4, 30, 0, 0, 0, DateTimeKind.Utc);
@@ -368,7 +364,7 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         await SetTaskCompletedAtAsync(onFromDay.Id, dateFrom.AddHours(23).AddMinutes(59));
         await SetTaskCompletedAtAsync(onToDay.Id, dateTo.AddMinutes(1));
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel
+        var result = await sut.ListHistory(AdhocTestKit.Owner(),new AdhocHistoryFiltersModel
         {
             DateFrom = dateFrom,
             DateTo = dateTo,
@@ -386,12 +382,12 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var propertyB = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var taskA = await sut.CreateTask(1, MakeCreateModel(propertyA.Id), isAdmin: true);
-        var taskB = await sut.CreateTask(1, MakeCreateModel(propertyB.Id), isAdmin: true);
-        await sut.SetCompleted(1, taskA.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, taskB.Id, true, isAdmin: true);
+        var taskA = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(propertyA.Id));
+        var taskB = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(propertyB.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), taskA.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), taskB.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel { PropertyId = propertyA.Id });
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel { PropertyId = propertyA.Id });
 
         Assert.That(result.Entities.All(r => r.TaskId == taskA.Id), Is.True);
         Assert.That(result.Entities, Is.Not.Empty);
@@ -403,14 +399,14 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var tagA = await sut.CreateTag(1, "a");
-        var tagB = await sut.CreateTag(1, "b");
-        var hasBoth = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id]), isAdmin: true);
-        var hasOnlyA = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id]), isAdmin: true);
-        await sut.SetCompleted(1, hasBoth.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, hasOnlyA.Id, true, isAdmin: true);
+        var tagA = await sut.CreateTag(AdhocTestKit.Worker(1), "a");
+        var tagB = await sut.CreateTag(AdhocTestKit.Worker(1), "b");
+        var hasBoth = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id]));
+        var hasOnlyA = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id]));
+        await sut.SetCompleted(AdhocTestKit.Owner(), hasBoth.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), hasOnlyA.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel
+        var result = await sut.ListHistory(AdhocTestKit.Owner(),new AdhocHistoryFiltersModel
         {
             TagIds = [tagA.Id, tagB.Id],
         });
@@ -425,17 +421,17 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var tagA = await sut.CreateTag(1, "a");
-        var tagB = await sut.CreateTag(1, "b");
-        var tagC = await sut.CreateTag(1, "c");
-        var hasAll = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id, tagC.Id]), isAdmin: true);
-        var hasTwo = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id]), isAdmin: true);
-        var hasOne = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagC.Id]), isAdmin: true);
-        await sut.SetCompleted(1, hasAll.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, hasTwo.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, hasOne.Id, true, isAdmin: true);
+        var tagA = await sut.CreateTag(AdhocTestKit.Worker(1), "a");
+        var tagB = await sut.CreateTag(AdhocTestKit.Worker(1), "b");
+        var tagC = await sut.CreateTag(AdhocTestKit.Worker(1), "c");
+        var hasAll = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id, tagC.Id]));
+        var hasTwo = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id]));
+        var hasOne = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagC.Id]));
+        await sut.SetCompleted(AdhocTestKit.Owner(), hasAll.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), hasTwo.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), hasOne.Id, true);
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel
+        var result = await sut.ListHistory(AdhocTestKit.Owner(),new AdhocHistoryFiltersModel
         {
             TagIds = [tagA.Id, tagB.Id, tagC.Id],
         });
@@ -462,12 +458,12 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var mine = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var notMine = await sut.CreateTask(7, MakeCreateModel(property.Id));
-        await sut.SetCompleted(1, mine.Id, true);
-        await sut.SetCompleted(7, notMine.Id, true);
+        var mine = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var notMine = await sut.CreateTask(AdhocTestKit.Worker(7), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Worker(1), mine.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Worker(7), notMine.Id, true);
 
-        var result = await sut.ListHistory(1, isAdmin: false, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Worker(1), new AdhocHistoryFiltersModel());
 
         Assert.That(result.Entities.Any(r => r.TaskId == mine.Id), Is.True);
         Assert.That(result.Entities.Any(r => r.TaskId == notMine.Id), Is.False);
@@ -479,14 +475,14 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
-        var older = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var newer = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, older.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, newer.Id, true, isAdmin: true);
+        var older = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var newer = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), older.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), newer.Id, true);
         await SetTaskCompletedAtAsync(older.Id, DateTime.UtcNow.AddDays(-3));
         await SetTaskCompletedAtAsync(newer.Id, DateTime.UtcNow.AddDays(-1));
 
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         Assert.That(result.Entities.Select(r => r.TaskId), Is.EqualTo(new[] { newer.Id, older.Id }));
         var completedAtInOrder = result.Entities.Select(r => r.CompletedAt).ToList();
@@ -501,15 +497,15 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var sut = CreateSut(core);
         for (var i = 0; i < 5; i++)
         {
-            var task = await sut.CreateTask(1, MakeCreateModel(property.Id, title: $"Task {i}"), isAdmin: true);
-            await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+            var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: $"Task {i}"));
+            await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
             // Distinct completion dates so the CompletedAt-desc ordering (and
             // therefore the page split) is deterministic.
             await SetTaskCompletedAtAsync(task.Id, DateTime.UtcNow.AddDays(-i));
         }
 
-        var page1 = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel { PageNumber = 1, PageSize = 2 });
-        var page2 = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel { PageNumber = 2, PageSize = 2 });
+        var page1 = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel { PageNumber = 1, PageSize = 2 });
+        var page2 = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel { PageNumber = 2, PageSize = 2 });
 
         Assert.That(page1.Total, Is.EqualTo(5)); // one row per completed task
         Assert.That(page1.Entities, Has.Count.EqualTo(2));
@@ -525,12 +521,12 @@ public class AdhocServiceHistoryTests : TestBaseSetup
         var sut = CreateSut(core);
         for (var i = 0; i < 26; i++)
         {
-            var task = await sut.CreateTask(1, MakeCreateModel(property.Id, title: $"Task {i}"), isAdmin: true);
-            await sut.SetCompleted(1, task.Id, true, isAdmin: true);
+            var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: $"Task {i}"));
+            await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
         }
 
         // No PageSize set - ClampPageSize's default (25) caps the page.
-        var result = await sut.ListHistory(0, isAdmin: true, new AdhocHistoryFiltersModel());
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         Assert.That(result.Total, Is.EqualTo(26));
         Assert.That(result.Entities, Has.Count.EqualTo(25));

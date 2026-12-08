@@ -44,11 +44,7 @@ public class AdhocServicePhotoTests : TestBaseSetup
     private BackendConfigurationAdhocService CreateSut(eFormCore.Core core, IAdhocPhotoStorage? photoStorage = null)
     {
         _photoStorage = new FakeAdhocPhotoStorage();
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            CoreHelperFor(core),
-            photoStorage ?? _photoStorage);
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, CoreHelperFor(core), photoStorage ?? _photoStorage);
     }
 
     private static IEFormCoreService CoreHelperFor(eFormCore.Core core)
@@ -109,9 +105,9 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
-        var photoId = await sut.SavePhoto(1, created.Id, SomeBytes(), "image/png");
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "image/png");
 
         Assert.That(photoId, Is.GreaterThan(0));
 
@@ -129,11 +125,11 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
         var bytes = SomeBytes("round-trip-bytes");
 
-        var photoId = await sut.SavePhoto(1, created.Id, bytes, "image/jpeg");
-        var (content, contentType) = await sut.GetPhoto(1, photoId);
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, bytes, "image/jpeg");
+        var (content, contentType) = await sut.GetPhoto(AdhocTestKit.Worker(1), photoId);
 
         Assert.That(contentType, Is.EqualTo("image/jpeg"));
         using var ms = new MemoryStream();
@@ -149,9 +145,9 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
-        var photoId = await sut.SavePhoto(7, created.Id, SomeBytes(), "image/png");
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(7), created.Id, SomeBytes(), "image/png");
 
         Assert.That(photoId, Is.GreaterThan(0));
     }
@@ -165,10 +161,10 @@ public class AdhocServicePhotoTests : TestBaseSetup
         var core = await GetCore();
         var sut = CreateSut(core);
         // assignedOnly, not assigned to 99, not the creator -> not visible.
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.SavePhoto(99, created.Id, SomeBytes(), "image/png"));
+            await sut.SavePhoto(AdhocTestKit.Worker(99), created.Id, SomeBytes(), "image/png"));
     }
 
     [Test]
@@ -178,12 +174,12 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         // Worker 0 (B6's dashboard caller identity) has no PropertyWorker row
         // and is not the creator/assigned/everyone-visible - isAdmin must still
         // let the upload through.
-        var photoId = await sut.SavePhoto(0, created.Id, SomeBytes(), "image/png", isAdmin: true);
+        var photoId = await sut.SavePhoto(AdhocTestKit.Owner(), created.Id, SomeBytes(), "image/png");
 
         Assert.That(photoId, Is.GreaterThan(0));
     }
@@ -195,7 +191,7 @@ public class AdhocServicePhotoTests : TestBaseSetup
         var sut = CreateSut(core);
 
         await Assert.ThrowsAsync<AdhocTaskNotFoundException>(async () =>
-            await sut.SavePhoto(1, 987654, SomeBytes(), "image/png"));
+            await sut.SavePhoto(AdhocTestKit.Worker(1), 987654, SomeBytes(), "image/png"));
     }
 
     [Test]
@@ -205,10 +201,10 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.SavePhoto(1, created.Id, SomeBytes(), "application/pdf"));
+            await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "application/pdf"));
     }
 
     [Test]
@@ -218,10 +214,10 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.SavePhoto(1, created.Id, [], "image/png"));
+            await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, [], "image/png"));
     }
 
     [Test]
@@ -234,12 +230,12 @@ public class AdhocServicePhotoTests : TestBaseSetup
         var failingStorage = Substitute.For<IAdhocPhotoStorage>();
         failingStorage.PutAsync(Arg.Any<string>(), Arg.Any<Stream>()).Returns(Task.FromException(failure));
         var sut = CreateSut(core, failingStorage);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
         // Unique bytes so the checksum below finds only this attempt's row.
         var bytes = SomeBytes(Guid.NewGuid().ToString());
 
         var thrown = await Assert.ThrowsAsync<IOException>(async () =>
-            await sut.SavePhoto(1, created.Id, bytes, "image/png"));
+            await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, bytes, "image/png"));
         Assert.That(thrown, Is.SameAs(failure));
 
         var photoRowExists = await BackendConfigurationPnDbContext!.AdhocTaskPhotos
@@ -271,11 +267,11 @@ public class AdhocServicePhotoTests : TestBaseSetup
         try
         {
             var sut = CreateSut(core, new AdhocPhotoStorage(CoreHelperFor(core)));
-            var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+            var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
             var bytes = SomeBytes(Guid.NewGuid().ToString());
 
             var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await sut.SavePhoto(1, created.Id, bytes, "image/png"));
+                await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, bytes, "image/png"));
             Assert.That(thrown!.Message, Does.Contain("no S3 client"));
 
             var checksum = Convert.ToHexStringLower(MD5.HashData(bytes));
@@ -305,10 +301,10 @@ public class AdhocServicePhotoTests : TestBaseSetup
         try
         {
             var sut = CreateSut(core, new AdhocPhotoStorage(CoreHelperFor(core)));
-            var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+            var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
             var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await sut.SavePhoto(1, created.Id, SomeBytes(Guid.NewGuid().ToString()), "image/png"));
+                await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(Guid.NewGuid().ToString()), "image/png"));
             Assert.That(thrown!.Message, Does.Contain("Cannot choose adhoc photo storage"));
         }
         finally
@@ -333,10 +329,10 @@ public class AdhocServicePhotoTests : TestBaseSetup
         // 420_SDK.sql already seeds false; pinned so the test states its premise.
         await core.SetSdkSetting(Microting.eForm.Dto.Settings.s3Enabled, "false");
         var sut = CreateSut(core, new AdhocPhotoStorage(CoreHelperFor(core)));
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
         var bytes = SomeBytes(Guid.NewGuid().ToString());
 
-        var photoId = await sut.SavePhoto(1, created.Id, bytes, "image/png");
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, bytes, "image/png");
 
         var photoRow = await BackendConfigurationPnDbContext!.AdhocTaskPhotos
             .FirstAsync(p => p.Id == photoId);
@@ -348,7 +344,7 @@ public class AdhocServicePhotoTests : TestBaseSetup
         {
             Assert.That(System.IO.File.Exists(localPath), Is.True);
 
-            var (content, _) = await sut.GetPhoto(1, photoId);
+            var (content, _) = await sut.GetPhoto(AdhocTestKit.Worker(1), photoId);
             await using (content)
             {
                 using var ms = new MemoryStream();
@@ -371,7 +367,7 @@ public class AdhocServicePhotoTests : TestBaseSetup
         var sut = CreateSut(core);
 
         await Assert.ThrowsAsync<AdhocTaskPhotoNotFoundException>(async () =>
-            await sut.GetPhoto(1, 987654));
+            await sut.GetPhoto(AdhocTestKit.Worker(1), 987654));
     }
 
     [Test]
@@ -381,15 +377,15 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var photoId = await sut.SavePhoto(1, created.Id, SomeBytes(), "image/png");
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "image/png");
 
         // Omit the photo from the update's PhotoIds -> UpdateTask soft-deletes it.
         var updateModel = MakeCreateModel(property.Id);
-        await sut.UpdateTask(1, created.Id, updateModel);
+        await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, updateModel);
 
         await Assert.ThrowsAsync<AdhocTaskPhotoNotFoundException>(async () =>
-            await sut.GetPhoto(1, photoId));
+            await sut.GetPhoto(AdhocTestKit.Worker(1), photoId));
     }
 
     [Test]
@@ -400,11 +396,11 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 99);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var photoId = await sut.SavePhoto(1, created.Id, SomeBytes(), "image/png");
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "image/png");
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.GetPhoto(99, photoId));
+            await sut.GetPhoto(AdhocTestKit.Worker(99), photoId));
     }
 
     [Test]
@@ -414,13 +410,13 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
         var bytes = SomeBytes("admin-bypass-bytes");
-        var photoId = await sut.SavePhoto(1, created.Id, bytes, "image/png");
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, bytes, "image/png");
 
         // Worker 0 has no PropertyWorker row and is not creator/assigned -
         // isAdmin must still let the read through.
-        var (content, contentType) = await sut.GetPhoto(0, photoId, isAdmin: true);
+        var (content, contentType) = await sut.GetPhoto(AdhocTestKit.Owner(), photoId);
 
         Assert.That(contentType, Is.EqualTo("image/png"));
         using var ms = new MemoryStream();
@@ -439,15 +435,15 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var photoId = await sut.SavePhoto(1, created.Id, SomeBytes(), "image/png");
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "image/png");
 
         var updateModel = MakeCreateModel(property.Id, photoIds: [photoId]);
-        var updated = await sut.UpdateTask(1, created.Id, updateModel);
+        var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, updateModel);
 
         Assert.That(updated.Photos.Select(p => p.Id), Is.EquivalentTo(new[] { photoId }));
         // Still retrievable - not soft-deleted.
-        var (content, _) = await sut.GetPhoto(1, photoId);
+        var (content, _) = await sut.GetPhoto(AdhocTestKit.Worker(1), photoId);
         Assert.That(content, Is.Not.Null);
     }
 
@@ -458,11 +454,11 @@ public class AdhocServicePhotoTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var core = await GetCore();
         var sut = CreateSut(core);
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var photoId = await sut.SavePhoto(1, created.Id, SomeBytes(), "image/png");
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var photoId = await sut.SavePhoto(AdhocTestKit.Worker(1), created.Id, SomeBytes(), "image/png");
 
         var updateModel = MakeCreateModel(property.Id); // PhotoIds defaults to [] - omits photoId.
-        var updated = await sut.UpdateTask(1, created.Id, updateModel);
+        var updated = await sut.UpdateTask(AdhocTestKit.Worker(1), created.Id, updateModel);
 
         Assert.That(updated.Photos, Is.Empty);
 

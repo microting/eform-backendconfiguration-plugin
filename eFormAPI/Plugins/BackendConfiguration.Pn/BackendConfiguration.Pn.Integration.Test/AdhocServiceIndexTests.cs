@@ -90,11 +90,7 @@ public class AdhocServiceIndexTests : TestBaseSetup
 
     private BackendConfigurationAdhocService CreateSut()
     {
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            Substitute.For<IEFormCoreService>(),
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!);
     }
 
     private async Task<Property> CreatePropertyAsync(string? name = null)
@@ -149,14 +145,14 @@ public class AdhocServiceIndexTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var open = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var toComplete = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var toArchive = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, toComplete.Id, true, isAdmin: true);
-        await sut.SetCompleted(1, toArchive.Id, true, isAdmin: true);
-        await sut.Archive(1, toArchive.Id, isAdmin: true);
+        var open = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var toComplete = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var toArchive = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), toComplete.Id, true);
+        await sut.SetCompleted(AdhocTestKit.Owner(), toArchive.Id, true);
+        await sut.Archive(AdhocTestKit.Owner(), toArchive.Id);
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel());
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel());
 
         Assert.That(result.OpenCount, Is.EqualTo(1));
         Assert.That(result.CompletedCount, Is.EqualTo(1));
@@ -171,11 +167,11 @@ public class AdhocServiceIndexTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var open = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        var completed = await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
-        await sut.SetCompleted(1, completed.Id, true, isAdmin: true);
+        var open = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        var completed = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Owner(), completed.Id, true);
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(),new AdhocTaskFiltersModel
         {
             Status = AdhocTaskStatusFilter.Open,
         });
@@ -209,10 +205,10 @@ public class AdhocServiceIndexTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var mine = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var notMine = await sut.CreateTask(7, MakeCreateModel(property.Id));
+        var mine = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var notMine = await sut.CreateTask(AdhocTestKit.Worker(7), MakeCreateModel(property.Id));
 
-        var result = await sut.IndexTasks(1, isAdmin: false, new AdhocTaskFiltersModel());
+        var result = await sut.IndexTasks(AdhocTestKit.Worker(1), new AdhocTaskFiltersModel());
 
         Assert.That(result.Entities.Select(t => t.Id), Is.EquivalentTo(new[] { mine.Id }));
         Assert.That(result.Entities.Select(t => t.Id), Does.Not.Contain(notMine.Id));
@@ -225,10 +221,10 @@ public class AdhocServiceIndexTests : TestBaseSetup
         var propertyB = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var taskA = await sut.CreateTask(1, MakeCreateModel(propertyA.Id), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(propertyB.Id), isAdmin: true);
+        var taskA = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(propertyA.Id));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(propertyB.Id));
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel { PropertyId = propertyA.Id });
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel { PropertyId = propertyA.Id });
 
         Assert.That(result.Entities.Select(t => t.Id), Is.EquivalentTo(new[] { taskA.Id }));
     }
@@ -241,10 +237,10 @@ public class AdhocServiceIndexTests : TestBaseSetup
         await area.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var inArea = await sut.CreateTask(1, MakeCreateModel(property.Id, areaId: area.Id), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        var inArea = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, areaId: area.Id));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel { AreaId = area.Id });
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel { AreaId = area.Id });
 
         Assert.That(result.Entities.Select(t => t.Id), Is.EquivalentTo(new[] { inArea.Id }));
     }
@@ -255,10 +251,10 @@ public class AdhocServiceIndexTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var match = await sut.CreateTask(1, MakeCreateModel(property.Id, title: "Broken window"), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(property.Id, title: "Leaking pipe"), isAdmin: true);
+        var match = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: "Broken window"));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: "Leaking pipe"));
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel { SearchText = "window" });
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel { SearchText = "window" });
 
         Assert.That(result.Entities.Select(t => t.Id), Is.EquivalentTo(new[] { match.Id }));
     }
@@ -268,14 +264,14 @@ public class AdhocServiceIndexTests : TestBaseSetup
     {
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
-        var tagA = await sut.CreateTag(1, "a");
-        var tagB = await sut.CreateTag(1, "b");
+        var tagA = await sut.CreateTag(AdhocTestKit.Worker(1), "a");
+        var tagB = await sut.CreateTag(AdhocTestKit.Worker(1), "b");
 
-        var hasA = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id]), isAdmin: true);
-        var hasB = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagB.Id]), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(property.Id), isAdmin: true);
+        var hasA = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id]));
+        var hasB = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagB.Id]));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(),new AdhocTaskFiltersModel
         {
             TagIds = [tagA.Id, tagB.Id],
             TagsMatchAll = false,
@@ -289,13 +285,13 @@ public class AdhocServiceIndexTests : TestBaseSetup
     {
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
-        var tagA = await sut.CreateTag(1, "a");
-        var tagB = await sut.CreateTag(1, "b");
+        var tagA = await sut.CreateTag(AdhocTestKit.Worker(1), "a");
+        var tagB = await sut.CreateTag(AdhocTestKit.Worker(1), "b");
 
-        var hasBoth = await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id]), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(property.Id, tagIds: [tagA.Id]), isAdmin: true);
+        var hasBoth = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id, tagB.Id]));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, tagIds: [tagA.Id]));
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(),new AdhocTaskFiltersModel
         {
             TagIds = [tagA.Id, tagB.Id],
             TagsMatchAll = true,
@@ -311,11 +307,11 @@ public class AdhocServiceIndexTests : TestBaseSetup
         var sut = CreateSut();
         for (var i = 0; i < 5; i++)
         {
-            await sut.CreateTask(1, MakeCreateModel(property.Id, title: $"Task {i}"), isAdmin: true);
+            await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: $"Task {i}"));
         }
 
-        var page1 = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel { PageNumber = 1, PageSize = 2 });
-        var page2 = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel { PageNumber = 2, PageSize = 2 });
+        var page1 = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel { PageNumber = 1, PageSize = 2 });
+        var page2 = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel { PageNumber = 2, PageSize = 2 });
 
         Assert.That(page1.Total, Is.EqualTo(5));
         Assert.That(page1.Entities, Has.Count.EqualTo(2));
@@ -346,7 +342,7 @@ public class AdhocServiceIndexTests : TestBaseSetup
 
         // A caller-supplied page size above the cap must be clamped to 100
         // server-side, never honored verbatim.
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel { PageNumber = 1, PageSize = 1000 });
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(), new AdhocTaskFiltersModel { PageNumber = 1, PageSize = 1000 });
 
         Assert.That(result.Total, Is.EqualTo(105));
         Assert.That(result.Entities, Has.Count.EqualTo(100));
@@ -357,11 +353,11 @@ public class AdhocServiceIndexTests : TestBaseSetup
     {
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
-        await sut.CreateTask(1, MakeCreateModel(property.Id, title: "Bravo"), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(property.Id, title: "Alpha"), isAdmin: true);
-        await sut.CreateTask(1, MakeCreateModel(property.Id, title: "Charlie"), isAdmin: true);
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: "Bravo"));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: "Alpha"));
+        await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id, title: "Charlie"));
 
-        var result = await sut.IndexTasks(0, isAdmin: true, new AdhocTaskFiltersModel
+        var result = await sut.IndexTasks(AdhocTestKit.Owner(),new AdhocTaskFiltersModel
         {
             SortColumn = "title",
             SortAscending = true,

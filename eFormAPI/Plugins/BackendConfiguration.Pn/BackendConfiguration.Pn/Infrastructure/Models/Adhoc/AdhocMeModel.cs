@@ -1,0 +1,21 @@
+#nullable enable
+
+namespace BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
+
+using System.Collections.Generic;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+
+/// <summary>GET adhoc/me (spec §17.1): who the web caller is to Adhoc.</summary>
+public class AdhocMeModel
+{
+    public AdhocActorKind ActorKind { get; set; }
+    public int? SiteId { get; set; }
+    public int? UserId { get; set; }
+    public string Name { get; set; } = "";
+
+    /// <summary>"owner" | "leader" | "adhoc" | "employee" | "none".</summary>
+    public string Role { get; set; } = "none";
+
+    /// <summary>Every live property for Owner/Web Adhoc; otherwise the leader and employee properties, sorted.</summary>
+    public List<int> PropertyIds { get; set; } = [];
+}

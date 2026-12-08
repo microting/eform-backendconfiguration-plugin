@@ -24,11 +24,7 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
 {
     private BackendConfigurationAdhocService CreateSut()
     {
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            Substitute.For<IEFormCoreService>(),
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!);
     }
 
     private async Task<Property> CreatePropertyAsync()
@@ -82,8 +78,8 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(inaccessibleProperty.Id, 1); // creator on the other property
         var sut = CreateSut();
 
-        await sut.CreateTask(1, MakeCreateModel(accessibleProperty.Id));
-        var otherTask = await sut.CreateTask(1, MakeCreateModel(inaccessibleProperty.Id));
+        await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(accessibleProperty.Id));
+        var otherTask = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(inaccessibleProperty.Id));
 
         // Revoke worker 1's access to inaccessibleProperty by directly
         // soft-deleting the PropertyWorker row (simulating "no access").
@@ -91,7 +87,7 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
             .First(p => p.PropertyId == inaccessibleProperty.Id && p.WorkerId == 1);
         await pw.Delete(BackendConfigurationPnDbContext);
 
-        var visible = await sut.ListTasks(1, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(1), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Does.Not.Contain(otherTask.Id));
     }
@@ -103,9 +99,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
-        var visible = await sut.ListTasks(1, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(1), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Contains.Item(created.Id));
     }
@@ -118,9 +114,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, executionRule: 1));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, executionRule: 1));
 
-        var visible = await sut.ListTasks(2, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(2), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Contains.Item(created.Id));
     }
@@ -133,9 +129,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, executionRule: 0));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, executionRule: 0));
 
-        var visible = await sut.ListTasks(2, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(2), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Does.Not.Contain(created.Id));
     }
@@ -148,9 +144,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [2]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [2]));
 
-        var visible = await sut.ListTasks(2, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(2), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Contains.Item(created.Id));
     }
@@ -162,11 +158,11 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var open = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var toComplete = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.SetCompleted(1, toComplete.Id, true);
+        var open = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var toComplete = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Worker(1), toComplete.Id, true);
 
-        var visible = await sut.ListTasks(1, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(1), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Is.SupersetOf(new[] { open.Id, toComplete.Id }));
     }
@@ -178,13 +174,13 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var open = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        var completed = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.SetCompleted(1, completed.Id, true);
-        var archived = await sut.CreateTask(1, MakeCreateModel(property.Id));
-        await sut.Archive(1, archived.Id);
+        var open = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        var completed = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.SetCompleted(AdhocTestKit.Worker(1), completed.Id, true);
+        var archived = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
+        await sut.Archive(AdhocTestKit.Worker(1), archived.Id);
 
-        var visible = await sut.ListTasks(1, TaskScopeFilter.Completed, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(1), TaskScopeFilter.Completed, null);
         var ids = visible.Select(t => t.Id).ToList();
 
         Assert.That(ids, Does.Not.Contain(open.Id));
@@ -200,10 +196,10 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 2);
         var sut = CreateSut();
 
-        var assignedToMe = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [2]));
-        var everyoneTask = await sut.CreateTask(1, MakeCreateModel(property.Id, executionRule: 1));
+        var assignedToMe = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [2]));
+        var everyoneTask = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, executionRule: 1));
 
-        var visible = await sut.ListTasks(2, TaskScopeFilter.Mine, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(2), TaskScopeFilter.Mine, null);
         var ids = visible.Select(t => t.Id).ToList();
 
         Assert.That(ids, Contains.Item(assignedToMe.Id));
@@ -221,10 +217,11 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         // An "everyone" task that IS assigned to worker 2 counts as "mine",
         // not "everyone" - mirrors the Dart matchesScope carve-out.
         var everyoneButAssignedToMe = await sut.CreateTask(
-            1, MakeCreateModel(property.Id, assignedWorkerIds: [2], executionRule: 1));
-        var everyoneUnassigned = await sut.CreateTask(1, MakeCreateModel(property.Id, executionRule: 1));
+            AdhocTestKit.Worker(1),
+            MakeCreateModel(property.Id, assignedWorkerIds: [2], executionRule: 1));
+        var everyoneUnassigned = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, executionRule: 1));
 
-        var visible = await sut.ListTasks(2, TaskScopeFilter.Everyone, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(2), TaskScopeFilter.Everyone, null);
         var ids = visible.Select(t => t.Id).ToList();
 
         Assert.That(ids, Does.Not.Contain(everyoneButAssignedToMe.Id));
@@ -240,10 +237,10 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(propertyB.Id, 1);
         var sut = CreateSut();
 
-        var taskA = await sut.CreateTask(1, MakeCreateModel(propertyA.Id));
-        var taskB = await sut.CreateTask(1, MakeCreateModel(propertyB.Id));
+        var taskA = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(propertyA.Id));
+        var taskB = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(propertyB.Id));
 
-        var visible = await sut.ListTasks(1, TaskScopeFilter.All, propertyA.Id);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(1), TaskScopeFilter.All, propertyA.Id);
         var ids = visible.Select(t => t.Id).ToList();
 
         Assert.That(ids, Contains.Item(taskA.Id));
@@ -259,9 +256,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         var sut = CreateSut();
 
         await GrantPropertyAccessAsync(property.Id, 1);
-        var task = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var task = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
-        var visible = await sut.ListTasks(0, TaskScopeFilter.All, null, isAdmin: true);
+        var visible = await sut.ListTasks(AdhocTestKit.Owner(), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Contains.Item(task.Id));
     }
@@ -279,9 +276,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         var sut = CreateSut();
 
         await GrantPropertyAccessAsync(property.Id, 1);
-        await sut.CreateTask(1, MakeCreateModel(property.Id));
+        await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
-        var visible = await sut.ListTasks(0, TaskScopeFilter.All, null);
+        var visible = await sut.ListTasks(AdhocTestKit.Worker(0), TaskScopeFilter.All, null);
 
         Assert.That(visible, Is.Empty);
     }
@@ -293,9 +290,9 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
-        var fetched = await sut.GetTask(0, created.Id, isAdmin: true);
+        var fetched = await sut.GetTask(AdhocTestKit.Owner(), created.Id);
 
         Assert.That(fetched.Id, Is.EqualTo(created.Id));
     }
@@ -307,10 +304,10 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.GetTask(2, created.Id));
+            await sut.GetTask(AdhocTestKit.Worker(2), created.Id));
     }
 
     /// <summary>
@@ -329,14 +326,14 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         var pw = BackendConfigurationPnDbContext!.PropertyWorkers
             .First(p => p.PropertyId == property.Id && p.WorkerId == 1);
         await pw.Delete(BackendConfigurationPnDbContext);
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.GetTask(1, created.Id));
+            await sut.GetTask(AdhocTestKit.Worker(1), created.Id));
     }
 
     [Test]
@@ -347,14 +344,14 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id, assignedWorkerIds: [7]));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id, assignedWorkerIds: [7]));
 
         var pw = BackendConfigurationPnDbContext!.PropertyWorkers
             .First(p => p.PropertyId == property.Id && p.WorkerId == 7);
         await pw.Delete(BackendConfigurationPnDbContext);
 
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.SetCompleted(7, created.Id, true));
+            await sut.SetCompleted(AdhocTestKit.Worker(7), created.Id, true));
     }
 
     [Test]
@@ -364,7 +361,7 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 1);
         var sut = CreateSut();
 
-        var created = await sut.CreateTask(1, MakeCreateModel(property.Id));
+        var created = await sut.CreateTask(AdhocTestKit.Worker(1), MakeCreateModel(property.Id));
 
         var pw = BackendConfigurationPnDbContext!.PropertyWorkers
             .First(p => p.PropertyId == property.Id && p.WorkerId == 1);
@@ -372,7 +369,7 @@ public class AdhocServiceVisibilityTests : TestBaseSetup
 
         // isAdmin bypasses the property-access gate entirely, even for a
         // property that has zero active PropertyWorker rows.
-        var visible = await sut.ListTasks(0, TaskScopeFilter.All, null, isAdmin: true);
+        var visible = await sut.ListTasks(AdhocTestKit.Owner(), TaskScopeFilter.All, null);
 
         Assert.That(visible.Select(t => t.Id), Contains.Item(created.Id));
     }

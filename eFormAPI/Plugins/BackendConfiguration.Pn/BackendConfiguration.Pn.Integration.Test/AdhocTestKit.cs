@@ -1,0 +1,115 @@
+#nullable enable
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using BackendConfiguration.Pn.Services.UserPropertyAccess;
+using BackendConfiguration.Pn.Services.WorkerTagMembership;
+using Microting.eFormApi.BasePn.Abstractions;
+using NSubstitute;
+using BackendConfiguration.Pn.Services.Leder;
+using Microsoft.EntityFrameworkCore;
+using Microting.eForm.Infrastructure.Constants;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+
+namespace BackendConfiguration.Pn.Integration.Test;
+
+/// <summary>Shared fixture helpers for the Adhoc integration tests (actors, properties, roles, the enforcement switch).</summary>
+public static class AdhocTestKit
+{
+    public const string NewClientVersion = "2.0.0+1";
+
+    /// <summary>
+    /// The service over the real database and access resolver. <paramref name="core"/> defaults to a bare substitute
+    /// (no SDK: names stay empty), <paramref name="tags"/> to a substitute with no group members.
+    /// </summary>
+    public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
+        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null) =>
+        new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
+            photos ?? new FakeAdhocPhotoStorage(), new AdhocAccessResolver(db),
+            tags ?? Substitute.For<IWorkerTagMembershipService>());
+
+    /// <summary>A worker calling from the app; <paramref name="newClient"/> sends the x-adhoc-client-version header.</summary>
+    public static AdhocActor Worker(int siteId, bool newClient = false) =>
+        AdhocActor.AppWorker(siteId, $"Worker {siteId}", newClient ? NewClientVersion : null);
+
+    /// <summary>A tenant admin on the web, without a site.</summary>
+    public static AdhocActor Owner(int userId = 1) => AdhocActor.WebUser(userId, "Owner", true, false);
+
+    /// <summary>A non-admin web user, optionally holding adhoc_enable and working on <paramref name="siteIds"/>.</summary>
+    public static AdhocActor WebUser(int userId, bool adhocEnable = false, params int[] siteIds) =>
+        AdhocActor.WebUser(userId, "Jane Doe", false, adhocEnable, siteIds);
+
+    public static async Task<Property> CreatePropertyAsync(BackendConfigurationPnDbContext db)
+    {
+        var property = new Property
+        {
+            Name = Guid.NewGuid().ToString(),
+            WorkflowState = Constants.WorkflowStates.Created,
+            CreatedByUserId = 1,
+            UpdatedByUserId = 1,
+        };
+        await db.Properties.AddAsync(property);
+        await db.SaveChangesAsync();
+        return property;
+    }
+
+    public static async Task GrantPropertyAccessAsync(BackendConfigurationPnDbContext db, int propertyId, int siteId,
+        bool? taskManagementEnabled = true)
+    {
+        await db.PropertyWorkers.AddAsync(new PropertyWorker
+        {
+            PropertyId = propertyId,
+            WorkerId = siteId,
+            TaskManagementEnabled = taskManagementEnabled,
+            WorkflowState = Constants.WorkflowStates.Created,
+            CreatedByUserId = 1,
+            UpdatedByUserId = 1,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    public static Task MakeLeaderAsync(BackendConfigurationPnDbContext db, int siteId) =>
+        LederAssignmentStore.GrantSiteAsync(db, siteId, 1);
+
+    /// <summary>Sets BackendConfigurationSettings:AdhocAccessEnforced (one row, replaced).</summary>
+    public static async Task SetAccessEnforcedAsync(BackendConfigurationPnDbContext db, bool on)
+    {
+        await db.PluginConfigurationValues.Where(x => x.Name == AdhocSettings.AccessEnforcedName).ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            @"INSERT INTO `PluginConfigurationValues`
+                  (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
+              VALUES ({0}, {1}, {2}, {2}, 1, {3}, 1, 1)",
+            AdhocSettings.AccessEnforcedName, on ? "true" : "false", DateTime.UtcNow, Constants.WorkflowStates.Created);
+    }
+}
+
+/// <summary>A gRPC server call context with chosen request headers; everything else at safe defaults.</summary>
+public sealed class AdhocCallContext : global::Grpc.Core.ServerCallContext
+{
+    public AdhocCallContext(string? clientVersion = null)
+    {
+        if (clientVersion != null)
+        {
+            RequestHeadersCore.Add(
+                BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access.AdhocActorResolver.ClientVersionHeader,
+                clientVersion);
+        }
+    }
+
+    protected override string MethodCore => "test";
+    protected override string HostCore => "localhost";
+    protected override string PeerCore => "test-peer";
+    protected override DateTime DeadlineCore => DateTime.MaxValue;
+    protected override global::Grpc.Core.Metadata RequestHeadersCore { get; } = new();
+    protected override CancellationToken CancellationTokenCore => CancellationToken.None;
+    protected override global::Grpc.Core.Metadata ResponseTrailersCore { get; } = new();
+    protected override global::Grpc.Core.Status StatusCore { get; set; }
+    protected override global::Grpc.Core.WriteOptions? WriteOptionsCore { get; set; }
+    protected override global::Grpc.Core.AuthContext AuthContextCore { get; } =
+        new(string.Empty, new Dictionary<string, List<global::Grpc.Core.AuthProperty>>());
+
+    protected override global::Grpc.Core.ContextPropagationToken CreatePropagationTokenCore(
+        global::Grpc.Core.ContextPropagationOptions? options) => throw new NotSupportedException();
+
+    protected override Task WriteResponseHeadersAsyncCore(global::Grpc.Core.Metadata responseHeaders) => Task.CompletedTask;
+}
