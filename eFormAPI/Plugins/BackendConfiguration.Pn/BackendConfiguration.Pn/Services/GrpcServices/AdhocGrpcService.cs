@@ -41,6 +41,12 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <see cref="IBackendConfigurationAdhocService.SavePhoto"/>/<c>GetPhoto</c>
 /// (backed by <c>IAdhocPhotoStorage</c>, B4) rather than touching the SDK
 /// core directly.
+///
+/// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated
+/// base until their slice: <c>RemovePhoto</c> S2 (WS-G), <c>Reassign</c> S5
+/// (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> / <c>ListGroups</c> S6
+/// (WS-K). New request fields are ignored and new response fields stay at
+/// their defaults until then (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
     IBackendConfigurationAdhocService adhocService,
