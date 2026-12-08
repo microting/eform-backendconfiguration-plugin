@@ -28,8 +28,23 @@ public static class AdhocTestKit
     {
         var access = new AdhocAccessResolver(db);
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
-            photos ?? new FakeAdhocPhotoStorage(), access, tags ?? Substitute.For<IWorkerTagMembershipService>(),
+            photos ?? new FakeAdhocPhotoStorage(), access, tags ?? NoGroups(),
             new AdhocFolderService(db, access));
+    }
+
+    /// <summary>
+    /// Group lookups that answer "no members" with empty collections (a bare substitute answers null, which the
+    /// list query dereferences once any group assignment exists in the fixture's database).
+    /// </summary>
+    public static IWorkerTagMembershipService NoGroups()
+    {
+        var tags = Substitute.For<IWorkerTagMembershipService>();
+        tags.GetTagIdsForSitesByPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new Dictionary<int, HashSet<int>>());
+        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(_ => new HashSet<int>());
+        return tags;
     }
 
     private static int _nextSiteId = 90000;

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -70,6 +71,23 @@ public class AdhocServiceDeltaTests : TestBaseSetup
         }
 
         _freshContexts.Clear();
+    }
+
+    /// <summary>
+    /// Membership of <see cref="Recipient"/> in <see cref="GroupTagId"/> on <paramref name="propertyId"/>, switchable
+    /// through <paramref name="member"/>: both the list query's (property, tag) lookup and the facts' member lookup.
+    /// </summary>
+    private static IWorkerTagMembershipService GroupTags(StrongBox<bool> member, int propertyId)
+    {
+        var tags = Substitute.For<IWorkerTagMembershipService>();
+        tags.GetTagIdsForSitesByPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => member.Value && ci.Arg<IReadOnlyCollection<int>>().Contains(Recipient)
+                ? new Dictionary<int, HashSet<int>> { [propertyId] = [GroupTagId] }
+                : new Dictionary<int, HashSet<int>>());
+        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(_ => member.Value ? [Recipient] : new HashSet<int>());
+        return tags;
     }
 
     private static string Cursor(DateTime utc) => utc.Ticks.ToString(CultureInfo.InvariantCulture);
@@ -151,13 +169,8 @@ public class AdhocServiceDeltaTests : TestBaseSetup
     {
         var db = BackendConfigurationPnDbContext!;
         var propertyId = await PropertyWithAsync(Creator, Recipient);
-        var member = true;
-        var tags = Substitute.For<IWorkerTagMembershipService>();
-        tags.GetTagIdsForSitesAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
-            .Returns(_ => member ? [GroupTagId] : new HashSet<int>());
-        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
-            .Returns(_ => member ? [Recipient] : new HashSet<int>());
+        var member = new StrongBox<bool>(true);
+        var tags = GroupTags(member, propertyId);
 
         var viaGroup = loss == AccessLoss.GroupMembershipLost;
         var task = await AdhocTestKit.CreateSut(db, tags: tags)
@@ -185,7 +198,7 @@ public class AdhocServiceDeltaTests : TestBaseSetup
                 await assignment.Delete(db);
                 break;
             case AccessLoss.GroupMembershipLost:
-                member = false;
+                member.Value = false;
                 break;
         }
 
@@ -217,13 +230,8 @@ public class AdhocServiceDeltaTests : TestBaseSetup
         var db = BackendConfigurationPnDbContext!;
         var viaGroup = gain == AccessGain.GroupMembershipGained;
         var propertyId = viaGroup ? await PropertyWithAsync(Creator, Recipient) : await PropertyWithAsync(Creator);
-        var member = false;
-        var tags = Substitute.For<IWorkerTagMembershipService>();
-        tags.GetTagIdsForSitesAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
-            .Returns(_ => member ? [GroupTagId] : new HashSet<int>());
-        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
-            .Returns(_ => member ? [Recipient] : new HashSet<int>());
+        var member = new StrongBox<bool>(false);
+        var tags = GroupTags(member, propertyId);
 
         var task = await AdhocTestKit.CreateSut(db, tags: tags)
             .CreateTask(AdhocTestKit.Worker(Creator), Draft(propertyId, viaGroup ? [] : [Recipient]));
@@ -239,7 +247,7 @@ public class AdhocServiceDeltaTests : TestBaseSetup
 
         if (viaGroup)
         {
-            member = true;
+            member.Value = true;
         }
         else
         {
