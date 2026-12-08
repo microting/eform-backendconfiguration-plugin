@@ -58,12 +58,13 @@ public static class AdhocPolicy
         var creator = IsCreator(access, task);
         var recipient = IsRecipient(access, task);
 
-        // App channel (F5): working ON a task - complete, comment, photos, reassign - also needs a role on its
-        // property, as every one of these needed property access before M6. A worker taken off the property
-        // keeps neither the task in its list nor these rights. Archive/Delete/Edit stay creator rights as before.
+        // App channel (F5): every action on a task also needs a role on its property. A worker taken off the
+        // property loses the task from its list and every action on it - creator rights (Edit, Archive, Delete)
+        // included, as UpdateTask's property check already did before M6. The web is unchanged.
         if (access.Actor.Channel == AdhocChannel.App
             && op is AdhocOperation.Complete or AdhocOperation.Uncomplete or AdhocOperation.Comment
                 or AdhocOperation.AddPhoto or AdhocOperation.RemovePhoto or AdhocOperation.Reassign
+                or AdhocOperation.Edit or AdhocOperation.Archive or AdhocOperation.Delete
             && access.RoleOn(task.PropertyId) < AdhocRole.Employee)
         {
             return false;

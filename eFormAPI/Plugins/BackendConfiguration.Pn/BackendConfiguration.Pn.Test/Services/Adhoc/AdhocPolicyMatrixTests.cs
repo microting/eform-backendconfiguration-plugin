@@ -267,4 +267,19 @@ public class AdhocPolicyMatrixTests
         Assert.That(AdhocPolicy.Allows(op, offProperty, Task), Is.False);
         Assert.That(AdhocPolicy.Allows(op, webRecipient, Task), Is.True);
     }
+
+    [TestCase(AdhocOperation.Edit)]
+    [TestCase(AdhocOperation.Archive)]
+    [TestCase(AdhocOperation.Delete)]
+    public void AppCreator_TakenOffTheProperty_LosesCreatorRights_WebCreatorKeepsThem(AdhocOperation op)
+    {
+        var offProperty = new AdhocAccess(AdhocActor.AppWorker(1, "Jane Doe"), true, new HashSet<int>(),
+            new HashSet<int>(), new Dictionary<int, IReadOnlyList<int>>());
+        var webCreator = new AdhocAccess(AdhocActor.WebUser(9, "Jane Doe", false, false, [1]), true,
+            new HashSet<int>(), new HashSet<int>(), new Dictionary<int, IReadOnlyList<int>>());
+
+        Assert.That(AdhocPolicy.Allows(op, offProperty, Task), Is.False);
+        Assert.That(AdhocPolicy.Allows(op, webCreator, Task), Is.True);
+        Assert.That(AdhocPolicy.Allows(op, Employee(1), Task), Is.True, "still allowed while on the property");
+    }
 }
