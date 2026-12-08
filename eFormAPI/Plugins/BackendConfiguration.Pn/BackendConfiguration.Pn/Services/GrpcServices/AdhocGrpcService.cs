@@ -30,7 +30,9 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 ///
 /// Typed service exceptions map to RPC status codes:
 /// <see cref="AdhocTaskNotFoundException"/>/<see cref="AdhocTagNotFoundException"/>/
-/// <see cref="AdhocTaskPhotoNotFoundException"/> -&gt; <c>NotFound</c>;
+/// <see cref="AdhocTaskPhotoNotFoundException"/>/<see cref="AdhocAreaNotFoundException"/>/
+/// <see cref="FileNotFoundException"/> (a photo row whose stored file is
+/// gone) -&gt; <c>NotFound</c>;
 /// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c>;
 /// any other <see cref="ArgumentException"/> (bad input, e.g. an empty tag
 /// name) -&gt; <c>InvalidArgument</c>.
@@ -392,6 +394,14 @@ public class AdhocGrpcService(
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
         }
         catch (AdhocTaskPhotoNotFoundException ex)
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
+        }
+        catch (AdhocAreaNotFoundException ex)
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
+        }
+        catch (FileNotFoundException ex)
         {
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
         }

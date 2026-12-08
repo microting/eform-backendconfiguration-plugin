@@ -676,4 +676,52 @@ public class AdhocGrpcServiceMappingTests
         Assert.That(uploaded.PhotoId, Is.EqualTo("101"));
         await adhocService.Received(1).SavePhoto(7, 42, Arg.Any<byte[]>(), "image/jpeg");
     }
+
+    // ---- NotFound gaps (spec §17.2 error mapping, #1569): a parked row instead of endless retries ----
+
+    [Test]
+    public async Task CreateTask_AreaNotFound_ThrowsNotFound()
+    {
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.CreateTask(7, Arg.Any<AdhocTaskCreateModel>(), false)
+            .Returns<AdhocTaskModel>(_ => throw new AdhocAreaNotFoundException(3));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            CreateSut(adhocService, resolver).CreateTask(new CreateTaskRequest { PropertyId = "10", AreaId = "3" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+        Assert.That(ex.Status.Detail, Is.EqualTo("Adhoc area 3 was not found."));
+    }
+
+    [Test]
+    public async Task GetPhoto_FileMissing_ThrowsNotFound()
+    {
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.GetPhoto(7, 99, false)
+            .Returns<(System.IO.Stream Content, string ContentType)>(_ => throw new System.IO.FileNotFoundException("photo blob missing"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            CreateSut(adhocService, resolver).GetPhoto(new GetPhotoRequest { PhotoId = "99" }, new FakeServerStreamWriter<PhotoChunk>(), Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+        Assert.That(ex.Status.Detail, Is.EqualTo("photo blob missing"));
+    }
+
+    /// <summary>The mapping stays narrow: an unrelated failure still surfaces unmapped (UNKNOWN on the wire).</summary>
+    [Test]
+    public async Task GetTask_OtherException_StillUnknown()
+    {
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.GetTask(7, 42, false)
+            .Returns<AdhocTaskModel>(_ => throw new InvalidOperationException("boom"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CreateSut(adhocService, resolver).GetTask(new GetTaskRequest { TaskId = "42" }, Ctx()));
+    }
 }
