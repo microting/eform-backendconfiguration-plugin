@@ -34,6 +34,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Access;
+using Folders;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -58,7 +59,8 @@ public partial class BackendConfigurationAdhocService(
     IEFormCoreService coreHelper,
     IAdhocPhotoStorage photoStorage,
     IAdhocAccessResolver accessResolver,
-    IWorkerTagMembershipService tagMembership)
+    IWorkerTagMembershipService tagMembership,
+    IAdhocFolderService folders)
     : IBackendConfigurationAdhocService
 {
     /// <summary>

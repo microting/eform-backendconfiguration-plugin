@@ -56,6 +56,7 @@ public partial class BackendConfigurationAdhocService
         var access = await accessResolver.ResolveAsync(actor);
         AdhocPolicy.Require(AdhocOperation.Create, access, null, model.PropertyId);
         var workerId = access.StampSiteFor(model.PropertyId) ?? 0;
+        var folderId = await CreateFolderIdAsync(access, model);
 
         var entity = new AdhocTaskEntity
         {
@@ -72,6 +73,7 @@ public partial class BackendConfigurationAdhocService
             VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes,
             ExecutionRule = model.ExecutionRule,
+            FolderId = folderId,
             Completed = false,
             Archived = false,
         };
@@ -97,6 +99,22 @@ public partial class BackendConfigurationAdhocService
         }
 
         return await MapToModelAsync(entity, assignedWorkerIds);
+    }
+
+    /// <summary>
+    /// A leader on the property may file the new task in a live folder (an unknown or removed one is refused); for
+    /// anyone else the folder is ignored, as folders are managed by leaders (§6.3).
+    /// </summary>
+    private async Task<int?> CreateFolderIdAsync(AdhocAccess access, AdhocTaskCreateModel model)
+    {
+        if (model.FolderId is not { } folderId || !access.IsLeaderOn(model.PropertyId))
+        {
+            return null;
+        }
+
+        return await folders.PathOf(folderId) != null
+            ? folderId
+            : throw new ArgumentException($"Adhoc folder {folderId} was not found.");
     }
 
     public async Task<AdhocTaskModel> UpdateTask(AdhocActor actor, int taskId, AdhocTaskCreateModel model)

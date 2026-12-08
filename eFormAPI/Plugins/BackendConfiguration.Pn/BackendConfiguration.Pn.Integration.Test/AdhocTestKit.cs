@@ -1,6 +1,7 @@
 #nullable enable
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Folders;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -26,7 +27,7 @@ public static class AdhocTestKit
         IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null) =>
         new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
             photos ?? new FakeAdhocPhotoStorage(), new AdhocAccessResolver(db),
-            tags ?? Substitute.For<IWorkerTagMembershipService>());
+            tags ?? Substitute.For<IWorkerTagMembershipService>(), new AdhocFolderService(db, new AdhocAccessResolver(db)));
 
     /// <summary>A worker calling from the app; <paramref name="newClient"/> sends the x-adhoc-client-version header.</summary>
     public static AdhocActor Worker(int siteId, bool newClient = false) =>

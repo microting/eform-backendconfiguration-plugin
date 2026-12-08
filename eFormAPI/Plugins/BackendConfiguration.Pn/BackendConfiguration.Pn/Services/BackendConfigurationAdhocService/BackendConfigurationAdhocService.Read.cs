@@ -34,6 +34,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Access;
+using Folders;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -122,10 +123,15 @@ public partial class BackendConfigurationAdhocService
         var taskIds = pageEntities.Select(t => t.Id).ToList();
         var assignmentsByTask = await LoadAssignedWorkerIdsAsync(taskIds);
 
+        var folderPaths = pageEntities.Any(t => t.FolderId != null)
+            ? await folders.Paths()
+            : new Dictionary<int, string>();
         var mapped = new List<AdhocTaskModel>(pageEntities.Count);
         foreach (var task in pageEntities)
         {
-            mapped.Add(await MapToModelAsync(task, assignmentsByTask.GetValueOrDefault(task.Id, [])));
+            var row = await MapToModelAsync(task, assignmentsByTask.GetValueOrDefault(task.Id, []));
+            row.FolderPath = task.FolderId is { } folderId ? folderPaths.GetValueOrDefault(folderId) : null;
+            mapped.Add(row);
         }
 
         return new AdhocTaskIndexResultModel
@@ -187,7 +193,33 @@ public partial class BackendConfigurationAdhocService
             query = query.Where(t => t.Title.Contains(needle) || t.Description.Contains(needle));
         }
 
-        return query;
+        return await ApplyFolderFilterAsync(query, filters);
+    }
+
+    /// <summary>
+    /// W7: <c>noFolder</c> = "Uden mappe" only; otherwise <c>folderId</c> with its live subfolders
+    /// (<c>includeSubfolders</c>, default true) or the folder alone.
+    /// </summary>
+    private async Task<IQueryable<AdhocTaskEntity>> ApplyFolderFilterAsync(IQueryable<AdhocTaskEntity> query,
+        AdhocTaskFiltersModel filters)
+    {
+        if (filters.NoFolder)
+        {
+            return query.Where(t => t.FolderId == null);
+        }
+
+        if (filters.FolderId is not { } folderId)
+        {
+            return query;
+        }
+
+        if (!filters.IncludeSubfolders)
+        {
+            return query.Where(t => t.FolderId == folderId);
+        }
+
+        var folderIds = (await folders.SubtreeIds(folderId)).ToList();
+        return query.Where(t => t.FolderId != null && folderIds.Contains(t.FolderId.Value));
     }
 
     private static IQueryable<AdhocTaskEntity> ApplyIndexSort(IQueryable<AdhocTaskEntity> query, string? sortColumn, bool ascending)
@@ -207,7 +239,9 @@ public partial class BackendConfigurationAdhocService
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
 
-        return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
+        var model = await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
+        model.FolderPath = await folders.PathOf(task.FolderId);
+        return model;
     }
 
     public async Task<AdhocMeModel> GetMe(AdhocActor actor)
