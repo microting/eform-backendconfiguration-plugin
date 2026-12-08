@@ -143,6 +143,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocPhotoStorage,
             Services.BackendConfigurationAdhocService.AdhocPhotoStorage>();
+        // Adhoc M6 (S1): the caller as an actor, and its roles per property; scoped so one request resolves once.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocActorResolver,
+            Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
+            Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddTransient<Services.TailBite.ITailBitePropertyLock, Services.TailBite.TailBitePropertyLock>();
         services.AddTransient<Services.TailBite.ITailBiteSnapshotLoader, Services.TailBite.TailBiteSnapshotLoader>();
