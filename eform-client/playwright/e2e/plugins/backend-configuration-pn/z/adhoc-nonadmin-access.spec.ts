@@ -4,67 +4,39 @@ import * as path from 'path';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page';
+import { customerDatabase, runMariadbSql } from '../db-helpers';
 
 /**
- * Adhoc overblik — NON-ADMIN access suite (spec
- * `2026-08-24-adhoc-tasks-unrestricted-access-design.md`, §4.2).
+ * Adhoc overblik — NON-ADMIN access under enforcement (Adhoc M6, decision D-3,
+ * spec §7.4 / §6.3, WS-F #1572).
  *
- * End-to-end proof for the permission change: the `adhoc-tasks` route no
- * longer carries `PermissionGuard` + `data.requiredPermission:
- * 'adhoc_enable'` (it is `canActivate: [AuthGuard]` now, like `calendar`/
- * `compliances`/`property-workers`), and `AdhocController` passes the
- * constant `DashboardHasFullAccess = true` instead of
- * `IUserService.IsAdmin()` at every call site — so a plain `user`-role web
- * caller gets exactly the ad-hoc behaviour an admin had.
+ * With `BackendConfigurationSettings:AdhocAccessEnforced = true` a web user
+ * reaches Adhoc only with a role: tenant admin, the `adhoc_enable` claim
+ * ("Web Adhoc user", every property), a Leder site, or a property of their
+ * own site. Two plain `user`-role accounts in two security groups prove both
+ * halves:
  *
- * The three non-admin tests below assert the two halves separately,
- * because only the second one distinguishes a real fix from merely
- * unblocking navigation:
+ *   1. GRANTED - the group's plugin claims include `adhoc_enable`: the user
+ *      sees the admin-seeded task on a property they are not assigned to,
+ *      opens its photo, and stays signed in.
+ *   2. REFUSED - the same claims without `adhoc_enable`, no site, no
+ *      property: `AdhocAccessFilter` answers 403 on every Adhoc route; after
+ *      the global HttpErrorInterceptor's token refresh + retry, the genuine
+ *      403 reaches the page, which shows "Ingen adgang til Adhoc"
+ *      (`#adhoc-no-access`) instead of the table - and the session survives.
  *
- *   1. the list view MOUNTS (the route guard is gone);
- *   2. the seeded task IS VISIBLE even though this user is not assigned to
- *      its property (the server-side identity gate is gone — before the
- *      change the page would have rendered permanently empty, since the
- *      shared service's `CanSee` resolves property access through
- *      `PropertyWorkers.WorkerId == sdkSiteId` and the web pseudo-identity
- *      is worker `0`, which owns no such row);
- *   3. opening that task's photo does not end the session — `GET
- *      .../adhoc/photos/{id}` was the plugin's only `Forbid()`, and the
- *      global `HttpErrorInterceptor` turns any 403 into a token refresh
- *      and, on failure, `authStateService.logout()` (→ `/auth`).
+ * The switch is flipped by SQL (`seed:`) and set back in `afterAll`, because
+ * shard `z` shares one database across its specs. It is read per request
+ * (`AdhocSettings.IsAccessEnforcedAsync`), so no restart is needed.
  *
- * `loginViaApi`/`loginAs`/`setupNonAdminUser` are copied VERBATIM from
- * `r/property-workers-nonadmin-no-logout.spec.ts` (`loginViaApi` from line
- * 29, `setupNonAdminUser` lines 70-172), as `q/calendar-admin-gating.spec.ts`
- * and `x/task-list-admin-gating.spec.ts` already do — only the group/user
- * name strings are suite-local. Its plugin-claim list deliberately OMITS
- * `adhoc_enable`: that omission is the whole point of the fixture, so do
- * NOT add the claim. The helper creates a security group, core claims, a
- * redirect link, plugin access and a `user`-role account and NOTHING else —
- * in particular it performs no property assignment, and the account is
- * created with `isDeviceUser: false`, so this user has no SDK worker/site
- * and therefore no `PropertyWorkers` row for the seeded property. That is
- * exactly the condition assertion 2 needs.
+ * `loginViaApi`/`loginAs`/`setupNonAdminUser` derive from
+ * `r/property-workers-nonadmin-no-logout.spec.ts`; `setupNonAdminUser` takes
+ * the extra plugin claims, so the two accounts differ in `adhoc_enable` only.
+ * Neither account is a device user, so neither has an SDK site or a
+ * `PropertyWorkers` row.
  *
- * Structural notes:
- *   - The copied helper sets the group's `redirectLink` to
- *     `/plugins/backend-configuration-pn/property-workers`, so the
- *     non-admin session lands THERE first and `goToAdhocAsNonAdmin()`
- *     carries it to ad-hoc — preferring the SIDEBAR
- *     (`#backend-configuration-pn` → `#backend-configuration-pn-adhoc`,
- *     declared with `Permissions = []`), but BOUNDED, with a direct-URL
- *     fallback, because the sidebar's presence for this claims set is a
- *     server-side/DB question this spec cannot control. See that helper's
- *     doc comment.
- *   - Every positive "the app works" assertion is taken BEFORE any guarded
- *     `page.goto`: after a guard-cancelled INITIAL navigation no route
- *     activates at all, so even the claim-independent footer
- *     (`#sign-out-dropdown`, hosted by `FullLayoutComponent` on the `''`
- *     parent route) is absent — see the same reasoning in
- *     `x/task-list-admin-gating.spec.ts`.
- *   - Shard `z` does NOT load the shard-a DB dump, so this file is
- *     `describe.serial` with `seed:` tests first, like every other `z`
- *     spec.
+ * Shard `z` does NOT load the shard-a DB dump, so this file is
+ * `describe.serial` with `seed:` tests first, like every other `z` spec.
  */
 const BASE_URL = 'http://localhost:4200';
 const USER_PASSWORD = 'Secret_password_2026!';
@@ -87,6 +59,19 @@ const property = {
   cvrNumber: '4444444',
 };
 const taskTitle = `Adhoc-NonAdmin-Task-${rand}`;
+const ENFORCED_SETTING = 'BackendConfigurationSettings:AdhocAccessEnforced';
+const BC_DB = customerDatabase('eform-backend-configuration-plugin');
+
+/** Sets AdhocAccessEnforced: one row, replaced (a duplicate Name would break the host's settings load). */
+async function setAccessEnforced(on: boolean): Promise<void> {
+  await runMariadbSql(
+    `DELETE FROM PluginConfigurationValues WHERE Name='${ENFORCED_SETTING}';
+     INSERT INTO PluginConfigurationValues (Name, Value, CreatedAt, UpdatedAt, Version, WorkflowState, CreatedByUserId, UpdatedByUserId)
+     VALUES ('${ENFORCED_SETTING}', '${on ? 'true' : 'false'}', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 1, 'created', 1, 1);`,
+    `set ${ENFORCED_SETTING} to ${on}`,
+    BC_DB,
+  );
+}
 
 async function loginViaApi(page: Page, email: string, password: string): Promise<string> {
   const res = await page.request.post(`${BASE_URL}/api/auth/token`, {
@@ -114,21 +99,17 @@ async function loginAs(page: Page, email: string, password: string): Promise<voi
 }
 
 /**
- * Creates a security group carrying exactly the reported customer setup:
- * core device-users + tags permissions ("backend") and plugin access to
- * backend-configuration + time-planning ("timeregistration"), then a
- * non-admin web user in that group. All via admin API calls.
- * Returns the created user's email.
- *
- * NOTE (this suite): the plugin-claim list below intentionally does NOT
- * contain `adhoc_enable` — the route is open to every plugin user now, and
- * granting the claim would make the suite pass even if the guard came back.
+ * Creates a security group with core device-users + tags permissions and
+ * plugin access to backend-configuration + time-planning, plus
+ * `extraBackendClaims`, then a non-admin web user in that group. All via
+ * admin API calls. Returns the created user's email. The two accounts of this
+ * suite differ only in `extraBackendClaims` (`adhoc_enable` or nothing).
  */
-async function setupNonAdminUser(page: Page, rand: string): Promise<string> {
+async function setupNonAdminUser(page: Page, rand: string, label: string, extraBackendClaims: string[]): Promise<string> {
   const token = await loginViaApi(page, 'admin@admin.com', 'secretpassword');
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-  const groupName = `adhoc-nonadmin-${rand}`;
-  const userEmail = `adhocuser-${rand}@test.com`;
+  const groupName = `adhoc-${label}-${rand}`;
+  const userEmail = `adhoc${label}-${rand}@test.com`;
 
   // 1. Security group
   await page.request.post(`${BASE_URL}/api/security/groups`, {
@@ -170,8 +151,8 @@ async function setupNonAdminUser(page: Page, rand: string): Promise<string> {
     data: { id: groupId, redirectLink: '/plugins/backend-configuration-pn/property-workers' },
   });
 
-  // 3. Plugin permissions: backend-configuration + time-planning access.
-  //    `adhoc_enable` is omitted ON PURPOSE (see this function's doc).
+  // 3. Plugin permissions: backend-configuration + time-planning access, plus
+  //    the suite's extra backend claims (`adhoc_enable` for the granted user).
   const pluginsRes = await page.request.get(
     `${BASE_URL}/api/plugins-management/installed?sort=id&isSortDsc=true&pageSize=1000&pageIndex=0&offset=0`,
     { headers },
@@ -181,6 +162,7 @@ async function setupNonAdminUser(page: Page, rand: string): Promise<string> {
     'eform-backend-configuration-plugin': [
       'backend_configuration_plugin_access', 'properties_get',
       'time_registration_enable', 'task_management_enable', 'document_management_enable',
+      ...extraBackendClaims,
     ],
     'eform-angular-time-planning-plugin': [
       'time_planning_plugin_access', 'time_planning_flex_get', 'time_planning_working_hours_get',
@@ -211,7 +193,7 @@ async function setupNonAdminUser(page: Page, rand: string): Promise<string> {
     headers,
     data: {
       id: 0,
-      firstName: `AdhocUser${rand}`,
+      firstName: `Adhoc${label}${rand}`,
       lastName: 'NonAdmin',
       userName: userEmail,
       email: userEmail,
@@ -285,8 +267,14 @@ async function goToAdhocAsNonAdmin(
   await adhocPage.mainListView().waitFor({ state: 'visible', timeout: 30000 });
 }
 
-test.describe.serial('Adhoc overblik — non-admin unrestricted access', () => {
-  let userEmail = '';
+test.describe.serial('Adhoc overblik — non-admin access under enforcement', () => {
+  let grantedEmail = '';
+  let refusedEmail = '';
+
+  // Shard `z` shares the database: whatever happens above, leave the switch off.
+  test.afterAll(async () => {
+    await setAccessEnforced(false);
+  });
 
   // =======================================================================
   // Seed 1 (ADMIN) — property + one ad-hoc task on it + one photo.
@@ -337,82 +325,32 @@ test.describe.serial('Adhoc overblik — non-admin unrestricted access', () => {
   });
 
   // =======================================================================
-  // Seed 2 (ADMIN) — the `user`-role account WITHOUT `adhoc_enable` and
-  // without any assignment to the property seeded above.
+  // Seed 2 (ADMIN) — two `user`-role accounts that differ only in
+  // `adhoc_enable`; then enforcement on.
   // =======================================================================
-  test('seed: create non-admin user without adhoc_enable (as admin)', async ({ page }) => {
+  test('seed: granted and refused users, enforcement on (as admin)', async ({ page }) => {
     test.setTimeout(300000);
     await page.goto(BASE_URL);
     await loginAs(page, 'admin@admin.com', 'secretpassword');
     await page.locator('#newEFormBtn').waitFor({ state: 'visible', timeout: 120000 });
 
-    userEmail = await setupNonAdminUser(page, rand);
-    expect(userEmail).not.toBe('');
+    grantedEmail = await setupNonAdminUser(page, rand, 'granted', ['adhoc_enable']);
+    refusedEmail = await setupNonAdminUser(page, rand, 'refused', []);
+    expect(grantedEmail).not.toBe('');
+    expect(refusedEmail).not.toBe('');
+
+    await setAccessEnforced(true);
+    const value = await runMariadbSql(
+      `SELECT Value FROM PluginConfigurationValues WHERE Name='${ENFORCED_SETTING}';`,
+      `read ${ENFORCED_SETTING}`,
+      BC_DB,
+    );
+    expect(value.trim()).toBe('true');
   });
 
-  // =======================================================================
-  // 1/3 — the route is open: the list view mounts for a non-admin.
-  // =======================================================================
-  test('non-admin reaches ad-hoc tasks and the list view mounts', async ({ page }) => {
+  test('granted user (adhoc_enable) sees the task and its photo, no logout', async ({ page }) => {
     test.setTimeout(300000);
-    expect(userEmail).not.toBe('');
-
-    await page.goto(BASE_URL);
-    await loginAs(page, userEmail, USER_PASSWORD);
-    expect(page.url()).not.toContain('/auth');
-
-    // Positive app-shell assertion BEFORE any guarded navigation (see the
-    // suite header): on the group's `redirectLink` landing page the full
-    // layout is mounted, so the claim-independent footer must exist.
-    await expect(page.locator('#sign-out-dropdown')).toBeVisible();
-
-    // Sidebar-first navigation with a bounded fallback — see
-    // `goToAdhocAsNonAdmin`. Never an unbounded click.
-    const adhocPage = new BackendConfigurationAdhocPage(page);
-    await goToAdhocAsNonAdmin(page, adhocPage);
-
-    expect(page.url()).toContain('/plugins/backend-configuration-pn/adhoc-tasks');
-    await expect(adhocPage.mainListView()).toBeVisible();
-    await expect(adhocPage.grid()).toBeVisible({ timeout: 20000 });
-    await expect(adhocPage.newTaskBtn()).toBeVisible();
-  });
-
-  // =======================================================================
-  // 2/3 — the load-bearing assertion: the seeded task is VISIBLE to a user
-  // with no assignment to its property. Merely unblocking the route would
-  // leave this list empty.
-  // =======================================================================
-  test('non-admin sees the seeded task on a property it is not assigned to', async ({ page }) => {
-    test.setTimeout(300000);
-    expect(userEmail).not.toBe('');
-
-    await page.goto(BASE_URL);
-    await loginAs(page, userEmail, USER_PASSWORD);
-    expect(page.url()).not.toContain('/auth');
-    await expect(page.locator('#sign-out-dropdown')).toBeVisible();
-
-    const adhocPage = new BackendConfigurationAdhocPage(page);
-    await goToAdhocAsNonAdmin(page, adhocPage);
-
-    await adhocPage.search(taskTitle);
-    await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 20000 });
-    // ...and it really is the admin-seeded task on the unassigned property.
-    await expect(adhocPage.columnCell(taskTitle, 'propertyName')).toContainText(property.name);
-
-    // The property itself is offered in the toolbar filter too
-    // (`GET /adhoc/properties` returns every property for the customer —
-    // §2 consequence 4), which is the same widening seen from the list.
-    await adhocPage.selectPropertyFilter(property.name);
-    await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 20000 });
-  });
-
-  // =======================================================================
-  // 3/3 — the photo endpoint was the plugin's only `Forbid()`; a 403 there
-  // used to be escalated into a logout by the global HttpErrorInterceptor.
-  // =======================================================================
-  test('non-admin opens the task photo and stays logged in', async ({ page }) => {
-    test.setTimeout(300000);
-    expect(userEmail).not.toBe('');
+    expect(grantedEmail).not.toBe('');
 
     // Collect EVERY photo-endpoint response for the whole test: the
     // thumbnail's `authImage` pipe fetches the same guarded URL when the
@@ -426,14 +364,18 @@ test.describe.serial('Adhoc overblik — non-admin unrestricted access', () => {
     });
 
     await page.goto(BASE_URL);
-    await loginAs(page, userEmail, USER_PASSWORD);
+    await loginAs(page, grantedEmail, USER_PASSWORD);
     expect(page.url()).not.toContain('/auth');
     await expect(page.locator('#sign-out-dropdown')).toBeVisible();
 
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await goToAdhocAsNonAdmin(page, adhocPage);
     await adhocPage.search(taskTitle);
+    // The admin-seeded task on a property this user is not assigned to: the
+    // claim gives the Web Adhoc role on every property (§6.2).
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 20000 });
+    await expect(adhocPage.columnCell(taskTitle, 'propertyName')).toContainText(property.name);
+    await expect(page.locator('#adhoc-no-access')).toHaveCount(0);
 
     // Open the task read-only (row menu → "Vis"), then click the thumbnail,
     // which fetches every photo blob through `GET .../adhoc/photos/{id}`.
@@ -470,6 +412,49 @@ test.describe.serial('Adhoc overblik — non-admin unrestricted access', () => {
     // Hard proof the session survived rather than merely the URL: `logout()`
     // resets the auth store to `authInitialState` (accessToken ''), and
     // `AuthSyncStorageService` mirrors that state into localStorage['auth'].
+    const accessTokenAfter = await page.evaluate(() => {
+      try {
+        return JSON.parse(localStorage.getItem('auth') ?? '{}')?.token?.accessToken ?? '';
+      } catch {
+        return '';
+      }
+    });
+    expect(accessTokenAfter).not.toBe('');
+  });
+
+  // =======================================================================
+  // The refused user: no claim, no site, no property → 403 → empty state.
+  // =======================================================================
+  test('refused user (no claim, no site) sees "Ingen adgang til Adhoc" and stays signed in', async ({ page }) => {
+    test.setTimeout(300000);
+    expect(refusedEmail).not.toBe('');
+
+    const indexStatuses: number[] = [];
+    page.on('response', (r) => {
+      if (r.url().endsWith('/api/backend-configuration-pn/adhoc/index')) {
+        indexStatuses.push(r.status());
+      }
+    });
+
+    await page.goto(BASE_URL);
+    await loginAs(page, refusedEmail, USER_PASSWORD);
+    expect(page.url()).not.toContain('/auth');
+    // Positive app-shell assertion before navigating (see the suite header).
+    await expect(page.locator('#sign-out-dropdown')).toBeVisible();
+
+    // The route itself is AuthGuard-only, so a direct URL is fine; the
+    // refusal comes from the API.
+    await page.goto(`${BASE_URL}/plugins/backend-configuration-pn/adhoc-tasks`);
+    await expect(page.locator('#adhoc-no-access')).toBeVisible({ timeout: 30000 });
+    // Danish for a da user, English otherwise: the key is 'No access to Adhoc' (i18n/da.ts, enUS.ts).
+    await expect(page.locator('#adhoc-no-access')).toContainText(/Ingen adgang til Adhoc|No access to Adhoc/);
+    await expect(page.locator('#main-list-view')).toHaveCount(0);
+    expect(indexStatuses).toContain(403);
+
+    // The session survived the 403 (the interceptor refreshes, retries and
+    // then hands the genuine 403 to the page instead of signing out).
+    expect(page.url()).not.toContain('/auth');
+    await expect(page.locator('#sign-out-dropdown')).toBeVisible();
     const accessTokenAfter = await page.evaluate(() => {
       try {
         return JSON.parse(localStorage.getItem('auth') ?? '{}')?.token?.accessToken ?? '';
