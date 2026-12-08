@@ -39,6 +39,7 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     {
         var db = BackendConfigurationPnDbContext!;
         await AdhocTestKit.SetAccessEnforcedAsync(db, false);
+        await AdhocTestKit.SetWebCreateToDistributeAsync(db, false);
         _sut = AdhocTestKit.CreateSut(db);
         _property = await AdhocTestKit.CreatePropertyAsync(db);
         foreach (var site in new[] { Creator, Recipient, Other, LeaderSite })
@@ -89,13 +90,29 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
         Assert.That((await EventsAsync(task.Id)).Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created }));
     }
 
+    [TestCase(false, AdhocTaskStatus.New, Description = "until the phase-2 Udsend UI: today's web can complete it")]
+    [TestCase(true, AdhocTaskStatus.ToDistribute, Description = "phase 2: waits for Udsend")]
+    public async Task WebCreate_NoRecipients_FollowsTheSwitch(bool toDistribute, AdhocTaskStatus expected)
+    {
+        await AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, toDistribute);
+
+        var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model());
+        var copy = await _sut.CopyTask(AdhocTestKit.Owner(), task.Id, false);
+
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(expected));
+        Assert.That((await RowAsync(copy.Id)).Status, Is.EqualTo(expected), "a copy follows the same rule");
+        Assert.That((await EventsAsync(task.Id)).Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created }),
+            "no Dispatched without recipients");
+    }
+
     [Test]
-    public async Task WebCreate_NoRecipients_IsToDistribute()
+    public async Task WebCreate_NoRecipients_SwitchOff_CanBeCompleted()
     {
         var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model());
 
-        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.ToDistribute));
-        Assert.That((await EventsAsync(task.Id)).Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created }));
+        var done = await _sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
+
+        Assert.That((done.Status, done.Completed), Is.EqualTo((AdhocTaskStatus.Done, true)));
     }
 
     [Test]
@@ -183,6 +200,7 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     [Test]
     public async Task Complete_OnToDistribute_IsInvalidTransition()
     {
+        await AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, true);
         var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model());
 
         var ex = await Assert.ThrowsAsync<AdhocPreconditionException>(() => _sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true));

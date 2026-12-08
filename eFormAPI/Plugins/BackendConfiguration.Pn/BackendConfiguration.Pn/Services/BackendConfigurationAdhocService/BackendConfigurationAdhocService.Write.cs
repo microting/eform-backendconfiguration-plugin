@@ -137,7 +137,7 @@ public partial class BackendConfigurationAdhocService
         };
         // CreatedByWorkerId/Kind/EformUserId are also what the actor-bound replay lookup matches.
         StampCreator(entity, access);
-        AdhocTransitions.ApplyStatus(entity, AdhocTransitions.Next(transition, AdhocTaskStatus.Unspecified, false));
+        AdhocTransitions.ApplyStatus(entity, await CreateStatusAsync(transition));
         await entity.Create(dbContext);
 
         foreach (var tagId in model.TagIds.Distinct())
@@ -340,7 +340,7 @@ public partial class BackendConfigurationAdhocService
             DeadlineTimeMinutes = source.DeadlineTimeMinutes,
         };
         StampCreator(copy, access);
-        AdhocTransitions.ApplyStatus(copy, AdhocTransitions.Next(transition, AdhocTaskStatus.Unspecified, false));
+        AdhocTransitions.ApplyStatus(copy, await CreateStatusAsync(transition));
         await copy.Create(dbContext);
 
         var sourceTagIds = await dbContext.AdhocTaskTags

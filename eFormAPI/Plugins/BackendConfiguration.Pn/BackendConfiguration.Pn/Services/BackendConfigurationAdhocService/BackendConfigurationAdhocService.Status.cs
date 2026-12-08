@@ -51,6 +51,22 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
+    /// The status a create starts in. A web create without recipients goes to ToDistribute only when
+    /// <see cref="AdhocSettings.WebCreateWithoutRecipientsToDistributeName"/> is on (phase 2); until then it is New, so
+    /// today's web never makes a task it cannot dispatch.
+    /// </summary>
+    private async Task<AdhocTaskStatus> CreateStatusAsync(AdhocTransition transition)
+    {
+        if (transition == AdhocTransition.CreateWebNoRecipients
+            && !await AdhocSettings.IsWebCreateWithoutRecipientsToDistributeAsync(dbContext))
+        {
+            return AdhocTaskStatus.New;
+        }
+
+        return AdhocTransitions.Next(transition, AdhocTaskStatus.Unspecified, false);
+    }
+
+    /// <summary>
     /// Stamps who completed the task (D-13): the chosen performer, else the acting worker's site for the property,
     /// else the web user. Returns the Completed event payload.
     /// </summary>
