@@ -303,4 +303,82 @@ describe('AdhocTaskDrawerComponent', () => {
       expect(component.newCommentText).toBe('');
     });
   });
+
+  // #1565: safety net for the Adhoc rebuild. These pin how the drawer maps
+  // dates and reminder times onto the wire TODAY (PARSING_DATE_FORMAT =
+  // yyyy-MM-dd'T'HH:mm:ss.SSS'Z'): the browser's local wall-clock time is
+  // sent with a literal "Z", it is not converted to UTC. A rebuild that
+  // changes this must change these tests on purpose.
+  describe('date and reminder-time mapping (pinned, #1565)', () => {
+    const pad = (n: number, width = 2) => n.toString().padStart(width, '0');
+    /** The local wall-clock fields of `d` followed by a literal Z, i.e. what the drawer sends today. */
+    const localWallClockZ = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+      `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}Z`;
+
+    it('sends a picked date as its local midnight with a literal Z, in every time zone', () => {
+      const component = buildComponent({mode: 'create'});
+      adhocServiceSpy.createTask.mockReturnValue(of({success: true, model: {id: 99, photos: []}}));
+      component.form.patchValue({
+        title: 'Dated task',
+        propertyId: 1,
+        // What mat-datepicker emits: a local-midnight Date.
+        deadline: new Date(2026, 3, 20),
+        visibleFrom: new Date(2026, 3, 18),
+      });
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.createTask.mock.lastCall[0];
+      expect(sentModel.deadline).toBe('2026-04-20T00:00:00.000Z');
+      expect(sentModel.visibleFrom).toBe('2026-04-18T00:00:00.000Z');
+    });
+
+    it('sends null for empty deadline and visibleFrom', () => {
+      const component = buildComponent({mode: 'create'});
+      adhocServiceSpy.createTask.mockReturnValue(of({success: true, model: {id: 99, photos: []}}));
+      component.form.patchValue({title: 'Undated task', propertyId: 1});
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.createTask.mock.lastCall[0];
+      expect(sentModel.deadline).toBeNull();
+      expect(sentModel.visibleFrom).toBeNull();
+    });
+
+    it('re-sends a loaded server deadline as the browser-local wall clock of that instant', () => {
+      // The server's '2026-04-20T00:00:00Z' is parsed as a real UTC instant on
+      // load, but formatted back without conversion, so an untouched deadline
+      // only round-trips unchanged when the browser runs at UTC+0. In
+      // Copenhagen (UTC+2 in April) it is re-sent as '2026-04-20T02:00:00.000Z'.
+      const component = buildComponent({mode: 'edit', task: existingTask});
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
+      expect(sentModel.deadline).toBe(localWallClockZ(new Date(existingTask.deadline)));
+      expect(sentModel.visibleFrom).toBeNull();
+    });
+
+    it('maps reminder times HH:mm <-> minutes after midnight both ways', () => {
+      const component = buildComponent({mode: 'edit', task: {...existingTask, visibleReminderTimeMinutes: 0, deadlineReminderTimeMinutes: 1439}});
+      expect(component.form.get('visibleReminderTime').value).toBe('00:00');
+      expect(component.form.get('deadlineReminderTime').value).toBe('23:59');
+
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.form.patchValue({visibleReminderTime: '07:05', deadlineReminderTime: '16:30'});
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
+      expect(sentModel.visibleReminderTimeMinutes).toBe(7 * 60 + 5);
+      expect(sentModel.deadlineReminderTimeMinutes).toBe(16 * 60 + 30);
+    });
+
+    it('falls back to 08:00 (480) when a reminder time is cleared', () => {
+      const component = buildComponent({mode: 'edit', task: existingTask});
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.form.patchValue({deadlineReminderTime: ''});
+      component.onSave();
+
+      expect(adhocServiceSpy.updateTask.mock.lastCall[1].deadlineReminderTimeMinutes).toBe(480);
+    });
+  });
 });

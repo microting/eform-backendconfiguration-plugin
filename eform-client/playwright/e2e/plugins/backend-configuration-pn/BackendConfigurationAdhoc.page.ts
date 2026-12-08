@@ -575,8 +575,115 @@ export class BackendConfigurationAdhocPage {
     await this.photoDeleteCancelBtn().waitFor({ state: 'detached', timeout: 5000 });
   }
 
+  // ----- Drawer comments (#1565) ---------------------------------------------
+
+  /**
+   * The drawer's comment list (`.comment-row`, rendered in view and edit
+   * mode only, never in create mode). The add-comment box `#ny-komm-ny` is
+   * edit-mode only, and posting a comment is immediate: it does not wait
+   * for "Gem ændringer".
+   */
+  commentRows(): Locator {
+    return this.page.locator('.adhoc-drawer .comment-row');
+  }
+
+  commentTexts(): Locator {
+    return this.commentRows().locator('.comment-row__text');
+  }
+
+  commentComposer(): Locator {
+    return this.page.locator('.adhoc-drawer #ny-komm-ny');
+  }
+
+  /** Types `text` into the edit-mode comment box and posts it, awaiting `POST .../adhoc/{id}/comments`. */
+  async addComment(text: string): Promise<void> {
+    await fillInDialog(this.page, this.commentComposer().locator('textarea'), text);
+    await Promise.all([
+      waitForApiResponse(
+        this.page,
+        'POST /api/backend-configuration-pn/adhoc/{id}/comments (add comment)',
+        (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+\/comments$/.test(r.url()) && r.request().method() === 'POST',
+        API_TIMEOUT,
+      ),
+      this.commentComposer().locator('button').click(),
+    ]);
+  }
+
+  /**
+   * Opens `taskTitle`'s drawer from its row menu. Both actions re-fetch the
+   * task by id (`GET .../adhoc/{id}`) before the drawer opens, so the
+   * drawer always shows server state.
+   */
+  async openTaskFromRowMenu(taskTitle: string, mode: 'view' | 'edit'): Promise<void> {
+    await this.openRowMenu(taskTitle);
+    await (mode === 'view' ? this.viewMenuItem() : this.editMenuItem()).click();
+    await this.drawerRoot().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  /**
+   * Copies `taskTitle` from its row menu and confirms the copy modal. The
+   * copy exists server-side as soon as `POST .../adhoc/{id}/copy` returns;
+   * the edit drawer then opens on the copy (which still has the source's
+   * title).
+   */
+  async copyTask(taskTitle: string, withComments: boolean): Promise<void> {
+    await this.openRowMenu(taskTitle);
+    await this.copyMenuItem().click();
+    const confirmBtn = withComments ? this.copyWithCommentsBtn() : this.copyWithoutCommentsBtn();
+    await confirmBtn.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await Promise.all([
+      waitForApiResponse(
+        this.page,
+        'POST /api/backend-configuration-pn/adhoc/{id}/copy (copy adhoc task)',
+        (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+\/copy$/.test(r.url()) && r.request().method() === 'POST',
+        API_TIMEOUT,
+      ),
+      confirmBtn.click(),
+    ]);
+    await this.drawerRoot().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  // ----- Tag delete in the filter popup (#1565) --------------------------------
+
+  tagFilterRow(tagName: string): Locator {
+    return this.page.locator('#tag-filter-rows .tag-filter-row').filter({ hasText: tagName });
+  }
+
+  /** The tag-count badge on `#tag-filter-btn` - only rendered while at least one tag filter is active. */
+  tagFilterCountBadge(): Locator {
+    return this.tagFilterBtn().locator('.tag-count-badge');
+  }
+
+  /** Clicks the row's delete icon (`#toolbar-tag-admin-{id}`; no confirm modal) and awaits `DELETE .../adhoc/tags/{id}`. */
+  async deleteTagInFilter(tagName: string): Promise<void> {
+    await this.openTagFilterPanel();
+    await Promise.all([
+      waitForApiResponse(
+        this.page,
+        'DELETE /api/backend-configuration-pn/adhoc/tags/{id} (delete tag)',
+        (r) => /\/api\/backend-configuration-pn\/adhoc\/tags\/\d+$/.test(r.url()) && r.request().method() === 'DELETE',
+        API_TIMEOUT,
+      ),
+      this.tagFilterRow(tagName).locator('button[id^="toolbar-tag-admin-"]').click(),
+    ]);
+  }
+
   drawerSaveBtn(): Locator {
     return this.page.locator('#adhocDrawerSaveBtn');
+  }
+
+  /** Saves an existing task from the edit drawer, awaiting `PUT .../adhoc/{id}`. */
+  async saveEditedDrawer(): Promise<void> {
+    await Promise.all([
+      waitForApiResponse(
+        this.page,
+        'PUT /api/backend-configuration-pn/adhoc/{id} (update adhoc task)',
+        (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+$/.test(r.url()) && r.request().method() === 'PUT',
+        API_TIMEOUT,
+      ),
+      this.drawerSaveBtn().click(),
+    ]);
+    await this.drawerRoot().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
   /** Saves the drawer; `waitForCreate` awaits the `POST .../adhoc/` create round-trip (create mode only). */
