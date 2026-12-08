@@ -1,4 +1,4 @@
-import {describe, it, expect, beforeEach, vi} from 'vitest';
+import {describe, it, expect, beforeEach, beforeAll, afterAll, vi} from 'vitest';
 // The real component graph reaches host eform-cases -> ng-gallery, which throws
 // "Cannot access 'GalleryItemComponent' before initialization" under the Angular
 // test builder; the gallery is not under test, so stub the package.
@@ -87,6 +87,11 @@ describe('AdhocTaskDrawerComponent', () => {
     );
     component.ngOnInit();
     return component;
+  }
+
+  /** An edit-mode drawer on `existingTask`, with `overrides` applied to the task. */
+  function buildEditComponent(overrides: Partial<AdhocTaskModel> = {}): AdhocTaskDrawerComponent {
+    return buildComponent({mode: 'edit', task: {...existingTask, ...overrides}});
   }
 
   describe('create mode', () => {
@@ -182,7 +187,7 @@ describe('AdhocTaskDrawerComponent', () => {
     let component: AdhocTaskDrawerComponent;
 
     beforeEach(() => {
-      component = buildComponent({mode: 'edit', task: existingTask});
+      component = buildEditComponent();
     });
 
     it('populates the form from the existing task', () => {
@@ -287,9 +292,9 @@ describe('AdhocTaskDrawerComponent', () => {
     });
 
     it('canComplete is false once the task is completed or archived', () => {
-      const completed = buildComponent({mode: 'edit', task: {...existingTask, completed: true}});
+      const completed = buildEditComponent({completed: true});
       expect(completed.canComplete).toBe(false);
-      const archived = buildComponent({mode: 'edit', task: {...existingTask, archived: true}});
+      const archived = buildEditComponent({archived: true});
       expect(archived.canComplete).toBe(false);
     });
 
@@ -309,14 +314,34 @@ describe('AdhocTaskDrawerComponent', () => {
   // yyyy-MM-dd'T'HH:mm:ss.SSS'Z'): the browser's local wall-clock time is
   // sent with a literal "Z", it is not converted to UTC. A rebuild that
   // changes this must change these tests on purpose.
+  //
+  // The time zone is pinned to Europe/Copenhagen (UTC+2 in April) so the
+  // expectations are fixed strings that differ from a real UTC conversion;
+  // on a UTC runner the two would be indistinguishable. Node re-reads
+  // process.env.TZ on assignment, and the first test fails loudly if the
+  // pin did not take effect.
   describe('date and reminder-time mapping (pinned, #1565)', () => {
-    const pad = (n: number, width = 2) => n.toString().padStart(width, '0');
-    /** The local wall-clock fields of `d` followed by a literal Z, i.e. what the drawer sends today. */
-    const localWallClockZ = (d: Date) =>
-      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-      `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}Z`;
+    const proc = (globalThis as any).process;
+    let originalTz: string | undefined;
 
-    it('sends a picked date as its local midnight with a literal Z, in every time zone', () => {
+    beforeAll(() => {
+      originalTz = proc.env.TZ;
+      proc.env.TZ = 'Europe/Copenhagen';
+    });
+
+    afterAll(() => {
+      if (originalTz === undefined) {
+        delete proc.env.TZ;
+      } else {
+        proc.env.TZ = originalTz;
+      }
+    });
+
+    it('runs in Europe/Copenhagen (UTC+2 on 2026-04-20)', () => {
+      expect(new Date(2026, 3, 20).getTimezoneOffset()).toBe(-120);
+    });
+
+    it('sends a picked date as its local midnight with a literal Z, not as UTC', () => {
       const component = buildComponent({mode: 'create'});
       adhocServiceSpy.createTask.mockReturnValue(of({success: true, model: {id: 99, photos: []}}));
       component.form.patchValue({
@@ -329,6 +354,7 @@ describe('AdhocTaskDrawerComponent', () => {
       component.onSave();
 
       const sentModel = adhocServiceSpy.createTask.mock.lastCall[0];
+      // A real UTC conversion would give '2026-04-19T22:00:00.000Z'.
       expect(sentModel.deadline).toBe('2026-04-20T00:00:00.000Z');
       expect(sentModel.visibleFrom).toBe('2026-04-18T00:00:00.000Z');
     });
@@ -344,22 +370,21 @@ describe('AdhocTaskDrawerComponent', () => {
       expect(sentModel.visibleFrom).toBeNull();
     });
 
-    it('re-sends a loaded server deadline as the browser-local wall clock of that instant', () => {
+    it('re-sends an untouched server deadline shifted by the browser UTC offset', () => {
       // The server's '2026-04-20T00:00:00Z' is parsed as a real UTC instant on
-      // load, but formatted back without conversion, so an untouched deadline
-      // only round-trips unchanged when the browser runs at UTC+0. In
-      // Copenhagen (UTC+2 in April) it is re-sent as '2026-04-20T02:00:00.000Z'.
-      const component = buildComponent({mode: 'edit', task: existingTask});
+      // load (02:00 in Copenhagen) but formatted back without conversion, so
+      // an unchanged deadline drifts two hours on every save.
+      const component = buildEditComponent();
       adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
       component.onSave();
 
       const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
-      expect(sentModel.deadline).toBe(localWallClockZ(new Date(existingTask.deadline)));
+      expect(sentModel.deadline).toBe('2026-04-20T02:00:00.000Z');
       expect(sentModel.visibleFrom).toBeNull();
     });
 
     it('maps reminder times HH:mm <-> minutes after midnight both ways', () => {
-      const component = buildComponent({mode: 'edit', task: {...existingTask, visibleReminderTimeMinutes: 0, deadlineReminderTimeMinutes: 1439}});
+      const component = buildEditComponent({visibleReminderTimeMinutes: 0, deadlineReminderTimeMinutes: 1439});
       expect(component.form.get('visibleReminderTime').value).toBe('00:00');
       expect(component.form.get('deadlineReminderTime').value).toBe('23:59');
 
@@ -373,7 +398,7 @@ describe('AdhocTaskDrawerComponent', () => {
     });
 
     it('falls back to 08:00 (480) when a reminder time is cleared', () => {
-      const component = buildComponent({mode: 'edit', task: existingTask});
+      const component = buildEditComponent();
       adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
       component.form.patchValue({deadlineReminderTime: ''});
       component.onSave();

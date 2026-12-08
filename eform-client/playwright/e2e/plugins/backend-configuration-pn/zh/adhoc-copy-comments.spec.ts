@@ -1,9 +1,8 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { fillInDialog } from '../dialog-helpers';
-import { LoginPage } from '../../../Page objects/Login.page';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
-import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page';
+import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
 import { UI_TIMEOUT } from '../wait-helpers';
 
 /**
@@ -22,41 +21,30 @@ import { UI_TIMEOUT } from '../wait-helpers';
  * Titles are chosen so none is a substring of another (`row()` matches by
  * text). Shard `zh` loads no DB dump, so the first test seeds its own data.
  */
-const BASE_URL = 'http://localhost:4200';
 const rand = generateRandmString(8).toLowerCase();
 
-const property = {
-  name: `adhoc-cc-${rand}`,
-  chrNumber: generateRandmString(5),
-  address: generateRandmString(5),
-  cvrNumber: '5555555',
-};
+const property = makeProperty('adhoc-cc', '5555555');
 const sourceTitle = `Kilde-${rand}`;
 const renamedCopyTitle = `Kopi-med-${rand}`;
 const description = `Beskrivelse ${rand}`;
 const tagName = `adhoc-cc-tag-${rand}`;
 const commentText = `Kommentar fra web ${rand}`;
 
-async function login(page: Page): Promise<void> {
-  await page.goto(BASE_URL);
-  await new LoginPage(page).login();
-}
-
 test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
   test('seed: property + one tagged task with a description', async ({ page }) => {
     // Property create (SDK-backed) + one task create.
     test.setTimeout(180000);
-    await login(page);
+    const adhocPage = new BackendConfigurationAdhocPage(page);
+    await adhocPage.login();
 
     const propertiesPage = new BackendConfigurationPropertiesPage(page);
     await propertiesPage.goToProperties();
     await propertiesPage.createProperty(property);
 
-    const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
     // Create mode has no comment section: comments need an existing task.
-    await expect(page.locator('.adhoc-drawer .adhoc-drawer__comments')).toHaveCount(0);
+    await expect(adhocPage.commentSection()).toHaveCount(0);
     await adhocPage.selectDrawerProperty(property.name);
     await fillInDialog(page, adhocPage.drawerTitleInput(), sourceTitle);
     await fillInDialog(page, adhocPage.drawerDescriptionTextarea(), description);
@@ -69,9 +57,8 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
   test('a comment added in the edit drawer is saved at once and shown read-only in view mode', async ({ page }) => {
     // Login + two drawer opens (each a task re-fetch) + one comment post.
     test.setTimeout(120000);
-    await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
-    await adhocPage.goToAdhoc();
+    await adhocPage.loginAndOpenAdhoc();
 
     await adhocPage.openTaskFromRowMenu(sourceTitle, 'edit');
     await expect(adhocPage.commentRows()).toHaveCount(0);
@@ -91,9 +78,8 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
   test('copy "with comments" opens the copy in the edit drawer with title, description, tag and comment', async ({ page }) => {
     // Login + copy round-trip + one update round-trip.
     test.setTimeout(120000);
-    await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
-    await adhocPage.goToAdhoc();
+    await adhocPage.loginAndOpenAdhoc();
 
     await adhocPage.copyTask(sourceTitle, true);
 
@@ -121,9 +107,8 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
   test('copy "without comments" leaves the comments behind, and the copy survives closing the drawer unsaved', async ({ page }) => {
     // Login + copy round-trip + one page reload.
     test.setTimeout(120000);
-    await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
-    await adhocPage.goToAdhoc();
+    await adhocPage.loginAndOpenAdhoc();
 
     await adhocPage.copyTask(sourceTitle, false);
     await expect(adhocPage.drawerTitleInput()).toHaveValue(sourceTitle);
@@ -135,8 +120,10 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
 
-    // Today the copy is a real task from the moment the modal is confirmed:
-    // the source title is now listed twice.
+    // Today the copy is a real task from the moment the modal is confirmed,
+    // so the source title is now listed twice. Exactly two, because the
+    // earlier "with comments" copy was renamed away from the source title
+    // before it was saved, and this file's titles are unique per run (rand).
     await expect(adhocPage.row(sourceTitle)).toHaveCount(2, { timeout: UI_TIMEOUT });
   });
 });

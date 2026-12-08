@@ -1,5 +1,6 @@
-import { Page, Locator, expect } from '@playwright/test';
-import { selectValueInNgSelector, selectDateOnNewDatePicker } from '../../helper-functions';
+import { Page, Locator, Response, expect } from '@playwright/test';
+import { generateRandmString, selectValueInNgSelector, selectDateOnNewDatePicker } from '../../helper-functions';
+import { LoginPage } from '../../Page objects/Login.page';
 import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from './wait-helpers';
 import { fillInDialog } from './dialog-helpers';
 
@@ -74,6 +75,22 @@ import { fillInDialog } from './dialog-helpers';
  *     while the row's status is "Løst" (completed). This is the ONLY place
  *     Archive lives (the table's row menu never offers it).
  */
+const ADHOC_BASE_URL = 'http://localhost:4200';
+
+/**
+ * Seed data for one property, as `BackendConfigurationPropertiesPage.createProperty`
+ * takes it: a random name with a readable prefix, random CHR number and
+ * address, and the given CVR number (#1565).
+ */
+export function makeProperty(prefix: string, cvrNumber: string) {
+  return {
+    name: `${prefix}-${generateRandmString(8).toLowerCase()}`,
+    chrNumber: generateRandmString(5),
+    address: generateRandmString(5),
+    cvrNumber,
+  };
+}
+
 export class BackendConfigurationAdhocPage {
   constructor(private page: Page) {}
 
@@ -575,16 +592,54 @@ export class BackendConfigurationAdhocPage {
     await this.photoDeleteCancelBtn().waitFor({ state: 'detached', timeout: 5000 });
   }
 
-  // ----- Drawer comments (#1565) ---------------------------------------------
+  // ----- #1565 helpers: login, adhoc API waits -------------------------------
+
+  /** Logs in as the default admin from the app root. Seed tests use this before visiting other pages. */
+  async login(): Promise<void> {
+    await this.page.goto(ADHOC_BASE_URL);
+    await new LoginPage(this.page).login();
+  }
+
+  /** Logs in and opens the Overblik page - the preamble of every non-seed #1565 test. */
+  async loginAndOpenAdhoc(): Promise<void> {
+    await this.login();
+    await this.goToAdhoc();
+  }
 
   /**
-   * The drawer's comment list (`.comment-row`, rendered in view and edit
-   * mode only, never in create mode). The add-comment box `#ny-komm-ny` is
-   * edit-mode only, and posting a comment is immediate: it does not wait
-   * for "Gem ændringer".
+   * Arms a bounded wait for `METHOD /api/backend-configuration-pn/adhoc/<path>`
+   * where `<path>` matches `pathRegex`, e.g. `'\\d+/photos'` (end-anchored, so
+   * `'\\d+'` never matches a `.../{id}/photos` call). Arm it before the action
+   * that fires the call.
+   */
+  waitForAdhocApi(label: string, method: string, pathRegex: string): Promise<Response> {
+    const urlRegex = new RegExp(`/api/backend-configuration-pn/adhoc/${pathRegex}$`);
+    return waitForApiResponse(
+      this.page,
+      `${method} .../adhoc/${pathRegex} (${label})`,
+      (r) => urlRegex.test(r.url()) && r.request().method() === method,
+      API_TIMEOUT,
+    );
+  }
+
+  private async clickAndWaitForApi(label: string, method: string, pathRegex: string, target: Locator): Promise<void> {
+    await Promise.all([this.waitForAdhocApi(label, method, pathRegex), target.click()]);
+  }
+
+  // ----- Drawer comments (#1565) ---------------------------------------------
+
+  /** The drawer's comment section - rendered in view and edit mode only, never in create mode. */
+  commentSection(): Locator {
+    return this.page.locator('.adhoc-drawer .adhoc-drawer__comments');
+  }
+
+  /**
+   * The drawer's comment list (`.comment-row`). The add-comment box
+   * `#ny-komm-ny` is edit-mode only, and posting a comment is immediate: it
+   * does not wait for "Gem ændringer".
    */
   commentRows(): Locator {
-    return this.page.locator('.adhoc-drawer .comment-row');
+    return this.commentSection().locator('.comment-row');
   }
 
   commentTexts(): Locator {
@@ -592,21 +647,13 @@ export class BackendConfigurationAdhocPage {
   }
 
   commentComposer(): Locator {
-    return this.page.locator('.adhoc-drawer #ny-komm-ny');
+    return this.commentSection().locator('#ny-komm-ny');
   }
 
   /** Types `text` into the edit-mode comment box and posts it, awaiting `POST .../adhoc/{id}/comments`. */
   async addComment(text: string): Promise<void> {
     await fillInDialog(this.page, this.commentComposer().locator('textarea'), text);
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'POST /api/backend-configuration-pn/adhoc/{id}/comments (add comment)',
-        (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+\/comments$/.test(r.url()) && r.request().method() === 'POST',
-        API_TIMEOUT,
-      ),
-      this.commentComposer().locator('button').click(),
-    ]);
+    await this.clickAndWaitForApi('add comment', 'POST', '\\d+/comments', this.commentComposer().locator('button'));
   }
 
   /**
@@ -631,16 +678,21 @@ export class BackendConfigurationAdhocPage {
     await this.copyMenuItem().click();
     const confirmBtn = withComments ? this.copyWithCommentsBtn() : this.copyWithoutCommentsBtn();
     await confirmBtn.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'POST /api/backend-configuration-pn/adhoc/{id}/copy (copy adhoc task)',
-        (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+\/copy$/.test(r.url()) && r.request().method() === 'POST',
-        API_TIMEOUT,
-      ),
-      confirmBtn.click(),
-    ]);
+    await this.clickAndWaitForApi('copy adhoc task', 'POST', '\\d+/copy', confirmBtn);
     await this.drawerRoot().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  /** Creates a task on `propertyName` from the "Ny opgave" drawer, ticking each of `tags` (which must already exist). */
+  async createTaskWithTags(propertyName: string, title: string, tags: string[]): Promise<void> {
+    await this.openNewTask();
+    await this.selectDrawerProperty(propertyName);
+    await fillInDialog(this.page, this.drawerTitleInput(), title);
+    for (const tag of tags) {
+      await this.selectDrawerTag(tag);
+      await expect(this.drawerSelectedTagChips().filter({ hasText: tag })).toBeVisible({ timeout: UI_TIMEOUT });
+    }
+    await this.saveDrawer(true);
+    await expect(this.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
   // ----- Tag delete in the filter popup (#1565) --------------------------------
@@ -657,15 +709,12 @@ export class BackendConfigurationAdhocPage {
   /** Clicks the row's delete icon (`#toolbar-tag-admin-{id}`; no confirm modal) and awaits `DELETE .../adhoc/tags/{id}`. */
   async deleteTagInFilter(tagName: string): Promise<void> {
     await this.openTagFilterPanel();
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'DELETE /api/backend-configuration-pn/adhoc/tags/{id} (delete tag)',
-        (r) => /\/api\/backend-configuration-pn\/adhoc\/tags\/\d+$/.test(r.url()) && r.request().method() === 'DELETE',
-        API_TIMEOUT,
-      ),
-      this.tagFilterRow(tagName).locator('button[id^="toolbar-tag-admin-"]').click(),
-    ]);
+    await this.clickAndWaitForApi(
+      'delete tag',
+      'DELETE',
+      'tags/\\d+',
+      this.tagFilterRow(tagName).locator('button[id^="toolbar-tag-admin-"]'),
+    );
   }
 
   drawerSaveBtn(): Locator {
@@ -674,15 +723,7 @@ export class BackendConfigurationAdhocPage {
 
   /** Saves an existing task from the edit drawer, awaiting `PUT .../adhoc/{id}`. */
   async saveEditedDrawer(): Promise<void> {
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'PUT /api/backend-configuration-pn/adhoc/{id} (update adhoc task)',
-        (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+$/.test(r.url()) && r.request().method() === 'PUT',
-        API_TIMEOUT,
-      ),
-      this.drawerSaveBtn().click(),
-    ]);
+    await this.clickAndWaitForApi('update adhoc task', 'PUT', '\\d+', this.drawerSaveBtn());
     await this.drawerRoot().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
