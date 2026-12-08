@@ -134,10 +134,11 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
     public async Task<AdhocFolderModel> Rename(AdhocActor actor, int folderId, AdhocFolderRenameModel model)
     {
         var name = ValidName(model.Name);
-        await RequireManageFoldersAsync(actor);
+        var access = await RequireManageFoldersAsync(actor);
 
         var folder = await db.AdhocFolders.FirstOrDefaultAsync(f => f.Id == folderId && f.WorkflowState != Removed)
                      ?? throw NotFound(folderId);
+        await RequireSubtreeInScopeAsync(access, (await LiveTreeAsync()).SubtreeIds(folderId), folderId);
         folder.Name = name;
         await folder.Update(db);
 
@@ -150,12 +151,13 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
 
     public async Task Move(AdhocActor actor, int folderId, AdhocFolderMoveModel model)
     {
-        await RequireManageFoldersAsync(actor);
+        var access = await RequireManageFoldersAsync(actor);
 
         await AdhocWrite.InTransactionAsync(db, async () =>
         {
             var tree = await LockedTreeAsync();
             var folder = RequireLive(tree, folderId);
+            await RequireSubtreeInScopeAsync(access, tree.SubtreeIds(folderId), folderId);
             var parentId = model.ParentId;
 
             // Dropped on its own place: nothing to do.
@@ -240,6 +242,8 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
             var tree = await LockedTreeAsync();
             RequireLive(tree, folderId);
             var subtree = tree.SubtreeIds(folderId);
+            // Refused before the dry run answers, so the dry run reports exactly what the delete would do.
+            await RequireSubtreeInScopeAsync(access, subtree, folderId);
 
             // Every task in the subtree, also ones outside the caller's scope: none may keep a removed folder.
             var tasks = await db.AdhocTasks.AsNoTracking()
@@ -374,6 +378,30 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
         {
             await AdhocEvents.AppendAsync(db, access, task.Id, task.PropertyId, AdhocEventType.MovedToFolder,
                 new { fromFolderId = task.FolderId, toFolderId = folderId, toPath });
+        }
+    }
+
+    /// <summary>
+    /// A leader (property-scoped access) may rename, move or delete a folder only when its subtree holds no live task
+    /// on a property outside the leader's scope: those changes reach every task in it (a delete moves them all to
+    /// "Uden mappe"). Owners and Web Adhoc users (scope = every property) are not limited.
+    /// </summary>
+    private async Task RequireSubtreeInScopeAsync(AdhocAccess access, IReadOnlyCollection<int> subtree, int folderId)
+    {
+        if (access.LeaderScopePropertyIds is not { } scope)
+        {
+            return;
+        }
+
+        var inScope = scope.ToList();
+        var folderIds = subtree.ToList();
+        var outside = await db.AdhocTasks.AnyAsync(t => t.FolderId != null && folderIds.Contains(t.FolderId.Value)
+                                                        && t.WorkflowState != Removed
+                                                        && !inScope.Contains(t.PropertyId));
+        if (outside)
+        {
+            throw new AdhocTaskUnauthorizedException(
+                $"Adhoc folder {folderId} holds tasks on properties outside the caller's scope.");
         }
     }
 

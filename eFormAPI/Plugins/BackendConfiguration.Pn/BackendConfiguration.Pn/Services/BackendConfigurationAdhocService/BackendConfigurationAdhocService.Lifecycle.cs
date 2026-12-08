@@ -52,13 +52,22 @@ public partial class BackendConfigurationAdhocService
     public async Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null)
     {
         var (task, access, facts) = await LoadForAsync(actor, taskId);
-        // Old app clients keep the pre-M6 rule for undoing a completion - anyone who may See it - because a
-        // PERMISSION_DENIED parks their outbox row and blocks the task for good. Everyone else follows §6.3.
-        var oldAppClient = actor.Channel == AdhocChannel.App && !actor.IsNewClient;
-        AdhocPolicy.Require(
-            completed ? AdhocOperation.Complete : oldAppClient ? AdhocOperation.See : AdhocOperation.Uncomplete,
-            access, facts);
         var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
+
+        // An old app client (no x-adhoc-client-version) that may See the task but not Uncomplete it is accepted
+        // and IGNORED, like UpdateTask's non-editor save: a PERMISSION_DENIED would park its outbox row and block
+        // the task for good, and reopening for it would hand a right to anyone who omits the header. Nothing
+        // changes; the client re-reads the still-completed task.
+        if (!completed && actor.Channel == AdhocChannel.App && !actor.IsNewClient
+            && !AdhocPolicy.Allows(AdhocOperation.Uncomplete, access, facts)
+            && AdhocPolicy.Allows(AdhocOperation.See, access, facts))
+        {
+            Console.WriteLine(
+                $"BackendConfigurationAdhocService.SetCompleted: accepted-and-ignored an uncomplete from worker {actor.PrimarySiteId} without the right on adhoc task {taskId}.");
+            return await MapToModelAsync(task, assignedWorkerIds);
+        }
+
+        AdhocPolicy.Require(completed ? AdhocOperation.Complete : AdhocOperation.Uncomplete, access, facts);
 
         if (completed)
         {

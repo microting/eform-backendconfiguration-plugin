@@ -371,22 +371,67 @@ public class AdhocFolderServiceTests : TestBaseSetup
     }
 
     [Test]
-    public async Task Delete_MovesEveryTaskInTheSubtree_IncludingOnesOutsideTheCallersScope()
+    public async Task Delete_ByOwner_MovesEveryTaskInTheSubtree_OnAnyProperty()
     {
         var mine = await PropertyAsync();
         var theirs = await PropertyAsync();
         var top = await FolderAsync("Drift");
         var child = await FolderAsync("Stalde", top.Id);
-        var visible = await TaskAsync(mine, top.Id);
-        var hidden = await TaskAsync(theirs, child.Id);
-        var leader = await LeaderOnAsync(mine);
+        var onMine = await TaskAsync(mine, top.Id);
+        var onTheirs = await TaskAsync(theirs, child.Id);
 
-        var result = await Sut().Delete(leader, top.Id, false);
+        var result = await Sut().Delete(Owner, top.Id, false);
 
         Assert.That(result.MovedTaskCount, Is.EqualTo(2));
-        Assert.That((await ReadTaskAsync(visible.Id)).FolderId, Is.Null);
-        Assert.That((await ReadTaskAsync(hidden.Id)).FolderId, Is.Null);
-        Assert.That(await MovedEventsAsync(hidden.Id), Has.Count.EqualTo(1));
+        Assert.That((await ReadTaskAsync(onMine.Id)).FolderId, Is.Null);
+        Assert.That((await ReadTaskAsync(onTheirs.Id)).FolderId, Is.Null);
+        Assert.That(await MovedEventsAsync(onTheirs.Id), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Leader_SubtreeOnlyOnOwnProperties_MayRenameMoveAndDelete()
+    {
+        var mine = await PropertyAsync();
+        var top = await FolderAsync("Drift");
+        var child = await FolderAsync("Stalde", top.Id);
+        var task = await TaskAsync(mine, child.Id);
+        var leader = await LeaderOnAsync(mine);
+
+        await Sut().Rename(leader, top.Id, new AdhocFolderRenameModel { Name = "Drift 2" });
+        await Sut().Move(leader, child.Id, new AdhocFolderMoveModel { ParentId = null });
+        var result = await Sut().Delete(leader, child.Id, false);
+
+        Assert.That((await ReadFolderAsync(top.Id)).Name, Is.EqualTo("Drift 2"));
+        Assert.That(result.MovedTaskCount, Is.EqualTo(1));
+        Assert.That((await ReadTaskAsync(task.Id)).FolderId, Is.Null);
+    }
+
+    [Test]
+    public async Task Leader_SubtreeHoldsATaskOnAnotherProperty_IsRefused_AndNothingChanges()
+    {
+        var mine = await PropertyAsync();
+        var theirs = await PropertyAsync();
+        var top = await FolderAsync("Drift");
+        var child = await FolderAsync("Stalde", top.Id);
+        var onMine = await TaskAsync(mine, top.Id);
+        var onTheirs = await TaskAsync(theirs, child.Id);
+        var leader = await LeaderOnAsync(mine);
+
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => Sut().Delete(leader, top.Id, true));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => Sut().Delete(leader, top.Id, false));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().Rename(leader, top.Id, new AdhocFolderRenameModel { Name = "Taken over" }));
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().Move(leader, top.Id, new AdhocFolderMoveModel { ParentId = null, BeforeId = null }));
+
+        Assert.That((await ReadFolderAsync(top.Id)).Name, Is.EqualTo("Drift"));
+        Assert.That((await ReadFolderAsync(child.Id)).WorkflowState, Is.Not.EqualTo(Constants.WorkflowStates.Removed));
+        Assert.That((await ReadTaskAsync(onMine.Id)).FolderId, Is.EqualTo(top.Id));
+        Assert.That((await ReadTaskAsync(onTheirs.Id)).FolderId, Is.EqualTo(child.Id));
+        // A removed task on another property does not block.
+        var otherTop = await FolderAsync("Lager");
+        await TaskAsync(theirs, otherTop.Id, removed: true);
+        Assert.That((await Sut().Delete(leader, otherTop.Id, true)).FolderCount, Is.EqualTo(1));
     }
 
     [Test]
