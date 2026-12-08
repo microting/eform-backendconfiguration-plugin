@@ -600,9 +600,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
             return PhoneIsAlreadyInUseKey;
         }
 
-        var synthetic = PhoneOnlyLogin.SyntheticEmail(e164);
-        if (await sdkDbContext.Workers.AsNoTracking().AnyAsync(x => x.Id != ownWorkerId && x.Email == synthetic
-                && x.WorkflowState != Constants.WorkflowStates.Removed).ConfigureAwait(false)
+        if (await SyntheticStoredByAnotherWorkerAsync(sdkDbContext, e164, ownWorkerId).ConfigureAwait(false)
             || await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, e164, ownWorkerId).ConfigureAwait(false))
         {
             return PhoneIsAlreadyInUseKey;
@@ -611,6 +609,15 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
         var validation = await ValidateCandidateLoginAsync(userManager, e164, PhoneOnlyLogin.SyntheticEmail(e164),
             ownUserId).ConfigureAwait(false);
         return validation.Succeeded ? null : EmailRefusalErrorKey(validation, PhoneNumberIsNotValidKey, phoneOnly: true);
+    }
+
+    /// <summary>True when another live worker already stores the synthetic address of <paramref name="e164"/>.</summary>
+    private static Task<bool> SyntheticStoredByAnotherWorkerAsync(MicrotingDbContext sdkDbContext, string e164,
+        int ownWorkerId)
+    {
+        var synthetic = PhoneOnlyLogin.SyntheticEmail(e164);
+        return sdkDbContext.Workers.AsNoTracking().AnyAsync(x => x.Id != ownWorkerId && x.Email == synthetic
+            && x.WorkflowState != Constants.WorkflowStates.Removed);
     }
 
     /// <summary>
@@ -1147,9 +1154,11 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                 return new OperationDataResult<int>(false, PhoneNumberIsNotValidKey);
                             }
 
-                            // An unchanged number makes no phone-only login on an ordinary edit (a central account
-                            // and an SMS to someone whose number nobody touched). Only a cleared e-mail, or a
-                            // login that already is phone-only, takes the phone-only path with it.
+                            // An unchanged number on a worker without a real e-mail takes the phone-only path like
+                            // a changed one - an ordinary edit gives a worker without a login a phone-only login
+                            // (owner decision, round 4) - except: a placeholder (or other non-phone) login keeps
+                            // today's path, and a number another worker without an address shares leaves the
+                            // login side alone.
                             if (phoneLogin != null && !phoneChanged
                                 && !LederSaveRules.IsListedLoginAddress(oldEmail))
                             {
@@ -1160,12 +1169,11 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                     // A placeholder (or other) login: today's path keeps it.
                                     phoneLogin = null;
                                 }
-                                else if (storedLogin == null
-                                         || await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin,
+                                else if (await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin,
                                              worker.Id).ConfigureAwait(false))
                                 {
-                                    // No login: none is created. A phone-only login whose number another worker
-                                    // without an address shares is not known to be this worker's: left alone.
+                                    // A number another worker without an address shares: a login on it is not
+                                    // known to be this worker's, so none is created or changed.
                                     // Fail closed: a resignation that leaves an active login on this number open
                                     // is refused rather than reported as done.
                                     if (deviceUserModel.Resigned && !worker.Resigned
@@ -1266,6 +1274,14 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                 logger.LogWarning(
                                     "[UpdateDeviceUser] refusing to change the number of login {UserId}, which this plugin does not manage",
                                     user!.Id);
+                                return new OperationDataResult<int>(false, PhoneIsAlreadyInUseKey);
+                            }
+
+                            // The worker still stores the synthetic address below: never one another worker stores.
+                            if (phoneLogin != null
+                                && await SyntheticStoredByAnotherWorkerAsync(sdkDbContext, phoneLogin, worker.Id)
+                                    .ConfigureAwait(false))
+                            {
                                 return new OperationDataResult<int>(false, PhoneIsAlreadyInUseKey);
                             }
 

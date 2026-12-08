@@ -6097,25 +6097,46 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
     }
 
-    // Round 2 ruling: an ordinary edit of a legacy worker with no address, an unchanged number and no login
-    // creates no login (a phone-only login would mean a central account and an SMS nobody asked for).
+    // Round 4 (owner decision, reverses round 2): an ordinary edit of a legacy worker with no address, a valid
+    // unchanged number and no login gives it a phone-only login - "first edit gives a login", with a usable user name.
     [Test]
-    public async Task Update_LegacyNullEmailWorker_UnchangedPhoneNoLogin_CreatesNoLogin()
+    public async Task Update_LegacyNullEmailWorker_UnchangedPhoneNoLogin_CreatesPhoneOnlyLogin()
     {
         var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
         Assert.That(created.Success, Is.True, created.Message);
         await SetWorkerColumns(site!, null, _phone);
-        var usersBefore = (await PhoneOnlyCounts()).users;
 
         var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
 
         Assert.That(result.Success, Is.True, result.Message);
-        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
-        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(usersBefore), "no login of any kind");
+        var login = await UserByName(PhoneOnlyE164);
+        Assert.That(login, Is.Not.Null);
+        Assert.That(login!.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That(login.FirstName, Is.EqualTo("Changed"));
         var worker = await WorkerOfSite(site!);
         Assert.That(worker.FirstName, Is.EqualTo("Changed"));
-        Assert.That(worker.Email, Is.Null);
+        Assert.That(worker.Email, Is.EqualTo(PhoneOnlySynthetic));
         Assert.That(worker.PhoneNumber, Is.EqualTo(_phone));
+    }
+
+    // Round 4: on the skip-login path (a login this plugin does not manage) the worker still stores the synthetic
+    // address, so the "another worker stores it" check runs there too, before any write.
+    [Test]
+    public async Task Update_UnmanagedPhoneOnlyLogin_SyntheticStoredByAnotherWorker_Refused()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", _phone);
+        var (other, otherSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success && other.Success, Is.True);
+        var login = await UserByName(PhoneOnlyE164);
+        await LederTestData.AddMemberAsync(BaseDbContext!, login!.Id,
+            await LederTestData.NewGroupAsync(BaseDbContext!, $"Other {Guid.NewGuid():N}"));
+        await SetWorkerColumns(otherSite!, PhoneOnlySynthetic, null);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneIsAlreadyInUse"));
+        Assert.That((await WorkerOfSite(site!)).FirstName, Is.EqualTo("Jane"));
     }
 
     // ...while giving such a worker a new number does make it a phone-only login.
@@ -6183,6 +6204,27 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(row.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
         Assert.That(row.ArchiveEnabled, Is.True, "the login is read back through the phone");
         Assert.That(row.LoginIsManaged, Is.True);
+        // Round 4: "Set password" needs a target. change-password-admin resolves a synthetic address by e-mail.
+        Assert.That(row.HasLogin, Is.True);
+        Assert.That(row.LoginKey, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    [Test]
+    public async Task ReadBack_LoginKey_EmailWorkerUsesUserName_WorkerWithoutLoginHasNone()
+    {
+        var email = $"jane.doe.{Guid.NewGuid():N}@example.org";
+        var (withEmail, emailSite) = await CreateWorkerForPhoneOnlyTest(email, null);
+        var (without, withoutSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(withEmail.Success && without.Success, Is.True);
+
+        var rows = await IndexForPhoneOnlyTest();
+
+        var emailRow = rows.Single(x => x.SiteId == emailSite!.Id);
+        Assert.That(emailRow.HasLogin, Is.True);
+        Assert.That(emailRow.LoginKey, Is.EqualTo(email));
+        var withoutRow = rows.Single(x => x.SiteId == withoutSite!.Id);
+        Assert.That(withoutRow.HasLogin, Is.False);
+        Assert.That(withoutRow.LoginKey, Is.Null);
     }
 
     [Test]

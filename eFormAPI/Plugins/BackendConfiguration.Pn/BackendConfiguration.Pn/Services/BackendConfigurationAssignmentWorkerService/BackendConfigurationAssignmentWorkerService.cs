@@ -804,6 +804,9 @@ public class BackendConfigurationAssignmentWorkerService(
             return;
         }
 
+        deviceUserModel.HasLogin = true;
+        deviceUserModel.LoginKey = PhoneOnlyLogin.IsSynthetic(user.Email) ? user.Email : user.UserName;
+
         // Removed groups and memberships are read too: only the managed rule (IsPluginManagedLogin) counts them. Web/Arkiv
         // and IsAdminLogin use live memberships (Helper.IsLiveMembership), the same rule as the save's M5/H2 decisions and IsAdminAsync.
         var groups = await (from securityGroupUser in baseDbContext.SecurityGroupUsers
