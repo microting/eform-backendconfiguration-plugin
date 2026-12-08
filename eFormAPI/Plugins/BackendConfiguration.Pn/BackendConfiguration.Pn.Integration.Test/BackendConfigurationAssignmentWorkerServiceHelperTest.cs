@@ -6319,6 +6319,32 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(untouched.FirstName, Is.EqualTo("John"), "the leftover login is not changed");
     }
 
+    // Ruling: the fail-closed resign is only for a number shared with another live worker. A leftover login no live
+    // worker owns does not block the resignation, and it is left untouched.
+    [Test]
+    public async Task Update_LegacyWorker_NumberHeldByLeftoverLogin_ResignsAndLeavesLoginUntouched()
+    {
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var leftover = new EformUser
+        {
+            UserName = PhoneOnlyE164, Email = PhoneOnlySynthetic, PhoneNumber = PhoneOnlyE164, FirstName = "John",
+            LastName = "Doe", EmailConfirmed = true, IsActive = true
+        };
+        Assert.That((await userManager.CreateAsync(leftover)).Succeeded, Is.True);
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, resigned: true);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That((await WorkerOfSite(site!)).Resigned, Is.True);
+        var untouched = await UserByName(PhoneOnlyE164);
+        Assert.That(untouched!.Id, Is.EqualTo(leftover.Id));
+        Assert.That(untouched.IsActive, Is.True, "the leftover login is not this worker's to deactivate");
+        Assert.That(untouched.FirstName, Is.EqualTo("John"));
+    }
+
     [Test]
     public async Task ReadBack_PhoneOnly_WorkerEmailEmpty()
     {

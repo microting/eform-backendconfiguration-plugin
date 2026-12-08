@@ -1156,7 +1156,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                 }
                                 else if (!phoneChanged
                                          && (await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin,
-                                                 worker.Id).ConfigureAwait(false)
+                                                 worker.Id).ConfigureAwait(false) is var numberShared && numberShared
                                              || (storedLogin == null
                                                  && await NumberHeldByLoginAsync(userManager, phoneLogin)
                                                      .ConfigureAwait(false))))
@@ -1165,9 +1165,11 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                     // is not linked to already holds (e.g. a removed worker's leftover): that login is
                                     // not known to be this worker's, so none is created or changed - and the worker's
                                     // own fields still save, as on stable. A changed number is refused below.
-                                    // Fail closed: a resignation that leaves an active login on this number open
-                                    // is refused rather than reported as done.
-                                    if (deviceUserModel.Resigned && !worker.Resigned
+                                    // Fail closed only where ownership is ambiguous: with the number shared with
+                                    // another live worker, a resignation that leaves an active login on it open is
+                                    // refused rather than reported as done. A leftover login no live worker owns is
+                                    // left untouched and the worker resigns normally.
+                                    if (numberShared && deviceUserModel.Resigned && !worker.Resigned
                                         && await userManager.FindByNameAsync(phoneLogin).ConfigureAwait(false) is
                                             { IsActive: true })
                                     {
