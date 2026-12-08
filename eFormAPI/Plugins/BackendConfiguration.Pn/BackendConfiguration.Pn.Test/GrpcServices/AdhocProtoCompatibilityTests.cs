@@ -18,10 +18,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-using System;
-using System.IO;
 using System.Linq;
-using BackendConfiguration.Pn.Grpc.Adhoc;
 using NUnit.Framework;
 
 namespace BackendConfiguration.Pn.Test.GrpcServices;
@@ -37,12 +34,11 @@ namespace BackendConfiguration.Pn.Test.GrpcServices;
 [TestFixture]
 public class AdhocProtoCompatibilityTests
 {
-    private static readonly string FrozenSource =
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "adhoc.v1.frozen.proto"));
+    private static readonly string FrozenSource = AdhocProtoFixtures.Source("adhoc.v1.frozen.proto");
 
     private static readonly ProtoContract Frozen = ProtoContract.Parse(FrozenSource);
 
-    private static readonly ProtoContract Current = ProtoContract.FromDescriptor(AdhocReflection.Descriptor);
+    private static ProtoContract Current => AdhocProtoFixtures.Current;
 
     [Test]
     public void CompiledContract_KeepsEverythingTheShippedAppWasBuiltFrom()
@@ -68,24 +64,13 @@ public class AdhocProtoCompatibilityTests
     }
 
     /// <summary>
-    /// Today the frozen file and the compiled descriptor are the same contract, so the parser
-    /// must reproduce the descriptor exactly (types, labels, oneofs). Once fields are added
-    /// this stops holding by design; only the frozen-side subset is compared.
+    /// The parser must reproduce the compiled descriptor (types, labels, oneofs) for everything
+    /// in the frozen file. The compiled contract has grown since v1 (M6, #1569), so only the
+    /// frozen-side subset is compared.
     /// </summary>
     [Test]
-    public void FrozenFixture_ParsesLikeTheCompiler()
-    {
-        foreach (var (name, fields) in Frozen.Messages)
-        {
-            Assert.That(Current.Messages.TryGetValue(name, out var compiled), Is.True, $"{name} is missing from the compiled contract");
-            Assert.That(fields, Is.EqualTo(compiled!.Where(f => fields.Any(x => x.Number == f.Number))), name);
-        }
-        Assert.That(Current.Services.TryGetValue("AdhocGrpc", out var methods), Is.True, "AdhocGrpc is missing from the compiled contract");
-        foreach (var method in Frozen.Services["AdhocGrpc"])
-        {
-            Assert.That(methods, Does.Contain(method));
-        }
-    }
+    public void FrozenFixture_ParsesLikeTheCompiler() =>
+        AdhocProtoFixtures.AssertParsesLikeCompiler(Frozen, exact: false);
 
     // --- the diff itself: each row edits a contract the way a server change would ---
 

@@ -18,10 +18,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-using System;
-using System.IO;
 using System.Linq;
-using BackendConfiguration.Pn.Grpc.Adhoc;
 using NUnit.Framework;
 
 namespace BackendConfiguration.Pn.Test.GrpcServices;
@@ -36,49 +33,27 @@ namespace BackendConfiguration.Pn.Test.GrpcServices;
 [TestFixture]
 public class AdhocProtoM6ContractTests
 {
-    private static readonly string M6Source =
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "adhoc.m6.frozen.proto"));
+    private static readonly ProtoContract M6 = ProtoContract.Parse(AdhocProtoFixtures.Source("adhoc.m6.frozen.proto"));
 
-    private static readonly ProtoContract M6 = ProtoContract.Parse(M6Source);
-
-    private static readonly ProtoContract Current = ProtoContract.FromDescriptor(AdhocReflection.Descriptor);
+    private const string RelaxHint =
+        " (a later slice added to adhoc.proto: relax this to the M6-side subset; never edit the fixture)";
 
     [Test]
     public void CompiledContract_KeepsTheM6Contract()
     {
-        var breaks = ProtoContractDiff.FindBreakingChanges(M6, Current);
+        var breaks = ProtoContractDiff.FindBreakingChanges(M6, AdhocProtoFixtures.Current);
 
         Assert.That(breaks, Is.Empty, ProtoContractDiff.Describe(breaks));
     }
 
     /// <summary>
     /// While the compiled proto and the M6 file are the same contract, the parse must equal the
-    /// descriptor exactly (catches a typo in the frozen copy). Later additive slices relax this to
-    /// the M6-side subset, as AdhocProtoCompatibilityTests.FrozenFixture_ParsesLikeTheCompiler does.
+    /// descriptor exactly (catches a typo in the frozen copy). The first later slice that adds to
+    /// adhoc.proto switches this to <c>exact: false</c>, as the v1 fixture uses.
     /// </summary>
     [Test]
-    public void M6Fixture_ParsesLikeTheCompiler()
-    {
-        Assert.That(M6.Package, Is.EqualTo(Current.Package));
-
-        Assert.That(M6.Services.Keys, Is.EquivalentTo(Current.Services.Keys));
-        foreach (var (name, methods) in M6.Services)
-        {
-            Assert.That(methods, Is.EqualTo(Current.Services[name]), $"service {name}");
-        }
-
-        Assert.That(M6.Messages.Keys, Is.EquivalentTo(Current.Messages.Keys));
-        foreach (var (name, fields) in M6.Messages)
-        {
-            Assert.That(fields, Is.EqualTo(Current.Messages[name]), name);
-        }
-
-        Assert.That(M6.Enums.Keys, Is.EquivalentTo(Current.Enums.Keys));
-        foreach (var (name, values) in M6.Enums)
-        {
-            Assert.That(values, Is.EquivalentTo(Current.Enums[name]), name);
-        }
-    }
+    public void M6Fixture_ParsesLikeTheCompiler() =>
+        AdhocProtoFixtures.AssertParsesLikeCompiler(M6, exact: true, RelaxHint);
 
     [Test]
     public void M6Fixture_PinsTheNewNumbers()

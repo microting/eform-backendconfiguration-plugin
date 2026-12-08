@@ -34,6 +34,15 @@ public class AdhocGrpcServiceMappingTests
         return new AdhocGrpcService(adhocService, resolver, NullLogger<AdhocGrpcService>.Instance);
     }
 
+    /// <summary>A SUT whose caller resolves to SDK site 7, with the faked service and resolver for stubbing and asserting.</summary>
+    private static (AdhocGrpcService Sut, IBackendConfigurationAdhocService Service, IGrpcSiteResolver Resolver) NewSut()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        return (CreateSut(adhocService, resolver), adhocService, resolver);
+    }
+
     private static AdhocTaskModel SampleTask(int id = 42) => new()
     {
         Id = id,
@@ -550,11 +559,9 @@ public class AdhocGrpcServiceMappingTests
     [TestCaseSource(nameof(NewRpcs))]
     public async Task NewRpcs_AnswerUnimplemented(Func<AdhocGrpcService, Task> call)
     {
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
+        var (sut, adhocService, resolver) = NewSut();
 
-        var ex = await Assert.ThrowsAsync<RpcException>(() => call(CreateSut(adhocService, resolver)));
+        var ex = await Assert.ThrowsAsync<RpcException>(() => call(sut));
 
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.Unimplemented));
         Assert.That(adhocService.ReceivedCalls(), Is.Empty, "a stub must not reach the service");
@@ -564,12 +571,10 @@ public class AdhocGrpcServiceMappingTests
     [Test]
     public async Task MapTask_LeavesEveryNewFieldAtItsDefault()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var (sut, adhocService, _) = NewSut();
         adhocService.GetTask(7, 42, false).Returns(SampleTask());
 
-        var task = (await CreateSut(adhocService, resolver).GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task;
+        var task = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task;
 
         // A new client falls back to completed/archived while status is UNSPECIFIED (until S3).
         Assert.That(task.Status, Is.EqualTo(AdhocStatus.Unspecified));
@@ -590,13 +595,11 @@ public class AdhocGrpcServiceMappingTests
     [Test]
     public async Task GetCurrentWorker_LeavesTheNewFieldsAtTheirDefaults()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
+        var (sut, adhocService, resolver) = NewSut();
         resolver.GetDisplayNameAsync(7).Returns("Jane Doe");
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         adhocService.ListProperties(7).Returns([new AdhocPropertyModel { Id = 10, Name = "Prop A" }]);
 
-        var worker = await CreateSut(adhocService, resolver).GetCurrentWorker(new GetCurrentWorkerRequest(), Ctx());
+        var worker = await sut.GetCurrentWorker(new GetCurrentWorkerRequest(), Ctx());
 
         Assert.That(worker.WorkerId, Is.EqualTo("7"));
         Assert.That(worker.SiteIds, Is.Empty);
@@ -609,12 +612,10 @@ public class AdhocGrpcServiceMappingTests
     [Test]
     public async Task ListTasks_WithACursor_StillReturnsTheFullList_AndNoDeltaFields()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var (sut, adhocService, _) = NewSut();
         adhocService.ListTasks(7, TaskScopeFilter.All, null).Returns([SampleTask(42), SampleTask(43)]);
 
-        var response = await CreateSut(adhocService, resolver)
+        var response = await sut
             .ListTasks(new ListTasksRequest { Cursor = "638000000000000000" }, Ctx());
 
         await adhocService.Received(1).ListTasks(7, TaskScopeFilter.All, null);
@@ -628,16 +629,13 @@ public class AdhocGrpcServiceMappingTests
     [Test]
     public async Task NewRequestFields_AreIgnored_UntilTheirSlice()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var (sut, adhocService, _) = NewSut();
         var created = new List<AdhocTaskCreateModel>();
         var updated = new List<AdhocTaskCreateModel>();
         adhocService.CreateTask(7, Arg.Do<AdhocTaskCreateModel>(created.Add), false).Returns(SampleTask());
         adhocService.UpdateTask(7, 42, Arg.Do<AdhocTaskCreateModel>(updated.Add), false).Returns(SampleTask());
         adhocService.AddComment(7, 42, "hi", false).Returns(SampleTask());
         adhocService.SavePhoto(7, 42, Arg.Any<byte[]>(), "image/jpeg").Returns(101);
-        var sut = CreateSut(adhocService, resolver);
 
         var create = new CreateTaskRequest { Title = "Fix the leak", PropertyId = "10", AreaId = "3", Urgent = true };
         create.AssignedWorkerIds.Add("8");
@@ -682,14 +680,12 @@ public class AdhocGrpcServiceMappingTests
     [Test]
     public async Task CreateTask_AreaNotFound_ThrowsNotFound()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var (sut, adhocService, _) = NewSut();
         adhocService.CreateTask(7, Arg.Any<AdhocTaskCreateModel>(), false)
             .Returns<AdhocTaskModel>(_ => throw new AdhocAreaNotFoundException(3));
 
         var ex = await Assert.ThrowsAsync<RpcException>(() =>
-            CreateSut(adhocService, resolver).CreateTask(new CreateTaskRequest { PropertyId = "10", AreaId = "3" }, Ctx()));
+            sut.CreateTask(new CreateTaskRequest { PropertyId = "10", AreaId = "3" }, Ctx()));
 
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
         Assert.That(ex.Status.Detail, Is.EqualTo("Adhoc area 3 was not found."));
@@ -698,30 +694,38 @@ public class AdhocGrpcServiceMappingTests
     [Test]
     public async Task GetPhoto_FileMissing_ThrowsNotFound()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var (sut, adhocService, _) = NewSut();
         adhocService.GetPhoto(7, 99, false)
             .Returns<(System.IO.Stream Content, string ContentType)>(_ => throw new System.IO.FileNotFoundException("photo blob missing"));
 
         var ex = await Assert.ThrowsAsync<RpcException>(() =>
-            CreateSut(adhocService, resolver).GetPhoto(new GetPhotoRequest { PhotoId = "99" }, new FakeServerStreamWriter<PhotoChunk>(), Ctx()));
+            sut.GetPhoto(new GetPhotoRequest { PhotoId = "99" }, new FakeServerStreamWriter<PhotoChunk>(), Ctx()));
 
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
-        Assert.That(ex.Status.Detail, Is.EqualTo("photo blob missing"));
+        Assert.That(ex.Status.Detail, Is.EqualTo("Adhoc task photo 99 was not found."));
+    }
+
+    /// <summary>A FileNotFoundException counts as a missing photo only on the GetPhoto path; elsewhere it stays unmapped (UNKNOWN).</summary>
+    [Test]
+    public async Task CreateTask_UnrelatedFileNotFound_StillUnknown()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.CreateTask(7, Arg.Any<AdhocTaskCreateModel>(), false)
+            .Returns<AdhocTaskModel>(_ => throw new System.IO.FileNotFoundException("some other file"));
+
+        await Assert.ThrowsAsync<System.IO.FileNotFoundException>(() =>
+            sut.CreateTask(new CreateTaskRequest { PropertyId = "10" }, Ctx()));
     }
 
     /// <summary>The mapping stays narrow: an unrelated failure still surfaces unmapped (UNKNOWN on the wire).</summary>
     [Test]
     public async Task GetTask_OtherException_StillUnknown()
     {
-        var resolver = Substitute.For<IGrpcSiteResolver>();
-        resolver.GetSdkSiteIdAsync().Returns(7);
-        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var (sut, adhocService, _) = NewSut();
         adhocService.GetTask(7, 42, false)
             .Returns<AdhocTaskModel>(_ => throw new InvalidOperationException("boom"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            CreateSut(adhocService, resolver).GetTask(new GetTaskRequest { TaskId = "42" }, Ctx()));
+            sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx()));
     }
 }

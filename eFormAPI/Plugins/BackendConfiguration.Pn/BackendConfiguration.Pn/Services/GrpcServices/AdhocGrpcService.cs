@@ -30,9 +30,9 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 ///
 /// Typed service exceptions map to RPC status codes:
 /// <see cref="AdhocTaskNotFoundException"/>/<see cref="AdhocTagNotFoundException"/>/
-/// <see cref="AdhocTaskPhotoNotFoundException"/>/<see cref="AdhocAreaNotFoundException"/>/
-/// <see cref="FileNotFoundException"/> (a photo row whose stored file is
-/// gone) -&gt; <c>NotFound</c>;
+/// <see cref="AdhocTaskPhotoNotFoundException"/>/<see cref="AdhocAreaNotFoundException"/>
+/// -&gt; <c>NotFound</c> (in <c>GetPhoto</c> only, a <see cref="FileNotFoundException"/>
+/// from photo storage counts as a missing photo);
 /// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c>;
 /// any other <see cref="ArgumentException"/> (bad input, e.g. an empty tag
 /// name) -&gt; <c>InvalidArgument</c>.
@@ -338,8 +338,18 @@ public class AdhocGrpcService(
         var workerId = await ResolveWorkerIdAsync().ConfigureAwait(false);
         var photoId = ParseRequiredId(request.PhotoId, "photo_id");
 
-        var (content, contentType) = await RunAsync(() => adhocService.GetPhoto(workerId, photoId, isAdmin: false))
-            .ConfigureAwait(false);
+        var (content, contentType) = await RunAsync(async () =>
+        {
+            try
+            {
+                return await adhocService.GetPhoto(workerId, photoId, isAdmin: false).ConfigureAwait(false);
+            }
+            catch (FileNotFoundException)
+            {
+                // The photo row exists but its locally stored file is gone: a missing photo, not a server fault.
+                throw new AdhocTaskPhotoNotFoundException(photoId);
+            }
+        }).ConfigureAwait(false);
 
         await using (content.ConfigureAwait(false))
         {
@@ -398,10 +408,6 @@ public class AdhocGrpcService(
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
         }
         catch (AdhocAreaNotFoundException ex)
-        {
-            throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
-        }
-        catch (FileNotFoundException ex)
         {
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
         }
