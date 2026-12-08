@@ -5774,15 +5774,23 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
             EformRole.User), Is.True);
     }
 
+    // Round 3: the SDK worker stores the login's synthetic address, so the gRPC resolution
+    // (GrpcSiteResolver: Worker.Email == EformUser.Email, not removed) finds the worker for that login.
     [Test]
-    public async Task Create_PhoneOnly_WorkerEmailNull()
+    public async Task Create_PhoneOnly_WorkerEmailIsSyntheticAndResolvesFromLogin()
     {
         var (result, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
 
         Assert.That(result.Success, Is.True, result.Message);
         var worker = await WorkerOfSite(site!);
-        Assert.That(worker.Email, Is.Null, "the synthetic address never reaches the SDK worker");
+        Assert.That(worker.Email, Is.EqualTo(PhoneOnlySynthetic));
         Assert.That(worker.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
+        var login = await UserByName(PhoneOnlyE164);
+        var resolved = await MicrotingDbContext!.Workers.AsNoTracking()
+            .Where(w => w.Email == login!.Email && w.WorkflowState != Constants.WorkflowStates.Removed)
+            .OrderBy(w => w.Resigned).ThenBy(w => w.Id)
+            .FirstOrDefaultAsync();
+        Assert.That(resolved?.Id, Is.EqualTo(worker.Id), "the login resolves to its worker the way gRPC does");
     }
 
     [TestCase(true, TestName = "Create_PhoneOnly_PhoneUsedAsLogin_Refused")]
@@ -5905,7 +5913,7 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(user.PhoneNumber, Is.EqualTo(OtherE164));
         Assert.That(await UserByName(PhoneOnlyE164), Is.Null, "the old number no longer logs in");
         var worker = await WorkerOfSite(site!);
-        Assert.That(worker.Email, Is.Null);
+        Assert.That(worker.Email, Is.EqualTo($"45{_otherPhone}@phone.invalid"), "the stored address follows the number");
         Assert.That(worker.PhoneNumber, Is.EqualTo(_otherPhone));
     }
 
@@ -5945,7 +5953,7 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(user.Email, Is.EqualTo(PhoneOnlySynthetic));
         Assert.That(user.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
         Assert.That(await UserByName(email), Is.Null);
-        Assert.That((await WorkerOfSite(site!)).Email, Is.Null);
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
     }
 
     [Test]
@@ -6086,7 +6094,7 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         var login = await UserByName(PhoneOnlyE164);
         Assert.That(login!.Id, Is.EqualTo(loginId));
         Assert.That(login.Email, Is.EqualTo(PhoneOnlySynthetic));
-        Assert.That((await WorkerOfSite(site!)).Email, Is.Null);
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
     }
 
     // Round 2 ruling: an ordinary edit of a legacy worker with no address, an unchanged number and no login
@@ -6124,7 +6132,7 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         var login = await UserByName(PhoneOnlyE164);
         Assert.That(login, Is.Not.Null);
         Assert.That(login!.Email, Is.EqualTo(PhoneOnlySynthetic));
-        Assert.That((await WorkerOfSite(site!)).Email, Is.Null);
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
     }
 
     // Round 2 (fail closed): resigning a worker whose shared number an ACTIVE login uses is refused, and nothing
@@ -6182,7 +6190,7 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
     {
         var (created, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
         Assert.That(created.Success, Is.True, created.Message);
-        // Defence: even a worker that somehow stores the synthetic address lists an empty e-mail.
+        // The worker stores the synthetic address (round 3); the list never shows it.
         var workerId = (await WorkerOfSite(site!)).Id;
         await MicrotingDbContext!.Workers.Where(x => x.Id == workerId)
             .ExecuteUpdateAsync(x => x.SetProperty(w => w.Email, PhoneOnlySynthetic));
