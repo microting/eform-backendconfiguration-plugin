@@ -6290,6 +6290,35 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(rows.Single(x => x.SiteId == phoneOnlySite!.Id).LoginKey, Is.EqualTo(PhoneOnlySynthetic));
     }
 
+    // Re-review: a legacy worker without an address whose unchanged number a leftover login holds (no live worker
+    // owns it) still saves its own fields, as on stable; no login is created or changed.
+    [Test]
+    public async Task Update_LegacyWorker_UnchangedNumberHeldByLeftoverLogin_SavesWithoutLoginChange()
+    {
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var leftover = new EformUser
+        {
+            UserName = PhoneOnlyE164, Email = PhoneOnlySynthetic, PhoneNumber = PhoneOnlyE164, FirstName = "John",
+            LastName = "Doe", EmailConfirmed = true
+        };
+        Assert.That((await userManager.CreateAsync(leftover)).Succeeded, Is.True);
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _phone);
+        var usersBefore = (await PhoneOnlyCounts()).users;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.FirstName, Is.EqualTo("Changed"));
+        Assert.That(worker.Email, Is.Null);
+        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(usersBefore), "no login is created");
+        var untouched = await UserByName(PhoneOnlyE164);
+        Assert.That(untouched!.Id, Is.EqualTo(leftover.Id));
+        Assert.That(untouched.FirstName, Is.EqualTo("John"), "the leftover login is not changed");
+    }
+
     [Test]
     public async Task ReadBack_PhoneOnly_WorkerEmailEmpty()
     {

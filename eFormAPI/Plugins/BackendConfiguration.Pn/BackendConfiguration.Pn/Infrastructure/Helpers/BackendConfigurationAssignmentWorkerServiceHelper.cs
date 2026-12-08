@@ -553,10 +553,13 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
     /// <summary>
     /// Why a phone-only login for <paramref name="phone"/> cannot be saved, or null. Read-only, so it runs before any
     /// write. Refused (Ruling 11/12): a number that is not E.164; a number or synthetic address another user holds; a
-    /// number another live worker without an e-mail has (its login would be resolved by the same number).
+    /// number another live worker without an e-mail has. <paramref name="updateFailureKey"/>: null on create, where (as
+    /// the e-mail create pre-check) only a format/duplicate verdict refuses; on update every validation failure refuses,
+    /// reported with this key when it is no format/duplicate one, so the SDK worker and the login never get out of step.
     /// </summary>
     private static async Task<string?> PhoneOnlyLoginRefusalAsync(UserManager<EformUser> userManager,
-        MicrotingDbContext sdkDbContext, string? phone, int ownUserId, int ownWorkerId)
+        MicrotingDbContext sdkDbContext, string? phone, int ownUserId, int ownWorkerId,
+        string? updateFailureKey = null)
     {
         var e164 = PhoneOnlyLogin.ToE164(phone);
         if (e164 == null)
@@ -580,12 +583,18 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
 
         var validation = await ValidateCandidateLoginAsync(userManager, e164, PhoneOnlyLogin.SyntheticEmail(e164),
             ownUserId).ConfigureAwait(false);
-        // As CreateDeviceUser's e-mail pre-check: only a validation verdict refuses here; anything else is left to the
-        // real CreateAsync/UpdateAsync, whose failure is reported there.
-        return validation.Succeeded || !IsEmailValidationFailure(validation)
-            ? null
-            : EmailRefusalErrorKey(validation, PhoneNumberIsNotValidKey, phoneOnly: true);
+        if (validation.Succeeded || (updateFailureKey == null && !IsEmailValidationFailure(validation)))
+        {
+            return null;
+        }
+
+        return EmailRefusalErrorKey(validation, updateFailureKey ?? PhoneNumberIsNotValidKey, phoneOnly: true);
     }
+
+    /// <summary>True when a login holds the number as its user name or its synthetic address as its e-mail.</summary>
+    private static async Task<bool> NumberHeldByLoginAsync(UserManager<EformUser> userManager, string e164) =>
+        await userManager.FindByNameAsync(e164).ConfigureAwait(false) != null
+        || await userManager.FindByEmailAsync(PhoneOnlyLogin.SyntheticEmail(e164)).ConfigureAwait(false) != null;
 
     /// <summary>True when another live worker already stores the synthetic address of <paramref name="e164"/>.</summary>
     private static Task<bool> SyntheticStoredByAnotherWorkerAsync(MicrotingDbContext sdkDbContext, string e164,
@@ -1145,11 +1154,17 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                                     // number changes - it is not renamed to the number.
                                     phoneLogin = null;
                                 }
-                                else if (!phoneChanged && await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin,
-                                             worker.Id).ConfigureAwait(false))
+                                else if (!phoneChanged
+                                         && (await NumberOfAnotherWorkerWithoutEmailAsync(sdkDbContext, phoneLogin,
+                                                 worker.Id).ConfigureAwait(false)
+                                             || (storedLogin == null
+                                                 && await NumberHeldByLoginAsync(userManager, phoneLogin)
+                                                     .ConfigureAwait(false))))
                                 {
-                                    // A number another worker without an address shares: a login on it is not
-                                    // known to be this worker's, so none is created or changed.
+                                    // A number another worker without an address shares, or one a login this worker
+                                    // is not linked to already holds (e.g. a removed worker's leftover): that login is
+                                    // not known to be this worker's, so none is created or changed - and the worker's
+                                    // own fields still save, as on stable. A changed number is refused below.
                                     // Fail closed: a resignation that leaves an active login on this number open
                                     // is refused rather than reported as done.
                                     if (deviceUserModel.Resigned && !worker.Resigned
@@ -1273,7 +1288,8 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                         {
                             // The phone-only counterpart of the address validation below, before any write.
                             var phoneRefusal = await PhoneOnlyLoginRefusalAsync(userManager, sdkDbContext,
-                                deviceUserModel.PhoneNumber, user?.Id ?? 0, worker.Id).ConfigureAwait(false);
+                                deviceUserModel.PhoneNumber, user?.Id ?? 0, worker.Id, DeviceUserCouldNotBeUpdatedKey)
+                                .ConfigureAwait(false);
                             if (phoneRefusal != null)
                             {
                                 logger.LogWarning("[UpdateDeviceUser] refusing the phone-only login of worker {WorkerId}: {Reason}",
@@ -2136,13 +2152,14 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                     }
                     await orphanSite.Delete(sdkDbContext);
 
-                    // Also remove a dangling Worker created for this site (no active SiteWorker link).
-                    // The pre-SiteCreate email check guarantees no pre-existing active worker had this email,
-                    // so a match here is the one just created. An empty address is exempt from that check,
-                    // so it identifies no single worker - never delete by it. If core.SiteCreate threw
-                    // partway for an empty address, a live Worker row with no SiteWorker link therefore
-                    // remains. It blocks no later create: an empty address is never checked against
-                    // other workers.
+                    // Also remove a dangling Worker created for this site (no active SiteWorker link), matched by
+                    // the address it was created with: the e-mail, or for a phone-only create the synthetic
+                    // <digits>@phone.invalid address. The pre-SiteCreate checks guarantee no other live worker
+                    // holds either (the e-mail check; the phone-only check refuses a synthetic address another
+                    // worker stores), so a match here is the one just created. An empty address is exempt from
+                    // those checks, so it identifies no single worker - never delete by it. If core.SiteCreate
+                    // threw partway for an empty address, a live Worker row with no SiteWorker link therefore
+                    // remains. It blocks no later create: an empty address is never checked against other workers.
                     if (string.IsNullOrEmpty(createdWorkerEmail))
                     {
                         return;
