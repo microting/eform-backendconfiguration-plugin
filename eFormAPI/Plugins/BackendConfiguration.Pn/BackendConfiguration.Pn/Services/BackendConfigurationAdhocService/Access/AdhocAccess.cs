@@ -61,8 +61,10 @@ public sealed class AdhocAccess
     public bool IsOwnSite(int siteId) => Actor.SiteIds.Contains(siteId);
 
     /// <summary>
-    /// R-3: the lowest of the actor's sites linked to <paramref name="propertyId"/>, else the primary site; null for a
-    /// User or System actor.
+    /// The site a write by this actor on <paramref name="propertyId"/> is stamped with; null for a User or System actor.
+    /// R-3: the lowest of the actor's sites linked to the property, else the primary site. An OLD app client (no
+    /// x-adhoc-client-version) gets its primary site whenever that one is linked: it only knows the worker_id
+    /// GetCurrentWorker returned, and recognises its own task, comment or completion by that id alone.
     /// </summary>
     public int? StampSiteFor(int propertyId)
     {
@@ -71,9 +73,13 @@ public sealed class AdhocAccess
             return null;
         }
 
-        return _siteIdsByProperty.TryGetValue(propertyId, out var sites) && sites.Count > 0
-            ? sites.Min()
-            : Actor.PrimarySiteId;
+        if (!_siteIdsByProperty.TryGetValue(propertyId, out var sites) || sites.Count == 0)
+        {
+            return Actor.PrimarySiteId;
+        }
+
+        var oldAppClient = Actor.Channel == AdhocChannel.App && !Actor.IsNewClient;
+        return oldAppClient && Actor.PrimarySiteId is { } primary && sites.Contains(primary) ? primary : sites.Min();
     }
 
     /// <summary>A role that holds on every property, or null when the role depends on the property.</summary>

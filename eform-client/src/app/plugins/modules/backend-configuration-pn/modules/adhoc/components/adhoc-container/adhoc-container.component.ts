@@ -5,14 +5,13 @@ import {AppMenuStateService} from 'src/app/common/store';
 import {PaginationModel} from 'src/app/common/models';
 import {Store} from '@ngrx/store';
 import {Subscription, skip} from 'rxjs';
-import {HttpErrorResponse} from '@angular/common/http';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
 import {AdhocTaskModel} from '../../../../models';
 import {selectAdhocFilters} from '../../../../state';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
-import {AdhocStateService} from '../store';
+import {AdhocStateService, isAdhocAccessDenied} from '../store';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult, AdhocTaskDrawerData} from '../adhoc-task-drawer/adhoc-task-drawer.component';
 import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-modal.component';
 import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
@@ -88,7 +87,9 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
    * The server answered 403: with AdhocAccessEnforced on, a user without any Adhoc role (no adhoc_enable, Leder site
    * or property) is refused. The page shows "Ingen adgang til Adhoc" instead of the table; the session stays.
    */
-  accessDenied = false;
+  get accessDenied(): boolean {
+    return this.adhocStateService.accessDenied === true;
+  }
   loadReferenceDataSub$: Subscription;
   viewTaskSub$: Subscription;
   editTaskSub$: Subscription;
@@ -114,8 +115,10 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.filtersSub$ = this.selectAdhocFilters$.pipe(skip(1)).subscribe(() => this.updateTable());
 
     this.adhocStateService.resetReferenceData();
-    this.loadReferenceDataSub$ = this.adhocStateService.loadProperties().subscribe();
-    this.adhocStateService.loadTags().subscribe();
+    this.loadReferenceDataSub$ = this.adhocStateService.loadProperties().subscribe({
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+    this.adhocStateService.loadTags().subscribe({error: (err: unknown) => this.onAdhocError(err)});
 
     this.updateTable();
   }
@@ -203,6 +206,13 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.historyComponent = undefined;
   }
 
+  /** A 403 shows the no-access state; any other failure was already shown by HttpErrorInterceptor. */
+  private onAdhocError(err: unknown): void {
+    if (isAdhocAccessDenied(err)) {
+      this.adhocStateService.accessDenied = true;
+    }
+  }
+
   updateTable(): Subscription {
     this.getTasksSub$ = this.adhocStateService.getTasks().subscribe({
       next: (data) => {
@@ -217,11 +227,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       },
       // HttpErrorInterceptor already shows other failures to the user; handled here
       // so they do not also reach RxJS's unhandled-error path.
-      error: (err: unknown) => {
-        if (err instanceof HttpErrorResponse && err.status === 403) {
-          this.accessDenied = true;
-        }
-      },
+      error: (err: unknown) => this.onAdhocError(err),
     });
     return this.getTasksSub$;
   }

@@ -142,8 +142,12 @@ public partial class BackendConfigurationAdhocService
         var query = dbContext.AdhocTags
             .Where(t => t.WorkflowState != Constants.WorkflowStates.Removed);
 
-        // The web lists every label, the app the global ones plus the worker's own personal tags.
-        if (actor.Channel != AdhocChannel.Web)
+        // The web lists the global labels only (O-9); the app the global ones plus the worker's own personal tags.
+        if (actor.Channel == AdhocChannel.Web)
+        {
+            query = query.Where(t => t.OwnerWorkerId == null);
+        }
+        else
         {
             var siteIds = actor.SiteIds.ToList();
             query = query.Where(t => t.OwnerWorkerId == null || siteIds.Contains(t.OwnerWorkerId.Value));
@@ -264,7 +268,10 @@ public partial class BackendConfigurationAdhocService
         await area.Delete(dbContext);
     }
 
-    /// <summary>Areas and workers of a property need at least the Employee role on it.</summary>
+    /// <summary>
+    /// Areas and workers of a property need at least the Employee role on it. Ruling (WS-F review): areas stay
+    /// manageable (create/rename/delete) by that same Employee role - the pre-M6 property-access rule - not leaders only.
+    /// </summary>
     private async Task RequirePropertyRoleAsync(AdhocActor actor, int propertyId)
     {
         var access = await accessResolver.ResolveAsync(actor);
@@ -362,11 +369,17 @@ public partial class BackendConfigurationAdhocService
             throw new AdhocTagNotFoundException(tagId);
         }
 
-        // Personal mode manages only the worker's own tags; ManageLabels manages every tag.
+        // Personal mode manages only the worker's own tags. ManageLabels manages the global labels only (O-9): a
+        // worker's personal tag is not shown on the web, so it is not found there either.
         if (personal && (tag.OwnerWorkerId == null || !actor.SiteIds.Contains(tag.OwnerWorkerId.Value)))
         {
             throw new AdhocTaskUnauthorizedException(
                 $"Worker {actor.PrimarySiteId} may not {action} tag {tagId}: not the owner.");
+        }
+
+        if (!personal && tag.OwnerWorkerId != null)
+        {
+            throw new AdhocTagNotFoundException(tagId);
         }
 
         return tag;

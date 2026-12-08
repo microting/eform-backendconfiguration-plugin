@@ -414,31 +414,21 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     }
 
     [Test]
-    public async Task ListTags_IsAdmin_ReturnsEveryWorkersPersonalTags()
+    public async Task ListTags_Web_ReturnsGlobalLabelsOnly()
     {
-        // Regression for microting/flutter-adhoc#43: a tag created on mobile
-        // (gRPC CreateTag, always OwnerWorkerId = the caller's real SDK site
-        // id) must be visible to a dashboard admin's Etiketter list, which
-        // queries through the synthetic DashboardWorkerId (0) - a worker id
-        // no mobile-created tag is ever owned by.
+        // Spec O-9 (M6): the web manages the shared labels; a worker's personal,
+        // phone-created tag (OwnerWorkerId = its site) is not shown there. This
+        // replaces the 2026-08-24 "web lists every personal tag" behaviour.
         var globalTag = new AdhocTag { Name = "global" };
         await globalTag.Create(BackendConfigurationPnDbContext!);
         var mobileTagWorkerOne = new AdhocTag { Name = "mobile-one", OwnerWorkerId = 1 };
         await mobileTagWorkerOne.Create(BackendConfigurationPnDbContext!);
-        var mobileTagWorkerTwo = new AdhocTag { Name = "mobile-two", OwnerWorkerId = 2 };
-        await mobileTagWorkerTwo.Create(BackendConfigurationPnDbContext!);
 
-        var sut = CreateSut();
+        var result = await CreateSut().ListTags(AdhocTestKit.Owner());
 
-        // DashboardWorkerId (0), mirroring AdhocController.ListTags.
-        var result = await sut.ListTags(AdhocTestKit.Owner());
-
-        Assert.That(
-            result.Select(t => t.Id),
-            Is.EquivalentTo(new[] { globalTag.Id, mobileTagWorkerOne.Id, mobileTagWorkerTwo.Id }));
-        Assert.That(result.Single(t => t.Id == globalTag.Id).IsUserTag, Is.False);
-        Assert.That(result.Single(t => t.Id == mobileTagWorkerOne.Id).IsUserTag, Is.True);
-        Assert.That(result.Single(t => t.Id == mobileTagWorkerTwo.Id).IsUserTag, Is.True);
+        Assert.That(result.Select(t => t.Id), Does.Contain(globalTag.Id));
+        Assert.That(result.Select(t => t.Id), Does.Not.Contain(mobileTagWorkerOne.Id));
+        Assert.That(result.All(t => !t.IsUserTag), Is.True);
     }
 
     [Test]
@@ -652,66 +642,36 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
             await sut.RenameTag(AdhocTestKit.Worker(0), zeroOwnedTag.Id, "renamed"));
     }
 
-    // --- Accepted consequence of the "web is unrestricted" decision
-    // (2026-08-24): a full-access caller does not only manage the global tags
-    // nobody owns (above) - it reaches into another worker's personal,
-    // phone-created tag, renaming it and deleting it off other people's
-    // tasks. These pin that DECISION, not the wiring: if it is ever judged
-    // wrong it has to be changed here deliberately rather than drifting. ---
+    // --- Spec O-9 (M6): the web reaches the global labels only. A worker's
+    // personal, phone-created tag is neither shown nor editable there; it is
+    // "not found" from the web's point of view, and stays on the worker's task. ---
 
     [Test]
-    public async Task RenameTag_FullAccess_RenamesAnotherWorkersPersonalTag()
+    public async Task RenameTag_Web_CannotReachAnotherWorkersPersonalTag()
     {
         var sut = CreateSut();
-        // Worker 7's own tag, created exactly as the phone creates one
-        // (isAdmin false => OwnerWorkerId = 7).
         var phoneTag = await sut.CreateTag(AdhocTestKit.Worker(7), "phone-tag");
 
-        var renamed = await sut.RenameTag(AdhocTestKit.Owner(), phoneTag.Id, "web-renamed");
+        await Assert.ThrowsAsync<AdhocTagNotFoundException>(async () =>
+            await sut.RenameTag(AdhocTestKit.Owner(), phoneTag.Id, "web-renamed"));
 
-        Assert.That(renamed.Name, Is.EqualTo("web-renamed"));
-        // Still worker 7's personal tag - the rename does not re-own it.
-        Assert.That(renamed.IsUserTag, Is.True);
-
-        var tagRow = await BackendConfigurationPnDbContext!.AdhocTags
-            .IgnoreQueryFilters()
+        var tagRow = await BackendConfigurationPnDbContext!.AdhocTags.AsNoTracking()
             .FirstAsync(t => t.Id == phoneTag.Id);
-        Assert.That(tagRow.Name, Is.EqualTo("web-renamed"));
-        Assert.That(tagRow.OwnerWorkerId, Is.EqualTo(7));
+        Assert.That(tagRow.Name, Is.EqualTo("phone-tag"));
     }
 
     [Test]
-    public async Task DeleteTag_FullAccess_DeletesAnotherWorkersPersonalTag_AndCascadesOffTheirTask()
+    public async Task DeleteTag_Web_CannotReachAnotherWorkersPersonalTag()
     {
-        var property = await CreatePropertyAsync();
         var sut = CreateSut();
         var phoneTag = await sut.CreateTag(AdhocTestKit.Worker(7), "phone-tag");
 
-        // Worker 7's own task, carrying worker 7's own tag.
-        var task = new AdhocTaskEntity
-        {
-            Title = "t",
-            Description = "d",
-            PropertyId = property.Id,
-            CreatedByWorkerId = 7,
-        };
-        await task.Create(BackendConfigurationPnDbContext!);
-        var join = new AdhocTaskTag { AdhocTaskId = task.Id, AdhocTagId = phoneTag.Id };
-        await join.Create(BackendConfigurationPnDbContext!);
+        await Assert.ThrowsAsync<AdhocTagNotFoundException>(async () =>
+            await sut.DeleteTag(AdhocTestKit.Owner(), phoneTag.Id));
 
-        await sut.DeleteTag(AdhocTestKit.Owner(), phoneTag.Id);
-
-        var tagRow = await BackendConfigurationPnDbContext!.AdhocTags
-            .IgnoreQueryFilters()
+        var tagRow = await BackendConfigurationPnDbContext!.AdhocTags.AsNoTracking()
             .FirstAsync(t => t.Id == phoneTag.Id);
-        Assert.That(tagRow.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed));
-
-        // ...and the tag disappears from worker 7's task, not just from the
-        // web caller's own view.
-        var joinRow = await BackendConfigurationPnDbContext.AdhocTaskTags
-            .IgnoreQueryFilters()
-            .FirstAsync(tt => tt.Id == join.Id);
-        Assert.That(joinRow.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed));
+        Assert.That(tagRow.WorkflowState, Is.Not.EqualTo(Constants.WorkflowStates.Removed));
     }
 
     [Test]

@@ -467,4 +467,90 @@ public class AdhocServiceActorTests : TestBaseSetup
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => sut.GetTask(web, onB.Id));
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => sut.GetTask(app, onB.Id));
     }
+
+    // ------------------------------------------------------------------
+    // Review fixes: old app clients, performer select, web labels
+    // ------------------------------------------------------------------
+
+    [Test]
+    public async Task Uncomplete_OldAppClient_AnyoneWhoSeesIt_NewClientOnlyTheCompleter()
+    {
+        await Enforce(false);
+        var creator = NewSite();
+        var completer = NewSite();
+        var other = NewSite();
+        var property = await PropertyAsync(creator, completer, other);
+        var sut = Sut();
+        var task = await sut.CreateTask(AdhocTestKit.Worker(creator), Model(property, null, completer, other));
+
+        await sut.SetCompleted(AdhocTestKit.Worker(completer), task.Id, true);
+        var reopened = await sut.SetCompleted(AdhocTestKit.Worker(other), task.Id, false);
+        Assert.That(reopened.Completed, Is.False, "an old client keeps the pre-M6 rule (anyone who may See)");
+
+        await sut.SetCompleted(AdhocTestKit.Worker(completer), task.Id, true);
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            sut.SetCompleted(AdhocTestKit.Worker(other, newClient: true), task.Id, false));
+        Assert.That((await sut.SetCompleted(AdhocTestKit.Worker(completer, newClient: true), task.Id, false)).Completed,
+            Is.False);
+    }
+
+    [Test]
+    public async Task OldAppClient_StampsItsPrimarySite_WhenLinked_NewClientTheLowest()
+    {
+        await Enforce(false);
+        var lowest = NewSite();
+        var primary = NewSite();
+        var property = await PropertyAsync(lowest, primary);
+        var sut = Sut();
+        AdhocActor Phone(bool newClient) =>
+            AdhocActor.AppWorker(primary, "Jane Doe", newClient ? AdhocTestKit.NewClientVersion : null, [lowest, primary]);
+
+        var byOld = await sut.CreateTask(Phone(false), Model(property));
+        await sut.AddComment(Phone(false), byOld.Id, "old");
+        await sut.SetCompleted(Phone(false), byOld.Id, true);
+        var byNew = await sut.CreateTask(Phone(true), Model(property));
+
+        var oldRow = await RowAsync(byOld.Id);
+        Assert.That(oldRow.CreatedByWorkerId, Is.EqualTo(primary), "the id GetCurrentWorker returned to the old app");
+        Assert.That(oldRow.CompletedByWorkerId, Is.EqualTo(primary));
+        var comment = await BackendConfigurationPnDbContext!.AdhocTaskComments.AsNoTracking()
+            .SingleAsync(c => c.AdhocTaskId == byOld.Id);
+        Assert.That(comment.AuthorWorkerId, Is.EqualTo(primary));
+        Assert.That((await RowAsync(byNew.Id)).CreatedByWorkerId, Is.EqualTo(lowest), "R-3 for new clients");
+    }
+
+    [Test]
+    public async Task PerformerSelect_OnlyTheLeaderColumnMayNameAnother()
+    {
+        await Enforce(false);
+        var recipient = NewSite();
+        var colleague = NewSite();
+        var property = await PropertyAsync(recipient, colleague);
+        var sut = Sut();
+        var first = await sut.CreateTask(AdhocTestKit.Owner(), Model(property, null, recipient));
+        var second = await sut.CreateTask(AdhocTestKit.Owner(), Model(property, null, recipient));
+
+        var asSelf = await sut.SetCompleted(AdhocTestKit.Worker(recipient), first.Id, true, colleague);
+        var named = await sut.SetCompleted(AdhocTestKit.Owner(), second.Id, true, colleague);
+
+        Assert.That(asSelf.CompletedByWorkerId, Is.EqualTo(recipient), "an employee completes as themselves");
+        Assert.That(named.CompletedByWorkerId, Is.EqualTo(colleague));
+    }
+
+    [Test]
+    public async Task WebLabels_ListAndManageGlobalLabelsOnly()
+    {
+        await Enforce(false);
+        var site = NewSite();
+        var sut = Sut();
+        var personal = await sut.CreateTag(AdhocTestKit.Worker(site), "Mine");
+        var global = await sut.CreateTag(AdhocTestKit.Owner(), "Shared");
+
+        var listed = (await sut.ListTags(AdhocTestKit.Owner())).Select(t => t.Id).ToList();
+
+        Assert.That(listed, Does.Contain(global.Id).And.Not.Contain(personal.Id));
+        await Assert.ThrowsAsync<AdhocTagNotFoundException>(() => sut.RenameTag(AdhocTestKit.Owner(), personal.Id, "x"));
+        await Assert.ThrowsAsync<AdhocTagNotFoundException>(() => sut.DeleteTag(AdhocTestKit.Owner(), personal.Id));
+        Assert.That((await sut.RenameTag(AdhocTestKit.Owner(), global.Id, "Shared 2")).Name, Is.EqualTo("Shared 2"));
+    }
 }

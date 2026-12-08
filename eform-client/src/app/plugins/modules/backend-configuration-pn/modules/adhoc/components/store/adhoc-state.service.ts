@@ -1,3 +1,4 @@
+import {HttpErrorResponse} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {Observable, of} from 'rxjs';
@@ -47,6 +48,14 @@ const STATUS_TO_WIRE: Record<AdhocFiltrationModel['status'], AdhocTaskStatusFilt
  * cleared via `resetReferenceData()` when the container initializes so a
  * fresh dashboard visit never serves stale data from an earlier session).
  */
+/**
+ * True for the 403 AdhocAccessFilter answers when AdhocAccessEnforced is on and the user has no Adhoc role. Every
+ * Adhoc request gets it, so any of them may be the first to report it.
+ */
+export function isAdhocAccessDenied(err: unknown): boolean {
+  return err instanceof HttpErrorResponse && err.status === 403;
+}
+
 @Injectable({providedIn: 'root'})
 export class AdhocStateService {
   private selectAdhocFilters$ = this.store.select(selectAdhocFilters);
@@ -59,6 +68,8 @@ export class AdhocStateService {
 
   properties: AdhocPropertyModel[] = [];
   tags: AdhocTagModel[] = [];
+  /** Set by whichever Adhoc request first gets the 403 (see isAdhocAccessDenied); the container shows the empty state. */
+  accessDenied = false;
   private areasByProperty = new Map<number, AdhocAreaModel[]>();
   private workersByProperty = new Map<number, AdhocWorkerModel[]>();
 
@@ -76,6 +87,7 @@ export class AdhocStateService {
   // -----------------------------------------------------------------
 
   resetReferenceData(): void {
+    this.accessDenied = false;
     this.properties = [];
     this.tags = [];
     this.areasByProperty.clear();

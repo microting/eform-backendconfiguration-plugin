@@ -83,4 +83,7 @@
   ></eform-pagination>
 </div>
 
-<router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
+<!-- Kept mounted (the route stays), only hidden while the no-access state shows. -->
+<div [hidden]="accessDenied">
+  <router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
+</div>

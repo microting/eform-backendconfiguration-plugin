@@ -348,6 +348,13 @@ describe('AdhocContainerComponent — view switcher', () => {
 describe('AdhocContainerComponent — no access (403)', () => {
   let fixture: ComponentFixture<AdhocContainerComponent>;
   let getTasks: Mock;
+  let loadTags: Mock;
+  let loadProperties: Mock;
+
+  beforeEach(() => {
+    loadTags = vi.fn().mockReturnValue(of([]));
+    loadProperties = vi.fn().mockReturnValue(of([]));
+  });
 
   function render(): void {
     TestBed.configureTestingModule({
@@ -363,8 +370,8 @@ describe('AdhocContainerComponent — no access (403)', () => {
           provide: AdhocStateService,
           useValue: {
             getTasks,
-            loadProperties: vi.fn().mockReturnValue(of([])),
-            loadTags: vi.fn().mockReturnValue(of([])),
+            loadProperties,
+            loadTags,
             resetReferenceData: vi.fn(),
             currentFilters: {status: 'open'},
             currentPagination: {},
@@ -401,5 +408,22 @@ describe('AdhocContainerComponent — no access (403)', () => {
 
     expect(fixture.nativeElement.querySelector('#adhoc-no-access')).toBeNull();
     expect(fixture.nativeElement.querySelector('#main-list-view')).not.toBeNull();
+  });
+
+  it('shows the no-access state when a reference-data load gets the 403 first', () => {
+    getTasks = vi.fn().mockReturnValue(of({success: true, model: {entities: [], openCount: 0, completedCount: 0, archivedCount: 0}}));
+    loadTags = vi.fn().mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
+    render();
+
+    expect(fixture.nativeElement.querySelector('#adhoc-no-access')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#main-list-view')).toBeNull();
+  });
+
+  it('does not let a failed reference-data load reach the unhandled-error path', () => {
+    getTasks = vi.fn().mockReturnValue(of({success: true, model: {entities: [], openCount: 0, completedCount: 0, archivedCount: 0}}));
+    loadProperties = vi.fn().mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+
+    expect(() => render()).not.toThrow();
+    expect(fixture.nativeElement.querySelector('#adhoc-no-access')).toBeNull();
   });
 });

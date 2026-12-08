@@ -41,6 +41,7 @@ using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -51,13 +52,20 @@ public partial class BackendConfigurationAdhocService
     public async Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null)
     {
         var (task, access, facts) = await LoadForAsync(actor, taskId);
-        AdhocPolicy.Require(completed ? AdhocOperation.Complete : AdhocOperation.Uncomplete, access, facts);
+        // Old app clients keep the pre-M6 rule for undoing a completion - anyone who may See it - because a
+        // PERMISSION_DENIED parks their outbox row and blocks the task for good. Everyone else follows §6.3.
+        var oldAppClient = actor.Channel == AdhocChannel.App && !actor.IsNewClient;
+        AdhocPolicy.Require(
+            completed ? AdhocOperation.Complete : oldAppClient ? AdhocOperation.See : AdhocOperation.Uncomplete,
+            access, facts);
         var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
 
         if (completed)
         {
             var stampedWorkerId = access.StampSiteFor(task.PropertyId) ?? 0;
-            if (completedByWorkerId.HasValue)
+            // Only the leader column (leader on the property, Owner, Web Adhoc) may name another performer (§6.3
+            // "with a performer select on the web"); anyone else completes as themselves.
+            if (completedByWorkerId.HasValue && access.IsLeaderOn(task.PropertyId))
             {
                 var performerHasAccess = await propertyAccess.HasAccessAsync(completedByWorkerId.Value, task.PropertyId);
                 if (!performerHasAccess)
