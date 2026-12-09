@@ -473,7 +473,7 @@ public class AdhocServiceActorTests : TestBaseSetup
     // ------------------------------------------------------------------
 
     [Test]
-    public async Task Uncomplete_OldAppClient_AnyoneWhoSeesIt_NewClientOnlyTheCompleter()
+    public async Task Uncomplete_OldAppClientWithoutTheRight_IsAcceptedAndIgnored_WithTheRightReopens()
     {
         await Enforce(false);
         var creator = NewSite();
@@ -482,16 +482,22 @@ public class AdhocServiceActorTests : TestBaseSetup
         var property = await PropertyAsync(creator, completer, other);
         var sut = Sut();
         var task = await sut.CreateTask(AdhocTestKit.Worker(creator), Model(property, null, completer, other));
-
         await sut.SetCompleted(AdhocTestKit.Worker(completer), task.Id, true);
-        var reopened = await sut.SetCompleted(AdhocTestKit.Worker(other), task.Id, false);
-        Assert.That(reopened.Completed, Is.False, "an old client keeps the pre-M6 rule (anyone who may See)");
 
-        await sut.SetCompleted(AdhocTestKit.Worker(completer), task.Id, true);
+        // Omitting the version header grants nothing: success, but the task stays completed.
+        var ignored = await sut.SetCompleted(AdhocTestKit.Worker(other), task.Id, false);
+        Assert.That(ignored.Completed, Is.True);
+        Assert.That((await RowAsync(task.Id)).Completed, Is.True);
+        Assert.That((await RowAsync(task.Id)).CompletedByWorkerId, Is.EqualTo(completer));
+
+        // A new client without the right is refused.
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
             sut.SetCompleted(AdhocTestKit.Worker(other, newClient: true), task.Id, false));
-        Assert.That((await sut.SetCompleted(AdhocTestKit.Worker(completer, newClient: true), task.Id, false)).Completed,
-            Is.False);
+
+        // An old client WITH the right (the completer) reopens.
+        var reopened = await sut.SetCompleted(AdhocTestKit.Worker(completer), task.Id, false);
+        Assert.That(reopened.Completed, Is.False);
+        Assert.That((await RowAsync(task.Id)).Completed, Is.False);
     }
 
     [Test]
