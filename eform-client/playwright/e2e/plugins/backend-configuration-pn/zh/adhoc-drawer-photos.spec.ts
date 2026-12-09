@@ -7,18 +7,15 @@ import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigura
 import { UI_TIMEOUT, ignoreUnhandledRejections } from '../wait-helpers';
 
 /**
- * Adhoc overblik — photos in the task drawer (#1565).
+ * Adhoc overblik — photos in the side panel (#1565, M6 WS-O; spec §10.3).
  *
- * A safety net for TODAY's behaviour ahead of the Adhoc rebuild. The
- * edit-mode immediate upload is already exercised by
- * `z/adhoc-nonadmin-access.spec.ts` (its seed); this file covers the rest:
  *   - Create mode only QUEUES the picked file (a preview thumbnail); it is
  *     uploaded with `POST .../adhoc/{id}/photos` right after the task is
- *     created, before the drawer closes.
- *   - View mode shows the photo without a delete-X or an upload button.
- *   - Deleting an existing photo is only staged in the drawer: closing
- *     without saving keeps it; saving sends the reduced `photoIds` keep-set
- *     and the photo is gone.
+ *     created, before the panel closes. Removing a queued preview asks
+ *     "Slet billede?" first.
+ *   - In the panel a photo is added and removed explicitly and at once:
+ *     "Annuller" in "Slet billede?" keeps it, "Slet" sends
+ *     `DELETE .../adhoc/{id}/photos/{photoId}` (no staged delete, no Gem).
  *
  * With S3 off, as in CI, photos are stored by `LocalAdhocPhotoStorage`.
  */
@@ -29,7 +26,7 @@ const PHOTO_FIXTURE = path.resolve(__dirname, '../fixtures/calendar-attachments/
 const property = makeProperty('adhoc-ph', '6666666');
 const taskTitle = `Adhoc-Photo-Task-${rand}`;
 
-test.describe.serial('Adhoc overblik — drawer photos (#1565)', () => {
+test.describe.serial('Adhoc overblik — panel photos (#1565)', () => {
   test('seed: property', async ({ page }) => {
     // One SDK-backed property create.
     test.setTimeout(180000);
@@ -66,47 +63,37 @@ test.describe.serial('Adhoc overblik — drawer photos (#1565)', () => {
     expect(uploadResponse.status()).toBe(200);
     // Failures come back as HTTP 200 with success: false.
     expect((await uploadResponse.json()).success).toBe(true);
+    // No recipients: the task waits in Til fordeling (WS-O O7).
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: UI_TIMEOUT });
 
-    await adhocPage.openTaskFromRowMenu(taskTitle, 'view');
-    await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: UI_TIMEOUT });
-    // Read-only: no delete-X on the thumbnail and no upload button.
-    await expect(adhocPage.photoDeleteBtn(0)).toHaveCount(0);
-    await expect(adhocPage.photoUploadInput()).toHaveCount(0);
-    await adhocPage.closeDrawer();
-  });
-
-  test('a staged photo delete is discarded when the drawer closes without saving', async ({ page }) => {
-    // Login + two task re-fetches.
-    test.setTimeout(120000);
-    const adhocPage = new BackendConfigurationAdhocPage(page);
-    await adhocPage.loginAndOpenAdhoc();
-
-    await adhocPage.openTaskFromRowMenu(taskTitle, 'edit');
-    await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await adhocPage.deletePhoto(0, 'existing');
-    await expect(adhocPage.photoThumbs()).toHaveCount(0);
-    await adhocPage.closeDrawer();
-
-    await adhocPage.openTaskFromRowMenu(taskTitle, 'view');
+    await adhocPage.openTask(taskTitle);
     await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: UI_TIMEOUT });
     await adhocPage.closeDrawer();
   });
 
-  test('a photo deleted and saved in the edit drawer is gone', async ({ page }) => {
-    // Login + two task re-fetches + one update.
+  test('cancelling "Slet billede?" keeps the photo; confirming removes it at once', async ({ page }) => {
+    // Login + two task re-fetches + one photo delete.
     test.setTimeout(120000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.loginAndOpenAdhoc();
+    await adhocPage.selectTab('toDistribute');
 
-    await adhocPage.openTaskFromRowMenu(taskTitle, 'edit');
+    await adhocPage.openTask(taskTitle);
     await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: UI_TIMEOUT });
+    await adhocPage.cancelPhotoDelete(0, 'existing');
+    await expect(adhocPage.photoThumbs()).toHaveCount(1);
+
     await adhocPage.deletePhoto(0, 'existing');
     await expect(adhocPage.photoThumbs()).toHaveCount(0);
-    await adhocPage.saveEditedDrawer();
+    // No draft bar: a photo removal is not a draft change.
+    await expect(page.locator('#adhocDraftBar')).toHaveCount(0);
+    await adhocPage.closeDrawer();
 
-    await adhocPage.openTaskFromRowMenu(taskTitle, 'view');
-    // Wait for the drawer to finish rendering the task before asserting absence.
+    await page.reload();
+    await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await adhocPage.selectTab('toDistribute');
+    await adhocPage.openTask(taskTitle);
     await expect(adhocPage.drawerTitleInput()).toHaveValue(taskTitle, { timeout: UI_TIMEOUT });
     await expect(adhocPage.photoThumbs()).toHaveCount(0);
     await adhocPage.closeDrawer();

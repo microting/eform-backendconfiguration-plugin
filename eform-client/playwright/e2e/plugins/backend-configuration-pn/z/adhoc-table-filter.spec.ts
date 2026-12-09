@@ -64,6 +64,8 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
 
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
+    // Created without recipients, both tasks wait in Til fordeling (WS-O O7).
+    await adhocPage.selectTab('toDistribute');
 
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(propA.name);
@@ -77,7 +79,7 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
     await adhocPage.saveDrawer(true);
     await expect(adhocPage.row(taskBTitle)).toBeVisible({ timeout: 15000 });
 
-    // Both seeded tasks visible on the default (Åben/open) status filter.
+    // Both seeded tasks visible on the Til fordeling tab.
     await expect(adhocPage.row(taskATitle)).toBeVisible();
     await expect(adhocPage.row(taskBTitle)).toBeVisible();
   });
@@ -87,6 +89,7 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
+    await adhocPage.selectTab('toDistribute');
 
     await adhocPage.search(taskATitle);
     await expect(adhocPage.row(taskATitle)).toBeVisible();
@@ -106,6 +109,7 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
+    await adhocPage.selectTab('toDistribute');
 
     await adhocPage.selectPropertyFilter(propA.name);
     await expect(adhocPage.row(taskATitle)).toBeVisible();
@@ -116,19 +120,22 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
     await expect(adhocPage.row(taskATitle)).toHaveCount(0);
   });
 
-  test('tabs change the row set (Åbne vs Udførte)', async ({ page }) => {
+  test('tabs change the row set (Til fordeling vs Åbne and Udførte)', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
 
-    // Neither seeded task is completed yet, so the "Udførte" tab must be
-    // empty while both remain visible on "Åbne" (the default tab).
+    // Neither seeded task has been sent out, so "Åbne" (the default tab) and
+    // "Udførte" are empty for them while both are listed under "Til fordeling".
+    await expect(adhocPage.row(taskATitle)).toHaveCount(0);
+    await expect(adhocPage.row(taskBTitle)).toHaveCount(0);
+
     await adhocPage.selectTab('done');
     await expect(adhocPage.row(taskATitle)).toHaveCount(0);
     await expect(adhocPage.row(taskBTitle)).toHaveCount(0);
 
-    await adhocPage.selectTab('open');
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(taskATitle)).toBeVisible();
     await expect(adhocPage.row(taskBTitle)).toBeVisible();
   });

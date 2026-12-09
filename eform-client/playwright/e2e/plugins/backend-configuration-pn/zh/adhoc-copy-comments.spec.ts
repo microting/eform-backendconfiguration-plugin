@@ -6,17 +6,17 @@ import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigura
 import { UI_TIMEOUT } from '../wait-helpers';
 
 /**
- * Adhoc overblik — drawer comments and "Kopier opgave" (#1565).
+ * Adhoc overblik — panel comments and "Kopier opgave" (#1565).
  *
  * A safety net for TODAY's behaviour ahead of the Adhoc rebuild; it pins
  * what the page does, not what it should do:
- *   - Comments are add-only and post immediately from the edit drawer (no
- *     "Gem ændringer" needed); view mode lists them without the composer;
+ *   - Comments are add-only and post immediately from the side panel (no
+ *     "Gem" needed) and are there again after closing and reopening;
  *     create mode has no comment section at all.
  *   - Copy creates the copy server-side as soon as the modal is confirmed,
  *     keeps the source's title, tags and description, and opens it straight
- *     in the edit drawer. "Ja" copies the comments, "Nej" does not. Closing
- *     that drawer without saving still leaves the copy behind.
+ *     in the side panel. "Ja" copies the comments, "Nej" does not. Closing
+ *     that panel without saving still leaves the copy behind.
  *
  * Titles are chosen so none is a substring of another (`row()` matches by
  * text). Shard `zh` loads no DB dump, so the first test seeds its own data.
@@ -51,40 +51,43 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await adhocPage.createDrawerTag(tagName);
     await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
     await adhocPage.saveDrawer(true);
+    // No recipients: the task (and later its copies) waits in Til fordeling (WS-O O7).
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(sourceTitle)).toBeVisible({ timeout: UI_TIMEOUT });
   });
 
-  test('a comment added in the edit drawer is saved at once and shown read-only in view mode', async ({ page }) => {
+  test('a comment added in the panel is saved at once and is there after closing unsaved', async ({ page }) => {
     // Login + two drawer opens (each a task re-fetch) + one comment post.
     test.setTimeout(120000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.loginAndOpenAdhoc();
+    await adhocPage.selectTab('toDistribute');
 
-    await adhocPage.openTaskFromRowMenu(sourceTitle, 'edit');
+    await adhocPage.openTask(sourceTitle);
     await expect(adhocPage.commentRows()).toHaveCount(0);
     await adhocPage.addComment(commentText);
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
-    await expect(adhocPage.commentComposer().locator('textarea')).toHaveValue('');
+    await expect(adhocPage.commentComposer()).toHaveValue('');
 
     // Close WITHOUT saving: the comment is already stored server-side.
     await adhocPage.closeDrawer();
 
-    await adhocPage.openTaskFromRowMenu(sourceTitle, 'view');
+    await adhocPage.openTask(sourceTitle);
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
-    await expect(adhocPage.commentComposer()).toHaveCount(0);
     await adhocPage.closeDrawer();
   });
 
-  test('copy "with comments" opens the copy in the edit drawer with title, description, tag and comment', async ({ page }) => {
+  test('copy "with comments" opens the copy in the panel with title, description, tag and comment', async ({ page }) => {
     // Login + copy round-trip + one update round-trip.
     test.setTimeout(120000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.loginAndOpenAdhoc();
+    await adhocPage.selectTab('toDistribute');
 
     await adhocPage.copyTask(sourceTitle, true);
 
-    // The edit drawer is on the copy: same title and content as the source.
-    await expect(adhocPage.drawerSaveBtn()).toBeVisible({ timeout: UI_TIMEOUT });
+    // The panel is on the copy: same title and content as the source.
+    await expect(adhocPage.panel()).toHaveAttribute('data-mode', 'edit', { timeout: UI_TIMEOUT });
     await expect(adhocPage.drawerTitleInput()).toHaveValue(sourceTitle);
     await expect(adhocPage.drawerDescriptionTextarea()).toHaveValue(description);
     await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
@@ -98,27 +101,29 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await expect(adhocPage.row(renamedCopyTitle)).toHaveCount(1, { timeout: UI_TIMEOUT });
     await expect(adhocPage.columnCell(renamedCopyTitle, 'title')).toContainText(tagName);
 
-    // The copied comment is stored on the copy, not just shown in the drawer.
-    await adhocPage.openTaskFromRowMenu(renamedCopyTitle, 'view');
+    // The copied comment is stored on the copy, not just shown in the panel.
+    await adhocPage.closeDrawer();
+    await adhocPage.openTask(renamedCopyTitle);
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
     await adhocPage.closeDrawer();
   });
 
-  test('copy "without comments" leaves the comments behind, and the copy survives closing the drawer unsaved', async ({ page }) => {
+  test('copy "without comments" leaves the comments behind, and the copy survives closing the panel unsaved', async ({ page }) => {
     // Login + copy round-trip + one page reload.
     test.setTimeout(120000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.loginAndOpenAdhoc();
+    await adhocPage.selectTab('toDistribute');
 
     await adhocPage.copyTask(sourceTitle, false);
     await expect(adhocPage.drawerTitleInput()).toHaveValue(sourceTitle);
     await expect(adhocPage.commentRows()).toHaveCount(0);
 
-    // Closing without saving does not refresh the table (the drawer closes
-    // with `false`), so reload to read what the server now holds.
+    // Reload to read what the server now holds.
     await adhocPage.closeDrawer();
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await adhocPage.selectTab('toDistribute');
 
     // Today the copy is a real task from the moment the modal is confirmed,
     // so the source title is now listed twice. Exactly two, because the

@@ -296,16 +296,16 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
     await adhocPage.selectDrawerProperty(property.name);
     await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
     await adhocPage.saveDrawer(true);
+    // No recipients: the task waits in Til fordeling (WS-O O7).
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
 
-    // The photo is attached in EDIT mode rather than queued during create:
-    // edit-mode selection uploads immediately
-    // (`adhoc-task-drawer.component.ts` `onFilesSelected`), so the POST can
+    // The photo is attached in the panel's edit mode rather than queued during
+    // create: an edit-mode selection uploads immediately
+    // (`adhoc-task-panel.component.ts` `onFilesSelected`), so the POST can
     // be awaited and asserted here instead of racing the post-create
     // queued-upload chain.
-    await adhocPage.openRowMenu(taskTitle);
-    await adhocPage.editMenuItem().click();
-    await adhocPage.drawerRoot().waitFor({ state: 'visible', timeout: 15000 });
+    await adhocPage.openTask(taskTitle);
 
     const uploadResponsePromise = page.waitForResponse(
       (r) => /\/api\/backend-configuration-pn\/adhoc\/\d+\/photos$/.test(r.url())
@@ -320,7 +320,8 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
     expect((await uploadResponse.json()).success).toBe(true);
 
     await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: 20000 });
-    await adhocPage.saveDrawer();
+    // The upload applied at once: nothing to save.
+    await adhocPage.closeDrawer();
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
@@ -370,6 +371,7 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
 
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await goToAdhocAsNonAdmin(page, adhocPage);
+    await adhocPage.selectTab('toDistribute');
     await adhocPage.search(taskTitle);
     // The admin-seeded task on a property this user is not assigned to: the
     // claim gives the Web Adhoc role on every property (§6.2).
@@ -377,11 +379,9 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
     await expect(adhocPage.columnCell(taskTitle, 'property')).toContainText(property.name);
     await expect(page.locator('#adhoc-no-access')).toHaveCount(0);
 
-    // Open the task read-only (row menu → "Vis"), then click the thumbnail,
+    // Open the task in the side panel (row click), then click the thumbnail,
     // which fetches every photo blob through `GET .../adhoc/photos/{id}`.
-    await adhocPage.openRowMenu(taskTitle);
-    await adhocPage.viewMenuItem().click();
-    await adhocPage.drawerRoot().waitFor({ state: 'visible', timeout: 20000 });
+    await adhocPage.openTask(taskTitle);
     await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: 20000 });
 
     const photoResponsePromise = page.waitForResponse(

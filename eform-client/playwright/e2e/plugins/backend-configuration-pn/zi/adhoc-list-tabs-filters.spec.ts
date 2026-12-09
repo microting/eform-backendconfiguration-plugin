@@ -9,7 +9,8 @@ import { API_TIMEOUT, UI_TIMEOUT, waitForApiRequest } from '../wait-helpers';
 /**
  * Adhoc M6 list (WS-N, spec §18 Web 1): the four tabs with their counts, completing a task moves it from Åbne to
  * Udførte, the Tildelt filter and "Søg opgave". Seeds via the UI on shard zi's fresh database: one property, the
- * worker "Jane Doe…" on it and three tasks, one assigned to her. Every count is read with the search set to this
+ * worker "Jane Doe…" on it and three tasks: two sent to her (Åbne) and one without recipients, which waits in Til
+ * fordeling (WS-O O7). Every count is read with the search set to this
  * run's suffix, so the folder-tree spec's tasks in the same shard never leak in (the counts honour every filter but
  * the tab).
  */
@@ -33,7 +34,7 @@ async function openListForThisRun(page: Page): Promise<BackendConfigurationAdhoc
 }
 
 test.describe.serial('Adhoc M6 list — tabs, counts and filters', () => {
-  test('seed: property, worker Jane, three tasks (one for Jane)', async ({ page }) => {
+  test('seed: property, worker Jane, three tasks (two for Jane, one to distribute)', async ({ page }) => {
     // Property + device user + three drawer saves through the UI.
     test.setTimeout(180000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
@@ -49,31 +50,28 @@ test.describe.serial('Adhoc M6 list — tabs, counts and filters', () => {
     await expect(page.locator('.mat-mdc-row').filter({ hasText: worker.surname as string })).toBeVisible({ timeout: UI_TIMEOUT });
 
     await adhocPage.goToAdhoc();
-    await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), janesTask);
-    await adhocPage.assignDrawerWorker(worker.surname as string);
-    await adhocPage.saveDrawer(true);
-
-    for (const title of [otherTask, doneTask]) {
+    for (const title of [janesTask, otherTask, doneTask]) {
       await adhocPage.openNewTask();
       await adhocPage.selectDrawerProperty(property.name);
       await fillInDialog(page, adhocPage.drawerTitleInput(), title);
+      if (title !== otherTask) {
+        await adhocPage.assignDrawerWorker(worker.surname as string);
+      }
       await adhocPage.saveDrawer(true);
     }
     await expect(adhocPage.row(doneTask)).toBeVisible({ timeout: UI_TIMEOUT });
   });
 
-  test('tabs show their counts; Til fordeling has no badge at 0', async ({ page }) => {
+  test('tabs show their counts; the red Til fordeling badge counts the task without recipients', async ({ page }) => {
     test.setTimeout(60000);
     const adhocPage = await openListForThisRun(page);
 
     await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true');
-    await expect(adhocPage.tab('open').locator('.adhoc-tab-count')).toHaveText('3', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.tab('open').locator('.adhoc-tab-count')).toHaveText('2', { timeout: UI_TIMEOUT });
     expect(await adhocPage.tabCount('done')).toBe(0);
     expect(await adhocPage.tabCount('archived')).toBe(0);
-    await expect(page.locator('#adhocToDistributeBadge')).toHaveCount(0);
-    expect(await adhocPage.rowCount()).toBe(3);
+    await expect(page.locator('#adhocToDistributeBadge')).toHaveText('1');
+    expect(await adhocPage.rowCount()).toBe(2);
 
     await adhocPage.selectTab('done');
     await expect(adhocPage.row(janesTask)).toHaveCount(0, { timeout: UI_TIMEOUT });
@@ -86,7 +84,7 @@ test.describe.serial('Adhoc M6 list — tabs, counts and filters', () => {
     await adhocPage.completeTask(doneTask);
     await adhocPage.confirmComplete();
     await expect(adhocPage.row(doneTask)).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await expect(adhocPage.tab('open').locator('.adhoc-tab-count')).toHaveText('2', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.tab('open').locator('.adhoc-tab-count')).toHaveText('1', { timeout: UI_TIMEOUT });
     await expect(adhocPage.tab('done').locator('.adhoc-tab-count')).toHaveText('1', { timeout: UI_TIMEOUT });
 
     await adhocPage.selectTab('done');
