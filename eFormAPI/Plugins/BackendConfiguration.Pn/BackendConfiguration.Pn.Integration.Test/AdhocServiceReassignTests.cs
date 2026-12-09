@@ -120,15 +120,65 @@ public class AdhocServiceReassignTests : TestBaseSetup
     public async Task Reassign_Replay_ReturnsTask_NoSecondEventOrPush()
     {
         var task = await CreateAsync();
-        await Sut().Reassign(AdhocTestKit.Worker(_recipient), task.Id, To([_other], key: "reassign-1"));
+        var model = To([_recipient, _other], key: "reassign-1");
+        await Sut().Reassign(AdhocTestKit.Worker(_recipient), task.Id, model);
         var events = (await EventsAsync(task.Id)).Count;
         var pushes = (await PushesAsync(task.Id)).Count;
 
-        var replay = await Sut().Reassign(AdhocTestKit.Worker(_recipient), task.Id, To([_other], key: "reassign-1"));
+        var replay = await Sut().Reassign(AdhocTestKit.Worker(_recipient), task.Id, model);
 
-        Assert.That(replay.AssignedWorkerIds, Is.EqualTo(new[] { _other }));
+        Assert.That(replay.AssignedWorkerIds, Is.EquivalentTo(new[] { _recipient, _other }));
         Assert.That(await EventsAsync(task.Id), Has.Count.EqualTo(events));
         Assert.That(await PushesAsync(task.Id), Has.Count.EqualTo(pushes));
+    }
+
+    [Test]
+    public async Task Reassign_ReplayAfterTheCallerLostAccess_IsRefused()
+    {
+        var task = await CreateAsync();
+        await Sut().Reassign(AdhocTestKit.Worker(_recipient), task.Id, To([_other], key: "reassign-2"));
+
+        // The recipient handed the task away and is not its creator: it no longer sees the task, so its replay
+        // gets no task body.
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().Reassign(AdhocTestKit.Worker(_recipient), task.Id, To([_other], key: "reassign-2")));
+    }
+
+    [Test]
+    public async Task Reassign_KeyOfADispatch_IsNotAReplay()
+    {
+        var task = await CreateAsync();
+        var owner = AdhocTestKit.Owner();
+        await Sut().Dispatch(owner, task.Id, new AdhocDispatchModel { SiteIds = [_recipient], ClientRequestId = "key-3" });
+        var events = (await EventsAsync(task.Id)).Count;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Sut().Reassign(owner, task.Id, To([_other], key: "key-3")));
+        Assert.That(await EventsAsync(task.Id), Has.Count.EqualTo(events), "no Reassigned event");
+    }
+
+    [Test]
+    public async Task Dispatch_KeyOfAReassign_IsNotAReplay()
+    {
+        var task = await CreateAsync();
+        var owner = AdhocTestKit.Owner();
+        await Sut().Reassign(owner, task.Id, To([_other], key: "key-4"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Sut().Dispatch(owner, task.Id, new AdhocDispatchModel { SiteIds = [_recipient], ClientRequestId = "key-4" }));
+    }
+
+    [Test]
+    public async Task Dispatch_ReplayAfterTheCallerLostAccess_IsRefused()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetAccessEnforcedAsync(db, true);
+        var task = await CreateAsync();
+        var model = new AdhocDispatchModel { SiteIds = [_other], ClientRequestId = "key-5" };
+        await Sut().Dispatch(AdhocTestKit.WebUser(41, adhocEnable: true), task.Id, model);
+
+        // The adhoc_enable claim was taken away since: same login, no role, no replay.
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() =>
+            Sut().Dispatch(AdhocTestKit.WebUser(41), task.Id, model));
     }
 
     [Test]

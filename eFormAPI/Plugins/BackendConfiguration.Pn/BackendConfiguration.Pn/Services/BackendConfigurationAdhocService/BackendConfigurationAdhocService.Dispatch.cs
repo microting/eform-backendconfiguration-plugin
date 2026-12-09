@@ -35,7 +35,7 @@ public partial class BackendConfigurationAdhocService
         AdhocPolicy.Require(AdhocOperation.Dispatch, access, facts);
 
         // J8: a retry answers before the version check, which the first call already moved on.
-        if (await FindOwnRecipientEventAsync(actor, taskId, key) is { } replay)
+        if (await FindOwnRecipientEventAsync(actor, taskId, key, DispatchEvents) is { } replay)
         {
             return await DispatchResultAsync(task, replay.Type);
         }
@@ -126,7 +126,7 @@ public partial class BackendConfigurationAdhocService
 
                 return new EventTypeBox(type);
             },
-            async () => await FindOwnRecipientEventAsync(actor, taskId, key) is { } won
+            async () => await FindOwnRecipientEventAsync(actor, taskId, key, DispatchEvents) is { } won
                 ? new EventTypeBox(won.Type)
                 : null);
 
@@ -140,10 +140,11 @@ public partial class BackendConfigurationAdhocService
         var key = AdhocIdempotency.Normalize(model.ClientRequestId);
         var (task, access, facts) = await LoadForAsync(actor, taskId);
 
-        // J8, before the policy: a recipient who handed the task on is no longer a recipient, and its app's retry of
-        // that very call must still succeed (a refusal would park the outbox row for good). The event proves the
-        // first call was allowed.
-        if (await FindOwnRecipientEventAsync(actor, taskId, key) is not null)
+        // J8: a replay answers with the current task, so the caller must still See it. Only See, not Reassign: a
+        // recipient who handed the task on and is still its creator (or leader) can retry; one who lost the task
+        // altogether is refused like any caller without access.
+        AdhocPolicy.Require(AdhocOperation.See, access, facts);
+        if (await FindOwnRecipientEventAsync(actor, taskId, key, AdhocEventType.Reassigned) is not null)
         {
             return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
         }
@@ -182,7 +183,7 @@ public partial class BackendConfigurationAdhocService
                     change.After.Except(change.Before));
                 return new EventTypeBox(AdhocEventType.Reassigned);
             },
-            async () => await FindOwnRecipientEventAsync(actor, taskId, key) is { } won
+            async () => await FindOwnRecipientEventAsync(actor, taskId, key, AdhocEventType.Reassigned) is { } won
                 ? new EventTypeBox(won.Type)
                 : null);
 
@@ -212,11 +213,16 @@ public partial class BackendConfigurationAdhocService
         }
     }
 
+    /// <summary>The events a Dispatch writes: a key of either is a Dispatch replay.</summary>
+    private static readonly AdhocEventType[] DispatchEvents = [AdhocEventType.Dispatched, AdhocEventType.Redispatched];
+
     /// <summary>
-    /// J8: the Dispatched/Redispatched/Reassigned event this actor wrote under <paramref name="key"/> on the task, or
-    /// null. The key on the task by anyone else (or for another action) is <see cref="AdhocIdempotency.KeyInUse"/>.
+    /// J8: the event of one of <paramref name="types"/> this actor wrote under <paramref name="key"/> on the task, or
+    /// null when the key is unused. The key on the task by anyone else, or for another action, is
+    /// <see cref="AdhocIdempotency.KeyInUse"/> - never a replay. Callers check the actor's access to the task first.
     /// </summary>
-    private async Task<AdhocTaskEvent?> FindOwnRecipientEventAsync(AdhocActor actor, int taskId, string? key)
+    private async Task<AdhocTaskEvent?> FindOwnRecipientEventAsync(AdhocActor actor, int taskId, string? key,
+        params AdhocEventType[] types)
     {
         if (key == null)
         {
@@ -232,9 +238,7 @@ public partial class BackendConfigurationAdhocService
 
         var own = (actor.UserId != null && row.ActorUserId == actor.UserId)
                   || (row.ActorKind == actor.Kind && row.ActorSiteId is { } site && actor.SiteIds.Contains(site));
-        var recipientEvent = row.Type is AdhocEventType.Dispatched or AdhocEventType.Redispatched
-            or AdhocEventType.Reassigned;
-        return own && recipientEvent ? row : throw AdhocIdempotency.KeyInUse();
+        return own && types.Contains(row.Type) ? row : throw AdhocIdempotency.KeyInUse();
     }
 
     /// <summary>
