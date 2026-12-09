@@ -65,7 +65,11 @@ public partial class EventsGrpcService
         TaskReminders.TaskReminderContract.Capability,
         // App-icon badge: opt in with RegisterPushToken.app_badge; a task reminder to an opted-in
         // install carries the worker's open-task count (docs/task-reminders-contract.md).
-        TaskReminders.TaskBadgeContract.Capability
+        TaskReminders.TaskBadgeContract.Capability,
+        // GetServerInfo carries the customer's minimum app versions
+        // (min_app_version_android / min_app_version_ios). Same proto message, so
+        // contract_version stays 2.
+        "app_version_policy"
     ];
 
     /// <summary>
@@ -135,6 +139,9 @@ public partial class EventsGrpcService
 
         var response = new GetServerInfoResponse { ContractVersion = ContractVersion };
         response.Capabilities.AddRange(ContractCapabilities);
+        var settings = appSettings?.Value;
+        response.MinAppVersionAndroid = settings?.MinAppVersionAndroid ?? "";
+        response.MinAppVersionIos = settings?.MinAppVersionIos ?? "";
         return response;
     }
 

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Documents;
 using BackendConfiguration.Pn.Grpc.Events;
 using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
+using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.BackendConfigurationPropertiesService;
 using BackendConfiguration.Pn.Services.EventDeployService;
@@ -26,6 +27,7 @@ using Microting.eForm.Infrastructure.Constants;
 using Microting.eForm.Infrastructure.Models;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Delegates.CaseUpdate;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers.PluginDbOptions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
@@ -120,7 +122,9 @@ public partial class EventsGrpcService(
     // Optional so fixtures that build this class directly need not supply it; DI always does.
     IPastOccurrenceCatchUpService? pastOccurrenceCatchUpService = null,
     // Live-update hints for the SDK-only writes (package 10); optional for the same reason.
-    ILiveChanges liveChanges = null)
+    ILiveChanges liveChanges = null,
+    // Per-customer minimum app versions for GetServerInfo; optional for the same reason.
+    IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null)
     : Events.EventsBase
 {
     public override async Task<ListPropertiesResponse> ListProperties(

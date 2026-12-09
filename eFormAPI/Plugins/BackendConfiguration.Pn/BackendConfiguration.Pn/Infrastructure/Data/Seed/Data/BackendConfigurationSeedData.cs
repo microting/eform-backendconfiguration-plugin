@@ -51,6 +51,16 @@ public class BackendConfigurationSeedData : IPluginConfigurationSeedData
         {
             Name = $"{TagBackendConfigurationSettingsName}:MaxCvrNumbers",
             Value = "1000"
+        },
+        new PluginConfigurationValue
+        {
+            Name = $"{TagBackendConfigurationSettingsName}:MinAppVersionAndroid",
+            Value = ""
+        },
+        new PluginConfigurationValue
+        {
+            Name = $"{TagBackendConfigurationSettingsName}:MinAppVersionIos",
+            Value = ""
         }
         // NOT seeded here, deliberately:
         // BackendConfigurationSettings:EformFirebaseServiceAccountJson, the
