@@ -77,7 +77,7 @@ test.describe.serial('Adhoc overblik — new task drawer (all sections)', () => 
     // "Ejendom og opgave" (expanded by default).
     await adhocPage.selectDrawerProperty(property.name);
     await adhocPage.fillTitle(taskTitle);
-    await adhocPage.drawerUrgentCheckbox().click();
+    await adhocPage.setUrgent(true);
     await adhocPage.createDrawerTag(tagName);
     await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: 10000 });
 

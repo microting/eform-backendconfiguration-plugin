@@ -568,7 +568,11 @@ export class BackendConfigurationAdhocPage {
   async openTask(taskTitle: string): Promise<void> {
     const row = this.row(taskTitle);
     const taskId = await row.getAttribute('data-task-id', { timeout: UI_TIMEOUT });
-    if ((await this.panel().getAttribute('data-task-id').catch(() => null)) === taskId) {
+    // Only when the panel is there: a bare getAttribute waits (without a timeout) for an element that may never come.
+    const openId = (await this.panel().count()) > 0
+      ? await this.panel().getAttribute('data-task-id', { timeout: UI_TIMEOUT })
+      : null;
+    if (openId === taskId) {
       return;
     }
     await Promise.all([
@@ -618,6 +622,16 @@ export class BackendConfigurationAdhocPage {
 
   drawerUrgentCheckbox(): Locator {
     return this.page.locator('#adhocPanelUrgent');
+  }
+
+  /**
+   * Haster on/off through the checkbox's own input: the mat-checkbox host fills the panel's width, so a click on
+   * its centre lands beside the box and label and toggles nothing.
+   */
+  async setUrgent(on: boolean): Promise<void> {
+    const input = this.drawerUrgentCheckbox().locator('input[type="checkbox"]');
+    await input.setChecked(on, { timeout: UI_TIMEOUT });
+    await expect(input).toBeChecked({ checked: on, timeout: UI_TIMEOUT });
   }
 
   drawerTagChip(tagName: string): Locator {
@@ -679,7 +693,8 @@ export class BackendConfigurationAdhocPage {
     await calendar.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     for (let i = 0; i < 24; i++) {
       // The third week row always lies inside the shown month.
-      const shown = ((await calendar.locator('tbody tr').nth(2).locator('button[data-date]').first().getAttribute('data-date')) ?? '').slice(0, 7);
+      const shown = ((await calendar.locator('tbody tr').nth(2).locator('button[data-date]').first()
+        .getAttribute('data-date', { timeout: UI_TIMEOUT })) ?? '').slice(0, 7);
       if (shown === target.slice(0, 7)) {
         break;
       }
@@ -856,7 +871,7 @@ export class BackendConfigurationAdhocPage {
    */
   async copyTask(taskTitle: string, withComments: boolean): Promise<void> {
     await this.openTask(taskTitle);
-    const sourceId = await this.panel().getAttribute('data-task-id');
+    const sourceId = await this.panel().getAttribute('data-task-id', { timeout: UI_TIMEOUT });
     await this.page.locator('#adhocPanelMore').click();
     await this.page.locator('.cdk-overlay-container #adhocPanelCopy').click();
     const confirmBtn = withComments ? this.copyWithCommentsBtn() : this.copyWithoutCommentsBtn();
@@ -916,7 +931,7 @@ export class BackendConfigurationAdhocPage {
    * Without recipients a new web task lands in Til fordeling (WS-O O7).
    */
   async saveDrawer(waitForCreate = false): Promise<void> {
-    if ((await this.panel().getAttribute('data-mode')) !== 'create') {
+    if ((await this.panel().getAttribute('data-mode', { timeout: UI_TIMEOUT })) !== 'create') {
       await this.saveEditedDrawer();
       return;
     }
