@@ -1,0 +1,85 @@
+// Theme tokens only (both themes, light and dark).
+.np-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.np-sub,
+.np-count {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+.np-count {
+  margin: 0 0 8px;
+}
+
+.np-banner {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: start;
+  border-radius: 4px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+
+  h2 {
+    font-size: 15px;
+    margin: 0 0 2px;
+    font-weight: 800;
+  }
+
+  p {
+    margin: 0;
+    max-width: 80ch;
+  }
+}
+
+.np-banner--error {
+  border-left: 4px solid var(--md-alert);
+  background: var(--surface-danger-light);
+  color: var(--md-on-surface);
+
+  .mat-icon,
+  h2 {
+    color: var(--md-alert);
+  }
+}
+
+.np-banner--warn {
+  border-left: 4px solid var(--status-afventer-bg);
+  background: var(--surface-warning-light);
+  color: var(--md-on-surface);
+
+  .mat-icon,
+  h2 {
+    color: var(--text-warning-dark);
+  }
+}
+
+.np-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.np-tab {
+  padding-top: 16px;
+}

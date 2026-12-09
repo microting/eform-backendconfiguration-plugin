@@ -28,6 +28,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Application.NavigationMenu
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Menu;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Permissions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
 /// <summary>
 /// Adds this plugin's new menu entries to an existing tenant (flutter-chemistry Plan E
@@ -186,6 +187,85 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
 
         return changed;
     }
+
+    /// <summary>Name of the host's built-in admin security group.</summary>
+    internal const string AdminSecurityGroupName = "eForm admins";
+
+    /// <summary>
+    /// Hides the menu entries in <paramref name="e2eIds"/> from non-admins ONCE per tenant, and returns how many rows it
+    /// changed. The host shows a menu row that has no security group to every user, and skips the filter for admins;
+    /// so each row of these entries that has no security group gets the <see cref="AdminSecurityGroupName"/> group.
+    /// <para>
+    /// Once means: <paramref name="markerName"/> in the plugin's PluginConfigurationValues records that it ran, and while
+    /// it is there no menu row is touched again - an admin who later clears or changes the security groups in the menu
+    /// editor keeps that choice. The marker is written after the groups are applied (rows that already had a group
+    /// count as handled), and also when the tenant has no admin security group, so there are no endless retries. It is
+    /// NOT written while the entries have no menu row yet: on a fresh install the host adds the rows later in the same
+    /// boot, so the next startup applies the group.
+    /// </para>
+    /// </summary>
+    public int ApplyAdminOnlyOnce(string pluginId, IReadOnlyList<string> e2eIds, BackendConfigurationPnDbContext pluginDb,
+        string markerName)
+    {
+        var plugin = dbContext.EformPlugins.AsNoTracking().FirstOrDefault(x => x.PluginId == pluginId);
+        if (plugin is not { Status: EnabledStatus } || e2eIds.Count == 0
+            || pluginDb.PluginConfigurationValues.AsNoTracking().Any(x => x.Name == markerName))
+        {
+            return 0;
+        }
+
+        var adminGroupId = dbContext.SecurityGroups.AsNoTracking()
+            .Where(x => x.Name == AdminSecurityGroupName)
+            .OrderBy(x => x.Id)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefault();
+        if (adminGroupId == null)
+        {
+            Console.WriteLine($"PluginMenuSync: no \"{AdminSecurityGroupName}\" security group; {string.Join(", ", e2eIds)} stay visible to every plugin user (not retried)");
+            WriteMarker(pluginDb, markerName);
+            return 0;
+        }
+
+        var wanted = e2eIds.ToList();
+        var rows = dbContext.MenuItems.AsNoTracking()
+            .Where(x => wanted.Contains(x.E2EId))
+            .Select(x => new { x.Id, x.E2EId, HasGroup = dbContext.MenuItemSecurityGroups.Any(g => g.MenuItemId == x.Id) })
+            .ToList();
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        var open = rows.Where(x => !x.HasGroup).ToList();
+        if (open.Count > 0)
+        {
+            dbContext.MenuItemSecurityGroups.AddRange(open.Select(x =>
+                new MenuItemSecurityGroup { MenuItemId = x.Id, SecurityGroupId = adminGroupId.Value }));
+            dbContext.SaveChanges();
+            open.ForEach(x => Console.WriteLine($"PluginMenuSync made menu item {x.E2EId} admin only"));
+        }
+
+        WriteMarker(pluginDb, markerName);
+        return open.Count;
+    }
+
+    /// <summary>
+    /// Inserts the marker row unless one exists, in one statement: PluginConfigurationValues.Name has no unique index,
+    /// and a duplicate name makes BasePn's PluginConfigurationProvider throw at load (same pattern as
+    /// CalendarConfigurationBackfillService).
+    /// </summary>
+    private static void WriteMarker(BackendConfigurationPnDbContext pluginDb, string markerName) =>
+        pluginDb.Database.ExecuteSqlRaw(
+            @"INSERT INTO `PluginConfigurationValues`
+                  (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`,
+                   `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
+              SELECT {0}, 'true', {1}, {1}, 1, {2}, 1, 0 FROM DUAL
+              WHERE NOT EXISTS (
+                  SELECT 1 FROM `PluginConfigurationValues` `existing`
+                  WHERE `existing`.`Name` = {0})",
+            markerName,
+            DateTime.UtcNow,
+            Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Created);
 
     private List<string> AddChildren(PluginMenuItemModel group, List<PluginMenuItemModel> children, int pluginRowId,
         bool groupWasOffered)

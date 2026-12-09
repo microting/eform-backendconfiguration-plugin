@@ -1,0 +1,63 @@
+<mat-card>
+  <mat-card-content>
+    <div class="np-hdr">
+      <div>
+        <h1>{{ 'Notifications' | translate }}</h1>
+        <p class="np-sub">{{ 'Push messages to phones and tablets in this installation' | translate }}</p>
+      </div>
+      <button mat-icon-button id="notificationsRefresh" (click)="refresh()"
+              [matTooltip]="'Refresh' | translate" [attr.aria-label]="'Refresh' | translate">
+        <mat-icon>refresh</mat-icon>
+      </button>
+    </div>
+
+    @if (status && !status.firebaseConfigured) {
+      <div class="np-banner np-banner--error" role="alert" id="notificationsFirebaseMissing">
+        <mat-icon aria-hidden="true">key_off</mat-icon>
+        <div>
+          <h2>{{ 'Firebase key missing – reminders are not sent' | translate }}</h2>
+          <p>
+            @if (status.overduePendingCount > 0) {
+              {{ '{{count}} reminders are waiting in the queue, the oldest since {{since}}.' | translate: {count: status.overduePendingCount, since: (status.oldestOverdueSendAtUtc | date: 'dd.MM.yyyy HH:mm')} }}
+            }
+            {{ 'Contact Microting support to have the key installed. Reminders that are still relevant are sent once the key is in place; the rest expire.' | translate }}
+          </p>
+        </div>
+      </div>
+    } @else if (status && status.overduePendingCount > 0) {
+      <div class="np-banner np-banner--warn" role="status" id="notificationsQueueBehind">
+        <mat-icon aria-hidden="true">schedule</mat-icon>
+        <div>
+          <h2>{{ 'Reminders are waiting in the queue' | translate }}</h2>
+          <p>{{ '{{count}} reminders are waiting in the queue, the oldest since {{since}}.' | translate: {count: status.overduePendingCount, since: (status.oldestOverdueSendAtUtc | date: 'dd.MM.yyyy HH:mm')} }}</p>
+        </div>
+      </div>
+    }
+
+    <p class="np-info" id="notificationsDataInfo">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      {{ 'The data covers task reminders for the last 30 days, per worker – not per device.' | translate }}
+    </p>
+
+    <mat-tab-group id="notificationsTabs" [selectedIndex]="selectedTab" (selectedIndexChange)="onTabChange($event)"
+                   animationDuration="0ms">
+      <mat-tab [label]="'All notifications' | translate">
+        <div class="np-tab">
+          <app-notifications-summary [summary]="summary"></app-notifications-summary>
+          <app-notifications-filters [workers]="workers" [properties]="properties"
+                                     (filtersChanged)="onFiltersChanged($event)"></app-notifications-filters>
+          <p class="np-count" id="notificationsResultCount">{{ '{{count}} notifications' | translate: {count: total} }}</p>
+          <app-notifications-table [rows]="rows" [total]="total" [loading]="loading"
+                                   [pageIndex]="pageIndex" [pageSize]="pageSize"
+                                   [sortActive]="sortActive" [sortDirection]="sortDirection"
+                                   (pageChanged)="onPage($event)" (sortChanged)="onSort($event)"></app-notifications-table>
+        </div>
+      </mat-tab>
+      <mat-tab [label]="'Per worker' | translate">
+        <div class="np-tab">
+          <app-notifications-workers [devices]="devices" [loading]="devicesLoading"></app-notifications-workers>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </mat-card-content>
+</mat-card>

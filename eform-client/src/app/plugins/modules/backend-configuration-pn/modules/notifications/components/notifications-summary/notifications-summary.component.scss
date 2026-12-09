@@ -1,0 +1,143 @@
+// Theme tokens only (they exist in both the eform and the workspace theme, light and dark).
+.ns-top {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.ns-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--md-outline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ns-kpi {
+  padding: 14px 16px;
+  border-right: 1px solid var(--md-outline);
+  border-bottom: 1px solid var(--md-outline);
+  background: var(--md-surface);
+
+  &:nth-child(2n) {
+    border-right: 0;
+  }
+
+  &:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}
+
+.ns-lbl {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-on-surface-variant);
+}
+
+.ns-val {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-on-surface);
+
+  small {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--md-on-surface-variant);
+  }
+}
+
+.ns-foot {
+  font-size: 12px;
+  margin-top: 2px;
+  color: var(--md-on-surface-variant);
+}
+
+.ns-bad .ns-val,
+.ns-foot-bad {
+  color: var(--md-alert);
+  font-weight: 700;
+}
+
+.ns-queue .ns-val {
+  color: var(--text-warning-dark);
+}
+
+.ns-chartbox {
+  border: 1px solid var(--md-outline);
+  border-radius: 8px;
+  padding: 14px 16px 8px;
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+.ns-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  margin: 4px 0 6px;
+}
+
+.ns-sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.ns-sw-ok,
+.ns-ok {
+  background: var(--md-primary);
+  fill: var(--md-primary);
+}
+
+.ns-sw-err,
+.ns-err {
+  background: var(--md-alert);
+  fill: var(--md-alert);
+}
+
+.ns-sw-warn,
+.ns-warn {
+  background: var(--status-afventer-bg);
+  fill: var(--status-afventer-bg);
+}
+
+.ns-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+
+  text {
+    font-size: 11px;
+    fill: var(--md-on-surface-variant);
+  }
+}
+
+.ns-grid {
+  stroke: var(--md-surface-variant);
+}
+
+@media (max-width: 1100px) {
+  .ns-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .ns-val {
+    font-size: 24px;
+  }
+}

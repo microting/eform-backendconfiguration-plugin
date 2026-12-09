@@ -79,7 +79,7 @@ public class PushNotificationService : IPushNotificationService
     /// you tell to fix a credential fault; see
     /// <see cref="PrunePermanentFailuresAsync"/>.
     /// </summary>
-    private const string ServiceAccountConfigurationKey =
+    internal const string ServiceAccountConfigurationKey =
         "BackendConfigurationSettings:EformFirebaseServiceAccountJson";
 
     // Serialises the create-if-absent in EnsureFirebaseApp; see there for why

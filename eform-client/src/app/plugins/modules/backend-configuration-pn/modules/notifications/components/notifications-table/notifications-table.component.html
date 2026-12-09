@@ -1,0 +1,80 @@
+<!-- Server-side paging and sorting: [pageOnFront] and [sortOnFront] are off, the page re-queries on (page)/(sortChange).
+     The expand toggle sits in the first column (showExpand); the expansion shows the row's timeline. -->
+<mtx-grid
+  id="notificationsGrid"
+  [data]="rows"
+  [length]="total"
+  [loading]="loading"
+  [columns]="columns"
+  [cellTemplate]="{sendAtUtc: sendTpl, sentAtUtc: sentTpl, title: titleTpl, workerName: workerTpl, propertyName: propertyTpl, state: stateTpl}"
+  [pageOnFront]="false"
+  [pageIndex]="pageIndex"
+  [pageSize]="pageSize"
+  [pageSizeOptions]="[10, 25, 50, 100]"
+  [sortOnFront]="false"
+  [sortActive]="sortActive"
+  [sortDirection]="sortDirection"
+  [sortDisableClear]="true"
+  [expandable]="true"
+  [expansionTemplate]="expansionTpl"
+  [showToolbar]="false"
+  [showColumnMenuButton]="false"
+  [rowStriped]="false"
+  (page)="onPage($event)"
+  (sortChange)="onSort($event)"
+  noResultText="{{ 'No notifications found' | translate }}">
+</mtx-grid>
+
+<ng-template #sendTpl let-row>
+  <span class="nt-num">{{ row.sendAtUtc | date: 'dd.MM.yyyy HH:mm' }}</span>
+</ng-template>
+
+<ng-template #sentTpl let-row>
+  @if (row.sentAtUtc) {
+    <span class="nt-num">{{ row.sentAtUtc | date: 'dd.MM.yyyy HH:mm' }}</span>
+  } @else {
+    <span class="nt-muted">–</span>
+  }
+</ng-template>
+
+<ng-template #titleTpl let-row>
+  <div class="nt-title">{{ row.title }}</div>
+  <div class="nt-body">{{ row.body }}</div>
+</ng-template>
+
+<ng-template #workerTpl let-row>
+  {{ row.workerName ?? ('Worker #{{id}}' | translate: {id: row.sdkSiteId}) }}
+</ng-template>
+
+<ng-template #propertyTpl let-row>
+  <span class="nt-muted">{{ row.propertyName ?? '–' }}</span>
+</ng-template>
+
+<ng-template #stateTpl let-row>
+  <span [class]="'nt-chip nt-chip--' + stateMeta(row.state).tone" [attr.id]="'notificationState-' + row.id">
+    <mat-icon aria-hidden="true">{{ stateMeta(row.state).icon }}</mat-icon>{{ stateMeta(row.state).label | translate }}
+  </span>
+  @if (row.lastError) {
+    <div class="nt-code-row"><span class="nt-code" [attr.title]="'Error code' | translate">{{ row.lastError }}</span></div>
+  }
+</ng-template>
+
+<ng-template #expansionTpl let-row>
+  <div class="nt-exp" [attr.id]="'notificationTimeline-' + row.id">
+    <h4>{{ 'Timeline' | translate }}</h4>
+    <ol class="nt-tl">
+      @for (entry of timeline(row); track $index) {
+        <li [class]="entry.tone ? 'nt-tl-' + entry.tone : ''">
+          <span class="nt-pin" aria-hidden="true"></span>
+          <div class="nt-when">{{ entry.atUtc | date: 'dd.MM.yyyy HH:mm:ss' }}</div>
+          <div class="nt-what">
+            {{ entry.label | translate: entry.params }}
+            @if (entry.code) {
+              <span class="nt-code">{{ entry.code }}</span>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+  </div>
+</ng-template>

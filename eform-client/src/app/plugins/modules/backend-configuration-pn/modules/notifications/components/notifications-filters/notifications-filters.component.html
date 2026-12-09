@@ -1,0 +1,36 @@
+<div class="nf-filters">
+  <mat-form-field>
+    <mat-label>{{ 'Period' | translate }}</mat-label>
+    <mtx-select id="notificationsPeriodFilter" [items]="periods" bindValue="days" [clearable]="false" [searchable]="false"
+                [(ngModel)]="filters.periodDays" (ngModelChange)="emit()">
+      <ng-template ng-label-tmp ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+    </mtx-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Worker' | translate }}</mat-label>
+    <mtx-select id="notificationsWorkerFilter" [items]="workers" bindValue="id" bindLabel="name" [multiple]="true"
+                [(ngModel)]="filters.sdkSiteIds" (ngModelChange)="emit()"></mtx-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Status' | translate }}</mat-label>
+    <mtx-select id="notificationsStatusFilter" [items]="stateOptions" bindValue="key" [multiple]="true" [searchable]="false"
+                [(ngModel)]="filters.stateKeys" (ngModelChange)="emit()">
+      <ng-template ng-label-tmp let-item="item" let-clear="clear">
+        <span class="ng-value-label">{{ item.label | translate }}</span>
+        <span class="ng-value-icon right" (click)="clear(item)" aria-hidden="true">×</span>
+      </ng-template>
+      <ng-template ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+    </mtx-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Property' | translate }}</mat-label>
+    <mtx-select id="notificationsPropertyFilter" [items]="properties" bindValue="id" bindLabel="name" [multiple]="true"
+                [(ngModel)]="filters.propertyIds" (ngModelChange)="emit()"></mtx-select>
+  </mat-form-field>
+  <mat-form-field class="nf-search">
+    <mat-label>{{ 'Search in title' | translate }}</mat-label>
+    <input matInput id="notificationsSearch" type="search" [ngModel]="filters.searchText"
+           (ngModelChange)="onSearchChange($event)">
+    <mat-icon matSuffix>search</mat-icon>
+  </mat-form-field>
+</div>

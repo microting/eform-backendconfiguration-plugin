@@ -32,6 +32,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
     private const string HistoryE2EId = "backend-configuration-pn-chemicals-history";
     private const string LaterChildE2EId = "backend-configuration-pn-chemicals-later-child";
     private const string TailBiteE2EId = "backend-configuration-pn-tail-bite";
+    private const string NotificationsE2EId = "backend-configuration-pn-notifications";
 
     /// <summary>The five Kemi children in menu order.</summary>
     private static readonly string[] AllChildren = [InventoryE2EId, LocationsE2EId, PermissionsE2EId, SettingsE2EId, HistoryE2EId];
@@ -41,6 +42,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
     private const int Enabled = 2;
 
     private int _pluginRowId;
+    private string _adminOnlyMarker = "";
 
     [SetUp]
     public async Task ResetTheMenuTables()
@@ -63,6 +65,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         BaseDbContext.EformPlugins.Add(plugin);
         await BaseDbContext.SaveChangesAsync();
         _pluginRowId = plugin.Id;
+        _adminOnlyMarker = $"Test:NotificationsMenuAdminOnlyApplied:{Guid.NewGuid():N}";
         BaseDbContext.ChangeTracker.Clear();
     }
 
@@ -400,7 +403,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
     {
         await InstallAsTheHostDoesAsync(Menu());
 
-        Assert.That(ApplyIcons(), Is.EqualTo(9), "the Kemi group, the tail-biting group and its seven children");
+        Assert.That(ApplyIcons(), Is.EqualTo(10), "the Kemi group, the tail-biting group and its seven children, the notifications link");
 
         Assert.That(await IconOfTheGroupAsync(), Is.EqualTo("science"));
         Assert.That(await BaseDbContext.MenuItems.AsNoTracking().Where(x => x.E2EId == TailBiteE2EId)
@@ -417,7 +420,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         await BaseDbContext.MenuItems.Where(x => x.E2EId == GroupE2EId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.IconName, "inventory_2"));
 
-        Assert.That(ApplyIcons(), Is.EqualTo(8), "only the tail-biting group and its children");
+        Assert.That(ApplyIcons(), Is.EqualTo(9), "only the tail-biting group and its children, and the notifications link");
 
         Assert.That(await IconOfTheGroupAsync(), Is.EqualTo("inventory_2"));
     }
@@ -430,7 +433,7 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         await BaseDbContext.MenuItems.Where(x => x.E2EId == PermissionsE2EId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.E2EId, GroupE2EId));
 
-        Assert.That(ApplyIcons(), Is.EqualTo(9), "the Kemi group and the tail-biting group with its children, not the Kemi child");
+        Assert.That(ApplyIcons(), Is.EqualTo(10), "the Kemi group, the tail-biting group with its children and the notifications link, not the Kemi child");
 
         var icons = await BaseDbContext.MenuItems.AsNoTracking().Where(x => x.E2EId == GroupE2EId)
             .Select(x => new { x.Type, x.IconName }).ToListAsync();
@@ -447,6 +450,155 @@ public class PluginMenuSyncServiceTests : TestBaseSetup
         Assert.That(ApplyIcons(), Is.EqualTo(0));
 
         Assert.That(await IconOfTheGroupAsync(), Is.Null);
+    }
+
+    /// <summary>A tenant installed before the notification dashboard gets its link at the end of the root menu.</summary>
+    [Test]
+    public async Task ExistingTenantWithoutNotifications_GetsTheNotificationsLink()
+    {
+        await InstallAsTheHostDoesAsync(Menu().Where(x => x.E2EId != NotificationsE2EId).ToList());
+        var lastRoot = await BaseDbContext.MenuItems.Where(x => x.ParentId == null).MaxAsync(x => x.Position);
+
+        Assert.That(Run(Menu()), Is.EqualTo(1));
+
+        var link = await BaseDbContext.MenuItems.AsNoTracking().Include(x => x.Translations)
+            .SingleAsync(x => x.E2EId == NotificationsE2EId);
+        Assert.That(link.Type, Is.EqualTo(MenuItemTypeEnum.Link));
+        Assert.That(link.ParentId, Is.Null);
+        Assert.That(link.Position, Is.EqualTo(lastRoot + 1));
+        Assert.That(link.Link, Is.EqualTo("/plugins/backend-configuration-pn/notifications"));
+        AssertNames(link.Translations.Select(t => (t.LocaleName, t.Name, t.Language)),
+            "Notifikationer", "Notifications", "Benachrichtigungen", "Сповіщення");
+        Assert.That(Run(Menu()), Is.EqualTo(0), "a second startup adds nothing");
+    }
+
+    /// <summary>
+    /// First startup with the entry in the menu: the notifications link gets the admin group (the host shows a row
+    /// without security groups to every user), and the run-once marker is written.
+    /// </summary>
+    [Test]
+    public async Task ApplyAdminOnlyOnce_FirstRun_GivesTheLinkTheAdminGroup_AndSetsTheMarker()
+    {
+        await InstallAsTheHostDoesAsync(Menu());
+        var adminGroupId = await AdminSecurityGroupIdAsync();
+
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(1));
+
+        Assert.That(await GroupsOfTheNotificationsLinkAsync(), Is.EqualTo(new[] { adminGroupId }));
+        Assert.That(await BaseDbContext.MenuItemSecurityGroups.CountAsync(), Is.EqualTo(1), "no other entry is touched");
+        Assert.That(await MarkerCountAsync(), Is.EqualTo(1));
+    }
+
+    /// <summary>Once the marker is set, an admin who clears the group in the menu editor keeps that choice.</summary>
+    [Test]
+    public async Task ApplyAdminOnlyOnce_SecondRun_AfterTheGroupWasCleared_DoesNotApplyAgain()
+    {
+        await InstallAsTheHostDoesAsync(Menu());
+        await AdminSecurityGroupIdAsync();
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(1));
+        // What the menu editor does when the admin removes the group.
+        await BaseDbContext.MenuItemSecurityGroups.ExecuteDeleteAsync();
+
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(0));
+
+        Assert.That(await GroupsOfTheNotificationsLinkAsync(), Is.Empty);
+        Assert.That(await MarkerCountAsync(), Is.EqualTo(1), "the marker is written once");
+    }
+
+    /// <summary>A tenant without the admin group: nothing is applied, and the marker stops endless retries.</summary>
+    [Test]
+    public async Task ApplyAdminOnlyOnce_WithoutTheAdminGroup_SetsTheMarkerWithoutApplying()
+    {
+        await InstallAsTheHostDoesAsync(Menu());
+        await BaseDbContext.SecurityGroups.Where(x => x.Name == PluginMenuSyncService.AdminSecurityGroupName)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "Former admins"));
+
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(0));
+
+        Assert.That(await BaseDbContext.MenuItemSecurityGroups.CountAsync(), Is.Zero);
+        Assert.That(await MarkerCountAsync(), Is.EqualTo(1));
+        await AdminSecurityGroupIdAsync();
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(0), "not retried once the group appears");
+        Assert.That(await BaseDbContext.MenuItemSecurityGroups.CountAsync(), Is.Zero);
+    }
+
+    /// <summary>A security group an admin chose before the first run stays; the run still counts as done.</summary>
+    [Test]
+    public async Task ApplyAdminOnlyOnce_KeepsASecurityGroupTheAdminChose()
+    {
+        await InstallAsTheHostDoesAsync(Menu());
+        await AdminSecurityGroupIdAsync();
+        var linkId = await BaseDbContext.MenuItems.Where(x => x.E2EId == NotificationsE2EId).Select(x => x.Id).SingleAsync();
+        var chosen = await AddSecurityGroupToAsync(linkId);
+
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(0));
+
+        Assert.That(await GroupsOfTheNotificationsLinkAsync(), Is.EqualTo(new[] { chosen }));
+        Assert.That(await MarkerCountAsync(), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Fresh install: the host adds the menu rows later in the first boot, so the first run finds none and writes no
+    /// marker; the next startup applies the group.
+    /// </summary>
+    [Test]
+    public async Task ApplyAdminOnlyOnce_BeforeTheHostAddedTheRows_WaitsForTheNextStartup()
+    {
+        await AdminSecurityGroupIdAsync();
+
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(0));
+        Assert.That(await MarkerCountAsync(), Is.Zero);
+
+        await InstallAsTheHostDoesAsync(Menu());
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(1));
+        Assert.That(await MarkerCountAsync(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ApplyAdminOnlyOnce_DoesNothingWhileThePluginIsDisabled()
+    {
+        await InstallAsTheHostDoesAsync(Menu());
+        await AdminSecurityGroupIdAsync();
+        await BaseDbContext.EformPlugins.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, Disabled));
+
+        Assert.That(ApplyAdminOnlyOnce(), Is.EqualTo(0));
+        Assert.That(await BaseDbContext.MenuItemSecurityGroups.CountAsync(), Is.Zero);
+        Assert.That(await MarkerCountAsync(), Is.Zero);
+    }
+
+    /// <summary>Each test has its own marker name, so no marker row needs deleting between tests.</summary>
+    private int ApplyAdminOnlyOnce() =>
+        new PluginMenuSyncService(BaseDbContext).ApplyAdminOnlyOnce(PluginId,
+            EformBackendConfigurationPlugin.AdminOnlyMenuE2EIds, BackendConfigurationPnDbContext!, _adminOnlyMarker);
+
+    private async Task<int> MarkerCountAsync()
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        return await db.PluginConfigurationValues.CountAsync(x => x.Name == _adminOnlyMarker);
+    }
+
+    private async Task<List<int>> GroupsOfTheNotificationsLinkAsync()
+    {
+        var linkId = await BaseDbContext.MenuItems.Where(x => x.E2EId == NotificationsE2EId).Select(x => x.Id).SingleAsync();
+        return await BaseDbContext.MenuItemSecurityGroups.Where(x => x.MenuItemId == linkId)
+            .Select(x => x.SecurityGroupId).ToListAsync();
+    }
+
+    /// <summary>The host's built-in admin group; created when this fixture's database has none yet.</summary>
+    private async Task<int> AdminSecurityGroupIdAsync()
+    {
+        var existing = await BaseDbContext.SecurityGroups.Where(x => x.Name == PluginMenuSyncService.AdminSecurityGroupName)
+            .OrderBy(x => x.Id).Select(x => (int?)x.Id).FirstOrDefaultAsync();
+        if (existing is { } id)
+        {
+            return id;
+        }
+
+        var group = new SecurityGroup { Name = PluginMenuSyncService.AdminSecurityGroupName };
+        BaseDbContext.SecurityGroups.Add(group);
+        await BaseDbContext.SaveChangesAsync();
+        BaseDbContext.ChangeTracker.Clear();
+        return group.Id;
     }
 
     /// <summary>A fresh install gets the Halebid group from the host with its seven pages; the sync only adds the icons.</summary>

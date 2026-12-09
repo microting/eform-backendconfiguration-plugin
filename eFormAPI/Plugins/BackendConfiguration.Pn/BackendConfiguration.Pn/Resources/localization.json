@@ -12367,5 +12367,36 @@
       "el-GR": "There can be at most three levels of folders. \"{0}\" has subfolders of its own and cannot be placed that deep.",
       "is-IS": "There can be at most three levels of folders. \"{0}\" has subfolders of its own and cannot be placed that deep."
     }
+  },
+  {
+    "Key": "ErrorWhileReadingNotificationLog",
+    "LocalizedValue": {
+      "da": "Fejl under hentning af notifikationsloggen",
+      "de": "Fehler beim Lesen des Benachrichtigungsprotokolls",
+      "en-US": "Error while reading the notification log",
+      "uk-UA": "Error while reading the notification log",
+      "pl-PL": "Error while reading the notification log",
+      "no-NO": "Error while reading the notification log",
+      "sv-SE": "Error while reading the notification log",
+      "es-ES": "Error while reading the notification log",
+      "fr-FR": "Error while reading the notification log",
+      "it-IT": "Error while reading the notification log",
+      "nl-NL": "Error while reading the notification log",
+      "pt-BR": "Error while reading the notification log",
+      "pt-PT": "Error while reading the notification log",
+      "fi-FI": "Error while reading the notification log",
+      "et-ET": "Error while reading the notification log",
+      "lv-LV": "Error while reading the notification log",
+      "lt-LT": "Error while reading the notification log",
+      "ro-RO": "Error while reading the notification log",
+      "hr-HR": "Error while reading the notification log",
+      "sl-SL": "Error while reading the notification log",
+      "cs-CZ": "Error while reading the notification log",
+      "sk-SK": "Error while reading the notification log",
+      "hu-HU": "Error while reading the notification log",
+      "bg-BG": "Error while reading the notification log",
+      "el-GR": "Error while reading the notification log",
+      "is-IS": "Error while reading the notification log"
+    }
   }
 ]

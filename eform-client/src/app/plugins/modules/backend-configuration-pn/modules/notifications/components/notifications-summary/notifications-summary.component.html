@@ -1,0 +1,59 @@
+@if (summary; as s) {
+  <div class="ns-top">
+    <div class="ns-kpis">
+      <div class="ns-kpi" id="notificationsKpiSentToday">
+        <div class="ns-lbl">{{ 'Sent today' | translate }}</div>
+        <div class="ns-val">{{ s.sentToday }}</div>
+        <div class="ns-foot">{{ 'Accepted by Firebase' | translate }}</div>
+      </div>
+      <div class="ns-kpi" id="notificationsKpiSent7">
+        <div class="ns-lbl">{{ 'Sent last 7 days' | translate }}</div>
+        <div class="ns-val">{{ s.sentLast7Days }}</div>
+        <div class="ns-foot">{{ 'Accepted by Firebase' | translate }}</div>
+      </div>
+      <div class="ns-kpi" id="notificationsKpiRate" [class.ns-bad]="s.acceptedRate !== null && s.acceptedRate < 0.97">
+        <div class="ns-lbl">{{ 'Accepted by Firebase, period' | translate }}</div>
+        <div class="ns-val">
+          @if (s.acceptedRate !== null) {
+            {{ s.acceptedRate * 100 | number: '1.0-0' }} <small>%</small>
+          } @else {
+            –
+          }
+        </div>
+        <div class="ns-foot">{{ '{{accepted}} of {{decided}} sent, failed or expired' | translate: {accepted: s.acceptedInRange, decided: s.decidedInRange} }}</div>
+      </div>
+      <div class="ns-kpi ns-queue" id="notificationsKpiQueue">
+        <div class="ns-lbl">{{ 'Waiting now' | translate }}</div>
+        <div class="ns-val">{{ s.pendingNow }}</div>
+        <div class="ns-foot" [class.ns-foot-bad]="s.failedToday > 0">{{ '{{count}} failed today' | translate: {count: s.failedToday} }}</div>
+      </div>
+    </div>
+
+    <div class="ns-chartbox">
+      <h3>{{ 'Accepted and failed per day' | translate }}</h3>
+      <div class="ns-legend" aria-hidden="true">
+        <span><i class="ns-sw ns-sw-ok"></i>{{ 'Accepted by Firebase' | translate }}</span>
+        <span><i class="ns-sw ns-sw-err"></i>{{ 'Failed' | translate }}</span>
+        <span><i class="ns-sw ns-sw-warn"></i>{{ 'Expired' | translate }}</span>
+      </div>
+      <svg id="notificationsChart" class="ns-chart" [attr.viewBox]="'0 0 ' + chart.width + ' ' + chart.height" role="img"
+           [attr.aria-label]="'Bar chart of task reminders per day: accepted by Firebase, failed and expired.' | translate">
+        @for (tick of model.ticks; track tick.value) {
+          <line class="ns-grid" [attr.x1]="chart.left - 6" [attr.x2]="chart.right" [attr.y1]="tick.y" [attr.y2]="tick.y"></line>
+          <text [attr.x]="chart.left - 10" [attr.y]="tick.y + 4" text-anchor="end">{{ tick.value }}</text>
+        }
+        @for (bar of model.bars; track bar.key) {
+          <g [attr.id]="'notificationsChartDay-' + bar.key">
+            <title>{{ '{{date}}: {{sent}} accepted, {{failed}} failed, {{expired}} expired' | translate: {date: (bar.key | date: 'dd.MM'), sent: bar.counts.sent, failed: bar.counts.failed, expired: bar.counts.expired} }}</title>
+            <rect class="ns-ok" [attr.x]="bar.x" [attr.y]="bar.sent.y" [attr.width]="bar.width" [attr.height]="bar.sent.h"></rect>
+            <rect class="ns-err" [attr.x]="bar.x" [attr.y]="bar.failed.y" [attr.width]="bar.width" [attr.height]="bar.failed.h"></rect>
+            <rect class="ns-warn" [attr.x]="bar.x" [attr.y]="bar.expired.y" [attr.width]="bar.width" [attr.height]="bar.expired.h"></rect>
+            @if (bar.showLabel) {
+              <text [attr.x]="bar.x + bar.width / 2" [attr.y]="chart.base + 18" text-anchor="middle">{{ bar.key | date: 'd.M' }}</text>
+            }
+          </g>
+        }
+      </svg>
+    </div>
+  </div>
+}

@@ -265,6 +265,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.TaskListActiveWithoutPlanningRepair.TaskListActiveWithoutPlanningRepairService>();
         services.AddTransient<Services.RemovedSiteAssignmentCleanup.IRemovedSiteAssignmentCleanupService,
             Services.RemovedSiteAssignmentCleanup.RemovedSiteAssignmentCleanupService>();
+        services.AddTransient<Services.NotificationLog.INotificationLogService,
+            Services.NotificationLog.NotificationLogService>();
         services.AddTransient<Services.CalendarOrphanComplianceRepair.ICalendarOrphanComplianceRepairService,
             Services.CalendarOrphanComplianceRepair.CalendarOrphanComplianceRepairService>();
         services.AddTransient<Services.ComplianceSiblingCaseRepair.IComplianceSiblingCaseRepairService,
@@ -2281,10 +2283,54 @@ public class EformBackendConfigurationPlugin : IEformPlugin
                     ChemicalsMenuChild("history", 4,
                         MenuTranslations("History", "Verlauf", "Historik", "Історія"))
                 ]
-            }
+            },
+            // Notification dashboard, phase 1 (task reminders). Admin only: NotificationLogController is admin-only
+            // and the Angular route has IsAdminGuard; PluginMenuSyncService.ApplyAdminOnlyOnce hides the entry from
+            // non-admins by giving it the "eForm admins" security group, once. Existing tenants get it from the sync.
+            MenuLink(NotificationsMenuE2EId, NotificationsLink, 16,
+                MenuTranslations("Notifications", "Benachrichtigungen", "Notifikationer", "Сповіщення"))
         };
 
         return pluginMenu;
+    }
+
+    /// <summary>E2EId of the notification dashboard's menu link (admin only).</summary>
+    internal const string NotificationsMenuE2EId = "backend-configuration-pn-notifications";
+
+    private const string NotificationsLink = "/plugins/backend-configuration-pn/notifications";
+
+    /// <summary>
+    /// Menu entries only admins should see. The host shows a menu row without security groups to every user, so
+    /// PluginMenuSyncService.ApplyAdminOnlyOnce gives each of these the admin security group, once per tenant.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> AdminOnlyMenuE2EIds = [NotificationsMenuE2EId];
+
+    /// <summary>Marks that <see cref="AdminOnlyMenuE2EIds"/> were made admin only; after that no menu row is touched.</summary>
+    internal const string NotificationsMenuAdminOnlyMarkerName =
+        "BackendConfigurationSettings:NotificationsMenuAdminOnlyApplied";
+
+    /// <summary>A menu link (top-level, or a page under a group) with no permissions.</summary>
+    private static PluginMenuItemModel MenuLink(string e2eId, string link, int position,
+        List<PluginMenuTranslationModel> translations)
+    {
+        var englishName = translations.Single(t => t.LocaleName == LocaleNames.English).Name;
+        return new PluginMenuItemModel
+        {
+            Name = englishName,
+            E2EId = e2eId,
+            Link = link,
+            Type = MenuItemTypeEnum.Link,
+            Position = position,
+            MenuTemplate = new PluginMenuTemplateModel
+            {
+                Name = englishName,
+                E2EId = e2eId,
+                DefaultLink = link,
+                Permissions = [],
+                Translations = [.. translations]
+            },
+            Translations = [.. translations]
+        };
     }
 
     /// <summary>E2EId of the Kemi menu group; each screen's child adds <c>-{path}</c>.</summary>
@@ -2308,7 +2354,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         [$"{TailBiteMenuE2EId}-locations"] = "qr_code_2",
         [$"{TailBiteMenuE2EId}-rules"] = "rule",
         [$"{TailBiteMenuE2EId}-action-types"] = "checklist_rtl",
-        [$"{TailBiteMenuE2EId}-reports"] = "bar_chart"
+        [$"{TailBiteMenuE2EId}-reports"] = "bar_chart",
+        [NotificationsMenuE2EId] = "notifications"
     };
 
     /// <summary>The Kemi module root; each screen's link adds <c>/{path}</c>.</summary>
@@ -2329,29 +2376,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
 
     /// <summary>One page under a group: E2EId <c>{groupE2EId}-{path}</c>, link <c>{groupLink}/{path}</c>, no permissions.</summary>
     private static PluginMenuItemModel GroupMenuChild(string groupE2EId, string groupLink, string path, int position,
-        List<PluginMenuTranslationModel> translations)
-    {
-        var e2eId = $"{groupE2EId}-{path}";
-        var link = $"{groupLink}/{path}";
-        var englishName = translations.Single(t => t.LocaleName == LocaleNames.English).Name;
-        return new PluginMenuItemModel
-        {
-            Name = englishName,
-            E2EId = e2eId,
-            Link = link,
-            Type = MenuItemTypeEnum.Link,
-            Position = position,
-            MenuTemplate = new PluginMenuTemplateModel
-            {
-                Name = englishName,
-                E2EId = e2eId,
-                DefaultLink = link,
-                Permissions = [],
-                Translations = [.. translations]
-            },
-            Translations = [.. translations]
-        };
-    }
+        List<PluginMenuTranslationModel> translations) =>
+        MenuLink($"{groupE2EId}-{path}", $"{groupLink}/{path}", position, translations);
 
     private static List<PluginMenuTranslationModel> MenuTranslations(string english, string german, string danish,
         string ukrainian) =>
@@ -2514,6 +2540,22 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             const string consequence = "PluginMenuSync failed at startup: menu entries it would have added "
                 + "(the Kemi group, the Halebid pages) may stay hidden on this tenant and will not be retried. "
                 + "An admin can add them from Advanced -> Navigation menu.";
+            Console.WriteLine($"{consequence} {e}");
+            SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
+        }
+
+        // Its own try: hiding the notification dashboard's menu entry from non-admins must neither stop the plugin
+        // from loading nor be skipped because the Kemi/Halebid sync above failed. Runs once per tenant (marker).
+        try
+        {
+            new PluginMenuSyncService(baseDb).ApplyAdminOnlyOnce(PluginId, AdminOnlyMenuE2EIds, context,
+                NotificationsMenuAdminOnlyMarkerName);
+        }
+        catch (Exception e)
+        {
+            const string consequence = "PluginMenuSync failed to make the Notifications menu entry admin only: "
+                + "it may be visible to non-admins (the page and its API stay admin only). It is retried at the next "
+                + "startup; an admin can also set its security group in Advanced -> Navigation menu.";
             Console.WriteLine($"{consequence} {e}");
             SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
         }
