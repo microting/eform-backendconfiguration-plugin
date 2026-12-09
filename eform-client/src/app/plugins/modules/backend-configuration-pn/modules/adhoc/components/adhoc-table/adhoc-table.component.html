@@ -105,6 +105,10 @@
                 <mat-icon fontSet="material-symbols-outlined">task_alt</mat-icon>
                 <span>{{ 'Complete task' | translate }}</span>
               </button>
+              <button *ngIf="canArchive(row)" mat-menu-item id="adhocArchiveBtn-{{i}}" class="adhocArchiveBtn" (click)="archiveTask.emit(row)">
+                <mat-icon fontSet="material-symbols-outlined">archive</mat-icon>
+                <span>{{ 'Archive task' | translate }}</span>
+              </button>
               <button mat-menu-item id="adhocCopyBtn-{{i}}" class="adhocCopyBtn" (click)="copyTask.emit(row)">
                 <mat-icon fontSet="material-symbols-outlined">content_copy</mat-icon>
                 <span>{{ 'Copy task' | translate }}</span>

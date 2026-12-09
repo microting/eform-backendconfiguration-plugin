@@ -1,9 +1,8 @@
 import {describe, it, expect} from 'vitest';
-import {adhocReducer, adhocInitialState, AdhocFiltrationModel, AdhocHistoryFiltrationModel} from './adhoc.reducer';
+import {adhocReducer, adhocInitialState, AdhocFiltrationModel} from './adhoc.reducer';
 import {
   adhocUpdateFilters,
   adhocUpdatePagination,
-  adhocUpdateHistoryFilters,
 } from './adhoc.actions';
 import {CommonPaginationState} from 'src/app/common/models';
 
@@ -13,7 +12,7 @@ describe('adhocReducer', () => {
     expect(state).toEqual(adhocInitialState);
   });
 
-  it('initial state defaults to tab "open", the smart sort, page size 25, no hidden columns, period "90"', () => {
+  it('initialFilters_havePeriod90_noHistoryFilters (tab "open", the smart sort, page size 25, no hidden columns)', () => {
     expect(adhocInitialState.filters.tab).toBe('open');
     expect(adhocInitialState.filters.folderId).toBeNull();
     expect(adhocInitialState.filters.noFolder).toBe(false);
@@ -24,10 +23,12 @@ describe('adhocReducer', () => {
     expect(adhocInitialState.pagination.isSortDsc).toBe(false);
     expect(adhocInitialState.pagination.pageSize).toBe(25);
     expect('hiddenColumns' in adhocInitialState).toBe(false);
-    // Mockup default chip: "90 dage" (#1095).
-    expect(adhocInitialState.historyFilters.periodPreset).toBe('90');
-    expect(adhocInitialState.historyFilters.customFrom).toBeNull();
-    expect(adhocInitialState.historyFilters.customTo).toBeNull();
+    // Udførte/Arkiverede period (WS-P): "90 dage" by default.
+    expect(adhocInitialState.filters.period).toBe('90');
+    expect(adhocInitialState.filters.periodFrom).toBeNull();
+    expect(adhocInitialState.filters.periodTo).toBeNull();
+    // Historik is gone (WS-P): its period lives in filters now.
+    expect('historyFilters' in adhocInitialState).toBe(false);
   });
 
   describe('adhocUpdateFilters', () => {
@@ -44,13 +45,25 @@ describe('adhocReducer', () => {
       expect(state.filters.tagLogic).toBe('or');
     });
 
-    it('does not mutate pagination or historyFilters', () => {
+    it('does not mutate pagination', () => {
       const payload: AdhocFiltrationModel = {...adhocInitialState.filters, tab: 'done'};
 
       const state = adhocReducer(adhocInitialState, adhocUpdateFilters(payload));
 
       expect(state.pagination).toEqual(adhocInitialState.pagination);
-      expect(state.historyFilters).toEqual(adhocInitialState.historyFilters);
+    });
+
+    it('stores the period, which survives a tab switch', () => {
+      const withPeriod = adhocReducer(
+        adhocInitialState,
+        adhocUpdateFilters({...adhocInitialState.filters, tab: 'done', period: 'custom', periodFrom: '2026-01-01', periodTo: '2026-02-01'})
+      );
+
+      const state = adhocReducer(withPeriod, adhocUpdateFilters({...withPeriod.filters, tab: 'archived'}));
+
+      expect(state.filters.period).toBe('custom');
+      expect(state.filters.periodFrom).toBe('2026-01-01');
+      expect(state.filters.periodTo).toBe('2026-02-01');
     });
 
     it('switching tab does not reset tagIds or search', () => {
@@ -85,49 +98,12 @@ describe('adhocReducer', () => {
       expect(state.pagination.pageSize).toBe(25);
     });
 
-    it('does not mutate filters or historyFilters', () => {
+    it('does not mutate filters', () => {
       const payload: CommonPaginationState = {...adhocInitialState.pagination, sort: 'Title', isSortDsc: false};
 
       const state = adhocReducer(adhocInitialState, adhocUpdatePagination(payload));
 
       expect(state.filters).toEqual(adhocInitialState.filters);
-      expect(state.historyFilters).toEqual(adhocInitialState.historyFilters);
-    });
-  });
-
-  describe('adhocUpdateHistoryFilters', () => {
-    it('merges the payload into historyFilters', () => {
-      const payload: AdhocHistoryFiltrationModel = {
-        ...adhocInitialState.historyFilters,
-        periodPreset: 'custom',
-        customFrom: '2026-01-01',
-        customTo: '2026-06-30',
-      };
-
-      const state = adhocReducer(adhocInitialState, adhocUpdateHistoryFilters(payload));
-
-      expect(state.historyFilters.periodPreset).toBe('custom');
-      expect(state.historyFilters.customFrom).toBe('2026-01-01');
-      expect(state.historyFilters.customTo).toBe('2026-06-30');
-    });
-
-    it('AND-only tagIds on history filters are stored independent of the table filters tagLogic', () => {
-      const state = adhocReducer(
-        adhocInitialState,
-        adhocUpdateHistoryFilters({...adhocInitialState.historyFilters, tagIds: [3, 4]})
-      );
-
-      expect(state.historyFilters.tagIds).toEqual([3, 4]);
-      expect(state.filters.tagLogic).toBe('or');
-    });
-
-    it('does not mutate filters or pagination', () => {
-      const payload: AdhocHistoryFiltrationModel = {...adhocInitialState.historyFilters, propertyId: 7};
-
-      const state = adhocReducer(adhocInitialState, adhocUpdateHistoryFilters(payload));
-
-      expect(state.filters).toEqual(adhocInitialState.filters);
-      expect(state.pagination).toEqual(adhocInitialState.pagination);
     });
   });
 });

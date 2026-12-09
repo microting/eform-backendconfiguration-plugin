@@ -8,19 +8,23 @@ import { fillInDialog } from './dialog-helpers';
  * Page object for the "Adhoc overblik" dashboard
  * (`/plugins/backend-configuration-pn/adhoc-tasks`) - covers the Overblik
  * table + toolbar filters (M5/F5-F6), the "Ny opgave"/"Vis opgave" side
- * drawer (F7), the delete/copy/complete modals (F8) and the Historik tab
- * (F8). DOM reference (source read while writing this suite, M5/T1 -
+ * drawer (F7), the delete/copy/complete modals (F8), the Regler tab and the
+ * Udførte/Arkiverede period row (M6 WS-P). DOM reference (source read while writing this suite, M5/T1 -
  * `eform-backendconfiguration-plugin/eform-client/src/app/.../modules/adhoc/`):
  *
  *   - Nav: `#backend-configuration-pn-adhoc` (E2EId seeded by
  *     `EformBackendConfigurationPlugin.cs`, M5/P1).
- *   - Top bar (`adhoc-container.component.html`): Overblik/Historik
- *     `.segmented` radiogroup - the option buttons
- *     `#backend-configuration-pn-adhoc-view-list` / `-view-history` are
- *     `role=radio` and carry `aria-checked`; "Ny opgave" `#backend-configuration-pn-adhoc-new-task`.
+ *   - Top bar (`adhoc-container.component.html`): "Ny opgave" `#backend-configuration-pn-adhoc-new-task`.
  *   - Tabs (M6 Web 1, `adhoc-container.component.html`): `.tabs[role=tablist]`
  *     with `#adhocTab-toDistribute|open|done|archived`; counts in
  *     `.adhoc-tab-count`, the red "Til fordeling" count in `#adhocToDistributeBadge`.
+ *     Leaders and owners also get `#adhocTab-rules` (Regler, the child route `…/adhoc-tasks/rules`).
+ *   - Regler (`adhoc-rules.component.html`): `#adhocRules`, the rule card `#adhocRuleSubmitOnly` with the
+ *     `mat-slide-toggle#adhocRuleSubmitOnlyToggle`, the scope chips `#adhocRuleScope` (`#adhocRuleEveryone`,
+ *     `#adhocRuleGroup-{id}`), `#adhocRuleMeaning`, the disabled `#adhocNewRuleBtn`; the R-2 confirm
+ *     `#adhocRuleEnableConfirmBtn`/`-CancelBtn`.
+ *   - Period row (Udførte/Arkiverede, `adhoc-period-filter.component.html`): `#adhocPeriodFilter`, chips
+ *     `#adhocPeriod-30|60|90|6m|12m|custom`, `#adhocPeriodFrom`/`#adhocPeriodTo`, `#adhocPeriodActive`.
  *   - Toolbar filters (`adhoc-filters.component.html`, rendered inline in
  *     the sub-header card via the plugin's `.filters-inline` convention -
  *     NOT inside `#main-list-view`): `#search` ("Søg opgave", 500ms
@@ -40,8 +44,8 @@ import { fillInDialog } from './dialog-helpers';
  *     class (`.adhocViewBtn`/`.adhocEditBtn`/`.adhocCopyBtn`/`.adhocDeleteBtn`/
  *     `.adhocCompleteBtn`) - this page object uses the class, since only one
  *     row's menu is open (and thus in the CDK overlay) at a time. "Udfør
- *     opgave" lives in that menu on Ny/I gang rows. NO archive action in the
- *     table - only in Historik.
+ *     opgave" lives in that menu on Ny/I gang rows, "Arkivér opgave"
+ *     (`adhocArchiveBtn-{{i}}`) on Udført rows.
  *   - Drawer (`adhoc-task-drawer.component.html`): a right-anchored,
  *     full-height `MatDialog` (`.adhoc-drawer` root). Reactive-form fields
  *     have no ids but keep their `formControlName` as a literal
@@ -67,16 +71,6 @@ import { fillInDialog } from './dialog-helpers';
  *     (`#adhocCopyWithCommentsBtn`/`-WithoutCommentsBtn`/`-CancelBtn`),
  *     complete (`#adhocCompletePerformerSelect` - optional, no PIN field per
  *     F8's documented deviation - `#adhocCompleteConfirmBtn`/`-CancelBtn`).
- *   - Historik (`adhoc-history.component.html`, #1095 mockup parity):
- *     `#history-view`, `#history-data-table` - a plain 9-column task table,
- *     one `tr.history-row` per Completed/Archived task (the old per-event
- *     day-grouped timeline is gone). Row menu button ids are plain
- *     `adhocHistoryActionMenu-{taskId}` (same shape for
- *     `adhocHistoryArchiveBtn-`/`-CopyBtn-`/`-DeleteBtn-`) - one row per
- *     task means no per-event discriminators anymore; this page object only
- *     ever matches the stable prefixes via `id^=`. Archive is only offered
- *     while the row's status is "Løst" (completed). This is the ONLY place
- *     Archive lives (the table's row menu never offers it).
  */
 const ADHOC_BASE_URL = 'http://localhost:4200';
 
@@ -124,49 +118,8 @@ export class BackendConfigurationAdhocPage {
     return this.page.locator('#main-list-view');
   }
 
-  viewListBtn(): Locator {
-    return this.page.locator('#backend-configuration-pn-adhoc-view-list');
-  }
-
-  viewHistoryBtn(): Locator {
-    return this.page.locator('#backend-configuration-pn-adhoc-view-history');
-  }
-
-  /** The view options are themselves the radio buttons; kept as aliases of the option locators. */
-  viewListRadio(): Locator {
-    return this.viewListBtn();
-  }
-
-  viewHistoryRadio(): Locator {
-    return this.viewHistoryBtn();
-  }
-
   newTaskBtn(): Locator {
     return this.page.locator('#backend-configuration-pn-adhoc-new-task');
-  }
-
-  async goToOverview(): Promise<void> {
-    await this.viewListBtn().click();
-    await this.mainListView().waitFor({ state: 'visible', timeout: 15000 });
-  }
-
-  async goToHistory(): Promise<void> {
-    // Await the `history/index` round-trip the tab fires on navigation
-    // (AdhocHistoryComponent.ngOnInit) so callers see a populated table,
-    // not a still-loading one - returning on #history-view visibility alone
-    // would let a subsequent row lookup race the data fetch.
-    const historyResponsePromise = waitForApiResponse(
-      this.page,
-      'POST /api/backend-configuration-pn/adhoc/history/index (history tab)',
-      (r) => r.url().includes('/api/backend-configuration-pn/adhoc/history/index') && r.request().method() === 'POST',
-      API_TIMEOUT,
-    );
-    // The click is awaited first, so this bounded wait can reject before we
-    // reach its `await`; the handler keeps that from failing the run early.
-    ignoreUnhandledRejections(historyResponsePromise);
-    await this.viewHistoryBtn().click();
-    await historyResponsePromise;
-    await this.historyView().waitFor({ state: 'visible', timeout: 15000 });
   }
 
   async openNewTask(): Promise<void> {
@@ -370,6 +323,77 @@ export class BackendConfigurationAdhocPage {
     ]);
   }
 
+  // ----- Regler + period (M6 WS-P) --------------------------------------------
+
+  rulesTab(): Locator {
+    return this.page.locator('#adhocTab-rules');
+  }
+
+  rulesView(): Locator {
+    return this.page.locator('#adhocRules');
+  }
+
+  /** Clicks Regler and waits for `GET .../adhoc/rules` and the rule card. */
+  async openRules(): Promise<void> {
+    await Promise.all([this.waitForAdhocApi('open Regler', 'GET', 'rules'), this.rulesTab().click()]);
+    await this.ruleCard().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  ruleCard(): Locator {
+    return this.page.locator('#adhocRuleSubmitOnly');
+  }
+
+  /** The switch's own button (role=switch, aria-checked). */
+  ruleToggle(): Locator {
+    return this.page.locator('#adhocRuleSubmitOnlyToggle button[role="switch"]');
+  }
+
+  async isRuleEnabled(): Promise<boolean> {
+    return (await this.ruleToggle().getAttribute('aria-checked')) === 'true';
+  }
+
+  /** Switches the rule when it differs, waiting for `PUT .../rules/submit_only` (no old installs: no dialog). */
+  async setRuleEnabled(on: boolean): Promise<void> {
+    if ((await this.isRuleEnabled()) === on) {
+      return;
+    }
+    await Promise.all([this.waitForAdhocApi(`rule ${on ? 'on' : 'off'}`, 'PUT', 'rules/submit_only'), this.ruleToggle().click()]);
+    await expect(this.ruleToggle()).toHaveAttribute('aria-checked', String(on), { timeout: UI_TIMEOUT });
+  }
+
+  /** "Alle medarbejdere" (`'everyone'`) or a group chip by its name. */
+  scopeChip(name: 'everyone' | string): Locator {
+    return name === 'everyone'
+      ? this.page.locator('#adhocRuleEveryone')
+      : this.page.locator('#adhocRuleScope button.chip').filter({ hasText: name });
+  }
+
+  async clickScope(name: 'everyone' | string): Promise<void> {
+    await Promise.all([this.waitForAdhocApi(`scope ${name}`, 'PUT', 'rules/submit_only'), this.scopeChip(name).click()]);
+  }
+
+  ruleConfirmDialog(): Locator {
+    return this.page.locator('mat-dialog-container').filter({ has: this.page.locator('#adhocRuleEnableTitle') });
+  }
+
+  periodRow(): Locator {
+    return this.page.locator('#adhocPeriodFilter');
+  }
+
+  periodChip(p: '30' | '60' | '90' | '6m' | '12m' | 'custom'): Locator {
+    return this.page.locator(`#adhocPeriod-${p}`);
+  }
+
+  /** Picks a period chip, waiting for the list's `POST .../adhoc/index`; returns that response. */
+  async selectPeriod(p: '30' | '60' | '90' | '6m' | '12m' | 'custom'): Promise<Response> {
+    const [res] = await Promise.all([this.waitForAdhocApi(`period ${p}`, 'POST', 'index'), this.periodChip(p).click()]);
+    return res;
+  }
+
+  periodActiveLine(): Locator {
+    return this.page.locator('#adhocPeriodActive');
+  }
+
   // ----- Table ---------------------------------------------------------------
 
   grid(): Locator {
@@ -398,6 +422,15 @@ export class BackendConfigurationAdhocPage {
     await this.openRowMenu(taskTitle);
     await this.page.locator('.cdk-overlay-container [id^="adhocCompleteBtn-"]').click();
     await this.completeConfirmBtn().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  /** "Arkivér opgave" from the row menu (Udført rows only), waiting for `POST .../archive`. */
+  async archiveTask(taskTitle: string): Promise<void> {
+    await this.openRowMenu(taskTitle);
+    await Promise.all([
+      this.waitForAdhocApi(`archive ${taskTitle}`, 'POST', '\\d+/archive'),
+      this.page.locator('.cdk-overlay-container [id^="adhocArchiveBtn-"]').click(),
+    ]);
   }
 
   /** Ticks a row's checkbox (managers only). */
@@ -944,52 +977,6 @@ export class BackendConfigurationAdhocPage {
         API_TIMEOUT,
       ),
       this.completeConfirmBtn().click(),
-    ]);
-  }
-
-  // ----- Historik ----------------------------------------------------------------
-
-  historyView(): Locator {
-    return this.page.locator('#history-view');
-  }
-
-  /**
-   * One `tr.history-row` per task (#1095 - `AdhocTaskHistoryRowModel` is
-   * per-task, so a title matches at most one row per page). `.first()` is
-   * kept purely as strict-mode belt-and-braces against titles that are
-   * substrings of one another.
-   */
-  historyRow(taskTitle: string): Locator {
-    return this.page.locator('#history-data-table tr.history-row').filter({ hasText: taskTitle }).first();
-  }
-
-  async openHistoryRowMenu(taskTitle: string): Promise<void> {
-    await this.historyRow(taskTitle).locator('button[id^="adhocHistoryActionMenu-"]').click();
-    await this.page.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 5000 });
-  }
-
-  historyArchiveMenuItem(): Locator {
-    return this.page.locator('[id^="adhocHistoryArchiveBtn-"]');
-  }
-
-  historyCopyMenuItem(): Locator {
-    return this.page.locator('[id^="adhocHistoryCopyBtn-"]');
-  }
-
-  historyDeleteMenuItem(): Locator {
-    return this.page.locator('[id^="adhocHistoryDeleteBtn-"]');
-  }
-
-  async archiveFromHistory(taskTitle: string): Promise<void> {
-    await this.openHistoryRowMenu(taskTitle);
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'POST .../archive (archive adhoc task)',
-        (r) => r.url().includes('/archive') && r.request().method() === 'POST',
-        API_TIMEOUT,
-      ),
-      this.historyArchiveMenuItem().click(),
     ]);
   }
 }

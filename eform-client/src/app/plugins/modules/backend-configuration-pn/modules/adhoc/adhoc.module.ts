@@ -28,8 +28,10 @@ import {
   AdhocDeleteModalComponent,
   AdhocFiltersComponent,
   AdhocFolderDeleteModalComponent,
-  AdhocHistoryComponent,
+  AdhocPeriodFilterComponent,
   AdhocPhotoDeleteModalComponent,
+  AdhocRuleEnableModalComponent,
+  AdhocRulesComponent,
   AdhocTableComponent,
   AdhocTaskDrawerComponent,
 } from './components';
@@ -49,7 +51,7 @@ import {
     FormsModule,
     ReactiveFormsModule,
     MatButtonModule,
-    // Overblik/Historik, tag-logic and execution-rule switchers (#1331).
+    // Tag-logic and execution-rule switchers (#1331).
     MatButtonToggleModule,
     MatTooltipModule,
     MatIconModule,
@@ -73,10 +75,12 @@ import {
     AdhocPhotoDeleteModalComponent,
     AdhocCopyModalComponent,
     AdhocCompleteModalComponent,
-    AdhocHistoryComponent,
     AdhocAreaCreateModalComponent,
     AdhocAreaAdminModalComponent,
     AdhocFolderDeleteModalComponent,
+    AdhocRulesComponent,
+    AdhocRuleEnableModalComponent,
+    AdhocPeriodFilterComponent,
   ],
   providers: [],
 })

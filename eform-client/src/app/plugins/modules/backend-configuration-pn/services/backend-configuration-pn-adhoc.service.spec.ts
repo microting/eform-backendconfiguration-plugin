@@ -153,13 +153,22 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
-  describe('getHistory', () => {
-    it('POSTs the history filters model to the history/index route', () => {
-      const filters: any = {dateFrom: '2026-01-01', dateTo: null, propertyId: null, areaId: null, tagIds: [], pageNumber: 1, pageSize: 25};
+  describe('rules', () => {
+    it('getRules_getsTheRulesUrl', () => {
+      service.getRules().subscribe();
 
-      service.getHistory(filters).subscribe();
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/rules');
+    });
 
-      expect(apiBaseServiceSpy.post).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.HistoryIndex, filters);
+    it('updateSubmitOnlyRule_putsTheBodyToSubmitOnly', () => {
+      const body = {enabled: true, appliesToAll: false, groupIds: [7, 9]};
+
+      service.updateSubmitOnlyRule(body).subscribe();
+
+      expect(apiBaseServiceSpy.put).toHaveBeenCalledTimes(1);
+      const [url, sent] = apiBaseServiceSpy.put.mock.lastCall;
+      expect(url).toBe('api/backend-configuration-pn/adhoc/rules/submit_only');
+      expect(sent).toEqual({enabled: true, appliesToAll: false, groupIds: [7, 9]});
     });
   });
 

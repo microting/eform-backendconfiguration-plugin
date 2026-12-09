@@ -1,6 +1,6 @@
 import {Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
-import {OperationDataResult, OperationResult, Paged} from 'src/app/common/models';
+import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
   AdhocAreaCreateModel,
@@ -9,14 +9,14 @@ import {
   AdhocAreaRenameModel,
   AdhocCommentCreateModel,
   AdhocCopyTaskModel,
-  AdhocHistoryFiltersModel,
   AdhocPropertyModel,
+  AdhocRuleModel,
+  AdhocRuleUpdateModel,
   AdhocSetCompletedModel,
   AdhocTagCreateModel,
   AdhocTagModel,
   AdhocTaskCreateModel,
   AdhocTaskFiltersModel,
-  AdhocTaskHistoryRowModel,
   AdhocTaskIndexResultModel,
   AdhocTaskModel,
   AdhocTaskPhotoModel,
@@ -33,12 +33,12 @@ export let BackendConfigurationPnAdhocMethods = {
   Index: 'api/backend-configuration-pn/adhoc/index',
   Me: 'api/backend-configuration-pn/adhoc/me',
   Tasks: 'api/backend-configuration-pn/adhoc/',
-  HistoryIndex: 'api/backend-configuration-pn/adhoc/history/index',
   Properties: 'api/backend-configuration-pn/adhoc/properties',
   Areas: 'api/backend-configuration-pn/adhoc/areas',
   Workers: 'api/backend-configuration-pn/adhoc/workers',
   Tags: 'api/backend-configuration-pn/adhoc/tags',
   Photos: 'api/backend-configuration-pn/adhoc/photos',
+  Rules: 'api/backend-configuration-pn/adhoc/rules',
 };
 
 @Injectable({
@@ -106,11 +106,16 @@ export class BackendConfigurationPnAdhocService {
   }
 
   // -----------------------------------------------------------------
-  // History
+  // Rules (Regler)
   // -----------------------------------------------------------------
 
-  getHistory(model: AdhocHistoryFiltersModel): Observable<OperationDataResult<Paged<AdhocTaskHistoryRowModel>>> {
-    return this.apiBaseService.post(BackendConfigurationPnAdhocMethods.HistoryIndex, model);
+  getRules(): Observable<OperationDataResult<AdhocRuleModel>> {
+    return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Rules);
+  }
+
+  /** A refusal (not a leader) is `success: false` with a message; ApiBaseService shows the toast. */
+  updateSubmitOnlyRule(model: AdhocRuleUpdateModel): Observable<OperationDataResult<AdhocRuleModel>> {
+    return this.apiBaseService.put(`${BackendConfigurationPnAdhocMethods.Rules}/submit_only`, model);
   }
 
   // -----------------------------------------------------------------

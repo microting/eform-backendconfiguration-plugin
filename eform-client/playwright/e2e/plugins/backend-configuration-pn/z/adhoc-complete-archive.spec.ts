@@ -5,15 +5,16 @@ import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
 import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page';
+import { ignoreUnhandledRejections } from '../wait-helpers';
 
 /**
  * Adhoc overblik — complete / archive / delete lifecycle suite (M5/T1,
  * flow 3): complete via the "Udfør opgave" modal (with a selected
- * performer) → switch the status filter to "Løste" and assert the task
- * moved + "Udført af" is populated → archive it from the Historik tab's row
- * menu (the table's own row menu never offers Archive - only Historik does,
- * per `adhoc-history.component.html`) → assert it under "Arkiverede" →
- * delete it from the table's row menu → assert it's gone everywhere.
+ * performer) → the task moves to "Udførte" and the task itself names the
+ * performer as its completer → archive it from the row menu on "Udførte"
+ * (WS-P P6: Historik is gone, Arkivér sits in the row menu of Udført rows) →
+ * assert it under "Arkiverede" → delete it from the table's row menu →
+ * assert it's gone everywhere.
  */
 const BASE_URL = 'http://localhost:4200';
 const rand = generateRandmString(8).toLowerCase();
@@ -62,7 +63,7 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
-  test('complete with a selected performer — moves off Åbne, appears under Udførte, Historik names the performer', async ({ page }) => {
+  test('complete with a selected performer — moves off Åbne, appears under Udførte, the task names the performer', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
@@ -81,26 +82,31 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
     await expect(adhocPage.statusChip(taskTitle)).toContainText('Udført');
 
-    // The picked performer is the completer: Historik's "Udført af" column shows them.
-    await adhocPage.goToHistory();
-    await expect(adhocPage.historyRow(taskTitle)).toContainText(performer.name as string, { timeout: 15000 });
+    // The picked performer is the completer: the task the view drawer loads names them (the old Historik page's
+    // "Udført af" column showed the same `completedByName`). The drawer's event rows name the signed-in actor.
+    const taskLoaded = adhocPage.waitForAdhocApi('view the completed task', 'GET', '\\d+');
+    ignoreUnhandledRejections(taskLoaded);
+    await adhocPage.openTaskFromRowMenu(taskTitle, 'view');
+    const viewed = await (await taskLoaded).json();
+    expect(viewed?.model?.completedByName).toContain(performer.name as string);
+    await expect(
+      page.locator('#adhoc-drawer-history .adhoc-history__row[data-type="Completed"]'),
+    ).toBeVisible({ timeout: 15000 });
+    await adhocPage.closeDrawer();
   });
 
-  test('archive from the Historik row menu — appears under Arkiverede', async ({ page }) => {
+  test('archive from the row menu on Udførte — appears under Arkiverede', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
-    await adhocPage.goToHistory();
+    await adhocPage.selectTab('done');
 
-    await expect(adhocPage.historyRow(taskTitle)).toBeVisible({ timeout: 15000 });
-    await adhocPage.archiveFromHistory(taskTitle);
-    // History re-fetches its task table after archiving (the row stays,
-    // now with an "Arkiveret" status chip) — no assertion on the Historik
-    // row itself here, only on the Overblik "Arkiverede" status view below,
-    // which is this suite's actual contract.
+    await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
+    await adhocPage.archiveTask(taskTitle);
+    // The list reloads after the archive: the task leaves Udførte.
+    await expect(adhocPage.row(taskTitle)).toHaveCount(0, { timeout: 15000 });
 
-    await adhocPage.goToOverview();
     await adhocPage.selectTab('archived');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
     await expect(adhocPage.statusChip(taskTitle)).toContainText('Arkiveret');

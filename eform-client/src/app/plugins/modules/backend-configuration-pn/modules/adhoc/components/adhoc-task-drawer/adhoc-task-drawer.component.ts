@@ -50,7 +50,7 @@ export interface AdhocTaskDrawerData {
  * `MatDialogRef.afterClosed()`'s result shape (M5/F8): a plain `true` means
  * "task was created/updated - reload the table"; the `{action: 'complete'}`
  * variant is emitted by the drawer's own "Udfør opgave" button so the
- * caller (AdhocContainerComponent/AdhocHistoryComponent) can chain
+ * caller (AdhocContainerComponent) can chain
  * `AdhocCompleteModalComponent` on top without this component needing to
  * know that modal exists.
  */
@@ -542,7 +542,7 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
 
   /**
    * Closes the drawer with `{action: 'complete', task}` instead of a plain
-   * boolean - AdhocContainerComponent/AdhocHistoryComponent's `afterClosed`
+   * boolean - AdhocContainerComponent's `afterClosed`
    * handler recognizes this shape and opens `AdhocCompleteModalComponent`
    * on top, satisfying the plan's "triggered ... from the drawer"
    * requirement (F8) without this component needing to know that modal

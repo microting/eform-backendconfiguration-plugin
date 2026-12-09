@@ -1,7 +1,8 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {of} from 'rxjs';
-import {AdhocStateService} from './adhoc-state.service';
+import {HttpErrorResponse} from '@angular/common/http';
+import {AdhocStateService, isAdhocLeaderRole} from './adhoc-state.service';
 import {
   ADHOC_TAB_TO_WIRE,
   AdhocListTab,
@@ -55,6 +56,7 @@ describe('AdhocStateService', () => {
       createAreas: vi.fn(),
       renameArea: vi.fn(),
       deleteArea: vi.fn(),
+      getMe: vi.fn(),
     };
     service = buildService();
   });
@@ -139,6 +141,89 @@ describe('AdhocStateService', () => {
       const sentModel = adhocServiceSpy.getTasks.mock.lastCall[0];
       expect(sentModel.sortAscending).toBe(false);
       expect(sentModel.sortColumn).toBe('Title');
+    });
+  });
+
+  describe('period (Udførte/Arkiverede, WS-P)', () => {
+    beforeEach(() => {
+      adhocServiceSpy.getTasks.mockReturnValue(of({success: true, model: {} as any}));
+      // 2026-12-08 13:00 in Copenhagen.
+      service.now = () => new Date('2026-12-08T12:00:00Z');
+    });
+
+    it('period_sentOnlyOnDoneAndArchived', () => {
+      const sent: Record<AdhocListTab, [string | null, string | null]> = {} as any;
+      for (const tab of ['toDistribute', 'open', 'done', 'archived'] as AdhocListTab[]) {
+        service.currentFilters = {...adhocInitialState.filters, tab};
+        service.getTasks();
+        const m = adhocServiceSpy.getTasks.mock.lastCall[0];
+        sent[tab] = [m.completedFrom, m.completedTo];
+      }
+      expect(sent.toDistribute).toEqual([null, null]);
+      expect(sent.open).toEqual([null, null]);
+      expect(sent.done).toEqual(['2026-09-10', '2026-12-08']);
+      expect(sent.archived).toEqual(['2026-09-10', '2026-12-08']);
+    });
+
+    it('sends the custom range as stored', () => {
+      service.currentFilters = {...adhocInitialState.filters, tab: 'done', period: 'custom', periodFrom: '2026-01-01', periodTo: '2026-02-01'};
+      service.getTasks();
+      const m = adhocServiceSpy.getTasks.mock.lastCall[0];
+      expect([m.completedFrom, m.completedTo]).toEqual(['2026-01-01', '2026-02-01']);
+    });
+
+    it('buildFiltersModel_usesTenantToday', () => {
+      // 2026-12-08 12:30 UTC is already 2026-12-09 01:30 in Auckland.
+      service.now = () => new Date('2026-12-08T12:30:00Z');
+      adhocServiceSpy.getMe.mockReturnValue(of({success: true, model: {role: 'owner', timeZone: 'Pacific/Auckland'}}));
+      service.getMe().subscribe();
+      expect(service.tenantTimeZone).toBe('Pacific/Auckland');
+
+      service.currentFilters = {...adhocInitialState.filters, tab: 'done', period: '30'};
+      service.getTasks();
+      const m = adhocServiceSpy.getTasks.mock.lastCall[0];
+      expect(m.completedTo).toBe('2026-12-09');
+      expect(m.completedFrom).toBe('2026-11-10');
+    });
+
+    it('falls back to Copenhagen without a zone, and reset restores it', () => {
+      adhocServiceSpy.getMe.mockReturnValue(of({success: true, model: {role: 'owner'}}));
+      service.getMe().subscribe();
+      expect(service.tenantTimeZone).toBe('Europe/Copenhagen');
+
+      service.tenantTimeZone = 'Pacific/Auckland';
+      service.resetReferenceData();
+      expect(service.tenantTimeZone).toBe('Europe/Copenhagen');
+    });
+
+    it('selectPeriod_resetsToFirstPage', () => {
+      service.currentFilters = {...adhocInitialState.filters, tab: 'done'};
+      service.currentPagination = {...adhocInitialState.pagination, pageIndex: 3, offset: 75};
+
+      service.selectPeriod({period: '30', periodFrom: null, periodTo: null});
+
+      expect(storeSpy.dispatch.mock.calls[0][0].payload.period).toBe('30');
+      expect(storeSpy.dispatch.mock.calls[0][0].payload.tab).toBe('done');
+      expect(storeSpy.dispatch.mock.calls[1][0].payload.pageIndex).toBe(0);
+      expect(storeSpy.dispatch.mock.calls[1][0].payload.offset).toBe(0);
+    });
+
+    it('markAccessDenied sets the flag on a 403 only', () => {
+      expect(service.markAccessDenied(new HttpErrorResponse({status: 500}))).toBe(false);
+      expect(service.accessDenied).toBe(false);
+      expect(service.markAccessDenied(new HttpErrorResponse({status: 403}))).toBe(true);
+      expect(service.accessDenied).toBe(true);
+    });
+
+    it('isAdhocLeaderRole_cases', () => {
+      for (const role of ['owner', 'adhoc', 'leader'] as const) {
+        expect(isAdhocLeaderRole({role} as any)).toBe(true);
+      }
+      for (const role of ['employee', 'none'] as const) {
+        expect(isAdhocLeaderRole({role} as any)).toBe(false);
+      }
+      expect(isAdhocLeaderRole(null)).toBe(false);
+      expect(isAdhocLeaderRole(undefined)).toBe(false);
     });
   });
 

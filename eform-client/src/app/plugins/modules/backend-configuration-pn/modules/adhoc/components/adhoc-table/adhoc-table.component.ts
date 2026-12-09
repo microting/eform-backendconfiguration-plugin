@@ -50,6 +50,7 @@ export class AdhocTableComponent implements OnChanges {
   @Output() copyTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
   @Output() deleteTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
   @Output() completeTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
+  @Output() archiveTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['tasks']) {
@@ -110,6 +111,11 @@ export class AdhocTableComponent implements OnChanges {
   canComplete(task: AdhocTaskModel): boolean {
     const status = adhocEffectiveStatus(task);
     return status === AdhocTaskStatus.New || status === AdhocTaskStatus.InProgress;
+  }
+
+  /** "Arkivér opgave" only on Udført rows (legacy rows: completed and not archived). */
+  canArchive(task: AdhocTaskModel): boolean {
+    return adhocEffectiveStatus(task) === AdhocTaskStatus.Done;
   }
 
   // -----------------------------------------------------------------

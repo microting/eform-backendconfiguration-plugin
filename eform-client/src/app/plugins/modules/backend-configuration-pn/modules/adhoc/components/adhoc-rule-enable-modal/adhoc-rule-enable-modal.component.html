@@ -1,0 +1,12 @@
+<h3 mat-dialog-title id="adhocRuleEnableTitle">{{ 'Switch the rule on?' | translate }}</h3>
+<div mat-dialog-content>
+  <p id="adhocRuleEnableText">{{ warningKey | translate: {count: data.oldClientInstalls30d} }}</p>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end">
+  <button type="button" class="btn-cancel" id="adhocRuleEnableCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="adhocRuleEnableConfirmBtn" (click)="confirm()">
+    {{ 'Switch on' | translate }}
+  </button>
+</div>

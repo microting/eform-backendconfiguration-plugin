@@ -1,17 +1,20 @@
 import {NgModule} from '@angular/core';
 import {RouterModule, Routes} from '@angular/router';
-import {AdhocContainerComponent, AdhocHistoryComponent} from './components';
+import {AdhocContainerComponent, AdhocRulesComponent} from './components';
 
-// The Overblik view (toolbar filters + table, F5/F6) is embedded directly
-// in AdhocContainerComponent's own template rather than as a routed child
-// (see its class-doc comment) - only Historik (F8) is an actual nested
-// route, rendered through the container's <router-outlet>.
+// The list (filters, folder pane, table) is embedded directly in
+// AdhocContainerComponent's own template rather than as a routed child (see
+// its class-doc comment) - only Regler is an actual nested route, rendered
+// through the container's <router-outlet>, so it has a deep link and
+// back/forward. The old Historik page is gone (its tasks are on the
+// Udførte/Arkiverede tabs); `history` lands on the list for old bookmarks.
 export const routes: Routes = [
   {
     path: '',
     component: AdhocContainerComponent,
     children: [
-      {path: 'history', component: AdhocHistoryComponent},
+      {path: 'rules', component: AdhocRulesComponent},
+      {path: 'history', redirectTo: '', pathMatch: 'full'},
     ],
   },
 ];
