@@ -25,7 +25,25 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>The recipient change of a Dispatch/Reassign: the payload diff and the effective sets around it.</summary>
     private sealed record RecipientChange(List<int> AddedSites, List<int> RemovedSites, List<int> AddedGroups,
-        List<int> RemovedGroups, HashSet<int> Before, HashSet<int> After);
+        List<int> RemovedGroups, HashSet<int> Before, HashSet<int> After)
+    {
+        /// <summary>The Dispatched/Redispatched/Reassigned payload (§4.4); Dispatch adds its deadline and comment.</summary>
+        public Dictionary<string, object?> ToPayload() => new()
+        {
+            ["addedSites"] = AddedSites,
+            ["removedSites"] = RemovedSites,
+            ["addedGroups"] = AddedGroups,
+            ["removedGroups"] = RemovedGroups,
+        };
+
+        /// <summary>Effective recipients the change adds (they get "ny opgave").</summary>
+        public IEnumerable<int> Added => After.Except(Before);
+    }
+
+    /// <summary>The events a Dispatch writes: a key of either is a Dispatch replay.</summary>
+    private static readonly AdhocEventType[] DispatchEvents = [AdhocEventType.Dispatched, AdhocEventType.Redispatched];
+
+    private static readonly AdhocEventType[] ReassignEvents = [AdhocEventType.Reassigned];
 
     public async Task<AdhocDispatchResultModel> Dispatch(AdhocActor actor, int taskId, AdhocDispatchModel model)
     {
@@ -44,12 +62,10 @@ public partial class BackendConfigurationAdhocService
             ? AdhocTransition.Dispatch
             : AdhocTransition.Redispatch;
         AdhocTransitions.Require(transition, task);
-        var siteIds = model.SiteIds.Distinct().ToList();
-        var groupIds = model.GroupIds.Distinct().ToList();
-        await ValidateRecipientsAsync(task.PropertyId, siteIds, groupIds, true);
+        var (siteIds, groupIds) = await ValidatedRecipientsAsync(task, model.SiteIds, model.GroupIds);
         var comment = string.IsNullOrWhiteSpace(model.Comment) ? null : model.Comment.Trim();
 
-        var eventType = await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key, async () =>
+        var written = await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key, async () =>
             {
                 await ClaimEditVersionAsync(taskId, model.ExpectedEditVersion);
                 await dbContext.Entry(task).ReloadAsync();
@@ -102,36 +118,28 @@ public partial class BackendConfigurationAdhocService
                 var type = transition == AdhocTransition.Dispatch
                     ? AdhocEventType.Dispatched
                     : AdhocEventType.Redispatched;
-                var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, type,
-                    new
-                    {
-                        addedSites = change.AddedSites,
-                        removedSites = change.RemovedSites,
-                        addedGroups = change.AddedGroups,
-                        removedGroups = change.RemovedGroups,
-                        deadlineDate = model.DeadlineDate,
-                        deadlineTimeMinutes = model.DeadlineDate == null ? null : model.DeadlineTimeMinutes,
-                        comment,
-                    }, key);
+                var payload = change.ToPayload();
+                payload["deadlineDate"] = model.DeadlineDate;
+                payload["deadlineTimeMinutes"] = model.DeadlineDate == null ? null : model.DeadlineTimeMinutes;
+                payload["comment"] = comment;
+                var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, type, payload,
+                    key);
 
                 // §15 / Q14: new recipients get "ny opgave"; the ones kept get "sendt igen" only when the deadline
                 // or the comment is new.
-                await QueuePushAsync(access, AdhocNotificationType.Assigned, task, row.Id,
-                    change.After.Except(change.Before));
+                await QueuePushAsync(access, AdhocNotificationType.Assigned, task, row.Id, change.Added);
                 if (deadlineMoved || comment != null)
                 {
                     await QueuePushAsync(access, AdhocNotificationType.Resent, task, row.Id,
                         change.After.Intersect(change.Before));
                 }
 
-                return new EventTypeBox(type);
+                return row;
             },
-            async () => await FindOwnRecipientEventAsync(actor, taskId, key, DispatchEvents) is { } won
-                ? new EventTypeBox(won.Type)
-                : null);
+            () => FindOwnRecipientEventAsync(actor, taskId, key, DispatchEvents));
 
         task = await LoadTaskOrThrowAsync(taskId);
-        return await DispatchResultAsync(task, eventType.Type);
+        return await DispatchResultAsync(task, written.Type);
     }
 
     public async Task<AdhocTaskModel> Reassign(AdhocActor actor, int taskId, AdhocReassignModel model)
@@ -144,18 +152,16 @@ public partial class BackendConfigurationAdhocService
         // recipient who handed the task on and is still its creator (or leader) can retry; one who lost the task
         // altogether is refused like any caller without access.
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
-        if (await FindOwnRecipientEventAsync(actor, taskId, key, AdhocEventType.Reassigned) is not null)
+        if (await FindOwnRecipientEventAsync(actor, taskId, key, ReassignEvents) is not null)
         {
-            return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
+            return await MapWithFolderAsync(task);
         }
 
         // Q2: open to recipients even when the submit-only rule locks them.
         AdhocPolicy.Require(AdhocOperation.Reassign, access, facts);
 
         AdhocTransitions.Require(AdhocTransition.Reassign, task);
-        var siteIds = model.SiteIds.Distinct().ToList();
-        var groupIds = model.GroupIds.Distinct().ToList();
-        await ValidateRecipientsAsync(task.PropertyId, siteIds, groupIds, true);
+        var (siteIds, groupIds) = await ValidatedRecipientsAsync(task, model.SiteIds, model.GroupIds);
 
         await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key, async () =>
             {
@@ -171,28 +177,28 @@ public partial class BackendConfigurationAdhocService
                 var change = await ReplaceRecipientsAsync(access, task, siteIds, groupIds);
                 await task.Update(dbContext);
                 var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId,
-                    AdhocEventType.Reassigned,
-                    new
-                    {
-                        addedSites = change.AddedSites,
-                        removedSites = change.RemovedSites,
-                        addedGroups = change.AddedGroups,
-                        removedGroups = change.RemovedGroups,
-                    }, key);
-                await QueuePushAsync(access, AdhocNotificationType.Assigned, task, row.Id,
-                    change.After.Except(change.Before));
-                return new EventTypeBox(AdhocEventType.Reassigned);
+                    AdhocEventType.Reassigned, change.ToPayload(), key);
+                await QueuePushAsync(access, AdhocNotificationType.Assigned, task, row.Id, change.Added);
+                return row;
             },
-            async () => await FindOwnRecipientEventAsync(actor, taskId, key, AdhocEventType.Reassigned) is { } won
-                ? new EventTypeBox(won.Type)
-                : null);
+            () => FindOwnRecipientEventAsync(actor, taskId, key, ReassignEvents));
 
-        task = await LoadTaskOrThrowAsync(taskId);
-        return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
+        return await MapWithFolderAsync(await LoadTaskOrThrowAsync(taskId));
     }
 
-    /// <summary>InsertOrRecoverAsync needs a reference type.</summary>
-    private sealed record EventTypeBox(AdhocEventType Type);
+    /// <summary>The task as a write returns it: assignees, folder path, no history.</summary>
+    private async Task<AdhocTaskModel> MapWithFolderAsync(AdhocTaskEntity task) =>
+        await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(task.Id)));
+
+    /// <summary>The request's sites and groups without repeats, refused when J5 refuses them (at least one).</summary>
+    private async Task<(List<int> SiteIds, List<int> GroupIds)> ValidatedRecipientsAsync(AdhocTaskEntity task,
+        IEnumerable<int> siteIds, IEnumerable<int> groupIds)
+    {
+        var sites = siteIds.Distinct().ToList();
+        var groups = groupIds.Distinct().ToList();
+        await ValidateRecipientsAsync(task.PropertyId, sites, groups, true);
+        return (sites, groups);
+    }
 
     /// <summary>
     /// §10.4: claims the edit by bumping EditVersion only while it is still <paramref name="expected"/> (0 = no
@@ -213,16 +219,13 @@ public partial class BackendConfigurationAdhocService
         }
     }
 
-    /// <summary>The events a Dispatch writes: a key of either is a Dispatch replay.</summary>
-    private static readonly AdhocEventType[] DispatchEvents = [AdhocEventType.Dispatched, AdhocEventType.Redispatched];
-
     /// <summary>
     /// J8: the event of one of <paramref name="types"/> this actor wrote under <paramref name="key"/> on the task, or
     /// null when the key is unused. The key on the task by anyone else, or for another action, is
     /// <see cref="AdhocIdempotency.KeyInUse"/> - never a replay. Callers check the actor's access to the task first.
     /// </summary>
     private async Task<AdhocTaskEvent?> FindOwnRecipientEventAsync(AdhocActor actor, int taskId, string? key,
-        params AdhocEventType[] types)
+        IReadOnlyCollection<AdhocEventType> types)
     {
         if (key == null)
         {
@@ -263,7 +266,7 @@ public partial class BackendConfigurationAdhocService
 
     private async Task<AdhocDispatchResultModel> DispatchResultAsync(AdhocTaskEntity task, AdhocEventType type)
     {
-        var model = await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(task.Id)));
+        var model = await MapWithFolderAsync(task);
         return new AdhocDispatchResultModel { Task = model, Toast = await ToastAsync(model, type) };
     }
 
@@ -276,24 +279,35 @@ public partial class BackendConfigurationAdhocService
             .Concat(task.AssignedWorkerIds.Select(id => siteNames.GetValueOrDefault(id, "")))
             .Where(name => name.Length > 0);
 
-        var deadline = "";
-        if (task.DeadlineDate is { } date)
-        {
-            deadline = date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            if (task.DeadlineTimeMinutes is { } minutes)
-            {
-                deadline += $" kl. {minutes / 60:00}.{minutes % 60:00}";
-            }
-        }
-
+        var deadline = FormatDeadline(task.DeadlineDate, task.DeadlineTimeMinutes);
         return new AdhocToastModel
         {
-            Key = type == AdhocEventType.Redispatched ? ToastRedispatched
-                : deadline.Length > 0 ? ToastDispatched
-                : ToastDispatchedNoDeadline,
+            Key = ToastKey(type, deadline),
             Title = task.Title,
             List = string.Join(", ", list),
             Deadline = deadline,
         };
+    }
+
+    private static string ToastKey(AdhocEventType type, string deadline)
+    {
+        if (type == AdhocEventType.Redispatched)
+        {
+            return ToastRedispatched;
+        }
+
+        return deadline.Length > 0 ? ToastDispatched : ToastDispatchedNoDeadline;
+    }
+
+    /// <summary>"dd.MM.yyyy", plus " kl. HH.mm" with a time; "" without a deadline. The date is tenant-local.</summary>
+    private static string FormatDeadline(DateOnly? date, int? minutes)
+    {
+        if (date is not { } day)
+        {
+            return "";
+        }
+
+        var text = day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        return minutes is { } m ? $"{text} kl. {m / 60:00}.{m % 60:00}" : text;
     }
 }

@@ -48,10 +48,13 @@ public static class AdhocNotificationOutbox
     /// keys that already exist (removed rows included: the unique index covers them). A no-op while
     /// <see cref="AdhocSettings.IsDispatchPushEnabledAsync"/> is false, so no backlog builds up while push is off.
     /// </summary>
-    /// <param name="languageBySite">The recipients' SDK language codes; a missing site is Danish.</param>
+    /// <param name="languages">
+    /// Looks up the SDK language codes of the recipient sites (a missing site is Danish); only called when there is
+    /// something to queue, so a tenant with push off never asks the SDK.
+    /// </param>
     public static async Task EnqueueAsync(BackendConfigurationPnDbContext db, AdhocAccess access,
         AdhocNotificationType type, AdhocTaskEntity task, int eventId, IEnumerable<int> recipientSiteIds,
-        DateTime nowUtc, IReadOnlyDictionary<int, string>? languageBySite = null)
+        DateTime nowUtc, Func<IReadOnlyCollection<int>, Task<Dictionary<int, string>>>? languages = null)
     {
         var sites = Recipients(access, recipientSiteIds);
         if (sites.Count == 0 || !await AdhocSettings.IsDispatchPushEnabledAsync(db))
@@ -59,6 +62,7 @@ public static class AdhocNotificationOutbox
             return;
         }
 
+        var languageBySite = languages == null ? null : await languages(sites);
         var keys = sites.ToDictionary(site => DedupeKey(type, task.Id, site, eventId));
         var keyList = keys.Keys.ToList();
         var existing = (await db.AdhocNotifications.AsNoTracking()
@@ -89,7 +93,7 @@ public static class AdhocNotificationOutbox
     /// <summary>
     /// The live, distinct recipient sites minus the actor's own (J10: nobody is notified of their own action).
     /// </summary>
-    public static List<int> Recipients(AdhocAccess access, IEnumerable<int> recipientSiteIds) =>
+    private static List<int> Recipients(AdhocAccess access, IEnumerable<int> recipientSiteIds) =>
         recipientSiteIds.Where(site => site > 0 && !access.IsOwnSite(site)).Distinct().Order().ToList();
 
     /// <summary>The J10 texts; <paramref name="languageCode"/> "da…" or missing = Danish, anything else = English.</summary>

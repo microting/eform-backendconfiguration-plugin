@@ -18,8 +18,9 @@ public readonly record struct AdhocClientVersion(int Major, int Minor, int Patch
     /// </summary>
     public const string FirstM6Release = "2.0.0";
 
-    /// <summary><see cref="FirstM6Release"/>, parsed.</summary>
-    public static readonly AdhocClientVersion FirstM6ReleaseVersion = new(2, 0, 0, 0);
+    /// <summary><see cref="FirstM6Release"/>, parsed once.</summary>
+    public static readonly AdhocClientVersion FirstM6ReleaseVersion =
+        TryParse(FirstM6Release, out var first) ? first : throw new InvalidOperationException(FirstM6Release);
 
     /// <summary>Parses <c>"1.2.3"</c> or <c>"1.2.3+45"</c> (surrounding blanks ignored); anything else is false.</summary>
     public static bool TryParse(string? raw, out AdhocClientVersion version)
@@ -68,7 +69,7 @@ public readonly record struct AdhocClientVersion(int Major, int Minor, int Patch
         return IsBelow(clientVersion, min);
     }
 
-    /// <summary>A missing or unparsable version is below every minimum.</summary>
+    /// <summary>A missing or unparsable version is below every minimum. Also the Regler tab's install count (J14).</summary>
     public static bool IsBelow(string? clientVersion, AdhocClientVersion min) =>
         !TryParse(clientVersion, out var version) || version.CompareTo(min) < 0;
 
@@ -81,8 +82,6 @@ public readonly record struct AdhocClientVersion(int Major, int Minor, int Patch
         c = Patch.CompareTo(other.Patch);
         return c != 0 ? c : Build.CompareTo(other.Build);
     }
-
-    public override string ToString() => $"{Major}.{Minor}.{Patch}+{Build}";
 
     private static bool TryPart(string part, out int value) =>
         int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out value);

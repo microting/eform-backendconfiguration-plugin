@@ -21,18 +21,10 @@ public partial class BackendConfigurationAdhocService
     /// Queues <paramref name="type"/> for <paramref name="recipients"/> minus the actor's own sites, in the recipients'
     /// languages, keyed on <paramref name="eventId"/>. Nothing while AdhocDispatchPushEnabled is off (J10).
     /// </summary>
-    private async Task QueuePushAsync(AdhocAccess access, AdhocNotificationType type, AdhocTaskEntity task,
-        int eventId, IEnumerable<int> recipients)
-    {
-        var sites = AdhocNotificationOutbox.Recipients(access, recipients);
-        if (sites.Count == 0 || !await AdhocSettings.IsDispatchPushEnabledAsync(dbContext))
-        {
-            return;
-        }
-
-        await AdhocNotificationOutbox.EnqueueAsync(dbContext, access, type, task, eventId, sites,
-            Clock.GetUtcNow().UtcDateTime, await SiteLanguageCodesAsync(sites));
-    }
+    private Task QueuePushAsync(AdhocAccess access, AdhocNotificationType type, AdhocTaskEntity task, int eventId,
+        IEnumerable<int> recipients) =>
+        AdhocNotificationOutbox.EnqueueAsync(dbContext, access, type, task, eventId, recipients,
+            Clock.GetUtcNow().UtcDateTime, SiteLanguageCodesAsync);
 
     /// <summary>
     /// Markér udført (§15): CompletedToCreator to the creator when it is a worker, and to the dispatching leader (J18:

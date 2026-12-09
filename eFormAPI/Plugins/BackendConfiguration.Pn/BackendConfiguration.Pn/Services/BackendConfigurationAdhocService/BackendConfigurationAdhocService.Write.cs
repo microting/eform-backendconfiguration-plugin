@@ -268,7 +268,7 @@ public partial class BackendConfigurationAdhocService
             {
                 Console.WriteLine(
                     $"BackendConfigurationAdhocService.UpdateTask: accepted-and-ignored a no-op update from non-editor worker {actor.PrimarySiteId} on adhoc task {taskId} (created by worker {task.CreatedByWorkerId}).");
-                return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
+                return await MapWithFolderAsync(task);
             }
 
             AdhocPolicy.Require(AdhocOperation.Edit, access, facts);
