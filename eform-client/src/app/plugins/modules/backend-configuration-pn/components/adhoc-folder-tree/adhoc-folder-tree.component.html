@@ -203,13 +203,17 @@
     </ng-template>
   </div>
   <!-- "Flyt mappe": a native select, so the move works from the keyboard too. -->
-  <div *ngIf="movingId === folder.id" class="adhoc-folder-tree__bar adhoc-folder-move" [id]="'adhocFolderMovePanel-' + folder.id">
+  <div
+    *ngIf="movingId === folder.id"
+    class="adhoc-folder-tree__bar adhoc-folder-move"
+    [id]="'adhocFolderMovePanel-' + folder.id"
+    (keydown.escape)="$event.preventDefault(); cancelMove()"
+  >
     <select
       class="form-control"
       [id]="'adhocFolderMoveSelect-' + folder.id"
       [attr.aria-label]="'Move folder' | translate"
       [(ngModel)]="moveChoice"
-      (keydown.escape)="cancelMove()"
     >
       <option *ngFor="let o of moveOptions" [value]="o.value">{{ o.labelKey | translate: o.params }}</option>
     </select>

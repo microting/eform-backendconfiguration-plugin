@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import {TranslateModule} from '@ngx-translate/core';
+import {MatTooltip} from '@angular/material/tooltip';
 import {AdhocFolderModel} from '../../models';
 import {detectChanges} from '../../testing/detect-changes';
 import {
@@ -53,6 +54,7 @@ function drag(type: string, data: string, clientY = 20): DragStub {
 describe('AdhocFolderTreeComponent', () => {
   let fixture: ComponentFixture<AdhocFolderTreeComponent>;
   let component: AdhocFolderTreeComponent;
+  let tooltipShow: ReturnType<typeof vi.spyOn>;
 
   function render(inputs: Partial<AdhocFolderTreeComponent> = {}): void {
     fixture = TestBed.createComponent(AdhocFolderTreeComponent);
@@ -86,11 +88,14 @@ describe('AdhocFolderTreeComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({imports: [AdhocFolderTreeComponent, TranslateModule.forRoot()]});
+    // Focus tests move focus onto buttons with a matTooltip; jsdom cannot host the tooltip overlay, so it never shows.
+    tooltipShow = vi.spyOn(MatTooltip.prototype, 'show').mockImplementation(() => undefined);
     localStorage.removeItem(STORAGE_KEY);
   });
 
   afterEach(() => {
     fixture?.destroy();
+    tooltipShow.mockRestore();
     localStorage.removeItem(STORAGE_KEY);
   });
 
@@ -463,6 +468,38 @@ describe('AdhocFolderTreeComponent', () => {
     component.cancelMove();
     detectChanges(fixture);
     expect(q('#adhocFolderMovePanel-5')).toBeNull();
+  });
+
+  it('moveMenu_escapeFromAnyControl_closesAndReturnsFocusToTheMoveButton', async () => {
+    render();
+    for (const control of ['#adhocFolderMoveSelect-1', '#adhocFolderMoveConfirm-1', '#adhocFolderMoveCancel-1']) {
+      (q('#adhocFolderMove-1') as HTMLButtonElement).click();
+      detectChanges(fixture);
+      q(control).dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+      detectChanges(fixture);
+
+      expect(q('#adhocFolderMovePanel-1'), control).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(document.activeElement, control).toBe(q('#adhocFolderMove-1'));
+    }
+  });
+
+  it('moveMenu_confirmAndCancel_returnFocusToTheMoveButton', async () => {
+    render();
+    (q('#adhocFolderMove-6') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    component.moveChoice = 'before:1';
+    (q('#adhocFolderMoveConfirm-6') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(q('#adhocFolderMove-6'));
+
+    (q('#adhocFolderMove-6') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    (q('#adhocFolderMoveCancel-6') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(q('#adhocFolderMove-6'));
   });
 
   it('nonManager_hasNoMoveButton', () => {

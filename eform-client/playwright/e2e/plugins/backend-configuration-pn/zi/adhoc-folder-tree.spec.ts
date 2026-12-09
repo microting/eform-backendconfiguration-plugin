@@ -80,6 +80,33 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await expect(page.locator('#adhocBulkBar')).toHaveCount(0);
   });
 
+  test('screenshots of the list for review (CI artifact adhoc-list-screenshots)', async ({ page }) => {
+    // Three full-page captures of the real app; uploaded by the workflow's "Archive adhoc list screenshots" step.
+    test.setTimeout(60000);
+    const dir = 'playwright-results/adhoc-list';
+    const adhocPage = new BackendConfigurationAdhocPage(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await adhocPage.loginAndOpenAdhoc();
+    await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true');
+    await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
+    await adhocPage.checkRow(taskA);
+    await expect(page.locator('#adhocBulkBar')).toBeVisible();
+    await page.screenshot({ path: `${dir}/adhoc-list-1440.png`, fullPage: true });
+
+    const driftRow = adhocPage.folderRow(drift);
+    await driftRow.hover();
+    await driftRow.locator('[id^="adhocFolderMove-"]').click();
+    const picker = adhocPage.folderTree().locator('select[id^="adhocFolderMoveSelect-"]');
+    await expect(picker).toBeVisible({ timeout: UI_TIMEOUT });
+    await page.screenshot({ path: `${dir}/adhoc-list-move-picker-1440.png`, fullPage: true });
+    await picker.press('Escape');
+    await expect(picker).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(adhocPage.row(taskA)).toBeVisible();
+    await page.screenshot({ path: `${dir}/adhoc-list-390.png`, fullPage: true });
+  });
+
   test('inline rename updates the path in the list', async ({ page }) => {
     test.setTimeout(60000);
     const adhocPage = new BackendConfigurationAdhocPage(page);

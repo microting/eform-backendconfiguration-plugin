@@ -311,6 +311,14 @@ jobs:
         path: eform-angular-frontend/eform-client/playwright-results/tail-bite/
         retention-days: 7
         if-no-files-found: ignore
+    - name: Archive adhoc list screenshots
+      if: always() && matrix.test == 'zi'
+      uses: actions/upload-artifact@v4
+      with:
+        name: adhoc-list-screenshots
+        path: eform-angular-frontend/eform-client/playwright-results/adhoc-list/
+        retention-days: 7
+        if-no-files-found: ignore
   test-dotnet:
     runs-on: ubuntu-latest
     steps:

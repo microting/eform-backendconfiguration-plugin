@@ -262,7 +262,14 @@ export class AdhocFolderTreeComponent implements OnChanges {
 
   /** Focuses an input once the next render has created it. */
   private focusSoon(id: string): void {
-    setTimeout(() => (document.getElementById(id) as HTMLInputElement | null)?.select());
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el instanceof HTMLInputElement) {
+        el.select();
+      } else {
+        el?.focus();
+      }
+    });
   }
 
   onRenameKeydown(event: KeyboardEvent, folder: AdhocFolderModel): void {
@@ -325,8 +332,13 @@ export class AdhocFolderTreeComponent implements OnChanges {
     this.focusSoon(`adhocFolderMoveSelect-${folder.id}`);
   }
 
+  /** Closes the picker and gives focus back to the row's "Flyt mappe" button. */
   cancelMove(): void {
+    const id = this.movingId;
     this.movingId = null;
+    if (id != null) {
+      this.focusSoon(`adhocFolderMove-${id}`);
+    }
   }
 
   /** Resolves the choice like a drop: a valid move is emitted, a refusal shows the inline error and keeps the picker. */
@@ -341,7 +353,7 @@ export class AdhocFolderTreeComponent implements OnChanges {
       return;
     }
     this.error = null;
-    this.movingId = null;
+    this.cancelMove();
     if ('move' in result) {
       this.moveFolder.emit(result.move);
     }
