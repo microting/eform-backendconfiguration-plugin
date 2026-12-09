@@ -72,7 +72,11 @@ public class ChemicalsMenuTests
         var group = menu.Single(i => i.E2EId == GroupE2EId);
 
         Assert.That(group.Position, Is.EqualTo(15), "Tail biting holds 14 (ruling E-02)");
-        Assert.That(menu.Where(i => i.E2EId != GroupE2EId).Select(i => i.Position), Has.All.LessThan(group.Position));
+        // Entries added after Kemi (the notification dashboard) come after it.
+        Assert.That(menu.Where(i => i.E2EId != GroupE2EId && i.E2EId != "backend-configuration-pn-notifications")
+            .Select(i => i.Position), Has.All.LessThan(group.Position));
+        Assert.That(menu.Single(i => i.E2EId == "backend-configuration-pn-notifications").Position,
+            Is.GreaterThan(group.Position));
     }
 
     [Test]

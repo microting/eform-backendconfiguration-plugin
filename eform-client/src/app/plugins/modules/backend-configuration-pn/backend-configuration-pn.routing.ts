@@ -1,6 +1,6 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { AuthGuard, PermissionGuard } from 'src/app/common/guards';
+import { AuthGuard, IsAdminGuard, PermissionGuard } from 'src/app/common/guards';
 import {
   GoogleDriveAccountsComponent,
   GoogleDriveOAuthFinishComponent,
@@ -241,6 +241,17 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./modules/chemicals/chemicals.module').then(
             (m) => m.ChemicalsModule
+          ),
+      },
+      {
+        // Notification dashboard, phase 1 (task reminders). Admin only, unlike its neighbours: it shows every
+        // worker's reminders and devices. NotificationLogController is [Authorize(Roles = Admin)] too, and the
+        // menu entry carries the admin security group (PluginMenuSyncService.ApplyAdminOnly).
+        path: 'notifications',
+        canActivate: [IsAdminGuard],
+        loadChildren: () =>
+          import('./modules/notifications/notifications.module').then(
+            (m) => m.NotificationsModule
           ),
       },
       {
