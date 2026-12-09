@@ -597,30 +597,9 @@ public class AdhocGrpcServiceMappingTests
         Assert.That(ex.StatusCode, Is.EqualTo(StatusCode.NotFound));
     }
 
-    // ---- M6 contract stubs (spec §17.2, #1569): new rpcs UNIMPLEMENTED, new fields at defaults ----
+    // ---- M6 contract (spec §17.2, #1569): new fields at defaults ----
 
     private static ServerCallContext Ctx() => Substitute.For<ServerCallContext>();
-
-    private static IEnumerable<TestCaseData> NewRpcs()
-    {
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");
-    }
-
-    /// <summary>
-    /// The M6 rpcs are not overridden until their slice ships (S2 WS-G, S5 WS-J, S6 WS-K), so the
-    /// generated base answers UNIMPLEMENTED. flutter-adhoc parks UNIMPLEMENTED outbox rows for good.
-    /// </summary>
-    [TestCaseSource(nameof(NewRpcs))]
-    public async Task NewRpcs_AnswerUnimplemented(Func<AdhocGrpcService, Task> call)
-    {
-        var (sut, adhocService, resolver) = NewSut();
-
-        var ex = await Assert.ThrowsAsync<RpcException>(() => call(sut));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.Unimplemented));
-        Assert.That(adhocService.ReceivedCalls(), Is.Empty, "a stub must not reach the service");
-        Assert.That(resolver.ReceivedCalls(), Is.Empty, "a stub must not resolve the caller");
-    }
 
     // ---- MarkSeen and seen_by_me (WS-K) ----
 
@@ -666,6 +645,50 @@ public class AdhocGrpcServiceMappingTests
 
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
         await adhocService.DidNotReceive().MarkSeen(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    // ---- ListGroups (WS-K K7) ----
+
+    [Test]
+    public async Task ListGroups_MapsIdsNamesAndMembers_InServiceOrder()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListGroups(Site7(), 10).Returns([
+            new AdhocGroupModel { Id = 7, Name = "Teknik", MemberSiteIds = [3, 5] },
+            new AdhocGroupModel { Id = 2, Name = "Øst", MemberSiteIds = [] },
+        ]);
+
+        var response = await sut.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx());
+
+        Assert.That(response.Groups.Select(g => g.Id), Is.EqualTo(new[] { "7", "2" }));
+        Assert.That(response.Groups.Select(g => g.Name), Is.EqualTo(new[] { "Teknik", "Øst" }));
+        Assert.That(response.Groups[0].MemberSiteIds, Is.EqualTo(new[] { "3", "5" }));
+        Assert.That(response.Groups[1].MemberSiteIds, Is.Empty);
+    }
+
+    [Test]
+    public async Task ListGroups_BadPropertyId_IsInvalidArgument()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.ListGroups(new ListGroupsRequest { PropertyId = "x" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+        await adhocService.DidNotReceive().ListGroups(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    [Test]
+    public async Task ListGroups_Unauthorized_IsPermissionDenied()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListGroups(Site7(), 10)
+            .Returns<List<AdhocGroupModel>>(_ => throw new AdhocTaskUnauthorizedException("refused"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.PermissionDenied));
     }
 
     // ---- GetCreatePolicy (WS-K K6) ----

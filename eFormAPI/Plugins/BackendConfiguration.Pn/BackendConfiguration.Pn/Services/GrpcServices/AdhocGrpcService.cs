@@ -38,8 +38,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>BackendConfigurationHub</c> has none). A token-less caller has no current user, so the actor resolver answers
 /// <c>Unauthenticated</c> before the service is reached.
 ///
-/// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
-/// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
+/// Every RPC in adhoc.proto is implemented. New request fields are mapped into the service models; the service applies them from
 /// their slice (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
@@ -243,6 +242,24 @@ public class AdhocGrpcService(
 
         var policy = await RunAsync(() => adhocService.GetCreatePolicy(actor, propertyId)).ConfigureAwait(false);
         return new CreatePolicy { Locked = policy.Locked, IsLeader = policy.IsLeader, Reason = policy.Reason };
+    }
+
+    /// <summary>The worker groups with a live member on the property, in the service's (Danish) order (K7).</summary>
+    public override async Task<ListGroupsResponse> ListGroups(ListGroupsRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var propertyId = ParseRequiredId(request.PropertyId, "property_id");
+
+        var groups = await RunAsync(() => adhocService.ListGroups(actor, propertyId)).ConfigureAwait(false);
+
+        var response = new ListGroupsResponse();
+        response.Groups.AddRange(groups.Select(g =>
+        {
+            var group = new GroupRef { Id = g.Id.ToString(CultureInfo.InvariantCulture), Name = g.Name };
+            group.MemberSiteIds.AddRange(g.MemberSiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+            return group;
+        }));
+        return response;
     }
 
     public override async Task<ListAdhocPropertiesResponse> ListProperties(
