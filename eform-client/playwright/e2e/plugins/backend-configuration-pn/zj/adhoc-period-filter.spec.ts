@@ -9,9 +9,9 @@ import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 /**
  * Adhoc M6 WS-P (spec §18 Web 5): the period row of Udførte and Arkiverede. "90 dage" by default; "30 dage" leaves
  * out a task completed 40 days ago and the request carries the matching completedFrom/completedTo; Åbne has no
- * period row and sends null; back on Udførte the period is still "30 dage"; Arkivér from the row menu (P6) lands the
+ * period row and sends null; back on Udførte the period is still "30 dage"; Arkivér from the side panel lands the
  * task on Arkiverede under the same period. Ends with both-theme screenshots (CI artifact adhoc-rules-screenshots).
- * The tasks are created through the admin API; one is completed through the row menu, one through the API.
+ * The tasks are created through the admin API; one is completed through the side panel, one through the API.
  */
 const API = '/api/backend-configuration-pn/adhoc';
 const rand = generateRandmString(6).toLowerCase();
@@ -34,7 +34,7 @@ async function login(page: Page): Promise<BackendConfigurationAdhocPage> {
 }
 
 test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
-  test('seed: property, three tasks, two completed (one through the row menu)', async ({ page }) => {
+  test('seed: property, three tasks, two completed (one through the side panel)', async ({ page }) => {
     // UI login + property (~30 s), four API calls, one complete modal.
     test.setTimeout(90000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
@@ -48,7 +48,10 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     const propertyId = properties.model.find((p: { name: string }) => p.name === property.name)?.id;
     expect(propertyId, `property ${property.name}`).toBeTruthy();
     for (const title of [recent, old, open]) {
-      const created = await callOk(page.request, 'POST', `${API}/`, token, `creating ${title}`, { data: { title, propertyId } });
+      // executionRule 1 (everyone) counts as recipients: the task is open (ny) and can be completed. Without any, a web
+      // create waits in Til fordeling (WS-O O7), where completing is an invalid transition.
+      const created = await callOk(page.request, 'POST', `${API}/`, token, `creating ${title}`,
+        { data: { title, propertyId, executionRule: 1 } });
       ids[title] = created.model.id;
     }
     await callOk(page.request, 'POST', `${API}/${ids[old]}/completed`, token, `completing ${old}`, { data: { completed: true } });
@@ -101,7 +104,7 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     await expect(adhocPage.row(old)).toHaveCount(0, { timeout: UI_TIMEOUT });
   });
 
-  test('Arkivér from the row menu; Arkiverede lists it under the current period', async ({ page }) => {
+  test('Arkivér from the side panel; Arkiverede lists it under the current period', async ({ page }) => {
     test.setTimeout(60000);
     const adhocPage = await login(page);
     await adhocPage.selectTab('done');

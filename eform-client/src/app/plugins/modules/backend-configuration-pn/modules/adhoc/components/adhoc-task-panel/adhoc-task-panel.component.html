@@ -55,31 +55,31 @@
              [ngModel]="draft.title" (ngModelChange)="patchDraft({title: $event})" />
     </label>
 
+    <!-- The selects sit in mat-form-field as the toolbar's do (the platform's select look in both themes); each takes
+         its grid cell's width (inline: the form field's own 180 px infix would otherwise spill into the next cell). -->
     <div class="adhoc-panel__row2">
-      <div class="adhoc-panel__field">
-        <span class="adhoc-panel__label" id="adhocPanelPropertyLabel">{{ 'Property' | translate }}</span>
+      <mat-form-field class="adhoc-panel__select" style="width: 100%">
+        <mat-label>{{ 'Property' | translate }}</mat-label>
         <mtx-select id="adhocPanelProperty"
                     [items]="adhocStateService.properties"
                     bindLabel="name"
                     bindValue="id"
                     [clearable]="false"
                     [disabled]="fieldsDisabled"
-                    aria-labelledby="adhocPanelPropertyLabel"
                     [ngModel]="draft.propertyId"
                     (ngModelChange)="onPropertyChange($event)"></mtx-select>
-      </div>
-      <div class="adhoc-panel__field">
-        <span class="adhoc-panel__label" id="adhocPanelAreaLabel">{{ 'Area' | translate }}</span>
+      </mat-form-field>
+      <mat-form-field class="adhoc-panel__select" style="width: 100%">
+        <mat-label>{{ 'Area' | translate }}</mat-label>
         <mtx-select id="adhocPanelArea"
                     [items]="areas"
                     bindLabel="name"
                     bindValue="id"
                     [clearable]="true"
                     [disabled]="fieldsDisabled || draft.propertyId == null"
-                    aria-labelledby="adhocPanelAreaLabel"
                     [ngModel]="draft.areaId"
                     (ngModelChange)="patchDraft({areaId: $event ?? null})"></mtx-select>
-      </div>
+      </mat-form-field>
     </div>
 
     <div class="adhoc-panel__field">
@@ -152,21 +152,22 @@
 
     <!-- Mappe: applies at once -->
     <div class="adhoc-panel__box" id="adhocPanelFolderBox">
-      <span class="adhoc-panel__heading" id="adhocPanelFolderLabel">{{ 'Folder' | translate }}</span>
-      <mtx-select id="adhocPanelFolder"
-                  [items]="folderItems"
-                  bindLabel="label"
-                  bindValue="id"
-                  [clearable]="false"
-                  [searchable]="true"
-                  [disabled]="!actions.canMoveFolder"
-                  aria-labelledby="adhocPanelFolderLabel"
-                  [ngModel]="folderValue"
-                  (ngModelChange)="onFolderChange($event)">
-        <ng-template ng-option-tmp let-item="item">
-          <span [style.padding-left.px]="item.depth > 1 ? (item.depth - 1) * 16 : 0">{{ item.label }}</span>
-        </ng-template>
-      </mtx-select>
+      <mat-form-field class="adhoc-panel__select" style="width: 100%">
+        <mat-label>{{ 'Folder' | translate }}</mat-label>
+        <mtx-select id="adhocPanelFolder"
+                    [items]="folderItems"
+                    bindLabel="label"
+                    bindValue="id"
+                    [clearable]="false"
+                    [searchable]="true"
+                    [disabled]="!actions.canMoveFolder"
+                    [ngModel]="folderValue"
+                    (ngModelChange)="onFolderChange($event)">
+          <ng-template ng-option-tmp let-item="item">
+            <span [style.padding-left.px]="item.depth > 1 ? (item.depth - 1) * 16 : 0">{{ item.label }}</span>
+          </ng-template>
+        </mtx-select>
+      </mat-form-field>
     </div>
 
     <app-adhoc-assignee-box

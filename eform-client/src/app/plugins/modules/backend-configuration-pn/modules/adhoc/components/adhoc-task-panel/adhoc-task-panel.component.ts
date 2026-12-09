@@ -18,6 +18,7 @@ import {Overlay} from '@angular/cdk/overlay';
 import {MatIcon} from '@angular/material/icon';
 import {MatIconButton} from '@angular/material/button';
 import {MatCheckbox} from '@angular/material/checkbox';
+import {MatFormField, MatLabel} from '@angular/material/form-field';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MtxSelect, MtxSelectOptionTemplate} from '@ng-matero/extensions/select';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
@@ -119,6 +120,8 @@ type AdhocBusyFlag = 'saving' | 'creating' | 'dispatching' | 'commentSending' | 
     MatIcon,
     MatIconButton,
     MatCheckbox,
+    MatFormField,
+    MatLabel,
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
