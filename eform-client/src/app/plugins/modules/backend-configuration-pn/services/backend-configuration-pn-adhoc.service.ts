@@ -69,8 +69,9 @@ export class BackendConfigurationPnAdhocService {
     return this.apiBaseService.post(BackendConfigurationPnAdhocMethods.Tasks, model);
   }
 
+  /** No toast: the drawer shows one message for a refusal (edit_conflict or another error). */
   updateTask(id: number, model: AdhocTaskCreateModel): Observable<OperationDataResult<AdhocTaskModel>> {
-    return this.apiBaseService.put(`${BackendConfigurationPnAdhocMethods.Tasks}${id}`, model);
+    return this.apiBaseService.putNoToast(`${BackendConfigurationPnAdhocMethods.Tasks}${id}`, model);
   }
 
   setCompleted(
@@ -186,5 +187,10 @@ export class BackendConfigurationPnAdhocService {
 
   getPhotoBlob(photoId: number): Observable<Blob> {
     return this.apiBaseService.getBlobData(`${BackendConfigurationPnAdhocMethods.Photos}/${photoId}`);
+  }
+
+  /** Removes one photo explicitly (spec §10.3); answers with the task. */
+  removePhoto(taskId: number, photoId: number): Observable<OperationDataResult<AdhocTaskModel>> {
+    return this.apiBaseService.delete(`${BackendConfigurationPnAdhocMethods.Tasks}${taskId}/photos/${photoId}`);
   }
 }

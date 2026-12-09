@@ -135,4 +135,23 @@ public interface IBackendConfigurationAdhocService
 
     /// <summary>GET adhoc/me: the actor's kind, name, highest role and the properties it reaches.</summary>
     Task<AdhocMeModel> GetMe(AdhocActor actor);
+
+    /// <summary>
+    /// Delta list (spec §10.1): the visible tasks changed since <paramref name="cursor"/> (5 s overlap), the tasks
+    /// removed since then and the whole visible id set. An unparsable, 30-day-old or future cursor is a full resync.
+    /// <para>
+    /// Client contract: <c>VisibleTaskIds</c> is the authority. The client drops every cached task not in it, and
+    /// fetches with <c>GetTask</c> every id in it that it does not hold - visibility gained without a change to the
+    /// task row (added to a group, granted the property, assigned on another path) puts the id in
+    /// <c>VisibleTaskIds</c> but not in <c>Tasks</c>. <c>RemovedTaskIds</c> may name tasks the client never held
+    /// (decision G8); ignore those.
+    /// </para>
+    /// </summary>
+    Task<AdhocTaskDeltaModel> ListTasksDelta(AdhocActor actor, TaskScopeFilter scope, int? propertyId, string cursor);
+
+    /// <summary>
+    /// Soft-deletes one photo (the blob stays for the purge), writes PhotoRemoved {photoId}, touches the task and
+    /// returns it. An already removed photo returns the task (idempotent); a photo of another task is not found.
+    /// </summary>
+    Task<AdhocTaskModel> RemovePhoto(AdhocActor actor, int taskId, int photoId);
 }

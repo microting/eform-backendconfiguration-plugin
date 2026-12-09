@@ -5,7 +5,7 @@ import {describe, it, expect, beforeEach, beforeAll, afterAll, vi} from 'vitest'
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
 import {FormBuilder} from '@angular/forms';
-import {of} from 'rxjs';
+import {of, throwError} from 'rxjs';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerData} from './adhoc-task-drawer.component';
 import {AdhocTaskModel} from '../../../../models';
 
@@ -21,6 +21,8 @@ describe('AdhocTaskDrawerComponent', () => {
   let lightboxSpy: any;
   let matDialogSpy: any;
   let overlaySpy: any;
+  let toastrSpy: any;
+  let translateSpy: any;
 
   const existingTask: AdhocTaskModel = {
     id: 42,
@@ -67,7 +69,11 @@ describe('AdhocTaskDrawerComponent', () => {
       uploadPhoto: vi.fn(),
       addComment: vi.fn(),
       getPhotoBlob: vi.fn(),
+      removePhoto: vi.fn(),
+      getTask: vi.fn(),
     };
+    toastrSpy = {error: vi.fn()};
+    translateSpy = {instant: vi.fn((key: string) => key)};
     gallerySpy = {ref: vi.fn().mockReturnValue({load: vi.fn()})};
     lightboxSpy = {open: vi.fn()};
     matDialogSpy = {open: vi.fn()};
@@ -84,6 +90,8 @@ describe('AdhocTaskDrawerComponent', () => {
       lightboxSpy,
       matDialogSpy,
       overlaySpy,
+      toastrSpy,
+      translateSpy,
     );
     component.ngOnInit();
     return component;
@@ -279,14 +287,92 @@ describe('AdhocTaskDrawerComponent', () => {
       expect(config.role).toBe('alertdialog');
     });
 
-    it('removeExistingPhoto excludes the photo from visiblePhotos and the saved photoIds', () => {
+    it('removeExistingPhoto hides the photo, and the PUT leaves photos alone (photoIds null)', () => {
       adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      adhocServiceSpy.removePhoto.mockReturnValue(of({success: true}));
       component.removeExistingPhoto({id: 5000, contentType: 'image/png'});
       expect(component.visiblePhotos).toEqual([]);
 
       component.onSave();
       const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
-      expect(sentModel.photoIds).toEqual([]);
+      expect(sentModel.photoIds).toBeNull();
+    });
+
+    // WS-G (decision G7): staged deletes go through DELETE {id}/photos/{photoId}, after the PUT (an edit_conflict
+    // then leaves nothing half-applied; removals never bump editVersion).
+    it('save removes staged photos with removePhoto after the PUT', () => {
+      const order: string[] = [];
+      adhocServiceSpy.removePhoto.mockImplementation((taskId: number, photoId: number) => {
+        order.push(`remove ${taskId}/${photoId}`);
+        return of({success: true});
+      });
+      adhocServiceSpy.updateTask.mockImplementation(() => {
+        order.push('put');
+        return of({success: true});
+      });
+      component.removeExistingPhoto({id: 5000, contentType: 'image/png'});
+
+      component.onSave();
+
+      expect(order).toEqual(['put', 'remove 42/5000']);
+      expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
+    });
+
+    it('a refused photo removal stops the save, keeps the drawer open and reloads the task', () => {
+      const twoPhotos = buildEditComponent({photos: [{id: 5000, contentType: 'image/png'}, {id: 5001, contentType: 'image/png'}]});
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      adhocServiceSpy.removePhoto.mockReturnValue(of({success: false, message: 'refused'}));
+      adhocServiceSpy.getTask.mockReturnValue(of({success: true, model: {...existingTask, editVersion: 2}}));
+      twoPhotos.removeExistingPhoto({id: 5000, contentType: 'image/png'});
+      twoPhotos.removeExistingPhoto({id: 5001, contentType: 'image/png'});
+
+      twoPhotos.onSave();
+
+      expect(adhocServiceSpy.removePhoto).toHaveBeenCalledTimes(1);
+      expect(dialogRefSpy.close).not.toHaveBeenCalled();
+      expect(adhocServiceSpy.getTask).toHaveBeenCalledWith(42);
+      expect(twoPhotos.task.editVersion).toBe(2);
+      expect(twoPhotos.removedPhotoIds.size).toBe(0);
+      expect(twoPhotos.saving).toBe(false);
+    });
+
+    it('an HTTP error resets saving', () => {
+      adhocServiceSpy.updateTask.mockReturnValue(throwError(() => new Error('offline')));
+
+      component.onSave();
+
+      expect(component.saving).toBe(false);
+      expect(dialogRefSpy.close).not.toHaveBeenCalled();
+    });
+
+    it('save without staged deletes calls no removePhoto', () => {
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.onSave();
+      expect(adhocServiceSpy.removePhoto).not.toHaveBeenCalled();
+    });
+
+    it('save sends expectedEditVersion', () => {
+      const versioned = buildEditComponent({editVersion: 7});
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      versioned.onSave();
+      expect(adhocServiceSpy.updateTask.mock.lastCall[1].expectedEditVersion).toBe(7);
+    });
+
+    it('edit_conflict shows the conflict toast and reloads', () => {
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: false, message: 'edit_conflict'}));
+      adhocServiceSpy.getTask.mockReturnValue(of({success: true, model: {...existingTask, title: 'Changed', editVersion: 8}}));
+      component.removeExistingPhoto({id: 5000, contentType: 'image/png'});
+
+      component.onSave();
+
+      expect(adhocServiceSpy.removePhoto).not.toHaveBeenCalled();
+      expect(toastrSpy.error).toHaveBeenCalledTimes(1);
+      expect(toastrSpy.error).toHaveBeenCalledWith('Task was changed by someone else');
+      expect(adhocServiceSpy.getTask).toHaveBeenCalledWith(42);
+      expect(component.task.editVersion).toBe(8);
+      expect(component.form.get('title').value).toBe('Changed');
+      expect(dialogRefSpy.close).not.toHaveBeenCalled();
+      expect(component.saving).toBe(false);
     });
 
     it('onSave calls updateTask(taskId, model) and closes on success', () => {

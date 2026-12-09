@@ -644,6 +644,8 @@ export const enUS= {
   'Deadline reminder': 'Deadline reminder',
   'First visibility reminder': 'First visibility reminder',
   Comments: 'Comments',
+  // Adhoc M6 (WS-G): optimistic edit check (edit_conflict).
+  'Task was changed by someone else': 'Task was changed by someone else',
   // Adhoc dashboard (M5/F8) - modals + history tab.
   Period: 'Period',
   Filters: 'Filters',

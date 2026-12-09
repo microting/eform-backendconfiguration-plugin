@@ -305,6 +305,15 @@ public class AdhocController : Controller
         }, "ErrorWhileUploadingAdhocPhoto");
     }
 
+    /// <summary>Explicit photo removal (spec §10.3); removing an already removed photo answers with the task.</summary>
+    [HttpDelete]
+    [Route("{id:int}/photos/{photoId:int}")]
+    public async Task<OperationDataResult<AdhocTaskModel>> RemovePhoto(int id, int photoId)
+    {
+        return await ExecuteAsync(actor => _adhocService.RemovePhoto(actor, id, photoId),
+            "ErrorWhileRemovingAdhocPhoto");
+    }
+
     [HttpGet]
     [Route("photos/{photoId:int}")]
     public async Task<IActionResult> GetPhoto(int photoId)

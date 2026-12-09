@@ -39,7 +39,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>Unauthenticated</c> before the service is reached.
 ///
 /// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
-/// <c>RemovePhoto</c> S2 (WS-G), <c>Reassign</c> S5 (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> /
+/// <c>Reassign</c> S5 (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> /
 /// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
 /// their slice (spec §17.2).
 /// </summary>
@@ -76,16 +76,32 @@ public class AdhocGrpcService(
         return response;
     }
 
+    /// <summary>
+    /// No cursor: today's full list. A cursor: the delta (spec §10.1). The client treats <c>visible_task_ids</c> as
+    /// the authority and fetches with <c>GetTask</c> every id it does not hold (access gained without a row change is
+    /// only there, not in <c>tasks</c>); see <see cref="IBackendConfigurationAdhocService.ListTasksDelta"/>.
+    /// </summary>
     public override async Task<ListTasksResponse> ListTasks(ListTasksRequest request, ServerCallContext context)
     {
         var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var scope = MapScope(request.Scope);
         var propertyId = ParseOptionalId(request.PropertyId);
 
-        var tasks = await adhocService.ListTasks(actor, scope, propertyId).ConfigureAwait(false);
-
         var response = new ListTasksResponse();
-        response.Tasks.AddRange(tasks.Select(MapTask));
+        if (string.IsNullOrEmpty(request.Cursor))
+        {
+            // Old clients send no cursor: today's full list, no delta fields (§11.2).
+            var tasks = await adhocService.ListTasks(actor, scope, propertyId).ConfigureAwait(false);
+            response.Tasks.AddRange(tasks.Select(MapTask));
+            return response;
+        }
+
+        var delta = await adhocService.ListTasksDelta(actor, scope, propertyId, request.Cursor).ConfigureAwait(false);
+        response.Tasks.AddRange(delta.Tasks.Select(MapTask));
+        response.RemovedTaskIds.AddRange(delta.RemovedTaskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        response.VisibleTaskIds.AddRange(delta.VisibleTaskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        response.NextCursor = delta.NextCursor;
+        response.FullResync = delta.FullResync;
         return response;
     }
 
@@ -161,6 +177,16 @@ public class AdhocGrpcService(
 
         var task = await RunAsync(() => adhocService.AddComment(actor, taskId, request.Text ?? string.Empty, NullIfEmpty(request.ClientRequestId)))
             .ConfigureAwait(false);
+        return new TaskResponse { Task = MapTask(task) };
+    }
+
+    public override async Task<TaskResponse> RemovePhoto(RemoveTaskPhotoRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var taskId = ParseRequiredId(request.TaskId, "task_id");
+        var photoId = ParseRequiredId(request.PhotoId, "photo_id");
+
+        var task = await RunAsync(() => adhocService.RemovePhoto(actor, taskId, photoId)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 

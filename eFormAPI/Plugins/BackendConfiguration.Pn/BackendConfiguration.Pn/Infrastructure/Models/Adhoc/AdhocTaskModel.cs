@@ -157,9 +157,10 @@ public class AdhocTaskCreateModel
     /// only be uploaded, via <c>SavePhoto</c>, against an existing task id).
     /// On <c>UpdateTask</c> this is the reconciliation set: any existing
     /// photo row for the task whose id is missing from this list is
-    /// soft-deleted; ids not belonging to the task are ignored.
+    /// soft-deleted; ids not belonging to the task are ignored. Only the caller's own and legacy photos are
+    /// removed this way (decision G5). Null = leave the photos alone (REST <c>PUT</c>, decision G6).
     /// </summary>
-    public List<int> PhotoIds { get; set; } = [];
+    public List<int>? PhotoIds { get; set; }
 
     public DateTime? VisibleFrom { get; set; }
     public DateTime? Deadline { get; set; }
@@ -171,7 +172,9 @@ public class AdhocTaskCreateModel
     public int DeadlineReminderTimeMinutes { get; set; } = 480;
 
     public int ExecutionRule { get; set; }
-    public List<int> AssignedWorkerIds { get; set; } = [];
+
+    /// <summary>Null = leave the assignees alone on update (decision G6); empty on create.</summary>
+    public List<int>? AssignedWorkerIds { get; set; }
 
     // --- M6 (spec §17.1); the service ignores them until their slice (WS-G/WS-H/WS-J). ---
     public string? ClientRequestId { get; set; }

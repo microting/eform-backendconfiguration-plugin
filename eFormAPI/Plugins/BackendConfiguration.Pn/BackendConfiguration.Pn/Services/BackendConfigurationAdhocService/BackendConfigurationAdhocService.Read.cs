@@ -28,6 +28,7 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -42,6 +43,7 @@ using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -52,6 +54,24 @@ public partial class BackendConfigurationAdhocService
     public async Task<List<AdhocTaskModel>> ListTasks(AdhocActor actor, TaskScopeFilter scope, int? propertyId)
     {
         var access = await accessResolver.ResolveAsync(actor);
+        var visible = await LoadVisibleAsync(access, scope, propertyId);
+
+        var result = new List<AdhocTaskModel>(visible.Count);
+        foreach (var (task, assigned) in visible)
+        {
+            result.Add(await MapToModelAsync(task, assigned));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The live tasks <paramref name="access"/> may See in <paramref name="scope"/>, newest first, with their assigned
+    /// sites. Shared by the full and the delta list, so the delta's visible set is exactly the full list's ids.
+    /// </summary>
+    private async Task<List<(AdhocTaskEntity Task, List<int> Assigned)>> LoadVisibleAsync(AdhocAccess access,
+        TaskScopeFilter scope, int? propertyId)
+    {
         var query = await VisibleTasksAsync(
             dbContext.AdhocTasks.Where(t => t.WorkflowState != Constants.WorkflowStates.Removed), access);
 
@@ -70,14 +90,14 @@ public partial class BackendConfigurationAdhocService
         var assignmentsByTask = await LoadAssignedWorkerIdsAsync(taskIds);
 
         // The SQL above is the visibility rule; the policy check per row keeps the two from drifting apart.
-        var result = new List<AdhocTaskModel>(candidates.Count);
+        var result = new List<(AdhocTaskEntity, List<int>)>(candidates.Count);
         foreach (var task in candidates.OrderByDescending(t => t.CreatedAt))
         {
             var facts = await LoadFactsAsync(task);
             var assigned = assignmentsByTask.GetValueOrDefault(task.Id, []);
             if (AdhocPolicy.Allows(AdhocOperation.See, access, facts) && MatchesScope(task, scope, access, facts, assigned))
             {
-                result.Add(await MapToModelAsync(task, assigned));
+                result.Add((task, assigned));
             }
         }
 
@@ -420,5 +440,85 @@ public partial class BackendConfigurationAdhocService
         var page = sorted.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
 
         return new Paged<AdhocTaskHistoryRowModel> { Total = sorted.Count, Entities = page };
+    }
+
+    // --- Delta list (spec §10.1, WS-G) ---
+
+    /// <summary>Rows written up to this long before the cursor are sent again (commit order and pod clock skew).</summary>
+    private static readonly TimeSpan DeltaOverlap = TimeSpan.FromSeconds(5);
+
+    /// <summary>A cursor older than this answers with a full resync.</summary>
+    private static readonly TimeSpan DeltaMaxCursorAge = TimeSpan.FromDays(30);
+
+    public async Task<AdhocTaskDeltaModel> ListTasksDelta(AdhocActor actor, TaskScopeFilter scope, int? propertyId,
+        string cursor)
+    {
+        // Taken before the reads: a write that commits during them is sent again next time, never lost.
+        var now = DateTime.UtcNow;
+        var access = await accessResolver.ResolveAsync(actor);
+        var visible = await LoadVisibleAsync(access, scope, propertyId);
+        var result = new AdhocTaskDeltaModel
+        {
+            NextCursor = now.Ticks.ToString(CultureInfo.InvariantCulture),
+            VisibleTaskIds = visible.Select(v => v.Task.Id).ToList(),
+        };
+
+        var since = ParseDeltaCursor(cursor, now);
+        result.FullResync = since == null;
+        var threshold = since - DeltaOverlap;
+
+        foreach (var (task, assigned) in visible)
+        {
+            if (threshold == null || (task.UpdatedAt ?? task.CreatedAt) > threshold)
+            {
+                result.Tasks.Add(await MapToModelAsync(task, assigned));
+            }
+        }
+
+        if (threshold != null)
+        {
+            result.RemovedTaskIds = await RemovedSinceAsync(access, propertyId, threshold.Value);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The cursor as UTC, or null (full resync) when it is unparsable, older than 30 days, or further in the future
+    /// than the overlap (a cursor this server never issued, or a clock that jumped).
+    /// </summary>
+    private static DateTime? ParseDeltaCursor(string cursor, DateTime now)
+    {
+        if (!long.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            || ticks > DateTime.MaxValue.Ticks)
+        {
+            return null;
+        }
+
+        var since = new DateTime(ticks, DateTimeKind.Utc);
+        return since < now - DeltaMaxCursorAge || since > now + DeltaOverlap ? null : since;
+    }
+
+    /// <summary>
+    /// Decision G8: tasks soft-deleted after <paramref name="threshold"/> on the caller's properties. A removed task's
+    /// recipients can no longer be evaluated exactly; an id the client does not hold is harmless.
+    /// </summary>
+    private async Task<List<int>> RemovedSinceAsync(AdhocAccess access, int? propertyId, DateTime threshold)
+    {
+        var query = dbContext.AdhocTasks.Where(t =>
+            t.WorkflowState == Constants.WorkflowStates.Removed && t.UpdatedAt > threshold);
+
+        if (access.LeaderScopePropertyIds != null || access.Actor.Channel == AdhocChannel.App)
+        {
+            var propertyIds = access.EmployeePropertyIds.Union(access.LeaderPropertyIds).ToList();
+            query = query.Where(t => propertyIds.Contains(t.PropertyId));
+        }
+
+        if (propertyId.HasValue)
+        {
+            query = query.Where(t => t.PropertyId == propertyId.Value);
+        }
+
+        return await query.Select(t => t.Id).ToListAsync();
     }
 }

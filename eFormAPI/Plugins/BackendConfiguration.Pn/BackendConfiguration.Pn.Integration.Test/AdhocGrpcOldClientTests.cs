@@ -415,11 +415,12 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
 
     /// <summary>
     /// The app's stream: one meta (task_id, content_type), then raw chunks; download consumes
-    /// the leading meta and concatenates the chunks. The photo then rides on the task until an
-    /// UpdateTask from the creator leaves its id out.
+    /// the leading meta and concatenates the chunks. Intended change in #1573 (decision G5): the creator's old app
+    /// saving a keep-set without the assignee's photo (it has not synced it yet) no longer removes it - an omitting
+    /// update removes only the caller's own and legacy photos (see the next test).
     /// </summary>
     [Test]
-    public async Task UploadPhoto_ThenGetPhoto_RoundTripsTheBytes_AndUpdateTaskOmittingItRemovesIt()
+    public async Task UploadPhoto_ThenGetPhoto_RoundTripsTheBytes_AndTheAssigneesPhotoSurvivesTheCreatorsOmittingUpdate()
     {
         var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
         var core = await GetCore();
@@ -444,6 +445,31 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
         Assert.That(writer.Written.Skip(1).Select(c => c.KindCase), Has.All.EqualTo(PhotoChunk.KindOneofCase.Chunk));
         Assert.That(writer.Written.Skip(1).SelectMany(c => c.Chunk.ToByteArray()).ToArray(), Is.EqualTo(bytes));
         Assert.That(listed.Photos.Select(p => (p.Id, p.ContentType)), Is.EqualTo(new[] { (uploaded.PhotoId, "image/jpeg") }));
+
+        var request = AppUpdateRequest(listed);
+        request.PhotoIds.Clear();
+        var updated = (await creatorApp.UpdateTask(request, Ctx())).Task;
+
+        Assert.That(updated.Photos.Select(p => p.Id), Is.EqualTo(new[] { uploaded.PhotoId }),
+            "the assignee's photo survives the creator's omitting update");
+    }
+
+    /// <summary>The creator's own photo is still removed when its old app saves a keep-set without it.</summary>
+    [Test]
+    public async Task UpdateTask_OmittingTheCreatorsOwnPhoto_RemovesIt()
+    {
+        var property = await CreatePropertyAsync("Farm A", Creator, Assignee);
+        var core = await GetCore();
+        var creatorApp = As(Creator, core: core);
+        var created = (await creatorApp.CreateTask(AppCreateRequest(property.Id, assigned: [Assignee]), Ctx())).Task;
+        var upload = new List<UploadPhotoChunk>
+        {
+            new() { Meta = new UploadPhotoMeta { TaskId = created.Id, ContentType = "image/jpeg" } },
+            new() { Chunk = ByteString.CopyFrom([1, 2, 3]) },
+        };
+        await creatorApp.UploadPhoto(new ChunkReader(upload), Ctx());
+        var listed = (await ListAsync(Creator)).Single();
+        Assert.That(listed.Photos, Has.Count.EqualTo(1));
 
         var request = AppUpdateRequest(listed);
         request.PhotoIds.Clear();

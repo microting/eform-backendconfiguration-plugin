@@ -626,6 +626,8 @@ export const da = {
   'Deadline reminder': 'Påmindelse om frist',
   'First visibility reminder': 'Påmindelse ved første visning',
   Comments: 'Kommentarer',
+  // Adhoc M6 (WS-G): optimistic edit check (edit_conflict).
+  'Task was changed by someone else': 'Opgaven er ændret af en anden',
   // Adhoc dashboard (M5/F8) - modals + history tab.
   Period: 'Periode',
   Filters: 'Filtre',

@@ -51,22 +51,57 @@ public partial class BackendConfigurationAdhocService
 {
     public async Task<AdhocTaskModel> AddComment(AdhocActor actor, int taskId, string text, string? clientRequestId = null)
     {
+        var key = AdhocIdempotency.Normalize(clientRequestId);
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.Comment, access, facts);
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
 
+        // §10.2: a retried comment (same task, author and key) adds nothing and answers with the task.
+        if (key == null || await FindOwnCommentAsync(actor, taskId, key) == null)
+        {
+            await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key,
+                () => InsertCommentAsync(access, task, text, key),
+                () => FindOwnCommentAsync(actor, taskId, key!));
+        }
+
+        // The insert touched UpdatedAt behind the tracker (and a recovery cleared it): read the row once more.
+        task = await LoadTaskOrThrowAsync(taskId);
+        await dbContext.Entry(task).ReloadAsync();
+        return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
+    }
+
+    /// <summary>The comment stamped with its author (also what the actor-bound replay lookup matches); touches the task.</summary>
+    private async Task<AdhocTaskComment> InsertCommentAsync(AdhocAccess access, AdhocTaskEntity task, string text,
+        string? key)
+    {
+        var actor = access.Actor;
         var comment = new AdhocTaskComment
         {
-            AdhocTaskId = taskId,
+            AdhocTaskId = task.Id,
             AuthorWorkerId = access.StampSiteFor(task.PropertyId) ?? 0,
             AuthorKind = actor.Kind,
             AuthorUserId = actor.Kind == AdhocActorKind.User ? actor.UserId : null,
             AuthorName = actor.Name,
             Text = text,
+            ClientRequestId = key,
         };
         await comment.Create(dbContext);
+        await AdhocWrite.TouchAsync(dbContext, task.Id);
+        return comment;
+    }
 
-        return await MapToModelAsync(task, assignedWorkerIds);
+    /// <summary>This actor's comment on the task under the key; removed comments count (a key is spent once used).</summary>
+    private Task<AdhocTaskComment?> FindOwnCommentAsync(AdhocActor actor, int taskId, string clientRequestId)
+    {
+        if (AdhocActorKey.For(actor) is not { } owner)
+        {
+            return Task.FromResult<AdhocTaskComment?>(null);
+        }
+
+        var (kind, siteIds, userId) = owner;
+        return dbContext.AdhocTaskComments.AsNoTracking().FirstOrDefaultAsync(c =>
+            c.AdhocTaskId == taskId && c.ClientRequestId == clientRequestId && c.AuthorKind == kind
+            && ((kind == AdhocActorKind.Worker && siteIds.Contains(c.AuthorWorkerId))
+                || (kind == AdhocActorKind.User && c.AuthorUserId == userId)));
     }
 
     // --- Photos (IAdhocPhotoStorage + SDK UploadedData) ---
@@ -79,9 +114,16 @@ public partial class BackendConfigurationAdhocService
         }
 
         var extension = NormalizePhotoExtension(contentType);
+        var key = AdhocIdempotency.Normalize(clientRequestId);
 
-        var (_, access, facts) = await LoadForAsync(actor, taskId);
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.AddPhoto, access, facts);
+
+        // §10.2: a retried upload answers with the photo the first call stored, before any bytes are written.
+        if (key != null && await FindOwnUploadAsync(actor, taskId, key) is { } existing)
+        {
+            return existing.PhotoId;
+        }
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var sdkDbContext = core.DbContextHelper.GetDbContext();
@@ -136,15 +178,60 @@ public partial class BackendConfigurationAdhocService
             throw;
         }
 
-        var photo = new AdhocTaskPhoto
-        {
-            AdhocTaskId = taskId,
-            UploadedDataId = uploadedData.Id,
-            ContentType = contentType,
-        };
-        await photo.Create(dbContext).ConfigureAwait(false);
+        var stored = await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key,
+            async () =>
+            {
+                var photo = new AdhocTaskPhoto
+                {
+                    AdhocTaskId = taskId,
+                    UploadedDataId = uploadedData.Id,
+                    ContentType = contentType,
+                    UploadedByWorkerId = access.StampSiteFor(task.PropertyId),
+                    UploadedByUserId = actor.Kind == AdhocActorKind.User ? actor.UserId : null,
+                };
+                await photo.Create(dbContext);
+                // Decision G4: the event carries the photo id, so a replay can answer with it. It also touches the task.
+                var payload = new AdhocPhotoPayload(photo.Id);
+                await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.PhotoAdded,
+                    payload, key);
+                return payload;
+            },
+            () => FindOwnUploadAsync(actor, taskId, key!),
+            // Ours is rolled back, so its UploadedData row goes too. The blob stays behind (IAdhocPhotoStorage has no
+            // delete); nothing references it.
+            async () =>
+            {
+                try
+                {
+                    await uploadedData.Delete(sdkDbContext).ConfigureAwait(false);
+                }
+                catch (Exception cleanupException)
+                {
+                    SentrySdk.CaptureException(cleanupException);
+                }
+            });
+        return stored.PhotoId;
+    }
 
-        return photo.Id;
+    private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);
+
+    /// <summary>This actor's PhotoAdded event under the key (the actor stamp on the event), as its payload.</summary>
+    private async Task<AdhocPhotoPayload?> FindOwnUploadAsync(AdhocActor actor, int taskId, string clientRequestId)
+    {
+        if (AdhocActorKey.For(actor) is not { } owner)
+        {
+            return null;
+        }
+
+        var (kind, siteIds, userId) = owner;
+        var payload = await dbContext.AdhocTaskEvents.AsNoTracking()
+            .Where(e => e.AdhocTaskId == taskId && e.ClientRequestId == clientRequestId
+                        && e.Type == AdhocEventType.PhotoAdded && e.ActorKind == kind
+                        && ((kind == AdhocActorKind.Worker && e.ActorSiteId != null && siteIds.Contains(e.ActorSiteId.Value))
+                            || (kind == AdhocActorKind.User && e.ActorUserId == userId)))
+            .Select(e => e.PayloadJson)
+            .FirstOrDefaultAsync();
+        return string.IsNullOrEmpty(payload) ? null : JsonSerializer.Deserialize<AdhocPhotoPayload>(payload, PayloadJson);
     }
 
     public async Task<(Stream Content, string ContentType)> GetPhoto(AdhocActor actor, int photoId)
@@ -182,5 +269,31 @@ public partial class BackendConfigurationAdhocService
                 $"contentType must be image/jpeg, image/jpg, or image/png (was '{contentType}').",
                 nameof(contentType)),
         };
+    }
+
+    // --- Explicit photo removal (spec §10.3, WS-G) ---
+
+    public async Task<AdhocTaskModel> RemovePhoto(AdhocActor actor, int taskId, int photoId)
+    {
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        var photo = await dbContext.AdhocTaskPhotos.FirstOrDefaultAsync(p => p.Id == photoId && p.AdhocTaskId == taskId)
+                    ?? throw new AdhocTaskPhotoNotFoundException(photoId);
+        AdhocPolicy.Require(AdhocOperation.RemovePhoto, access,
+            facts with { PhotoUploadedByWorkerId = photo.UploadedByWorkerId, PhotoUploadedByUserId = photo.UploadedByUserId });
+
+        if (photo.WorkflowState != Constants.WorkflowStates.Removed)
+        {
+            await AdhocWrite.InTransactionAsync(dbContext, async () =>
+            {
+                await photo.Delete(dbContext);
+                // Decision G4: the event names the photo. It also touches the task.
+                await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.PhotoRemoved,
+                    new AdhocPhotoPayload(photoId));
+                return true;
+            });
+            await dbContext.Entry(task).ReloadAsync();
+        }
+
+        return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
     }
 }

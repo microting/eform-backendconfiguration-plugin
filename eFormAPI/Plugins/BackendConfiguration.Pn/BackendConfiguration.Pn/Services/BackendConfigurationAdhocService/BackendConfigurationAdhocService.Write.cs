@@ -51,6 +51,7 @@ public partial class BackendConfigurationAdhocService
 {
     public async Task<AdhocTaskModel> CreateTask(AdhocActor actor, AdhocTaskCreateModel model)
     {
+        var clientRequestId = AdhocIdempotency.Normalize(model.ClientRequestId);
         await ValidateAreaBelongsToPropertyAsync(model.AreaId, model.PropertyId);
 
         var access = await accessResolver.ResolveAsync(actor);
@@ -58,6 +59,49 @@ public partial class BackendConfigurationAdhocService
         var workerId = access.StampSiteFor(model.PropertyId) ?? 0;
         var folderId = await CreateFolderIdAsync(access, model);
 
+        // §10.2: a retried create (same creator, same key) answers with the task the first call made.
+        if (clientRequestId != null && await ReplayCreatedTaskAsync(actor, clientRequestId) is { } replay)
+        {
+            return replay;
+        }
+
+        return await AdhocIdempotency.InsertOrRecoverAsync(dbContext, clientRequestId,
+            () => InsertTaskAsync(access, model, workerId, folderId, clientRequestId),
+            () => ReplayCreatedTaskAsync(actor, clientRequestId!));
+    }
+
+    /// <summary>
+    /// The task this actor created under the key, removed rows included (WS-C); null when there is none. A replay of
+    /// a task deleted since is <see cref="AdhocTaskNotFoundException"/>.
+    /// </summary>
+    private async Task<AdhocTaskModel?> ReplayCreatedTaskAsync(AdhocActor actor, string clientRequestId)
+    {
+        if (AdhocActorKey.For(actor) is not { } owner)
+        {
+            return null;
+        }
+
+        var (kind, siteIds, userId) = owner;
+        var task = await dbContext.AdhocTasks.FirstOrDefaultAsync(t =>
+            t.ClientRequestId == clientRequestId && t.CreatedByKind == kind
+            && ((kind == AdhocActorKind.Worker && siteIds.Contains(t.CreatedByWorkerId))
+                || (kind == AdhocActorKind.User && t.CreatedByEformUserId == userId)));
+        if (task == null)
+        {
+            return null;
+        }
+
+        if (task.WorkflowState == Constants.WorkflowStates.Removed)
+        {
+            throw new AdhocTaskNotFoundException(task.Id);
+        }
+
+        return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(task.Id));
+    }
+
+    private async Task<AdhocTaskModel> InsertTaskAsync(AdhocAccess access, AdhocTaskCreateModel model, int workerId,
+        int? folderId, string? clientRequestId)
+    {
         var entity = new AdhocTaskEntity
         {
             Title = model.Title,
@@ -76,7 +120,9 @@ public partial class BackendConfigurationAdhocService
             FolderId = folderId,
             Completed = false,
             Archived = false,
+            ClientRequestId = clientRequestId,
         };
+        // CreatedByWorkerId/Kind/EformUserId are also what the actor-bound replay lookup matches.
         StampCreator(entity, access);
         await entity.Create(dbContext);
 
@@ -86,7 +132,7 @@ public partial class BackendConfigurationAdhocService
             await tagJoin.Create(dbContext);
         }
 
-        var assignedWorkerIds = model.AssignedWorkerIds.Distinct().ToList();
+        var assignedWorkerIds = (model.AssignedWorkerIds ?? []).Distinct().ToList();
         foreach (var assignedWorkerId in assignedWorkerIds)
         {
             var assignment = new AdhocTaskAssignment { AdhocTaskId = entity.Id, WorkerId = assignedWorkerId };
@@ -158,26 +204,50 @@ public partial class BackendConfigurationAdhocService
         // The task may only land on a property the actor may create on (the same or a new one).
         AdhocPolicy.Require(AdhocOperation.Create, access, null, model.PropertyId);
 
-        task.Title = model.Title;
-        task.Description = model.Description;
-        task.Urgent = model.Urgent;
-        task.PropertyId = model.PropertyId;
-        task.AreaId = model.AreaId;
-        task.VisibleFrom = model.VisibleFrom;
-        task.Deadline = model.Deadline;
-        task.VisibleReminder = model.VisibleReminder;
-        task.DeadlineReminder = model.DeadlineReminder;
-        task.DeadlineReminderRepeat = model.DeadlineReminderRepeat;
-        task.VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes;
-        task.DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes;
-        task.ExecutionRule = model.ExecutionRule;
-        await task.Update(dbContext);
+        return await AdhocWrite.InTransactionAsync(dbContext, async () =>
+        {
+            // §10.4: claim the edit by bumping EditVersion only while it is still the version the client edited
+            // (0 = no check, old clients). One conditional UPDATE, so of two saves racing on one version exactly one
+            // wins and the other is edit_conflict before anything is written. Comments, photos and touches never bump.
+            var claim = dbContext.AdhocTasks.Where(t => t.Id == taskId);
+            if (model.ExpectedEditVersion > 0)
+            {
+                claim = claim.Where(t => t.EditVersion == model.ExpectedEditVersion);
+            }
 
-        var assignedWorkerIds = await ReconcileAssignmentsAsync(taskId, access.StampSiteFor(model.PropertyId) ?? 0, model.AssignedWorkerIds);
-        await ReconcileTagsAsync(taskId, model.TagIds);
-        await ReconcilePhotosAsync(taskId, model.PhotoIds);
+            if (await claim.ExecuteUpdateAsync(s => s.SetProperty(t => t.EditVersion, t => t.EditVersion + 1)) == 0)
+            {
+                throw new AdhocPreconditionException(AdhocPreconditionException.EditConflict);
+            }
 
-        return await WithFolderPathAsync(await MapToModelAsync(task, assignedWorkerIds));
+            await dbContext.Entry(task).ReloadAsync();
+            task.Title = model.Title;
+            task.Description = model.Description;
+            task.Urgent = model.Urgent;
+            task.PropertyId = model.PropertyId;
+            task.AreaId = model.AreaId;
+            task.VisibleFrom = model.VisibleFrom;
+            task.Deadline = model.Deadline;
+            task.VisibleReminder = model.VisibleReminder;
+            task.DeadlineReminder = model.DeadlineReminder;
+            task.DeadlineReminderRepeat = model.DeadlineReminderRepeat;
+            task.VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes;
+            task.DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes;
+            task.ExecutionRule = model.ExecutionRule;
+            await task.Update(dbContext);
+
+            // Null lists (REST PUT, decision G6) and the skip flags (new apps, §11.2) leave assignees/photos alone.
+            var assignedWorkerIds = !model.SkipAssigneeReconcile && model.AssignedWorkerIds != null
+                ? await ReconcileAssignmentsAsync(taskId, access.StampSiteFor(model.PropertyId) ?? 0, model.AssignedWorkerIds)
+                : await LoadAssignedWorkerIdsAsync(taskId);
+            await ReconcileTagsAsync(taskId, model.TagIds);
+            if (!model.SkipPhotoReconcile && model.PhotoIds != null)
+            {
+                await ReconcilePhotosAsync(access, task, model.PhotoIds);
+            }
+
+            return await WithFolderPathAsync(await MapToModelAsync(task, assignedWorkerIds));
+        });
     }
 
     public async Task<AdhocTaskModel> CopyTask(AdhocActor actor, int taskId, bool includeComments)
