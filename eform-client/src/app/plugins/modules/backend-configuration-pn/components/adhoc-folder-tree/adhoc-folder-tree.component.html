@@ -56,13 +56,13 @@
   </div>
 
   <div class="adhoc-folder-tree__foldall" *ngIf="hasParents">
-    <button type="button" class="btn-link" id="adhocFolderExpandAll" (click)="expandAll()">{{ 'Expand all' | translate }}</button>
-    <button type="button" class="btn-link" id="adhocFolderCollapseAll" (click)="collapseAll()">{{ 'Collapse all' | translate }}</button>
+    <button type="button" class="adhoc-link-btn" id="adhocFolderExpandAll" (click)="expandAll()">{{ 'Expand all' | translate }}</button>
+    <button type="button" class="adhoc-link-btn" id="adhocFolderCollapseAll" (click)="collapseAll()">{{ 'Collapse all' | translate }}</button>
   </div>
 
   <ng-container *ngIf="canManage">
     <div class="adhoc-folder-tree__new" *ngIf="!creating; else createTpl">
-      <button type="button" class="btn-link" id="adhocNewFolderBtn" (click)="startCreate()">
+      <button type="button" class="adhoc-link-btn" id="adhocNewFolderBtn" (click)="startCreate()">
         <mat-icon>create_new_folder</mat-icon>
         <span *ngIf="newFolderParentId != null">{{ 'New folder in {{path}}' | translate: {path: newFolderParentPath} }}</span>
         <span *ngIf="newFolderParentId == null">{{ 'New top-level folder' | translate }}</span>
