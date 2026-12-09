@@ -30,6 +30,8 @@ import {
   AdhocFolderDeleteModalComponent,
   AdhocHistoryComponent,
   AdhocPhotoDeleteModalComponent,
+  AdhocRuleEnableModalComponent,
+  AdhocRulesComponent,
   AdhocTableComponent,
   AdhocTaskDrawerComponent,
 } from './components';
@@ -77,6 +79,8 @@ import {
     AdhocAreaCreateModalComponent,
     AdhocAreaAdminModalComponent,
     AdhocFolderDeleteModalComponent,
+    AdhocRulesComponent,
+    AdhocRuleEnableModalComponent,
   ],
   providers: [],
 })
