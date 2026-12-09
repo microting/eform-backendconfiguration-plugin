@@ -8,7 +8,8 @@ import { UI_TIMEOUT } from '../wait-helpers';
 /**
  * Adhoc M6 side panel — "Ny opgave" sent at once, the footer (Markér udført, Arkivér, Gendan, Slet) and "…" Kopiér
  * (WS-O, spec §18 Web 2-3), then screenshots of the panel in both themes for review (CI artifact
- * adhoc-panel-screenshots). Shard zk loads no DB dump: the first test seeds a property and a worker through the UI.
+ * adhoc-panel-screenshots). Shard zl (split from zk so each shard stays under 3 minutes) loads no DB dump: the first
+ * test seeds a property and a worker through the UI.
  */
 const rand = generateRandmString(6).toLowerCase();
 const property = makeProperty('adhoc-footer', '7272727');

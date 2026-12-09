@@ -122,8 +122,8 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await expect(page.locator('#adhocDraftBar')).toHaveCount(0);
   });
 
-  test('two leaders edit the same task: the second Gem gets one "Opgaven er ændret af en anden" and the other title', async ({ page, context }) => {
-    // Two pages, two task loads, two Gem round-trips and one reload.
+  test('two leaders edit the same task: the second Gem keeps its draft, one message, and saves on the new version', async ({ page, context }) => {
+    // Two pages, two task loads, three Gem round-trips and one reload.
     test.setTimeout(90000);
     const first = new BackendConfigurationAdhocPage(page);
     await first.loginAndOpenAdhoc();
@@ -137,18 +137,23 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await second.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await second.search(rand);
     await second.openTask(renamed);
-    const theirs = `Skiftet af en anden ${rand}`;
-    await second.fillTitle(theirs);
+    await second.fillTitle(`Skiftet af en anden ${rand}`);
     await second.saveEditedDrawer();
     await otherPage.close();
 
-    await first.fillTitle(`Mit forslag ${rand}`);
-    await page.locator('#adhocDraftSave').click();
+    const mine = `Mit forslag ${rand}`;
+    await first.fillTitle(mine);
+    await Promise.all([first.waitForAdhocApi('stale Gem', 'PUT', '\\d+'), page.locator('#adhocDraftSave').click()]);
     const conflictToasts = page.locator('#toast-container .toast-error');
     await expect(conflictToasts).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(conflictToasts).toContainText('Opgaven er ændret af en anden');
-    // The panel reloaded: the other leader's title, no draft left.
-    await expect(first.drawerTitleInput()).toHaveValue(theirs, { timeout: UI_TIMEOUT });
+    await expect(conflictToasts).toContainText('Opgaven er ændret af en anden. Dine ændringer er bevaret');
+    // The draft survived the conflict: still my title, still unsaved.
+    await expect(first.drawerTitleInput()).toHaveValue(mine);
+    await expect(page.locator('#adhocDraftBar')).toBeVisible();
+
+    // Gem again goes through on the new version.
+    await first.saveEditedDrawer();
+    await expect(first.row(mine)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(page.locator('#adhocDraftBar')).toHaveCount(0);
   });
 });
