@@ -32,6 +32,6 @@ export class BackendConfigurationPnAppVersionPolicyService {
 
   /** Invalid input comes back as success=false with a message (HTTP 200). */
   update(model: AppVersionPolicyUpdateModel): Observable<OperationResult> {
-    return this.apiBaseService.put(BackendConfigurationPnAppVersionPolicyMethods.AppVersionPolicy, model);
+    return this.apiBaseService.putNoToast(BackendConfigurationPnAppVersionPolicyMethods.AppVersionPolicy, model);
   }
 }

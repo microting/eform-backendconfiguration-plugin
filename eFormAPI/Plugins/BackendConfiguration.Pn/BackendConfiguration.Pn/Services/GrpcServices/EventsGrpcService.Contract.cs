@@ -140,8 +140,8 @@ public partial class EventsGrpcService
         var response = new GetServerInfoResponse { ContractVersion = ContractVersion };
         response.Capabilities.AddRange(ContractCapabilities);
         var settings = appSettings?.Value;
-        response.MinAppVersionAndroid = settings?.MinAppVersionAndroid ?? "";
-        response.MinAppVersionIos = settings?.MinAppVersionIos ?? "";
+        response.MinAppVersionAndroid = (settings?.MinAppVersionAndroid ?? "").Trim();
+        response.MinAppVersionIos = (settings?.MinAppVersionIos ?? "").Trim();
         return response;
     }
 

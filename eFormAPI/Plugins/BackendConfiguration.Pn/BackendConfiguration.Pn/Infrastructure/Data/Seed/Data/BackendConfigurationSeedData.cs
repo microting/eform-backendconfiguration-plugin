@@ -29,7 +29,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 
 public class BackendConfigurationSeedData : IPluginConfigurationSeedData
 {
-    private const string TagBackendConfigurationSettingsName = "BackendConfigurationSettings";
+    internal const string TagBackendConfigurationSettingsName = "BackendConfigurationSettings";
     public PluginConfigurationValue[] Data =>
     [
         new PluginConfigurationValue

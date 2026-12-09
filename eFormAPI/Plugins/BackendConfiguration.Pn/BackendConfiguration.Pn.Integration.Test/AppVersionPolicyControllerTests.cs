@@ -11,7 +11,7 @@ using NSubstitute;
 
 namespace BackendConfiguration.Pn.Integration.Test;
 
-/// <summary>Per-customer minimum app versions: anyone signed in reads, only the first user writes. No database.</summary>
+/// <summary>Per-customer minimum app versions: anyone signed in reads, only the first user writes. No database: validation and guards only; persistence is in AppVersionPolicyControllerDbTests.</summary>
 [TestFixture]
 public class AppVersionPolicyControllerTests
 {
@@ -23,12 +23,6 @@ public class AppVersionPolicyControllerTests
         var settings = new BackendConfigurationBaseSettings { MinAppVersionAndroid = "4.0.0", MinAppVersionIos = "4.0.1" };
         var options = Substitute.For<IPluginDbOptions<BackendConfigurationBaseSettings>>();
         options.Value.Returns(settings);
-        options.UpdateDb(Arg.Any<Action<BackendConfigurationBaseSettings>>(), Arg.Any<IPluginDbContext>(), Arg.Any<int>())
-            .Returns(ci =>
-            {
-                ci.Arg<Action<BackendConfigurationBaseSettings>>()(settings);
-                return Task.CompletedTask;
-            });
         var controller = new AppVersionPolicyController(options, LederTestData.Caller(userId, firstUserId: FirstUser), null!);
         return (controller, settings);
     }
@@ -52,22 +46,11 @@ public class AppVersionPolicyControllerTests
         Assert.That(result.Model.CanEdit, Is.False);
     }
 
-    [Test]
-    public async Task Put_Valid_PersistsAndGetReturnsNewValues()
-    {
-        var (c, s) = Build(FirstUser);
-        var put = await c.Put(new AppVersionPolicyModel { MinAppVersionAndroid = " 4.1.28 ", MinAppVersionIos = "4.1" });
-        Assert.That(put.Success, Is.True);
-        Assert.That(s.MinAppVersionAndroid, Is.EqualTo("4.1.28"));
-        Assert.That(s.MinAppVersionIos, Is.EqualTo("4.1"));
-        var get = await c.Get();
-        Assert.That(get.Model.MinAppVersionAndroid, Is.EqualTo("4.1.28"));
-        Assert.That(get.Model.MinAppVersionIos, Is.EqualTo("4.1"));
-    }
-
     [TestCase("4.x")]
     [TestCase("latest")]
     [TestCase("4.1.28.1.2")]
+    [TestCase("99999999999")]
+    [TestCase("4.99999999999.0")]
     public async Task Put_Invalid_FailsAndLeavesValues(string bad)
     {
         foreach (var model in new[]
@@ -82,16 +65,6 @@ public class AppVersionPolicyControllerTests
             Assert.That(s.MinAppVersionAndroid, Is.EqualTo("4.0.0"));
             Assert.That(s.MinAppVersionIos, Is.EqualTo("4.0.1"));
         }
-    }
-
-    [Test]
-    public async Task Put_Empty_ClearsMinimum()
-    {
-        var (c, s) = Build(FirstUser);
-        var put = await c.Put(new AppVersionPolicyModel { MinAppVersionAndroid = "", MinAppVersionIos = "  " });
-        Assert.That(put.Success, Is.True);
-        Assert.That(s.MinAppVersionAndroid, Is.EqualTo(""));
-        Assert.That(s.MinAppVersionIos, Is.EqualTo(""));
     }
 
     [Test]
