@@ -36,6 +36,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Services.BackendConfigurationAdhocService;
 using Services.BackendConfigurationAdhocService.Access;
+using Services.BackendConfigurationAdhocService.Rules;
 using Services.BackendConfigurationLocalizationService;
 
 /// <summary>
@@ -248,6 +249,26 @@ public class AdhocController : Controller
         return await ExecuteAsync(
             actor => _adhocService.ListWorkers(actor, propertyId),
             "ErrorWhileGettingAdhocWorkers");
+    }
+
+    // -----------------------------------------------------------------
+    // Rules (Regler, spec §9) - the rule service is taken per action, so the constructor stays as it was.
+    // -----------------------------------------------------------------
+
+    [HttpGet]
+    [Route("rules")]
+    public async Task<OperationDataResult<AdhocRuleModel>> GetRules([FromServices] IAdhocRuleService rules)
+    {
+        return await ExecuteAsync(actor => rules.GetSubmitOnlyAsync(actor), "ErrorWhileGettingAdhocRules");
+    }
+
+    [HttpPut]
+    [Route("rules/submit_only")]
+    public async Task<OperationDataResult<AdhocRuleModel>> UpdateSubmitOnlyRule(
+        [FromServices] IAdhocRuleService rules, [FromBody] AdhocRuleUpdateModel model)
+    {
+        return await ExecuteAsync(actor => rules.UpdateSubmitOnlyAsync(actor, model ?? new AdhocRuleUpdateModel()),
+            "ErrorWhileUpdatingAdhocRules");
     }
 
     // -----------------------------------------------------------------

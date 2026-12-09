@@ -152,6 +152,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
         services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
             Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
+        // Adhoc M6 (S5): the submit-only rule.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleEvaluator,
+            Services.BackendConfigurationAdhocService.Rules.AdhocRuleEvaluator>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleService,
+            Services.BackendConfigurationAdhocService.Rules.AdhocRuleService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddTransient<Services.TailBite.ITailBitePropertyLock, Services.TailBite.TailBitePropertyLock>();
         services.AddTransient<Services.TailBite.ITailBiteSnapshotLoader, Services.TailBite.TailBiteSnapshotLoader>();

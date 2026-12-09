@@ -128,6 +128,21 @@ public static class AdhocTestKit
     private static Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on) =>
         SetSettingAsync(db, name, on ? "true" : "false");
 
+    /// <summary>
+    /// Switches "Medarbejdere sender kun opgaver ind" on (through the Regler service, as an Owner): for everyone, or
+    /// for <paramref name="groupIds"/> when given.
+    /// </summary>
+    public static Task EnableSubmitOnlyAsync(BackendConfigurationPnDbContext db, bool appliesToAll = true,
+        params int[] groupIds) =>
+        new BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Rules.AdhocRuleService(db,
+                new AdhocAccessResolver(db))
+            .UpdateSubmitOnlyAsync(Owner(), new BackendConfiguration.Pn.Infrastructure.Models.Adhoc.AdhocRuleUpdateModel
+            {
+                Enabled = true,
+                AppliesToAll = appliesToAll && groupIds.Length == 0,
+                GroupIds = [..groupIds],
+            });
+
     /// <summary>Replaces the PluginConfigurationValues row <paramref name="name"/>; null removes it.</summary>
     public static async Task SetSettingAsync(BackendConfigurationPnDbContext db, string name, string? value)
     {
