@@ -300,4 +300,47 @@ public class LederServiceTests : TestBaseSetup
         Assert.That(await BackendConfigurationAssignmentWorkerServiceHelper.IsAdminAsync(BaseDbContext, login.Id), Is.False);
         Assert.That(await Service(login.Id).IsLederOrAdminAsync(), Is.False);
     }
+
+    [Test]
+    public void TheDelegatedLoginProviderLiteralIsPinned() =>
+        Assert.That(DelegatedPrincipal.DelegatedLoginProvider, Is.EqualTo("my.microting.com/delegated"));
+
+    [Test]
+    public async Task ActiveDelegate_NoFlaggedSiteInTheTenant_IsLeder()
+    {
+        var login = await LederTestData.DelegateAsync(BaseDbContext, _userManager,
+            DelegatedPrincipal.DelegatedLoginProvider);
+        Assert.That(await Service(login.Id).IsLederOrAdminAsync(), Is.True);
+    }
+
+    [Test]
+    public async Task ActiveDelegate_TenantHasAFlaggedSite_IsLeder()
+    {
+        var login = await LederTestData.DelegateAsync(BaseDbContext, _userManager,
+            DelegatedPrincipal.DelegatedLoginProvider);
+        await FlaggedSiteIdAsync(login.Id);
+        Assert.That(await Service(login.Id).IsLederOrAdminAsync(), Is.True);
+    }
+
+    [Test]
+    public async Task InactiveDelegate_IsNotLeder()
+    {
+        var login = await LederTestData.DelegateAsync(BaseDbContext, _userManager,
+            DelegatedPrincipal.DelegatedLoginProvider, active: false);
+        Assert.That(await Service(login.Id).IsLederOrAdminAsync(), Is.False);
+    }
+
+    [Test]
+    public async Task OtherExternalLoginProvider_IsNotLeder()
+    {
+        var login = await LederTestData.DelegateAsync(BaseDbContext, _userManager, "example.com/other");
+        Assert.That(await Service(login.Id).IsLederOrAdminAsync(), Is.False);
+    }
+
+    [Test]
+    public async Task DelegatedInvalidEmail_WithoutALoginRow_IsNotLeder()
+    {
+        var login = await LederTestData.DelegateAsync(BaseDbContext, _userManager, provider: null);
+        Assert.That(await Service(login.Id).IsLederOrAdminAsync(), Is.False);
+    }
 }
