@@ -3,6 +3,7 @@ import {FormsModule} from '@angular/forms';
 import {NgFor, NgIf} from '@angular/common';
 import {TranslatePipe} from '@ngx-translate/core';
 import {MatIcon} from '@angular/material/icon';
+import {MatIconButton} from '@angular/material/button';
 import {AdhocCommentModel} from '../../../../models';
 import {commentHeader} from '../adhoc-task-panel/adhoc-task-panel.util';
 
@@ -12,7 +13,7 @@ import {commentHeader} from '../adhoc-task-panel/adhoc-task-panel.util';
  */
 @Component({
   selector: 'app-adhoc-panel-comments',
-  imports: [NgFor, NgIf, FormsModule, TranslatePipe, MatIcon],
+  imports: [NgFor, NgIf, FormsModule, TranslatePipe, MatIcon, MatIconButton],
   templateUrl: './adhoc-panel-comments.component.html',
 })
 export class AdhocPanelCommentsComponent implements OnChanges {

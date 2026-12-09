@@ -166,7 +166,7 @@
 
     <!-- Mappe: applies at once -->
     <div class="adhoc-panel__box" id="adhocPanelFolderBox">
-      <span class="section-heading" id="adhocPanelFolderLabel">{{ 'Folder' | translate }}</span>
+      <span class="adhoc-panel__heading" id="adhocPanelFolderLabel">{{ 'Folder' | translate }}</span>
       <mtx-select id="adhocPanelFolder"
                   [items]="folderItems"
                   bindLabel="label"
@@ -229,7 +229,7 @@
       </div>
 
       <div class="adhoc-panel__box" id="adhocPanelHistoryBox">
-        <span class="section-heading">{{ 'History' | translate }}</span>
+        <span class="adhoc-panel__heading">{{ 'History' | translate }}</span>
         <div id="adhocPanelHistory" class="adhoc-panel__history">
           <div class="adhoc-panel__history-row" *ngFor="let row of historyRows" [attr.data-type]="row.type">{{ row.text }}</div>
         </div>

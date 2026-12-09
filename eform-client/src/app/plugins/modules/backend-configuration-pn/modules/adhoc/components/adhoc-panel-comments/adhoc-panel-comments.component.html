@@ -1,5 +1,5 @@
 <div class="adhoc-panel__box" id="adhocPanelCommentsBox">
-  <div class="section-heading">{{ 'Comments' | translate }}</div>
+  <div class="adhoc-panel__heading">{{ 'Comments' | translate }}</div>
   <div id="adhocPanelComments" class="adhoc-comments">
     <div class="adhoc-comment" *ngFor="let comment of comments">
       <div class="adhoc-comment__head">{{ header(comment) }}</div>
@@ -16,13 +16,15 @@
       [attr.aria-label]="'Write a comment…' | translate"
       (keydown)="onKeydown($event)"></textarea>
     <button
+      mat-icon-button
       type="button"
       id="adhocPanelCommentSend"
-      class="btn-secondary adhoc-comment-send"
+      class="adhoc-comment-send"
+      [attr.aria-label]="'Send comment' | translate"
+      [attr.title]="'Send comment' | translate"
       [disabled]="sending || !text.trim()"
       (click)="onSend()">
       <mat-icon>send</mat-icon>
-      <span>{{ 'Send comment' | translate }}</span>
     </button>
   </div>
 </div>
