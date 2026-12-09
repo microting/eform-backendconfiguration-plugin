@@ -104,7 +104,6 @@
 <div *ngIf="!isHistoryView && !accessDenied" id="main-list-view">
   <app-adhoc-table
     [tasks]="tasks"
-    [status]="activeTab"
     (updateTable)="updateTable()"
     (viewTask)="onViewTask($event)"
     (editTask)="onEditTask($event)"

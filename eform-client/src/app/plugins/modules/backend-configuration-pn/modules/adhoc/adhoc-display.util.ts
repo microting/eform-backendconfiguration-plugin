@@ -5,6 +5,8 @@ import {
   AdhocMeModel,
   AdhocPropertyModel,
   AdhocTagModel,
+  AdhocTaskModel,
+  AdhocTaskStatus,
   AdhocWorkerModel,
 } from '../../models';
 
@@ -69,86 +71,85 @@ export function resolveTagNames(
     .filter((name): name is string => !!name);
 }
 
-export interface AssignedToDisplay {
-  /** true when the task's `executionRule` is "everyone" (mockup: ALLE pill; may coexist with named assignees). */
-  everyone: boolean;
-  names: string[];
+/** A cell chip: the workspace class(es), a translation key (may be empty) and an untranslated suffix (date, time). */
+export interface AdhocChip {
+  cssClass: string;
+  labelKey: string;
+  params?: Record<string, string>;
+  suffix?: string;
 }
 
-/**
- * Mirrors the mockup's `renderTildeltCell`/mobile's assignment display:
- * `executionRule` (1 = "everyone") and `assignedWorkerIds` are independent
- * (issue #1085) - a task can carry named assignees AND "everyone", so the
- * resolved names always render one pill each, plus an "Alle"/"Everyone"
- * pill when `executionRule` is 1. NO teams (deviation from the
- * mockup/mobile, which also has a team concept - out of scope per the
- * M5 plan).
- */
-export function assignedToDisplay(
-  executionRule: number,
-  assignedWorkerIds: number[] | null | undefined,
-  workers: AdhocWorkerModel[]
-): AssignedToDisplay {
-  return {
-    everyone: executionRule === 1,
-    names: resolveWorkerNames(workers, assignedWorkerIds),
-  };
-}
-
-export type DeadlineBand = 'none' | 'overdue' | 'today' | 'soon' | 'far';
-
-export interface DeadlineVisual {
-  band: DeadlineBand;
-  /** 0-100: width of the progress-bar fill. */
-  pct: number;
-  /** Whole days from `now` to the deadline (negative = overdue, 0 = today). Null when there is no deadline. */
-  days: number | null;
-}
-
-/**
- * Deadline progress-bar banding + colors - mirrors the mockup's
- * `deadlineVisual`/`sidsteFristBarColor` (dashboard-mockup/index.html)
- * exactly (band thresholds and fill-% formula), and the M5 plan's own
- * color assignments: overdue #b3261e, today #ef6c00, 1-5 days left
- * #f9a825, 6+ days #2e7d32.
- */
-export const DEADLINE_BAND_COLORS: Record<DeadlineBand, string> = {
-  overdue: '#b3261e',
-  today: '#ef6c00',
-  soon: '#f9a825',
-  far: '#2e7d32',
-  none: '#9e9e9e',
+const STATUS_CHIPS: Record<number, AdhocChip> = {
+  [AdhocTaskStatus.ToDistribute]: {cssClass: 'status-chip status-chip--afventer', labelKey: 'To distribute'},
+  [AdhocTaskStatus.New]: {cssClass: 'status-chip status-chip--afventer', labelKey: 'New'},
+  [AdhocTaskStatus.InProgress]: {cssClass: 'status-chip status-chip--info', labelKey: 'In progress'},
+  [AdhocTaskStatus.Done]: {cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'},
+  [AdhocTaskStatus.Archived]: {cssClass: 'status-chip status-chip--neutral', labelKey: 'Archived task'},
 };
 
-function dateOnly(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/** The Status cell (mockup `ST`); rows without an M6 status fall back to the legacy completed/archived flags. */
+export function adhocStatusChip(status: AdhocTaskStatus | undefined, completed: boolean, archived: boolean): AdhocChip {
+  const chip = status != null ? STATUS_CHIPS[status] : undefined;
+  if (chip) {
+    return chip;
+  }
+  if (archived) {
+    return STATUS_CHIPS[AdhocTaskStatus.Archived];
+  }
+  return completed ? STATUS_CHIPS[AdhocTaskStatus.Done] : STATUS_CHIPS[AdhocTaskStatus.New];
 }
 
-function daysBetween(from: Date, to: Date): number {
-  const ms = dateOnly(to).getTime() - dateOnly(from).getTime();
-  return Math.round(ms / (24 * 60 * 60 * 1000));
+/** "2026-12-24" -> "24.12" without a Date: the day is tenant-local already and must not be re-zoned. */
+function dayMonth(isoDate: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate ?? '');
+  return m ? `${m[3]}.${m[2]}` : '';
 }
 
-export function deadlineVisual(
-  deadline: string | null | undefined,
-  now: Date = new Date()
-): DeadlineVisual {
-  if (!deadline) {
-    return {band: 'none', pct: 0, days: null};
+function hourMinute(minutes: number | null | undefined): string {
+  if (minutes == null) {
+    return '';
   }
-  const deadlineDate = new Date(deadline);
-  const d = daysBetween(now, deadlineDate);
-  if (d < 0) {
-    return {band: 'overdue', pct: 100, days: d};
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(minutes / 60))}.${pad(minutes % 60)}`;
+}
+
+/**
+ * The "Udfør senest" cell (mockup `fristTag`) from the server's `deadlineState`: none "Ikke sat", done "Udført",
+ * overdue "Overskredet dd.MM", yesterday "I går", today "I dag", future "dd.MM"; a time is appended when set.
+ */
+export function adhocDeadlineChip(row: AdhocTaskModel): AdhocChip {
+  const time = hourMinute(row.deadlineTimeMinutes);
+  const withTime = (chip: AdhocChip): AdhocChip => {
+    const suffix = [chip.suffix, time].filter((p) => !!p).join(' ');
+    return suffix ? {...chip, suffix} : chip;
+  };
+  switch (row.deadlineState) {
+    case 'done':
+      return {cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'};
+    case 'overdue':
+      return withTime({cssClass: 'badge badge-error', labelKey: 'Overdue', suffix: dayMonth(row.deadlineDate)});
+    case 'yesterday':
+      return withTime({cssClass: 'badge badge-error', labelKey: 'Yesterday'});
+    case 'today':
+      return withTime({cssClass: 'status-chip status-chip--neutral', labelKey: 'Today'});
+    case 'future':
+      return withTime({cssClass: 'status-chip status-chip--neutral', labelKey: '', suffix: dayMonth(row.deadlineDate)});
+    default:
+      return {cssClass: 'helper-text', labelKey: 'Not set'};
   }
-  if (d === 0) {
-    return {band: 'today', pct: 94, days: 0};
+}
+
+/**
+ * The "Tildelt" cell: groups first, then people (the server's names, else resolved from the workers), joined with
+ * ", "; `everyoneLabel` when the task is for everyone and nobody is named; '' when nobody.
+ */
+export function adhocAssigneeText(row: AdhocTaskModel, workers: AdhocWorkerModel[], everyoneLabel = 'Everyone'): string {
+  const people = row.assigneeNames?.length ? row.assigneeNames : resolveWorkerNames(workers, row.assignedWorkerIds);
+  const names = [...(row.groupNames ?? []), ...people];
+  if (names.length) {
+    return names.join(', ');
   }
-  if (d <= 5) {
-    return {band: 'soon', pct: 88 - (d - 1) * 5, days: d};
-  }
-  const pct = Math.max(12, 58 - Math.min(d - 6, 24) * 1.5);
-  return {band: 'far', pct: Math.round(pct), days: d};
+  return row.executionRule === 1 ? everyoneLabel : '';
 }
 
 /** AdhocEventType (base enum numbers, spec §14) -> its name; also the `data-type` of a Historik row. */
