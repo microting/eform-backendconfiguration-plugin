@@ -11,6 +11,8 @@ import {
   AdhocCopyTaskModel,
   AdhocHistoryFiltersModel,
   AdhocPropertyModel,
+  AdhocRuleModel,
+  AdhocRuleUpdateModel,
   AdhocSetCompletedModel,
   AdhocTagCreateModel,
   AdhocTagModel,
@@ -39,6 +41,7 @@ export let BackendConfigurationPnAdhocMethods = {
   Workers: 'api/backend-configuration-pn/adhoc/workers',
   Tags: 'api/backend-configuration-pn/adhoc/tags',
   Photos: 'api/backend-configuration-pn/adhoc/photos',
+  Rules: 'api/backend-configuration-pn/adhoc/rules',
 };
 
 @Injectable({
@@ -111,6 +114,19 @@ export class BackendConfigurationPnAdhocService {
 
   getHistory(model: AdhocHistoryFiltersModel): Observable<OperationDataResult<Paged<AdhocTaskHistoryRowModel>>> {
     return this.apiBaseService.post(BackendConfigurationPnAdhocMethods.HistoryIndex, model);
+  }
+
+  // -----------------------------------------------------------------
+  // Rules (Regler)
+  // -----------------------------------------------------------------
+
+  getRules(): Observable<OperationDataResult<AdhocRuleModel>> {
+    return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Rules);
+  }
+
+  /** A refusal (not a leader) is `success: false` with a message; ApiBaseService shows the toast. */
+  updateSubmitOnlyRule(model: AdhocRuleUpdateModel): Observable<OperationDataResult<AdhocRuleModel>> {
+    return this.apiBaseService.put(`${BackendConfigurationPnAdhocMethods.Rules}/submit_only`, model);
   }
 
   // -----------------------------------------------------------------

@@ -163,6 +163,25 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
+  describe('rules', () => {
+    it('getRules_getsTheRulesUrl', () => {
+      service.getRules().subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/rules');
+    });
+
+    it('updateSubmitOnlyRule_putsTheBodyToSubmitOnly', () => {
+      const body = {enabled: true, appliesToAll: false, groupIds: [7, 9]};
+
+      service.updateSubmitOnlyRule(body).subscribe();
+
+      expect(apiBaseServiceSpy.put).toHaveBeenCalledTimes(1);
+      const [url, sent] = apiBaseServiceSpy.put.mock.lastCall;
+      expect(url).toBe('api/backend-configuration-pn/adhoc/rules/submit_only');
+      expect(sent).toEqual({enabled: true, appliesToAll: false, groupIds: [7, 9]});
+    });
+  });
+
   describe('getProperties', () => {
     it('GETs the properties route', () => {
       service.getProperties().subscribe();

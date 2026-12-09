@@ -10,3 +10,4 @@ export * from './adhoc-worker.model';
 export * from './adhoc-history.model';
 export * from './adhoc-me.model';
 export * from './adhoc-folder.model';
+export * from './adhoc-rule.model';
