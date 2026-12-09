@@ -152,7 +152,7 @@ public partial class BackendConfigurationAdhocService
             (task.Urgent != model.Urgent, "urgent"),
             (task.PropertyId != model.PropertyId, "propertyId"),
             (task.AreaId != model.AreaId, "areaId"),
-            (stored != resolved, "deadline"),
+            (resolved.MovesFrom(stored), "deadline"),
             (task.VisibleFrom != model.VisibleFrom, "visibleFrom"),
             (task.VisibleReminder != model.VisibleReminder || task.DeadlineReminder != model.DeadlineReminder
              || task.DeadlineReminderRepeat != model.DeadlineReminderRepeat

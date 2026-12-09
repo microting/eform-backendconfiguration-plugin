@@ -172,7 +172,7 @@ public partial class BackendConfigurationAdhocService
             }
 
             await dbContext.Entry(task).ReloadAsync();
-            if (attempt == TransitionAttempts)
+            if (attempt == TransitionAttempts && !AdhocTransitions.IsNoOp(action, AdhocTransitions.EffectiveStatus(task)))
             {
                 throw new AdhocPreconditionException(AdhocPreconditionException.EditConflict);
             }

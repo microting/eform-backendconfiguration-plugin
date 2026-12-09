@@ -134,6 +134,21 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     }
 
     [Test]
+    public async Task WebCopy_WithRecipients_WritesCreatedAndDispatched()
+    {
+        var source = await _sut.CreateTask(AdhocTestKit.Owner(), Model([Recipient], groups: [55]));
+
+        var copy = await _sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
+
+        var events = await EventsAsync(copy.Id);
+        Assert.That(events.Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created, AdhocEventType.Dispatched }));
+        using var payload = JsonDocument.Parse(events[1].PayloadJson);
+        Assert.That(payload.RootElement.GetProperty("addedSites").EnumerateArray().Select(e => e.GetInt32()),
+            Is.EqualTo(new[] { Recipient }));
+        Assert.That(payload.RootElement.GetProperty("addedGroups").GetArrayLength(), Is.Zero, "group assignments are not copied");
+    }
+
+    [Test]
     public async Task WebCreate_Everyone_CountsAsRecipients()
     {
         var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model(rule: 1));

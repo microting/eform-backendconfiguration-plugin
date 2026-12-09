@@ -215,6 +215,23 @@ public class AdhocServiceDeadlineTests : TestBaseSetup
     }
 
     [Test]
+    public async Task NewClientSendingTheSameDate_OnAnOldClientRow_ListsNoDeadline()
+    {
+        // An old app wrote 14:30Z; a new client reads 2027-01-15 and sends that date back with a new title.
+        var sut = Sut();
+        var task = await sut.CreateTask(AdhocTestKit.Worker(Creator),
+            Model(deadline: new DateTime(2027, 1, 15, 14, 30, 0, DateTimeKind.Utc)));
+
+        var edit = Model(date: new DateOnly(2027, 1, 15));
+        edit.Title = "Leaking tap, hot water";
+        await sut.UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id, edit);
+
+        var edited = await BackendConfigurationPnDbContext!.AdhocTaskEvents.AsNoTracking()
+            .SingleAsync(e => e.AdhocTaskId == task.Id && e.Type == AdhocEventType.Edited);
+        Assert.That(edited.PayloadJson, Is.EqualTo("{\"fields\":[\"title\"]}"));
+    }
+
+    [Test]
     public async Task MovedDeadline_ResetsTheDeadlineReminderMarker()
     {
         var sut = Sut();
