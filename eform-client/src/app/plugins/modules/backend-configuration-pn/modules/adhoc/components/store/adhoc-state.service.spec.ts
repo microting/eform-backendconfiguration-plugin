@@ -2,11 +2,11 @@ import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {of} from 'rxjs';
 import {AdhocStateService} from './adhoc-state.service';
-import {AdhocTaskStatusFilter} from '../../../../models';
 import {
+  ADHOC_TAB_TO_WIRE,
+  AdhocListTab,
   adhocInitialState,
   selectAdhocFilters,
-  selectAdhocHiddenColumns,
   selectAdhocPagination,
 } from '../../../../state';
 
@@ -42,9 +42,6 @@ describe('AdhocStateService', () => {
         if (selector === selectAdhocPagination) {
           return of(adhocInitialState.pagination);
         }
-        if (selector === selectAdhocHiddenColumns) {
-          return of(adhocInitialState.hiddenColumns);
-        }
         return of(undefined);
       }),
       dispatch: vi.fn(),
@@ -63,11 +60,36 @@ describe('AdhocStateService', () => {
   });
 
   describe('getTasks (wire-model mapping)', () => {
-    it('maps the ngrx status string to the numeric AdhocTaskStatusFilter', () => {
+    it('buildFiltersModel_sendsTabNumberAndNullStatus (each of the four tabs)', () => {
+      adhocServiceSpy.getTasks.mockReturnValue(of({success: true, model: {} as any}));
+      const expected: Record<AdhocListTab, number> = {open: 0, done: 1, archived: 2, toDistribute: 3};
+      for (const tab of Object.keys(expected) as AdhocListTab[]) {
+        service.currentFilters = {...adhocInitialState.filters, tab};
+        service.getTasks();
+        const sentModel = adhocServiceSpy.getTasks.mock.lastCall[0];
+        expect(sentModel.tab).toBe(expected[tab]);
+        expect(sentModel.status).toBeNull();
+      }
+      expect(ADHOC_TAB_TO_WIRE).toEqual(expected);
+    });
+
+    it('sends the smart sort and includeSubfolders by default ("Alle opgaver")', () => {
       adhocServiceSpy.getTasks.mockReturnValue(of({success: true, model: {} as any}));
       service.getTasks();
       const sentModel = adhocServiceSpy.getTasks.mock.lastCall[0];
-      expect(sentModel.status).toBe(AdhocTaskStatusFilter.Open);
+      expect(sentModel.sortColumn).toBe('smart');
+      expect(sentModel.folderId).toBeNull();
+      expect(sentModel.noFolder).toBe(false);
+      expect(sentModel.includeSubfolders).toBe(true);
+    });
+
+    it('assigneeFilter_isSent', () => {
+      adhocServiceSpy.getTasks.mockReturnValue(of({success: true, model: {} as any}));
+      service.currentFilters = {...adhocInitialState.filters, assigneeSiteId: 7, assigneeGroupId: 3};
+      service.getTasks();
+      const sentModel = adhocServiceSpy.getTasks.mock.lastCall[0];
+      expect(sentModel.assigneeSiteId).toBe(7);
+      expect(sentModel.assigneeGroupId).toBe(3);
     });
 
     it('maps pageIndex (0-based) to pageNumber (1-based, per AdhocTaskFiltersModel.PageNumber default 1)', () => {
@@ -117,6 +139,43 @@ describe('AdhocStateService', () => {
       const sentModel = adhocServiceSpy.getTasks.mock.lastCall[0];
       expect(sentModel.sortAscending).toBe(false);
       expect(sentModel.sortColumn).toBe('Title');
+    });
+  });
+
+  describe('selectTab', () => {
+    it('selectTab_resetsSortToSmartAndPageToFirst', () => {
+      service.currentPagination = {...service.currentPagination, sort: 'Title', isSortDsc: true, pageIndex: 3, offset: 75};
+
+      service.selectTab('done');
+
+      const filtersDispatch = storeSpy.dispatch.mock.calls[0][0];
+      const paginationDispatch = storeSpy.dispatch.mock.calls[1][0];
+      expect(filtersDispatch.payload.tab).toBe('done');
+      expect(paginationDispatch.payload).toEqual(
+        expect.objectContaining({sort: 'smart', isSortDsc: false, pageIndex: 0, offset: 0})
+      );
+    });
+  });
+
+  describe('selectFolder', () => {
+    it('selectFolder_noFolder_sendsNoFolderTrueAndNullFolderId', () => {
+      service.currentFilters = {...adhocInitialState.filters, folderId: 4};
+
+      service.selectFolder({folderId: 4, noFolder: true});
+
+      const filtersDispatch = storeSpy.dispatch.mock.calls[0][0];
+      expect(filtersDispatch.payload.noFolder).toBe(true);
+      expect(filtersDispatch.payload.folderId).toBeNull();
+    });
+
+    it('a folder sets folderId and clears noFolder', () => {
+      service.currentFilters = {...adhocInitialState.filters, noFolder: true};
+
+      service.selectFolder({folderId: 9, noFolder: false});
+
+      const filtersDispatch = storeSpy.dispatch.mock.calls[0][0];
+      expect(filtersDispatch.payload.folderId).toBe(9);
+      expect(filtersDispatch.payload.noFolder).toBe(false);
     });
   });
 
@@ -186,6 +245,21 @@ describe('AdhocStateService', () => {
       expect(adhocServiceSpy.getWorkers).toHaveBeenCalledTimes(1);
       expect(service.getCachedAreas(1)).toEqual([{id: 10, propertyId: 1, name: 'Stald 1'}]);
       expect(service.getCachedWorkers(1)).toEqual([{workerId: 100, displayName: 'Mette Hansen', propertyIds: [1]}]);
+    });
+
+    it('getAllWorkers_isCachedUntilReset', () => {
+      adhocServiceSpy.getWorkers.mockReturnValue(of({success: true, model: [{workerId: 100, displayName: 'Jane Doe', propertyIds: [1, 2]}]}));
+      let workers: any[] = [];
+
+      service.getAllWorkers().subscribe((w) => (workers = w));
+      service.getAllWorkers().subscribe();
+      expect(adhocServiceSpy.getWorkers).toHaveBeenCalledTimes(1);
+      expect(adhocServiceSpy.getWorkers).toHaveBeenCalledWith(null);
+      expect(workers.map((w) => w.displayName)).toEqual(['Jane Doe']);
+
+      service.resetReferenceData();
+      service.getAllWorkers().subscribe();
+      expect(adhocServiceSpy.getWorkers).toHaveBeenCalledTimes(2);
     });
 
     it('resetReferenceData clears every cache', () => {

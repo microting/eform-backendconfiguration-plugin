@@ -13,24 +13,20 @@ import {
   AdhocTagModel,
   AdhocTaskFiltersModel,
   AdhocTaskIndexResultModel,
-  AdhocTaskStatusFilter,
   AdhocWorkerModel,
 } from '../../../../models';
 import {
+  ADHOC_TAB_TO_WIRE,
   AdhocFiltrationModel,
+  AdhocListTab,
   adhocUpdateFilters,
-  adhocUpdateHiddenColumns,
   adhocUpdatePagination,
   selectAdhocFilters,
-  selectAdhocHiddenColumns,
   selectAdhocPagination,
 } from '../../../../state';
 
-const STATUS_TO_WIRE: Record<AdhocFiltrationModel['status'], AdhocTaskStatusFilter> = {
-  open: AdhocTaskStatusFilter.Open,
-  completed: AdhocTaskStatusFilter.Completed,
-  archived: AdhocTaskStatusFilter.Archived,
-};
+/** The list's default order (spec §18), restored on every tab change. */
+const SMART_SORT = 'smart';
 
 /**
  * State facade for the "Adhoc overblik" dashboard (M5/F5) - per
@@ -61,11 +57,9 @@ export function isAdhocAccessDenied(err: unknown): boolean {
 export class AdhocStateService {
   private selectAdhocFilters$ = this.store.select(selectAdhocFilters);
   private selectAdhocPagination$ = this.store.select(selectAdhocPagination);
-  private selectAdhocHiddenColumns$ = this.store.select(selectAdhocHiddenColumns);
 
   currentFilters: AdhocFiltrationModel;
   currentPagination: CommonPaginationState;
-  currentHiddenColumns: string[] = [];
 
   properties: AdhocPropertyModel[] = [];
   tags: AdhocTagModel[] = [];
@@ -73,6 +67,7 @@ export class AdhocStateService {
   accessDenied = false;
   private areasByProperty = new Map<number, AdhocAreaModel[]>();
   private workersByProperty = new Map<number, AdhocWorkerModel[]>();
+  private allWorkers$: Observable<AdhocWorkerModel[]> | null = null;
   private me$: Observable<AdhocMeModel | null> | null = null;
 
   constructor(
@@ -81,7 +76,6 @@ export class AdhocStateService {
   ) {
     this.selectAdhocFilters$.subscribe((x) => (this.currentFilters = x));
     this.selectAdhocPagination$.subscribe((x) => (this.currentPagination = x));
-    this.selectAdhocHiddenColumns$.subscribe((x) => (this.currentHiddenColumns = x));
   }
 
   // -----------------------------------------------------------------
@@ -94,6 +88,7 @@ export class AdhocStateService {
     this.tags = [];
     this.areasByProperty.clear();
     this.workersByProperty.clear();
+    this.allWorkers$ = null;
     this.me$ = null;
   }
 
@@ -142,6 +137,17 @@ export class AdhocStateService {
       map((res) => (res && res.success && res.model) || []),
       tap((model) => this.workersByProperty.set(propertyId, model))
     );
+  }
+
+  /** Workers of every property the caller can see (the list's "Tildelt" filter); fetched once until reset. */
+  getAllWorkers(): Observable<AdhocWorkerModel[]> {
+    if (!this.allWorkers$) {
+      this.allWorkers$ = this.service.getWorkers(null).pipe(
+        map((res) => (res && res.success && res.model) || []),
+        shareReplay(1)
+      );
+    }
+    return this.allWorkers$;
   }
 
   /** Synchronous read of whatever `getAreasForProperty` has already cached (empty until loaded). */
@@ -236,7 +242,14 @@ export class AdhocStateService {
     return {
       propertyId: f.propertyId,
       areaId: f.areaId,
-      status: STATUS_TO_WIRE[f.status],
+      // The tabs replace the legacy status filter: always send `tab`, never `status`.
+      status: null,
+      tab: ADHOC_TAB_TO_WIRE[f.tab],
+      folderId: f.folderId,
+      includeSubfolders: true,
+      noFolder: f.noFolder,
+      assigneeSiteId: f.assigneeSiteId,
+      assigneeGroupId: f.assigneeGroupId,
       tagIds: [...f.tagIds],
       tagsMatchAll: f.tagLogic === 'and',
       searchText: f.search || null,
@@ -288,7 +301,22 @@ export class AdhocStateService {
     );
   }
 
-  updateHiddenColumns(columns: string[]): void {
-    this.store.dispatch(adhocUpdateHiddenColumns([...columns]));
+  /** Switches tab; the order goes back to the smart sort and the list to page 1. */
+  selectTab(tab: AdhocListTab): void {
+    this.store.dispatch(adhocUpdateFilters({...this.currentFilters, tab}));
+    this.store.dispatch(
+      adhocUpdatePagination({
+        ...this.currentPagination,
+        sort: SMART_SORT,
+        isSortDsc: false,
+        pageIndex: 0,
+        offset: 0,
+      })
+    );
+  }
+
+  /** Folder pane selection: a folder (with its subfolders), "Uden mappe", or neither = "Alle opgaver". */
+  selectFolder(sel: {folderId: number | null; noFolder: boolean}): void {
+    this.updateFilters({folderId: sel.noFolder ? null : sel.folderId, noFolder: sel.noFolder});
   }
 }

@@ -8,7 +8,7 @@ import {dialogConfigHelper} from 'src/app/common/helpers';
 import {Subscription, debounceTime, distinctUntilChanged} from 'rxjs';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {AdhocAreaModel, AdhocTagModel} from '../../../../models';
-import {AdhocFiltrationModel} from '../../../../state';
+import {AdhocFiltrationModel, AdhocListTab} from '../../../../state';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService} from '../store';
 import {AdhocAreaCreateModalComponent} from '../adhoc-area-create-modal/adhoc-area-create-modal.component';
@@ -25,7 +25,7 @@ import {MatButtonToggleGroup, MatButtonToggle} from '@angular/material/button-to
 import {PropertySelectWidthDirective} from '../../../../directives';
 
 interface AdhocStatusOption {
-  value: AdhocFiltrationModel['status'];
+  value: AdhocListTab;
   label: string;
 }
 
@@ -97,7 +97,7 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
   private computeStatusOptions(): void {
     this.statusOptions = [
       {value: 'open', label: `${this.translate.instant('Open')} (${this.counts.open})`},
-      {value: 'completed', label: `${this.translate.instant('Solved')} (${this.counts.completed})`},
+      {value: 'done', label: `${this.translate.instant('Solved')} (${this.counts.completed})`},
       {value: 'archived', label: `${this.translate.instant('Archived')} (${this.counts.archived})`},
     ];
   }
@@ -182,8 +182,8 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
     return this.adhocStateService.properties.find((p) => p.id === propertyId)?.name ?? '';
   }
 
-  onStatusChange(status: AdhocFiltrationModel['status']): void {
-    this.adhocStateService.updateFilters({status});
+  onStatusChange(tab: AdhocListTab): void {
+    this.adhocStateService.selectTab(tab);
   }
 
   // -----------------------------------------------------------------

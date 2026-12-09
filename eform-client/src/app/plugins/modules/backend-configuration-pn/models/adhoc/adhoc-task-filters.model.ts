@@ -15,6 +15,7 @@ export enum AdhocTaskStatusFilter {
 export interface AdhocTaskFiltersModel {
   propertyId: number | null;
   areaId: number | null;
+  /** Legacy status filter (old clients); the M6 list sends null and uses `tab`. */
   status: AdhocTaskStatusFilter | null;
   tagIds: number[];
 

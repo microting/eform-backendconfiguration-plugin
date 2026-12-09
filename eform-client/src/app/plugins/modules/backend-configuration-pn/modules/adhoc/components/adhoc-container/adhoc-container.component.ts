@@ -95,7 +95,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   editTaskSub$: Subscription;
 
   get status() {
-    return this.adhocStateService.currentFilters?.status ?? 'open';
+    return this.adhocStateService.currentFilters?.tab ?? 'open';
   }
 
   get pagination() {

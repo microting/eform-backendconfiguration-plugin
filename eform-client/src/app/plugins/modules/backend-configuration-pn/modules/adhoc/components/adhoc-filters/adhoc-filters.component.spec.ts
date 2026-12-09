@@ -56,7 +56,7 @@ describe('AdhocFiltersComponent', () => {
       component.ngOnChanges({counts: {currentValue: component.counts, previousValue: null, firstChange: false, isFirstChange: () => false}});
       const options = component.statusOptions;
       expect(options.find((o) => o.value === 'open').label).toBe('Open (12)');
-      expect(options.find((o) => o.value === 'completed').label).toBe('Solved (4)');
+      expect(options.find((o) => o.value === 'done').label).toBe('Solved (4)');
       expect(options.find((o) => o.value === 'archived').label).toBe('Archived (1)');
     });
   });

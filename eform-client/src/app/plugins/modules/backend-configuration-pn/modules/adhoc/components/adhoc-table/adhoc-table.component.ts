@@ -5,7 +5,7 @@ import {Sort} from '@angular/material/sort';
 import {Store} from '@ngrx/store';
 import {AdhocTaskModel} from '../../../../models';
 import {
-  AdhocFiltrationModel,
+  AdhocListTab,
   selectAdhocPaginationIsSortDsc,
   selectAdhocPaginationSort,
 } from '../../../../state';
@@ -55,7 +55,7 @@ export class AdhocTableComponent implements OnChanges {
   public adhocStateService = inject(AdhocStateService);
 
   @Input() tasks: AdhocTaskModel[] = [];
-  @Input() status: AdhocFiltrationModel['status'] = 'open';
+  @Input() status: AdhocListTab = 'open';
   @Output() updateTable: EventEmitter<void> = new EventEmitter<void>();
   @Output() viewTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
   @Output() editTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
@@ -67,6 +67,7 @@ export class AdhocTableComponent implements OnChanges {
   public selectAdhocPaginationIsSortDsc$ = this.store.select(selectAdhocPaginationIsSortDsc);
 
   columnPickerOpen = false;
+  hiddenColumns: string[] = [];
 
   tableHeaders: MtxGridColumn[] = [
     {header: this.translateService.stream('Task'), field: 'title', sortProp: {id: 'Title'}, sortable: true, class: 'title'},
@@ -94,7 +95,7 @@ export class AdhocTableComponent implements OnChanges {
   }
 
   get visibleColumns(): MtxGridColumn[] {
-    const hidden = this.adhocStateService.currentHiddenColumns ?? [];
+    const hidden = this.hiddenColumns;
     return this.tableHeaders.filter((c) => {
       if (c.field === 'completedByName') {
         // Mockup: "Udført af" only appears for Løste/Arkiverede.
@@ -176,13 +177,13 @@ export class AdhocTableComponent implements OnChanges {
   }
 
   isColumnHidden(field: string): boolean {
-    return (this.adhocStateService.currentHiddenColumns ?? []).includes(field);
+    return (this.hiddenColumns).includes(field);
   }
 
   onToggleColumn(field: string): void {
-    const current = this.adhocStateService.currentHiddenColumns ?? [];
+    const current = this.hiddenColumns;
     const next = current.includes(field) ? current.filter((f) => f !== field) : [...current, field];
-    this.adhocStateService.updateHiddenColumns(next);
+    this.hiddenColumns = next;
   }
 
   // -----------------------------------------------------------------
