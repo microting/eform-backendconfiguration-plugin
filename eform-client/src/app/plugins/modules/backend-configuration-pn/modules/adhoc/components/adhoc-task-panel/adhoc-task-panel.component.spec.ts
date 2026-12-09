@@ -716,3 +716,147 @@ describe('AdhocTaskPanelComponent (footer)', () => {
     expect(visible()).toEqual(['#adhocPanelComplete']);
   });
 });
+
+describe('AdhocTaskPanelComponent (create)', () => {
+  let h: PanelHarness;
+
+  function create(defaultFolderId: number | null = null): PanelHarness {
+    h = new PanelHarness();
+    h.state.properties = [{id: 1, name: 'Example Farm A/S'}];
+    return h.render({mode: 'create', defaultFolderId});
+  }
+
+  function fill(title = 'Skift pære'): void {
+    h.type('#adhocPanelTitle', title);
+  }
+
+  beforeEach(() => {
+    if (!globalThis.URL.createObjectURL) {
+      (globalThis.URL as any).createObjectURL = () => 'blob:x';
+      (globalThis.URL as any).revokeObjectURL = () => undefined;
+    }
+  });
+
+  afterEach(() => h?.destroy());
+
+  it('create_noRecipients_postsD1Defaults_toastToDistribute', () => {
+    create();
+    h.service.createTask.mockReturnValue(of({success: true, model: panelTestTask({id: 80, status: AdhocTaskStatus.ToDistribute})}));
+    fill();
+    expect(h.q('#adhocPanelCreate').textContent).toContain('Create task');
+    expect(h.q('#adhocCreateHint')).not.toBeNull();
+    h.click('#adhocPanelCreate');
+    const body = h.service.createTask.mock.lastCall[0];
+    expect(body).toMatchObject({
+      title: 'Skift pære', propertyId: 1, assignedWorkerIds: [], groupIds: [], executionRule: 0,
+      deadlineReminder: true, deadlineReminderTimeMinutes: 480, deadlineReminderRepeat: 0, visibleFrom: null,
+      visibleReminder: false, folderId: null,
+    });
+    expect(body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(h.toastr.success).toHaveBeenCalledWith('"Skift pære" ligger i Til fordeling.', '', {timeOut: 5000});
+    expect(h.events.changed).toBe(1);
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('create_withRecipients_buttonLabel_andDispatchToast', () => {
+    create();
+    h.service.createTask.mockReturnValue(of({success: true, model: panelTestTask({id: 80})}));
+    fill();
+    h.component.onPendingChange({siteIds: [100], groupIds: [3]});
+    h.component.onDeadlineChange({date: '2026-12-10', timeMinutes: null});
+    h.detect();
+    expect(h.q('#adhocPanelCreate').textContent).toContain('Create and send out');
+    expect(h.q('#adhocCreateHint')).toBeNull();
+    h.click('#adhocPanelCreate');
+    expect(h.service.createTask.mock.lastCall[0]).toMatchObject({assignedWorkerIds: [100], groupIds: [3], deadlineDate: '2026-12-10'});
+    expect(h.toastr.success).toHaveBeenCalledWith('"Skift pære" er fordelt til Teknik, Jane Doe med frist 10.12.2026.', '', {timeOut: 5000});
+  });
+
+  it('create_usesDefaultFolder_andFolderChange', () => {
+    create(11);
+    h.service.createTask.mockReturnValue(of({success: true, model: panelTestTask({id: 80})}));
+    expect(h.component.folderValue).toBe(11);
+    fill();
+    h.click('#adhocPanelCreate');
+    expect(h.service.createTask.mock.lastCall[0].folderId).toBe(11);
+    expect(h.folders.moveTasks).not.toHaveBeenCalled();
+  });
+
+  it('create_folderChange_staysInTheDraft', () => {
+    create(11);
+    h.component.onFolderChange(0);
+    expect(h.component.draftFolderId).toBeNull();
+    expect(h.folders.moveTasks).not.toHaveBeenCalled();
+  });
+
+  it('create_uploadsQueuedPhotosInOrder_thenCloses', () => {
+    create();
+    h.service.createTask.mockReturnValue(of({success: true, model: panelTestTask({id: 80})}));
+    h.service.uploadPhoto.mockReturnValue(of({success: true, model: {id: 1, contentType: 'image/png'}}));
+    const a = new File(['a'], 'a.png');
+    const b = new File(['b'], 'b.png');
+    h.component.onFilesSelected({target: {files: [a, b], value: ''}} as any);
+    h.detect();
+    expect(h.q('#adhocPanelQueuedPhoto-1')).not.toBeNull();
+    expect(h.service.uploadPhoto).not.toHaveBeenCalled();
+    fill();
+    h.click('#adhocPanelCreate');
+    expect(h.service.uploadPhoto.mock.calls.map((c: any[]) => [c[0], c[1]])).toEqual([[80, a], [80, b]]);
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('create_disabledWithoutTitleOrProperty', () => {
+    create();
+    expect(h.q<HTMLButtonElement>('#adhocPanelCreate').disabled).toBe(true);
+    fill();
+    expect(h.q<HTMLButtonElement>('#adhocPanelCreate').disabled).toBe(false);
+    h.component.onPropertyChange(null);
+    h.detect();
+    expect(h.q<HTMLButtonElement>('#adhocPanelCreate').disabled).toBe(true);
+  });
+
+  it('create_preselectsTheOnlyProperty', () => {
+    create();
+    expect(h.component.draft.propertyId).toBe(1);
+    expect(h.state.getWorkersForProperty).toHaveBeenCalledWith(1);
+  });
+
+  it('create_doubleClick_postsOnce', () => {
+    create();
+    h.service.createTask.mockReturnValue(new Subject<any>());
+    fill();
+    h.component.onCreate();
+    h.component.onCreate();
+    expect(h.service.createTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('create_refusal_staysOpen', () => {
+    create();
+    h.service.createTask.mockReturnValue(of({success: false, message: 'Nope'}));
+    fill();
+    h.click('#adhocPanelCreate');
+    expect(h.events.closed).toBe(0);
+    expect(h.toastr.success).not.toHaveBeenCalled();
+    expect(h.q<HTMLButtonElement>('#adhocPanelCreate').disabled).toBe(false);
+  });
+
+  it('create_hidesCommentsHistoryDispatchAndFooter', () => {
+    create();
+    for (const id of ['#adhocPanelComments', '#adhocPanelHistory', '#adhocDispatchBlock', '#adhocPanelFooter', '#adhocPanelMore', '#adhocDraftBar']) {
+      expect(h.q(id)).toBeNull();
+    }
+    expect(h.q('#adhocPanelHeader').textContent.trim()).toBe('New task');
+    expect(h.q('#adhocPanel').getAttribute('data-mode')).toBe('create');
+    expect(h.service.getTask).not.toHaveBeenCalled();
+  });
+
+  it('create_closeWithTitle_asksToDiscard', () => {
+    create();
+    expect(h.component.requestClose()).toBe(true);
+    expect(h.events.closed).toBe(1);
+    fill();
+    expect(h.component.requestClose()).toBe(false);
+    h.detect();
+    expect(h.q('#adhocPanelBlockedReason').textContent).toBe('Ændringer er ikke gemt');
+  });
+});

@@ -138,6 +138,13 @@
             <mat-icon>close</mat-icon>
           </button>
         </span>
+        <span class="adhoc-photo" *ngFor="let queued of queuedPhotos; let i = index" [id]="'adhocPanelQueuedPhoto-' + i">
+          <img [src]="queued.url" alt="" />
+          <button type="button" class="adhoc-photo__remove" [id]="'adhocPanelQueuedPhotoRemove-' + i"
+                  [attr.aria-label]="'Remove picture' | translate" (click)="removeQueuedPhoto(i)">
+            <mat-icon>close</mat-icon>
+          </button>
+        </span>
         <button type="button" class="adhoc-photo adhoc-photo--add" id="adhocPanelPhotoAdd" *ngIf="!fieldsDisabled"
                 [attr.aria-label]="'Add picture' | translate" (click)="photoInput.click()">
           <mat-icon>add_photo_alternate</mat-icon>
@@ -183,6 +190,20 @@
       [groups]="groups"
       [disabled]="!isCreate && !actions.canDispatch"
       (pendingChange)="onPendingChange($event)"></app-adhoc-assignee-box>
+
+    <!-- Ny opgave (Web 3): one button, its label follows the recipients -->
+    <div class="adhoc-panel__dispatch" id="adhocCreateBlock" *ngIf="isCreate">
+      <div class="adhoc-panel__dispatch-actions">
+        <button type="button" class="btn-primary btn-primary--icon-left" id="adhocPanelCreate"
+                [disabled]="!canCreate" (click)="onCreate()">
+          <mat-icon>{{ pending.siteIds.length || pending.groupIds.length ? 'send' : 'add' }}</mat-icon>
+          <span>{{ (pending.siteIds.length || pending.groupIds.length ? 'Create and send out' : 'Create task') | translate }}</span>
+        </button>
+      </div>
+      <span class="helper-text" id="adhocCreateHint" *ngIf="!pending.siteIds.length && !pending.groupIds.length">
+        {{ 'Without recipients the task lands in To distribute.' | translate }}
+      </span>
+    </div>
 
     <ng-container *ngIf="!isCreate">
       <app-adhoc-panel-comments

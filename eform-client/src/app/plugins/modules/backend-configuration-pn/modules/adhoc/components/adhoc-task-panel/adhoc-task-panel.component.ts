@@ -24,7 +24,8 @@ import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
 import {Gallery, GalleryItem, ImageItem} from 'ng-gallery';
 import {Lightbox} from 'ng-gallery/lightbox';
-import {Subscription, forkJoin} from 'rxjs';
+import {Observable, Subscription, forkJoin, from, of} from 'rxjs';
+import {concatMap, toArray} from 'rxjs/operators';
 import {dialogConfigHelper} from 'src/app/common/helpers';
 import {AuthImagePipe} from 'src/app/common/pipes';
 import {
@@ -52,11 +53,14 @@ import {
   AdhocPanelActions,
   AdhocPanelDraft,
   AdhocRecipients,
+  buildCreateModel,
   buildUpdateModel,
   draftFromTask,
   formatTenantStamp,
+  formatToastDeadline,
   hasRecipients,
   isDraftDirty,
+  isLeaderish,
   isOnlyDeadlineDirty,
   newClientRequestId,
   panelActions,
@@ -143,6 +147,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   current: AdhocRecipients = {siteIds: [], groupIds: []};
   pending: AdhocRecipients = {siteIds: [], groupIds: []};
   saving = false;
+  creating = false;
   dispatching = false;
   commentSending = false;
   /** The Mappe select's value: a folder id or NO_FOLDER. */
@@ -153,6 +158,9 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   groups: AdhocGroupModel[] = [];
   historyRows: {type: string; text: string}[] = [];
   newTagName = '';
+  /** Create mode: the folder the new task goes to, and the photos uploaded once it exists. */
+  draftFolderId: number | null = null;
+  queuedPhotos: {file: File; url: string}[] = [];
   /** The inline "Slet opgaven?" bar (C8). */
   deleteConfirm = false;
   leavePrompt: AdhocLeavePrompt | null = null;
@@ -238,9 +246,13 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     return this.task?.photos ?? [];
   }
 
+  get canCreate(): boolean {
+    return !this.creating && !!this.draft.title.trim() && this.draft.propertyId != null;
+  }
+
   ngOnInit(): void {
     if (!this.adhocStateService.properties?.length) {
-      this.refSubs.push(this.adhocStateService.loadProperties().subscribe());
+      this.refSubs.push(this.adhocStateService.loadProperties().subscribe(() => this.preselectProperty()));
     }
     if (!this.adhocStateService.tags?.length) {
       this.refSubs.push(this.adhocStateService.loadTags().subscribe());
@@ -261,6 +273,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.clearQueuedPhotos();
     this.loadSub$?.unsubscribe();
     this.opSub$?.unsubscribe();
     this.refSubs.forEach((s) => s.unsubscribe());
@@ -275,7 +288,9 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.leavePrompt = null;
     this.deleteConfirm = false;
     this.newTagName = '';
-    if (this.mode === 'edit' && this.taskId != null) {
+    if (this.isCreate) {
+      this.startCreate();
+    } else if (this.taskId != null) {
       this.reload(this.taskId);
     }
     queueMicrotask(() => this.focus());
@@ -313,7 +328,38 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.refreshDerived();
   }
 
+  /** An empty create draft: the folder selected in the tree, the only property when there is just one. */
+  private startCreate(): void {
+    this.task = null;
+    this.base = draftFromTask(null);
+    this.draft = draftFromTask(null);
+    this.current = {siteIds: [], groupIds: []};
+    this.pending = {siteIds: [], groupIds: []};
+    this.draftFolderId = this.defaultFolderId ?? null;
+    this.folderValue = this.draftFolderId ?? NO_FOLDER;
+    this.clearQueuedPhotos();
+    this.areas = [];
+    this.workers = [];
+    this.groups = [];
+    this.preselectProperty();
+    this.refreshDerived();
+  }
+
+  private preselectProperty(): void {
+    const properties = this.adhocStateService.properties ?? [];
+    if (this.isCreate && this.draft.propertyId == null && properties.length === 1) {
+      this.onPropertyChange(properties[0].id);
+      this.base = {...this.base, propertyId: properties[0].id};
+    }
+  }
+
   private refreshDerived(): void {
+    if (this.isCreate) {
+      const leader = isLeaderish(this.me);
+      this.actions = {...NO_ACTIONS, canCreateTag: leader, canMoveFolder: leader};
+      this.historyRows = [];
+      return;
+    }
     this.actions = this.task ? panelActions(this.task, this.me) : NO_ACTIONS;
     this.rebuildHistory();
   }
@@ -369,6 +415,11 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   onPropertyChange(propertyId: number | null): void {
     this.draft = {...this.draft, propertyId, areaId: null};
     this.loadAreas(propertyId);
+    if (this.isCreate) {
+      // Recipients belong to a property: a new one starts empty.
+      this.pending = {siteIds: [], groupIds: []};
+      this.loadRecipientsData(propertyId);
+    }
   }
 
   onDeadlineChange(deadline: AdhocDeadlineValue): void {
@@ -500,6 +551,11 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   onFolderChange(value: number | null): void {
     const folderId = value == null || value === NO_FOLDER ? null : value;
+    if (this.isCreate) {
+      this.draftFolderId = folderId;
+      this.folderValue = folderId ?? NO_FOLDER;
+      return;
+    }
     if (!this.task) {
       return;
     }
@@ -530,6 +586,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
+    if (this.isCreate) {
+      this.queuedPhotos = [...this.queuedPhotos, ...files.map((file) => ({file, url: URL.createObjectURL(file)}))];
+      return;
+    }
     if (!files.length || !this.task) {
       return;
     }
@@ -563,6 +623,16 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
           }
         });
       });
+  }
+
+  removeQueuedPhoto(index: number): void {
+    URL.revokeObjectURL(this.queuedPhotos[index].url);
+    this.queuedPhotos = this.queuedPhotos.filter((_, i) => i !== index);
+  }
+
+  private clearQueuedPhotos(): void {
+    this.queuedPhotos.forEach((p) => URL.revokeObjectURL(p.url));
+    this.queuedPhotos = [];
   }
 
   photoUrl(photo: AdhocTaskPhotoModel): string {
@@ -600,6 +670,71 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
       },
       error: () => (this.commentSending = false),
     });
+  }
+
+  // -----------------------------------------------------------------
+  // Create mode (Web 3)
+  // -----------------------------------------------------------------
+
+  /**
+   * One POST with the recipients (the server makes it fordel, or ny + Dispatched), then the queued photos in order,
+   * then the toast composed from the J9 keys. A refusal keeps the panel open (its message came from ApiBaseService).
+   */
+  onCreate(): void {
+    if (!this.canCreate) {
+      return;
+    }
+    const draft = this.draft;
+    const recipients = this.pending;
+    this.creating = true;
+    this.opSub$ = this.adhocService
+      .createTask(buildCreateModel(draft, recipients, this.draftFolderId, newClientRequestId()))
+      .subscribe({
+        next: (res) => {
+          if (!(res && res.success && res.model)) {
+            this.creating = false;
+            return;
+          }
+          const created = res.model;
+          this.uploadQueuedPhotos(created.id).subscribe(() => {
+            this.creating = false;
+            this.showCreatedToast(created, draft, recipients);
+            this.clearQueuedPhotos();
+            this.changed.emit();
+            this.closed.emit();
+          });
+        },
+        error: () => (this.creating = false),
+      });
+  }
+
+  private uploadQueuedPhotos(taskId: number): Observable<unknown> {
+    if (!this.queuedPhotos.length) {
+      return of([]);
+    }
+    return from(this.queuedPhotos.map((p) => p.file)).pipe(
+      concatMap((file) => this.adhocService.uploadPhoto(taskId, file)),
+      toArray()
+    );
+  }
+
+  private showCreatedToast(created: AdhocTaskModel, draft: AdhocPanelDraft, recipients: AdhocRecipients): void {
+    const title = draft.title.trim();
+    let text: string | null = null;
+    if (hasRecipients(recipients)) {
+      const list = [
+        ...recipients.groupIds.map((id) => this.groups.find((g) => g.id === id)?.name ?? `${id}`),
+        ...recipients.siteIds.map((id) => this.workers.find((w) => w.workerId === id)?.displayName ?? `${id}`),
+      ].join(', ');
+      const deadline = formatToastDeadline(draft.deadline);
+      const key = deadline ? 'AdhocToastDispatched' : 'AdhocToastDispatchedNoDeadline';
+      text = this.translateService.instant(key, {title, list, deadline});
+    } else if (adhocEffectiveStatus(created) === AdhocTaskStatus.ToDistribute) {
+      text = this.translateService.instant('"{{title}}" is in To distribute.', {title});
+    }
+    if (text) {
+      this.toastrService.success(text, '', {timeOut: 5000});
+    }
   }
 
   // -----------------------------------------------------------------
@@ -688,6 +823,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Why leaving would lose work, or null when nothing is unsaved. */
   get unsavedMessageKey(): string | null {
+    if (this.isCreate) {
+      // Only a title or a recipient counts as work worth asking about.
+      return this.draft.title.trim() || hasRecipients(this.pending) ? 'Changes are not saved' : null;
+    }
     if (this.recipientsChanged) {
       return 'You have not sent out the changes';
     }
@@ -725,6 +864,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.leavePrompt = null;
     this.onUndo();
     this.pending = {...this.current};
+    this.clearQueuedPhotos();
     prompt?.proceed();
   }
 
