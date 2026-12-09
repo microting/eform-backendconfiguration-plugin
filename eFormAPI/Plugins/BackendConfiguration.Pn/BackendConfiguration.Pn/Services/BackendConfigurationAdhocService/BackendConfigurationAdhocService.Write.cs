@@ -185,7 +185,9 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The create's events (§14): Created, plus Dispatched with the recipients when a web create sends the task out.
-    /// A locked create (J3) is Submitted, plus RuleApplied when anything was stripped.
+    /// A locked create (J3) is Submitted, plus RuleApplied when anything was stripped. A create that sends the task to
+    /// someone queues Assigned for its effective recipients (§15), keyed on the Created (app) or Dispatched (web) event;
+    /// a submission queues nothing (its push to the leaders is phase 4).
     /// </summary>
     private async Task AppendCreatedAsync(AdhocAccess access, AdhocTaskEntity task, AdhocTransition transition,
         List<int> siteIds, List<int> groupIds, List<string>? stripped = null)
@@ -197,10 +199,11 @@ public partial class BackendConfigurationAdhocService
             return;
         }
 
-        await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Created);
+        var trigger = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Created);
         if (transition == AdhocTransition.CreateWebWithRecipients)
         {
-            await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Dispatched,
+            trigger = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId,
+                AdhocEventType.Dispatched,
                 new
                 {
                     addedSites = siteIds,
@@ -210,6 +213,12 @@ public partial class BackendConfigurationAdhocService
                     deadlineDate = task.DeadlineDate,
                     deadlineTimeMinutes = task.DeadlineTimeMinutes,
                 });
+        }
+
+        if (transition is AdhocTransition.CreateApp or AdhocTransition.CreateWebWithRecipients)
+        {
+            await QueuePushAsync(access, AdhocNotificationType.Assigned, task, trigger.Id,
+                await EffectiveRecipientsAsync(task.PropertyId, siteIds, groupIds, task.ExecutionRule));
         }
     }
 
