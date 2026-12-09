@@ -14,13 +14,13 @@
     </button>
   </div>
   <div class="adhoc-period__dates">
-    <mat-form-field class="adhoc-period__date">
+    <mat-form-field class="adhoc-period__date" subscriptSizing="dynamic">
       <mat-label>{{ 'From' | translate }}</mat-label>
       <input matInput id="adhocPeriodFrom" [matDatepicker]="fromPicker" [value]="fromDate" (dateChange)="onFrom($event.value)">
       <mat-datepicker-toggle matSuffix [for]="fromPicker"></mat-datepicker-toggle>
       <mat-datepicker #fromPicker></mat-datepicker>
     </mat-form-field>
-    <mat-form-field class="adhoc-period__date">
+    <mat-form-field class="adhoc-period__date" subscriptSizing="dynamic">
       <mat-label>{{ 'To' | translate }}</mat-label>
       <input matInput id="adhocPeriodTo" [matDatepicker]="toPicker" [value]="toDate" (dateChange)="onTo($event.value)">
       <mat-datepicker-toggle matSuffix [for]="toPicker"></mat-datepicker-toggle>
