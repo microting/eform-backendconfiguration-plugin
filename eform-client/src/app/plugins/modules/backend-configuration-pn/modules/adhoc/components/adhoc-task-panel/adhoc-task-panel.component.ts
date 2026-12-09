@@ -306,6 +306,9 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    // A waiting route guard must get its answer: the panel going away means the leave does not happen here.
+    this.leavePrompt?.stay?.();
+    this.leavePrompt = null;
     this.clearQueuedPhotos();
     this.loadSub?.unsubscribe();
     this.areasSub?.unsubscribe();
@@ -319,6 +322,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private open(): void {
+    this.leavePrompt?.stay?.();
     this.leavePrompt = null;
     this.deleteConfirm = false;
     this.newTagName = '';
@@ -369,6 +373,8 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     if (!keepDraft || !sameTask) {
       this.draft = draftFromTask(task);
       this.pending = recipientsOf(task);
+      // The work the prompt asked about is gone: whoever waits on it stays.
+      this.leavePrompt?.stay?.();
       this.leavePrompt = null;
     }
     this.folderValue = task.folderId ?? NO_FOLDER;

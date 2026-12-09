@@ -210,7 +210,7 @@ function tenantTime(iso: string, timeZone: string | undefined): {at: string; tim
  * The Danish (or English) Historik line for one event (spec §14). "dig"/"you" replaces the name when the viewer is
  * the actor. `siteName` and `groupName` resolve the ids in recipient lists; unknown ids fall back to the id (groups
  * to `#id`). Redispatched adds "(fjernet: …)" only when something was removed and "med kommentar" only when the
- * event has a comment. Returns '' for the event types Historik does not show.
+ * event has a comment; a dispatch that removed the deadline says so. Returns '' for the event types Historik does not show.
  */
 export function adhocEventText(
   event: AdhocEventModel,
@@ -242,12 +242,14 @@ export function adhocEventText(
     removed,
     path: event.folderPath ?? '',
   });
+  const deadlineCleared = event.deadlineCleared ? t.instant('AdhocEventDeadlineCleared') : '';
   if (type !== 'Redispatched') {
-    return text;
+    return text + deadlineCleared;
   }
   return text
     + (removed ? t.instant('AdhocEventRemovedSuffix', {removed}) : '')
-    + (event.comment ? t.instant('AdhocEventWithComment') : '');
+    + (event.comment ? t.instant('AdhocEventWithComment') : '')
+    + deadlineCleared;
 }
 
 /**

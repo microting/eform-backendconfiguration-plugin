@@ -110,6 +110,8 @@ export interface AdhocEventModel {
   comment: string | null;
   folderPath: string | null;
   synthesized: boolean;
+  /** A dispatch that removed the deadline ("Fjern frist" before Udsend). */
+  deadlineCleared?: boolean;
 }
 
 export interface AdhocSeenModel {

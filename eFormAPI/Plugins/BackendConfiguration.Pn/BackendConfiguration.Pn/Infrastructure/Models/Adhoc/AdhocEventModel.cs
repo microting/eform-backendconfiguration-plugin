@@ -24,6 +24,9 @@ public class AdhocEventModel
     public string? Comment { get; set; }
     public string? FolderPath { get; set; }
 
+    /// <summary>A dispatch that removed the deadline ("Fjern frist" before Udsend).</summary>
+    public bool DeadlineCleared { get; set; }
+
     /// <summary>True for an event built from a legacy row (assignment log, comment) rather than an AdhocTaskEvents row.</summary>
     public bool Synthesized { get; set; }
 }

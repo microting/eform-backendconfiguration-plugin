@@ -140,6 +140,9 @@ public partial class BackendConfigurationAdhocService
             model.RemovedGroupIds = Ids(root, "removedGroups");
             model.Comment = Text(root, "comment");
             model.FolderPath = Text(root, "toPath");
+            model.DeadlineCleared = root.ValueKind == JsonValueKind.Object
+                                    && root.TryGetProperty("deadlineCleared", out var cleared)
+                                    && cleared.ValueKind == JsonValueKind.True;
         }
         catch (JsonException)
         {

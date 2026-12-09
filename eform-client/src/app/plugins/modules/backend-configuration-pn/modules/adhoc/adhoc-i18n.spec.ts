@@ -102,6 +102,7 @@ const WS_O_KEYS = [
   'Without recipients the task lands in To distribute.',
   'AdhocEditConflictKept',
   'Your comment is not sent',
+  'AdhocEventDeadlineCleared',
   'The task was created, but a picture could not be uploaded.',
 ];
 

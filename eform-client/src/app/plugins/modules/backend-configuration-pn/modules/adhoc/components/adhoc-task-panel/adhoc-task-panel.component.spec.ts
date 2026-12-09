@@ -1016,6 +1016,26 @@ describe('AdhocTaskPanelComponent (fix round: late answers, races, guards)', () 
     expect(calls).toEqual(['stay']);
   });
 
+  it('destroy_withAWaitingLeave_answersStay', () => {
+    h = new PanelHarness().render();
+    h.type('#adhocPanelTitle', 'Ændret');
+    const calls: string[] = [];
+    h.component.requestLeave(() => calls.push('go'), () => calls.push('stay'));
+    h.fixture.destroy();
+    expect(calls).toEqual(['stay']);
+  });
+
+  it('reloadReplacingTheDraft_withAWaitingLeave_answersStay', () => {
+    h = new PanelHarness().render();
+    h.type('#adhocPanelTitle', 'Ændret');
+    const calls: string[] = [];
+    h.component.requestLeave(() => calls.push('go'), () => calls.push('stay'));
+    h.service.archiveTask.mockReturnValue(of({success: true, model: panelTestTask({status: AdhocTaskStatus.Archived})}));
+    (h.component as any).applyTask(panelTestTask({title: 'Fra serveren'}));
+    expect(calls).toEqual(['stay']);
+    expect(h.component.leavePrompt).toBeNull();
+  });
+
   it('beforeunload_onlyWithUnsavedWork', () => {
     h = new PanelHarness().render();
     const clean = new Event('beforeunload', {cancelable: true});

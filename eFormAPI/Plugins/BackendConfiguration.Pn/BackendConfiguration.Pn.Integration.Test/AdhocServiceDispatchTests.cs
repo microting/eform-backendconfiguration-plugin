@@ -305,6 +305,9 @@ public class AdhocServiceDispatchTests : TestBaseSetup
         Assert.That(result.Toast.Key, Is.EqualTo(BackendConfigurationAdhocService.ToastRedispatched));
         using var payload = JsonDocument.Parse((await EventsAsync(task.Id)).Last().PayloadJson);
         Assert.That(payload.RootElement.GetProperty("deadlineCleared").GetBoolean(), Is.True);
+        var events = (await Sut().GetTask(Leader(), task.Id)).Events;
+        Assert.That(events.Last().DeadlineCleared, Is.True, "Historik can say the deadline went");
+        Assert.That(events.Single(e => e.Type == AdhocEventType.Dispatched).DeadlineCleared, Is.False);
     }
 
     [Test]

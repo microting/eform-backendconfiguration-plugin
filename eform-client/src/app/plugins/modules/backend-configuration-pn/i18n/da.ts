@@ -1629,5 +1629,6 @@ export const da = {
   'Without recipients the task lands in To distribute.': 'Uden modtagere lander opgaven i Til fordeling.',
   AdhocEditConflictKept: 'Opgaven er ændret af en anden. Dine ændringer er bevaret – gem igen for at gemme oven i den nye version.',
   'Your comment is not sent': 'Din kommentar er ikke sendt',
+  AdhocEventDeadlineCleared: ' – fristen blev fjernet',
   'The task was created, but a picture could not be uploaded.': 'Opgaven er oprettet, men et billede kunne ikke uploades.',
 };
