@@ -96,6 +96,17 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
         await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
       }
     };
+    // At phone width the shell's side navigation is an overlay: close it and wait until it has left the view.
+    const closeSideNav = async (): Promise<void> => {
+      const navBackdrop = page.locator('.mat-drawer-backdrop.mat-drawer-shown');
+      if (await navBackdrop.isVisible()) {
+        await navBackdrop.click();
+      } else if ((await page.locator('mat-drawer.mat-drawer-opened').count()) > 0) {
+        await page.keyboard.press('Escape');
+      }
+      await expect(page.locator('mat-drawer.mat-drawer-opened')).toHaveCount(0, { timeout: UI_TIMEOUT });
+      await expect(page.locator('mat-drawer')).toBeHidden({ timeout: UI_TIMEOUT });
+    };
     const showSelectedRow = async (): Promise<void> => {
       await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
       await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
@@ -123,15 +134,7 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     // No row selection here: the 1440 captures already show a selected row.
     // At phone width the shell's side navigation is an overlay; close it so the list is what the capture shows.
-    const navBackdrop = page.locator('.mat-drawer-backdrop.mat-drawer-shown');
-    if (await navBackdrop.isVisible()) {
-      await navBackdrop.click();
-    } else if ((await page.locator('mat-drawer.mat-drawer-opened').count()) > 0) {
-      await page.keyboard.press('Escape');
-    }
-    await expect(page.locator('mat-drawer.mat-drawer-opened')).toHaveCount(0, { timeout: UI_TIMEOUT });
-    // The close animates: wait until the drawer is gone from view, not just marked closed.
-    await expect(page.locator('mat-drawer')).toBeHidden({ timeout: UI_TIMEOUT });
+    await closeSideNav();
     await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
     await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
@@ -142,9 +145,24 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
       const list = document.querySelector('#main-list-view') as HTMLElement;
       return { right: list.getBoundingClientRect().right, scrollWidth: list.scrollWidth, clientWidth: list.clientWidth };
     });
+    // TODO(#8279): restore the document-level scrollWidth <= 390 check once the header cap is on stable
     expect(listBox.right).toBeLessThanOrEqual(390);
     expect(listBox.scrollWidth).toBeLessThanOrEqual(listBox.clientWidth);
     await capture('390');
+
+    // One other default-theme page of the plugin (the properties list with this run's seeded property), so the
+    // app header cap from eform-angular-frontend#8279 can be checked outside Adhoc.
+    const otherPage = async (name: string): Promise<void> => {
+      await page.goto('http://localhost:4200/plugins/backend-configuration-pn/properties');
+      if (name === '390') {
+        await closeSideNav();
+      }
+      await expect(page.getByText(property.name).first()).toBeVisible({ timeout: UI_TIMEOUT });
+      await page.screenshot({ path: `${dir}/other-page-eform-${name}.png`, fullPage: true });
+    };
+    await otherPage('390');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await otherPage('1440');
   });
 
   test('inline rename updates the path in the list', async ({ page }) => {
