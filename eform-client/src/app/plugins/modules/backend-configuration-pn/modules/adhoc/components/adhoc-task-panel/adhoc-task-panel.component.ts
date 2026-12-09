@@ -604,25 +604,32 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  /** "Slet billede?" first (#1100), then DELETE {id}/photos/{photoId} at once (§10.3). */
   onRemovePhoto(photo: AdhocTaskPhotoModel): void {
     if (!this.task) {
       return;
     }
     const taskId = this.task.id;
+    this.confirmPhotoDelete(() => {
+      this.opSub$ = this.adhocService.removePhoto(taskId, photo.id).subscribe((res) => {
+        if (res && res.success && res.model && this.task?.id === taskId) {
+          this.task = {...this.task, photos: res.model.photos};
+          this.changed.emit();
+        }
+      });
+    });
+  }
+
+  /** A queued (create-mode) photo goes after the same confirm. */
+  onRemoveQueuedPhoto(index: number): void {
+    this.confirmPhotoDelete(() => this.removeQueuedPhoto(index));
+  }
+
+  private confirmPhotoDelete(remove: () => void): void {
     this.opSub$ = this.dialog
       .open(AdhocPhotoDeleteModalComponent, {...dialogConfigHelper(this.overlay), disableClose: false, role: 'alertdialog'})
       .afterClosed()
-      .subscribe((confirmed) => {
-        if (!confirmed) {
-          return;
-        }
-        this.opSub$ = this.adhocService.removePhoto(taskId, photo.id).subscribe((res) => {
-          if (res && res.success && res.model && this.task?.id === taskId) {
-            this.task = {...this.task, photos: res.model.photos};
-            this.changed.emit();
-          }
-        });
-      });
+      .subscribe((confirmed) => confirmed && remove());
   }
 
   removeQueuedPhoto(index: number): void {

@@ -798,6 +798,9 @@ describe('AdhocTaskPanelComponent (create)', () => {
     h.component.onFilesSelected({target: {files: [a, b], value: ''}} as any);
     h.detect();
     expect(h.q('#adhocPanelQueuedPhoto-1')).not.toBeNull();
+    h.dialog.open.mockReturnValueOnce({afterClosed: () => of(false)});
+    h.click('#adhocPanelQueuedPhotoRemove-1');
+    expect(h.q('#adhocPanelQueuedPhoto-1')).not.toBeNull();
     expect(h.service.uploadPhoto).not.toHaveBeenCalled();
     fill();
     h.click('#adhocPanelCreate');

@@ -141,7 +141,7 @@
         <span class="adhoc-photo" *ngFor="let queued of queuedPhotos; let i = index" [id]="'adhocPanelQueuedPhoto-' + i">
           <img [src]="queued.url" alt="" />
           <button type="button" class="adhoc-photo__remove" [id]="'adhocPanelQueuedPhotoRemove-' + i"
-                  [attr.aria-label]="'Remove picture' | translate" (click)="removeQueuedPhoto(i)">
+                  [attr.aria-label]="'Remove picture' | translate" (click)="onRemoveQueuedPhoto(i)">
             <mat-icon>close</mat-icon>
           </button>
         </span>
