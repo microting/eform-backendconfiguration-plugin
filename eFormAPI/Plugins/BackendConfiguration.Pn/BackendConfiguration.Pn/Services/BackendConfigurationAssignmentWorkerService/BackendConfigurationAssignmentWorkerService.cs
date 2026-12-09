@@ -24,12 +24,14 @@ SOFTWARE.
 
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models;
+using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.Leder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers.PluginDbOptions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.eFormCaseTemplateBase.Infrastructure.Data;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
@@ -68,7 +70,9 @@ public class BackendConfigurationAssignmentWorkerService(
     // #1384 — optional so the fixtures that build this by hand keep working.
     Services.TaskTranslation.ITaskTranslationFiller taskTranslationFiller = null,
     // Live-update hints (package 10); optional for the same reason.
-    Services.LiveChanges.ILiveChanges liveChanges = null)
+    Services.LiveChanges.ILiveChanges liveChanges = null,
+    // The customer's minimum Compliance version per platform; optional like the two above.
+    IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null)
     : IBackendConfigurationAssignmentWorkerService
 {
     // How long the workers list waits for Microting's unit versions; a slower refresh
@@ -600,6 +604,7 @@ public class BackendConfigurationAssignmentWorkerService(
             var chemistrySiteIds = await LoadChemistryAccess(siteIds).ConfigureAwait(false);
             var halebidSiteIds = await LoadHalebidAccess(siteIds).ConfigureAwait(false);
             var installReports = await LoadInstallReports(siteIds).ConfigureAwait(false);
+            var settings = appSettings?.Value;
 
             // Leder read-back: the flag of each row's own site, one query per list.
             var canSetLeder = userService.IsAdmin();
@@ -726,7 +731,7 @@ public class BackendConfigurationAssignmentWorkerService(
                 FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail,
                         storedEmailBySiteId.GetValueOrDefault(deviceUserModel.SiteId)),
                     appId => installReports.GetValueOrDefault((deviceUserModel.SiteId, appId)),
-                    chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId));
+                    chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId), settings);
             }
 
             if (requestModel.PropertyIds != null)
@@ -933,7 +938,7 @@ public class BackendConfigurationAssignmentWorkerService(
 
     /// <summary>The newest install report (ReportInstall, #1335) of one app on one worker.</summary>
     private sealed record InstallReport(string Version, string Model, string Manufacturer, string OsVersion,
-        DateTime? LastSeenAt);
+        DateTime? LastSeenAt, string Platform);
 
     /// <summary>
     /// The apps that report through ReportInstall, by the app_id they send. Time and Archive
@@ -953,7 +958,7 @@ public class BackendConfigurationAssignmentWorkerService(
                         && ReportingAppIds.Contains(t.AppId)
                         && t.WorkflowState != Constants.WorkflowStates.Removed
                         && !string.IsNullOrEmpty(t.AppVersion))
-            .Select(t => new { t.SdkSiteId, t.AppId, t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt })
+            .Select(t => new { t.SdkSiteId, t.AppId, t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt, t.Platform })
             .ToListAsync().ConfigureAwait(false);
 
         return rows
@@ -963,7 +968,7 @@ public class BackendConfigurationAssignmentWorkerService(
                 g =>
                 {
                     var t = g.MaxBy(x => x.LastSeenAt)!;
-                    return new InstallReport(t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt);
+                    return new InstallReport(t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt, t.Platform);
                 });
     }
 
@@ -973,7 +978,22 @@ public class BackendConfigurationAssignmentWorkerService(
         Version = NullIfBlank(report?.Version),
         Model = NullIfBlank(report?.Model),
         Manufacturer = NullIfBlank(report?.Manufacturer),
-        OsVersion = NullIfBlank(report?.OsVersion)
+        OsVersion = NullIfBlank(report?.OsVersion),
+        Platform = NormalizePlatform(report?.Platform)
+    };
+
+    private static string NormalizePlatform(string platform) => platform?.Trim().ToLowerInvariant() switch
+    {
+        "android" => "android",
+        "ios" => "ios",
+        _ => null
+    };
+
+    private static string MinimumFor(string platform, BackendConfigurationBaseSettings settings) => platform switch
+    {
+        "android" => NullIfBlank(settings?.MinAppVersionAndroid)?.Trim(),
+        "ios" => NullIfBlank(settings?.MinAppVersionIos)?.Trim(),
+        _ => null
     };
 
     private static AppInstallModel FromUnit(Microting.eForm.Infrastructure.Data.Entities.Unit unit) => new()
@@ -991,7 +1011,8 @@ public class BackendConfigurationAssignmentWorkerService(
     /// </summary>
     private static void FillAppInstalls(DeviceUserModel deviceUserModel,
         Microting.eForm.Infrastructure.Data.Entities.Unit unit, AppUserVersions appUser,
-        Func<string, InstallReport> reportFor, bool chemistryAccess, bool halebidAccess)
+        Func<string, InstallReport> reportFor, bool chemistryAccess, bool halebidAccess,
+        BackendConfigurationBaseSettings settings)
     {
         // Compliance has no per-worker switch: every device user can use it, through the
         // email login (active EformUser + non-resigned Worker, see GrpcSiteResolver) or,
@@ -1004,6 +1025,10 @@ public class BackendConfigurationAssignmentWorkerService(
                              || complianceReport.LastSeenAt >= unit.UpdatedAt);
         var complianceInstall = reportWins ? FromReport(true, complianceReport) : FromUnit(unit);
         deviceUserModel.ComplianceApp = WithLatest(complianceInstall, AppLatestVersions.Compliance);
+        // Only an install that reported its platform can be judged; the legacy Unit row has none.
+        deviceUserModel.ComplianceApp.MinimumVersion = MinimumFor(complianceInstall.Platform, settings);
+        deviceUserModel.ComplianceApp.BelowMinimum =
+            AppLatestVersions.IsOutdated(complianceInstall.Version, deviceUserModel.ComplianceApp.MinimumVersion);
 
         deviceUserModel.AdHocApp = WithLatest(
             FromReport(deviceUserModel.TaskManagementEnabled == true, reportFor(DeviceAppIds.Adhoc)), AppLatestVersions.Adhoc);

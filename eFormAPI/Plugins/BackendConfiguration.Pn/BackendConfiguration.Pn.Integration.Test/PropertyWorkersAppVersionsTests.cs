@@ -1,6 +1,7 @@
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models;
 using BackendConfiguration.Pn.Infrastructure.Models.AssignmentWorker;
+using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.BackendConfigurationAssignmentWorkerService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.CalendarAssignmentReconciliation;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Communication;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Abstractions;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers.PluginDbOptions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using NSubstitute;
 
@@ -59,19 +61,24 @@ public class PropertyWorkersAppVersionsTests : TestBaseSetup
         return result.Model;
     }
 
-    private async Task<List<DeviceUserModel>> Index(Core core, bool refreshAppVersions = false)
+    private async Task<List<DeviceUserModel>> Index(Core core, bool refreshAppVersions = false,
+        BackendConfigurationBaseSettings? settings = null)
     {
         var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
         var userService = IdentityTestUtils.CreateRealUserService(BaseDbContext!, userManager);
         var coreHelper = Substitute.For<IEFormCoreService>();
         coreHelper.GetCore().Returns(Task.FromResult(core));
 
+        var options = Substitute.For<IPluginDbOptions<BackendConfigurationBaseSettings>>();
+        options.Value.Returns(settings ?? new BackendConfigurationBaseSettings());
+
         var service = new BackendConfigurationAssignmentWorkerService(
             coreHelper, userManager, userService, BackendConfigurationPnDbContext!,
             new BackendConfigurationLocalizationService(), ItemsPlanningPnDbContext!,
             TimePlanningPnDbContext!, CaseTemplatePnDbContext!, BaseDbContext!,
             TestContextLogger<BackendConfigurationAssignmentWorkerService>.Instance,
-            Substitute.For<ICalendarAssignmentReconciliationService>(), LederTestData.Leder(false));
+            Substitute.For<ICalendarAssignmentReconciliationService>(), LederTestData.Leder(false),
+            appSettings: options);
 
         var result = await service.IndexDeviceUser(new PropertyWorkersFiltrationModel
         {
@@ -405,11 +412,12 @@ public class PropertyWorkersAppVersionsTests : TestBaseSetup
     }
 
     private async Task SeedInstallReport(int siteId, string appId, string version, DateTime lastSeenAt,
-        string model = "Pixel 8", string workflowState = Constants.WorkflowStates.Created)
+        string model = "Pixel 8", string workflowState = Constants.WorkflowStates.Created,
+        string platform = "android")
     {
         await BackendConfigurationPnDbContext!.DeviceTokens.AddAsync(new DeviceToken
         {
-            AppId = appId, InstallationId = $"inst-{Guid.NewGuid():N}", SdkSiteId = siteId, Platform = "android",
+            AppId = appId, InstallationId = $"inst-{Guid.NewGuid():N}", SdkSiteId = siteId, Platform = platform,
             AppVersion = version, DeviceModel = model, DeviceManufacturer = "Google", OsVersion = "15",
             LastSeenAt = lastSeenAt, WorkflowState = workflowState, CreatedByUserId = 1, UpdatedByUserId = 1
         });
@@ -496,5 +504,86 @@ public class PropertyWorkersAppVersionsTests : TestBaseSetup
         // Assert
         var worker = workers.Single(x => x.SiteId == site);
         Assert.That(worker.TimeApp.Version, Is.EqualTo("4.1.0"));
+    }
+
+    private async Task<DeviceUserModel> IndexWorkerWithReport(string appId, string platform, string version,
+        string androidMin, string iosMin)
+    {
+        await ClearDeviceTokens();
+        var core = await GetCore();
+        var site = await CreateWorker(core, $"m-{Guid.NewGuid():N}@example.com", timeRegistration: false, archive: false);
+        await SeedInstallReport(site, appId, version, DateTime.UtcNow, platform: platform);
+        var settings = new BackendConfigurationBaseSettings { MinAppVersionAndroid = androidMin, MinAppVersionIos = iosMin };
+        return (await Index(core, settings: settings)).Single(x => x.SiteId == site);
+    }
+
+    [Test]
+    public async Task ComplianceInstall_BelowAndroidMinimum_IsBelowMinimum()
+    {
+        var worker = await IndexWorkerWithReport("eform", "android", "4.1.20", "4.1.28", "");
+        Assert.Multiple(() =>
+        {
+            Assert.That(worker.ComplianceApp.BelowMinimum, Is.True);
+            Assert.That(worker.ComplianceApp.MinimumVersion, Is.EqualTo("4.1.28"));
+            Assert.That(worker.ComplianceApp.Platform, Is.EqualTo("android"));
+        });
+    }
+
+    [Test]
+    public async Task ComplianceInstall_AtMinimum_IsNotBelowMinimum()
+    {
+        var worker = await IndexWorkerWithReport("eform", "android", "4.1.28", "4.1.28", "");
+        Assert.That(worker.ComplianceApp.BelowMinimum, Is.False);
+    }
+
+    [Test]
+    public async Task ComplianceInstall_UnknownPlatform_NeverBelowMinimum()
+    {
+        var worker = await IndexWorkerWithReport("eform", "web", "4.1.20", "4.1.28", "4.1.28");
+        Assert.Multiple(() =>
+        {
+            Assert.That(worker.ComplianceApp.BelowMinimum, Is.False);
+            Assert.That(worker.ComplianceApp.MinimumVersion, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task ComplianceInstall_UsesItsOwnPlatformsMinimum()
+    {
+        var worker = await IndexWorkerWithReport("eform", "ios", "4.1.20", "4.1.28", "");
+        Assert.Multiple(() =>
+        {
+            Assert.That(worker.ComplianceApp.BelowMinimum, Is.False);
+            Assert.That(worker.ComplianceApp.MinimumVersion, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task LegacyUnitFallback_UnknownPlatform_NeverBelowMinimum()
+    {
+        await ClearDeviceTokens();
+        var core = await GetCore();
+        var site = await CreateWorker(core, $"l-{Guid.NewGuid():N}@example.com", timeRegistration: false, archive: false);
+        await SetComplianceVersion(site, "3.0.0", "iPhone 15", "18.1");
+        var settings = new BackendConfigurationBaseSettings { MinAppVersionAndroid = "4.1.28", MinAppVersionIos = "4.1.28" };
+        var worker = (await Index(core, settings: settings)).Single(x => x.SiteId == site);
+        Assert.Multiple(() =>
+        {
+            Assert.That(worker.ComplianceApp.Version, Is.EqualTo("3.0.0"));
+            Assert.That(worker.ComplianceApp.Platform, Is.Null);
+            Assert.That(worker.ComplianceApp.BelowMinimum, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task OtherApps_NeverBelowMinimum()
+    {
+        var worker = await IndexWorkerWithReport("adhoc", "android", "0.0.1", "9.9.9", "9.9.9");
+        Assert.Multiple(() =>
+        {
+            Assert.That(worker.AdHocApp.BelowMinimum, Is.False);
+            Assert.That(worker.AdHocApp.MinimumVersion, Is.Null);
+            Assert.That(worker.TimeApp.BelowMinimum, Is.False);
+        });
     }
 }
