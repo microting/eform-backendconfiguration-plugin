@@ -1602,4 +1602,7 @@ export const enUS= {
   adhocFolderTreeHelp: 'Drag a folder between two folders to move it – a blue line shows where. Drop it on a folder to put it inside, or on All tasks to make it top level. There can be three levels: top level › folder › subfolder. Tasks can also be dragged into a folder.',
   'Delete the folder "{{name}}"?': 'Delete the folder "{{name}}"?',
   '{{folders}} folders and {{tasks}} tasks are affected. The tasks are moved to "No folder".': '{{folders}} folders and {{tasks}} tasks are affected. The tasks are moved to "No folder".',
+  'Move folder': 'Move folder',
+  'Before {{name}}': 'Before {{name}}',
+  'Inside {{name}}': 'Inside {{name}}',
 };

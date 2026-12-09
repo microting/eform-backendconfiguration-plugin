@@ -35,12 +35,15 @@ const NEW_KEYS = [
   'adhocFolderTreeHelp',
   'Delete the folder "{{name}}"?',
   '{{folders}} folders and {{tasks}} tasks are affected. The tasks are moved to "No folder".',
+  'Move folder',
+  'Before {{name}}',
+  'Inside {{name}}',
 ];
 
 /** Texts the new templates and code reuse; they must stay. */
 const REUSED_KEYS = [
   'All tasks', 'Folder', 'Folders', 'Folder name', 'Rename folder', 'Delete folder', 'Move to folder', 'All properties',
-  'Assigned to', 'Deadline', 'New task', 'Status', 'Task', 'Tasks', 'Property', 'Everyone', 'Urgent', 'Overdue', 'Today',
+  'Assigned to', 'Deadline', 'Top level', 'Move', 'New task', 'Status', 'Task', 'Tasks', 'Property', 'Everyone', 'Urgent', 'Overdue', 'Today',
   'Archived', 'Tags', 'Create', 'Cancel', 'Delete', 'Select all', 'Clear selection', '{{count}} selected',
   '{{count}} tasks',
 ];

@@ -54,12 +54,14 @@
           ></mat-checkbox>
         </td>
         <td class="col-title">
-          <b>{{ row.title }}</b>
-          <span *ngIf="row.urgent" class="badge badge-error">{{ 'Urgent' | translate }}</span>
-          <span class="tag" *ngFor="let tag of tagNamesFor(row)">{{ tag }}</span>
-          <span *ngIf="commentCountFor(row) > 0" class="adhoc-comment-count helper-text">
-            <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">chat_bubble</mat-icon>{{ commentCountFor(row) }}
-          </span>
+          <div class="adhoc-title-line">
+            <b>{{ row.title }}</b>
+            <span *ngIf="row.urgent" class="badge badge-error">{{ 'Urgent' | translate }}</span>
+            <span class="tag" *ngFor="let tag of tagNamesFor(row)">{{ tag }}</span>
+            <span *ngIf="commentCountFor(row) > 0" class="adhoc-comment-count helper-text">
+              <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">chat_bubble</mat-icon>{{ commentCountFor(row) }}
+            </span>
+          </div>
         </td>
         <td class="col-folder" (click)="$event.stopPropagation()">
           <button
@@ -80,13 +82,10 @@
         </td>
         <td class="col-assigned">{{ assigneeTextFor(row) }}</td>
         <td class="col-deadline">
-          <span *ngIf="deadlineChipFor(row) as chip" [class]="chip.cssClass">
-            <ng-container *ngIf="chip.labelKey">{{ chip.labelKey | translate }}</ng-container>
-            <ng-container *ngIf="chip.labelKey && chip.suffix">&nbsp;</ng-container>{{ chip.suffix }}
-          </span>
+          <span *ngIf="deadlineChipFor(row) as chip" [class]="chip.cssClass">{{ chipText(chip) }}</span>
         </td>
         <td class="col-status">
-          <span *ngIf="statusChipFor(row) as chip" [class]="chip.cssClass">{{ chip.labelKey | translate }}</span>
+          <span *ngIf="statusChipFor(row) as chip" [class]="chip.cssClass">{{ chipText(chip) }}</span>
         </td>
         <td class="col-actions" (click)="$event.stopPropagation()">
           <div [id]="'action-items-' + i">
@@ -118,7 +117,7 @@
           </div>
         </td>
       </tr>
-      <tr *ngIf="!tasks.length" class="adhoc-table__empty">
+      <tr *ngIf="!tasks.length">
         <td [attr.colspan]="canManage ? 8 : 7" class="helper-text" id="adhocNoTasks">{{ 'No tasks in the folder.' | translate }}</td>
       </tr>
     </tbody>

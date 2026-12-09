@@ -62,7 +62,7 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
-  test('complete with a selected performer — moves off Åbne, appears under Udførte', async ({ page }) => {
+  test('complete with a selected performer — moves off Åbne, appears under Udførte, Historik names the performer', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
@@ -80,6 +80,10 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await adhocPage.selectTab('done');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
     await expect(adhocPage.statusChip(taskTitle)).toContainText('Udført');
+
+    // The picked performer is the completer: Historik's "Udført af" column shows them.
+    await adhocPage.goToHistory();
+    await expect(adhocPage.historyRow(taskTitle)).toContainText(performer.name as string, { timeout: 15000 });
   });
 
   test('archive from the Historik row menu — appears under Arkiverede', async ({ page }) => {

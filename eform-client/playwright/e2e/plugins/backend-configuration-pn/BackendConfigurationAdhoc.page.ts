@@ -497,6 +497,25 @@ export class BackendConfigurationAdhocPage {
     await this.folderRow(name).dragTo(targetRow, { targetPosition: { x: box.width / 2, y: box.height * ratio } });
   }
 
+  /**
+   * "Flyt mappe" without dragging: opens the row's picker, chooses the option whose visible text is `optionLabel`
+   * (e.g. "Øverste niveau", "Før Drift", "Inde i Drift"), confirms and waits for `POST .../folders/{id}/move`.
+   */
+  async moveFolderViaMenu(name: string, optionLabel: string): Promise<void> {
+    const row = this.folderRow(name);
+    await row.hover();
+    await row.locator('[id^="adhocFolderMove-"]').click();
+    const select = this.folderTree().locator('select[id^="adhocFolderMoveSelect-"]');
+    await select.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await select.selectOption({ label: optionLabel });
+    await this.clickAndWaitForApi(
+      'move folder (menu)',
+      'POST',
+      'folders/\\d+/move',
+      this.folderTree().locator('[id^="adhocFolderMoveConfirm-"]'),
+    );
+  }
+
   /** The bulk "Flyt til mappe …" select: `folderLabel` is the folder's full path or "Uden mappe". */
   async bulkMoveTo(folderLabel: string): Promise<void> {
     await Promise.all([

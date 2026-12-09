@@ -10,7 +10,7 @@ import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {AdhocAreaModel, AdhocTagModel, AdhocWorkerModel} from '../../../../models';
 import {AdhocFiltrationModel} from '../../../../state';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
-import {AdhocStateService} from '../store';
+import {AdhocStateService, isAdhocAccessDenied} from '../store';
 import {AdhocAreaCreateModalComponent} from '../adhoc-area-create-modal/adhoc-area-create-modal.component';
 import {AdhocAreaAdminModalComponent} from '../adhoc-area-admin-modal/adhoc-area-admin-modal.component';
 import {NgIf, NgFor} from '@angular/common';
@@ -124,12 +124,22 @@ export class AdhocFiltersComponent implements OnInit, OnDestroy {
     const workers$ = propertyId != null
       ? this.adhocStateService.getWorkersForProperty(propertyId)
       : this.adhocStateService.getAllWorkers();
-    this.assigneesSub$ = workers$.subscribe((workers) => {
-      this.assigneeOptions = workers;
-      const siteId = this.currentFilters.assigneeSiteId;
-      if (clearMissing && siteId != null && !workers.some((w) => w.workerId === siteId)) {
-        this.adhocStateService.updateFilters({assigneeSiteId: null});
-      }
+    // Only the latest property counts: a late reply for the previous choice must not overwrite it.
+    this.assigneesSub$?.unsubscribe();
+    this.assigneesSub$ = workers$.subscribe({
+      next: (workers) => {
+        this.assigneeOptions = workers;
+        const siteId = this.currentFilters.assigneeSiteId;
+        if (clearMissing && siteId != null && !workers.some((w) => w.workerId === siteId)) {
+          this.adhocStateService.updateFilters({assigneeSiteId: null});
+        }
+      },
+      // A 403 shows the container's no-access state; other failures were already shown by HttpErrorInterceptor.
+      error: (err: unknown) => {
+        if (isAdhocAccessDenied(err)) {
+          this.adhocStateService.accessDenied = true;
+        }
+      },
     });
   }
 

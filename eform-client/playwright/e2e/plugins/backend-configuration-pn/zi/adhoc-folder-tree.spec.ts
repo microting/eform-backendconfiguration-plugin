@@ -89,6 +89,19 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await expect(adhocPage.columnCell(taskA, 'folder')).toContainText(`${drift} › ${stald1}`, { timeout: UI_TIMEOUT });
   });
 
+  test('"Flyt mappe" moves a folder from the keyboard path (menu), no drag needed', async ({ page }) => {
+    test.setTimeout(60000);
+    const adhocPage = new BackendConfigurationAdhocPage(page);
+    await adhocPage.loginAndOpenAdhoc();
+
+    // Stald 1 out to the top level and back inside Drift, both through the picker.
+    await adhocPage.moveFolderViaMenu(stald1, 'Øverste niveau');
+    await expect(adhocPage.columnCell(taskA, 'folder')).not.toContainText(drift, { timeout: UI_TIMEOUT });
+    await expect(adhocPage.columnCell(taskA, 'folder')).toContainText(stald1);
+    await adhocPage.moveFolderViaMenu(stald1, `Inde i ${drift}`);
+    await expect(adhocPage.columnCell(taskA, 'folder')).toContainText(`${drift} › ${stald1}`, { timeout: UI_TIMEOUT });
+  });
+
   test('a folder cannot be dropped into its own subfolder', async ({ page }) => {
     test.setTimeout(60000);
     const adhocPage = new BackendConfigurationAdhocPage(page);

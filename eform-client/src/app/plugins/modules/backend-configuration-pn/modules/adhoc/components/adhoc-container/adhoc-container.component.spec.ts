@@ -10,7 +10,7 @@ import {of, Subject, throwError} from 'rxjs';
 import {HttpErrorResponse} from '@angular/common/http';
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {TranslateModule} from '@ngx-translate/core';
+import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {Router, ActivatedRoute} from '@angular/router';
 import {Store} from '@ngrx/store';
 import {MatDialog} from '@angular/material/dialog';
@@ -509,6 +509,14 @@ describe('AdhocContainerComponent — tabs', () => {
     expect(tab('done').getAttribute('tabindex')).toBe('-1');
   });
 
+  it('tabs control the list region (tabpanel labelled by the active tab)', () => {
+    render();
+    expect(tab('open').getAttribute('aria-controls')).toBe('adhocTabPanel');
+    const panel: HTMLElement = fixture.nativeElement.querySelector('#adhocTabPanel');
+    expect(panel.getAttribute('role')).toBe('tabpanel');
+    expect(panel.getAttribute('aria-labelledby')).toBe('adhocTab-open');
+  });
+
   it('toDistributeBadge_onlyWhenCountAboveZero', () => {
     render();
     expect(fixture.nativeElement.querySelector('#adhocToDistributeBadge')).toBeNull();
@@ -817,6 +825,26 @@ describe('AdhocContainerComponent — folder pane', () => {
     component.onCreateFolder({name: 'Kontor', parentId: null});
 
     expect(stateStub.accessDenied).toBe(true);
+  });
+
+  it('a newer list request cancels the one still in flight', () => {
+    render();
+    const first$ = new Subject<any>();
+    stateStub.getTasks.mockReturnValueOnce(first$).mockReturnValueOnce(of({success: true, model: {entities: [{id: 99}], openCount: 1, completedCount: 0, archivedCount: 0}}));
+
+    component.updateTable();
+    component.updateTable();
+    first$.next({success: true, model: {entities: [{id: 1}], openCount: 1, completedCount: 0, archivedCount: 0}});
+
+    expect(component.tasks).toEqual([{id: 99}]);
+  });
+
+  it('the "Uden mappe" bulk option follows a language change', () => {
+    render();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('da', {'No folder': 'Uden mappe'});
+    translate.use('da');
+    expect(component.bulkMoveItems[0]).toEqual({id: 0, label: 'Uden mappe', depth: 0});
   });
 
   it('refresh_reloadsTree', () => {

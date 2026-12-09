@@ -71,15 +71,14 @@ export function resolveTagNames(
     .filter((name): name is string => !!name);
 }
 
-/** A cell chip: the workspace class(es), a translation key (may be empty) and an untranslated suffix (date, time). */
+/** A cell chip: the workspace class(es), an optional translation key and an untranslated suffix (date, time). */
 export interface AdhocChip {
   cssClass: string;
-  labelKey: string;
-  params?: Record<string, string>;
+  labelKey?: string;
   suffix?: string;
 }
 
-const STATUS_CHIPS: Record<number, AdhocChip> = {
+const STATUS_CHIPS: Partial<Record<AdhocTaskStatus, AdhocChip>> = {
   [AdhocTaskStatus.ToDistribute]: {cssClass: 'status-chip status-chip--afventer', labelKey: 'To distribute'},
   [AdhocTaskStatus.New]: {cssClass: 'status-chip status-chip--afventer', labelKey: 'New'},
   [AdhocTaskStatus.InProgress]: {cssClass: 'status-chip status-chip--info', labelKey: 'In progress'},
@@ -87,16 +86,23 @@ const STATUS_CHIPS: Record<number, AdhocChip> = {
   [AdhocTaskStatus.Archived]: {cssClass: 'status-chip status-chip--neutral', labelKey: 'Archived task'},
 };
 
-/** The Status cell (mockup `ST`); rows without an M6 status fall back to the legacy completed/archived flags. */
-export function adhocStatusChip(status: AdhocTaskStatus | undefined, completed: boolean, archived: boolean): AdhocChip {
-  const chip = status != null ? STATUS_CHIPS[status] : undefined;
-  if (chip) {
-    return chip;
+/** The task's M6 status; rows without one (legacy) are read from their completed/archived flags. */
+export function adhocEffectiveStatus(task: Pick<AdhocTaskModel, 'status' | 'completed' | 'archived'>): AdhocTaskStatus {
+  if (task.status != null && task.status !== AdhocTaskStatus.Unspecified) {
+    return task.status;
   }
-  if (archived) {
-    return STATUS_CHIPS[AdhocTaskStatus.Archived];
+  if (task.archived) {
+    return AdhocTaskStatus.Archived;
   }
-  return completed ? STATUS_CHIPS[AdhocTaskStatus.Done] : STATUS_CHIPS[AdhocTaskStatus.New];
+  if (task.completed) {
+    return AdhocTaskStatus.Done;
+  }
+  return AdhocTaskStatus.New;
+}
+
+/** The Status cell (mockup `ST`). */
+export function adhocStatusChip(task: Pick<AdhocTaskModel, 'status' | 'completed' | 'archived'>): AdhocChip {
+  return STATUS_CHIPS[adhocEffectiveStatus(task)] ?? STATUS_CHIPS[AdhocTaskStatus.New];
 }
 
 /** "2026-12-24" -> "24.12" without a Date: the day is tenant-local already and must not be re-zoned. */
@@ -113,30 +119,29 @@ function hourMinute(minutes: number | null | undefined): string {
   return `${pad(Math.floor(minutes / 60))}.${pad(minutes % 60)}`;
 }
 
+const DEADLINE_CHIPS: Record<string, AdhocChip> = {
+  overdue: {cssClass: 'badge badge-error', labelKey: 'Overdue'},
+  yesterday: {cssClass: 'badge badge-error', labelKey: 'Yesterday'},
+  today: {cssClass: 'status-chip status-chip--neutral', labelKey: 'Today'},
+  future: {cssClass: 'status-chip status-chip--neutral'},
+};
+
 /**
  * The "Udfør senest" cell (mockup `fristTag`) from the server's `deadlineState`: none "Ikke sat", done "Udført",
  * overdue "Overskredet dd.MM", yesterday "I går", today "I dag", future "dd.MM"; a time is appended when set.
  */
 export function adhocDeadlineChip(row: AdhocTaskModel): AdhocChip {
-  const time = hourMinute(row.deadlineTimeMinutes);
-  const withTime = (chip: AdhocChip): AdhocChip => {
-    const suffix = [chip.suffix, time].filter((p) => !!p).join(' ');
-    return suffix ? {...chip, suffix} : chip;
-  };
-  switch (row.deadlineState) {
-    case 'done':
-      return {cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'};
-    case 'overdue':
-      return withTime({cssClass: 'badge badge-error', labelKey: 'Overdue', suffix: dayMonth(row.deadlineDate)});
-    case 'yesterday':
-      return withTime({cssClass: 'badge badge-error', labelKey: 'Yesterday'});
-    case 'today':
-      return withTime({cssClass: 'status-chip status-chip--neutral', labelKey: 'Today'});
-    case 'future':
-      return withTime({cssClass: 'status-chip status-chip--neutral', labelKey: '', suffix: dayMonth(row.deadlineDate)});
-    default:
-      return {cssClass: 'helper-text', labelKey: 'Not set'};
+  const state = row.deadlineState ?? 'none';
+  if (state === 'done') {
+    return {cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'};
   }
+  const chip = DEADLINE_CHIPS[state];
+  if (!chip) {
+    return {cssClass: 'helper-text', labelKey: 'Not set'};
+  }
+  const date = state === 'overdue' || state === 'future' ? dayMonth(row.deadlineDate) : '';
+  const suffix = [date, hourMinute(row.deadlineTimeMinutes)].filter((part) => !!part).join(' ');
+  return suffix ? {...chip, suffix} : chip;
 }
 
 /**

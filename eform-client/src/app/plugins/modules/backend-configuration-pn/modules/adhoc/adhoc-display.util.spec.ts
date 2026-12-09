@@ -2,6 +2,7 @@ import {describe, it, expect} from 'vitest';
 import {
   adhocAssigneeText,
   adhocDeadlineChip,
+  adhocEffectiveStatus,
   adhocEventText,
   adhocStatusChip,
   isVisibleAdhocEvent,
@@ -107,16 +108,23 @@ describe('list cells', () => {
   }
 
   it('statusChip_eachStatus', () => {
-    expect(adhocStatusChip(AdhocTaskStatus.ToDistribute, false, false)).toEqual(
-      {cssClass: 'status-chip status-chip--afventer', labelKey: 'To distribute'});
-    expect(adhocStatusChip(AdhocTaskStatus.New, false, false)).toEqual({cssClass: 'status-chip status-chip--afventer', labelKey: 'New'});
-    expect(adhocStatusChip(AdhocTaskStatus.InProgress, false, false)).toEqual({cssClass: 'status-chip status-chip--info', labelKey: 'In progress'});
-    expect(adhocStatusChip(AdhocTaskStatus.Done, true, false)).toEqual({cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'});
-    expect(adhocStatusChip(AdhocTaskStatus.Archived, true, true)).toEqual({cssClass: 'status-chip status-chip--neutral', labelKey: 'Archived task'});
+    const chip = (status: AdhocTaskStatus | undefined, completed = false, archived = false) =>
+      adhocStatusChip({status, completed, archived});
+    expect(chip(AdhocTaskStatus.ToDistribute)).toEqual({cssClass: 'status-chip status-chip--afventer', labelKey: 'To distribute'});
+    expect(chip(AdhocTaskStatus.New)).toEqual({cssClass: 'status-chip status-chip--afventer', labelKey: 'New'});
+    expect(chip(AdhocTaskStatus.InProgress)).toEqual({cssClass: 'status-chip status-chip--info', labelKey: 'In progress'});
+    expect(chip(AdhocTaskStatus.Done, true)).toEqual({cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'});
+    expect(chip(AdhocTaskStatus.Archived, true, true)).toEqual({cssClass: 'status-chip status-chip--neutral', labelKey: 'Archived task'});
     // Legacy rows without a status: the flags decide.
-    expect(adhocStatusChip(undefined, false, true).labelKey).toBe('Archived task');
-    expect(adhocStatusChip(AdhocTaskStatus.Unspecified, true, false).labelKey).toBe('Finished');
-    expect(adhocStatusChip(undefined, false, false).labelKey).toBe('New');
+    expect(chip(undefined, false, true).labelKey).toBe('Archived task');
+    expect(chip(AdhocTaskStatus.Unspecified, true).labelKey).toBe('Finished');
+    expect(chip(undefined).labelKey).toBe('New');
+  });
+
+  it('effectiveStatus_readsLegacyFlags', () => {
+    expect(adhocEffectiveStatus({status: AdhocTaskStatus.InProgress, completed: false, archived: false})).toBe(AdhocTaskStatus.InProgress);
+    expect(adhocEffectiveStatus({status: undefined, completed: true, archived: false})).toBe(AdhocTaskStatus.Done);
+    expect(adhocEffectiveStatus({status: AdhocTaskStatus.Unspecified, completed: false, archived: false})).toBe(AdhocTaskStatus.New);
   });
 
   it('deadlineChip_eachState', () => {
@@ -131,7 +139,7 @@ describe('list cells', () => {
     expect(adhocDeadlineChip(row({deadlineState: 'today', deadlineDate: '2026-12-09'})))
       .toEqual({cssClass: 'status-chip status-chip--neutral', labelKey: 'Today'});
     expect(adhocDeadlineChip(row({deadlineState: 'future', deadlineDate: '2026-12-24'})))
-      .toEqual({cssClass: 'status-chip status-chip--neutral', labelKey: '', suffix: '24.12'});
+      .toEqual({cssClass: 'status-chip status-chip--neutral', suffix: '24.12'});
   });
 
   it('deadlineChip_appendsTheTime', () => {

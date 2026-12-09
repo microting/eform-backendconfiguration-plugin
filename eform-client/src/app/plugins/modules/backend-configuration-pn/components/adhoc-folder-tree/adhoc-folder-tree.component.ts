@@ -12,6 +12,7 @@ import {
   adhocFolderDropZone,
   adhocFolderPath,
   adhocNewFolderParentId,
+  isAdhocFolderDescendant,
   readCollapsedAdhocFolderIds,
   resolveAdhocFolderDrop,
   writeCollapsedAdhocFolderIds,
@@ -79,6 +80,12 @@ export class AdhocFolderTreeComponent implements OnChanges {
   editName = '';
   /** Escape closes the editor; the blur that follows must not save. */
   private skipNextBlur = false;
+
+  /** The folder whose "Flyt mappe" picker is open (the keyboard path for W10). */
+  movingId: number | null = null;
+  /** 'all', 'before:<id>' or 'inside:<id>'. */
+  moveChoice = 'all';
+  moveOptions: {value: string; labelKey: string; params?: Record<string, string>}[] = [];
 
   dropHover: AdhocDropHover | null = null;
   private draggingFolderId: number | null = null;
@@ -290,6 +297,53 @@ export class AdhocFolderTreeComponent implements OnChanges {
     this.editingId = null;
     if (name !== folder.name) {
       this.renameFolder.emit({id: folder.id, name});
+    }
+  }
+
+  // -----------------------------------------------------------------
+  // "Flyt mappe": the same moves as drag-and-drop, by keyboard or pointer
+  // -----------------------------------------------------------------
+
+  /** Opens the picker: top level, or before/inside any folder that is not the folder itself or below it. */
+  startMove(folder: AdhocFolderModel): void {
+    this.error = null;
+    this.editingId = null;
+    this.movingId = folder.id;
+    this.moveChoice = 'all';
+    const targets = this.folders.filter((f) =>
+      f.id !== folder.id && !isAdhocFolderDescendant(this.folders, folder.id, f.id));
+    this.moveOptions = [
+      {value: 'all', labelKey: 'Top level'},
+      ...targets.flatMap((f) => {
+        const name = adhocFolderPath(this.folders, f.id);
+        return [
+          {value: `before:${f.id}`, labelKey: 'Before {{name}}', params: {name}},
+          {value: `inside:${f.id}`, labelKey: 'Inside {{name}}', params: {name}},
+        ];
+      }),
+    ];
+    this.focusSoon(`adhocFolderMoveSelect-${folder.id}`);
+  }
+
+  cancelMove(): void {
+    this.movingId = null;
+  }
+
+  /** Resolves the choice like a drop: a valid move is emitted, a refusal shows the inline error and keeps the picker. */
+  confirmMove(folder: AdhocFolderModel): void {
+    const [zone, id] = this.moveChoice.split(':');
+    const target: AdhocFolderDropTarget = zone === 'all'
+      ? {kind: 'all'}
+      : {kind: 'folder', id: Number(id), zone: zone as AdhocFolderDropZone};
+    const result = resolveAdhocFolderDrop(this.folders, folder.id, target);
+    if ('errorKey' in result) {
+      this.error = {key: result.errorKey, params: result.params};
+      return;
+    }
+    this.error = null;
+    this.movingId = null;
+    if ('move' in result) {
+      this.moveFolder.emit(result.move);
     }
   }
 

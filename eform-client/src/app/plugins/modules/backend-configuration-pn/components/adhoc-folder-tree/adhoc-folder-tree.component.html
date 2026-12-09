@@ -55,13 +55,13 @@
     </button>
   </div>
 
-  <div class="adhoc-folder-tree__foldall" *ngIf="hasParents">
+  <div class="adhoc-folder-tree__bar" *ngIf="hasParents">
     <button type="button" class="adhoc-link-btn" id="adhocFolderExpandAll" (click)="expandAll()">{{ 'Expand all' | translate }}</button>
     <button type="button" class="adhoc-link-btn" id="adhocFolderCollapseAll" (click)="collapseAll()">{{ 'Collapse all' | translate }}</button>
   </div>
 
   <ng-container *ngIf="canManage">
-    <div class="adhoc-folder-tree__new" *ngIf="!creating; else createTpl">
+    <div class="adhoc-folder-tree__bar" *ngIf="!creating; else createTpl">
       <button type="button" class="adhoc-link-btn" id="adhocNewFolderBtn" (click)="startCreate()">
         <mat-icon>create_new_folder</mat-icon>
         <span *ngIf="newFolderParentId != null">{{ 'New folder in {{path}}' | translate: {path: newFolderParentPath} }}</span>
@@ -69,7 +69,7 @@
       </button>
     </div>
     <ng-template #createTpl>
-      <div class="adhoc-folder-tree__new adhoc-folder-row__rename">
+      <div class="adhoc-folder-tree__bar adhoc-folder-row__rename">
         <input
           type="text"
           class="form-control"
@@ -179,6 +179,18 @@
         <button
           mat-icon-button
           type="button"
+          class="adhoc-folder-row__move"
+          [id]="'adhocFolderMove-' + folder.id"
+          [matTooltip]="'Move folder' | translate"
+          [attr.aria-label]="'Move folder' | translate"
+          [attr.aria-expanded]="movingId === folder.id"
+          (click)="startMove(folder)"
+        >
+          <mat-icon>drive_file_move</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
           class="adhoc-folder-row__delete"
           [id]="'adhocFolderDelete-' + folder.id"
           [matTooltip]="'Delete folder' | translate"
@@ -189,5 +201,23 @@
         </button>
       </ng-container>
     </ng-template>
+  </div>
+  <!-- "Flyt mappe": a native select, so the move works from the keyboard too. -->
+  <div *ngIf="movingId === folder.id" class="adhoc-folder-tree__bar adhoc-folder-move" [id]="'adhocFolderMovePanel-' + folder.id">
+    <select
+      class="form-control"
+      [id]="'adhocFolderMoveSelect-' + folder.id"
+      [attr.aria-label]="'Move folder' | translate"
+      [(ngModel)]="moveChoice"
+      (keydown.escape)="cancelMove()"
+    >
+      <option *ngFor="let o of moveOptions" [value]="o.value">{{ o.labelKey | translate: o.params }}</option>
+    </select>
+    <button type="button" class="btn-primary" [id]="'adhocFolderMoveConfirm-' + folder.id" (click)="confirmMove(folder)">
+      {{ 'Move' | translate }}
+    </button>
+    <button mat-icon-button type="button" [id]="'adhocFolderMoveCancel-' + folder.id" [attr.aria-label]="'Cancel' | translate" (click)="cancelMove()">
+      <mat-icon>close</mat-icon>
+    </button>
   </div>
 </ng-template>

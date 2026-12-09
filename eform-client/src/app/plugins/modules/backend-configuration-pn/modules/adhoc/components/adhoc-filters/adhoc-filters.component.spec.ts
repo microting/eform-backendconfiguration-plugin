@@ -1,5 +1,6 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import {of} from 'rxjs';
+import {of, Subject, throwError} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
 import {CommonModule} from '@angular/common';
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
@@ -89,6 +90,23 @@ describe('AdhocFiltersComponent', () => {
       adhocStateServiceSpy.currentFilters.assigneeSiteId = 8;
       component.onPropertyChange(1);
       expect(adhocStateServiceSpy.updateFilters).toHaveBeenCalledWith({assigneeSiteId: null});
+    });
+
+    it('a late reply for the previous property cannot overwrite the new one', () => {
+      const allWorkers$ = new Subject<any[]>();
+      adhocStateServiceSpy.getAllWorkers.mockReturnValue(allWorkers$);
+      component.ngOnInit();
+
+      component.onPropertyChange(1);
+      allWorkers$.next([{workerId: 8, displayName: 'John Roe', propertyIds: [2]}]);
+
+      expect(component.assigneeOptions.map((w) => w.displayName)).toEqual(['Jane Doe']);
+    });
+
+    it('a 403 on the workers load shows the no-access state', () => {
+      adhocStateServiceSpy.getAllWorkers.mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
+      component.ngOnInit();
+      expect(adhocStateServiceSpy.accessDenied).toBe(true);
     });
 
     it('propertyChange keeps an assignee who works on the new property', () => {

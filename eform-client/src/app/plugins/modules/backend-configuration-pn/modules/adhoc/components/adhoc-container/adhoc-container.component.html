@@ -79,6 +79,7 @@
       role="tab"
       class="tab"
       id="adhocTab-{{ t.tab }}"
+      aria-controls="adhocTabPanel"
       [class.tab--active]="activeTab === t.tab"
       [attr.aria-selected]="activeTab === t.tab"
       [attr.tabindex]="activeTab === t.tab ? 0 : -1"
@@ -119,7 +120,7 @@
     (tasksDropped)="onTasksDropped($event)"
   ></app-adhoc-folder-tree>
 
-  <div class="adhoc-center">
+  <div class="adhoc-center" id="adhocTabPanel" role="tabpanel" [attr.aria-labelledby]="'adhocTab-' + activeTab">
     <div class="archive-selbar" id="adhocBulkBar" *ngIf="canManageFolders && selectedTaskIds.size">
       <strong>{{ '{{count}} selected' | translate: {count: selectedTaskIds.size} }}</strong>
       <span class="helper-text">{{ 'Drag them into a folder, or' | translate }}</span>

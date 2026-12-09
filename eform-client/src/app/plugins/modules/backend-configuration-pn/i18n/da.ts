@@ -1502,4 +1502,7 @@ export const da = {
   adhocFolderTreeHelp: 'Træk en mappe mellem to mapper for at flytte den – en blå streg viser hvor. Slip midt på en mappe for at lægge den ind under den, eller på Alle opgaver for at gøre den til topniveau. Der kan være tre niveauer: topniveau › mappe › undermappe. Opgaver kan også trækkes over i en mappe.',
   'Delete the folder "{{name}}"?': 'Slet mappen "{{name}}"?',
   '{{folders}} folders and {{tasks}} tasks are affected. The tasks are moved to "No folder".': '{{folders}} mapper og {{tasks}} opgaver berøres. Opgaverne flyttes til "Uden mappe".',
+  'Move folder': 'Flyt mappe',
+  'Before {{name}}': 'Før {{name}}',
+  'Inside {{name}}': 'Inde i {{name}}',
 };

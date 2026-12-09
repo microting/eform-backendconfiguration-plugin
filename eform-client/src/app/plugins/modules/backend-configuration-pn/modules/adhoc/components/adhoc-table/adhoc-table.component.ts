@@ -13,6 +13,7 @@ import {
   AdhocChip,
   adhocAssigneeText,
   adhocDeadlineChip,
+  adhocEffectiveStatus,
   adhocStatusChip,
   resolveAreaName,
   resolvePropertyName,
@@ -32,7 +33,7 @@ import {
 })
 export class AdhocTableComponent implements OnChanges {
   private translateService = inject(TranslateService);
-  public adhocStateService = inject(AdhocStateService);
+  private adhocStateService = inject(AdhocStateService);
 
   @Input() tasks: AdhocTaskModel[] = [];
   /** Managers get the checkboxes and draggable rows. */
@@ -91,7 +92,14 @@ export class AdhocTableComponent implements OnChanges {
   }
 
   statusChipFor(task: AdhocTaskModel): AdhocChip {
-    return adhocStatusChip(task.status, task.completed, task.archived);
+    return adhocStatusChip(task);
+  }
+
+  /** The chip's text: the translated label, then the date/time suffix. */
+  chipText(chip: AdhocChip): string {
+    return [chip.labelKey ? this.translateService.instant(chip.labelKey) : '', chip.suffix ?? '']
+      .filter((part) => !!part)
+      .join(' ');
   }
 
   commentCountFor(task: AdhocTaskModel): number {
@@ -100,10 +108,8 @@ export class AdhocTableComponent implements OnChanges {
 
   /** "Udfør opgave" only on open tasks (Ny, I gang); legacy rows by their flags. */
   canComplete(task: AdhocTaskModel): boolean {
-    if (task.status != null && task.status !== AdhocTaskStatus.Unspecified) {
-      return task.status === AdhocTaskStatus.New || task.status === AdhocTaskStatus.InProgress;
-    }
-    return !task.completed && !task.archived;
+    const status = adhocEffectiveStatus(task);
+    return status === AdhocTaskStatus.New || status === AdhocTaskStatus.InProgress;
   }
 
   // -----------------------------------------------------------------
@@ -165,10 +171,9 @@ export class AdhocTableComponent implements OnChanges {
     this.viewTask.emit(task);
   }
 
+  /** Only rendered for rows with a folder. */
   onFolderLink(task: AdhocTaskModel): void {
-    if (task.folderId != null) {
-      this.folderLinkClick.emit(task.folderId);
-    }
+    this.folderLinkClick.emit(task.folderId);
   }
 
   onDragStart(event: DragEvent, task: AdhocTaskModel): void {

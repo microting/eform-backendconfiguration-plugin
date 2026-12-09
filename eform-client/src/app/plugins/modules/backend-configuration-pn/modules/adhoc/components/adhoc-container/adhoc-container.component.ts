@@ -119,6 +119,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   filtersSub$: Subscription;
   getTasksSub$: Subscription;
   meSub$: Subscription;
+  langSub$: Subscription;
   foldersSub$: Subscription;
   folderOpSub$: Subscription;
   moveTasksSub$: Subscription;
@@ -163,6 +164,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       error: (err: unknown) => this.onAdhocError(err),
     });
     this.loadFolders();
+    this.langSub$ = this.translate.onLangChange.subscribe(() => this.rebuildBulkMoveItems());
     this.loadReferenceDataSub$ = this.adhocStateService.loadProperties().subscribe({
       error: (err: unknown) => this.onAdhocError(err),
     });
@@ -201,13 +203,23 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
    * click does, and focus follows the checked option.
    */
   onViewKeydown(event: KeyboardEvent, index: number): void {
-    const next = radioKeyTarget(event.key, index, this.views.length);
+    this.roving(event, index, this.viewOptions, (next) => this.onViewModeChange(this.views[next].mode));
+  }
+
+  /** Roving focus over `options` (radioKeyTarget's keys): selects the target option and moves focus to it. */
+  private roving(
+    event: KeyboardEvent,
+    index: number,
+    options: QueryList<ElementRef<HTMLButtonElement>> | undefined,
+    select: (next: number) => void,
+  ): void {
+    const next = radioKeyTarget(event.key, index, options?.length ?? 0);
     if (next == null) {
       return;
     }
     event.preventDefault();
-    this.onViewModeChange(this.views[next].mode);
-    this.viewOptions?.get(next)?.nativeElement.focus();
+    select(next);
+    options?.get(next)?.nativeElement.focus();
   }
 
   onTabSelect(tab: AdhocListTab): void {
@@ -219,13 +231,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   /** Tablist keyboard behaviour: arrows, Home and End select a tab and move focus to it (roving tabindex). */
   onTabKeydown(event: KeyboardEvent, index: number): void {
-    const next = radioKeyTarget(event.key, index, this.tabs.length);
-    if (next == null) {
-      return;
-    }
-    event.preventDefault();
-    this.onTabSelect(this.tabs[next].tab);
-    this.tabOptions?.get(next)?.nativeElement.focus();
+    this.roving(event, index, this.tabOptions, (next) => this.onTabSelect(this.tabs[next].tab));
   }
 
   tabCount(tab: AdhocListTab): number {
@@ -271,6 +277,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   updateTable(): Subscription {
+    // The newest request wins: an older reply must not overwrite the list after a quick filter or page change.
+    this.getTasksSub$?.unsubscribe();
     this.getTasksSub$ = this.adhocStateService.getTasks().subscribe({
       next: (data) => {
         if (data && data.success && data.model) {
@@ -317,10 +325,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       next: ([foldersRes, summaryRes]) => {
         if (foldersRes && foldersRes.success) {
           this.folders = foldersRes.model ?? [];
-          this.bulkMoveItems = [
-            {id: 0, label: this.translate.instant('No folder'), depth: 0},
-            ...adhocFolderOptions(this.folders),
-          ];
+          this.rebuildBulkMoveItems();
           const selectedId = this.adhocStateService.currentFilters?.folderId;
           if (selectedId != null && !this.folders.some((f) => f.id === selectedId)) {
             this.adhocStateService.selectFolder({folderId: null, noFolder: false});
@@ -333,6 +338,14 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       error: (err: unknown) => this.onAdhocError(err),
     });
     return this.foldersSub$;
+  }
+
+  /** "Uden mappe" (value 0, translated) first, then every folder by path. */
+  private rebuildBulkMoveItems(): void {
+    this.bulkMoveItems = [
+      {id: 0, label: this.translate.instant('No folder'), depth: 0},
+      ...adhocFolderOptions(this.folders),
+    ];
   }
 
   onFolderSelection(sel: AdhocFolderSelection): void {

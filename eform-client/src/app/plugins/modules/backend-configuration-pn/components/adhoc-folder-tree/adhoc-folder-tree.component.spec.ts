@@ -416,6 +416,60 @@ describe('AdhocFolderTreeComponent', () => {
     expect(drops).toEqual([]);
   });
 
+  it('moveMenu_listsTopLevelAndEveryOtherFolder_butNotItsOwnSubtree', () => {
+    render();
+
+    (q('#adhocFolderMove-1') as HTMLButtonElement).click();
+    detectChanges(fixture);
+
+    expect(q('#adhocFolderMovePanel-1')).not.toBeNull();
+    const values = Array.from(fixture.nativeElement.querySelectorAll('#adhocFolderMoveSelect-1 option'))
+      .map((o: any) => o.value);
+    expect(values).toEqual(['all', 'before:5', 'inside:5', 'before:6', 'inside:6']);
+  });
+
+  it('moveMenu_emitsTheResolvedMove', () => {
+    render();
+    const moves: any[] = [];
+    component.moveFolder.subscribe((e) => moves.push(e));
+
+    component.startMove(FOLDERS[4]); // Arkiv, under Kontor
+    component.moveChoice = 'before:1';
+    component.confirmMove(FOLDERS[4]);
+    expect(moves).toEqual([{id: 6, parentId: null, beforeId: 1}]);
+    expect(component.movingId).toBeNull();
+
+    component.startMove(FOLDERS[3]); // Kontor
+    component.moveChoice = 'all';
+    component.confirmMove(FOLDERS[3]); // already top level and last: nothing to send
+    expect(moves.length).toBe(1);
+    expect(component.movingId).toBeNull();
+  });
+
+  it('moveMenu_refusal_showsErrorAndKeepsThePicker', () => {
+    render();
+    const moves: any[] = [];
+    component.moveFolder.subscribe((e) => moves.push(e));
+
+    component.startMove(FOLDERS[3]); // Kontor has a subfolder: inside the level-2 "Stalde" would be level 4
+    component.moveChoice = 'inside:2';
+    component.confirmMove(FOLDERS[3]);
+    detectChanges(fixture);
+
+    expect(moves).toEqual([]);
+    expect(component.error).toEqual({key: ADHOC_FOLDER_ERROR_TOO_DEEP, params: {name: 'Kontor'}});
+    expect(q('#adhocFolderMovePanel-5')).not.toBeNull();
+
+    component.cancelMove();
+    detectChanges(fixture);
+    expect(q('#adhocFolderMovePanel-5')).toBeNull();
+  });
+
+  it('nonManager_hasNoMoveButton', () => {
+    render({canManage: false});
+    expect(q('#adhocFolderMove-1')).toBeNull();
+  });
+
   it('folderNames_areNeverWrappedInBold', () => {
     render({selection: {folderId: 2, noFolder: false}});
 
