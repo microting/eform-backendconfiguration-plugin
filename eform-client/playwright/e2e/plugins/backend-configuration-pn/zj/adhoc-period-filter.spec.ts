@@ -136,8 +136,12 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await adhocPage.periodRow().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    // At phone width the side navigation is an overlay; close it first so it covers nothing.
     await closeSideNav(page);
+    // A reload starts the list on Åbne again (the tab lives in the store, not the URL): back to Udførte.
+    await adhocPage.selectTab('done');
+    await adhocPage.periodRow().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
     const box = await adhocPage.periodRow().evaluate((el) => ({ right: el.getBoundingClientRect().right, sw: el.scrollWidth, cw: el.clientWidth }));
     expect(box.right).toBeLessThanOrEqual(390);
