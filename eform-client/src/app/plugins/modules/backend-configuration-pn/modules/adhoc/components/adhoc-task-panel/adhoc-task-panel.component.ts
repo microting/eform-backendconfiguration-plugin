@@ -370,9 +370,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /** A task from the server: the base, saved recipients and folder; the draft and pending ones unless kept. */
-  private applyTask(task: AdhocTaskModel, keepDraft = false): void {
+  private applyTask(task: AdhocTaskModel, keepDraft = false, fromWrite = false): void {
     const sameTask = this.task?.id === task.id;
-    this.task = task;
+    // A write answer has no events: keep the shown Historik and "Set af" until refreshHistory replaces them.
+    this.task = fromWrite && sameTask ? {...task, events: this.task.events, seenBy: this.task.seenBy} : task;
     this.base = draftFromTask(task);
     this.current = recipientsOf(task);
     if (!keepDraft || !sameTask) {
@@ -567,7 +568,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
       this.ifStillOpen(task.id, () => {
         // Gem never sends recipients: pending changes wait for Udsend (W24).
         const pending = this.pending;
-        this.applyTask(res.model);
+        this.applyTask(res.model, false, true);
         this.pending = pending;
         this.refreshHistory(task.id);
       });
@@ -890,7 +891,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
         }
         this.changed.emit();
         this.ifStillOpen(taskId, () => {
-          this.applyTask(res.model);
+          this.applyTask(res.model, false, true);
           this.refreshHistory(taskId);
         });
       }));

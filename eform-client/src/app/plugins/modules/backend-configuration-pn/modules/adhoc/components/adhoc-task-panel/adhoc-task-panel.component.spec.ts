@@ -1098,6 +1098,28 @@ describe('AdhocTaskPanelComponent (Historik after writes)', () => {
     expect(historyTypes()).toEqual(['Created', 'Archived']);
   });
 
+  it('save_keepsTheShownRows_untilTheRefetchResolves', () => {
+    h = new PanelHarness(OWNER, panelTestTask({events: [ev(1, 1)]})).render();
+    const refetch = new Subject<any>();
+    h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Nyt', editVersion: 5, events: []})}));
+    h.service.getTask.mockReturnValueOnce(refetch);
+    h.type('#adhocPanelTitle', 'Nyt');
+    h.click('#adhocDraftSave');
+    expect(historyTypes()).toEqual(['Created']);
+    refetch.next({success: true, model: panelTestTask({title: 'Nyt', editVersion: 5, events: [ev(1, 1), ev(2, 3)]})});
+    h.detect();
+    expect(historyTypes()).toEqual(['Created', 'Edited']);
+  });
+
+  it('archive_keepsTheShownRows_untilTheRefetchResolves', () => {
+    h = new PanelHarness(OWNER, panelTestTask({status: AdhocTaskStatus.Done, events: [ev(1, 1)]})).render();
+    h.service.archiveTask.mockReturnValue(of({success: true, model: panelTestTask({status: AdhocTaskStatus.Archived, events: []})}));
+    h.service.getTask.mockReturnValueOnce(new Subject<any>());
+    h.click('#adhocPanelArchive');
+    expect(historyTypes()).toEqual(['Created']);
+    expect(h.q('#adhocPanelRestore')).not.toBeNull();
+  });
+
   it('refresh_afterSwitchingTask_isDropped', () => {
     h = new PanelHarness(OWNER, panelTestTask({events: [ev(1, 1)]})).render();
     const slowGet = new Subject<any>();
