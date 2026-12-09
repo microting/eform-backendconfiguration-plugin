@@ -10,3 +10,4 @@ export * from './adhoc-history/adhoc-history.component';
 export * from './adhoc-area-create-modal/adhoc-area-create-modal.component';
 export * from './adhoc-area-admin-modal/adhoc-area-admin-modal.component';
 export * from './adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
+export * from './adhoc-period-filter/adhoc-period-filter.component';
