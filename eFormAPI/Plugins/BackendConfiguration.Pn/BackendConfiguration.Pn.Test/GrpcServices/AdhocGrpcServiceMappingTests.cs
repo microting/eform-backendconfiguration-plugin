@@ -224,6 +224,25 @@ public class AdhocGrpcServiceMappingTests
     }
 
     [Test]
+    public async Task Reassign_MapsRequestToTheService()
+    {
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.Reassign(Site7(), 42, Arg.Any<AdhocReassignModel>()).Returns(SampleTask());
+        var request = new ReassignRequest { TaskId = "42", ClientRequestId = "key-1" };
+        request.SiteIds.AddRange(["8", "x", "9"]);
+        request.GroupIds.Add("55");
+
+        var response = await CreateSut(adhocService, resolver).Reassign(request, Substitute.For<ServerCallContext>());
+
+        Assert.That(response.Task.Id, Is.EqualTo("42"));
+        await adhocService.Received(1).Reassign(Site7(), 42, Arg.Is<AdhocReassignModel>(m =>
+            m.SiteIds.SequenceEqual(new[] { 8, 9 }) && m.GroupIds.SequenceEqual(new[] { 55 })
+            && m.ClientRequestId == "key-1"));
+    }
+
+    [Test]
     public async Task GetTask_NotFound_MapsToRpcNotFound()
     {
         var resolver = Substitute.For<IGrpcSiteResolver>();
@@ -582,7 +601,6 @@ public class AdhocGrpcServiceMappingTests
 
     private static IEnumerable<TestCaseData> NewRpcs()
     {
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.Reassign(new ReassignRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(Reassign)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(MarkSeen)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(GetCreatePolicy)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");

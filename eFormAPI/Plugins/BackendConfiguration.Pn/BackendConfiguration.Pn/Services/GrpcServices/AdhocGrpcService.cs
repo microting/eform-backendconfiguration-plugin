@@ -39,8 +39,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>Unauthenticated</c> before the service is reached.
 ///
 /// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
-/// <c>Reassign</c> S5 (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> /
-/// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
+/// <c>MarkSeen</c> / <c>GetCreatePolicy</c> / <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
 /// their slice (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
@@ -136,6 +135,22 @@ public class AdhocGrpcService(
         var model = MapCreateModel(request);
 
         var task = await RunAsync(() => adhocService.UpdateTask(actor, taskId, model)).ConfigureAwait(false);
+        return new TaskResponse { Task = MapTask(task) };
+    }
+
+    /// <summary>Reassign / Overdrag (spec §13.2): the full new set; a replay of the key answers with the task.</summary>
+    public override async Task<TaskResponse> Reassign(ReassignRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var taskId = ParseRequiredId(request.TaskId, "task_id");
+        var model = new AdhocReassignModel
+        {
+            SiteIds = ParseIdList(request.SiteIds),
+            GroupIds = ParseIdList(request.GroupIds),
+            ClientRequestId = NullIfEmpty(request.ClientRequestId),
+        };
+
+        var task = await RunAsync(() => adhocService.Reassign(actor, taskId, model)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 

@@ -71,6 +71,13 @@ public interface IBackendConfigurationAdhocService
     Task<AdhocDispatchResultModel> Dispatch(AdhocActor actor, int taskId, AdhocDispatchModel model);
 
     /// <summary>
+    /// Reassign / Overdrag (spec §13.2): recipient, creator or leader - locked recipients included (Q2); only on ny or
+    /// igang. Full replace of sites and groups, no EditVersion bump, one Reassigned event, Assigned to the added
+    /// recipients. A retry with the same clientRequestId answers with the current task (J8).
+    /// </summary>
+    Task<AdhocTaskModel> Reassign(AdhocActor actor, int taskId, AdhocReassignModel model);
+
+    /// <summary>
     /// Complete / Uncomplete. <paramref name="completedByWorkerId"/> (web performer select) is stamped instead of the
     /// actor when set, after checking that worker has a PropertyWorker row on the task's property; throws
     /// <see cref="System.ArgumentException"/> if not.

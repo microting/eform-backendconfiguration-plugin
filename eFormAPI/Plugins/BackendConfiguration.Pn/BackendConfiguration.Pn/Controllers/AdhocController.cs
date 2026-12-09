@@ -148,6 +148,16 @@ public class AdhocController : Controller
             "ErrorWhileDispatchingAdhocTask");
     }
 
+    /// <summary>Reassign / Overdrag (spec §13.2): the full new set of sites and groups.</summary>
+    [HttpPost]
+    [Route("{id:int}/reassign")]
+    public async Task<OperationDataResult<AdhocTaskModel>> Reassign(int id, [FromBody] AdhocReassignModel model)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.Reassign(actor, id, model ?? new AdhocReassignModel()),
+            "ErrorWhileUpdatingAdhocTask");
+    }
+
     [HttpPost]
     [Route("{id:int}/completed")]
     public async Task<OperationDataResult<AdhocTaskModel>> SetCompleted(int id, [FromBody] AdhocSetCompletedModel model)

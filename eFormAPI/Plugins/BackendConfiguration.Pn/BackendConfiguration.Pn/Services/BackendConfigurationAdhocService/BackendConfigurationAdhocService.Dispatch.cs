@@ -13,7 +13,10 @@ using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
-/// <summary>Udsend / Udsend igen (spec §13.1): a leader sends a task to people and groups.</summary>
+/// <summary>
+/// Udsend / Udsend igen (spec §13.1): a leader sends a task to people and groups. Reassign ("Overdrag", §13.2): a
+/// recipient, the creator or a leader hands an open task to another set of people and groups.
+/// </summary>
 public partial class BackendConfigurationAdhocService
 {
     public const string ToastDispatched = "AdhocToastDispatched";
@@ -129,6 +132,62 @@ public partial class BackendConfigurationAdhocService
 
         task = await LoadTaskOrThrowAsync(taskId);
         return await DispatchResultAsync(task, eventType.Type);
+    }
+
+    public async Task<AdhocTaskModel> Reassign(AdhocActor actor, int taskId, AdhocReassignModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var key = AdhocIdempotency.Normalize(model.ClientRequestId);
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+
+        // J8, before the policy: a recipient who handed the task on is no longer a recipient, and its app's retry of
+        // that very call must still succeed (a refusal would park the outbox row for good). The event proves the
+        // first call was allowed.
+        if (await FindOwnRecipientEventAsync(actor, taskId, key) is not null)
+        {
+            return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
+        }
+
+        // Q2: open to recipients even when the submit-only rule locks them.
+        AdhocPolicy.Require(AdhocOperation.Reassign, access, facts);
+
+        AdhocTransitions.Require(AdhocTransition.Reassign, task);
+        var siteIds = model.SiteIds.Distinct().ToList();
+        var groupIds = model.GroupIds.Distinct().ToList();
+        await ValidateRecipientsAsync(task.PropertyId, siteIds, groupIds, true);
+
+        await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key, async () =>
+            {
+                // The status stays (ny/igang); claiming it unchanged keeps a concurrent completion from slipping in.
+                await dbContext.Entry(task).ReloadAsync();
+                AdhocTransitions.Require(AdhocTransition.Reassign, task);
+                if (!await ClaimStatusAsync(task, task.Status))
+                {
+                    throw new AdhocPreconditionException(AdhocPreconditionException.EditConflict);
+                }
+
+                // J7: the body is the full set; no EditVersion bump (§10.4).
+                var change = await ReplaceRecipientsAsync(access, task, siteIds, groupIds);
+                await task.Update(dbContext);
+                var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId,
+                    AdhocEventType.Reassigned,
+                    new
+                    {
+                        addedSites = change.AddedSites,
+                        removedSites = change.RemovedSites,
+                        addedGroups = change.AddedGroups,
+                        removedGroups = change.RemovedGroups,
+                    }, key);
+                await QueuePushAsync(access, AdhocNotificationType.Assigned, task, row.Id,
+                    change.After.Except(change.Before));
+                return new EventTypeBox(AdhocEventType.Reassigned);
+            },
+            async () => await FindOwnRecipientEventAsync(actor, taskId, key) is { } won
+                ? new EventTypeBox(won.Type)
+                : null);
+
+        task = await LoadTaskOrThrowAsync(taskId);
+        return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
     }
 
     /// <summary>InsertOrRecoverAsync needs a reference type.</summary>
