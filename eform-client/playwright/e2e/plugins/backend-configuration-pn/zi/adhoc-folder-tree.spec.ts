@@ -89,8 +89,12 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     const capture = async (name: string): Promise<void> => {
       await page.screenshot({ path: `${dir}/adhoc-list-eform-${name}.png`, fullPage: true });
       await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
-      await page.screenshot({ path: `${dir}/adhoc-list-workspace-${name}.png`, fullPage: true });
-      await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
+      try {
+        await page.screenshot({ path: `${dir}/adhoc-list-workspace-${name}.png`, fullPage: true });
+      } finally {
+        // Back to the default theme even when the capture fails, so later steps see the page as the app left it.
+        await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
+      }
     };
     const showSelectedRow = async (): Promise<void> => {
       await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
@@ -119,6 +123,8 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await showSelectedRow();
     await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
+    // Nothing may push the page wider than the phone (no horizontal scroll).
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await capture('390');
   });
 
