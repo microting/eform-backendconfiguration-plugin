@@ -195,6 +195,46 @@ public class AdhocFolderServiceTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Summary_CountsOpenTasksInScope_AllAndNoFolder()
+    {
+        var a = await PropertyAsync();
+        var b = await PropertyAsync();
+        var folder = await FolderAsync("Drift");
+        var sub = await FolderAsync("Stalde", folder.Id);
+
+        await TaskAsync(a, folder.Id);
+        await TaskAsync(a, sub.Id, AdhocTaskStatus.InProgress);
+        await TaskAsync(a, null);
+        await TaskAsync(a, null, AdhocTaskStatus.InProgress);
+        // Not open, or removed: not counted.
+        await TaskAsync(a, null, AdhocTaskStatus.Done);
+        await TaskAsync(a, null, AdhocTaskStatus.Archived);
+        await TaskAsync(a, null, AdhocTaskStatus.ToDistribute);
+        await TaskAsync(a, null, removed: true);
+        await TaskAsync(a, folder.Id, AdhocTaskStatus.Done);
+        // Property b: only an owner sees these.
+        await TaskAsync(b, folder.Id);
+        await TaskAsync(b, null);
+
+        var owner = await Sut().GetSummary(Owner);
+        Assert.That(owner.AllOpenCount, Is.EqualTo(6));
+        Assert.That(owner.NoFolderOpenCount, Is.EqualTo(3));
+
+        var leaderOfA = await LeaderOnAsync(a);
+        var leader = await Sut().GetSummary(leaderOfA);
+        Assert.That(leader.AllOpenCount, Is.EqualTo(4));
+        Assert.That(leader.NoFolderOpenCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Summary_WithoutAnyRole_IsRefused()
+    {
+        var noRole = await NoRoleAsync();
+
+        await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(() => Sut().GetSummary(noRole));
+    }
+
+    [Test]
     public async Task Employee_CannotCreateOrRename()
     {
         var property = await PropertyAsync();

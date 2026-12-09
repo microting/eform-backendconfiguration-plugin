@@ -243,7 +243,7 @@ public class AdhocController : Controller
 
     [HttpGet]
     [Route("workers")]
-    public async Task<OperationDataResult<List<AdhocWorkerModel>>> ListWorkers(int propertyId)
+    public async Task<OperationDataResult<List<AdhocWorkerModel>>> ListWorkers(int? propertyId)
     {
         return await ExecuteAsync(
             actor => _adhocService.ListWorkers(actor, propertyId),

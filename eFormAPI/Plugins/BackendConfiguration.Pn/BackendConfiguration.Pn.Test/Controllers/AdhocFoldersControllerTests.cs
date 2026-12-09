@@ -55,6 +55,7 @@ public class AdhocFoldersControllerTests
             .OfType<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>().Single().HttpMethods.Single();
 
         Assert.That((Verb("GetFolders"), Route("GetFolders")), Is.EqualTo(("GET", "folders")));
+        Assert.That((Verb("GetFolderSummary"), Route("GetFolderSummary")), Is.EqualTo(("GET", "folders/summary")));
         Assert.That((Verb("CreateFolder"), Route("CreateFolder")), Is.EqualTo(("POST", "folders")));
         Assert.That((Verb("RenameFolder"), Route("RenameFolder")), Is.EqualTo(("PUT", "folders/{id:int}")));
         Assert.That((Verb("DeleteFolder"), Route("DeleteFolder")), Is.EqualTo(("DELETE", "folders/{id:int}")));
@@ -96,6 +97,7 @@ public class AdhocFoldersControllerTests
         var (sut, service) = CreateSut();
 
         await sut.GetFolders();
+        await sut.GetFolderSummary();
         await sut.CreateFolder(new AdhocFolderCreateModel { Name = "Drift", ParentId = 2 });
         await sut.RenameFolder(4, new AdhocFolderRenameModel { Name = "Drift" });
         await sut.DeleteFolder(4, true);
@@ -103,6 +105,7 @@ public class AdhocFoldersControllerTests
         await sut.MoveTasks(new AdhocTasksMoveModel { TaskIds = [1, 2], FolderId = 4 });
 
         await service.Received(1).GetTree(Actor);
+        await service.Received(1).GetSummary(Actor);
         await service.Received(1).Create(Actor, Arg.Is<AdhocFolderCreateModel>(m => m.Name == "Drift" && m.ParentId == 2));
         await service.Received(1).Rename(Actor, 4, Arg.Is<AdhocFolderRenameModel>(m => m.Name == "Drift"));
         await service.Received(1).Delete(Actor, 4, true);

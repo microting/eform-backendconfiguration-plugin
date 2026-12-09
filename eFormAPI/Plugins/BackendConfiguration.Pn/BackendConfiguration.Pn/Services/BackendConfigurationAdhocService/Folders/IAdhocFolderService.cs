@@ -17,6 +17,12 @@ public interface IAdhocFolderService
     /// <summary>Every live folder, flat, ordered depth-first by SortOrder, with open counts in the caller's scope.</summary>
     Task<List<AdhocFolderModel>> GetTree(AdhocActor actor);
 
+    /// <summary>
+    /// The open counts of the tree's two fixed rows: "Alle opgaver" (every folder and none) and "Uden mappe", in the
+    /// same scope as <see cref="GetTree"/>.
+    /// </summary>
+    Task<AdhocFolderSummaryModel> GetSummary(AdhocActor actor);
+
     Task<AdhocFolderModel> Create(AdhocActor actor, AdhocFolderCreateModel model);
 
     Task<AdhocFolderModel> Rename(AdhocActor actor, int folderId, AdhocFolderRenameModel model);

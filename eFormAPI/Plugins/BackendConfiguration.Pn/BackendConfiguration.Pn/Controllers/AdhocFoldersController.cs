@@ -37,6 +37,11 @@ public class AdhocFoldersController(
     public Task<OperationDataResult<List<AdhocFolderModel>>> GetFolders() =>
         ExecuteAsync(actor => folderService.GetTree(actor), "ErrorWhileGettingAdhocTasks");
 
+    [HttpGet]
+    [Route("folders/summary")]
+    public Task<OperationDataResult<AdhocFolderSummaryModel>> GetFolderSummary() =>
+        ExecuteAsync(actor => folderService.GetSummary(actor), "ErrorWhileGettingAdhocTasks");
+
     [HttpPost]
     [Route("folders")]
     public Task<OperationDataResult<AdhocFolderModel>> CreateFolder([FromBody] AdhocFolderCreateModel model) =>

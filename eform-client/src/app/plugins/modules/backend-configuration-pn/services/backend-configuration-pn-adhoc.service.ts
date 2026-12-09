@@ -139,8 +139,11 @@ export class BackendConfigurationPnAdhocService {
     return this.apiBaseService.delete(`${BackendConfigurationPnAdhocMethods.Areas}/${id}`);
   }
 
-  getWorkers(propertyId: number): Observable<OperationDataResult<AdhocWorkerModel[]>> {
-    return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Workers, {propertyId});
+  /** Without a property: the workers of every property the caller can see (the list's "Tildelt" filter). */
+  getWorkers(propertyId?: number | null): Observable<OperationDataResult<AdhocWorkerModel[]>> {
+    return propertyId == null
+      ? this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Workers)
+      : this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Workers, {propertyId});
   }
 
   // -----------------------------------------------------------------
