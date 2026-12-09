@@ -4,7 +4,8 @@ import {describe, it, expect, beforeEach, vi} from 'vitest';
 // test builder; the gallery is not under test, so stub the package.
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
-import {of} from 'rxjs';
+import {of, throwError} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
 import {differenceInCalendarDays, parseISO} from 'date-fns';
 import {AdhocHistoryComponent} from './adhoc-history.component';
 import {AdhocTaskHistoryRowModel, AdhocTaskStatusFilter} from '../../../../models';
@@ -86,6 +87,24 @@ describe('AdhocHistoryComponent', () => {
   function lastSentModel(): any {
     return adhocServiceSpy.getHistory.mock.lastCall[0];
   }
+
+  describe('no Adhoc role (403)', () => {
+    it('flags the shared no-access state on 403', () => {
+      adhocServiceSpy.getHistory.mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
+
+      component.updateTable();
+
+      expect(adhocStateServiceSpy.accessDenied).toBe(true);
+    });
+
+    it('leaves it alone on other errors', () => {
+      adhocServiceSpy.getHistory.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+
+      component.updateTable();
+
+      expect(adhocStateServiceSpy.accessDenied).toBeFalsy();
+    });
+  });
 
   describe('updateTable / period resolution', () => {
     it('sends AND-only tagIds + property/area + paging to getHistory', () => {

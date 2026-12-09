@@ -112,6 +112,16 @@ public class DeviceUserModel
     /// <summary>The resolved login has the admin role or is in "eForm admins"; shown for context, it does not gate the Leder toggle.</summary>
     public bool IsAdminLogin { get; set; }
 
+    /// <summary>A login was resolved for this worker (a placeholder login included), so "Set password" has a target.</summary>
+    public bool HasLogin { get; set; }
+
+    /// <summary>
+    /// What api/account/change-password-admin takes as its <c>email</c> for this worker's login: the synthetic address of
+    /// a phone-only login (resolved by FindByEmailAsync, no rename), else its UserName. Never displayed; null without a
+    /// login.
+    /// </summary>
+    public string? LoginKey { get; set; }
+
     /// <summary>The caller may toggle Leder.</summary>
     public bool CanSetLeder { get; set; }
 

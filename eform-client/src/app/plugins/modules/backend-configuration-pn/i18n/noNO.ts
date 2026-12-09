@@ -1297,4 +1297,7 @@ export const noNO = {
   'The number is already confirmed on another user': 'Nummeret er allerede bekreftet på en annen bruker',
   'Confirmation is not switched on yet.': 'Bekreftelse er ikke slått på ennå.',
   'That did not work. Try again later.': 'Det lyktes ikke. Prøv igjen senere.',
+  'Send again': 'Send igjen',
+  'Not connected to my.microting.com': 'Ikke koblet til my.microting.com',
+  'Enter e-mail or phone number': 'Oppgi e-post eller telefonnummer',
 };

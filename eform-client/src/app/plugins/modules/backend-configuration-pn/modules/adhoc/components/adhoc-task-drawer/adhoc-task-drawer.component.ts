@@ -5,8 +5,10 @@ import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
 import {Gallery, GalleryItem, ImageItem} from 'ng-gallery';
 import {Lightbox} from 'ng-gallery/lightbox';
-import {Subscription, forkJoin, from} from 'rxjs';
-import {concatMap, toArray} from 'rxjs/operators';
+import {Observable, Subscription, forkJoin, from, of} from 'rxjs';
+import {concatMap, last, map, switchMap, takeWhile, toArray} from 'rxjs/operators';
+import {ToastrService} from 'ngx-toastr';
+import {TranslateService} from '@ngx-translate/core';
 import {format} from 'date-fns';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {PARSING_DATE_FORMAT} from 'src/app/common/const';
@@ -19,7 +21,7 @@ import {
 } from '../../../../models';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService} from '../store';
-import {resolvePropertyName, resolveWorkerName} from '../../adhoc-display.util';
+import {adhocEventText, adhocEventTypeName, isVisibleAdhocEvent, resolvePropertyName, resolveWorkerName} from '../../adhoc-display.util';
 import {AdhocPhotoDeleteModalComponent} from '../adhoc-photo-delete-modal/adhoc-photo-delete-modal.component';
 import {NgIf, NgFor, AsyncPipe, DatePipe} from '@angular/common';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -35,6 +37,9 @@ import {AuthImagePipe} from 'src/app/common/pipes';
 import {MatButtonToggleGroup, MatButtonToggle} from '@angular/material/button-toggle';
 
 export type AdhocTaskDrawerMode = 'create' | 'view' | 'edit';
+
+/** The REST message of an `AdhocPreconditionException("edit_conflict")`. */
+const EDIT_CONFLICT = 'edit_conflict';
 
 export interface AdhocTaskDrawerData {
   mode: AdhocTaskDrawerMode;
@@ -108,6 +113,8 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
   newTagName = '';
   newCommentText = '';
   saving = false;
+  /** Historik (spec §14): one row per shown event, `type` is the event name (the row's data-type). */
+  historyRows: {type: string; text: string}[] = [];
 
   propertyChangeSub$: Subscription;
   saveSub$: Subscription;
@@ -116,6 +123,7 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
   uploadPhotoSub$: Subscription;
   viewPhotosSub$: Subscription;
   photoDeleteSub$: Subscription;
+  historySub$: Subscription;
 
   constructor(
     public dialogRef: MatDialogRef<AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult>,
@@ -127,9 +135,16 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
     public lightbox: Lightbox,
     private dialog: MatDialog,
     private overlay: Overlay,
+    private toastrService: ToastrService,
+    private translateService: TranslateService,
   ) {
     this.mode = data.mode;
     this.task = data.task ?? null;
+  }
+
+  /** Tasks with events show Historik; the legacy assignment log stays for a task without any (never after S3). */
+  get hasHistory(): boolean {
+    return !!this.task?.events?.length;
   }
 
   get readonly(): boolean {
@@ -159,6 +174,11 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.buildForm();
+  }
+
+  private buildForm(): void {
+    this.propertyChangeSub$?.unsubscribe();
     this.form = this.fb.group({
       propertyId: [this.task?.propertyId ?? null, Validators.required],
       areaId: [this.task?.areaId ?? null],
@@ -182,6 +202,8 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
     this.assignedWorkerIds = [...(this.task?.assignedWorkerIds ?? [])];
     this.executionRule = this.task?.executionRule ?? 0;
 
+    this.loadHistory();
+
     const propertyId = this.form.get('propertyId').value;
     if (propertyId != null) {
       this.loadAreas(propertyId);
@@ -204,6 +226,20 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
     this.queuedPhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
   }
 
+  /** Renders the Historik rows once GET me (viewer + tenant zone) is in. */
+  private loadHistory(): void {
+    const events = (this.task?.events ?? []).filter(isVisibleAdhocEvent);
+    if (!events.length) {
+      return;
+    }
+    this.historySub$ = this.adhocStateService.getMe().subscribe((me) => {
+      this.historyRows = events.map((event) => ({
+        type: adhocEventTypeName(event),
+        text: adhocEventText(event, me, this.translateService, (id) => this.workerName(id)),
+      }));
+    });
+  }
+
   private loadAreas(propertyId: number): void {
     this.adhocStateService.getAreasForProperty(propertyId).subscribe((areas) => (this.areas = areas));
   }
@@ -214,6 +250,11 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
 
   workerName(workerId: number): string {
     return resolveWorkerName(this.workers, workerId);
+  }
+
+  /** The creator's name snapshot from the server (M6); older payloads fall back to the worker list. */
+  createdByLabel(task: AdhocTaskModel | null | undefined): string {
+    return task?.createdByName || this.workerName(task?.createdByWorkerId);
   }
 
   propertyName(propertyId: number | null | undefined): string {
@@ -429,10 +470,55 @@ export class AdhocTaskDrawerComponent implements OnInit, OnDestroy {
       this.saving = false;
       return;
     }
-    this.saveSub$ = this.adhocService.updateTask(this.task.id, model).subscribe((res) => {
-      this.saving = false;
-      if (res && res.success) {
-        this.dialogRef.close(true);
+    const taskId = this.task.id;
+    // The PUT goes first: an edit_conflict then leaves nothing half-applied. It leaves photos alone (photoIds null);
+    // the staged deletes follow as DELETE {id}/photos/{photoId} (decision G7), which never bump editVersion.
+    this.saveSub$ = this.adhocService
+      .updateTask(taskId, {...model, photoIds: null, expectedEditVersion: this.task.editVersion ?? 0})
+      .pipe(switchMap((res) => (res?.success ? this.removeStagedPhotos(taskId) : of(res))))
+      .subscribe({
+        next: (res) => {
+          this.saving = false;
+          if (res?.success) {
+            this.dialogRef.close(true);
+            return;
+          }
+          if (res?.message === EDIT_CONFLICT) {
+            this.toastrService.error(this.translateService.instant('Task was changed by someone else'));
+          } else if (res?.message) {
+            this.toastrService.error(res.message);
+          }
+          // Saved in part or not at all: stay open on what the server holds now.
+          this.reloadTask(taskId);
+        },
+        error: () => (this.saving = false),
+      });
+  }
+
+  /**
+   * Removes the staged photos one by one and stops at the first refusal (its toast comes from ApiBaseService).
+   * Answers the last response, or a success when nothing was staged.
+   */
+  private removeStagedPhotos(taskId: number): Observable<{success: boolean; message?: string}> {
+    const photoIds = [...this.removedPhotoIds];
+    if (!photoIds.length) {
+      return of({success: true});
+    }
+    return from(photoIds).pipe(
+      concatMap((photoId) => this.adhocService.removePhoto(taskId, photoId)),
+      takeWhile((res) => !!res?.success, true),
+      last(),
+      // The removal's own error toast has been shown: the drawer only reloads.
+      map((res) => (res?.success ? res : {success: false}))
+    );
+  }
+
+  private reloadTask(taskId: number): void {
+    this.adhocService.getTask(taskId).subscribe((res) => {
+      if (res && res.success && res.model) {
+        this.task = res.model;
+        this.removedPhotoIds = new Set<number>();
+        this.buildForm();
       }
     });
   }

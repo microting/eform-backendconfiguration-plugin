@@ -35,7 +35,7 @@
         {{ v.label | translate }}
       </button>
     </div>
-    <app-adhoc-filters *ngIf="!isHistoryView" [counts]="counts"></app-adhoc-filters>
+    <app-adhoc-filters *ngIf="!isHistoryView && !accessDenied" [counts]="counts"></app-adhoc-filters>
     <!-- Refresh (#1379, same as the task list's #taskListRefreshBtn): reloads
          the active view with its current filters; disabled while in flight. -->
     <button
@@ -51,6 +51,7 @@
       <mat-icon>refresh</mat-icon>
     </button>
     <button
+      *ngIf="!accessDenied"
       class="btn-primary btn-primary--icon-left"
       id="backend-configuration-pn-adhoc-new-task"
       (click)="openCreateTask()"
@@ -61,7 +62,11 @@
   </div>
 </mat-card>
 
-<div *ngIf="!isHistoryView" id="main-list-view">
+<mat-card *ngIf="accessDenied" id="adhoc-no-access" class="p-3 text-center">
+  {{ 'No access to Adhoc' | translate }}
+</mat-card>
+
+<div *ngIf="!isHistoryView && !accessDenied" id="main-list-view">
   <app-adhoc-table
     [tasks]="tasks"
     [status]="status"
@@ -78,4 +83,7 @@
   ></eform-pagination>
 </div>
 
-<router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
+<!-- Kept mounted (the route stays), only hidden while the no-access state shows. -->
+<div [hidden]="accessDenied">
+  <router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
+</div>

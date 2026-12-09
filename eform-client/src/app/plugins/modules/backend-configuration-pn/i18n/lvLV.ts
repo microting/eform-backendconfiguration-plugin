@@ -1174,4 +1174,7 @@ export const lvLV = {
   'The number is already confirmed on another user': 'Numurs jau ir apstiprināts citam lietotājam',
   'Confirmation is not switched on yet.': 'Apstiprināšana vēl nav ieslēgta.',
   'That did not work. Try again later.': 'Neizdevās. Mēģiniet vēlāk vēlreiz.',
+  'Send again': 'Sūtīt vēlreiz',
+  'Not connected to my.microting.com': 'Nav savienots ar my.microting.com',
+  'Enter e-mail or phone number': 'Ievadiet e-pastu vai tālruņa numuru',
 };

@@ -29,6 +29,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.eFormCaseTemplateBase.Infrastructure.Data;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
@@ -562,6 +563,18 @@ public class BackendConfigurationAssignmentWorkerService(
                 })
                 .ToListAsync().ConfigureAwait(false);
 
+            // The stored address, before the blanking below: the login read-back and the app versions resolve by it (a
+            // phone-only worker stores its login's synthetic address), never by phone.
+            var storedEmailBySiteId = deviceUsers.GroupBy(x => x.SiteId)
+                .ToDictionary(g => g.Key, g => g.First().WorkerEmail);
+
+            // A worker without an address lists "" - never the phone-only synthetic address (spec D.19).
+            foreach (var deviceUser in deviceUsers.Where(x =>
+                         string.IsNullOrEmpty(x.WorkerEmail) || PhoneOnlyLogin.IsSynthetic(x.WorkerEmail)))
+            {
+                deviceUser.WorkerEmail = "";
+            }
+
             var timeRegistrationEnabledSites =await
                 timePlanningDbContext.AssignedSites.Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).ToListAsync().ConfigureAwait(false);
 
@@ -583,7 +596,7 @@ public class BackendConfigurationAssignmentWorkerService(
                 .GroupBy(x => (int)x.SiteId!)
                 .ToDictionary(g => g.Key, g => g.First());
 
-            var appUsersByEmail = await LoadAppUsersByEmail(deviceUsers).ConfigureAwait(false);
+            var appUsersByEmail = await LoadAppUsersByEmail(storedEmailBySiteId.Values).ConfigureAwait(false);
             var chemistrySiteIds = await LoadChemistryAccess(siteIds).ConfigureAwait(false);
             var halebidSiteIds = await LoadHalebidAccess(siteIds).ConfigureAwait(false);
             var installReports = await LoadInstallReports(siteIds).ConfigureAwait(false);
@@ -692,7 +705,8 @@ public class BackendConfigurationAssignmentWorkerService(
                                                                   && workerTagIds.Contains(wt.TagId)))
                     .CountAsync().ConfigureAwait(false);
 
-                await ReadBackLoginAsync(deviceUserModel, adminRoleLoginIds).ConfigureAwait(false);
+                await ReadBackLoginAsync(deviceUserModel, storedEmailBySiteId.GetValueOrDefault(deviceUserModel.SiteId),
+                    adminRoleLoginIds).ConfigureAwait(false);
 
                 // deviceUserModel.IsBackendUser = deviceUserModel.IsLocked;
 
@@ -709,7 +723,8 @@ public class BackendConfigurationAssignmentWorkerService(
                 deviceUserModel.WorkOrderCases = workOrderCases;
                 deviceUserModel.HasWorkOrdersAssigned = workOrderCases.Count > 0;
 
-                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail, deviceUserModel.WorkerEmail),
+                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail,
+                        storedEmailBySiteId.GetValueOrDefault(deviceUserModel.SiteId)),
                     appId => installReports.GetValueOrDefault((deviceUserModel.SiteId, appId)),
                     chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId));
             }
@@ -776,18 +791,26 @@ public class BackendConfigurationAssignmentWorkerService(
     /// query per row, as before; the admin-role set is loaded once per page by the caller. Without a listed address or a
     /// resolved login these stay false. IsLeader is the site's flag and is set by the caller.
     /// </summary>
-    private async Task ReadBackLoginAsync(DeviceUserModel deviceUserModel, HashSet<int> adminRoleLoginIds)
+    /// <param name="storedEmail">The worker's stored address before the list blanks it (a phone-only worker stores its
+    /// login's synthetic address). The login is resolved by it only - never by phone, which could be another worker's
+    /// login - so "Set password" (HasLogin/LoginKey) always targets this worker's own login.</param>
+    private async Task ReadBackLoginAsync(DeviceUserModel deviceUserModel, string? storedEmail,
+        HashSet<int> adminRoleLoginIds)
     {
-        if (!LederSaveRules.IsListedLoginAddress(deviceUserModel.WorkerEmail))
+        // Read-only lookup: IUserService.GetByUsernameAsync renames and saves a login it finds only by e-mail, so a list
+        // load would mutate logins (and let a non-admin rename a Leder's username).
+        var user = await BackendConfigurationAssignmentWorkerServiceHelper
+            .FindLoginByStoredAddressAsync(userManager, storedEmail).ConfigureAwait(false);
+        if (user == null)
         {
             return;
         }
 
-        // Read-only lookup: IUserService.GetByUsernameAsync renames and saves a login it finds only by e-mail, so a list
-        // load would mutate logins (and let a non-admin rename a Leder's username).
-        var user = await BackendConfigurationAssignmentWorkerServiceHelper
-            .FindLoginByStoredAddressAsync(userManager, deviceUserModel.WorkerEmail).ConfigureAwait(false);
-        if (user == null)
+        deviceUserModel.HasLogin = true;
+        deviceUserModel.LoginKey = PhoneOnlyLogin.IsSynthetic(user.Email) ? user.Email : user.UserName;
+
+        // A placeholder address lists no login: only "Set password" is read back for it, as on stable.
+        if (!LederSaveRules.IsListedLoginAddress(storedEmail))
         {
             return;
         }
@@ -825,10 +848,9 @@ public class BackendConfigurationAssignmentWorkerService(
     /// <c>IUserService.GetByUsernameAsync</c> matches: UserName first, then Email,
     /// case-insensitively like the MySQL collation.
     /// </summary>
-    private async Task<AppUserLookup> LoadAppUsersByEmail(List<DeviceUserModel> deviceUsers)
+    private async Task<AppUserLookup> LoadAppUsersByEmail(IEnumerable<string?> storedEmails)
     {
-        var emails = deviceUsers
-            .Select(x => x.WorkerEmail)
+        var emails = storedEmails
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct()
             .ToList();

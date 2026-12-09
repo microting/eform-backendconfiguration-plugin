@@ -1297,4 +1297,7 @@ export const plPL = {
   'The number is already confirmed on another user': 'Numer jest już potwierdzony u innego użytkownika',
   'Confirmation is not switched on yet.': 'Potwierdzanie nie jest jeszcze włączone.',
   'That did not work. Try again later.': 'Nie udało się. Spróbuj ponownie później.',
+  'Send again': 'Wyślij ponownie',
+  'Not connected to my.microting.com': 'Brak połączenia z my.microting.com',
+  'Enter e-mail or phone number': 'Podaj e-mail lub numer telefonu',
 };

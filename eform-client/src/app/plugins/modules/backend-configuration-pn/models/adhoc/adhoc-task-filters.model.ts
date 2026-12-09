@@ -27,4 +27,15 @@ export interface AdhocTaskFiltersModel {
   pageSize: number;
   sortColumn: string | null;
   sortAscending: boolean;
+
+  // --- M6 (spec §17.1); applied by the server from their slice. ---
+  /** 0 Open, 1 Done, 2 Archived, 3 ToDistribute; replaces status. */
+  tab?: number | null;
+  folderId?: number | null;
+  includeSubfolders?: boolean;
+  noFolder?: boolean;
+  assigneeSiteId?: number | null;
+  assigneeGroupId?: number | null;
+  completedFrom?: string | null;
+  completedTo?: string | null;
 }

@@ -29,249 +29,167 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 
 /// <summary>
-/// Shared task CRUD + visibility service for ad-hoc tasks, consumed by both
-/// <c>AdhocGrpcService</c> (mobile, B5) and <c>AdhocController</c> (dashboard,
-/// B6). Every method takes the caller's <c>workerId</c> (the SDK site id)
-/// explicitly rather than resolving it internally, so both façades - and
-/// tests - drive authorization identically.
-///
-/// <paramref name="isAdmin"/> (default false everywhere) is the full-access
-/// bypass: a caller passing true skips the property-access/creator/assigned/
-/// everyone visibility predicate entirely and sees/mutates every task for the
-/// customer. The name is historical - read it as "has full access", not "is
-/// an administrator": since 2026-08-24 <c>AdhocController</c> passes the
-/// constant <c>DashboardHasFullAccess = true</c> at EVERY call site (paired
-/// with the synthetic <c>workerId = 0</c>) rather than consulting a role
-/// service, so every authenticated web caller takes the true branch, not just
-/// admins. Web reach is bounded instead by the controller's class-level
-/// <c>AccessBackendConfigurationPlugin</c> policy.
-///
-/// Mobile is deliberately unaffected: <c>AdhocGrpcService</c> resolves a real
-/// worker and passes <c>isAdmin: false</c> explicitly at all 19 of its call
-/// sites, so the false branch - and every predicate below that keys off it -
-/// is what keeps the mobile path scoped to the caller's own site.
+/// Shared task CRUD + visibility service for ad-hoc tasks, consumed by <c>AdhocGrpcService</c> (app) and
+/// <c>AdhocController</c> (web). Every method takes the caller as an <see cref="AdhocActor"/>, resolved once at the
+/// edge by <see cref="IAdhocActorResolver"/>; the service turns it into roles per property
+/// (<see cref="IAdhocAccessResolver"/>) and decides every operation with <see cref="AdhocPolicy"/> (spec §6.3). There is
+/// no "full access" flag any more: with <c>AdhocAccessEnforced</c> off a web actor is simply Owner everywhere (§7.4).
+/// Refusals throw <see cref="AdhocTaskUnauthorizedException"/>.
 /// </summary>
 public interface IBackendConfigurationAdhocService
 {
-    Task<List<AdhocTaskModel>> ListTasks(int workerId, TaskScopeFilter scope, int? propertyId, bool isAdmin = false);
+    /// <summary>The app list: every task the actor may See (§6.3), narrowed by <paramref name="scope"/>.</summary>
+    Task<List<AdhocTaskModel>> ListTasks(AdhocActor actor, TaskScopeFilter scope, int? propertyId);
 
     /// <summary>
-    /// The dashboard table query (M5/P2) - unlike <see cref="ListTasks"/>
-    /// (which only scopes by property and leaves area/status/tag/search/sort/
-    /// paging to the caller), this method pushes every one of
-    /// <see cref="AdhocTaskFiltersModel"/>'s filters into SQL and only maps
-    /// the current page's tasks to the full <see cref="AdhocTaskModel"/>
-    /// shape (tags/photos/assignment log/comments), rather than eagerly
-    /// hydrating every visible task before filtering - the scale concern
-    /// B6's own report flagged about the controller's former in-memory
-    /// approach. <paramref name="filters"/>' three status counts
-    /// (<see cref="AdhocTaskIndexResultModel.OpenCount"/> etc.) are computed
-    /// against every filter except <see cref="AdhocTaskFiltersModel.Status"/>
-    /// itself.
+    /// The dashboard table: visibility and every filter pushed into SQL, only the current page mapped. The status
+    /// counts are computed against every filter except <see cref="AdhocTaskFiltersModel.Status"/> itself.
     /// </summary>
-    Task<AdhocTaskIndexResultModel> IndexTasks(int workerId, bool isAdmin, AdhocTaskFiltersModel filters);
+    Task<AdhocTaskIndexResultModel> IndexTasks(AdhocActor actor, AdhocTaskFiltersModel filters);
 
-    Task<AdhocTaskModel> GetTask(int workerId, int taskId, bool isAdmin = false);
+    Task<AdhocTaskModel> GetTask(AdhocActor actor, int taskId);
+
+    /// <summary>Creates a task on a property where the actor has at least the Employee role.</summary>
+    Task<AdhocTaskModel> CreateTask(AdhocActor actor, AdhocTaskCreateModel model);
 
     /// <summary>
-    /// Creates a task on behalf of <paramref name="workerId"/>, stamping them
-    /// as <c>CreatedByWorkerId</c>. <paramref name="isAdmin"/> (B6 dashboard
-    /// bypass, default false) skips the "caller must have property access to
-    /// <c>model.PropertyId</c>" gate — the dashboard has no real SDK worker
-    /// identity to check access for, so a web caller creates tasks on the
-    /// customer's behalf directly, on any property.
+    /// Edit (leader or creator). An old app client (no version header) that may See but not Edit is accepted and
+    /// ignored, as before M6 (§11.5); a new client gets PermissionDenied.
     /// </summary>
-    Task<AdhocTaskModel> CreateTask(int workerId, AdhocTaskCreateModel model, bool isAdmin = false);
-
-    Task<AdhocTaskModel> UpdateTask(int workerId, int taskId, AdhocTaskCreateModel model, bool isAdmin = false);
+    Task<AdhocTaskModel> UpdateTask(AdhocActor actor, int taskId, AdhocTaskCreateModel model);
 
     /// <summary>
-    /// <paramref name="completedByWorkerId"/> (M5/P3, dashboard-only) is the
-    /// "Vælg hvem der udfører opgaven" performer select on the "Udfør
-    /// opgave" modal: when set (only meaningful together with
-    /// <paramref name="completed"/> = true), the worker it names - not
-    /// <paramref name="workerId"/> - is stamped as <c>CompletedByWorkerId</c>,
-    /// after validating that worker has a <c>PropertyWorker</c> row for the
-    /// task's property. Throws <see cref="System.ArgumentException"/> if it
-    /// doesn't. Mobile callers (gRPC) never pass this.
+    /// Udsend / Udsend igen (spec §13.1): leader only; full replace of sites and groups, optional deadline and comment,
+    /// EditVersion++, one Dispatched/Redispatched event and the pushes (Q14). A retry with the same clientRequestId
+    /// answers with the current task and toast (J8).
     /// </summary>
-    Task<AdhocTaskModel> SetCompleted(int workerId, int taskId, bool completed, bool isAdmin = false, int? completedByWorkerId = null);
-
-    Task<AdhocTaskModel> Archive(int workerId, int taskId, bool isAdmin = false);
-
-    Task<AdhocTaskModel> Reopen(int workerId, int taskId, bool isAdmin = false);
-
-    Task Delete(int workerId, int taskId, bool isAdmin = false);
-
-    Task<AdhocTaskModel> AddComment(int workerId, int taskId, string text, bool isAdmin = false);
+    Task<AdhocDispatchResultModel> Dispatch(AdhocActor actor, int taskId, AdhocDispatchModel model);
 
     /// <summary>
-    /// Duplicates <paramref name="taskId"/> into a new task created by
-    /// <paramref name="workerId"/> (the caller performing the copy, per REST
-    /// "duplicate" semantics - not the original creator): same title/
-    /// description/urgent/property/area/reminder fields/execution rule, tags,
-    /// and assignments (with a fresh assignment-log row, mirroring
-    /// <c>CreateTask</c>'s own "log only when non-empty" rule); starts
-    /// uncompleted/unarchived regardless of the original's state. Photos are
-    /// duplicated as new <c>AdhocTaskPhoto</c> rows referencing the SAME
-    /// <c>UploadedDataId</c> as the original (verified safe: <c>AdhocTaskPhoto</c>
-    /// has no FK cascade to <c>UploadedData</c>, and <c>GetPhoto</c> doesn't
-    /// assert single-owner exclusivity - deleting one task's photo row never
-    /// touches the shared bytes or the sibling task's row). Comments are only
-    /// copied when <paramref name="includeComments"/> is true, as new rows
-    /// preserving <c>AuthorWorkerId</c> and text verbatim; <c>CreatedAt</c>
-    /// itself cannot be preserved through the shared <c>PnBase.Create</c>
-    /// helper (it always stamps "now") - an accepted, documented v1
-    /// limitation rather than a fabricated "copied" annotation on the text.
+    /// Reassign / Overdrag (spec §13.2): recipient, creator or leader - locked recipients included (Q2); only on ny or
+    /// igang. Full replace of sites and groups, no EditVersion bump, one Reassigned event, Assigned to the added
+    /// recipients. A retry with the same clientRequestId answers with the current task (J8).
     /// </summary>
-    Task<AdhocTaskModel> CopyTask(int workerId, bool isAdmin, int taskId, bool includeComments);
+    Task<AdhocTaskModel> Reassign(AdhocActor actor, int taskId, AdhocReassignModel model);
 
     /// <summary>
-    /// Properties accessible to <paramref name="workerId"/> (via
-    /// <c>PropertyWorker</c>), or every non-removed property when
-    /// <paramref name="isAdmin"/> is true (B6 dashboard bypass, matching
-    /// <see cref="ListTasks"/>'s convention).
+    /// Complete / Uncomplete. <paramref name="completedByWorkerId"/> (web performer select) is stamped instead of the
+    /// actor when set, after checking that worker has a PropertyWorker row on the task's property; throws
+    /// <see cref="System.ArgumentException"/> if not.
     /// </summary>
-    Task<List<AdhocPropertyModel>> ListProperties(int workerId, bool isAdmin = false);
+    Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null);
+
+    Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId);
+
+    /// <summary>Leader/owner "Gendan" (§5.2): Archived back to Done when it was completed, else New.</summary>
+    Task<AdhocTaskModel> Restore(AdhocActor actor, int taskId);
+
+    /// <summary>Leader (Restore) or creator (Edit): clears archived and completed (§5.2 "Reopen" for old clients).</summary>
+    Task<AdhocTaskModel> Reopen(AdhocActor actor, int taskId);
+
+    /// <summary>Soft delete of the task and its assignments, logs, comments, photos and tag joins.</summary>
+    Task Delete(AdhocActor actor, int taskId);
+
+    Task<AdhocTaskModel> AddComment(AdhocActor actor, int taskId, string text, string? clientRequestId = null);
 
     /// <summary>
-    /// Areas belonging to <paramref name="propertyId"/>. Mobile only lists;
-    /// dashboard mutations live in <c>CreateAreas</c>/<c>RenameArea</c>/<c>DeleteArea</c>
-    /// below (area-management spec 2026-07-30).
-    /// Throws <see cref="AdhocTaskUnauthorizedException"/> if the caller has
-    /// no access to <paramref name="propertyId"/> and <paramref name="isAdmin"/>
-    /// is false.
+    /// Duplicates a task the actor may See into a new task created by the actor: same fields, tags and assignments
+    /// (with a fresh assignment-log row), uncompleted and unarchived. Photos become new rows sharing the SAME
+    /// UploadedDataId (no FK cascade, no single-owner assumption in GetPhoto). Comments are copied only when
+    /// <paramref name="includeComments"/> is true, author and text verbatim; CreatedAt is "now" (PnBase.Create).
     /// </summary>
-    Task<List<AdhocAreaModel>> ListAreas(int workerId, int propertyId, bool isAdmin = false);
+    Task<AdhocTaskModel> CopyTask(AdhocActor actor, int taskId, bool includeComments);
+
+    /// <summary>Every live property for Owner/Web Adhoc; otherwise the actor's leader and employee properties.</summary>
+    Task<List<AdhocPropertyModel>> ListProperties(AdhocActor actor);
+
+    /// <summary>Areas of a property where the actor has at least the Employee role.</summary>
+    Task<List<AdhocAreaModel>> ListAreas(AdhocActor actor, int propertyId);
 
     /// <summary>
-    /// Batch-creates areas on <paramref name="propertyId"/>: trims each
-    /// name, drops empties, and silently skips case-insensitive duplicates
-    /// (both within the batch and against the property's active areas), so
-    /// re-submitting a list is idempotent. Returns the refreshed active
-    /// list. Access mirrors <see cref="ListAreas"/>
-    /// (<c>RequirePropertyAccessAsync</c>): full-access callers pass;
-    /// everyone else needs a <c>PropertyWorker</c> row. Throws
-    /// <see cref="ArgumentException"/> for an unknown property.
+    /// Batch-creates areas: trims, drops empties, silently skips case-insensitive duplicates (idempotent re-submit).
+    /// Throws <see cref="System.ArgumentException"/> for an unknown property.
     /// </summary>
-    Task<List<AdhocAreaModel>> CreateAreas(int workerId, int propertyId, List<string> names, bool isAdmin = false);
+    Task<List<AdhocAreaModel>> CreateAreas(AdhocActor actor, int propertyId, List<string> names);
 
     /// <summary>
-    /// Renames an active area. Trims; throws <see cref="ArgumentException"/>
-    /// on empty or case-insensitively duplicate names (within the area's
-    /// property), <see cref="AdhocAreaNotFoundException"/> for unknown or
-    /// removed ids. Access mirrors <see cref="ListAreas"/> on the area's
-    /// property.
+    /// Renames an active area. A caller without a role on the area's property gets
+    /// <see cref="AdhocAreaNotFoundException"/>, the same as for an unknown id (no enumeration).
     /// </summary>
-    Task<AdhocAreaModel> RenameArea(int workerId, int areaId, string name, bool isAdmin = false);
+    Task<AdhocAreaModel> RenameArea(AdhocActor actor, int areaId, string name);
+
+    /// <summary>Soft-deletes an area; tasks keep their AreaId. Access as <see cref="RenameArea"/>.</summary>
+    Task DeleteArea(AdhocActor actor, int areaId);
+
+    /// <summary>Non-resigned workers linked to the property, named from SDK Sites.Name.</summary>
+    Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int propertyId);
 
     /// <summary>
-    /// Soft-deletes an area (<c>WorkflowState = Removed</c>). Referencing
-    /// tasks keep their <c>AreaId</c> - history is preserved (spec decision
-    /// 2). Throws <see cref="AdhocAreaNotFoundException"/> for unknown or
-    /// already-removed ids. Access mirrors <see cref="ListAreas"/> on the
-    /// area's property.
+    /// The worker groups with a live member on <paramref name="propertyId"/>, with those members (spec §17.1 GET groups),
+    /// sorted by Danish name then id. Needs a role on the property.
     /// </summary>
-    Task DeleteArea(int workerId, int areaId, bool isAdmin = false);
+    Task<List<AdhocGroupModel>> ListGroups(AdhocActor actor, int propertyId);
+
+    Task<List<AdhocTagModel>> ListTags(AdhocActor actor);
+
+    Task<AdhocTagModel> CreateTag(AdhocActor actor, string name);
+
+    Task<AdhocTagModel> RenameTag(AdhocActor actor, int tagId, string name);
+
+    /// <summary>Soft-deletes a tag and every AdhocTaskTag join referencing it.</summary>
+    Task DeleteTag(AdhocActor actor, int tagId);
+
+    /// <summary>Stores the bytes through <see cref="IAdhocPhotoStorage"/>, creates UploadedData + AdhocTaskPhoto (AddPhoto).</summary>
+    Task<int> SavePhoto(AdhocActor actor, int taskId, byte[] bytes, string contentType, string? clientRequestId = null);
+
+    /// <summary>Streams a photo of a task the actor may See.</summary>
+    Task<(Stream Content, string ContentType)> GetPhoto(AdhocActor actor, int photoId);
 
     /// <summary>
-    /// Workers with access to <paramref name="propertyId"/> (via
-    /// <c>PropertyWorker</c>), with display names resolved from the SDK
-    /// <c>Site</c> table. Throws <see cref="AdhocTaskUnauthorizedException"/>
-    /// if the caller has no access to <paramref name="propertyId"/> and
-    /// <paramref name="isAdmin"/> is false.
+    /// Historik: one row per completed or archived task the actor may See, newest completion first; the date range is
+    /// whole days, inclusive of both ends.
     /// </summary>
-    Task<List<AdhocWorkerModel>> ListWorkers(int workerId, int propertyId, bool isAdmin = false);
+    Task<Paged<AdhocTaskHistoryRowModel>> ListHistory(AdhocActor actor, AdhocHistoryFiltersModel filters);
+
+    /// <summary>GET adhoc/me: the actor's kind, name, highest role and the properties it reaches.</summary>
+    Task<AdhocMeModel> GetMe(AdhocActor actor);
 
     /// <summary>
-    /// Global tags (<c>OwnerWorkerId == null</c>) plus <paramref name="workerId"/>'s
-    /// own personal tags. When <paramref name="isAdmin"/> is true the owner
-    /// filter is skipped entirely - the caller sees every non-removed tag
-    /// customer-wide, including every worker's personal tags (mobile-created
-    /// tags included), so they show up in the web Etiketter list rather than
-    /// being silently hidden. Every web caller passes true since 2026-08-24,
-    /// so that customer-wide view is what the dashboard always shows.
+    /// Delta list (spec §10.1): the visible tasks changed since <paramref name="cursor"/> (5 s overlap), the tasks
+    /// removed since then and the whole visible id set. An unparsable, 30-day-old or future cursor is a full resync.
+    /// <para>
+    /// Client contract: <c>VisibleTaskIds</c> is the authority. The client drops every cached task not in it, and
+    /// fetches with <c>GetTask</c> every id in it that it does not hold - visibility gained without a change to the
+    /// task row (added to a group, granted the property, assigned on another path) puts the id in
+    /// <c>VisibleTaskIds</c> but not in <c>Tasks</c>. <c>RemovedTaskIds</c> may name tasks the client never held
+    /// (decision G8); ignore those.
+    /// </para>
     /// </summary>
-    Task<List<AdhocTagModel>> ListTags(int workerId, bool isAdmin = false);
+    Task<AdhocTaskDeltaModel> ListTasksDelta(AdhocActor actor, TaskScopeFilter scope, int? propertyId, string cursor);
 
     /// <summary>
-    /// Creates a personal tag owned by <paramref name="workerId"/>, unless
-    /// <paramref name="isAdmin"/> is true, in which case it creates a global
-    /// tag (<c>OwnerWorkerId = null</c>) owned by nobody and visible to
-    /// everyone. Since 2026-08-24 every web caller takes that branch, so all
-    /// tags created from the dashboard are shared, customer-wide tags. Mobile
-    /// <c>CreateTag</c> semantics (owner = caller) are unchanged - mobile
-    /// passes <c>isAdmin: false</c> explicitly
-    /// (<c>AdhocGrpcService.CreateTag</c>), as it does at every call site.
-    /// Throws <see cref="AdhocTaskUnauthorizedException"/> for the
-    /// combination (workerId 0, isAdmin false) - identity 0 owns nothing. No
-    /// current caller produces that combination; the guard is what stops the
-    /// gRPC path from ever writing an unowned tag.
+    /// Soft-deletes one photo (the blob stays for the purge), writes PhotoRemoved {photoId}, touches the task and
+    /// returns it. An already removed photo returns the task (idempotent); a photo of another task is not found.
     /// </summary>
-    Task<AdhocTagModel> CreateTag(int workerId, string name, bool isAdmin = false);
+    Task<AdhocTaskModel> RemovePhoto(AdhocActor actor, int taskId, int photoId);
 
     /// <summary>
-    /// Renames a tag <paramref name="workerId"/> owns, or - when
-    /// <paramref name="isAdmin"/> is true - any tag at all: the global ones
-    /// (<c>OwnerWorkerId == null</c>) that no worker owns, and equally
-    /// another worker's personal, phone-created tag. Since 2026-08-24 every
-    /// web caller has that reach; it is an accepted consequence of the "web
-    /// is unrestricted" decision, not an oversight. Throws
-    /// <see cref="AdhocTaskUnauthorizedException"/> when
-    /// <paramref name="isAdmin"/> is false and the tag is global or owned by
-    /// another worker, and for the combination (workerId 0, isAdmin false),
-    /// which no current caller produces.
+    /// The first view per (task, site), stamped on the R-3 site (K1): one AdhocTaskSeen row and one Seen event;
+    /// a repeat, or a concurrent duplicate (K3), is a no-op. Never bumps EditVersion or changes the status.
     /// </summary>
-    Task<AdhocTagModel> RenameTag(int workerId, int tagId, string name, bool isAdmin = false);
+    Task MarkSeen(AdhocActor actor, int taskId);
+
+    /// <summary>The ids in <paramref name="taskIds"/> seen through any of the actor's sites (K1); one query.</summary>
+    Task<IReadOnlySet<int>> SeenTaskIds(AdhocActor actor, IReadOnlyCollection<int> taskIds);
 
     /// <summary>
-    /// Soft-deletes a tag <paramref name="workerId"/> owns - any tag when
-    /// <paramref name="isAdmin"/> is true, global ones and another worker's
-    /// personal tag alike - plus every <c>AdhocTaskTag</c> join referencing
-    /// it, so the tag also disappears from other people's tasks. Since
-    /// 2026-08-24 every web caller has that reach (accepted consequence of
-    /// the "web is unrestricted" decision). Throws
-    /// <see cref="AdhocTaskUnauthorizedException"/> when
-    /// <paramref name="isAdmin"/> is false and the tag is global or owned by
-    /// another worker, and for the combination (workerId 0, isAdmin false),
-    /// which no current caller produces.
+    /// Whether the actor's create on <paramref name="propertyId"/> is a submission (K6): locked by submit_only, and
+    /// whether the actor leads the property. Needs the Employee role there.
     /// </summary>
-    Task DeleteTag(int workerId, int tagId, bool isAdmin = false);
-
-    /// <summary>
-    /// Persists a photo via <see cref="IAdhocPhotoStorage"/> (the same
-    /// <c>core.PutFileToS3Storage</c> pipeline as
-    /// <c>EventsGrpcService.UploadPhoto</c>/<c>BackendConfigurationTaskManagementService.CreateTask</c>),
-    /// creates the SDK <c>UploadedData</c> row and an <c>AdhocTaskPhoto</c>
-    /// row, and returns the new photo's id. Authorization mirrors
-    /// <see cref="GetTask"/>'s <c>canSee</c> gate; <paramref name="isAdmin"/>
-    /// (B6 dashboard bypass, default false) skips it entirely.
-    /// </summary>
-    Task<int> SavePhoto(int workerId, int taskId, byte[] bytes, string contentType, bool isAdmin = false);
-
-    /// <summary>
-    /// Streams a photo's bytes back via <see cref="IAdhocPhotoStorage"/> (the
-    /// same <c>core.GetFileFromS3Storage</c> pipeline). Authorization mirrors
-    /// <see cref="GetTask"/>'s <c>canSee</c> gate, applied to the photo's
-    /// owning task; <paramref name="isAdmin"/> (B6 dashboard bypass, default
-    /// false) skips it entirely.
-    /// </summary>
-    Task<(Stream Content, string ContentType)> GetPhoto(int workerId, int photoId, bool isAdmin = false);
-
-    /// <summary>
-    /// The Historik table (#1095, mockup parity) - one
-    /// <see cref="AdhocTaskHistoryRowModel"/> per task currently Completed
-    /// ("Løst") or Archived, sorted by CompletedAt descending. Open tasks
-    /// never appear. Property/area/tag(AND)/property-access/status filters
-    /// are pushed into SQL against the candidate task set (the dominant
-    /// scale factor); the per-task row build and the date-truncated,
-    /// both-ends-inclusive CompletedAt range filter/sort/paging happen in
-    /// memory over that already-bounded candidate set. Assignment logs are
-    /// no longer read - assignment has no representation in Historik rows.
-    /// </summary>
-    Task<Paged<AdhocTaskHistoryRowModel>> ListHistory(int workerId, bool isAdmin, AdhocHistoryFiltersModel filters);
+    Task<AdhocCreatePolicyModel> GetCreatePolicy(AdhocActor actor, int propertyId);
 }

@@ -16,7 +16,7 @@
     end at (#1101 / #1102).
   -->
   <div class="adhoc-drawer__intro" *ngIf="!isCreate">
-    <span>{{ 'Created by' | translate }}: {{ workerName(task?.createdByWorkerId) }}</span>
+    <span>{{ 'Created by' | translate }}: {{ createdByLabel(task) }}</span>
     ·
     <span>{{ propertyName(task?.propertyId) }}</span>
     ·
@@ -221,7 +221,18 @@
               >{{ worker.displayName }}</mat-checkbox>
             </div>
 
-            <div class="assignment-log" *ngIf="task?.assignmentLog?.length">
+            <div class="assignment-log" id="adhoc-drawer-history" *ngIf="hasHistory">
+              <div class="adhoc-drawer__section-title">{{ 'History' | translate }}</div>
+              <div
+                class="assignment-log__row adhoc-history__row"
+                *ngFor="let row of historyRows"
+                [attr.data-type]="row.type"
+              >
+                <span>{{ row.text }}</span>
+              </div>
+            </div>
+
+            <div class="assignment-log" *ngIf="!hasHistory && task?.assignmentLog?.length">
               <div class="adhoc-drawer__section-title">{{ 'Assigned to' | translate }}</div>
               <div class="assignment-log__row" *ngFor="let entry of task.assignmentLog">
                 <span>{{ workerName(entry.changedByWorkerId) }} · {{ entry.changedAt | date: 'dd.MM.yyyy HH:mm' }}</span>

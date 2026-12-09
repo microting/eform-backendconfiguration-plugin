@@ -1174,4 +1174,7 @@ export const hrHR = {
   'The number is already confirmed on another user': 'Broj je već potvrđen kod drugog korisnika',
   'Confirmation is not switched on yet.': 'Potvrda još nije uključena.',
   'That did not work. Try again later.': 'Nije uspjelo. Pokušajte ponovno kasnije.',
+  'Send again': 'Pošalji ponovno',
+  'Not connected to my.microting.com': 'Nije povezano s my.microting.com',
+  'Enter e-mail or phone number': 'Unesite e-poštu ili broj telefona',
 };

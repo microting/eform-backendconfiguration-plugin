@@ -6,7 +6,7 @@ import {TranslateModule} from '@ngx-translate/core';
 import {Observable, of, throwError} from 'rxjs';
 import {BackendConfigurationPnContactVerificationService} from '../../../../services';
 import {WorkerContactVerificationComponent} from './worker-contact-verification.component';
-import {contactRefusalMessage, sameEmail, samePhone, typedPhoneAsE164} from './contact-message';
+import {contactKey, contactRefusalMessage, sameEmail, samePhone, typedPhoneAsE164} from './contact-message';
 
 const EMAIL = 'jane.doe@example.org';
 const PHONE = '+4512345678';
@@ -35,7 +35,7 @@ describe('WorkerContactVerificationComponent', () => {
     });
     fixture = TestBed.createComponent(WorkerContactVerificationComponent);
     component = fixture.componentInstance;
-    Object.assign(component, {channel: 'sms', email: EMAIL, target: PHONE, targetValid: true, confirmed: false}, inputs);
+    Object.assign(component, {channel: 'sms', contactKey: EMAIL, target: PHONE, targetValid: true, confirmed: false}, inputs);
     component.confirmedTarget.subscribe(t => confirmed.push(t));
     fixture.detectChanges();
   }
@@ -160,6 +160,72 @@ describe('WorkerContactVerificationComponent', () => {
     expect(text('mat-label')).toBe('Code from e-mail');
   });
 
+  /** Inputs through setInput, so ngOnChanges runs as it does in the dialog. */
+  function renderWithInputs(inputs: Record<string, unknown>): void {
+    render();
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    fixture.detectChanges();
+  }
+
+  it('an open code (pending): "Send again", and the code field at once for the number in the field', () => {
+    renderWithInputs({pending: true});
+    expect(text('#contactSendBtn-sms')).toContain('Send again');
+    expect(text('#contactSendBtn-sms')).not.toContain('Send code');
+    expect((find('#contactSendBtn-sms') as HTMLButtonElement).disabled).toBe(false);
+    expect(find('#contactCode-sms')).not.toBeNull();
+    expect(find('#contactNotConfirmedChip-sms')).toBeNull();
+    typeCode('482913');
+    find('#contactConfirmBtn-sms')!.click();
+    expect(confirm).toHaveBeenCalledWith(EMAIL, 'sms', PHONE, '482913');
+  });
+
+  it('pending, but the number is edited: the open code is dropped and the label is "Send code" again', () => {
+    renderWithInputs({pending: true});
+    setTarget('+4587654321');
+    expect(find('#contactCode-sms')).toBeNull();
+    expect(text('#contactSendBtn-sms')).toContain('Send code');
+  });
+
+  it('e-mail pending, but the block is for an unsaved address: no code field', () => {
+    render({channel: 'email', target: 'jane.new@example.org'});
+    fixture.componentRef.setInput('needsSave', true);
+    fixture.componentRef.setInput('pending', true);
+    fixture.detectChanges();
+    expect(find('#contactCode-email')).toBeNull();
+    expect(text('#contactSendBtn-email')).toContain('Send confirmation');
+  });
+
+  it('pending on a confirmed value shows no code field', () => {
+    renderWithInputs({pending: true, confirmed: true});
+    expect(find('#contactCode-sms')).toBeNull();
+  });
+
+  it('after a send, once the countdown is over, the button says "Send again"', () => {
+    vi.useFakeTimers();
+    render();
+    find('#contactSendBtn-sms')!.click();
+    fixture.detectChanges();
+    vi.advanceTimersByTime(60000);
+    expect(component.resendIn).toBe(0);
+    expect(component.sendLabel).toBe('Send again');
+  });
+
+  it('not linked: the hint in place of the chip and the buttons', () => {
+    renderWithInputs({notLinked: true});
+    expect(text('#contactNotLinked-sms')).toBe('Not connected to my.microting.com');
+    expect(find('#contactSendBtn-sms')).toBeNull();
+    expect(find('#contactNotConfirmedChip-sms')).toBeNull();
+    expect(find('#contactCode-sms')).toBeNull();
+  });
+
+  it('sends with the contact key of a phone-only worker', () => {
+    render({contactKey: '004520000001', target: '+4520000001'});
+    find('#contactSendBtn-sms')!.click();
+    expect(sendCode).toHaveBeenCalledWith('004520000001', 'sms', '+4520000001');
+  });
+
   it('e-mail: an unsaved address cannot be sent and says to save first', () => {
     render({channel: 'email', target: 'new.address@example.org', needsSave: true});
     expect((find('#contactSendBtn-email') as HTMLButtonElement).disabled).toBe(true);
@@ -209,6 +275,17 @@ describe('samePhone / sameEmail', () => {
     expect(typedPhoneAsE164('0046701234567')).toBe('+46701234567');
     expect(typedPhoneAsE164('1234567')).toBeNull();
     expect(typedPhoneAsE164('')).toBeNull();
+  });
+
+  it('contactKey: the saved e-mail, else the number as "00" + E.164 digits (a "+" would arrive as a space)', () => {
+    expect(contactKey(' jane.doe@example.org ', '20000001')).toBe('jane.doe@example.org');
+    expect(contactKey('', '20 00 00 01')).toBe('004520000001');
+    expect(contactKey(null, '+45 20 00 00 01')).toBe('004520000001');
+    expect(contactKey('', '004520000001')).toBe('004520000001');
+    expect(contactKey('', '+46701234567')).toBe('0046701234567');
+    expect(contactKey('', '')).toBe('');
+    expect(contactKey(undefined, '1234')).toBe('');
+    expect(contactKey('', '20000001')).not.toContain('+');
   });
 
   it('compares e-mails without case and surrounding spaces', () => {

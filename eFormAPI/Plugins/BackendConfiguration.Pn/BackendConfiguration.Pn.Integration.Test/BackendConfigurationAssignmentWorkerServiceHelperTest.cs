@@ -4,6 +4,8 @@ using BackendConfiguration.Pn.Infrastructure.Models.AssignmentWorker;
 using BackendConfiguration.Pn.Infrastructure.Models.Properties;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.CalendarAssignmentReconciliation;
+using BackendConfiguration.Pn.Services.Leder;
+using BackendConfiguration.Pn.Services.BackendConfigurationAssignmentWorkerService;
 using eFormCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -5652,6 +5654,764 @@ public class BackendConfigurationAssignmentWorkerServiceHelperTest : TestBaseSet
         Assert.That(await sdkDbContext.Sites.AsNoTracking().CountAsync(x => x.Name == $"{firstName} {lastName}"
             && x.WorkflowState != Constants.WorkflowStates.Removed), Is.EqualTo(1),
             "two concurrent creates with the same email must leave exactly one live site");
+    }
+
+    // ---- Phone-only workers (#1562): a worker with a phone and no e-mail gets a login whose
+    // UserName is the E.164 number and whose Email is PhoneOnlyLogin.SyntheticEmail(e164).
+
+    // Identity users outlive the per-test database reset, so every test takes its own fictional numbers.
+    private string _phone = "";
+    private string _otherPhone = "";
+    private string PhoneOnlyE164 => "+45" + _phone;
+    private string PhoneOnlySynthetic => $"45{_phone}@phone.invalid";
+    private string OtherE164 => "+45" + _otherPhone;
+
+    [SetUp]
+    public void TakeFictionalPhoneNumbers()
+    {
+        var number = Random.Shared.Next(20_000_000, 20_999_998);
+        _phone = number.ToString();
+        _otherPhone = (number + 1).ToString();
+    }
+
+    private async Task<(OperationDataResult<int> result, Site? site)> CreateWorkerForPhoneOnlyTest(
+        string? email, string? phone, string firstName = "Jane", bool archiveEnabled = false)
+    {
+        var core = await GetCore();
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var userService = IdentityTestUtils.CreateRealUserService(BaseDbContext!, userManager);
+        var result = await BackendConfigurationAssignmentWorkerServiceHelper.CreateDeviceUser(new DeviceUserModel
+        {
+            CustomerNo = 0,
+            LanguageCode = "da",
+            TimeRegistrationEnabled = false,
+            ArchiveEnabled = archiveEnabled,
+            UserFirstName = firstName,
+            UserLastName = $"Doe {Guid.NewGuid():N}",
+            WorkerEmail = email,
+            PhoneNumber = phone
+        }, core, 1, TimePlanningPnDbContext!, BaseDbContext!, userService, userManager);
+        var site = result.Success
+            ? await MicrotingDbContext!.Sites.AsNoTracking().OrderByDescending(x => x.Id).FirstAsync()
+            : null;
+        return (result, site);
+    }
+
+    private async Task<OperationResult> UpdateWorkerForPhoneOnlyTest(Site site, string? email, string? phone,
+        string firstName = "Jane", LederCaller? caller = null, bool? isLeader = null, bool resigned = false)
+    {
+        var core = await GetCore();
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var userService = IdentityTestUtils.CreateRealUserService(BaseDbContext!, userManager);
+        return await BackendConfigurationAssignmentWorkerServiceHelper.UpdateDeviceUser(new DeviceUserModel
+        {
+            SiteMicrotingUid = (int)site.MicrotingUid!,
+            CustomerNo = 0,
+            LanguageCode = "da",
+            TimeRegistrationEnabled = false,
+            UserFirstName = firstName,
+            UserLastName = site.Name.Split(' ', 2)[1],
+            WorkerEmail = email,
+            PhoneNumber = phone,
+            IsLeader = isLeader,
+            Resigned = resigned,
+            ResignedAtDate = resigned ? DateTime.UtcNow.Date : DateTime.MinValue
+        }, core, 1, userService, userManager, BackendConfigurationPnDbContext!, TimePlanningPnDbContext!,
+            BaseDbContext!, Substitute.For<ILogger>(), ItemsPlanningPnDbContext!, lederCaller: caller);
+    }
+
+    private Task<Worker> WorkerOfSite(Site site) =>
+        (from siteWorker in MicrotingDbContext!.SiteWorkers.AsNoTracking()
+            join worker in MicrotingDbContext.Workers.AsNoTracking() on siteWorker.WorkerId equals worker.Id
+            where siteWorker.SiteId == site.Id
+            select worker).SingleAsync();
+
+    private Task<EformUser?> UserByName(string userName)
+    {
+        BaseDbContext!.ChangeTracker.Clear();
+        return BaseDbContext.Users.AsNoTracking().SingleOrDefaultAsync(x => x.UserName == userName);
+    }
+
+    private async Task<(int sites, int workers, int users)> PhoneOnlyCounts()
+    {
+        BaseDbContext!.ChangeTracker.Clear();
+        return (await MicrotingDbContext!.Sites.CountAsync(), await MicrotingDbContext.Workers.CountAsync(),
+            await BaseDbContext.Users.CountAsync());
+    }
+
+    private async Task<List<DeviceUserModel>> IndexForPhoneOnlyTest()
+    {
+        var core = await GetCore();
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var userService = IdentityTestUtils.CreateRealUserService(BaseDbContext!, userManager);
+        var coreHelper = Substitute.For<IEFormCoreService>();
+        coreHelper.GetCore().Returns(Task.FromResult(core));
+        var service = new BackendConfigurationAssignmentWorkerService(
+            coreHelper, userManager, userService, BackendConfigurationPnDbContext!,
+            new BackendConfigurationLocalizationService(), ItemsPlanningPnDbContext!,
+            TimePlanningPnDbContext!, CaseTemplatePnDbContext!, BaseDbContext!,
+            TestContextLogger<BackendConfigurationAssignmentWorkerService>.Instance,
+            Substitute.For<ICalendarAssignmentReconciliationService>(), LederTestData.Leder(false));
+        var result = await service.IndexDeviceUser(new PropertyWorkersFiltrationModel { ShowResigned = false });
+        Assert.That(result.Success, Is.True, result.Message);
+        return result.Model;
+    }
+
+    [Test]
+    public async Task Create_PhoneOnly_CreatesLoginWithE164UserNameAndSyntheticEmail()
+    {
+        var (result, _) = await CreateWorkerForPhoneOnlyTest("", $"{_phone[..2]} {_phone[2..4]} {_phone[4..6]} {_phone[6..]}");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await UserByName(PhoneOnlyE164);
+        Assert.That(user, Is.Not.Null);
+        Assert.That(user!.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That(user.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
+        Assert.That(user.EmailConfirmed, Is.True);
+        Assert.That(user.PasswordHash, Is.Null, "a phone-only login has no password until one is set");
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        Assert.That(await userManager.IsInRoleAsync(await userManager.FindByIdAsync(user.Id.ToString()),
+            EformRole.User), Is.True);
+    }
+
+    // Round 3: the SDK worker stores the login's synthetic address, so the gRPC resolution
+    // (GrpcSiteResolver: Worker.Email == EformUser.Email, not removed) finds the worker for that login.
+    [Test]
+    public async Task Create_PhoneOnly_WorkerEmailIsSyntheticAndResolvesFromLogin()
+    {
+        var (result, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That(worker.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
+        var login = await UserByName(PhoneOnlyE164);
+        var resolved = await MicrotingDbContext!.Workers.AsNoTracking()
+            .Where(w => w.Email == login!.Email && w.WorkflowState != Constants.WorkflowStates.Removed)
+            .OrderBy(w => w.Resigned).ThenBy(w => w.Id)
+            .FirstOrDefaultAsync();
+        Assert.That(resolved?.Id, Is.EqualTo(worker.Id), "the login resolves to its worker the way gRPC does");
+    }
+
+    [TestCase(true, TestName = "Create_PhoneOnly_PhoneUsedAsLogin_Refused")]
+    [TestCase(false, TestName = "Create_PhoneOnly_SyntheticEmailInUse_Refused")]
+    public async Task Create_PhoneOnly_LoginInUse_Refused(bool numberIsUserName)
+    {
+        var other = $"holder.{Guid.NewGuid():N}@example.org";
+        var (holderUserName, holderEmail) = numberIsUserName ? (PhoneOnlyE164, other) : (other, PhoneOnlySynthetic);
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var holder = new EformUser
+        {
+            UserName = holderUserName, Email = holderEmail, FirstName = "John", LastName = "Doe",
+            EmailConfirmed = true
+        };
+        Assert.That((await userManager.CreateAsync(holder)).Succeeded, Is.True);
+        var before = await PhoneOnlyCounts();
+
+        var (result, _) = await CreateWorkerForPhoneOnlyTest("", _phone);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneIsAlreadyInUse"));
+        Assert.That(await PhoneOnlyCounts(), Is.EqualTo(before), "a refusal writes nothing");
+    }
+
+    // D.18: another live worker without an e-mail already has the number, so its login would be
+    // resolved by the same phone.
+    [Test]
+    public async Task Create_PhoneOnly_PhoneOfAnotherWorkerWithoutEmail_Refused()
+    {
+        var (legacy, legacySite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(legacy.Success, Is.True, legacy.Message);
+        var legacyWorker = await WorkerOfSite(legacySite!);
+        await MicrotingDbContext!.Workers.Where(x => x.Id == legacyWorker.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.PhoneNumber, $"{_phone[..2]} {_phone[2..]}"));
+        var before = await PhoneOnlyCounts();
+
+        var (result, _) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneIsAlreadyInUse"));
+        Assert.That(await PhoneOnlyCounts(), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Create_PhoneOnly_UnparseablePhone_Refused()
+    {
+        var before = await PhoneOnlyCounts();
+
+        var (result, _) = await CreateWorkerForPhoneOnlyTest("", "12 34");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneNumberIsNotValid"));
+        Assert.That(await PhoneOnlyCounts(), Is.EqualTo(before), "a refusal writes nothing");
+    }
+
+    // Ruling: the backend keeps accepting a worker with neither value (no login); the
+    // "e-mail or phone" rule belongs to the dialog.
+    [Test]
+    public async Task Create_NeitherEmailNorPhone_CreatesNoLogin()
+    {
+        var before = await PhoneOnlyCounts();
+
+        var (result, site) = await CreateWorkerForPhoneOnlyTest("", null);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(site, Is.Not.Null);
+        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(before.users));
+    }
+
+    [Test]
+    public async Task Create_WithEmail_Unchanged()
+    {
+        var email = $"jane.doe.{Guid.NewGuid():N}@example.org";
+
+        var (result, site) = await CreateWorkerForPhoneOnlyTest(email, _phone);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await UserByName(email);
+        Assert.That(user, Is.Not.Null);
+        Assert.That(user!.Email, Is.EqualTo(email));
+        Assert.That(user.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(email));
+    }
+
+    [Test]
+    public async Task Update_PhoneOnlyAddsEmail_MovesToEmailShape()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
+        Assert.That(created.Success, Is.True, created.Message);
+        var loginId = (await UserByName(PhoneOnlyE164))!.Id;
+        var email = $"jane.doe.{Guid.NewGuid():N}@example.org";
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, email, PhoneOnlyE164);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await UserByName(email);
+        Assert.That(user, Is.Not.Null);
+        Assert.That(user!.Id, Is.EqualTo(loginId), "the same login moves, no second one");
+        Assert.That(user.Email, Is.EqualTo(email));
+        Assert.That(user.PhoneNumber, Is.EqualTo(PhoneOnlyE164), "the phone is kept");
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null, "the number is no longer a user name");
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(email));
+    }
+
+    [Test]
+    public async Task Update_PhoneOnlyNewPhone_RenamesLogin()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
+        Assert.That(created.Success, Is.True, created.Message);
+        var loginId = (await UserByName(PhoneOnlyE164))!.Id;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _otherPhone);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await UserByName(OtherE164);
+        Assert.That(user, Is.Not.Null);
+        Assert.That(user!.Id, Is.EqualTo(loginId));
+        Assert.That(user.Email, Is.EqualTo($"45{_otherPhone}@phone.invalid"));
+        Assert.That(user.PhoneNumber, Is.EqualTo(OtherE164));
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null, "the old number no longer logs in");
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.Email, Is.EqualTo($"45{_otherPhone}@phone.invalid"), "the stored address follows the number");
+        Assert.That(worker.PhoneNumber, Is.EqualTo(_otherPhone));
+    }
+
+    [Test]
+    public async Task Update_PhoneOnlyNewPhone_TakenByOther_Refused()
+    {
+        var (first, _) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164, "John");
+        Assert.That(first.Success, Is.True, first.Message);
+        var (second, secondSite) = await CreateWorkerForPhoneOnlyTest("", OtherE164);
+        Assert.That(second.Success, Is.True, second.Message);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(secondSite!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneIsAlreadyInUse"));
+        Assert.That((await UserByName(PhoneOnlyE164))!.FirstName, Is.EqualTo("John"));
+        Assert.That((await UserByName(OtherE164))!.FirstName, Is.EqualTo("Jane"));
+        var worker = await WorkerOfSite(secondSite!);
+        Assert.That(worker.PhoneNumber, Is.EqualTo(OtherE164), "a refusal leaves the worker as it was");
+        Assert.That(worker.FirstName, Is.EqualTo("Jane"));
+    }
+
+    [Test]
+    public async Task Update_ClearEmailKeepPhone_MovesToPhoneOnlyShape()
+    {
+        var email = $"jane.doe.{Guid.NewGuid():N}@example.org";
+        var (created, site) = await CreateWorkerForPhoneOnlyTest(email, PhoneOnlyE164);
+        Assert.That(created.Success, Is.True, created.Message);
+        var loginId = (await UserByName(email))!.Id;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", PhoneOnlyE164);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var user = await UserByName(PhoneOnlyE164);
+        Assert.That(user, Is.Not.Null);
+        Assert.That(user!.Id, Is.EqualTo(loginId));
+        Assert.That(user.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That(user.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
+        Assert.That(await UserByName(email), Is.Null);
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    [Test]
+    public async Task Update_NoEmailNoPhone_KeepsPlaceholderBehaviour()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        var workerId = (await WorkerOfSite(site!)).Id;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", "");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.Email, Does.StartWith($"user_{workerId}_").And.EndWith("@microting.invalid"));
+        Assert.That(await UserByName(worker.Email!), Is.Not.Null);
+    }
+
+    // Ruling 11 on update: a number that does not normalise is refused only when it changed.
+    [Test]
+    public async Task Update_NoEmail_UnparseablePhoneChanged_Refused()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", "12 34", "Changed");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneNumberIsNotValid"));
+        Assert.That((await WorkerOfSite(site!)).FirstName, Is.EqualTo("Jane"));
+    }
+
+    [Test]
+    public async Task Update_NoEmail_UnparseablePhoneUnchanged_KeepsPlaceholder()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        var workerId = (await WorkerOfSite(site!)).Id;
+        await MicrotingDbContext!.Workers.Where(x => x.Id == workerId)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.PhoneNumber, "12 34"));
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", "12 34", "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.FirstName, Is.EqualTo("Changed"));
+        Assert.That(worker.Email, Does.EndWith("@microting.invalid"));
+    }
+
+    // A worker with a stored address never falls back to a phone login, even when its own login
+    // is gone and its phone is another worker's phone-only login.
+    [Test]
+    public async Task Update_WorkerWithEmail_NeverLinksToPhoneLoginOfAnother()
+    {
+        var (phoneOnly, _) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164, "John");
+        Assert.That(phoneOnly.Success, Is.True, phoneOnly.Message);
+        var email = $"jane.doe.{Guid.NewGuid():N}@example.org";
+        var (withEmail, site) = await CreateWorkerForPhoneOnlyTest(email, PhoneOnlyE164);
+        Assert.That(withEmail.Success, Is.True, withEmail.Message);
+        var ownLogin = await BaseDbContext!.Users.SingleAsync(x => x.Email == email);
+        BaseDbContext.UserRoles.RemoveRange(BaseDbContext.UserRoles.Where(x => x.UserId == ownLogin.Id));
+        BaseDbContext.SecurityGroupUsers.RemoveRange(
+            BaseDbContext.SecurityGroupUsers.Where(x => x.EformUserId == ownLogin.Id));
+        BaseDbContext.Users.Remove(ownLogin);
+        await BaseDbContext.SaveChangesAsync();
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, email, PhoneOnlyE164, "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var phoneLogin = await UserByName(PhoneOnlyE164);
+        Assert.That(phoneLogin, Is.Not.Null);
+        Assert.That(phoneLogin!.FirstName, Is.EqualTo("John"), "the other worker's login is never touched");
+        Assert.That(phoneLogin.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That((await UserByName(email))!.FirstName, Is.EqualTo("Changed"));
+    }
+
+    private async Task SetWorkerColumns(Site site, string? email, string? phone)
+    {
+        var workerId = (await WorkerOfSite(site)).Id;
+        await MicrotingDbContext!.Workers.Where(x => x.Id == workerId)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.Email, email).SetProperty(w => w.PhoneNumber, phone));
+    }
+
+    // Fix round 1: two legacy workers without an e-mail that share an unchanged number stay editable; the save
+    // leaves the login side alone, since the number cannot tell them apart.
+    [Test]
+    public async Task Update_TwoEmaillessWorkersShareNumber_NameEditSucceedsAndCreatesNoLogin()
+    {
+        var (first, firstSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        var (second, secondSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(first.Success && second.Success, Is.True);
+        await SetWorkerColumns(firstSite!, "", _phone);
+        await SetWorkerColumns(secondSite!, null, $"{_phone[..2]} {_phone[2..]}");
+        var usersBefore = (await PhoneOnlyCounts()).users;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(firstSite!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var worker = await WorkerOfSite(firstSite!);
+        Assert.That(worker.FirstName, Is.EqualTo("Changed"));
+        Assert.That(worker.Email, Is.EqualTo(""), "the address stays as stored - no placeholder");
+        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(usersBefore), "no login is created");
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
+    }
+
+    // ...but moving a worker onto such a shared number is refused.
+    [Test]
+    public async Task Update_NoEmail_ChangedToNumberOfAnotherEmaillessWorker_Refused()
+    {
+        var (first, firstSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        var (second, secondSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(first.Success && second.Success, Is.True);
+        await SetWorkerColumns(firstSite!, "", _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(secondSite!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneIsAlreadyInUse"));
+        Assert.That((await WorkerOfSite(secondSite!)).FirstName, Is.EqualTo("Jane"));
+    }
+
+    // Fix round 1: a stored synthetic Worker.Email is "no address": the save is phone-only, not an address change,
+    // so a non-admin Leder edit that changes nothing is not refused.
+    [Test]
+    public async Task Update_StoredSyntheticWorkerEmail_BehavesAsPhoneOnly()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", _phone);
+        Assert.That(created.Success, Is.True, created.Message);
+        var loginId = (await UserByName(PhoneOnlyE164))!.Id;
+        var flagged = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, caller: new LederCaller(true, true, 1),
+            isLeader: true);
+        Assert.That(flagged.Success, Is.True, flagged.Message);
+        await SetWorkerColumns(site!, PhoneOnlySynthetic, _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, PhoneOnlySynthetic, _phone,
+            caller: new LederCaller(false, true, 1));
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var login = await UserByName(PhoneOnlyE164);
+        Assert.That(login!.Id, Is.EqualTo(loginId));
+        Assert.That(login.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    // Round 4 (owner decision, reverses round 2): an ordinary edit of a legacy worker with no address, a valid
+    // unchanged number and no login gives it a phone-only login - "first edit gives a login", with a usable user name.
+    [Test]
+    public async Task Update_LegacyNullEmailWorker_UnchangedPhoneNoLogin_CreatesPhoneOnlyLogin()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var login = await UserByName(PhoneOnlyE164);
+        Assert.That(login, Is.Not.Null);
+        Assert.That(login!.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That(login.FirstName, Is.EqualTo("Changed"));
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.FirstName, Is.EqualTo("Changed"));
+        Assert.That(worker.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That(worker.PhoneNumber, Is.EqualTo(_phone));
+    }
+
+    // Round 4: on the skip-login path (a login this plugin does not manage) the worker still stores the synthetic
+    // address, so the "another worker stores it" check runs there too, before any write.
+    [Test]
+    public async Task Update_UnmanagedPhoneOnlyLogin_SyntheticStoredByAnotherWorker_Refused()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", _phone);
+        var (other, otherSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success && other.Success, Is.True);
+        var login = await UserByName(PhoneOnlyE164);
+        await LederTestData.AddMemberAsync(BaseDbContext!, login!.Id,
+            await LederTestData.NewGroupAsync(BaseDbContext!, $"Other {Guid.NewGuid():N}"));
+        await SetWorkerColumns(otherSite!, PhoneOnlySynthetic, null);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneIsAlreadyInUse"));
+        Assert.That((await WorkerOfSite(site!)).FirstName, Is.EqualTo("Jane"));
+    }
+
+    // ...while giving such a worker a new number does make it a phone-only login.
+    [Test]
+    public async Task Update_LegacyWorkerWithoutLogin_PhoneChanged_CreatesPhoneOnlyLogin()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _otherPhone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var login = await UserByName(PhoneOnlyE164);
+        Assert.That(login, Is.Not.Null);
+        Assert.That(login!.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    // Round 2 (fail closed): resigning a worker whose shared number an ACTIVE login uses is refused, and nothing
+    // is written; the save cannot tell whose login that is, so it cannot deactivate it.
+    [Test]
+    public async Task Update_SharedNumber_ResignWithActiveLogin_Refused()
+    {
+        var (phoneOnly, phoneOnlySite) = await CreateWorkerForPhoneOnlyTest("", _phone);
+        var (legacy, legacySite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(phoneOnly.Success && legacy.Success, Is.True);
+        await SetWorkerColumns(legacySite!, "", _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(phoneOnlySite!, "", _phone, "Changed", resigned: true);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("PhoneSharedResolveBeforeResign"));
+        var worker = await WorkerOfSite(phoneOnlySite!);
+        Assert.That(worker.Resigned, Is.False);
+        Assert.That(worker.FirstName, Is.EqualTo("Jane"));
+        Assert.That((await UserByName(PhoneOnlyE164))!.IsActive, Is.True);
+    }
+
+    [Test]
+    public async Task Update_SharedNumber_ResignWithoutActiveLogin_Resigns()
+    {
+        var (first, firstSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        var (second, secondSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(first.Success && second.Success, Is.True);
+        await SetWorkerColumns(firstSite!, "", _phone);
+        await SetWorkerColumns(secondSite!, "", _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(firstSite!, "", _phone, resigned: true);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That((await WorkerOfSite(firstSite!)).Resigned, Is.True);
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
+    }
+
+    // Final review I2: a placeholder login stays on today's path even when the number changes - it is not renamed to
+    // the number.
+    [Test]
+    public async Task Update_PlaceholderLogin_PhoneChanged_KeepsLogin()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        Assert.That((await UpdateWorkerForPhoneOnlyTest(site!, "", "")).Success, Is.True);
+        var placeholder = (await WorkerOfSite(site!)).Email!;
+        var loginId = (await UserByName(placeholder))!.Id;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var login = await UserByName(placeholder);
+        Assert.That(login, Is.Not.Null);
+        Assert.That(login!.Id, Is.EqualTo(loginId));
+        Assert.That(login.Email, Is.EqualTo(placeholder));
+        Assert.That(await UserByName(PhoneOnlyE164), Is.Null);
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(placeholder));
+    }
+
+    private async Task<EformUser> InactiveNumberHolder()
+    {
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var holder = new EformUser
+        {
+            UserName = PhoneOnlyE164, Email = PhoneOnlySynthetic, PhoneNumber = PhoneOnlyE164, FirstName = "John",
+            LastName = "Doe", EmailConfirmed = true, IsActive = false
+        };
+        Assert.That((await userManager.CreateAsync(holder)).Succeeded, Is.True);
+        return holder;
+    }
+
+    // Final review I4 (D.18 "active"): an inactive holder of the number that a create may link to is adopted, as an
+    // e-mail create adopts its address's login; an active holder is refused (Create_PhoneOnly_PhoneUsedAsLogin_Refused).
+    [Test]
+    public async Task Create_PhoneOnly_InactiveLinkableHolder_IsAdopted()
+    {
+        var holder = await InactiveNumberHolder();
+        var usersBefore = (await PhoneOnlyCounts()).users;
+
+        var (result, site) = await CreateWorkerForPhoneOnlyTest("", _phone);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(usersBefore), "no second login");
+        var login = await UserByName(PhoneOnlyE164);
+        Assert.That(login!.Id, Is.EqualTo(holder.Id));
+        Assert.That(login.FirstName, Is.EqualTo("Jane"));
+        Assert.That(login.Email, Is.EqualTo(PhoneOnlySynthetic));
+        Assert.That((await WorkerOfSite(site!)).Email, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    // Final review I3: a phone-only create whose adoption fails after SiteCreate leaves no site-less worker holding
+    // the number (the orphan cleanup matches it by the synthetic address it stored).
+    [Test]
+    public async Task Create_PhoneOnly_FailedAdoption_LeavesNoOrphanWorker()
+    {
+        var holder = await InactiveNumberHolder();
+        var (refusingUserManager, refusingUserService) = CreateRefusingUserManagerAndService();
+        var core = await GetCore();
+        var lastName = $"Doe {Guid.NewGuid():N}";
+
+        var result = await BackendConfigurationAssignmentWorkerServiceHelper.CreateDeviceUser(new DeviceUserModel
+        {
+            CustomerNo = 0, LanguageCode = "da", TimeRegistrationEnabled = false, UserFirstName = "Jane",
+            UserLastName = lastName, WorkerEmail = "", PhoneNumber = _phone
+        }, core, 1, TimePlanningPnDbContext!, BaseDbContext!, refusingUserService, refusingUserManager);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo("DeviceUserCouldNotBeCreated"));
+        Assert.That(await MicrotingDbContext!.Sites.AsNoTracking().AnyAsync(x => x.Name == $"Jane {lastName}"
+            && x.WorkflowState == Constants.WorkflowStates.Removed), Is.True, "the site was created, then removed");
+        Assert.That(await MicrotingDbContext.Workers.AsNoTracking().AnyAsync(x => x.Email == PhoneOnlySynthetic
+            && x.WorkflowState != Constants.WorkflowStates.Removed), Is.False, "no live worker keeps the number");
+        var untouched = await UserByName(PhoneOnlyE164);
+        Assert.That(untouched!.FirstName, Is.EqualTo("John"));
+        Assert.That(untouched.Id, Is.EqualTo(holder.Id));
+    }
+
+    // Final review M2: the read-back resolves by the stored address only, so a legacy worker without an address
+    // that shares a phone-only worker's number never gets that worker's login as its "Set password" target.
+    [Test]
+    public async Task ReadBack_LegacyWorkerSharingNumber_NeverTargetsAnotherWorkersLogin()
+    {
+        var (phoneOnly, phoneOnlySite) = await CreateWorkerForPhoneOnlyTest("", _phone);
+        var (legacy, legacySite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(phoneOnly.Success && legacy.Success, Is.True);
+        await SetWorkerColumns(legacySite!, null, _phone);
+
+        var rows = await IndexForPhoneOnlyTest();
+
+        var legacyRow = rows.Single(x => x.SiteId == legacySite!.Id);
+        Assert.That(legacyRow.HasLogin, Is.False);
+        Assert.That(legacyRow.LoginKey, Is.Null);
+        Assert.That(rows.Single(x => x.SiteId == phoneOnlySite!.Id).LoginKey, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    // Re-review: a legacy worker without an address whose unchanged number a leftover login holds (no live worker
+    // owns it) still saves its own fields, as on stable; no login is created or changed.
+    [Test]
+    public async Task Update_LegacyWorker_UnchangedNumberHeldByLeftoverLogin_SavesWithoutLoginChange()
+    {
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var leftover = new EformUser
+        {
+            UserName = PhoneOnlyE164, Email = PhoneOnlySynthetic, PhoneNumber = PhoneOnlyE164, FirstName = "John",
+            LastName = "Doe", EmailConfirmed = true
+        };
+        Assert.That((await userManager.CreateAsync(leftover)).Succeeded, Is.True);
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _phone);
+        var usersBefore = (await PhoneOnlyCounts()).users;
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, "Changed");
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var worker = await WorkerOfSite(site!);
+        Assert.That(worker.FirstName, Is.EqualTo("Changed"));
+        Assert.That(worker.Email, Is.Null);
+        Assert.That((await PhoneOnlyCounts()).users, Is.EqualTo(usersBefore), "no login is created");
+        var untouched = await UserByName(PhoneOnlyE164);
+        Assert.That(untouched!.Id, Is.EqualTo(leftover.Id));
+        Assert.That(untouched.FirstName, Is.EqualTo("John"), "the leftover login is not changed");
+    }
+
+    // Ruling: the fail-closed resign is only for a number shared with another live worker. A leftover login no live
+    // worker owns does not block the resignation, and it is left untouched.
+    [Test]
+    public async Task Update_LegacyWorker_NumberHeldByLeftoverLogin_ResignsAndLeavesLoginUntouched()
+    {
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        var leftover = new EformUser
+        {
+            UserName = PhoneOnlyE164, Email = PhoneOnlySynthetic, PhoneNumber = PhoneOnlyE164, FirstName = "John",
+            LastName = "Doe", EmailConfirmed = true, IsActive = true
+        };
+        Assert.That((await userManager.CreateAsync(leftover)).Succeeded, Is.True);
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        await SetWorkerColumns(site!, null, _phone);
+
+        var result = await UpdateWorkerForPhoneOnlyTest(site!, "", _phone, resigned: true);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That((await WorkerOfSite(site!)).Resigned, Is.True);
+        var untouched = await UserByName(PhoneOnlyE164);
+        Assert.That(untouched!.Id, Is.EqualTo(leftover.Id));
+        Assert.That(untouched.IsActive, Is.True, "the leftover login is not this worker's to deactivate");
+        Assert.That(untouched.FirstName, Is.EqualTo("John"));
+    }
+
+    [Test]
+    public async Task ReadBack_PhoneOnly_WorkerEmailEmpty()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164, archiveEnabled: true);
+        Assert.That(created.Success, Is.True, created.Message);
+
+        var row = (await IndexForPhoneOnlyTest()).Single(x => x.SiteId == site!.Id);
+
+        Assert.That(row.WorkerEmail, Is.EqualTo(""));
+        Assert.That(row.PhoneNumber, Is.EqualTo(PhoneOnlyE164));
+        Assert.That(row.ArchiveEnabled, Is.True, "the login is read back through the phone");
+        Assert.That(row.LoginIsManaged, Is.True);
+        // Round 4: "Set password" needs a target. change-password-admin resolves a synthetic address by e-mail.
+        Assert.That(row.HasLogin, Is.True);
+        Assert.That(row.LoginKey, Is.EqualTo(PhoneOnlySynthetic));
+    }
+
+    // A worker with a placeholder login (user_<id>_<site>@microting.invalid) keeps "Set password", as on stable:
+    // hasLogin and loginKey (its UserName) are read back, while the listed address stays the placeholder.
+    [Test]
+    public async Task ReadBack_PlaceholderLogin_HasLoginWithUserNameKey()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(created.Success, Is.True, created.Message);
+        var updated = await UpdateWorkerForPhoneOnlyTest(site!, "", "");
+        Assert.That(updated.Success, Is.True, updated.Message);
+        var placeholder = (await WorkerOfSite(site!)).Email!;
+        Assert.That(placeholder, Does.EndWith("@microting.invalid"));
+
+        var row = (await IndexForPhoneOnlyTest()).Single(x => x.SiteId == site!.Id);
+
+        Assert.That(row.WorkerEmail, Is.EqualTo(placeholder));
+        Assert.That(row.HasLogin, Is.True);
+        Assert.That(row.LoginKey, Is.EqualTo((await UserByName(placeholder))!.UserName));
+    }
+
+    [Test]
+    public async Task ReadBack_LoginKey_EmailWorkerUsesUserName_WorkerWithoutLoginHasNone()
+    {
+        var email = $"jane.doe.{Guid.NewGuid():N}@example.org";
+        var (withEmail, emailSite) = await CreateWorkerForPhoneOnlyTest(email, null);
+        var (without, withoutSite) = await CreateWorkerForPhoneOnlyTest("", null);
+        Assert.That(withEmail.Success && without.Success, Is.True);
+
+        var rows = await IndexForPhoneOnlyTest();
+
+        var emailRow = rows.Single(x => x.SiteId == emailSite!.Id);
+        Assert.That(emailRow.HasLogin, Is.True);
+        Assert.That(emailRow.LoginKey, Is.EqualTo(email));
+        var withoutRow = rows.Single(x => x.SiteId == withoutSite!.Id);
+        Assert.That(withoutRow.HasLogin, Is.False);
+        Assert.That(withoutRow.LoginKey, Is.Null);
+    }
+
+    [Test]
+    public async Task List_PhoneOnly_WorkerEmailEmpty()
+    {
+        var (created, site) = await CreateWorkerForPhoneOnlyTest("", PhoneOnlyE164);
+        Assert.That(created.Success, Is.True, created.Message);
+        // The worker stores the synthetic address (round 3); the list never shows it.
+        var workerId = (await WorkerOfSite(site!)).Id;
+        await MicrotingDbContext!.Workers.Where(x => x.Id == workerId)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.Email, PhoneOnlySynthetic));
+
+        var row = (await IndexForPhoneOnlyTest()).Single(x => x.SiteId == site!.Id);
+
+        Assert.That(row.WorkerEmail, Is.EqualTo(""));
     }
 }
 

@@ -17,7 +17,7 @@ import {
 } from '../../../../models';
 import {AdhocHistoryFiltrationModel, adhocInitialState, adhocUpdateHistoryFilters, selectAdhocHistoryFilters} from '../../../../state';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
-import {AdhocStateService} from '../store';
+import {AdhocStateService, isAdhocAccessDenied} from '../store';
 import {AdhocTaskDrawerComponent} from '../adhoc-task-drawer/adhoc-task-drawer.component';
 import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
 import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-modal.component';
@@ -264,9 +264,13 @@ export class AdhocHistoryComponent implements OnInit, OnDestroy {
           this.total = res.model.total;
         }
       },
-      // HttpErrorInterceptor already shows the failure to the user; handled here
-      // so it does not also reach RxJS's unhandled-error path.
-      error: () => undefined,
+      // A 403 (no Adhoc role, AdhocAccessEnforced on) shows the container's
+      // no-access state; HttpErrorInterceptor already shows any other failure.
+      error: (err: unknown) => {
+        if (isAdhocAccessDenied(err)) {
+          this.adhocStateService.accessDenied = true;
+        }
+      },
     });
     return this.getHistorySub$;
   }

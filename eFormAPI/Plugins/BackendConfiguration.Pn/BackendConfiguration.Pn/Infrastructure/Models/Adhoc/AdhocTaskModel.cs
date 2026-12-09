@@ -28,6 +28,7 @@ namespace BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 
 using System;
 using System.Collections.Generic;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
 /// <summary>
 /// Which slice of the caller's visible-task set <see cref="Services.BackendConfigurationAdhocService.IBackendConfigurationAdhocService.ListTasks"/>
@@ -96,6 +97,29 @@ public class AdhocTaskModel
     public DateTime? ArchivedAt { get; set; }
 
     public List<AdhocCommentModel> Comments { get; set; } = [];
+
+    // --- M6 (spec §17.1). Filled from the entity's columns; Status, Events, SeenBy, DeadlineState, FolderPath,
+    // GroupIds, CommentCount, AssigneeNames and GroupNames stay at their defaults until WS-H/WS-I/WS-J fill them. ---
+    public AdhocTaskStatus Status { get; set; }
+    public int EditVersion { get; set; }
+    public string CreatedByName { get; set; } = "";
+    public AdhocActorKind CreatedByKind { get; set; }
+    public string? CompletedByName { get; set; }
+    public List<int> GroupIds { get; set; } = [];
+    public List<AdhocEventModel> Events { get; set; } = [];
+    public List<AdhocSeenModel> SeenBy { get; set; } = [];
+    public DateOnly? DeadlineDate { get; set; }
+    public int? DeadlineTimeMinutes { get; set; }
+    public int? FolderId { get; set; }
+    public string? FolderPath { get; set; }
+    public AdhocTaskSource Source { get; set; }
+    public string? SourceRef { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public int CommentCount { get; set; }
+    public List<string> AssigneeNames { get; set; } = [];
+    public List<string> GroupNames { get; set; } = [];
+    /// <summary>"none" | "overdue" | "yesterday" | "today" | "future" | "done".</summary>
+    public string DeadlineState { get; set; } = "none";
 }
 
 /// <summary>
@@ -133,9 +157,10 @@ public class AdhocTaskCreateModel
     /// only be uploaded, via <c>SavePhoto</c>, against an existing task id).
     /// On <c>UpdateTask</c> this is the reconciliation set: any existing
     /// photo row for the task whose id is missing from this list is
-    /// soft-deleted; ids not belonging to the task are ignored.
+    /// soft-deleted; ids not belonging to the task are ignored. Only the caller's own and legacy photos are
+    /// removed this way (decision G5). Null = leave the photos alone (REST <c>PUT</c>, decision G6).
     /// </summary>
-    public List<int> PhotoIds { get; set; } = [];
+    public List<int>? PhotoIds { get; set; }
 
     public DateTime? VisibleFrom { get; set; }
     public DateTime? Deadline { get; set; }
@@ -147,7 +172,20 @@ public class AdhocTaskCreateModel
     public int DeadlineReminderTimeMinutes { get; set; } = 480;
 
     public int ExecutionRule { get; set; }
-    public List<int> AssignedWorkerIds { get; set; } = [];
+
+    /// <summary>Null = leave the assignees alone on update (decision G6); empty on create.</summary>
+    public List<int>? AssignedWorkerIds { get; set; }
+
+    // --- M6 (spec §17.1); the service ignores them until their slice (WS-G/WS-H/WS-J). ---
+    public string? ClientRequestId { get; set; }
+    public List<int> GroupIds { get; set; } = [];
+    public DateOnly? DeadlineDate { get; set; }
+    public int? DeadlineTimeMinutes { get; set; }
+    public int? FolderId { get; set; }
+    public bool SkipPhotoReconcile { get; set; }
+    public bool SkipAssigneeReconcile { get; set; }
+    /// <summary>0 = no version check (§10.4).</summary>
+    public int ExpectedEditVersion { get; set; }
 }
 
 public class AdhocCommentModel
@@ -155,6 +193,11 @@ public class AdhocCommentModel
     public int AuthorWorkerId { get; set; }
     public DateTime CreatedAt { get; set; }
     public string Text { get; set; } = "";
+
+    // --- M6: the real author (spec §6.1). AuthorWorkerId is 0 for a web user without a site. ---
+    public string AuthorName { get; set; } = "";
+    public AdhocActorKind AuthorKind { get; set; }
+    public int? AuthorUserId { get; set; }
 }
 
 public class AdhocAssignmentLogModel
@@ -220,6 +263,18 @@ public class AdhocTaskFiltersModel
     public int PageSize { get; set; } = 25;
     public string? SortColumn { get; set; }
     public bool SortAscending { get; set; } = true;
+
+    // --- M6 (spec §17.1); WS-H/WS-I apply them. ---
+
+    /// <summary>0 Open, 1 Done, 2 Archived, 3 ToDistribute; replaces <see cref="Status"/>, which is still accepted.</summary>
+    public int? Tab { get; set; }
+    public int? FolderId { get; set; }
+    public bool IncludeSubfolders { get; set; } = true;
+    public bool NoFolder { get; set; }
+    public int? AssigneeSiteId { get; set; }
+    public int? AssigneeGroupId { get; set; }
+    public DateTime? CompletedFrom { get; set; }
+    public DateTime? CompletedTo { get; set; }
 }
 
 public enum AdhocTaskStatusFilter
@@ -242,6 +297,7 @@ public class AdhocTaskIndexResultModel : Microting.eFormApi.BasePn.Infrastructur
     public int OpenCount { get; set; }
     public int CompletedCount { get; set; }
     public int ArchivedCount { get; set; }
+    public int ToDistributeCount { get; set; }
 }
 
 // ---------------------------------------------------------------------
@@ -268,6 +324,9 @@ public class AdhocSetCompletedModel
 public class AdhocCommentCreateModel
 {
     public string Text { get; set; } = "";
+
+    /// <summary>"" or null = no dedupe (§10.2); applied from S2 (WS-G).</summary>
+    public string? ClientRequestId { get; set; }
 }
 
 /// <summary>Body for <c>POST tags</c> / <c>PUT tags/{id}</c>.</summary>

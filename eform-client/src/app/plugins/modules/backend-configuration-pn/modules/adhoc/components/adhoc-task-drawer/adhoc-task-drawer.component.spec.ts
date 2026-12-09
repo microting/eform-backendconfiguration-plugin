@@ -1,11 +1,11 @@
-import {describe, it, expect, beforeEach, vi} from 'vitest';
+import {describe, it, expect, beforeEach, beforeAll, afterAll, vi} from 'vitest';
 // The real component graph reaches host eform-cases -> ng-gallery, which throws
 // "Cannot access 'GalleryItemComponent' before initialization" under the Angular
 // test builder; the gallery is not under test, so stub the package.
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
 import {FormBuilder} from '@angular/forms';
-import {of} from 'rxjs';
+import {of, throwError} from 'rxjs';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerData} from './adhoc-task-drawer.component';
 import {AdhocTaskModel} from '../../../../models';
 
@@ -21,6 +21,8 @@ describe('AdhocTaskDrawerComponent', () => {
   let lightboxSpy: any;
   let matDialogSpy: any;
   let overlaySpy: any;
+  let toastrSpy: any;
+  let translateSpy: any;
 
   const existingTask: AdhocTaskModel = {
     id: 42,
@@ -59,6 +61,9 @@ describe('AdhocTaskDrawerComponent', () => {
       getAreasForProperty: vi.fn().mockReturnValue(of([{id: 10, propertyId: 1, name: 'Stald 1'}])),
       getWorkersForProperty: vi.fn().mockReturnValue(of([{workerId: 100, displayName: 'Mette Hansen', propertyIds: [1]}])),
       loadTags: vi.fn().mockReturnValue(of([])),
+      getMe: vi.fn().mockReturnValue(of({
+        actorKind: 1, siteId: null, userId: 1, name: 'Owner', role: 'owner', propertyIds: [1], timeZone: 'Europe/Copenhagen',
+      })),
     };
     adhocServiceSpy = {
       createTask: vi.fn(),
@@ -67,7 +72,11 @@ describe('AdhocTaskDrawerComponent', () => {
       uploadPhoto: vi.fn(),
       addComment: vi.fn(),
       getPhotoBlob: vi.fn(),
+      removePhoto: vi.fn(),
+      getTask: vi.fn(),
     };
+    toastrSpy = {error: vi.fn()};
+    translateSpy = {instant: vi.fn((key: string) => key)};
     gallerySpy = {ref: vi.fn().mockReturnValue({load: vi.fn()})};
     lightboxSpy = {open: vi.fn()};
     matDialogSpy = {open: vi.fn()};
@@ -84,9 +93,16 @@ describe('AdhocTaskDrawerComponent', () => {
       lightboxSpy,
       matDialogSpy,
       overlaySpy,
+      toastrSpy,
+      translateSpy,
     );
     component.ngOnInit();
     return component;
+  }
+
+  /** An edit-mode drawer on `existingTask`, with `overrides` applied to the task. */
+  function buildEditComponent(overrides: Partial<AdhocTaskModel> = {}): AdhocTaskDrawerComponent {
+    return buildComponent({mode: 'edit', task: {...existingTask, ...overrides}});
   }
 
   describe('create mode', () => {
@@ -178,11 +194,23 @@ describe('AdhocTaskDrawerComponent', () => {
     });
   });
 
+  describe('created by (M6)', () => {
+    it('shows createdByName when set', () => {
+      const component = buildComponent({mode: 'view', task: {...existingTask, createdByName: 'Jane Doe'}});
+      expect(component.createdByLabel(component.task)).toBe('Jane Doe');
+    });
+
+    it('falls back to the worker name when createdByName is empty', () => {
+      const component = buildComponent({mode: 'view', task: {...existingTask, createdByName: ''}});
+      expect(component.createdByLabel(component.task)).toBe('Mette Hansen');
+    });
+  });
+
   describe('edit mode', () => {
     let component: AdhocTaskDrawerComponent;
 
     beforeEach(() => {
-      component = buildComponent({mode: 'edit', task: existingTask});
+      component = buildEditComponent();
     });
 
     it('populates the form from the existing task', () => {
@@ -262,14 +290,92 @@ describe('AdhocTaskDrawerComponent', () => {
       expect(config.role).toBe('alertdialog');
     });
 
-    it('removeExistingPhoto excludes the photo from visiblePhotos and the saved photoIds', () => {
+    it('removeExistingPhoto hides the photo, and the PUT leaves photos alone (photoIds null)', () => {
       adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      adhocServiceSpy.removePhoto.mockReturnValue(of({success: true}));
       component.removeExistingPhoto({id: 5000, contentType: 'image/png'});
       expect(component.visiblePhotos).toEqual([]);
 
       component.onSave();
       const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
-      expect(sentModel.photoIds).toEqual([]);
+      expect(sentModel.photoIds).toBeNull();
+    });
+
+    // WS-G (decision G7): staged deletes go through DELETE {id}/photos/{photoId}, after the PUT (an edit_conflict
+    // then leaves nothing half-applied; removals never bump editVersion).
+    it('save removes staged photos with removePhoto after the PUT', () => {
+      const order: string[] = [];
+      adhocServiceSpy.removePhoto.mockImplementation((taskId: number, photoId: number) => {
+        order.push(`remove ${taskId}/${photoId}`);
+        return of({success: true});
+      });
+      adhocServiceSpy.updateTask.mockImplementation(() => {
+        order.push('put');
+        return of({success: true});
+      });
+      component.removeExistingPhoto({id: 5000, contentType: 'image/png'});
+
+      component.onSave();
+
+      expect(order).toEqual(['put', 'remove 42/5000']);
+      expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
+    });
+
+    it('a refused photo removal stops the save, keeps the drawer open and reloads the task', () => {
+      const twoPhotos = buildEditComponent({photos: [{id: 5000, contentType: 'image/png'}, {id: 5001, contentType: 'image/png'}]});
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      adhocServiceSpy.removePhoto.mockReturnValue(of({success: false, message: 'refused'}));
+      adhocServiceSpy.getTask.mockReturnValue(of({success: true, model: {...existingTask, editVersion: 2}}));
+      twoPhotos.removeExistingPhoto({id: 5000, contentType: 'image/png'});
+      twoPhotos.removeExistingPhoto({id: 5001, contentType: 'image/png'});
+
+      twoPhotos.onSave();
+
+      expect(adhocServiceSpy.removePhoto).toHaveBeenCalledTimes(1);
+      expect(dialogRefSpy.close).not.toHaveBeenCalled();
+      expect(adhocServiceSpy.getTask).toHaveBeenCalledWith(42);
+      expect(twoPhotos.task.editVersion).toBe(2);
+      expect(twoPhotos.removedPhotoIds.size).toBe(0);
+      expect(twoPhotos.saving).toBe(false);
+    });
+
+    it('an HTTP error resets saving', () => {
+      adhocServiceSpy.updateTask.mockReturnValue(throwError(() => new Error('offline')));
+
+      component.onSave();
+
+      expect(component.saving).toBe(false);
+      expect(dialogRefSpy.close).not.toHaveBeenCalled();
+    });
+
+    it('save without staged deletes calls no removePhoto', () => {
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.onSave();
+      expect(adhocServiceSpy.removePhoto).not.toHaveBeenCalled();
+    });
+
+    it('save sends expectedEditVersion', () => {
+      const versioned = buildEditComponent({editVersion: 7});
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      versioned.onSave();
+      expect(adhocServiceSpy.updateTask.mock.lastCall[1].expectedEditVersion).toBe(7);
+    });
+
+    it('edit_conflict shows the conflict toast and reloads', () => {
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: false, message: 'edit_conflict'}));
+      adhocServiceSpy.getTask.mockReturnValue(of({success: true, model: {...existingTask, title: 'Changed', editVersion: 8}}));
+      component.removeExistingPhoto({id: 5000, contentType: 'image/png'});
+
+      component.onSave();
+
+      expect(adhocServiceSpy.removePhoto).not.toHaveBeenCalled();
+      expect(toastrSpy.error).toHaveBeenCalledTimes(1);
+      expect(toastrSpy.error).toHaveBeenCalledWith('Task was changed by someone else');
+      expect(adhocServiceSpy.getTask).toHaveBeenCalledWith(42);
+      expect(component.task.editVersion).toBe(8);
+      expect(component.form.get('title').value).toBe('Changed');
+      expect(dialogRefSpy.close).not.toHaveBeenCalled();
+      expect(component.saving).toBe(false);
     });
 
     it('onSave calls updateTask(taskId, model) and closes on success', () => {
@@ -287,9 +393,9 @@ describe('AdhocTaskDrawerComponent', () => {
     });
 
     it('canComplete is false once the task is completed or archived', () => {
-      const completed = buildComponent({mode: 'edit', task: {...existingTask, completed: true}});
+      const completed = buildEditComponent({completed: true});
       expect(completed.canComplete).toBe(false);
-      const archived = buildComponent({mode: 'edit', task: {...existingTask, archived: true}});
+      const archived = buildEditComponent({archived: true});
       expect(archived.canComplete).toBe(false);
     });
 
@@ -301,6 +407,132 @@ describe('AdhocTaskDrawerComponent', () => {
       expect(adhocServiceSpy.addComment).toHaveBeenCalledWith(42, 'Looks fixed');
       expect(component.task).toEqual(updated);
       expect(component.newCommentText).toBe('');
+    });
+  });
+
+  // #1565: safety net for the Adhoc rebuild. These pin how the drawer maps
+  // dates and reminder times onto the wire TODAY (PARSING_DATE_FORMAT =
+  // yyyy-MM-dd'T'HH:mm:ss.SSS'Z'): the browser's local wall-clock time is
+  // sent with a literal "Z", it is not converted to UTC. A rebuild that
+  // changes this must change these tests on purpose.
+  //
+  // The time zone is pinned to Europe/Copenhagen (UTC+2 in April) so the
+  // expectations are fixed strings that differ from a real UTC conversion;
+  // on a UTC runner the two would be indistinguishable. Node re-reads
+  // process.env.TZ on assignment, and the first test fails loudly if the
+  // pin did not take effect.
+  describe('date and reminder-time mapping (pinned, #1565)', () => {
+    const proc = (globalThis as any).process;
+    let originalTz: string | undefined;
+
+    beforeAll(() => {
+      originalTz = proc.env.TZ;
+      proc.env.TZ = 'Europe/Copenhagen';
+    });
+
+    afterAll(() => {
+      if (originalTz === undefined) {
+        delete proc.env.TZ;
+      } else {
+        proc.env.TZ = originalTz;
+      }
+    });
+
+    it('runs in Europe/Copenhagen (UTC+2 on 2026-04-20)', () => {
+      expect(new Date(2026, 3, 20).getTimezoneOffset()).toBe(-120);
+    });
+
+    it('sends a picked date as its local midnight with a literal Z, not as UTC', () => {
+      const component = buildComponent({mode: 'create'});
+      adhocServiceSpy.createTask.mockReturnValue(of({success: true, model: {id: 99, photos: []}}));
+      component.form.patchValue({
+        title: 'Dated task',
+        propertyId: 1,
+        // What mat-datepicker emits: a local-midnight Date.
+        deadline: new Date(2026, 3, 20),
+        visibleFrom: new Date(2026, 3, 18),
+      });
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.createTask.mock.lastCall[0];
+      // A real UTC conversion would give '2026-04-19T22:00:00.000Z'.
+      expect(sentModel.deadline).toBe('2026-04-20T00:00:00.000Z');
+      expect(sentModel.visibleFrom).toBe('2026-04-18T00:00:00.000Z');
+    });
+
+    it('sends null for empty deadline and visibleFrom', () => {
+      const component = buildComponent({mode: 'create'});
+      adhocServiceSpy.createTask.mockReturnValue(of({success: true, model: {id: 99, photos: []}}));
+      component.form.patchValue({title: 'Undated task', propertyId: 1});
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.createTask.mock.lastCall[0];
+      expect(sentModel.deadline).toBeNull();
+      expect(sentModel.visibleFrom).toBeNull();
+    });
+
+    it('re-sends an untouched server deadline shifted by the browser UTC offset', () => {
+      // The server's '2026-04-20T00:00:00Z' is parsed as a real UTC instant on
+      // load (02:00 in Copenhagen) but formatted back without conversion, so
+      // an unchanged deadline drifts two hours on every save.
+      const component = buildEditComponent();
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
+      expect(sentModel.deadline).toBe('2026-04-20T02:00:00.000Z');
+      expect(sentModel.visibleFrom).toBeNull();
+    });
+
+    it('maps reminder times HH:mm <-> minutes after midnight both ways', () => {
+      const component = buildEditComponent({visibleReminderTimeMinutes: 0, deadlineReminderTimeMinutes: 1439});
+      expect(component.form.get('visibleReminderTime').value).toBe('00:00');
+      expect(component.form.get('deadlineReminderTime').value).toBe('23:59');
+
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.form.patchValue({visibleReminderTime: '07:05', deadlineReminderTime: '16:30'});
+      component.onSave();
+
+      const sentModel = adhocServiceSpy.updateTask.mock.lastCall[1];
+      expect(sentModel.visibleReminderTimeMinutes).toBe(7 * 60 + 5);
+      expect(sentModel.deadlineReminderTimeMinutes).toBe(16 * 60 + 30);
+    });
+
+    it('falls back to 08:00 (480) when a reminder time is cleared', () => {
+      const component = buildEditComponent();
+      adhocServiceSpy.updateTask.mockReturnValue(of({success: true}));
+      component.form.patchValue({deadlineReminderTime: ''});
+      component.onSave();
+
+      expect(adhocServiceSpy.updateTask.mock.lastCall[1].deadlineReminderTimeMinutes).toBe(480);
+    });
+  });
+
+  describe('Historik', () => {
+    const historyEvent = (id: number, type: number) => ({
+      id, type, actorKind: 1, actorSiteId: null, actorUserId: 2, actorName: 'Jane Doe',
+      occurredAt: '2027-01-15T13:05:00Z', channel: 0, addedSiteIds: [], removedSiteIds: [], addedGroupIds: [],
+      removedGroupIds: [], comment: null, folderPath: null, synthesized: false,
+    });
+
+    it('shows the Historik rows from events, without photo events', () => {
+      const component = buildComponent({
+        mode: 'view',
+        task: {...existingTask, events: [historyEvent(1, 1), historyEvent(2, 15), historyEvent(3, 3)]},
+      });
+
+      expect(component.hasHistory).toBe(true);
+      expect(component.historyRows.map((r) => r.type)).toEqual(['Created', 'Edited']);
+      expect(component.historyRows[1].text).toBe('AdhocEventEdited');
+      expect(adhocStateServiceSpy.getMe).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the legacy assignment log for a task without events', () => {
+      const component = buildComponent({mode: 'view', task: existingTask});
+
+      expect(component.hasHistory).toBe(false);
+      expect(component.historyRows).toEqual([]);
+      expect(adhocStateServiceSpy.getMe).not.toHaveBeenCalled();
     });
   });
 });

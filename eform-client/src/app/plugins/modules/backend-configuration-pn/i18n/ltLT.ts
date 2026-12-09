@@ -1174,4 +1174,7 @@ export const ltLT = {
   'The number is already confirmed on another user': 'Numeris jau patvirtintas kitam naudotojui',
   'Confirmation is not switched on yet.': 'Patvirtinimas dar neįjungtas.',
   'That did not work. Try again later.': 'Nepavyko. Bandykite vėliau.',
+  'Send again': 'Siųsti dar kartą',
+  'Not connected to my.microting.com': 'Neprijungta prie my.microting.com',
+  'Enter e-mail or phone number': 'Įveskite el. paštą arba telefono numerį',
 };

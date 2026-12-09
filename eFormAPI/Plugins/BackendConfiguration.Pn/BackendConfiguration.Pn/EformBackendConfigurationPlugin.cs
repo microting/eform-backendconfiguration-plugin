@@ -141,8 +141,22 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.GrpcServices.GrpcSiteResolver>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IBackendConfigurationAdhocService,
             Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
+            Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
+            Services.BackendConfigurationAdhocService.AdhocAdminService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocPhotoStorage,
             Services.BackendConfigurationAdhocService.AdhocPhotoStorage>();
+        // Adhoc M6 (S1): the caller as an actor, and its roles per property; scoped so one request resolves once.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocActorResolver,
+            Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
+            Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
+        // Adhoc M6 (S5): the submit-only rule.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleEvaluator,
+            Services.BackendConfigurationAdhocService.Rules.AdhocRuleEvaluator>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleService,
+            Services.BackendConfigurationAdhocService.Rules.AdhocRuleService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddTransient<Services.TailBite.ITailBitePropertyLock, Services.TailBite.TailBitePropertyLock>();
         services.AddTransient<Services.TailBite.ITailBiteSnapshotLoader, Services.TailBite.TailBiteSnapshotLoader>();

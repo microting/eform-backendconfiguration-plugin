@@ -1297,4 +1297,7 @@ export const itIT = {
   'The number is already confirmed on another user': 'Il numero è già confermato su un altro utente',
   'Confirmation is not switched on yet.': 'La conferma non è ancora attiva.',
   'That did not work. Try again later.': 'Non è riuscito. Riprova più tardi.',
+  'Send again': 'Invia di nuovo',
+  'Not connected to my.microting.com': 'Non collegato a my.microting.com',
+  'Enter e-mail or phone number': 'Inserisci e-mail o numero di telefono',
 };

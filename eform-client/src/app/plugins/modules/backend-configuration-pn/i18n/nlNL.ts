@@ -1297,4 +1297,7 @@ export const nlNL = {
   'The number is already confirmed on another user': 'Het nummer is al bevestigd bij een andere gebruiker',
   'Confirmation is not switched on yet.': 'Bevestiging is nog niet ingeschakeld.',
   'That did not work. Try again later.': 'Dat is niet gelukt. Probeer het later opnieuw.',
+  'Send again': 'Opnieuw versturen',
+  'Not connected to my.microting.com': 'Niet verbonden met my.microting.com',
+  'Enter e-mail or phone number': 'Vul e-mail of telefoonnummer in',
 };

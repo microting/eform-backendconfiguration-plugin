@@ -16,12 +16,14 @@ describe('BackendConfigurationPnAdhocService', () => {
       post: vi.fn(),
       put: vi.fn(),
       delete: vi.fn(),
+      putNoToast: vi.fn(),
       postFormData: vi.fn(),
       getBlobData: vi.fn(),
     };
     apiBaseServiceSpy.get.mockReturnValue(of({success: true, model: []}));
     apiBaseServiceSpy.post.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.put.mockReturnValue(of({success: true, model: {}}));
+    apiBaseServiceSpy.putNoToast.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.delete.mockReturnValue(of({success: true}));
     apiBaseServiceSpy.postFormData.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.getBlobData.mockReturnValue(of(new Blob([])));
@@ -49,6 +51,14 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
+  describe('getMe', () => {
+    it('GETs adhoc/me', () => {
+      service.getMe().subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/me');
+    });
+  });
+
   describe('getTask', () => {
     it('GETs Tasks/{id}', () => {
       service.getTask(7).subscribe();
@@ -68,12 +78,12 @@ describe('BackendConfigurationPnAdhocService', () => {
   });
 
   describe('updateTask', () => {
-    it('PUTs the create model to Tasks/{id}', () => {
+    it('PUTs the create model to Tasks/{id} without a toast', () => {
       const model: any = {title: 'Fix roof v2'};
 
       service.updateTask(9, model).subscribe();
 
-      expect(apiBaseServiceSpy.put).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9`, model);
+      expect(apiBaseServiceSpy.putNoToast).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9`, model);
     });
   });
 
@@ -267,6 +277,14 @@ describe('BackendConfigurationPnAdhocService', () => {
       service.getPhotoBlob(17).subscribe();
 
       expect(apiBaseServiceSpy.getBlobData).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Photos}/17`);
+    });
+  });
+
+  describe('removePhoto', () => {
+    it('removePhoto calls DELETE adhoc/{id}/photos/{photoId}', () => {
+      service.removePhoto(9, 17).subscribe();
+
+      expect(apiBaseServiceSpy.delete).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9/photos/17`);
     });
   });
 });

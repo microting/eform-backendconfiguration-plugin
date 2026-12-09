@@ -1296,4 +1296,7 @@ export const frFR = {
   'The number is already confirmed on another user': 'Le numéro est déjà confirmé pour un autre utilisateur',
   'Confirmation is not switched on yet.': "La confirmation n'est pas encore activée.",
   'That did not work. Try again later.': 'Cela n’a pas fonctionné. Réessayez plus tard.',
+  'Send again': 'Renvoyer',
+  'Not connected to my.microting.com': 'Non connecté à my.microting.com',
+  'Enter e-mail or phone number': 'Saisissez un e-mail ou un numéro de téléphone',
 };

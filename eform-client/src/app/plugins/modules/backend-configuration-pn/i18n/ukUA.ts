@@ -1297,4 +1297,7 @@ export const ukUA = {
   'The number is already confirmed on another user': 'Номер уже підтверджено для іншого користувача',
   'Confirmation is not switched on yet.': 'Підтвердження ще не ввімкнено.',
   'That did not work. Try again later.': 'Не вдалося. Спробуйте пізніше.',
+  'Send again': 'Надіслати знову',
+  'Not connected to my.microting.com': 'Не під\'єднано до my.microting.com',
+  'Enter e-mail or phone number': 'Введіть e-mail або номер телефону',
 };
