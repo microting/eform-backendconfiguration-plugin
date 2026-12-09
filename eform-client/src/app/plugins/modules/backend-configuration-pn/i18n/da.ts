@@ -1627,4 +1627,7 @@ export const da = {
   'Delete the task? It cannot be restored. Comments and pictures are deleted too.': 'Slet opgaven? Den kan ikke gendannes. Kommentarer og billeder slettes også.',
   'Create and send out': 'Opret og udsend',
   'Without recipients the task lands in To distribute.': 'Uden modtagere lander opgaven i Til fordeling.',
+  AdhocEditConflictKept: 'Opgaven er ændret af en anden. Dine ændringer er bevaret – gem igen for at gemme oven i den nye version.',
+  'Your comment is not sent': 'Din kommentar er ikke sendt',
+  'The task was created, but a picture could not be uploaded.': 'Opgaven er oprettet, men et billede kunne ikke uploades.',
 };

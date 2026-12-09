@@ -11,7 +11,7 @@ import {
   SimpleChanges,
   ViewChild,
 } from '@angular/core';
-import {AsyncPipe, NgFor, NgIf} from '@angular/common';
+import {NgFor, NgIf} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
@@ -25,9 +25,9 @@ import {ToastrService} from 'ngx-toastr';
 import {Gallery, GalleryItem, ImageItem} from 'ng-gallery';
 import {Lightbox} from 'ng-gallery/lightbox';
 import {Observable, Subscription, forkJoin, from, of} from 'rxjs';
-import {concatMap, toArray} from 'rxjs/operators';
+import {catchError, concatMap, finalize, toArray} from 'rxjs/operators';
 import {dialogConfigHelper} from 'src/app/common/helpers';
-import {AuthImagePipe} from 'src/app/common/pipes';
+import {OperationDataResult} from 'src/app/common/models';
 import {
   AdhocAreaModel,
   AdhocFolderModel,
@@ -48,6 +48,8 @@ import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.comp
 import {AdhocPanelCommentsComponent} from '../adhoc-panel-comments/adhoc-panel-comments.component';
 import {AdhocDeadlinePickerComponent} from '../adhoc-deadline-picker/adhoc-deadline-picker.component';
 import {AdhocAssigneeBoxComponent} from '../adhoc-assignee-box/adhoc-assignee-box.component';
+import {AdhocConfirmBarComponent} from '../adhoc-confirm-bar/adhoc-confirm-bar.component';
+import {AdhocPanelPhotosComponent} from '../adhoc-panel-photos/adhoc-panel-photos.component';
 import {
   AdhocDeadlineValue,
   AdhocPanelActions,
@@ -56,11 +58,13 @@ import {
   buildCreateModel,
   buildUpdateModel,
   draftFromTask,
+  emptyRecipients,
   formatTenantStamp,
   formatToastDeadline,
   hasRecipients,
   isDraftDirty,
   isLeaderish,
+  isOk,
   isOnlyDeadlineDirty,
   newClientRequestId,
   panelActions,
@@ -89,23 +93,27 @@ const NO_ACTIONS: AdhocPanelActions = {
   canCreateTag: false,
 };
 
-/** A leave (close, another row, a footer action) waiting for "Kassér" (controller ruling O4). */
+/** A leave (close, another row, a footer action, a route change) waiting for "Kassér" (controller ruling O4). */
 interface AdhocLeavePrompt {
   messageKey: string;
   proceed: () => void;
+  stay?: () => void;
 }
+
+/** The busy flags `run` sets while a request is in flight (one request per click). */
+type AdhocBusyFlag = 'saving' | 'creating' | 'dispatching' | 'commentSending' | 'deleting';
 
 /**
  * The M6 side panel (spec §18 Web 2-4): a 380 px `aside` beside the list, not a dialog. Fields are a draft
  * (Fortryd / Gem with expectedEditVersion); Mappe, photos and comments apply at once; recipients stay pending until
- * Udsend. State is component state (O2): only the panel reads it and a draft must not outlive it.
+ * Udsend. State is component state (O2): only the panel reads it and a draft must not outlive it. Every answer that
+ * arrives after the panel moved on to another task is dropped (`ifStillOpen`).
  */
 @Component({
   selector: 'app-adhoc-task-panel',
   imports: [
     NgIf,
     NgFor,
-    AsyncPipe,
     FormsModule,
     TranslatePipe,
     MatIcon,
@@ -116,10 +124,11 @@ interface AdhocLeavePrompt {
     MatMenuTrigger,
     MtxSelect,
     MtxSelectOptionTemplate,
-    AuthImagePipe,
     AdhocPanelCommentsComponent,
     AdhocDeadlinePickerComponent,
     AdhocAssigneeBoxComponent,
+    AdhocConfirmBarComponent,
+    AdhocPanelPhotosComponent,
   ],
   templateUrl: './adhoc-task-panel.component.html',
 })
@@ -136,7 +145,6 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   @ViewChild(AdhocPanelCommentsComponent) commentsRef?: AdhocPanelCommentsComponent;
   @ViewChild('panelRoot', {static: true}) panelRoot: ElementRef<HTMLElement>;
-  @ViewChild('leavePrompt') leavePromptRef?: ElementRef<HTMLElement>;
 
   task: AdhocTaskModel | null = null;
   me: AdhocMeModel | null = null;
@@ -144,12 +152,13 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   draft: AdhocPanelDraft = draftFromTask(null);
   actions: AdhocPanelActions = NO_ACTIONS;
   /** The saved recipients and the pending ones (Tildelt). */
-  current: AdhocRecipients = {siteIds: [], groupIds: []};
-  pending: AdhocRecipients = {siteIds: [], groupIds: []};
+  current: AdhocRecipients = emptyRecipients();
+  pending: AdhocRecipients = emptyRecipients();
   saving = false;
   creating = false;
   dispatching = false;
   commentSending = false;
+  deleting = false;
   /** The Mappe select's value: a folder id or NO_FOLDER. */
   folderValue = NO_FOLDER;
   folderItems: {id: number; label: string; depth: number}[] = [];
@@ -165,9 +174,12 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   deleteConfirm = false;
   leavePrompt: AdhocLeavePrompt | null = null;
 
-  private loadSub$?: Subscription;
-  private refSubs: Subscription[] = [];
-  private opSub$?: Subscription;
+  /** Every subscription; finished ones leave the bag by themselves (RxJS parentage). */
+  private subs = new Subscription();
+  private loadSub?: Subscription;
+  /** Property reference data: a newer property cancels the older one's answers. */
+  private areasSub?: Subscription;
+  private recipientsDataSub?: Subscription;
 
   constructor(
     public adhocStateService: AdhocStateService,
@@ -181,6 +193,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     private lightbox: Lightbox,
   ) {}
 
+  // -----------------------------------------------------------------
+  // Derived state
+  // -----------------------------------------------------------------
+
   get isCreate(): boolean {
     return this.mode === 'create';
   }
@@ -193,13 +209,25 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     return recipientDiff(this.current, this.pending).changed;
   }
 
-  /** A draft change other than the deadline: Udsend waits for Gem or Fortryd (O4/O5, one request per action). */
+  get hasPending(): boolean {
+    return hasRecipients(this.pending);
+  }
+
+  get createLabelKey(): string {
+    return this.hasPending ? 'Create and send out' : 'Create task';
+  }
+
+  /** A draft change other than the deadline: Udsend waits for Gem or Fortryd (O5, one request per action). */
   get otherFieldsDirty(): boolean {
     return this.dirty && !isOnlyDeadlineDirty(this.base, this.draft);
   }
 
   get canSendDispatch(): boolean {
-    return hasRecipients(this.pending) && !this.dispatching && !this.otherFieldsDirty;
+    return this.hasPending && !this.dispatching && !this.otherFieldsDirty;
+  }
+
+  get canCreate(): boolean {
+    return !this.creating && !!this.draft.title.trim() && this.draft.propertyId != null;
   }
 
   get isToDistribute(): boolean {
@@ -211,7 +239,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     if (this.otherFieldsDirty) {
       return 'Save or undo the changes first.';
     }
-    if (this.isToDistribute && (!hasRecipients(this.pending) || !this.draft.deadline.date)) {
+    if (this.isToDistribute && (!this.hasPending || !this.draft.deadline.date)) {
       return 'Choose recipients under Assigned to and a deadline under Deadline.';
     }
     return null;
@@ -246,18 +274,23 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     return this.task?.photos ?? [];
   }
 
-  get canCreate(): boolean {
-    return !this.creating && !!this.draft.title.trim() && this.draft.propertyId != null;
+  /** The comment typed but not sent yet (Udsend posts it; leaving would lose it). */
+  private get typedComment(): string {
+    return this.commentsRef?.text?.trim() ?? '';
   }
+
+  // -----------------------------------------------------------------
+  // Lifecycle
+  // -----------------------------------------------------------------
 
   ngOnInit(): void {
     if (!this.adhocStateService.properties?.length) {
-      this.refSubs.push(this.adhocStateService.loadProperties().subscribe(() => this.preselectProperty()));
+      this.subs.add(this.adhocStateService.loadProperties().subscribe(() => this.preselectProperty()));
     }
     if (!this.adhocStateService.tags?.length) {
-      this.refSubs.push(this.adhocStateService.loadTags().subscribe());
+      this.subs.add(this.adhocStateService.loadTags().subscribe());
     }
-    this.refSubs.push(this.adhocStateService.getMe().subscribe((me) => {
+    this.subs.add(this.adhocStateService.getMe().subscribe((me) => {
       this.me = me;
       this.refreshDerived();
     }));
@@ -274,9 +307,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.clearQueuedPhotos();
-    this.loadSub$?.unsubscribe();
-    this.opSub$?.unsubscribe();
-    this.refSubs.forEach((s) => s.unsubscribe());
+    this.loadSub?.unsubscribe();
+    this.areasSub?.unsubscribe();
+    this.recipientsDataSub?.unsubscribe();
+    this.subs.unsubscribe();
   }
 
   /** Focus moves into the panel when it opens or switches task. */
@@ -291,30 +325,54 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     if (this.isCreate) {
       this.startCreate();
     } else if (this.taskId != null) {
+      this.task = this.task?.id === this.taskId ? this.task : null;
       this.reload(this.taskId);
     }
     queueMicrotask(() => this.focus());
   }
 
-  private reload(taskId: number): void {
-    this.loadSub$?.unsubscribe();
-    this.loadSub$ = this.adhocService.getTask(taskId).subscribe((res) => {
-      if (res && res.success && res.model) {
-        this.applyTask(res.model);
+  /** Runs `fn` only while the panel still shows `taskId` (a late answer for another task is dropped). */
+  private ifStillOpen(taskId: number, fn: () => void): void {
+    if (!this.isCreate && this.task?.id === taskId) {
+      fn();
+    }
+  }
+
+  /** One request at a time per `flag` (double clicks send once); the flag clears however the request ends. */
+  private run<T>(flag: AdhocBusyFlag, request: () => Observable<T>, next: (res: T) => void): void {
+    if (this[flag]) {
+      return;
+    }
+    this[flag] = true;
+    this.subs.add(request().pipe(finalize(() => (this[flag] = false))).subscribe({next, error: () => undefined}));
+  }
+
+  /**
+   * GET {id}. `keepDraft`: a refusal (edit_conflict or another) takes the server's task, base, recipients and
+   * version but keeps what the user typed and picked, so Gem / Udsend can be tried again on the new version.
+   */
+  private reload(taskId: number, keepDraft = false): void {
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.adhocService.getTask(taskId).subscribe((res) => {
+      if (isOk(res) && this.taskId === taskId && !this.isCreate) {
+        this.applyTask(res.model, keepDraft);
       }
     });
   }
 
-  /** A task from the server replaces the draft and the pending recipients (load, reload after a refusal). */
-  private applyTask(task: AdhocTaskModel): void {
+  /** A task from the server: the base, saved recipients and folder; the draft and pending ones unless kept. */
+  private applyTask(task: AdhocTaskModel, keepDraft = false): void {
+    const sameTask = this.task?.id === task.id;
     this.task = task;
     this.base = draftFromTask(task);
-    this.draft = draftFromTask(task);
     this.current = recipientsOf(task);
-    this.pending = recipientsOf(task);
+    if (!keepDraft || !sameTask) {
+      this.draft = draftFromTask(task);
+      this.pending = recipientsOf(task);
+      this.leavePrompt = null;
+    }
     this.folderValue = task.folderId ?? NO_FOLDER;
-    this.leavePrompt = null;
-    this.loadAreas(task.propertyId);
+    this.loadAreas(this.draft.propertyId);
     this.loadRecipientsData(task.propertyId);
     this.refreshDerived();
   }
@@ -330,17 +388,17 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   /** An empty create draft: the folder selected in the tree, the only property when there is just one. */
   private startCreate(): void {
+    this.loadSub?.unsubscribe();
     this.task = null;
     this.base = draftFromTask(null);
     this.draft = draftFromTask(null);
-    this.current = {siteIds: [], groupIds: []};
-    this.pending = {siteIds: [], groupIds: []};
+    this.current = emptyRecipients();
+    this.pending = emptyRecipients();
     this.draftFolderId = this.defaultFolderId ?? null;
     this.folderValue = this.draftFolderId ?? NO_FOLDER;
     this.clearQueuedPhotos();
-    this.areas = [];
-    this.workers = [];
-    this.groups = [];
+    this.loadAreas(null);
+    this.loadRecipientsData(null);
     this.preselectProperty();
     this.refreshDerived();
   }
@@ -382,48 +440,54 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private loadAreas(propertyId: number | null): void {
+    this.areasSub?.unsubscribe();
     if (propertyId == null) {
       this.areas = [];
       return;
     }
-    this.refSubs.push(this.adhocStateService.getAreasForProperty(propertyId).subscribe((areas) => (this.areas = areas)));
+    this.areasSub = this.adhocStateService.getAreasForProperty(propertyId).subscribe((areas) => (this.areas = areas));
   }
 
   /** Workers and groups of the property the recipients belong to (Tildelt, Historik names). */
   private loadRecipientsData(propertyId: number | null): void {
+    this.recipientsDataSub?.unsubscribe();
     if (propertyId == null) {
       this.workers = [];
       this.groups = [];
       this.rebuildHistory();
       return;
     }
-    this.refSubs.push(forkJoin([
+    this.recipientsDataSub = forkJoin([
       this.adhocStateService.getWorkersForProperty(propertyId),
       this.adhocStateService.getGroupsForProperty(propertyId),
     ]).subscribe(([workers, groups]) => {
       this.workers = workers;
       this.groups = groups;
       this.rebuildHistory();
-    }));
+    });
   }
 
   // -----------------------------------------------------------------
   // Draft
   // -----------------------------------------------------------------
 
+  patchDraft(partial: Partial<AdhocPanelDraft>): void {
+    this.draft = {...this.draft, ...partial};
+  }
+
   /** Changing Ejendom clears Område (O3). */
   onPropertyChange(propertyId: number | null): void {
-    this.draft = {...this.draft, propertyId, areaId: null};
+    this.patchDraft({propertyId, areaId: null});
     this.loadAreas(propertyId);
     if (this.isCreate) {
       // Recipients belong to a property: a new one starts empty.
-      this.pending = {siteIds: [], groupIds: []};
+      this.pending = emptyRecipients();
       this.loadRecipientsData(propertyId);
     }
   }
 
   onDeadlineChange(deadline: AdhocDeadlineValue): void {
-    this.draft = {...this.draft, deadline};
+    this.patchDraft({deadline});
   }
 
   isTagSelected(tagId: number): boolean {
@@ -437,7 +501,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     const tagIds = this.draft.tagIds.includes(tagId)
       ? this.draft.tagIds.filter((id) => id !== tagId)
       : [...this.draft.tagIds, tagId];
-    this.draft = {...this.draft, tagIds};
+    this.patchDraft({tagIds});
   }
 
   /** "Ny etiket" + "Tilføj": a global tag (leaders only, Q15), selected in the draft. */
@@ -446,13 +510,13 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     if (!name) {
       return;
     }
-    this.opSub$ = this.adhocService.createTag(name).subscribe((res) => {
-      if (res && res.success && res.model) {
+    this.subs.add(this.adhocService.createTag(name).subscribe((res) => {
+      if (isOk(res)) {
         this.newTagName = '';
-        this.draft = {...this.draft, tagIds: [...this.draft.tagIds, res.model.id]};
-        this.refSubs.push(this.adhocStateService.loadTags().subscribe());
+        this.patchDraft({tagIds: [...this.draft.tagIds, res.model.id]});
+        this.subs.add(this.adhocStateService.loadTags().subscribe());
       }
-    });
+    }));
   }
 
   onUndo(): void {
@@ -460,38 +524,35 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.loadAreas(this.draft.propertyId);
   }
 
-  /** Gem: PUT with the version the draft started from; one message for a refusal, then the panel reloads. */
+  /** Gem: PUT with the version the draft started from; a refusal keeps the draft (one message, then the new version). */
   onSave(): void {
-    if (this.saving || !this.task || !this.actions.canEdit || !this.dirty) {
+    if (!this.task || !this.actions.canEdit || !this.dirty) {
       return;
     }
     const task = this.task;
-    this.saving = true;
-    this.opSub$ = this.adhocService.updateTask(task.id, buildUpdateModel(task, this.draft)).subscribe({
-      next: (res) => {
-        this.saving = false;
-        if (res && res.success && res.model) {
-          const pending = this.pending;
-          this.applyTask(res.model);
-          // Gem never sends recipients: pending changes wait for Udsend (W24).
-          this.pending = pending;
-          this.changed.emit();
-          return;
-        }
+    this.run('saving', () => this.adhocService.updateTask(task.id, buildUpdateModel(task, this.draft)), (res) => {
+      if (!isOk(res)) {
         this.onRefused(res?.message, task.id);
-      },
-      error: () => (this.saving = false),
+        return;
+      }
+      this.changed.emit();
+      this.ifStillOpen(task.id, () => {
+        // Gem never sends recipients: pending changes wait for Udsend (W24).
+        const pending = this.pending;
+        this.applyTask(res.model);
+        this.pending = pending;
+      });
     });
   }
 
-  /** edit_conflict or another refusal: exactly one message, then what the server holds now. */
+  /** edit_conflict or another refusal: exactly one message; the panel takes the server's version, the draft stays. */
   private onRefused(message: string | undefined, taskId: number): void {
     if (message === EDIT_CONFLICT) {
-      this.toastrService.error(this.translateService.instant('Task was changed by someone else'));
+      this.toastrService.error(this.translateService.instant('AdhocEditConflictKept'));
     } else if (message) {
       this.toastrService.error(message);
     }
-    this.reload(taskId);
+    this.ifStillOpen(taskId, () => this.reload(taskId, true));
   }
 
   // -----------------------------------------------------------------
@@ -507,8 +568,9 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Udsend: the pending recipients, the draft's deadline when it changed (else null = keep), the comment being typed
-   * and the version the edit started from. One request per click; the green toast carries the server's text.
+   * Udsend: the pending recipients, the draft's deadline when it changed (a removed one as clearDeadline; null alone
+   * keeps it), the comment being typed and the version the edit started from. One request per click; the green toast
+   * carries the server's text.
    */
   onDispatch(): void {
     if (!this.task || !this.actions.canDispatch || !this.canSendDispatch) {
@@ -516,32 +578,28 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     }
     const task = this.task;
     const deadlineChanged = isOnlyDeadlineDirty(this.base, this.draft);
-    const comment = this.commentsRef?.text?.trim() || null;
-    this.dispatching = true;
-    this.opSub$ = this.adhocService.dispatchTask(task.id, {
+    const deadline = this.draft.deadline;
+    this.run('dispatching', () => this.adhocService.dispatchTask(task.id, {
       siteIds: [...this.pending.siteIds],
       groupIds: [...this.pending.groupIds],
-      deadlineDate: deadlineChanged ? this.draft.deadline.date : null,
-      deadlineTimeMinutes: deadlineChanged && this.draft.deadline.date ? this.draft.deadline.timeMinutes : null,
-      comment,
+      deadlineDate: deadlineChanged ? deadline.date : null,
+      deadlineTimeMinutes: deadlineChanged && deadline.date ? deadline.timeMinutes : null,
+      clearDeadline: deadlineChanged && !deadline.date,
+      comment: this.typedComment || null,
       expectedEditVersion: task.editVersion ?? 0,
       clientRequestId: newClientRequestId(),
-    }).subscribe({
-      next: (res) => {
-        this.dispatching = false;
-        if (res && res.success && res.model) {
-          const toast = res.model.toast;
-          if (toast?.key) {
-            this.toastrService.success(this.translateService.instant(toast.key, toast), '', {timeOut: 5000});
-          }
-          this.changed.emit();
-          // Nothing is pending any more: close without asking.
-          this.closed.emit();
-          return;
-        }
+    }), (res) => {
+      if (!isOk(res)) {
         this.onRefused(res?.message, task.id);
-      },
-      error: () => (this.dispatching = false),
+        return;
+      }
+      const toast = res.model.toast;
+      if (toast?.key) {
+        this.toastrService.success(this.translateService.instant(toast.key, toast), '', {timeOut: 5000});
+      }
+      this.changed.emit();
+      // Nothing is pending any more: close without asking, unless the panel already shows another task.
+      this.ifStillOpen(task.id, () => this.closed.emit());
     });
   }
 
@@ -565,41 +623,40 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
     const taskId = this.task.id;
-    this.opSub$ = this.foldersService.moveTasks({taskIds: [taskId], folderId}).subscribe({
+    const revert = () => this.ifStillOpen(taskId, () => (this.folderValue = previous ?? NO_FOLDER));
+    this.subs.add(this.foldersService.moveTasks({taskIds: [taskId], folderId}).subscribe({
       next: (res) => {
-        if (res && res.success && this.task?.id === taskId) {
-          this.task = {...this.task, folderId};
-          this.changed.emit();
-        } else {
-          this.folderValue = previous ?? NO_FOLDER;
+        if (!res?.success) {
+          revert();
+          return;
         }
+        this.changed.emit();
+        this.ifStillOpen(taskId, () => (this.task = {...this.task, folderId}));
       },
-      error: () => (this.folderValue = previous ?? NO_FOLDER),
-    });
+      error: revert,
+    }));
   }
 
   // -----------------------------------------------------------------
   // Photos (explicit add/remove, §10.3)
   // -----------------------------------------------------------------
 
-  onFilesSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    input.value = '';
+  onAddPhotos(files: File[]): void {
     if (this.isCreate) {
       this.queuedPhotos = [...this.queuedPhotos, ...files.map((file) => ({file, url: URL.createObjectURL(file)}))];
       return;
     }
-    if (!files.length || !this.task) {
+    if (!this.task) {
       return;
     }
     const taskId = this.task.id;
     for (const file of files) {
-      this.refSubs.push(this.adhocService.uploadPhoto(taskId, file).subscribe((res) => {
-        if (res && res.success && res.model && this.task?.id === taskId) {
-          this.task = {...this.task, photos: [...this.task.photos, res.model]};
-          this.changed.emit();
+      this.subs.add(this.adhocService.uploadPhoto(taskId, file).subscribe((res) => {
+        if (!isOk(res)) {
+          return;
         }
+        this.changed.emit();
+        this.ifStillOpen(taskId, () => (this.task = {...this.task, photos: [...this.task.photos, res.model]}));
       }));
     }
   }
@@ -611,12 +668,13 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     }
     const taskId = this.task.id;
     this.confirmPhotoDelete(() => {
-      this.opSub$ = this.adhocService.removePhoto(taskId, photo.id).subscribe((res) => {
-        if (res && res.success && res.model && this.task?.id === taskId) {
-          this.task = {...this.task, photos: res.model.photos};
-          this.changed.emit();
+      this.subs.add(this.adhocService.removePhoto(taskId, photo.id).subscribe((res) => {
+        if (!isOk(res)) {
+          return;
         }
-      });
+        this.changed.emit();
+        this.ifStillOpen(taskId, () => (this.task = {...this.task, photos: res.model.photos}));
+      }));
     });
   }
 
@@ -626,10 +684,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private confirmPhotoDelete(remove: () => void): void {
-    this.opSub$ = this.dialog
+    this.subs.add(this.dialog
       .open(AdhocPhotoDeleteModalComponent, {...dialogConfigHelper(this.overlay), disableClose: false, role: 'alertdialog'})
       .afterClosed()
-      .subscribe((confirmed) => confirmed && remove());
+      .subscribe((confirmed) => confirmed && remove()));
   }
 
   removeQueuedPhoto(index: number): void {
@@ -642,20 +700,16 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.queuedPhotos = [];
   }
 
-  photoUrl(photo: AdhocTaskPhotoModel): string {
-    return this.adhocService.photoUrl(photo.id);
-  }
-
   onViewPhotos(start: AdhocTaskPhotoModel): void {
     const photos = this.photos;
-    this.opSub$ = forkJoin(photos.map((p) => this.adhocService.getPhotoBlob(p.id))).subscribe((blobs) => {
+    this.subs.add(forkJoin(photos.map((p) => this.adhocService.getPhotoBlob(p.id))).subscribe((blobs) => {
       const items: GalleryItem[] = blobs.map((blob) => {
         const url = URL.createObjectURL(blob);
         return new ImageItem({src: url, thumb: url});
       });
       this.gallery.ref('lightbox', {counter: items.length > 1, counterPosition: 'bottom'}).load(items);
       this.lightbox.open(Math.max(0, photos.findIndex((p) => p.id === start.id)));
-    });
+    }));
   }
 
   // -----------------------------------------------------------------
@@ -663,19 +717,14 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   // -----------------------------------------------------------------
 
   onSendComment(text: string): void {
-    if (!this.task || this.commentSending) {
+    if (!this.task) {
       return;
     }
     const taskId = this.task.id;
-    this.commentSending = true;
-    this.opSub$ = this.adhocService.addComment(taskId, text).subscribe({
-      next: (res) => {
-        this.commentSending = false;
-        if (res && res.success && res.model && this.task?.id === taskId) {
-          this.absorb(res.model);
-        }
-      },
-      error: () => (this.commentSending = false),
+    this.run('commentSending', () => this.adhocService.addComment(taskId, text), (res) => {
+      if (isOk(res)) {
+        this.ifStillOpen(taskId, () => this.absorb(res.model));
+      }
     });
   }
 
@@ -686,6 +735,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   /**
    * One POST with the recipients (the server makes it fordel, or ny + Dispatched), then the queued photos in order,
    * then the toast composed from the J9 keys. A refusal keeps the panel open (its message came from ApiBaseService).
+   * When a photo upload fails the task exists already: the panel moves on to it and says so.
    */
   onCreate(): void {
     if (!this.canCreate) {
@@ -694,34 +744,46 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     const draft = this.draft;
     const recipients = this.pending;
     this.creating = true;
-    this.opSub$ = this.adhocService
+    this.subs.add(this.adhocService
       .createTask(buildCreateModel(draft, recipients, this.draftFolderId, newClientRequestId()))
       .subscribe({
         next: (res) => {
-          if (!(res && res.success && res.model)) {
+          if (!isOk(res)) {
             this.creating = false;
             return;
           }
           const created = res.model;
-          this.uploadQueuedPhotos(created.id).subscribe(() => {
+          this.subs.add(this.uploadQueuedPhotos(created.id).subscribe((allUploaded) => {
             this.creating = false;
+            this.changed.emit();
+            if (!this.isCreate) {
+              return;
+            }
             this.showCreatedToast(created, draft, recipients);
             this.clearQueuedPhotos();
-            this.changed.emit();
-            this.closed.emit();
-          });
+            if (allUploaded) {
+              this.closed.emit();
+              return;
+            }
+            this.toastrService.error(this.translateService.instant('The task was created, but a picture could not be uploaded.'));
+            // Nothing unsaved is left in create mode, so the switch to the new task asks nothing.
+            this.startCreate();
+            this.openTask.emit(created.id);
+          }));
         },
         error: () => (this.creating = false),
-      });
+      }));
   }
 
-  private uploadQueuedPhotos(taskId: number): Observable<unknown> {
+  /** Uploads the queue in order; answers whether every file made it. */
+  private uploadQueuedPhotos(taskId: number): Observable<boolean> {
     if (!this.queuedPhotos.length) {
-      return of([]);
+      return of(true);
     }
     return from(this.queuedPhotos.map((p) => p.file)).pipe(
-      concatMap((file) => this.adhocService.uploadPhoto(taskId, file)),
-      toArray()
+      concatMap((file) => this.adhocService.uploadPhoto(taskId, file).pipe(catchError(() => of(null)))),
+      toArray(),
+      concatMap((results) => of(results.every((r) => !!r?.success)))
     );
   }
 
@@ -755,32 +817,39 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
       if (!task) {
         return;
       }
-      this.opSub$ = this.dialog
+      this.subs.add(this.dialog
         .open(AdhocCompleteModalComponent, dialogConfigHelper(this.overlay, {id: task.id, propertyId: task.propertyId, title: task.title}))
         .afterClosed()
         .subscribe((done) => {
           if (done) {
-            this.reload(task.id);
             this.changed.emit();
+            this.ifStillOpen(task.id, () => this.reload(task.id));
           }
-        });
+        }));
     });
   }
 
   onArchive(): void {
-    this.requestLeave(() => this.task && this.applyLifecycle(this.adhocService.archiveTask(this.task.id)));
+    this.lifecycle((id) => this.adhocService.archiveTask(id));
   }
 
   onRestore(): void {
-    this.requestLeave(() => this.task && this.applyLifecycle(this.adhocService.restoreTask(this.task.id)));
+    this.lifecycle((id) => this.adhocService.restoreTask(id));
   }
 
-  private applyLifecycle(request: ReturnType<BackendConfigurationPnAdhocService['archiveTask']>): void {
-    this.opSub$ = request.subscribe((res) => {
-      if (res && res.success && res.model) {
-        this.applyTask(res.model);
-        this.changed.emit();
+  private lifecycle(request: (taskId: number) => Observable<OperationDataResult<AdhocTaskModel>>): void {
+    this.requestLeave(() => {
+      if (!this.task) {
+        return;
       }
+      const taskId = this.task.id;
+      this.subs.add(request(taskId).subscribe((res) => {
+        if (!isOk(res)) {
+          return;
+        }
+        this.changed.emit();
+        this.ifStillOpen(taskId, () => this.applyTask(res.model));
+      }));
     });
   }
 
@@ -796,12 +865,16 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     if (!this.task) {
       return;
     }
-    this.opSub$ = this.adhocService.deleteTask(this.task.id).subscribe((res) => {
-      if (res && res.success) {
-        this.deleteConfirm = false;
-        this.changed.emit();
-        this.closed.emit();
+    const taskId = this.task.id;
+    this.run('deleting', () => this.adhocService.deleteTask(taskId), (res) => {
+      if (!res?.success) {
+        return;
       }
+      this.changed.emit();
+      this.ifStillOpen(taskId, () => {
+        this.deleteConfirm = false;
+        this.closed.emit();
+      });
     });
   }
 
@@ -812,7 +885,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
       if (!task) {
         return;
       }
-      this.opSub$ = this.dialog
+      this.subs.add(this.dialog
         .open(AdhocCopyModalComponent, dialogConfigHelper(this.overlay, {id: task.id, title: task.title}))
         .afterClosed()
         .subscribe((copy: AdhocTaskModel | false) => {
@@ -820,7 +893,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
             this.changed.emit();
             this.openTask.emit(copy.id);
           }
-        });
+        }));
     });
   }
 
@@ -832,12 +905,19 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   get unsavedMessageKey(): string | null {
     if (this.isCreate) {
       // Only a title or a recipient counts as work worth asking about.
-      return this.draft.title.trim() || hasRecipients(this.pending) ? 'Changes are not saved' : null;
+      return this.draft.title.trim() || this.hasPending ? 'Changes are not saved' : null;
     }
     if (this.recipientsChanged) {
       return 'You have not sent out the changes';
     }
-    return this.dirty ? 'Changes are not saved' : null;
+    if (this.dirty) {
+      return 'Changes are not saved';
+    }
+    return this.typedComment ? 'Your comment is not sent' : null;
+  }
+
+  get hasUnsavedWork(): boolean {
+    return this.unsavedMessageKey != null;
   }
 
   get leaveReasonText(): string {
@@ -845,18 +925,19 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Runs `proceed` now when nothing would be lost; otherwise asks "Kassér ændringer?" and runs it on Kassér.
-   * Returns true when it ran at once.
+   * Runs `proceed` now when nothing would be lost; otherwise asks "Kassér ændringer?" and runs it on Kassér, or
+   * `stay` on Annullér (a router guard waits for one of them). Returns true when it ran at once.
    */
-  requestLeave(proceed: () => void): boolean {
+  requestLeave(proceed: () => void, stay?: () => void): boolean {
     const messageKey = this.unsavedMessageKey;
+    // A newer question replaces an older one: the older asker stays where it is.
+    this.leavePrompt?.stay?.();
     if (!messageKey) {
       this.leavePrompt = null;
       proceed();
       return true;
     }
-    this.leavePrompt = {messageKey, proceed};
-    queueMicrotask(() => this.leavePromptRef?.nativeElement?.focus());
+    this.leavePrompt = {messageKey, proceed, stay};
     return false;
   }
 
@@ -865,18 +946,23 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     return this.requestLeave(() => this.closed.emit());
   }
 
-  /** "Kassér": drop the draft and pending recipients, then do what was asked. */
+  /** "Kassér": drop the draft, pending recipients, typed comment and queued photos, then do what was asked. */
   onDiscard(): void {
     const prompt = this.leavePrompt;
     this.leavePrompt = null;
     this.onUndo();
     this.pending = {...this.current};
+    if (this.commentsRef) {
+      this.commentsRef.text = '';
+    }
     this.clearQueuedPhotos();
     prompt?.proceed();
   }
 
   onKeepEditing(): void {
+    const prompt = this.leavePrompt;
     this.leavePrompt = null;
+    prompt?.stay?.();
     this.focus();
   }
 
@@ -892,6 +978,15 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
     this.requestClose();
+  }
+
+  /** Reload or closing the tab with unsaved work: the browser asks (it shows its own text). */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedWork) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
   }
 
   trackById(_: number, item: {id: number}): number {

@@ -155,6 +155,15 @@ export function buildCreateModel(
   };
 }
 
+export function emptyRecipients(): AdhocRecipients {
+  return {siteIds: [], groupIds: []};
+}
+
+/** A REST answer that succeeded and carries its model. */
+export function isOk<T>(res: {success?: boolean; model?: T} | null | undefined): res is {success: true; model: T} {
+  return !!res && !!res.success && res.model != null;
+}
+
 export function recipientsOf(task: AdhocTaskModel | null): AdhocRecipients {
   return {siteIds: sortedNumbers(task?.assignedWorkerIds), groupIds: sortedNumbers(task?.groupIds)};
 }

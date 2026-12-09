@@ -7,6 +7,8 @@ export interface AdhocDispatchModel {
   /** yyyy-MM-dd in the tenant zone; null keeps the task's deadline. */
   deadlineDate: string | null;
   deadlineTimeMinutes: number | null;
+  /** True removes the deadline ("Fjern frist" before Udsend); deadlineDate null alone keeps it. */
+  clearDeadline?: boolean;
   /** Written as a comment when not blank. */
   comment: string | null;
   /** The task's `editVersion` when the edit started; a stale one answers `edit_conflict`. */

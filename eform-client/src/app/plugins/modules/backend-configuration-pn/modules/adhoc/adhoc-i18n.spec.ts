@@ -100,6 +100,9 @@ const WS_O_KEYS = [
   'Create task',
   'Create and send out',
   'Without recipients the task lands in To distribute.',
+  'AdhocEditConflictKept',
+  'Your comment is not sent',
+  'The task was created, but a picture could not be uploaded.',
 ];
 
 async function readTemplates(): Promise<Record<string, string>> {

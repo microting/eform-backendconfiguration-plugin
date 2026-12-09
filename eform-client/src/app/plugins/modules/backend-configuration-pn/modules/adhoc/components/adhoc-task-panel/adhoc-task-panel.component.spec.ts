@@ -12,6 +12,7 @@ import {Overlay} from '@angular/cdk/overlay';
 import {Gallery} from 'ng-gallery';
 import {Lightbox} from 'ng-gallery/lightbox';
 import {AuthImagePipe} from 'src/app/common/pipes';
+import {AdhocPanelPhotosComponent} from '../adhoc-panel-photos/adhoc-panel-photos.component';
 import {AdhocMeModel, AdhocTaskModel, AdhocTaskStatus} from '../../../../models';
 import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService} from '../store';
@@ -126,7 +127,7 @@ class PanelHarness {
         {provide: Lightbox, useValue: {open: vi.fn()}},
       ],
     });
-    TestBed.overrideComponent(AdhocTaskPanelComponent, {
+    TestBed.overrideComponent(AdhocPanelPhotosComponent, {
       remove: {imports: [AuthImagePipe]},
       add: {imports: [StubAuthImagePipe]},
     });
@@ -136,7 +137,7 @@ class PanelHarness {
       AdhocEventEdited: 'Redigeret af {{name}} kl. {{time}}',
       AdhocEventDispatched: 'Udsendt af {{name}} kl. {{time}} til {{list}}',
       AdhocYou: 'dig',
-      'Task was changed by someone else': 'Opgaven er ændret af en anden',
+      AdhocEditConflictKept: 'Opgaven er ændret af en anden. Dine ændringer er bevaret – gem igen for at gemme oven i den nye version.',
       AdhocToastDispatched: '"{{title}}" er fordelt til {{list}} med frist {{deadline}}.',
       AdhocToastDispatchedNoDeadline: '"{{title}}" er fordelt til {{list}}.',
       AdhocToastRedispatched: '"{{title}}" er sendt igen til {{list}}.',
@@ -279,21 +280,33 @@ describe('AdhocTaskPanelComponent (edit)', () => {
       expect(h.component.pending.siteIds).toEqual([100, 101]);
     });
 
-    it('save_editConflict_showsOneMessageAndReloads', () => {
+    it('save_editConflict_keepsTheDraft_oneMessage_thenSavesOnTheNewVersion', () => {
       h.render();
       h.service.updateTask.mockReturnValue(of({success: false, message: 'edit_conflict'}));
       h.task = panelTestTask({title: 'Skiftet af en anden', editVersion: 6});
       h.type('#adhocPanelTitle', 'Mit forslag');
+      h.component.pending = {siteIds: [100, 101], groupIds: []};
       h.click('#adhocDraftSave');
       expect(h.toastr.error).toHaveBeenCalledTimes(1);
-      expect(h.toastr.error).toHaveBeenCalledWith('Opgaven er ændret af en anden');
+      expect(h.toastr.error).toHaveBeenCalledWith(
+        'Opgaven er ændret af en anden. Dine ændringer er bevaret – gem igen for at gemme oven i den nye version.');
       expect(h.service.getTask).toHaveBeenCalledTimes(2);
-      expect(h.component.draft.title).toBe('Skiftet af en anden');
-      expect(h.component.dirty).toBe(false);
+      expect(h.component.draft.title).toBe('Mit forslag');
+      expect(h.component.pending.siteIds).toEqual([100, 101]);
+      expect(h.component.base.title).toBe('Skiftet af en anden');
+      expect(h.component.task.editVersion).toBe(6);
+      expect(h.component.dirty).toBe(true);
       expect(h.events.changed).toBe(0);
+
+      // Gem again: on the new version, and it goes through.
+      h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Mit forslag', editVersion: 7})}));
+      h.click('#adhocDraftSave');
+      expect(h.service.updateTask.mock.lastCall[1]).toMatchObject({title: 'Mit forslag', expectedEditVersion: 6});
+      expect(h.component.dirty).toBe(false);
+      expect(h.events.changed).toBe(1);
     });
 
-    it('save_otherRefusal_showsServerMessageOnce_andReloads', () => {
+    it('save_otherRefusal_showsServerMessageOnce_reloads_keepsTheDraft', () => {
       h.render();
       h.service.updateTask.mockReturnValue(of({success: false, message: 'Nope'}));
       h.type('#adhocPanelTitle', 'Mit forslag');
@@ -301,6 +314,7 @@ describe('AdhocTaskPanelComponent (edit)', () => {
       expect(h.toastr.error).toHaveBeenCalledTimes(1);
       expect(h.toastr.error).toHaveBeenCalledWith('Nope');
       expect(h.service.getTask).toHaveBeenCalledTimes(2);
+      expect(h.component.draft.title).toBe('Mit forslag');
     });
 
     it('folderChange_movesAtOnce_withoutGem', () => {
@@ -327,7 +341,7 @@ describe('AdhocTaskPanelComponent (edit)', () => {
       h.render();
       h.service.uploadPhoto.mockReturnValue(of({success: true, model: {id: 51, contentType: 'image/png'}}));
       const file = new File(['x'], 'a.png', {type: 'image/png'});
-      h.component.onFilesSelected({target: {files: [file], value: 'a.png'}} as any);
+      h.component.onAddPhotos([file]);
       expect(h.service.uploadPhoto).toHaveBeenCalledWith(7, file);
       expect(h.component.photos.map((p) => p.id)).toEqual([50, 51]);
       expect(h.events.changed).toBe(1);
@@ -519,17 +533,18 @@ describe('AdhocTaskPanelComponent (Tildelt and Udsend)', () => {
     expect(h.events.closed).toBe(1);
   });
 
-  it('dispatch_editConflict_showsOneMessageAndReloads', () => {
+  it('dispatch_editConflict_showsOneMessage_keepsPending', () => {
     h = new PanelHarness().render();
     h.service.dispatchTask.mockReturnValue(of({success: false, message: 'edit_conflict'}));
     h.component.onPendingChange({siteIds: [100, 101], groupIds: []});
     h.detect();
     h.click('#adhocDispatchBtn');
     expect(h.toastr.error).toHaveBeenCalledTimes(1);
-    expect(h.toastr.error).toHaveBeenCalledWith('Opgaven er ændret af en anden');
+    expect(h.toastr.error).toHaveBeenCalledWith(
+      'Opgaven er ændret af en anden. Dine ændringer er bevaret – gem igen for at gemme oven i den nye version.');
     expect(h.toastr.success).not.toHaveBeenCalled();
     expect(h.service.getTask).toHaveBeenCalledTimes(2);
-    expect(h.component.pending).toEqual({siteIds: [100], groupIds: []});
+    expect(h.component.pending).toEqual({siteIds: [100, 101], groupIds: []});
     expect(h.events.closed).toBe(0);
   });
 
@@ -795,7 +810,7 @@ describe('AdhocTaskPanelComponent (create)', () => {
     h.service.uploadPhoto.mockReturnValue(of({success: true, model: {id: 1, contentType: 'image/png'}}));
     const a = new File(['a'], 'a.png');
     const b = new File(['b'], 'b.png');
-    h.component.onFilesSelected({target: {files: [a, b], value: ''}} as any);
+    h.component.onAddPhotos([a, b]);
     h.detect();
     expect(h.q('#adhocPanelQueuedPhoto-1')).not.toBeNull();
     h.dialog.open.mockReturnValueOnce({afterClosed: () => of(false)});
@@ -861,5 +876,154 @@ describe('AdhocTaskPanelComponent (create)', () => {
     expect(h.component.requestClose()).toBe(false);
     h.detect();
     expect(h.q('#adhocPanelBlockedReason').textContent).toBe('Ændringer er ikke gemt');
+  });
+});
+
+describe('AdhocTaskPanelComponent (fix round: late answers, races, guards)', () => {
+  let h: PanelHarness;
+
+  afterEach(() => h?.destroy());
+
+  it('archive_answerAfterSwitchingRow_doesNotTouchTheNewTask', () => {
+    h = new PanelHarness().render();
+    const archive = new Subject<any>();
+    h.service.archiveTask.mockReturnValue(archive);
+    h.component.onArchive();
+    h.task = panelTestTask({id: 8, title: 'Anden'});
+    h.fixture.componentRef.setInput('taskId', 8);
+    h.detect();
+    archive.next({success: true, model: panelTestTask({id: 7, status: AdhocTaskStatus.Archived})});
+    archive.complete();
+    expect(h.component.task.id).toBe(8);
+    expect(h.component.actions.showRestore).toBe(false);
+    expect(h.events.changed).toBe(1);
+  });
+
+  it('dispatch_answerAfterSwitchingRow_doesNotCloseTheNewTask', () => {
+    h = new PanelHarness().render();
+    const dispatch = new Subject<any>();
+    h.service.dispatchTask.mockReturnValue(dispatch);
+    h.component.onDispatch();
+    h.task = panelTestTask({id: 8, title: 'Anden'});
+    h.fixture.componentRef.setInput('taskId', 8);
+    h.detect();
+    dispatch.next({success: true, model: {task: panelTestTask(), toast: {key: 'AdhocToastRedispatched', title: 'Skift pære', list: 'Jane Doe', deadline: ''}}});
+    expect(h.events.changed).toBe(1);
+    expect(h.events.closed).toBe(0);
+  });
+
+  it('save_answerAfterSwitchingRow_keepsTheNewTasksDraft', () => {
+    h = new PanelHarness().render();
+    const save = new Subject<any>();
+    h.service.updateTask.mockReturnValue(save);
+    h.type('#adhocPanelTitle', 'Nyt');
+    h.click('#adhocDraftSave');
+    h.task = panelTestTask({id: 8, title: 'Anden'});
+    h.fixture.componentRef.setInput('taskId', 8);
+    h.detect();
+    save.next({success: false, message: 'edit_conflict'});
+    expect(h.component.task.id).toBe(8);
+    expect(h.service.getTask).toHaveBeenCalledTimes(2);
+  });
+
+  it('propertyRace_anOlderPropertysLateAreasDoNotOverwrite', () => {
+    h = new PanelHarness().render();
+    const slow = new Subject<any>();
+    h.state.getAreasForProperty.mockImplementation((id: number) => (id === 1 ? slow : of([{id: 20, propertyId: 2, name: 'Lade'}])));
+    h.component.onPropertyChange(1);
+    h.component.onPropertyChange(2);
+    slow.next([{id: 10, propertyId: 1, name: 'Stald 1'}]);
+    expect(h.component.areas.map((a) => a.name)).toEqual(['Lade']);
+  });
+
+  it('propertyRace_createMode_workersOfTheOlderPropertyDoNotOverwrite', () => {
+    h = new PanelHarness();
+    h.state.properties = [{id: 1, name: 'A'}, {id: 2, name: 'B'}];
+    h.render({mode: 'create'});
+    const slow = new Subject<any>();
+    h.state.getWorkersForProperty.mockImplementation((id: number) => (id === 1 ? slow : of([{workerId: 200, displayName: 'John Smith', propertyIds: [2]}])));
+    h.component.onPropertyChange(1);
+    h.component.onPropertyChange(2);
+    slow.next([{workerId: 100, displayName: 'Jane Doe', propertyIds: [1]}]);
+    slow.complete();
+    expect(h.component.workers.map((w) => w.displayName)).toEqual(['John Smith']);
+  });
+
+  it('delete_doubleConfirm_deletesOnce', () => {
+    h = new PanelHarness().render();
+    h.service.deleteTask.mockReturnValue(new Subject<any>());
+    h.component.onDeleteAsk();
+    h.component.onDeleteConfirm();
+    h.component.onDeleteConfirm();
+    expect(h.service.deleteTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('create_photoUploadFails_keepsThePanelOnTheCreatedTask_withAnError', () => {
+    if (!globalThis.URL.createObjectURL) {
+      (globalThis.URL as any).createObjectURL = () => 'blob:x';
+      (globalThis.URL as any).revokeObjectURL = () => undefined;
+    }
+    h = new PanelHarness();
+    h.state.properties = [{id: 1, name: 'Example Farm A/S'}];
+    h.render({mode: 'create'});
+    h.service.createTask.mockReturnValue(of({success: true, model: panelTestTask({id: 80, status: AdhocTaskStatus.ToDistribute})}));
+    h.service.uploadPhoto.mockReturnValue(of({success: false, message: 'too big'}));
+    h.component.onAddPhotos([new File(['a'], 'a.png')]);
+    h.type('#adhocPanelTitle', 'Skift pære');
+    h.click('#adhocPanelCreate');
+    expect(h.component.creating).toBe(false);
+    expect(h.toastr.error).toHaveBeenCalledWith('The task was created, but a picture could not be uploaded.');
+    expect(h.events.openTask).toEqual([80]);
+    expect(h.events.closed).toBe(0);
+    expect(h.events.changed).toBe(1);
+    expect(h.component.hasUnsavedWork).toBe(false);
+  });
+
+  it('removeDeadline_thenDispatch_sendsClearDeadline', () => {
+    h = new PanelHarness().render();
+    h.service.dispatchTask.mockReturnValue(of({success: true, model: {task: panelTestTask(), toast: {key: 'AdhocToastRedispatched', title: '', list: '', deadline: ''}}}));
+    h.component.onDeadlineChange({date: null, timeMinutes: null});
+    h.detect();
+    h.click('#adhocDispatchBtn');
+    expect(h.service.dispatchTask.mock.lastCall[1]).toMatchObject({deadlineDate: null, deadlineTimeMinutes: null, clearDeadline: true});
+  });
+
+  it('unchangedDeadline_thenDispatch_doesNotClear', () => {
+    h = new PanelHarness().render();
+    h.service.dispatchTask.mockReturnValue(new Subject<any>());
+    h.click('#adhocDispatchBtn');
+    expect(h.service.dispatchTask.mock.lastCall[1]).toMatchObject({deadlineDate: null, clearDeadline: false});
+  });
+
+  it('typedComment_countsAsUnsavedWork_andDiscardClearsIt', () => {
+    h = new PanelHarness().render();
+    h.component.commentsRef.text = 'Husk stigen';
+    expect(h.component.requestClose()).toBe(false);
+    h.detect();
+    expect(h.component.leavePrompt.messageKey).toBe('Your comment is not sent');
+    h.click('#adhocPanelDiscardConfirm');
+    expect(h.component.commentsRef.text).toBe('');
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('requestLeave_stay_runsOnCancel', () => {
+    h = new PanelHarness().render();
+    h.type('#adhocPanelTitle', 'Ændret');
+    const calls: string[] = [];
+    h.component.requestLeave(() => calls.push('go'), () => calls.push('stay'));
+    h.detect();
+    h.click('#adhocPanelDiscardCancel');
+    expect(calls).toEqual(['stay']);
+  });
+
+  it('beforeunload_onlyWithUnsavedWork', () => {
+    h = new PanelHarness().render();
+    const clean = new Event('beforeunload', {cancelable: true});
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    h.type('#adhocPanelTitle', 'Ændret');
+    const dirty = new Event('beforeunload', {cancelable: true});
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
   });
 });

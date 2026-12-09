@@ -1727,4 +1727,7 @@ export const enUS= {
   'Delete the task? It cannot be restored. Comments and pictures are deleted too.': 'Delete the task? It cannot be restored. Comments and pictures are deleted too.',
   'Create and send out': 'Create and send out',
   'Without recipients the task lands in To distribute.': 'Without recipients the task lands in To distribute.',
+  AdhocEditConflictKept: 'Task was changed by someone else. Your changes are kept – save again to save them on top of the new version.',
+  'Your comment is not sent': 'Your comment is not sent',
+  'The task was created, but a picture could not be uploaded.': 'The task was created, but a picture could not be uploaded.',
 };
