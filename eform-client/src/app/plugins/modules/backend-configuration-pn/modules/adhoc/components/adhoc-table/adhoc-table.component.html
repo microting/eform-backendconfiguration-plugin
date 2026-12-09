@@ -72,7 +72,7 @@
             [matTooltip]="'Show the folder' | translate"
             (click)="onFolderLink(row)"
           >
-            <mat-icon aria-hidden="true">folder</mat-icon><span>{{ row.folderPath }}</span>
+            <mat-icon aria-hidden="true">folder</mat-icon><span [attr.title]="row.folderPath">{{ row.folderPath }}</span>
           </button>
           <ng-template #noFolder><span class="helper-text">{{ 'No folder' | translate }}</span></ng-template>
         </td>
