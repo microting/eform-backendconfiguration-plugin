@@ -60,6 +60,10 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
         ExecutionRule = rule,
     };
 
+    /// <summary>Group 55 has a live member (Other) on the property, so a create with it is valid (J5).</summary>
+    private BackendConfigurationAdhocService WithGroup55() => AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!,
+        tags: AdhocTestKit.Groups(_property.Id, new Dictionary<int, int[]> { [55] = [Other] }));
+
     private Task<AdhocTaskModel> AppCreateAsync() =>
         _sut.CreateTask(AdhocTestKit.Worker(Creator), Model([Recipient]));
 
@@ -120,7 +124,7 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     [Test]
     public async Task WebCreate_WithRecipients_IsNew_WithCreatedAndDispatched()
     {
-        var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model([Recipient], groups: [55]));
+        var task = await WithGroup55().CreateTask(AdhocTestKit.Owner(), Model([Recipient], groups: [55]));
 
         Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.New));
         var events = await EventsAsync(task.Id);
@@ -136,7 +140,7 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     [Test]
     public async Task WebCopy_WithRecipients_WritesCreatedAndDispatched()
     {
-        var source = await _sut.CreateTask(AdhocTestKit.Owner(), Model([Recipient], groups: [55]));
+        var source = await WithGroup55().CreateTask(AdhocTestKit.Owner(), Model([Recipient], groups: [55]));
 
         var copy = await _sut.CopyTask(AdhocTestKit.Owner(), source.Id, false);
 

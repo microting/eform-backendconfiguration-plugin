@@ -64,6 +64,20 @@ public interface IBackendConfigurationAdhocService
     Task<AdhocTaskModel> UpdateTask(AdhocActor actor, int taskId, AdhocTaskCreateModel model);
 
     /// <summary>
+    /// Udsend / Udsend igen (spec §13.1): leader only; full replace of sites and groups, optional deadline and comment,
+    /// EditVersion++, one Dispatched/Redispatched event and the pushes (Q14). A retry with the same clientRequestId
+    /// answers with the current task and toast (J8).
+    /// </summary>
+    Task<AdhocDispatchResultModel> Dispatch(AdhocActor actor, int taskId, AdhocDispatchModel model);
+
+    /// <summary>
+    /// Reassign / Overdrag (spec §13.2): recipient, creator or leader - locked recipients included (Q2); only on ny or
+    /// igang. Full replace of sites and groups, no EditVersion bump, one Reassigned event, Assigned to the added
+    /// recipients. A retry with the same clientRequestId answers with the current task (J8).
+    /// </summary>
+    Task<AdhocTaskModel> Reassign(AdhocActor actor, int taskId, AdhocReassignModel model);
+
+    /// <summary>
     /// Complete / Uncomplete. <paramref name="completedByWorkerId"/> (web performer select) is stamped instead of the
     /// actor when set, after checking that worker has a PropertyWorker row on the task's property; throws
     /// <see cref="System.ArgumentException"/> if not.
@@ -114,6 +128,12 @@ public interface IBackendConfigurationAdhocService
 
     /// <summary>Non-resigned workers linked to the property, named from SDK Sites.Name.</summary>
     Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int propertyId);
+
+    /// <summary>
+    /// The worker groups with a live member on <paramref name="propertyId"/>, with those members (spec §17.1 GET groups),
+    /// sorted by Danish name then id. Needs a role on the property.
+    /// </summary>
+    Task<List<AdhocGroupModel>> ListGroups(AdhocActor actor, int propertyId);
 
     Task<List<AdhocTagModel>> ListTags(AdhocActor actor);
 

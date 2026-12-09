@@ -83,7 +83,8 @@ public partial class BackendConfigurationAdhocService
         // performer select on the web"); anyone else completes as themselves.
         var performer = access.IsLeaderOn(task.PropertyId) ? completedByWorkerId : null;
         return await TransitionAsync(task, access, action, AdhocEventType.Completed,
-            () => StampCompletionAsync(task, access, performer));
+            () => StampCompletionAsync(task, access, performer),
+            completed => QueueCompletedAsync(access, task, completed));
     }
 
     public async Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId)
@@ -141,8 +142,10 @@ public partial class BackendConfigurationAdhocService
     /// decision was made on, so of two concurrent callers exactly one writes; the other re-reads the winner's row and
     /// decides again (typically a no-op, so no second event).
     /// </summary>
+    /// <param name="afterEvent">Runs in the same transaction after the event is written (the push outbox).</param>
     private async Task<AdhocTaskModel> TransitionAsync(AdhocTaskEntity task, AdhocAccess access,
-        AdhocTransition action, AdhocEventType eventType, Func<Task<object?>> apply)
+        AdhocTransition action, AdhocEventType eventType, Func<Task<object?>> apply,
+        Func<AdhocTaskEvent, Task>? afterEvent = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -163,7 +166,12 @@ public partial class BackendConfigurationAdhocService
                 var payload = await apply();
                 AdhocTransitions.ApplyStatus(task, to);
                 await task.Update(dbContext);
-                await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, eventType, payload);
+                var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, eventType, payload);
+                if (afterEvent != null)
+                {
+                    await afterEvent(row);
+                }
+
                 return true;
             });
             if (claimed)

@@ -2,6 +2,7 @@
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Folders;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Rules;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -25,12 +26,13 @@ public static class AdhocTestKit
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
         IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, IAdhocRuleEvaluator? rules = null)
     {
         var access = new AdhocAccessResolver(db);
+        tags ??= NoGroups();
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
-            photos ?? new FakeAdhocPhotoStorage(), access, tags ?? NoGroups(),
-            new AdhocFolderService(db, access), clock);
+            photos ?? new FakeAdhocPhotoStorage(), access, tags, new AdhocFolderService(db, access),
+            rules ?? new AdhocRuleEvaluator(db, tags), clock);
     }
 
     /// <summary>
@@ -45,6 +47,43 @@ public static class AdhocTestKit
         tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
             .Returns(_ => new HashSet<int>());
+        tags.GetLiveMemberSiteIdsByTagOnPropertyAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new Dictionary<int, HashSet<int>>());
+        tags.GetTagIdsForSitesOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(_ => new HashSet<int>());
+        return tags;
+    }
+
+    /// <summary>
+    /// Worker groups whose live members on <paramref name="propertyId"/> are <paramref name="membersByTag"/> (tag id →
+    /// site ids); no group has a member on any other property. Answers every property-scoped lookup the Adhoc service
+    /// makes consistently with that one table.
+    /// </summary>
+    public static IWorkerTagMembershipService Groups(int propertyId, Dictionary<int, int[]> membersByTag)
+    {
+        var tags = NoGroups();
+        HashSet<int> MembersOf(IEnumerable<int> tagIds) =>
+            tagIds.SelectMany(id => membersByTag.GetValueOrDefault(id, [])).ToHashSet();
+        HashSet<int> TagsOf(IEnumerable<int> siteIds) =>
+            membersByTag.Where(g => g.Value.Intersect(siteIds).Any()).Select(g => g.Key).ToHashSet();
+
+        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyId,
+                Arg.Any<CancellationToken>())
+            .Returns(ci => MembersOf(ci.Arg<IReadOnlyCollection<int>>()));
+        tags.GetLiveMemberSiteIdsByTagOnPropertyAsync(propertyId, Arg.Any<CancellationToken>())
+            .Returns(_ => membersByTag.Where(g => g.Value.Length > 0).ToDictionary(g => g.Key, g => g.Value.ToHashSet()));
+        tags.GetTagIdsForSitesOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyId,
+                Arg.Any<CancellationToken>())
+            .Returns(ci => TagsOf(ci.Arg<IReadOnlyCollection<int>>()));
+        tags.GetTagIdsForSitesByPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var found = TagsOf(ci.Arg<IReadOnlyCollection<int>>());
+                return found.Count == 0
+                    ? new Dictionary<int, HashSet<int>>()
+                    : new Dictionary<int, HashSet<int>> { [propertyId] = found };
+            });
         return tags;
     }
 
@@ -121,14 +160,42 @@ public static class AdhocTestKit
     public static Task SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext db, bool on) =>
         SetFlagAsync(db, AdhocSettings.WebCreateWithoutRecipientsToDistributeName, on);
 
-    private static async Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on)
+    /// <summary>Sets BackendConfigurationSettings:AdhocDispatchPushEnabled (one row, replaced).</summary>
+    public static Task SetDispatchPushAsync(BackendConfigurationPnDbContext db, bool on) =>
+        SetFlagAsync(db, AdhocSettings.DispatchPushEnabledName, on);
+
+    private static Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on) =>
+        SetSettingAsync(db, name, on ? "true" : "false");
+
+    /// <summary>
+    /// Switches "Medarbejdere sender kun opgaver ind" on (through the Regler service, as an Owner): for everyone, or
+    /// for <paramref name="groupIds"/> when given.
+    /// </summary>
+    public static Task EnableSubmitOnlyAsync(BackendConfigurationPnDbContext db, bool appliesToAll = true,
+        params int[] groupIds) =>
+        new BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Rules.AdhocRuleService(db,
+                new AdhocAccessResolver(db))
+            .UpdateSubmitOnlyAsync(Owner(), new BackendConfiguration.Pn.Infrastructure.Models.Adhoc.AdhocRuleUpdateModel
+            {
+                Enabled = true,
+                AppliesToAll = appliesToAll && groupIds.Length == 0,
+                GroupIds = [..groupIds],
+            });
+
+    /// <summary>Replaces the PluginConfigurationValues row <paramref name="name"/>; null removes it.</summary>
+    public static async Task SetSettingAsync(BackendConfigurationPnDbContext db, string name, string? value)
     {
         await db.PluginConfigurationValues.Where(x => x.Name == name).ExecuteDeleteAsync();
+        if (value == null)
+        {
+            return;
+        }
+
         await db.Database.ExecuteSqlRawAsync(
             @"INSERT INTO `PluginConfigurationValues`
                   (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
               VALUES ({0}, {1}, {2}, {2}, 1, {3}, 1, 1)",
-            name, on ? "true" : "false", DateTime.UtcNow, Constants.WorkflowStates.Created);
+            name, value, DateTime.UtcNow, Constants.WorkflowStates.Created);
     }
 
     // --- WS-G (sync) helpers ---
@@ -160,7 +227,8 @@ public static class AdhocTestKit
     /// <summary>The gRPC service over the real Adhoc service, as the app signed in as SDK site <paramref name="siteId"/>.</summary>
     public static BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService GrpcAs(BackendConfigurationPnDbContext db,
         Microting.EformAngularFrontendBase.Infrastructure.Data.BaseDbContext baseDb, int siteId,
-        IEFormCoreService? coreHelper = null, IAdhocPhotoStorage? photos = null)
+        IEFormCoreService? coreHelper = null, IAdhocPhotoStorage? photos = null, TimeProvider? clock = null,
+        IWorkerTagMembershipService? tags = null)
     {
         coreHelper ??= Substitute.For<IEFormCoreService>();
         var resolver = Substitute.For<BackendConfiguration.Pn.Services.GrpcServices.IGrpcSiteResolver>();
@@ -168,8 +236,8 @@ public static class AdhocTestKit
         resolver.GetDisplayNameAsync(siteId).Returns($"Worker {siteId}");
         var actorResolver = new AdhocActorResolver(Substitute.For<Microting.eFormApi.BasePn.Abstractions.IUserService>(),
             coreHelper, resolver, baseDb, Substitute.For<Microsoft.AspNetCore.Http.IHttpContextAccessor>(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdhocActorResolver>.Instance);
-        return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdhocActorResolver>.Instance, db, clock);
+        return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos, tags, clock),
             actorResolver, new AdhocAccessResolver(db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService>.Instance);
     }

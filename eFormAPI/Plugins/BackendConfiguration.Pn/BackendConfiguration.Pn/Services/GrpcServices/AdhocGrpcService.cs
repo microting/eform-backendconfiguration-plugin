@@ -39,8 +39,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>Unauthenticated</c> before the service is reached.
 ///
 /// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
-/// <c>Reassign</c> S5 (WS-J), <c>MarkSeen</c> / <c>GetCreatePolicy</c> /
-/// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
+/// <c>MarkSeen</c> / <c>GetCreatePolicy</c> / <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
 /// their slice (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
@@ -75,6 +74,10 @@ public class AdhocGrpcService(
         response.SiteIds.AddRange(actor.SiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         var me = await adhocService.GetMe(actor).ConfigureAwait(false);
         response.TimeZone = me?.TimeZone ?? string.Empty;
+        // J13: the new app prompts for an update before the cutoff; empty/unset when the settings are not set.
+        response.MinClientVersion = me?.MinClientVersion ?? string.Empty;
+        var cutoff = ToTimestamp(me?.ClientUnsupportedAfter);
+        if (cutoff != null) response.ClientUnsupportedAfter = cutoff;
         return response;
     }
 
@@ -132,6 +135,22 @@ public class AdhocGrpcService(
         var model = MapCreateModel(request);
 
         var task = await RunAsync(() => adhocService.UpdateTask(actor, taskId, model)).ConfigureAwait(false);
+        return new TaskResponse { Task = MapTask(task) };
+    }
+
+    /// <summary>Reassign / Overdrag (spec §13.2): the full new set; a replay of the key answers with the task.</summary>
+    public override async Task<TaskResponse> Reassign(ReassignRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var taskId = ParseRequiredId(request.TaskId, "task_id");
+        var model = new AdhocReassignModel
+        {
+            SiteIds = ParseIdList(request.SiteIds),
+            GroupIds = ParseIdList(request.GroupIds),
+            ClientRequestId = NullIfEmpty(request.ClientRequestId),
+        };
+
+        var task = await RunAsync(() => adhocService.Reassign(actor, taskId, model)).ConfigureAwait(false);
         return new TaskResponse { Task = MapTask(task) };
     }
 
@@ -578,7 +597,7 @@ public class AdhocGrpcService(
             Completed = model.Completed,
             CompletedBy = model.CompletedByWorkerId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             Archived = model.Archived,
-            // The proto enum has the base enum's numbers (WS-D P2). group_ids and seen_by_me stay default until WS-J/WS-K.
+            // The proto enum has the base enum's numbers (WS-D P2). seen_by_me stays default until WS-K.
             Status = (AdhocStatus)(int)model.Status,
             CreatedByName = model.CreatedByName ?? string.Empty,
             CompletedByName = model.CompletedByName ?? string.Empty,
@@ -609,6 +628,7 @@ public class AdhocGrpcService(
             ContentType = p.ContentType
         }));
         task.AssignedWorkerIds.AddRange(model.AssignedWorkerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        task.GroupIds.AddRange(model.GroupIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         task.AssignmentLog.AddRange(model.AssignmentLog.Select(l =>
         {
             var entry = new AssignmentLogEntry

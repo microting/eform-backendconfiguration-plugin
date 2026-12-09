@@ -2,6 +2,7 @@
 
 namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -15,12 +16,17 @@ using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Abstractions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
 /// <summary>
 /// REST: the login (<see cref="IUserService"/>) and the live sites its e-mail resolves to (<see cref="CallerSites"/>).
 /// gRPC: <see cref="IGrpcSiteResolver"/>'s site as the primary one (decision F3, so GetCurrentWorker.worker_id stays
 /// what old clients saw) plus every other live site of the login. Names come from SDK Sites.Name, or the login's full
 /// name for a web user without a site, so the synthetic phone address is never a name (O-5).
+/// Every gRPC call passes through <see cref="ResolveGrpcAsync"/> first, so the dated client cutoff (§10.5, J13) is
+/// enforced here: <c>FAILED_PRECONDITION client_unsupported</c> for a build below <c>AdhocMinClientVersion</c> once
+/// <c>AdhocClientCutoffUtc</c> has passed. <c>pluginDb</c> is null only in the database-free mapping unit tests, which
+/// therefore have no cutoff.
 /// </summary>
 public sealed class AdhocActorResolver(
     IUserService userService,
@@ -28,7 +34,9 @@ public sealed class AdhocActorResolver(
     IGrpcSiteResolver siteResolver,
     BaseDbContext baseDbContext,
     IHttpContextAccessor httpContextAccessor,
-    ILogger<AdhocActorResolver> logger) : IAdhocActorResolver
+    ILogger<AdhocActorResolver> logger,
+    BackendConfigurationPnDbContext? pluginDb,
+    TimeProvider? time = null) : IAdhocActorResolver
 {
     public const string AdhocEnableClaim = "adhoc_enable";
     public const string ClientVersionHeader = "x-adhoc-client-version";
@@ -66,13 +74,21 @@ public sealed class AdhocActorResolver(
             throw new RpcException(new Status(StatusCode.Unauthenticated, NoSiteDetail));
         }
 
+        var version = context.RequestHeaders?.Get(ClientVersionHeader)?.Value;
+        var clientVersion = string.IsNullOrWhiteSpace(version) ? null : version.Trim();
+        var (minVersion, cutoffUtc) = pluginDb == null ? (null, null) : await AdhocSettings.ClientCutoffAsync(pluginDb);
+        if (AdhocClientVersion.IsUnsupported(clientVersion, minVersion, cutoffUtc,
+                (time ?? TimeProvider.System).GetUtcNow().UtcDateTime))
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                AdhocPreconditionException.ClientUnsupported));
+        }
+
         var sites = await LiveSitesOfCurrentUserAsync();
         var name = await siteResolver.GetDisplayNameAsync(primary);
-        var version = context.RequestHeaders?.Get(ClientVersionHeader)?.Value;
         var userId = userService.UserId;
 
-        return AdhocActor.AppWorker(primary, name ?? "", string.IsNullOrWhiteSpace(version) ? null : version.Trim(),
-            sites) with
+        return AdhocActor.AppWorker(primary, name ?? "", clientVersion, sites) with
         {
             UserId = userId > 0 ? userId : null,
             IsTenantAdmin = userService.IsAdmin(),

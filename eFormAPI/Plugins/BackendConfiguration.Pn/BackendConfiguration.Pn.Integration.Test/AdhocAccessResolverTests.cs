@@ -204,7 +204,7 @@ public class AdhocAccessResolverTests : TestBaseSetup
         var coreHelper = LederTestData.CoreHelper(_core);
         return new AdhocActorResolver(userService, coreHelper,
             siteResolver ?? new GrpcSiteResolver(userService, coreHelper, NullLogger<GrpcSiteResolver>.Instance),
-            BaseDbContext, http, NullLogger<AdhocActorResolver>.Instance);
+            BaseDbContext, http, NullLogger<AdhocActorResolver>.Instance, BackendConfigurationPnDbContext!);
     }
 
     private static ServerCallContext Call(string? clientVersion = null) => new AdhocCallContext(clientVersion);

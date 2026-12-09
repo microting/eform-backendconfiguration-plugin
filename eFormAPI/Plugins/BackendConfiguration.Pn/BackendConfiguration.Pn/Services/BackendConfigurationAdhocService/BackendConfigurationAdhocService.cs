@@ -43,6 +43,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Rules;
 using Sentry;
 using UserPropertyAccess;
 using WorkerTagMembership;
@@ -61,6 +62,7 @@ public partial class BackendConfigurationAdhocService(
     IAdhocAccessResolver accessResolver,
     IWorkerTagMembershipService tagMembership,
     IAdhocFolderService folders,
+    IAdhocRuleEvaluator rules,
     TimeProvider? timeProvider = null)
     : IBackendConfigurationAdhocService
 {
@@ -339,6 +341,7 @@ public partial class BackendConfigurationAdhocService(
     {
         var rows = await dbContext.AdhocTaskAssignments
             .Where(a => taskIds.Contains(a.AdhocTaskId) && a.WorkflowState != Constants.WorkflowStates.Removed)
+            .OrderBy(a => a.Id)
             .Select(a => new { a.AdhocTaskId, a.WorkerId })
             .ToListAsync();
 
@@ -424,6 +427,7 @@ public partial class BackendConfigurationAdhocService(
             DeadlineReminderTimeMinutes = task.DeadlineReminderTimeMinutes,
             ExecutionRule = task.ExecutionRule,
             AssignedWorkerIds = assignedWorkerIds,
+            GroupIds = await LoadGroupIdsAsync(task.Id),
             AssignmentLog = assignmentLog,
             Completed = task.Completed,
             CompletedByWorkerId = task.CompletedByWorkerId,

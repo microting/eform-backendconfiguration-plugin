@@ -36,6 +36,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Services.BackendConfigurationAdhocService;
 using Services.BackendConfigurationAdhocService.Access;
+using Services.BackendConfigurationAdhocService.Rules;
 using Services.BackendConfigurationLocalizationService;
 
 /// <summary>
@@ -134,6 +135,26 @@ public class AdhocController : Controller
     {
         return await ExecuteAsync(
             actor => _adhocService.UpdateTask(actor, id, model),
+            "ErrorWhileUpdatingAdhocTask");
+    }
+
+    /// <summary>Udsend (spec §13.1): the task and the toast; a precondition answers success=false with its reason.</summary>
+    [HttpPost]
+    [Route("{id:int}/dispatch")]
+    public async Task<OperationDataResult<AdhocDispatchResultModel>> Dispatch(int id, [FromBody] AdhocDispatchModel model)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.Dispatch(actor, id, model ?? new AdhocDispatchModel()),
+            "ErrorWhileDispatchingAdhocTask");
+    }
+
+    /// <summary>Reassign / Overdrag (spec §13.2): the full new set of sites and groups.</summary>
+    [HttpPost]
+    [Route("{id:int}/reassign")]
+    public async Task<OperationDataResult<AdhocTaskModel>> Reassign(int id, [FromBody] AdhocReassignModel model)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.Reassign(actor, id, model ?? new AdhocReassignModel()),
             "ErrorWhileUpdatingAdhocTask");
     }
 
@@ -248,6 +269,36 @@ public class AdhocController : Controller
         return await ExecuteAsync(
             actor => _adhocService.ListWorkers(actor, propertyId),
             "ErrorWhileGettingAdhocWorkers");
+    }
+
+    /// <summary>Worker groups with live members on the property (spec §17.1), for Udsend and the Regler tab.</summary>
+    [HttpGet]
+    [Route("groups")]
+    public async Task<OperationDataResult<List<AdhocGroupModel>>> ListGroups(int propertyId)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.ListGroups(actor, propertyId),
+            "ErrorWhileGettingAdhocGroups");
+    }
+
+    // -----------------------------------------------------------------
+    // Rules (Regler, spec §9) - the rule service is taken per action, so the constructor stays as it was.
+    // -----------------------------------------------------------------
+
+    [HttpGet]
+    [Route("rules")]
+    public async Task<OperationDataResult<AdhocRuleModel>> GetRules([FromServices] IAdhocRuleService rules)
+    {
+        return await ExecuteAsync(actor => rules.GetSubmitOnlyAsync(actor), "ErrorWhileGettingAdhocRules");
+    }
+
+    [HttpPut]
+    [Route("rules/submit_only")]
+    public async Task<OperationDataResult<AdhocRuleModel>> UpdateSubmitOnlyRule(
+        [FromServices] IAdhocRuleService rules, [FromBody] AdhocRuleUpdateModel model)
+    {
+        return await ExecuteAsync(actor => rules.UpdateSubmitOnlyAsync(actor, model ?? new AdhocRuleUpdateModel()),
+            "ErrorWhileUpdatingAdhocRules");
     }
 
     // -----------------------------------------------------------------
