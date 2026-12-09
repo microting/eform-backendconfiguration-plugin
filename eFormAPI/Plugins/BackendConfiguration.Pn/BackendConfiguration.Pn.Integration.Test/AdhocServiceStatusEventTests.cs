@@ -96,8 +96,8 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
         Assert.That((await EventsAsync(task.Id)).Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created }));
     }
 
-    [TestCase(false, AdhocTaskStatus.New, Description = "until the phase-2 Udsend UI: today's web can complete it")]
-    [TestCase(true, AdhocTaskStatus.ToDistribute, Description = "phase 2: waits for Udsend")]
+    [TestCase(false, AdhocTaskStatus.New, Description = "the tenant rolled back: today's web can complete it")]
+    [TestCase(true, AdhocTaskStatus.ToDistribute, Description = "waits for Udsend")]
     public async Task WebCreate_NoRecipients_FollowsTheSwitch(bool toDistribute, AdhocTaskStatus expected)
     {
         await AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, toDistribute);
@@ -109,6 +109,40 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
         Assert.That((await RowAsync(copy.Id)).Status, Is.EqualTo(expected), "a copy follows the same rule");
         Assert.That((await EventsAsync(task.Id)).Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created }),
             "no Dispatched without recipients");
+    }
+
+    [Test]
+    public async Task WebCreateNoRecipients_SettingMissing_LandsInToDistribute()
+    {
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!,
+            AdhocSettings.WebCreateWithoutRecipientsToDistributeName, null);
+
+        var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model());
+
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.ToDistribute));
+        Assert.That((await EventsAsync(task.Id)).Select(e => e.Type), Is.EqualTo(new[] { AdhocEventType.Created }),
+            "no Dispatched without recipients");
+    }
+
+    [Test]
+    public async Task WebCreateNoRecipients_SettingFalse_LandsInNew()
+    {
+        await AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, false);
+
+        var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model());
+
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.New));
+    }
+
+    [Test]
+    public async Task WebCreateNoRecipients_SettingUnparsable_LandsInToDistribute()
+    {
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!,
+            AdhocSettings.WebCreateWithoutRecipientsToDistributeName, "maybe");
+
+        var task = await _sut.CreateTask(AdhocTestKit.Owner(), Model());
+
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.ToDistribute));
     }
 
     [Test]

@@ -17,6 +17,11 @@ namespace BackendConfiguration.Pn.Integration.Test;
 [TestFixture]
 public class AdhocServiceTaskCrudTests : TestBaseSetup
 {
+    /// <summary>Written before web creates without recipients landed in Til fordeling (WS-O O7): keep them in "ny".</summary>
+    [SetUp]
+    public Task KeepWebCreatesWithoutRecipientsInNew() =>
+        AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, false);
+
     // FK-safe cleanup so each test starts fresh (mirrors
     // CalendarUpdateTaskScopeTests / CalendarTaskListIndexTest /
     // TaskListBatchWorkersTest). The Adhoc* tables were added after the raw

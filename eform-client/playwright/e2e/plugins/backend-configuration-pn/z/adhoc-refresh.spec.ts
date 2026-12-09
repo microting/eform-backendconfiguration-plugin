@@ -61,7 +61,9 @@ async function createTaskViaApi(page: Page, title: string): Promise<{ id: number
 
   const createRes = await page.request.post(`${API}/`, {
     headers,
-    data: { title, propertyId },
+    // executionRule 1 (everyone) counts as recipients, so the task is open (ny) as this spec expects; without any, a
+    // web create waits in Til fordeling (WS-O O7) and could not be completed below.
+    data: { title, propertyId, executionRule: 1 },
     timeout: API_TIMEOUT,
   });
   const created = await createRes.json();

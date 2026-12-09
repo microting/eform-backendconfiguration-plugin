@@ -50,6 +50,11 @@ namespace BackendConfiguration.Pn.Integration.Test;
 [TestFixture]
 public class AdhocServiceCopyTests : TestBaseSetup
 {
+    /// <summary>Written before web creates without recipients landed in Til fordeling (WS-O O7): keep them in "ny".</summary>
+    [SetUp]
+    public Task KeepWebCreatesWithoutRecipientsInNew() =>
+        AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, false);
+
     // See AdhocServiceReferenceDataTests' identical [SetUp] doc comment for
     // why this fixture-local cleanup exists.
     [SetUp]

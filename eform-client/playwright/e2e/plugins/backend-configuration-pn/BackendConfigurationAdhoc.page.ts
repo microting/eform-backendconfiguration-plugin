@@ -7,8 +7,8 @@ import { fillInDialog } from './dialog-helpers';
 /**
  * Page object for the "Adhoc overblik" dashboard
  * (`/plugins/backend-configuration-pn/adhoc-tasks`) - covers the Overblik
- * table + toolbar filters (M5/F5-F6), the "Ny opgave"/"Vis opgave" side
- * drawer (F7), the delete/copy/complete modals (F8), the Regler tab and the
+ * table + toolbar filters (M5/F5-F6), the side panel (M6 WS-O: task,
+ * "Ny opgave", Udsend), the copy/complete modals, the Regler tab and the
  * Udførte/Arkiverede period row (M6 WS-P). DOM reference (source read while writing this suite, M5/T1 -
  * `eform-backendconfiguration-plugin/eform-client/src/app/.../modules/adhoc/`):
  *
@@ -38,36 +38,30 @@ import { fillInDialog } from './dialog-helpers';
  *     `#adhocNewFolderBtn` + `#adhocNewFolderInput`, inline errors
  *     `.alert--error`. Bulk bar `#adhocBulkBar` with `#adhocBulkMoveSelect`.
  *   - Table (`adhoc-table.component.html`): a plain `table#adhocTaskTable`,
- *     rows `tr.adhoc-task-row`, cells `td.col-<field>` (title, folder,
- *     property, assigned, deadline, status). Row `mat-menu` items carry BOTH
- *     an `id="adhoc<Action>Btn-{{i}}"` (row index, not task id) AND a stable
- *     class (`.adhocViewBtn`/`.adhocEditBtn`/`.adhocCopyBtn`/`.adhocDeleteBtn`/
- *     `.adhocCompleteBtn`) - this page object uses the class, since only one
- *     row's menu is open (and thus in the CDK overlay) at a time. "Udfør
- *     opgave" lives in that menu on Ny/I gang rows, "Arkivér opgave"
- *     (`adhocArchiveBtn-{{i}}`) on Udført rows.
- *   - Drawer (`adhoc-task-drawer.component.html`): a right-anchored,
- *     full-height `MatDialog` (`.adhoc-drawer` root). Reactive-form fields
- *     have no ids but keep their `formControlName` as a literal
- *     `formcontrolname` DOM attribute (repo convention - see
- *     `n/calendar-default-board.spec.ts`). Three flat, always-visible
- *     sections (calendar-module "gcal" idiom - icon-led rows, NO expansion
- *     panels): `#ny-sektion-ejendommen` (property/area/title/description/
- *     urgent/tags `#ny-sektion-tags`/photos+comments),
- *     `#ny-sektion-tildeling` (assignment - Kun tildelte/Alle
- *     `.adhoc-execution-rule-toggle` mat-button-toggle-group, disabled in
- *     the read-only "view" drawer; NO teams), `#ny-sektion-deadline-paamindelse`
- *     (deadline/reminders). `expandSection()` is retained as a no-op-safe
- *     helper (it only clicks when a `mat-expansion-panel-header` actually
- *     exists) so specs keep passing against either markup.
- *   - Drawer photos (#1099/#1100): thumbnails carry
- *     `data-e2e="adhoc-photo-thumb"` (existing/server-side) /
- *     `"adhoc-photo-thumb-queued"` (create-mode previews), each with a
- *     `data-e2e="adhoc-photo-delete-btn"` delete-X (design-spec thumbnail
- *     Variant C). Clicking the X opens the "Slet billede?" confirm modal
- *     (`#adhocPhotoDeleteConfirmBtn`/`-CancelBtn`) - NOTHING is removed
- *     until confirm; cancel/ESC/scrim-click keeps the photo.
- *   - Modals: delete (`#adhocDeleteConfirmBtn`/`-CancelBtn`), copy
+ *     rows `tr.adhoc-task-row[data-task-id]`, cells `td.col-<field>` (title,
+ *     folder, property, assigned, deadline, status). No row menu (M6 WS-O):
+ *     a row click opens the side panel; the open row is `.adhoc-task-row--active`.
+ *   - Side panel (`adhoc-task-panel.component.html`, M6 Web 2-4): an inline
+ *     `aside#adhocPanel[data-mode=create|edit][data-task-id]` beside the
+ *     list. Fields `#adhocPanelTitle`, `#adhocPanelProperty`/`#adhocPanelArea`
+ *     (mtx-select), deadline chips `#adhocDeadlineToday|Tomorrow|Week|Pick|Clear`
+ *     + month `#adhocDeadlineCalendar` (`button[data-date]`, `#adhocCalPrev`/
+ *     `#adhocCalNext`), `#adhocPanelUrgent`, tag chips `#adhocPanelTag-{id}`
+ *     (`aria-pressed`) + `#adhocPanelNewTag`/`#adhocPanelNewTagBtn`,
+ *     `#adhocPanelDescription`, photos `#adhocPanelPhoto-{id}` /
+ *     `#adhocPanelQueuedPhoto-{i}` (remove `.adhoc-photo__remove`, then the
+ *     "Slet billede?" modal), `#adhocPanelPhotoInput`. Draft bar `#adhocDraftBar`
+ *     (`#adhocDraftUndo`/`#adhocDraftSave`, PUT), Mappe `#adhocPanelFolder`
+ *     (applies at once), Tildelt `#adhocAssigneeBox` (`#adhocAssigneeAdd`,
+ *     `#adhocAssigneeSearch`, `#adhocAssigneeWorker-{id}`, `#adhocAssigneeGroup-{id}`,
+ *     `#adhocPendingSummary`), comments `#adhocPanelCommentInput` (Enter sends),
+ *     Udsend `#adhocDispatchBtn`, Historik `#adhocPanelHistory [data-type]`,
+ *     footer `#adhocPanelComplete|Archive|Restore|Delete` (+ inline
+ *     `#adhocPanelDeleteConfirm`), "…" `#adhocPanelMore` > `#adhocPanelCopy`.
+ *     Create mode: `#adhocPanelCreate`. Leaving with unsaved work shows
+ *     `#adhocPanelBlocked` ("Kassér ændringer?") with `#adhocPanelDiscardConfirm`.
+ *     Photos and comments apply at once - there is no staged delete any more.
+ *   - Modals: copy
  *     (`#adhocCopyWithCommentsBtn`/`-WithoutCommentsBtn`/`-CancelBtn`),
  *     complete (`#adhocCompletePerformerSelect` - optional, no PIN field per
  *     F8's documented deviation - `#adhocCompleteConfirmBtn`/`-CancelBtn`).
@@ -122,9 +116,10 @@ export class BackendConfigurationAdhocPage {
     return this.page.locator('#backend-configuration-pn-adhoc-new-task');
   }
 
+  /** "Ny opgave": the side panel in create mode. */
   async openNewTask(): Promise<void> {
     await this.newTaskBtn().click();
-    await this.drawerRoot().waitFor({ state: 'visible', timeout: 15000 });
+    await this.page.locator('#adhocPanel[data-mode="create"]').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
   }
 
   // ----- Toolbar filters -----------------------------------------------------
@@ -417,20 +412,11 @@ export class BackendConfigurationAdhocPage {
     return this.columnCell(taskTitle, 'status').locator('.status-chip');
   }
 
-  /** "Udfør opgave" from the row menu (Ny/I gang rows only); opens the complete modal. */
+  /** "Markér udført" in the panel (Ny/I gang only); opens the complete modal. */
   async completeTask(taskTitle: string): Promise<void> {
-    await this.openRowMenu(taskTitle);
-    await this.page.locator('.cdk-overlay-container [id^="adhocCompleteBtn-"]').click();
+    await this.openTask(taskTitle);
+    await this.page.locator('#adhocPanelComplete').click();
     await this.completeConfirmBtn().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-  }
-
-  /** "Arkivér opgave" from the row menu (Udført rows only), waiting for `POST .../archive`. */
-  async archiveTask(taskTitle: string): Promise<void> {
-    await this.openRowMenu(taskTitle);
-    await Promise.all([
-      this.waitForAdhocApi(`archive ${taskTitle}`, 'POST', '\\d+/archive'),
-      this.page.locator('.cdk-overlay-container [id^="adhocArchiveBtn-"]').click(),
-    ]);
   }
 
   /** Ticks a row's checkbox (managers only). */
@@ -486,8 +472,8 @@ export class BackendConfigurationAdhocPage {
   }
 
   /**
-   * Fills an inline input in the folder pane (new folder, rename). These live in the page, not in a
-   * MatDialog, so `fillInDialog`'s dialog-settle wait does not apply; the value check still does.
+   * Fills an inline input in the page: the folder pane (new folder, rename) and the side panel (an `aside`, not a
+   * MatDialog - `fillInDialog` refuses fields outside a mat-dialog-container). The value check still applies.
    */
   private async fillInline(input: Locator, value: string): Promise<void> {
     await input.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
@@ -567,173 +553,222 @@ export class BackendConfigurationAdhocPage {
     ]);
   }
 
-  async openRowMenu(taskTitle: string): Promise<void> {
-    await this.row(taskTitle).locator('button[id^="adhocActionMenu-"]').click();
-    await this.page.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 5000 });
+  // ----- Side panel (M6 Web 2-4) ---------------------------------------------
+
+  panel(): Locator {
+    return this.page.locator('#adhocPanel');
   }
 
-  viewMenuItem(): Locator {
-    return this.page.locator('.adhocViewBtn');
-  }
-
-  editMenuItem(): Locator {
-    return this.page.locator('.adhocEditBtn');
-  }
-
-  copyMenuItem(): Locator {
-    return this.page.locator('.adhocCopyBtn');
-  }
-
-  deleteMenuItem(): Locator {
-    return this.page.locator('.adhocDeleteBtn');
-  }
-
-  completeMenuItem(): Locator {
-    return this.page.locator('.adhocCompleteBtn');
-  }
-
-  // ----- Drawer ----------------------------------------------------------------
-
+  /** Kept for the specs written against the drawer: the panel is where the task opens now. */
   drawerRoot(): Locator {
-    return this.page.locator('.adhoc-drawer');
+    return this.panel();
+  }
+
+  /** Opens `taskTitle` in the panel by a row click and waits for `GET .../adhoc/{id}`. */
+  async openTask(taskTitle: string): Promise<void> {
+    const row = this.row(taskTitle);
+    const taskId = await row.getAttribute('data-task-id', { timeout: UI_TIMEOUT });
+    // Only when the panel is there: a bare getAttribute waits (without a timeout) for an element that may never come.
+    const openId = (await this.panel().count()) > 0
+      ? await this.panel().getAttribute('data-task-id', { timeout: UI_TIMEOUT })
+      : null;
+    if (openId === taskId) {
+      return;
+    }
+    await Promise.all([
+      this.waitForAdhocApi(`open ${taskTitle}`, 'GET', '\\d+'),
+      row.locator('td.col-title').click(),
+    ]);
+    await expect(this.panel()).toHaveAttribute('data-task-id', taskId as string, { timeout: UI_TIMEOUT });
   }
 
   async closeDrawer(): Promise<void> {
-    await this.page.locator('#adhoc-drawer-close').click();
-    await this.drawerRoot().waitFor({ state: 'detached', timeout: 10000 });
+    await this.page.locator('#adhocPanelClose').click();
+    await this.panel().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
-  drawerCompleteBtn(): Locator {
-    return this.page.locator('#adhoc-drawer-complete');
+  /** The "Kassér ændringer?" prompt shown when leaving with unsaved work. */
+  blockedMessage(): Locator {
+    return this.page.locator('#adhocPanelBlocked');
   }
 
-  /**
-   * Ensures one of the drawer's three `ny-sektion-*` sections is interactable.
-   * Since the drawer's calendar-idiom restyle the sections are flat
-   * always-visible blocks (no `mat-expansion-panel`), so this is a no-op
-   * unless a collapsible header actually exists inside the section - kept
-   * expand-capable so specs calling it stay valid against either markup.
-   */
-  async expandSection(sectionId: string): Promise<void> {
-    const panel = this.page.locator(`#${sectionId}`);
-    const header = panel.locator('mat-expansion-panel-header');
-    if ((await header.count()) === 0) {
-      return; // flat section - always visible, nothing to expand
-    }
-    const classAttr = (await panel.getAttribute('class')) ?? '';
-    if (!classAttr.includes('mat-expanded')) {
-      await header.click();
-      await this.page.waitForTimeout(400);
-    }
+  async discardChanges(): Promise<void> {
+    await this.page.locator('#adhocPanelDiscardConfirm').click();
   }
 
   async selectDrawerProperty(propertyName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '.adhoc-drawer mtx-select[formcontrolname="propertyId"]', propertyName);
+    await selectValueInNgSelector(this.page, '#adhocPanelProperty', propertyName);
   }
 
   async selectDrawerArea(areaName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '.adhoc-drawer mtx-select[formcontrolname="areaId"]', areaName);
+    await selectValueInNgSelector(this.page, '#adhocPanelArea', areaName);
   }
 
   drawerTitleInput(): Locator {
-    return this.page.locator('.adhoc-drawer input[formcontrolname="title"]');
+    return this.page.locator('#adhocPanelTitle');
+  }
+
+  async fillTitle(title: string): Promise<void> {
+    await this.fillInline(this.drawerTitleInput(), title);
   }
 
   drawerDescriptionTextarea(): Locator {
-    return this.page.locator('.adhoc-drawer textarea[formcontrolname="description"]');
+    return this.page.locator('#adhocPanelDescription');
+  }
+
+  async fillDescription(text: string): Promise<void> {
+    await this.fillInline(this.drawerDescriptionTextarea(), text);
   }
 
   drawerUrgentCheckbox(): Locator {
-    return this.page.locator('.adhoc-drawer mat-checkbox[formcontrolname="urgent"]');
+    return this.page.locator('#adhocPanelUrgent');
   }
 
+  /**
+   * Haster on/off through the checkbox's own input: the mat-checkbox host fills the panel's width, so a click on
+   * its centre lands beside the box and label and toggles nothing.
+   */
+  async setUrgent(on: boolean): Promise<void> {
+    const input = this.drawerUrgentCheckbox().locator('input[type="checkbox"]');
+    await input.setChecked(on, { timeout: UI_TIMEOUT });
+    await expect(input).toBeChecked({ checked: on, timeout: UI_TIMEOUT });
+  }
+
+  drawerTagChip(tagName: string): Locator {
+    return this.panel().locator('[id^="adhocPanelTag-"]').filter({ hasText: tagName });
+  }
+
+  /** The tag chips that are on in the draft. */
   drawerSelectedTagChips(): Locator {
-    return this.page.locator('#ny-tags-valgt-wrap mat-chip');
-  }
-
-  drawerTagCheckbox(tagName: string): Locator {
-    return this.page.locator('#ny-sektion-tags mat-checkbox').filter({ hasText: tagName });
+    return this.panel().locator('[id^="adhocPanelTag-"][aria-pressed="true"]');
   }
 
   async selectDrawerTag(tagName: string): Promise<void> {
-    await this.drawerTagCheckbox(tagName).click();
+    await this.drawerTagChip(tagName).click();
   }
 
+  /** "Ny etiket" + "Tilføj": creates a global tag and selects it in the draft. */
   async createDrawerTag(tagName: string): Promise<void> {
-    await fillInDialog(this.page, this.page.locator('#ny-sektion-tags input'), tagName);
-    await this.page.locator('#ny-sektion-tags button', { hasText: 'Opret tag' }).click();
-    await this.page.waitForTimeout(800);
+    await this.fillInline(this.page.locator('#adhocPanelNewTag'), tagName);
+    await this.clickAndWaitForApi('create tag', 'POST', 'tags', this.page.locator('#adhocPanelNewTagBtn'));
+    await expect(this.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
-  /** The inner radio `<button>` of the Kun tildelte/Alle toggle - it carries `aria-checked`. */
-  executionRuleRadio(rule: 'assignedOnly' | 'everyone'): Locator {
-    const label = rule === 'assignedOnly' ? 'Kun tildelte' : 'Alle';
-    return this.page
-      .locator('#ny-sektion-tildeling .adhoc-execution-rule-toggle mat-button-toggle', { hasText: label })
-      .locator('button');
+  private async openAssigneePicker(): Promise<void> {
+    if (!(await this.page.locator('#adhocAssigneePicker').isVisible())) {
+      await this.page.locator('#adhocAssigneeAdd').click();
+      await this.page.locator('#adhocAssigneePicker').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    }
   }
 
-  async setExecutionRule(rule: 'assignedOnly' | 'everyone'): Promise<void> {
-    await this.expandSection('ny-sektion-tildeling');
-    await this.executionRuleRadio(rule).click({ timeout: UI_TIMEOUT });
-  }
-
-  drawerWorkerCheckbox(workerName: string): Locator {
-    return this.page.locator('#ny-sektion-tildeling mat-checkbox').filter({ hasText: workerName });
-  }
-
+  /** Tildelt > Tilføj > search the person and toggle the chip (pending until Udsend / create). */
   async assignDrawerWorker(workerName: string): Promise<void> {
-    await this.expandSection('ny-sektion-tildeling');
-    await this.drawerWorkerCheckbox(workerName).click();
+    await this.openAssigneePicker();
+    await this.fillInline(this.page.locator('#adhocAssigneeSearch'), workerName);
+    await this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeWorker-"]').filter({ hasText: workerName }).click();
+    await expect(this.page.locator('#adhocAssigneeBox .adhoc-assignee').filter({ hasText: workerName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
-  deadlineInput(): Locator {
-    return this.page.locator('.adhoc-drawer input[formcontrolname="deadline"]');
+  async assignGroup(groupName: string): Promise<void> {
+    await this.openAssigneePicker();
+    await this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeGroup-"]').filter({ hasText: groupName }).click();
   }
 
+  pendingSummary(): Locator {
+    return this.page.locator('#adhocPendingSummary');
+  }
+
+  async quickDeadline(which: 'today' | 'tomorrow' | 'week'): Promise<void> {
+    const id = { today: '#adhocDeadlineToday', tomorrow: '#adhocDeadlineTomorrow', week: '#adhocDeadlineWeek' }[which];
+    await this.page.locator(id).click();
+    await expect(this.page.locator(id)).toHaveAttribute('aria-pressed', 'true', { timeout: UI_TIMEOUT });
+  }
+
+  /** "Sæt dato" and the month grid: `month` is 1-12; moves month by month to the date, then picks it. */
   async pickDrawerDeadline(year: number, month: number, day: number): Promise<void> {
-    await this.expandSection('ny-sektion-deadline-paamindelse');
-    await this.page
-      .locator('.adhoc-drawer mat-form-field:has(input[formcontrolname="deadline"]) mat-datepicker-toggle')
-      .click();
-    await this.page.locator('.mat-datepicker-content').waitFor({ state: 'visible', timeout: 5000 });
-    await selectDateOnNewDatePicker(this.page, year, month, day);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const target = `${year}-${pad(month)}-${pad(day)}`;
+    await this.page.locator('#adhocDeadlinePick').click();
+    const calendar = this.page.locator('#adhocDeadlineCalendar');
+    await calendar.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    for (let i = 0; i < 24; i++) {
+      // The third week row always lies inside the shown month.
+      const shown = ((await calendar.locator('tbody tr').nth(2).locator('button[data-date]').first()
+        .getAttribute('data-date', { timeout: UI_TIMEOUT })) ?? '').slice(0, 7);
+      if (shown === target.slice(0, 7)) {
+        break;
+      }
+      await calendar.locator(shown < target.slice(0, 7) ? '#adhocCalNext' : '#adhocCalPrev').click();
+    }
+    await calendar.locator(`button[data-date="${target}"]`).click();
+    await calendar.waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
-  // ----- Drawer photos (#1099/#1100) -----------------------------------------
+  /** Mappe applies at once: `POST .../adhoc/tasks/move`. */
+  async moveTaskToFolderInPanel(folderLabel: string): Promise<void> {
+    await Promise.all([
+      this.waitForAdhocApi('move in panel', 'POST', 'tasks/move'),
+      selectValueInNgSelector(this.page, '#adhocPanelFolder', folderLabel),
+    ]);
+  }
 
-  /**
-   * The drawer's hidden photo picker - the `<input type="file">` inside
-   * `label.photo-upload-btn` (`adhoc-task-drawer.component.html`).
-   * `setInputFiles` works on a hidden input; same idiom as
-   * `w/calendar-attachments.spec.ts` with `#calendarEventAttachInput`.
-   * In EDIT mode the selection uploads immediately
-   * (`onFilesSelected` -> `POST .../adhoc/{id}/photos`), so the round-trip
-   * can be awaited; in CREATE mode it only queues a preview
-   * (`queuedPhotoThumbs()`).
-   */
+  /** Udsend: `POST .../adhoc/{id}/dispatch`; the panel closes on success. */
+  async dispatch(): Promise<void> {
+    await this.clickAndWaitForApi('dispatch', 'POST', '\\d+/dispatch', this.page.locator('#adhocDispatchBtn'));
+    await this.panel().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
+  }
+
+  historyRows(): Locator {
+    return this.page.locator('#adhocPanelHistory [data-type]');
+  }
+
+  async archiveTask(taskTitle: string): Promise<void> {
+    await this.openTask(taskTitle);
+    await this.clickAndWaitForApi('archive', 'POST', '\\d+/archive', this.page.locator('#adhocPanelArchive'));
+  }
+
+  async restoreTask(taskTitle: string): Promise<void> {
+    await this.openTask(taskTitle);
+    await this.clickAndWaitForApi('restore', 'POST', '\\d+/restore', this.page.locator('#adhocPanelRestore'));
+  }
+
+  /** Slet in the footer, the inline C8 bar, then `DELETE .../adhoc/{id}`; the panel closes. */
+  async deleteTask(taskTitle: string): Promise<void> {
+    await this.openTask(taskTitle);
+    await this.deleteOpenTask();
+  }
+
+  /** Deletes the task the panel shows (e.g. a copy that shares its source's title). */
+  async deleteOpenTask(): Promise<void> {
+    await this.page.locator('#adhocPanelDelete').click();
+    await this.page.locator('#adhocPanelDeleteBar').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await this.clickAndWaitForApi('delete', 'DELETE', '\\d+', this.page.locator('#adhocPanelDeleteConfirm'));
+    await this.panel().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
+  }
+
+  // ----- Panel photos (#1099/#1100; explicit add/remove, §10.3) ---------------
+
+  /** The panel's hidden photo picker; edit mode uploads at once, create mode queues a preview. */
   photoUploadInput(): Locator {
-    return this.page.locator('.adhoc-drawer .photo-upload-btn input[type="file"]');
+    return this.page.locator('#adhocPanelPhotoInput');
   }
 
-  /** Existing (server-side) photo thumbnails in the open drawer. */
+  /** Existing (server-side) photo thumbnails in the open panel. */
   photoThumbs(): Locator {
-    return this.page.locator('.adhoc-drawer [data-e2e="adhoc-photo-thumb"]');
+    return this.panel().locator('span.adhoc-photo[id^="adhocPanelPhoto-"]');
   }
 
-  /** Queued (create-mode, not yet uploaded) photo preview thumbnails. */
+  /** Queued (create-mode, not yet uploaded) photo previews. */
   queuedPhotoThumbs(): Locator {
-    return this.page.locator('.adhoc-drawer [data-e2e="adhoc-photo-thumb-queued"]');
+    return this.panel().locator('span.adhoc-photo[id^="adhocPanelQueuedPhoto-"]');
   }
 
-  /** The always-visible delete-X on the `index`-th existing photo thumbnail. */
   photoDeleteBtn(index = 0): Locator {
-    return this.photoThumbs().nth(index).locator('[data-e2e="adhoc-photo-delete-btn"]');
+    return this.photoThumbs().nth(index).locator('.adhoc-photo__remove');
   }
 
-  /** The delete-X on the `index`-th queued (create-mode) preview thumbnail. */
   queuedPhotoDeleteBtn(index = 0): Locator {
-    return this.queuedPhotoThumbs().nth(index).locator('[data-e2e="adhoc-photo-delete-btn"]');
+    return this.queuedPhotoThumbs().nth(index).locator('.adhoc-photo__remove');
   }
 
   /** "Slet" in the "Slet billede?" confirm modal. */
@@ -747,26 +782,28 @@ export class BackendConfigurationAdhocPage {
   }
 
   /**
-   * Clicks the delete-X on a photo thumbnail and confirms the "Slet
-   * billede?" modal. Existing-photo removal is only STAGED here - it is
-   * applied server-side when the drawer is saved (`saveDrawer()`); queued
-   * previews disappear immediately.
+   * The remove-X, then "Slet" in "Slet billede?". An existing photo is deleted at once
+   * (`DELETE .../adhoc/{id}/photos/{photoId}`); a queued preview just goes.
    */
   async deletePhoto(index = 0, kind: 'existing' | 'queued' = 'existing'): Promise<void> {
     const deleteBtn = kind === 'queued' ? this.queuedPhotoDeleteBtn(index) : this.photoDeleteBtn(index);
     await deleteBtn.click();
-    await this.photoDeleteConfirmBtn().waitFor({ state: 'visible', timeout: 5000 });
-    await this.photoDeleteConfirmBtn().click();
-    await this.photoDeleteConfirmBtn().waitFor({ state: 'detached', timeout: 5000 });
+    await this.photoDeleteConfirmBtn().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    if (kind === 'existing') {
+      await this.clickAndWaitForApi('remove photo', 'DELETE', '\\d+/photos/\\d+', this.photoDeleteConfirmBtn());
+    } else {
+      await this.photoDeleteConfirmBtn().click();
+    }
+    await this.photoDeleteConfirmBtn().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
-  /** Clicks the delete-X but cancels the confirm modal - the photo must survive. */
+  /** The remove-X, but "Annuller" in the confirm modal - the photo stays. */
   async cancelPhotoDelete(index = 0, kind: 'existing' | 'queued' = 'existing'): Promise<void> {
     const deleteBtn = kind === 'queued' ? this.queuedPhotoDeleteBtn(index) : this.photoDeleteBtn(index);
     await deleteBtn.click();
-    await this.photoDeleteCancelBtn().waitFor({ state: 'visible', timeout: 5000 });
+    await this.photoDeleteCancelBtn().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await this.photoDeleteCancelBtn().click();
-    await this.photoDeleteCancelBtn().waitFor({ state: 'detached', timeout: 5000 });
+    await this.photoDeleteCancelBtn().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
   // ----- #1565 helpers: login, adhoc API waits -------------------------------
@@ -803,73 +840,57 @@ export class BackendConfigurationAdhocPage {
     await Promise.all([this.waitForAdhocApi(label, method, pathRegex), target.click()]);
   }
 
-  // ----- Drawer comments (#1565) ---------------------------------------------
+  // ----- Panel comments (C10) --------------------------------------------------
 
-  /** The drawer's comment section - rendered in view and edit mode only, never in create mode. */
+  /** Kommentarer - edit mode only, never in create mode. */
   commentSection(): Locator {
-    return this.page.locator('.adhoc-drawer .adhoc-drawer__comments');
+    return this.page.locator('#adhocPanelCommentsBox');
   }
 
-  /**
-   * The drawer's comment list (`.comment-row`). The add-comment box
-   * `#ny-komm-ny` is edit-mode only, and posting a comment is immediate: it
-   * does not wait for "Gem ændringer".
-   */
   commentRows(): Locator {
-    return this.commentSection().locator('.comment-row');
+    return this.commentSection().locator('.adhoc-comment');
   }
 
   commentTexts(): Locator {
-    return this.commentRows().locator('.comment-row__text');
+    return this.commentRows().locator('.adhoc-comment__text');
   }
 
   commentComposer(): Locator {
-    return this.commentSection().locator('#ny-komm-ny');
+    return this.page.locator('#adhocPanelCommentInput');
   }
 
-  /** Types `text` into the edit-mode comment box and posts it, awaiting `POST .../adhoc/{id}/comments`. */
+  /** Types `text` and presses Enter (posts at once, no Gem), awaiting `POST .../adhoc/{id}/comments`. */
   async addComment(text: string): Promise<void> {
-    await fillInDialog(this.page, this.commentComposer().locator('textarea'), text);
-    await this.clickAndWaitForApi('add comment', 'POST', '\\d+/comments', this.commentComposer().locator('button'));
+    await this.fillInline(this.commentComposer(), text);
+    await Promise.all([this.waitForAdhocApi('add comment', 'POST', '\\d+/comments'), this.commentComposer().press('Enter')]);
   }
 
   /**
-   * Opens `taskTitle`'s drawer from its row menu. Both actions re-fetch the
-   * task by id (`GET .../adhoc/{id}`) before the drawer opens, so the
-   * drawer always shows server state.
-   */
-  async openTaskFromRowMenu(taskTitle: string, mode: 'view' | 'edit'): Promise<void> {
-    await this.openRowMenu(taskTitle);
-    await (mode === 'view' ? this.viewMenuItem() : this.editMenuItem()).click();
-    await this.drawerRoot().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-  }
-
-  /**
-   * Copies `taskTitle` from its row menu and confirms the copy modal. The
-   * copy exists server-side as soon as `POST .../adhoc/{id}/copy` returns;
-   * the edit drawer then opens on the copy (which still has the source's
-   * title).
+   * "…" > "Kopiér opgave" in the panel, then the copy modal. The copy exists as soon as
+   * `POST .../adhoc/{id}/copy` returns; the panel then opens on the copy (same title).
    */
   async copyTask(taskTitle: string, withComments: boolean): Promise<void> {
-    await this.openRowMenu(taskTitle);
-    await this.copyMenuItem().click();
+    await this.openTask(taskTitle);
+    const sourceId = await this.panel().getAttribute('data-task-id', { timeout: UI_TIMEOUT });
+    await this.page.locator('#adhocPanelMore').click();
+    await this.page.locator('.cdk-overlay-container #adhocPanelCopy').click();
     const confirmBtn = withComments ? this.copyWithCommentsBtn() : this.copyWithoutCommentsBtn();
     await confirmBtn.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await this.clickAndWaitForApi('copy adhoc task', 'POST', '\\d+/copy', confirmBtn);
-    await this.drawerRoot().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await expect(this.panel()).not.toHaveAttribute('data-task-id', sourceId as string, { timeout: UI_TIMEOUT });
+    await expect(this.drawerTitleInput()).toHaveValue(taskTitle, { timeout: UI_TIMEOUT });
   }
 
-  /** Creates a task on `propertyName` from the "Ny opgave" drawer, ticking each of `tags` (which must already exist). */
+  /** Creates a task on `propertyName` from "Ny opgave", ticking each of `tags` (which must already exist). */
   async createTaskWithTags(propertyName: string, title: string, tags: string[]): Promise<void> {
     await this.openNewTask();
     await this.selectDrawerProperty(propertyName);
-    await fillInDialog(this.page, this.drawerTitleInput(), title);
+    await this.fillTitle(title);
     for (const tag of tags) {
       await this.selectDrawerTag(tag);
       await expect(this.drawerSelectedTagChips().filter({ hasText: tag })).toBeVisible({ timeout: UI_TIMEOUT });
     }
     await this.saveDrawer(true);
-    await expect(this.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
   // ----- Tag delete in the filter popup (#1565) --------------------------------
@@ -894,55 +915,44 @@ export class BackendConfigurationAdhocPage {
     );
   }
 
+  /** Gem in the draft bar (edit mode). */
   drawerSaveBtn(): Locator {
-    return this.page.locator('#adhocDrawerSaveBtn');
+    return this.page.locator('#adhocDraftSave');
   }
 
-  /** Saves an existing task from the edit drawer, awaiting `PUT .../adhoc/{id}`. */
+  /** Gem: `PUT .../adhoc/{id}`; the panel stays open and the draft bar goes. */
   async saveEditedDrawer(): Promise<void> {
     await this.clickAndWaitForApi('update adhoc task', 'PUT', '\\d+', this.drawerSaveBtn());
-    await this.drawerRoot().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
+    await this.page.locator('#adhocDraftBar').waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
-  /** Saves the drawer; `waitForCreate` awaits the `POST .../adhoc/` create round-trip (create mode only). */
+  /**
+   * Create mode: "Opret opgave" / "Opret og udsend" (`POST .../adhoc/`), then the panel closes. Edit mode: Gem.
+   * Without recipients a new web task lands in Til fordeling (WS-O O7).
+   */
   async saveDrawer(waitForCreate = false): Promise<void> {
+    if ((await this.panel().getAttribute('data-mode', { timeout: UI_TIMEOUT })) !== 'create') {
+      await this.saveEditedDrawer();
+      return;
+    }
+    const create = this.page.locator('#adhocPanelCreate');
     if (waitForCreate) {
       await Promise.all([
         waitForApiResponse(
           this.page,
-          'POST /api/backend-configuration-pn/adhoc/ (save adhoc task)',
+          'POST /api/backend-configuration-pn/adhoc/ (create adhoc task)',
           (r) => r.url().endsWith('/api/backend-configuration-pn/adhoc/') && r.request().method() === 'POST',
           API_TIMEOUT,
         ),
-        this.drawerSaveBtn().click(),
+        create.click(),
       ]);
     } else {
-      await this.drawerSaveBtn().click();
+      await create.click();
     }
-    await this.drawerRoot().waitFor({ state: 'detached', timeout: 15000 });
+    await this.panel().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
-  // ----- Modals: delete / copy / complete ---------------------------------------
-
-  deleteConfirmBtn(): Locator {
-    return this.page.locator('#adhocDeleteConfirmBtn');
-  }
-
-  deleteCancelBtn(): Locator {
-    return this.page.locator('#adhocDeleteCancelBtn');
-  }
-
-  async confirmDelete(): Promise<void> {
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'DELETE /api/backend-configuration-pn/adhoc/ (delete adhoc task)',
-        (r) => r.url().includes('/api/backend-configuration-pn/adhoc/') && r.request().method() === 'DELETE',
-        API_TIMEOUT,
-      ),
-      this.deleteConfirmBtn().click(),
-    ]);
-  }
+  // ----- Modals: copy / complete ----------------------------------------------------
 
   copyWithCommentsBtn(): Locator {
     return this.page.locator('#adhocCopyWithCommentsBtn');

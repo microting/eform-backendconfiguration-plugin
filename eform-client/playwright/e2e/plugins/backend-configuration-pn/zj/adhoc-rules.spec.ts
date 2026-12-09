@@ -5,7 +5,7 @@ import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../Back
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk } from '../archive-api-helpers';
 import { customerDatabase, runMariadbSql } from '../db-helpers';
-import { UI_TIMEOUT } from '../wait-helpers';
+import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 
 /**
  * Adhoc M6 WS-P (spec §18 Web 6, §7.5 R-2, §9 W33): the Regler tab. The rule card with its switch, the meaning box
@@ -56,14 +56,6 @@ function countRulePuts(page: Page): () => number {
   return () => puts;
 }
 
-/**
- * Waits for the running CSS transitions to end. The chips transition their background-color for 0.18 s but switch
- * their text colour at once, so a capture right after a click shows white text on the old grey background.
- */
-async function settleTransitions(page: Page): Promise<void> {
-  await page.evaluate(() => Promise.allSettled(
-    document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
-}
 
 /** At phone width the shell's side navigation is an overlay: close it and wait until it has left the view. */
 async function closeSideNav(page: Page): Promise<void> {

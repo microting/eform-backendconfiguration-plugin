@@ -1,0 +1,263 @@
+<aside
+  #panelRoot
+  id="adhocPanel"
+  class="adhoc-panel"
+  role="complementary"
+  tabindex="-1"
+  [attr.aria-label]="'Task panel' | translate"
+  [attr.data-mode]="mode"
+  [attr.data-task-id]="task?.id ?? null"
+>
+  <!-- Header -->
+  <div class="adhoc-panel__head">
+    <span class="adhoc-panel__title" id="adhocPanelHeader">
+      <ng-container *ngIf="isCreate; else createdBy">{{ 'New task' | translate }}</ng-container>
+      <ng-template #createdBy>{{ headerText }}</ng-template>
+    </span>
+    <ng-container *ngIf="!isCreate && task">
+      <button mat-icon-button type="button" id="adhocPanelMore" [matMenuTriggerFor]="moreMenu"
+              [attr.aria-label]="'More actions' | translate">
+        <mat-icon>more_horiz</mat-icon>
+      </button>
+      <mat-menu #moreMenu="matMenu">
+        <button mat-menu-item id="adhocPanelCopy" (click)="onCopy()">
+          <mat-icon>content_copy</mat-icon>
+          <span>{{ 'Copy task' | translate }}</span>
+        </button>
+      </mat-menu>
+    </ng-container>
+    <button mat-icon-button type="button" id="adhocPanelClose" [attr.aria-label]="'Close' | translate" (click)="requestClose()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <!-- "Kassér ændringer?" (controller ruling O4) -->
+  <app-adhoc-confirm-bar
+    *ngIf="leavePrompt"
+    kind="warning"
+    barId="adhocPanelBlocked"
+    textId="adhocPanelBlockedReason"
+    cancelId="adhocPanelDiscardCancel"
+    confirmId="adhocPanelDiscardConfirm"
+    [text]="leaveReasonText"
+    [question]="'Discard changes?' | translate"
+    [cancelLabel]="'Cancel' | translate"
+    [confirmLabel]="'Discard' | translate"
+    (cancel)="onKeepEditing()"
+    (confirm)="onDiscard()"></app-adhoc-confirm-bar>
+
+  <ng-container *ngIf="isCreate || task">
+    <!-- Fields, in mockup order -->
+    <label class="adhoc-panel__field">
+      <span class="adhoc-panel__label">{{ 'Task text' | translate }}</span>
+      <input type="text" id="adhocPanelTitle" class="adhoc-panel__input adhoc-panel__input--title"
+             [disabled]="fieldsDisabled"
+             [ngModel]="draft.title" (ngModelChange)="patchDraft({title: $event})" />
+    </label>
+
+    <!-- The selects sit in mat-form-field as the toolbar's do (the platform's select look in both themes); each takes
+         its grid cell's width (.adhoc-panel__select in eform-angular-frontend's _adhoc.scss, #8279). -->
+    <div class="adhoc-panel__row2">
+      <mat-form-field class="adhoc-panel__select">
+        <mat-label>{{ 'Property' | translate }}</mat-label>
+        <mtx-select id="adhocPanelProperty"
+                    [items]="adhocStateService.properties"
+                    bindLabel="name"
+                    bindValue="id"
+                    [clearable]="false"
+                    [disabled]="fieldsDisabled"
+                    [ngModel]="draft.propertyId"
+                    (ngModelChange)="onPropertyChange($event)"></mtx-select>
+      </mat-form-field>
+      <mat-form-field class="adhoc-panel__select">
+        <mat-label>{{ 'Area' | translate }}</mat-label>
+        <mtx-select id="adhocPanelArea"
+                    [items]="areas"
+                    bindLabel="name"
+                    bindValue="id"
+                    [clearable]="true"
+                    [disabled]="fieldsDisabled || draft.propertyId == null"
+                    [ngModel]="draft.areaId"
+                    (ngModelChange)="patchDraft({areaId: $event ?? null})"></mtx-select>
+      </mat-form-field>
+    </div>
+
+    <div class="adhoc-panel__field">
+      <span class="adhoc-panel__label">{{ 'Deadline' | translate }}</span>
+      <app-adhoc-deadline-picker
+        [value]="draft.deadline"
+        [timeZone]="timeZone"
+        [disabled]="fieldsDisabled"
+        (valueChange)="onDeadlineChange($event)"></app-adhoc-deadline-picker>
+    </div>
+
+    <mat-checkbox id="adhocPanelUrgent" class="adhoc-panel__urgent"
+                  [disabled]="fieldsDisabled"
+                  [ngModel]="draft.urgent" (ngModelChange)="patchDraft({urgent: $event})">
+      {{ 'Urgent' | translate }}
+    </mat-checkbox>
+
+    <div class="adhoc-panel__field">
+      <span class="adhoc-panel__label">{{ 'Tags' | translate }}</span>
+      <div class="adhoc-panel__chips">
+        <button type="button" class="chip" *ngFor="let tag of tagOptions; trackBy: trackById"
+                [id]="'adhocPanelTag-' + tag.id"
+                [class.chip-selected]="isTagSelected(tag.id)"
+                [attr.aria-pressed]="isTagSelected(tag.id)"
+                [disabled]="fieldsDisabled"
+                (click)="onToggleTag(tag.id)">
+          <mat-icon *ngIf="isTagSelected(tag.id)" class="adhoc-panel__chip-icon">check</mat-icon>
+          {{ tag.name }}
+        </button>
+      </div>
+      <div class="adhoc-panel__inline" *ngIf="actions.canCreateTag && !fieldsDisabled">
+        <input type="text" id="adhocPanelNewTag" class="adhoc-panel__input"
+               [placeholder]="'New tag' | translate" [attr.aria-label]="'New tag' | translate"
+               [(ngModel)]="newTagName" (keydown.enter)="onCreateTag()" />
+        <button type="button" class="btn-secondary" id="adhocPanelNewTagBtn" [disabled]="!newTagName.trim()" (click)="onCreateTag()">
+          {{ 'Add' | translate }}
+        </button>
+      </div>
+    </div>
+
+    <label class="adhoc-panel__field">
+      <span class="adhoc-panel__label">{{ 'Description' | translate }}</span>
+      <textarea id="adhocPanelDescription" class="adhoc-panel__textarea" rows="3"
+                [placeholder]="'Add description' | translate"
+                [disabled]="fieldsDisabled"
+                [ngModel]="draft.description" (ngModelChange)="patchDraft({description: $event})"></textarea>
+    </label>
+
+    <div class="adhoc-panel__field">
+      <span class="adhoc-panel__label">{{ 'Pictures' | translate }}</span>
+      <app-adhoc-panel-photos
+        [photos]="photos"
+        [queued]="queuedPhotos"
+        [disabled]="fieldsDisabled"
+        (add)="onAddPhotos($event)"
+        (remove)="onRemovePhoto($event)"
+        (removeQueued)="onRemoveQueuedPhoto($event)"
+        (view)="onViewPhotos($event)"></app-adhoc-panel-photos>
+    </div>
+
+    <!-- Draft bar: only when dirty -->
+    <div class="adhoc-panel__draft-bar" id="adhocDraftBar" *ngIf="!isCreate && dirty">
+      <span class="adhoc-panel__draft-text">{{ 'Changes are not saved' | translate }}</span>
+      <button type="button" class="btn-cancel" id="adhocDraftUndo" (click)="onUndo()">{{ 'Undo' | translate }}</button>
+      <button type="button" class="btn-primary" id="adhocDraftSave" [disabled]="saving" (click)="onSave()">
+        <mat-icon>save</mat-icon>
+        <span>{{ 'Save' | translate }}</span>
+      </button>
+    </div>
+
+    <!-- Mappe: applies at once -->
+    <div class="adhoc-panel__box" id="adhocPanelFolderBox">
+      <mat-form-field class="adhoc-panel__select">
+        <mat-label>{{ 'Folder' | translate }}</mat-label>
+        <mtx-select id="adhocPanelFolder"
+                    [items]="folderItems"
+                    bindLabel="label"
+                    bindValue="id"
+                    [clearable]="false"
+                    [searchable]="true"
+                    [disabled]="!actions.canMoveFolder"
+                    [ngModel]="folderValue"
+                    (ngModelChange)="onFolderChange($event)">
+          <ng-template ng-option-tmp let-item="item">
+            <span [style.padding-left.px]="item.depth > 1 ? (item.depth - 1) * 16 : 0">{{ item.label }}</span>
+          </ng-template>
+        </mtx-select>
+      </mat-form-field>
+    </div>
+
+    <app-adhoc-assignee-box
+      [current]="current"
+      [pending]="pending"
+      [workers]="workers"
+      [groups]="groups"
+      [disabled]="!isCreate && !actions.canDispatch"
+      (pendingChange)="onPendingChange($event)"></app-adhoc-assignee-box>
+
+    <!-- Ny opgave (Web 3): one button, its label follows the recipients -->
+    <div class="adhoc-panel__dispatch" id="adhocCreateBlock" *ngIf="isCreate">
+      <div class="adhoc-panel__dispatch-actions">
+        <button type="button" class="btn-primary btn-primary--icon-left" id="adhocPanelCreate"
+                [disabled]="!canCreate" (click)="onCreate()">
+          <mat-icon>{{ hasPending ? 'send' : 'add' }}</mat-icon>
+          <span>{{ createLabelKey | translate }}</span>
+        </button>
+      </div>
+      <span class="helper-text" id="adhocCreateHint" *ngIf="!hasPending">
+        {{ 'Without recipients the task lands in To distribute.' | translate }}
+      </span>
+    </div>
+
+    <ng-container *ngIf="!isCreate">
+      <app-adhoc-panel-comments
+        [comments]="task?.comments ?? []"
+        [timeZone]="timeZone"
+        [canComment]="actions.canComment"
+        [sending]="commentSending"
+        (send)="onSendComment($event)"></app-adhoc-panel-comments>
+
+      <!-- Udsend (Web 4) -->
+      <div class="adhoc-panel__dispatch" id="adhocDispatchBlock" *ngIf="actions.canDispatch">
+        <div class="adhoc-panel__dispatch-actions">
+          <button type="button" class="btn-cancel" id="adhocDispatchCancel" *ngIf="recipientsChanged" (click)="onCancelRecipients()">
+            {{ 'Cancel' | translate }}
+          </button>
+          <button type="button" class="btn-primary btn-primary--icon-left" id="adhocDispatchBtn"
+                  [disabled]="!canSendDispatch" (click)="onDispatch()">
+            <mat-icon>send</mat-icon>
+            <span>{{ actions.dispatchLabelKey | translate }}</span>
+          </button>
+        </div>
+        <span class="helper-text" id="adhocDispatchHint" *ngIf="dispatchHintKey">{{ dispatchHintKey | translate }}</span>
+      </div>
+
+      <div class="adhoc-panel__box" id="adhocPanelHistoryBox">
+        <span class="adhoc-panel__heading">{{ 'History' | translate }}</span>
+        <div id="adhocPanelHistory" class="adhoc-panel__history">
+          <div class="adhoc-panel__history-row" *ngFor="let row of historyRows" [attr.data-type]="row.type">{{ row.text }}</div>
+        </div>
+      </div>
+
+      <!-- Slet (C8) -->
+      <app-adhoc-confirm-bar
+        *ngIf="deleteConfirm"
+        kind="error"
+        barId="adhocPanelDeleteBar"
+        cancelId="adhocPanelDeleteCancel"
+        confirmId="adhocPanelDeleteConfirm"
+        [text]="'Delete the task? It cannot be restored. Comments and pictures are deleted too.' | translate"
+        [cancelLabel]="'Cancel' | translate"
+        [confirmLabel]="'Delete' | translate"
+        (cancel)="onDeleteCancel()"
+        (confirm)="onDeleteConfirm()"></app-adhoc-confirm-bar>
+
+      <div class="adhoc-panel__footer" id="adhocPanelFooter">
+        <button type="button" class="btn-primary btn-primary--icon-left adhoc-panel__complete" id="adhocPanelComplete"
+                *ngIf="actions.showComplete" (click)="onComplete()">
+          <mat-icon>check</mat-icon>
+          <span>{{ 'Mark as done' | translate }}</span>
+        </button>
+        <button type="button" class="btn-secondary btn-secondary--icon-left" id="adhocPanelArchive"
+                *ngIf="actions.showArchive" (click)="onArchive()">
+          <mat-icon>inventory_2</mat-icon>
+          <span>{{ 'Archive task' | translate }}</span>
+        </button>
+        <button type="button" class="btn-secondary btn-secondary--icon-left" id="adhocPanelRestore"
+                *ngIf="actions.showRestore" (click)="onRestore()">
+          <mat-icon>unarchive</mat-icon>
+          <span>{{ 'Restore' | translate }}</span>
+        </button>
+        <span class="adhoc-panel__spacer"></span>
+        <button type="button" class="btn-quiet adhoc-panel__delete" id="adhocPanelDelete"
+                *ngIf="actions.canDelete" (click)="onDeleteAsk()">
+          <mat-icon>delete</mat-icon>
+          <span>{{ 'Delete' | translate }}</span>
+        </button>
+      </div>
+    </ng-container>
+  </ng-container>
+</aside>

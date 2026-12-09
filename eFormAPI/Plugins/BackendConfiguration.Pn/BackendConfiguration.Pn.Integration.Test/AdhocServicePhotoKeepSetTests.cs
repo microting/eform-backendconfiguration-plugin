@@ -24,6 +24,11 @@ namespace BackendConfiguration.Pn.Integration.Test;
 [TestFixture]
 public class AdhocServicePhotoKeepSetTests : TestBaseSetup
 {
+    /// <summary>Written before web creates without recipients landed in Til fordeling (WS-O O7): keep them in "ny".</summary>
+    [SetUp]
+    public Task KeepWebCreatesWithoutRecipientsInNew() =>
+        AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, false);
+
     // SDK site ids no seeded PropertyWorker row uses.
     private const int Creator = 73001;
     private const int Recipient = 73003;

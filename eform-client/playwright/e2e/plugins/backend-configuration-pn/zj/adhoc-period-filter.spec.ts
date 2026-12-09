@@ -4,14 +4,14 @@ import { BackendConfigurationPropertiesPage } from '../BackendConfigurationPrope
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk } from '../archive-api-helpers';
 import { customerDatabase, runMariadbSql } from '../db-helpers';
-import { UI_TIMEOUT } from '../wait-helpers';
+import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 
 /**
  * Adhoc M6 WS-P (spec §18 Web 5): the period row of Udførte and Arkiverede. "90 dage" by default; "30 dage" leaves
  * out a task completed 40 days ago and the request carries the matching completedFrom/completedTo; Åbne has no
- * period row and sends null; back on Udførte the period is still "30 dage"; Arkivér from the row menu (P6) lands the
+ * period row and sends null; back on Udførte the period is still "30 dage"; Arkivér from the side panel lands the
  * task on Arkiverede under the same period. Ends with both-theme screenshots (CI artifact adhoc-rules-screenshots).
- * The tasks are created through the admin API; one is completed through the row menu, one through the API.
+ * The tasks are created through the admin API; one is completed through the side panel, one through the API.
  */
 const API = '/api/backend-configuration-pn/adhoc';
 const rand = generateRandmString(6).toLowerCase();
@@ -34,7 +34,7 @@ async function login(page: Page): Promise<BackendConfigurationAdhocPage> {
 }
 
 test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
-  test('seed: property, three tasks, two completed (one through the row menu)', async ({ page }) => {
+  test('seed: property, three tasks, two completed (one through the side panel)', async ({ page }) => {
     // UI login + property (~30 s), four API calls, one complete modal.
     test.setTimeout(90000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
@@ -48,7 +48,10 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     const propertyId = properties.model.find((p: { name: string }) => p.name === property.name)?.id;
     expect(propertyId, `property ${property.name}`).toBeTruthy();
     for (const title of [recent, old, open]) {
-      const created = await callOk(page.request, 'POST', `${API}/`, token, `creating ${title}`, { data: { title, propertyId } });
+      // executionRule 1 (everyone) counts as recipients: the task is open (ny) and can be completed. Without any, a web
+      // create waits in Til fordeling (WS-O O7), where completing is an invalid transition.
+      const created = await callOk(page.request, 'POST', `${API}/`, token, `creating ${title}`,
+        { data: { title, propertyId, executionRule: 1 } });
       ids[title] = created.model.id;
     }
     await callOk(page.request, 'POST', `${API}/${ids[old]}/completed`, token, `completing ${old}`, { data: { completed: true } });
@@ -101,7 +104,7 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     await expect(adhocPage.row(old)).toHaveCount(0, { timeout: UI_TIMEOUT });
   });
 
-  test('Arkivér from the row menu; Arkiverede lists it under the current period', async ({ page }) => {
+  test('Arkivér from the side panel; Arkiverede lists it under the current period', async ({ page }) => {
     test.setTimeout(60000);
     const adhocPage = await login(page);
     await adhocPage.selectTab('done');
@@ -153,14 +156,6 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
   });
 });
 
-/**
- * Waits for the running CSS transitions to end. The chips transition their background-color for 0.18 s but switch
- * their text colour at once, so a capture right after a click shows white text on the old grey background.
- */
-async function settleTransitions(page: Page): Promise<void> {
-  await page.evaluate(() => Promise.allSettled(
-    document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
-}
 
 /** At phone width the shell's side navigation is an overlay: close it and wait until it has left the view. */
 async function closeSideNav(page: Page): Promise<void> {

@@ -64,6 +64,36 @@ describe('adhocEventText', () => {
     expect(text).toContain('list=Mette Hansen, 6, #3');
   });
 
+  it('redispatched_withoutRemovedOrComment_hasNoSuffixes', () => {
+    const text = adhocEventText(event({type: 5, addedSiteIds: [5]}), viewer, t, () => 'Jane Doe');
+    expect(text).toContain('AdhocEventRedispatched');
+    expect(text).not.toContain('AdhocEventRemovedSuffix');
+    expect(text).not.toContain('AdhocEventWithComment');
+  });
+
+  it('redispatched_withRemovedAndComment_hasBoth', () => {
+    const text = adhocEventText(event({type: 5, addedSiteIds: [5], removedSiteIds: [6], comment: 'Husk stigen'}),
+      viewer, t, (id) => (id === 6 ? 'John Smith' : 'Jane Doe'));
+    expect(text).toContain('AdhocEventRemovedSuffix removed=John Smith');
+    expect(text.endsWith('AdhocEventWithComment')).toBe(true);
+  });
+
+  it('dispatched_groupsByName_viaResolver', () => {
+    const text = adhocEventText(event({type: 4, addedSiteIds: [5], addedGroupIds: [3, 4]}), viewer, t,
+      () => 'Jane Doe', (id) => (id === 3 ? 'Teknik' : ''));
+    expect(text).toContain('list=Jane Doe, Teknik, #4');
+  });
+
+  it('redispatched_deadlineCleared_saysTheDeadlineWent', () => {
+    const text = adhocEventText(event({type: 5, addedSiteIds: [5], comment: 'x', deadlineCleared: true}), viewer, t, () => 'Jane Doe');
+    expect(text.endsWith('AdhocEventWithCommentAdhocEventDeadlineCleared')).toBe(true);
+    expect(adhocEventText(event({type: 4, addedSiteIds: [5]}), viewer, t)).not.toContain('AdhocEventDeadlineCleared');
+  });
+
+  it('seen_showsTime', () => {
+    expect(adhocEventText(event({type: 13}), viewer, t)).toContain('AdhocEventSeen name=Jane Doe|at=15.01 14.05|time=14.05');
+  });
+
   it('skips photo events', () => {
     expect(isVisibleAdhocEvent(event({type: 15}))).toBe(false);
     expect(isVisibleAdhocEvent(event({type: 16}))).toBe(false);

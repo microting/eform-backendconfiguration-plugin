@@ -1,0 +1,66 @@
+<div class="adhoc-panel__box" id="adhocAssigneeBox">
+  <div class="adhoc-panel__box-head">
+    <span class="adhoc-panel__heading">{{ 'Assigned to' | translate }}</span>
+    <button type="button" id="adhocAssigneeAdd" class="btn-quiet adhoc-panel__box-action" *ngIf="!disabled"
+            [attr.aria-expanded]="pickerOpen" (click)="togglePicker()">
+      <mat-icon>add</mat-icon>
+      {{ 'Add' | translate }}
+    </button>
+  </div>
+
+  <div class="adhoc-assignees" *ngIf="chips.length; else noOne">
+    <span *ngFor="let chip of chips"
+          class="tag adhoc-assignee"
+          [class.tag-success]="chip.added"
+          [class.adhoc-tag--removed]="chip.removed"
+          [attr.data-kind]="chip.kind"
+          [attr.data-id]="chip.id">
+      <mat-icon *ngIf="chip.kind === 'group'" class="adhoc-assignee__icon">group</mat-icon>
+      <span class="adhoc-assignee__name">{{ chip.name }}</span>
+      <button type="button" class="adhoc-assignee__remove" *ngIf="!disabled && !chip.removed"
+              [id]="'adhocAssigneeRemove-' + chip.kind + '-' + chip.id"
+              [attr.aria-label]="'Remove {{name}}' | translate: {name: chip.name}"
+              (click)="remove(chip)">
+        <mat-icon>close</mat-icon>
+      </button>
+    </span>
+  </div>
+  <ng-template #noOne>
+    <div class="helper-text" id="adhocAssigneeNone">{{ 'No one assigned' | translate }}</div>
+  </ng-template>
+
+  <div class="helper-text adhoc-pending-summary" id="adhocPendingSummary" *ngIf="addedNames || removedNames">
+    <span class="adhoc-pending-summary__added" *ngIf="addedNames">{{ 'New: {{names}}.' | translate: {names: addedNames} }}</span>
+    <span class="adhoc-pending-summary__removed" *ngIf="removedNames">{{ 'Removed: {{names}}.' | translate: {names: removedNames} }}</span>
+  </div>
+
+  <div class="adhoc-assignee-picker" id="adhocAssigneePicker" *ngIf="pickerOpen && !disabled">
+    <ng-container *ngIf="groups.length">
+      <div class="adhoc-assignee-picker__label">{{ 'Groups' | translate }}</div>
+      <div class="adhoc-assignee-picker__chips">
+        <button type="button" class="chip" *ngFor="let group of groups"
+                [id]="'adhocAssigneeGroup-' + group.id"
+                [class.chip-selected]="isGroupPending(group.id)"
+                [attr.aria-pressed]="isGroupPending(group.id)"
+                (click)="toggleGroup(group.id)">
+          <mat-icon class="adhoc-assignee__icon">group</mat-icon>
+          {{ group.name }}
+        </button>
+      </div>
+    </ng-container>
+    <div class="adhoc-assignee-picker__label">{{ 'Employees' | translate }}</div>
+    <input type="search" id="adhocAssigneeSearch" class="adhoc-panel__input"
+           [(ngModel)]="search"
+           [placeholder]="'Search employee' | translate"
+           [attr.aria-label]="'Search employee' | translate" />
+    <div class="adhoc-assignee-picker__chips">
+      <button type="button" class="chip" *ngFor="let worker of filteredWorkers"
+              [id]="'adhocAssigneeWorker-' + worker.workerId"
+              [class.chip-selected]="isSitePending(worker.workerId)"
+              [attr.aria-pressed]="isSitePending(worker.workerId)"
+              (click)="toggleSite(worker.workerId)">
+        {{ worker.displayName }}
+      </button>
+    </div>
+  </div>
+</div>

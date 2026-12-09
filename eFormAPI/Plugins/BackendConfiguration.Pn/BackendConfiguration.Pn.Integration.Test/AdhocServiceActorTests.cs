@@ -19,6 +19,11 @@ namespace BackendConfiguration.Pn.Integration.Test;
 [TestFixture]
 public class AdhocServiceActorTests : TestBaseSetup
 {
+    /// <summary>Written before web creates without recipients landed in Til fordeling (WS-O O7): keep them in "ny".</summary>
+    [SetUp]
+    public Task KeepWebCreatesWithoutRecipientsInNew() =>
+        AdhocTestKit.SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext!, false);
+
     private static int _nextSite = 83000;
 
     private static int NewSite() => Interlocked.Increment(ref _nextSite);

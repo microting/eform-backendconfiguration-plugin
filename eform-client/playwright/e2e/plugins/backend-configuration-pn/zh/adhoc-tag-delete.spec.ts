@@ -48,6 +48,8 @@ test.describe.serial('Adhoc overblik — tag delete from the filter popup (#1565
 
     await adhocPage.createTaskWithTags(property.name, taggedTitle, [doomedTag, keptTag]);
     await adhocPage.createTaskWithTags(property.name, untaggedTitle, []);
+    // No recipients: both tasks wait in Til fordeling (WS-O O7).
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.columnCell(taggedTitle, 'title')).toContainText(doomedTag);
     await expect(adhocPage.columnCell(taggedTitle, 'title')).toContainText(keptTag);
   });
@@ -57,6 +59,7 @@ test.describe.serial('Adhoc overblik — tag delete from the filter popup (#1565
     test.setTimeout(120000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.loginAndOpenAdhoc();
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(untaggedTitle)).toBeVisible({ timeout: UI_TIMEOUT });
 
     // Filter on the doomed tag: only the tagged task is left.
@@ -83,6 +86,7 @@ test.describe.serial('Adhoc overblik — tag delete from the filter popup (#1565
     // The server dropped the tag from the task too, not only from the cache.
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.columnCell(taggedTitle, 'title')).toContainText(keptTag, { timeout: UI_TIMEOUT });
     await expect(adhocPage.columnCell(taggedTitle, 'title')).not.toContainText(doomedTag);
     await adhocPage.openTagFilterPanel();

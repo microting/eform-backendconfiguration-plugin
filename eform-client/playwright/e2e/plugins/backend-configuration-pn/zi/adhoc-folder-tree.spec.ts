@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
+import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
 import { UI_TIMEOUT } from '../wait-helpers';
 
@@ -13,6 +13,14 @@ import { UI_TIMEOUT } from '../wait-helpers';
  */
 const rand = generateRandmString(6).toLowerCase();
 const property = makeProperty('adhoc-folders', '5555555');
+// The tasks are sent to this worker, so they are open (ny): the tree counts open tasks only, and a task without
+// recipients would wait in Til fordeling (WS-O O7).
+const worker: PropertyWorker = {
+  name: 'John',
+  surname: `Smith${rand}`,
+  workerEmail: `john.smith.${rand}@example.org`,
+  properties: [property.name],
+};
 const drift = `Drift-${rand}`;
 const stalde = `Stalde-${rand}`;
 const stald1 = `Stald 1-${rand}`;
@@ -21,20 +29,26 @@ const taskB = `Folder-B-${rand}`;
 const taskC = `Folder-C-${rand}`;
 
 test.describe.serial('Adhoc M6 list — folder pane', () => {
-  test('seed: property and three tasks without a folder', async ({ page }) => {
-    // Property + three drawer saves through the UI.
-    test.setTimeout(150000);
+  test('seed: property, a worker and three open tasks without a folder', async ({ page }) => {
+    // Property + device user + three panel creates through the UI.
+    test.setTimeout(210000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.login();
     const propertiesPage = new BackendConfigurationPropertiesPage(page);
     await propertiesPage.goToProperties();
     await propertiesPage.createProperty(property);
 
+    const workersPage = new BackendConfigurationPropertyWorkersPage(page);
+    await workersPage.goToPropertyWorkers();
+    await workersPage.create(worker);
+    await expect(page.locator('.mat-mdc-row').filter({ hasText: worker.surname as string })).toBeVisible({ timeout: UI_TIMEOUT });
+
     await adhocPage.goToAdhoc();
     for (const title of [taskA, taskB, taskC]) {
       await adhocPage.openNewTask();
       await adhocPage.selectDrawerProperty(property.name);
-      await fillInDialog(page, adhocPage.drawerTitleInput(), title);
+      await adhocPage.fillTitle(title);
+      await adhocPage.assignDrawerWorker(worker.surname as string);
       await adhocPage.saveDrawer(true);
     }
     await expect(adhocPage.row(taskC)).toBeVisible({ timeout: UI_TIMEOUT });

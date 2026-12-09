@@ -19,6 +19,12 @@ public class AdhocDispatchModel
     /// <summary>Minutes from local midnight; only with <see cref="DeadlineDate"/>.</summary>
     public int? DeadlineTimeMinutes { get; set; }
 
+    /// <summary>
+    /// True removes the task's deadline ("Fjern frist" before Udsend). DeadlineDate null alone keeps it, so a clear
+    /// needs this flag; it wins over DeadlineDate when both are sent.
+    /// </summary>
+    public bool ClearDeadline { get; set; }
+
     /// <summary>Written as a comment by the leader when not blank.</summary>
     public string? Comment { get; set; }
 

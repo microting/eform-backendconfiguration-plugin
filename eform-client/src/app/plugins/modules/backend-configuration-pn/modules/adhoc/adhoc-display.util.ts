@@ -15,8 +15,8 @@ import {
  * dashboard (M5/F5). `AdhocTaskModel` (the wire model, M3-B2/M5-P2/P3)
  * carries only ids (`propertyId`, `areaId`, `createdByWorkerId`,
  * `assignedWorkerIds`, `tagIds`, `completedByWorkerId`) - no name
- * projections - so the table (adhoc-table.component) and drawer
- * (adhoc-task-drawer.component) resolve display names from the
+ * projections - so the table (adhoc-table.component) and side panel
+ * (adhoc-task-panel.component) resolve display names from the
  * reference-data lists the state facade (AdhocStateService) loads via
  * `getProperties`/`getAreas`/`getWorkers`/`getTags`. Kept as pure functions
  * (no DI) so they're trivially unit-testable and reusable from any
@@ -207,15 +207,17 @@ function tenantTime(iso: string, timeZone: string | undefined): {at: string; tim
 }
 
 /**
- * The Danish (or English) line for one event in a task's event list (spec §14). "dig"/"you" replaces the name when the viewer is
- * the actor. `siteName` resolves site ids in recipient lists; unknown ids fall back to the id. Returns '' for the
- * event types the list does not show.
+ * The Danish (or English) Historik line for one event (spec §14). "dig"/"you" replaces the name when the viewer is
+ * the actor. `siteName` and `groupName` resolve the ids in recipient lists; unknown ids fall back to the id (groups
+ * to `#id`). Redispatched adds "(fjernet: …)" only when something was removed and "med kommentar" only when the
+ * event has a comment; a dispatch that removed the deadline says so. Returns '' for the event types Historik does not show.
  */
 export function adhocEventText(
   event: AdhocEventModel,
   me: AdhocMeModel | null | undefined,
   t: TranslateService,
-  siteName: (siteId: number) => string = (id) => `${id}`
+  siteName: (siteId: number) => string = (id) => `${id}`,
+  groupName: (groupId: number) => string = (id) => `#${id}`
 ): string {
   const type = adhocEventTypeName(event);
   if (!isVisibleAdhocEvent(event)) {
@@ -228,16 +230,26 @@ export function adhocEventText(
   const name = isMe ? t.instant('AdhocYou') : event.actorName;
   const {at, time} = tenantTime(event.occurredAt, me?.timeZone);
   const names = (ids: number[] | null | undefined, groups?: number[] | null) =>
-    [...(ids ?? []).map((id) => siteName(id) || `${id}`), ...(groups ?? []).map((id) => `#${id}`)].join(', ');
+    [...(ids ?? []).map((id) => siteName(id) || `${id}`), ...(groups ?? []).map((id) => groupName(id) || `#${id}`)]
+      .join(', ');
+  const removed = names(event.removedSiteIds, event.removedGroupIds);
 
-  return t.instant(`AdhocEvent${type}`, {
+  const text = t.instant(`AdhocEvent${type}`, {
     name,
     at,
     time,
     list: names(event.addedSiteIds, event.addedGroupIds),
-    removed: names(event.removedSiteIds, event.removedGroupIds),
+    removed,
     path: event.folderPath ?? '',
   });
+  const deadlineCleared = event.deadlineCleared ? t.instant('AdhocEventDeadlineCleared') : '';
+  if (type !== 'Redispatched') {
+    return text + deadlineCleared;
+  }
+  return text
+    + (removed ? t.instant('AdhocEventRemovedSuffix', {removed}) : '')
+    + (event.comment ? t.instant('AdhocEventWithComment') : '')
+    + deadlineCleared;
 }
 
 /**

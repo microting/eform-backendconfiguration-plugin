@@ -70,7 +70,7 @@ describe('AdhocTableComponent', () => {
   it('columns_inMockupOrder', () => {
     render([task(1)]);
     const headers = Array.from(fixture.nativeElement.querySelectorAll('thead th')).map((th: any) => th.className);
-    expect(headers).toEqual(['col-select', 'col-title', 'col-folder', 'col-property', 'col-assigned', 'col-deadline', 'col-status', 'col-actions']);
+    expect(headers).toEqual(['col-select', 'col-title', 'col-folder', 'col-property', 'col-assigned', 'col-deadline', 'col-status']);
     expect(q('#adhocTaskTable').classList).toContain('table');
   });
 
@@ -101,7 +101,7 @@ describe('AdhocTableComponent', () => {
     expect([...emitted[2]].sort()).toEqual([1, 2]);
   });
 
-  it('rowClick_viewsTask_butNotFromCheckboxOrLinkOrMenu', () => {
+  it('rowClick_stillEmitsViewTask_butNotFromCheckboxOrLink', () => {
     render([task(1, {folderId: 4, folderPath: 'Drift › Stalde'})]);
     const viewed: AdhocTaskModel[] = [];
     component.viewTask.subscribe((t) => viewed.push(t));
@@ -111,7 +111,6 @@ describe('AdhocTableComponent', () => {
 
     (q('tr.adhoc-task-row td.col-select') as HTMLElement).click();
     (q('#adhocFolderLink-1') as HTMLElement).click();
-    (q('tr.adhoc-task-row td.col-actions') as HTMLElement).click();
     expect(viewed.length).toBe(1);
 
     const row = rows()[0];
@@ -164,53 +163,23 @@ describe('AdhocTableComponent', () => {
     expect(counts[0].textContent).toContain('3');
   });
 
-  it('completeMenuItem_onlyOnNewAndInProgress', () => {
-    render([]);
-    expect(component.canComplete(task(1, {status: AdhocTaskStatus.New}))).toBe(true);
-    expect(component.canComplete(task(1, {status: AdhocTaskStatus.InProgress}))).toBe(true);
-    expect(component.canComplete(task(1, {status: AdhocTaskStatus.ToDistribute}))).toBe(false);
-    expect(component.canComplete(task(1, {status: AdhocTaskStatus.Done, completed: true}))).toBe(false);
-    expect(component.canComplete(task(1, {status: AdhocTaskStatus.Archived, archived: true}))).toBe(false);
-    expect(component.canComplete(task(1, {status: undefined}))).toBe(true);
-    expect(component.canComplete(task(1, {status: undefined, completed: true}))).toBe(false);
+  it('noActionsColumn_andColspan', () => {
+    render([task(1)]);
+    expect(q('.col-actions')).toBeNull();
+    expect(q('[id^="adhocActionMenu-"]')).toBeNull();
+    fixture.destroy();
+    render([], false);
+    expect(q('#adhocNoTasks').getAttribute('colspan')).toBe('6');
   });
 
-  it('archiveItem_onlyOnDoneRows', () => {
-    render([]);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.Done, completed: true}))).toBe(true);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.New}))).toBe(false);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.InProgress}))).toBe(false);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.ToDistribute}))).toBe(false);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.Archived, archived: true}))).toBe(false);
-    // Legacy rows without a status: completed and not archived.
-    expect(component.canArchive(task(1, {status: undefined, completed: true}))).toBe(true);
-    expect(component.canArchive(task(1, {status: undefined, completed: true, archived: true}))).toBe(false);
-  });
-
-  it('archiveItem_emitsTheRow', async () => {
-    const done = task(2, {status: AdhocTaskStatus.Done, completed: true});
-    render([task(1), done]);
-    const emitted: AdhocTaskModel[] = [];
-    component.archiveTask.subscribe((t) => emitted.push(t));
-
-    const openMenu = async (i: number) => {
-      (q(`#adhocActionMenu-${i}`) as HTMLButtonElement).click();
-      detectChanges(fixture);
-      await fixture.whenStable();
-    };
-    await openMenu(0);
-    expect(document.querySelector('#adhocArchiveBtn-0')).toBeNull();
-    expect(document.querySelector('#adhocCompleteBtn-0')).not.toBeNull();
-    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
-    (document.querySelector('#adhocCompleteBtn-0') as HTMLElement)?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  it('activeRow_marked', () => {
+    render([task(1), task(2)]);
+    fixture.componentRef.setInput('activeTaskId', 2);
     detectChanges(fixture);
-    await fixture.whenStable();
-
-    await openMenu(1);
-    const item = document.querySelector('#adhocArchiveBtn-1') as HTMLButtonElement;
-    expect(item).not.toBeNull();
-    item.click();
-    expect(emitted).toEqual([done]);
+    expect(rows()[0].classList).not.toContain('adhoc-task-row--active');
+    expect(rows()[1].classList).toContain('adhoc-task-row--active');
+    expect(rows()[1].getAttribute('aria-current')).toBe('true');
+    expect(rows()[0].getAttribute('aria-current')).toBeNull();
   });
 
   it('dragOfSelectedRow_carriesAllSelectedIds_unselectedRow_carriesOnlyItself', () => {
@@ -246,7 +215,7 @@ describe('AdhocTableComponent', () => {
   it('empty_showsNoTasksInFolder', () => {
     render([]);
     expect(q('#adhocNoTasks').textContent).toContain('No tasks in the folder.');
-    expect(q('#adhocNoTasks').getAttribute('colspan')).toBe('8');
+    expect(q('#adhocNoTasks').getAttribute('colspan')).toBe('7');
   });
 
   it('sortable headers: Opgave and Udfør senest only', () => {

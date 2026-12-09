@@ -15,8 +15,8 @@ public static class AdhocSettings
     public const string AccessEnforcedName = "BackendConfigurationSettings:AdhocAccessEnforced";
 
     /// <summary>
-    /// Where a web create without recipients lands (spec §5.2, decision H3). False (the default): "ny", because the
-    /// web cannot dispatch a "fordel" task before the phase-2 Udsend UI exists. Phase 2 turns it on: "fordel".
+    /// Where a web create without recipients lands (spec §5.2, decision H3, WS-O O7). True (the default since the
+    /// side panel ships Udsend): "fordel". A tenant row "false" rolls back to "ny".
     /// The app's submit-only path (locked rules) uses "fordel" regardless.
     /// </summary>
     public const string WebCreateWithoutRecipientsToDistributeName =
@@ -48,9 +48,10 @@ public static class AdhocSettings
         return bool.TryParse(value?.Trim(), out var enforced) && enforced;
     }
 
-    /// <summary><see cref="WebCreateWithoutRecipientsToDistributeName"/>: false when missing, removed or unparsable.</summary>
+    /// <summary><see cref="WebCreateWithoutRecipientsToDistributeName"/>: true when missing, removed or unparsable.</summary>
     public static Task<bool> IsWebCreateWithoutRecipientsToDistributeAsync(BackendConfigurationPnDbContext db,
-        CancellationToken ct = default) => ReadFlagAsync(db, WebCreateWithoutRecipientsToDistributeName, ct);
+        CancellationToken ct = default) =>
+        ReadFlagAsync(db, WebCreateWithoutRecipientsToDistributeName, ct, whenMissing: true);
 
     /// <summary><see cref="DispatchPushEnabledName"/>: false when missing, removed or unparsable.</summary>
     public static Task<bool> IsDispatchPushEnabledAsync(BackendConfigurationPnDbContext db,
@@ -97,12 +98,14 @@ public static class AdhocSettings
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    private static async Task<bool> ReadFlagAsync(BackendConfigurationPnDbContext db, string name, CancellationToken ct)
+    /// <summary>The row parsed as a bool; <paramref name="whenMissing"/> when it is missing, removed or unparsable.</summary>
+    private static async Task<bool> ReadFlagAsync(BackendConfigurationPnDbContext db, string name, CancellationToken ct,
+        bool whenMissing = false)
     {
         var value = await db.PluginConfigurationValues.AsNoTracking()
             .Where(x => x.Name == name && x.WorkflowState != Constants.WorkflowStates.Removed)
             .Select(x => x.Value)
             .FirstOrDefaultAsync(ct);
-        return bool.TryParse(value?.Trim(), out var on) && on;
+        return bool.TryParse(value?.Trim(), out var on) ? on : whenMissing;
     }
 }

@@ -1,17 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
 import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page';
-import { UI_TIMEOUT } from '../wait-helpers';
 
 /**
- * Adhoc overblik — "Ny opgave" drawer suite (M5/T1, flow 2): fills all
- * three drawer sections ("Ejendom og opgave", "Tildel til personer",
- * "Udfør senest og visning første gang") and asserts the resulting row's
- * content (Haster badge, tag chip, "Tildelt til" worker, "Sidste frist").
+ * Adhoc overblik — "Ny opgave" in the side panel (M5/T1 flow 2, M6 WS-O):
+ * fills the panel's fields (Ejendom, Opgavetekst, Haster, Ny etiket, Tildelt,
+ * Udfør senest) and asserts the resulting row's content (Haster badge, tag
+ * chip, "Tildelt" worker, "Udfør senest").
  *
  * Worker seeding reuses `BackendConfigurationPropertyWorkersPage.create()`
  * (device user + property assignment via the "Ejendomme" tab) - the same
@@ -78,26 +76,19 @@ test.describe.serial('Adhoc overblik — new task drawer (all sections)', () => 
 
     // "Ejendom og opgave" (expanded by default).
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
-    await adhocPage.drawerUrgentCheckbox().click();
+    await adhocPage.fillTitle(taskTitle);
+    await adhocPage.setUrgent(true);
     await adhocPage.createDrawerTag(tagName);
     await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: 10000 });
 
-    // "Tildel til personer" (collapsed by default - expandDrawerSection handles it).
-    // Kun tildelte/Alle is a mat-button-toggle-group (#1331): Kun tildelte is
-    // the default, and a click moves `aria-checked` to the other option.
-    await expect(adhocPage.executionRuleRadio('assignedOnly')).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
-    await expect(adhocPage.executionRuleRadio('everyone')).toHaveAttribute('aria-checked', 'false', { timeout: UI_TIMEOUT });
-    await adhocPage.setExecutionRule('everyone');
-    await expect(adhocPage.executionRuleRadio('everyone')).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
-    await expect(adhocPage.executionRuleRadio('assignedOnly')).toHaveAttribute('aria-checked', 'false', { timeout: UI_TIMEOUT });
-    await adhocPage.setExecutionRule('assignedOnly');
-    await expect(adhocPage.executionRuleRadio('assignedOnly')).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
+    // Tildelt: the worker is a recipient, so the task is created and sent at once (it lands in Åbne).
+    // M6: no Kun tildelte/Alle control on the web (D-11 is app-only), so the #1331 toggle checks are gone.
     await adhocPage.assignDrawerWorker(worker.name as string);
 
-    // "Udfør senest og visning første gang" (collapsed by default).
+    // Udfør senest: "Sæt dato" and the week-numbered month, a month or more ahead.
     await adhocPage.pickDrawerDeadline(deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate());
 
+    await expect(page.locator('#adhocPanelCreate')).toContainText('Opret og udsend');
     await adhocPage.saveDrawer(true);
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
@@ -123,27 +114,5 @@ test.describe.serial('Adhoc overblik — new task drawer (all sections)', () => 
     // "Udfør senest" is no longer "Ikke sat" - a date/overdue/today chip renders instead.
     await expect(adhocPage.columnCell(taskTitle, 'deadline').locator('.helper-text')).toHaveCount(0);
     await expect(adhocPage.columnCell(taskTitle, 'deadline').locator('.status-chip, .badge')).toBeVisible();
-  });
-
-  test('the read-only view drawer shows the saved rule and disables the Kun tildelte/Alle toggle (#1331)', async ({ page }) => {
-    // Login + one row fetch + one task refetch for the drawer.
-    test.setTimeout(120000);
-    await login(page);
-    const adhocPage = new BackendConfigurationAdhocPage(page);
-    await adhocPage.goToAdhoc();
-
-    await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: UI_TIMEOUT });
-    await adhocPage.openRowMenu(taskTitle);
-    await adhocPage.viewMenuItem().click();
-    await adhocPage.drawerRoot().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-
-    const assignedOnly = adhocPage.executionRuleRadio('assignedOnly');
-    const everyone = adhocPage.executionRuleRadio('everyone');
-    await expect(assignedOnly).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
-    await expect(everyone).toHaveAttribute('aria-checked', 'false', { timeout: UI_TIMEOUT });
-    await expect(assignedOnly).toBeDisabled({ timeout: UI_TIMEOUT });
-    await expect(everyone).toBeDisabled({ timeout: UI_TIMEOUT });
-
-    await adhocPage.closeDrawer();
   });
 });

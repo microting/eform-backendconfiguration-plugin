@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
 import { UI_TIMEOUT } from '../wait-helpers';
 
 /**
- * Adhoc drawer Historik (#1575, spec §14): an edit writes an "Edited" event, and the drawer renders it as a
- * Historik row. The viewer is the actor, so the row says "dig" ("you") instead of the admin's name.
+ * Adhoc panel Historik (#1575, spec §14; M6 WS-O side panel): an edit writes an "Edited" event, and the panel
+ * renders it as a Historik row. The viewer is the actor, so the row says "dig" ("you") instead of the admin's name.
  *
  * Shard `zh` loads no DB dump, so the test seeds its own property and task. One test, to keep the shard short.
  */
@@ -30,20 +29,20 @@ test.describe.serial('Adhoc drawer — Historik from events (#1575)', () => {
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), title);
+    await adhocPage.fillTitle(title);
     await adhocPage.saveDrawer(true);
+    // No recipients: the new task waits in Til fordeling (WS-O O7).
+    await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
 
-    await adhocPage.openTaskFromRowMenu(title, 'edit');
-    await fillInDialog(page, adhocPage.drawerTitleInput(), renamed);
+    await adhocPage.openTask(title);
+    await adhocPage.fillTitle(renamed);
     await adhocPage.saveEditedDrawer();
     await expect(adhocPage.row(renamed)).toBeVisible({ timeout: UI_TIMEOUT });
 
-    await adhocPage.openTaskFromRowMenu(renamed, 'view');
-    await adhocPage.expandSection('ny-sektion-tildeling');
-    const history = page.locator('#adhoc-drawer-history');
-    await expect(history.locator('.adhoc-history__row[data-type="Created"]')).toBeVisible({ timeout: UI_TIMEOUT });
-    const edited = history.locator('.adhoc-history__row[data-type="Edited"]');
+    // Gem keeps the panel open on the saved task; its Historik already holds the new event.
+    await expect(adhocPage.historyRows().and(page.locator('[data-type="Created"]'))).toBeVisible({ timeout: UI_TIMEOUT });
+    const edited = adhocPage.historyRows().and(page.locator('[data-type="Edited"]'));
     await expect(edited).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(edited).toContainText(/Redigeret af dig|Edited by you/);
     await adhocPage.closeDrawer();

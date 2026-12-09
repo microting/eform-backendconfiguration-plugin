@@ -55,6 +55,55 @@ const TEMPLATE_DIRS = [
   'modules/adhoc/components/adhoc-table',
   'modules/adhoc/components/adhoc-folder-delete-modal',
   'components/adhoc-folder-tree',
+  'modules/adhoc/components/adhoc-task-panel',
+  'modules/adhoc/components/adhoc-deadline-picker',
+  'modules/adhoc/components/adhoc-assignee-box',
+  'modules/adhoc/components/adhoc-panel-comments',
+];
+
+/** WS-O (side panel, Udsend, create mode): new keys, incl. those only the TypeScript passes to translate. */
+const WS_O_KEYS = [
+  'AdhocEventRemovedSuffix',
+  'AdhocEventWithComment',
+  'AdhocToastDispatched',
+  'AdhocToastDispatchedNoDeadline',
+  'AdhocToastRedispatched',
+  '"{{title}}" is in To distribute.',
+  'Task panel',
+  'More actions',
+  'Task text',
+  'Tomorrow',
+  '1 week',
+  'Remove deadline',
+  'New tag',
+  'Add picture',
+  'Remove picture',
+  'Changes are not saved',
+  'You have not sent out the changes',
+  'Discard changes?',
+  'Discard',
+  'Save or undo the changes first.',
+  'No one assigned',
+  'Remove {{name}}',
+  'Groups',
+  'Search employee',
+  'New: {{names}}.',
+  'Removed: {{names}}.',
+  'Send out task',
+  'Send out task again',
+  'Choose recipients under Assigned to and a deadline under Deadline.',
+  'Write a comment…',
+  'Send comment',
+  'Mark as done',
+  'Restore',
+  'Delete the task? It cannot be restored. Comments and pictures are deleted too.',
+  'Create task',
+  'Create and send out',
+  'Without recipients the task lands in To distribute.',
+  'AdhocEditConflictKept',
+  'Your comment is not sent',
+  'AdhocEventDeadlineCleared',
+  'The task was created, but a picture could not be uploaded.',
 ];
 
 async function readTemplates(): Promise<Record<string, string>> {
@@ -75,7 +124,7 @@ async function readTemplates(): Promise<Record<string, string>> {
 
 describe('Adhoc M6 list texts (da + en)', () => {
   it('every new key has an English and a Danish text', () => {
-    for (const key of [...NEW_KEYS, ...REUSED_KEYS]) {
+    for (const key of [...NEW_KEYS, ...REUSED_KEYS, ...WS_O_KEYS]) {
       expect(enUS[key], `enUS['${key}']`).toBeTruthy();
       expect(da[key], `da['${key}']`).toBeTruthy();
     }
@@ -88,9 +137,20 @@ describe('Adhoc M6 list texts (da + en)', () => {
       .toBe('En mappe kan ikke flyttes ind i sin egen undermappe.');
   });
 
+  it('WS-O: the panel texts are the mockup wording', () => {
+    expect(da['Send out task']).toBe('Udsend opgave');
+    expect(da['Send out task again']).toBe('Udsend opgave igen');
+    expect(da['AdhocEventRedispatched']).toBe('Udsendt igen af {{name}} kl. {{time}} til {{list}}');
+    expect(da['AdhocEventSeen']).toBe('Set af {{name}} kl. {{time}}');
+    expect(da['AdhocEventRemovedSuffix']).toBe(' (fjernet: {{removed}})');
+    expect(da['Discard changes?']).toBe('Kassér ændringer?');
+    expect(da['Delete the task? It cannot be restored. Comments and pictures are deleted too.'])
+      .toBe('Slet opgaven? Den kan ikke gendannes. Kommentarer og billeder slettes også.');
+  });
+
   it('no template of the list or the tree uses a key missing from enUS', async () => {
     const files = Object.entries(await readTemplates());
-    expect(files.length).toBe(5);
+    expect(files.length).toBe(9);
     const missing: string[] = [];
     for (const [file, html] of files) {
       for (const match of html.matchAll(/'((?:[^'\\]|\\.)+)'\s*\|\s*translate/g)) {
