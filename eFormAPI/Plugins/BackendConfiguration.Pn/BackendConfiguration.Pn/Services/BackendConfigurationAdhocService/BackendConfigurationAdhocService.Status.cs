@@ -41,9 +41,9 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
-    /// The status a create starts in. A web create without recipients goes to ToDistribute only when
-    /// <see cref="AdhocSettings.WebCreateWithoutRecipientsToDistributeName"/> is on (phase 2); until then it is New, so
-    /// today's web never makes a task it cannot dispatch.
+    /// The status a create starts in. A web create without recipients goes to ToDistribute, where the panel's Udsend
+    /// dispatches it, unless <see cref="AdhocSettings.WebCreateWithoutRecipientsToDistributeName"/> is "false" for the
+    /// tenant (rollback: New).
     /// </summary>
     private async Task<AdhocTaskStatus> CreateStatusAsync(AdhocTransition transition)
     {
