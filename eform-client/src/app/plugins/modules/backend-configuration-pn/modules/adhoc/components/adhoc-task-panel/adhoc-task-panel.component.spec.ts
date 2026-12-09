@@ -1047,3 +1047,69 @@ describe('AdhocTaskPanelComponent (fix round: late answers, races, guards)', () 
     expect(dirty.defaultPrevented).toBe(true);
   });
 });
+
+describe('AdhocTaskPanelComponent (Historik after writes)', () => {
+  let h: PanelHarness;
+  const ev = (id: number, type: number) => ({
+    id, type, actorKind: 1, actorSiteId: null, actorUserId: 1, actorName: 'John Smith',
+    occurredAt: '2026-12-09T13:05:00Z', channel: 0, addedSiteIds: [], removedSiteIds: [],
+    addedGroupIds: [], removedGroupIds: [], comment: null, folderPath: null, synthesized: false,
+  });
+  const historyTypes = () => Array.from(h.fixture.nativeElement.querySelectorAll('#adhocPanelHistory [data-type]'))
+    .map((e: any) => e.getAttribute('data-type'));
+
+  afterEach(() => h?.destroy());
+
+  it('open_justCreatedTask_rendersTheCreatedRow', () => {
+    h = new PanelHarness(OWNER, panelTestTask({status: AdhocTaskStatus.ToDistribute, events: [ev(1, 1)]})).render();
+    expect(historyTypes()).toEqual(['Created']);
+  });
+
+  it('save_refetchesTheTask_andRendersTheEditedRow_keepingPending', () => {
+    h = new PanelHarness(OWNER, panelTestTask({events: [ev(1, 1)]})).render();
+    // The PUT answer has no events (write responses carry none); the GET after it has them.
+    h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Nyt', editVersion: 5, events: []})}));
+    h.task = panelTestTask({title: 'Nyt', editVersion: 5, events: [ev(1, 1), ev(2, 3)]});
+    h.component.pending = {siteIds: [100, 101], groupIds: []};
+    h.type('#adhocPanelTitle', 'Nyt');
+    h.click('#adhocDraftSave');
+    expect(h.service.getTask).toHaveBeenCalledTimes(2);
+    expect(historyTypes()).toEqual(['Created', 'Edited']);
+    expect(h.component.pending.siteIds).toEqual([100, 101]);
+    expect(h.component.task.editVersion).toBe(5);
+  });
+
+  it('comment_refetchesTheHistory_keepsTheDraft', () => {
+    h = new PanelHarness(OWNER, panelTestTask({events: [ev(1, 1)]})).render();
+    h.service.addComment.mockReturnValue(of({success: true, model: panelTestTask({events: [], comments: []})}));
+    h.task = panelTestTask({events: [ev(1, 1), ev(3, 4)]});
+    h.type('#adhocPanelTitle', 'Ændret');
+    h.component.onSendComment('Hej');
+    h.detect();
+    expect(historyTypes()).toEqual(['Created', 'Dispatched']);
+    expect(h.component.draft.title).toBe('Ændret');
+  });
+
+  it('archive_refetchesTheHistory', () => {
+    h = new PanelHarness(OWNER, panelTestTask({status: AdhocTaskStatus.Done, events: [ev(1, 1)]})).render();
+    h.service.archiveTask.mockReturnValue(of({success: true, model: panelTestTask({status: AdhocTaskStatus.Archived, events: []})}));
+    h.task = panelTestTask({status: AdhocTaskStatus.Archived, events: [ev(1, 1), ev(4, 10)]});
+    h.click('#adhocPanelArchive');
+    expect(historyTypes()).toEqual(['Created', 'Archived']);
+  });
+
+  it('refresh_afterSwitchingTask_isDropped', () => {
+    h = new PanelHarness(OWNER, panelTestTask({events: [ev(1, 1)]})).render();
+    const slowGet = new Subject<any>();
+    h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Nyt', events: []})}));
+    h.service.getTask.mockReturnValueOnce(slowGet);
+    h.type('#adhocPanelTitle', 'Nyt');
+    h.click('#adhocDraftSave');
+    h.task = panelTestTask({id: 8, title: 'Anden', events: []});
+    h.fixture.componentRef.setInput('taskId', 8);
+    h.detect();
+    slowGet.next({success: true, model: panelTestTask({events: [ev(1, 1), ev(2, 3)]})});
+    expect(h.component.task.id).toBe(8);
+    expect(historyTypes()).toEqual([]);
+  });
+});

@@ -180,6 +180,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   /** Every subscription; finished ones leave the bag by themselves (RxJS parentage). */
   private subs = new Subscription();
   private loadSub?: Subscription;
+  private historySub?: Subscription;
   /** Property reference data: a newer property cancels the older one's answers. */
   private areasSub?: Subscription;
   private recipientsDataSub?: Subscription;
@@ -309,6 +310,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.historySub?.unsubscribe();
     // A waiting route guard must get its answer: the panel going away means the leave does not happen here.
     this.leavePrompt?.stay?.();
     this.leavePrompt = null;
@@ -393,6 +395,23 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   private absorb(task: AdhocTaskModel): void {
     this.task = {...task, editVersion: this.task?.editVersion ?? task.editVersion};
     this.refreshDerived();
+  }
+
+  /**
+   * Write answers (PUT, comment, photo, move, archive/restore) carry no events - only GET {id} does (WS-H ruling) - so
+   * after each one the panel fetches the task again and takes its Historik and "Set af" only; the draft, the
+   * pending recipients and the version the draft started from stay as they are.
+   */
+  private refreshHistory(taskId: number): void {
+    this.historySub?.unsubscribe();
+    this.historySub = this.adhocService.getTask(taskId).subscribe((res) => {
+      if (isOk(res)) {
+        this.ifStillOpen(taskId, () => {
+          this.task = {...this.task, events: res.model.events, seenBy: res.model.seenBy};
+          this.rebuildHistory();
+        });
+      }
+    });
   }
 
   /** An empty create draft: the folder selected in the tree, the only property when there is just one. */
@@ -550,6 +569,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
         const pending = this.pending;
         this.applyTask(res.model);
         this.pending = pending;
+        this.refreshHistory(task.id);
       });
     });
   }
@@ -640,7 +660,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
           return;
         }
         this.changed.emit();
-        this.ifStillOpen(taskId, () => (this.task = {...this.task, folderId}));
+        this.ifStillOpen(taskId, () => {
+          this.task = {...this.task, folderId};
+          this.refreshHistory(taskId);
+        });
       },
       error: revert,
     }));
@@ -665,7 +688,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
           return;
         }
         this.changed.emit();
-        this.ifStillOpen(taskId, () => (this.task = {...this.task, photos: [...this.task.photos, res.model]}));
+        this.ifStillOpen(taskId, () => {
+          this.task = {...this.task, photos: [...this.task.photos, res.model]};
+          this.refreshHistory(taskId);
+        });
       }));
     }
   }
@@ -682,7 +708,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
           return;
         }
         this.changed.emit();
-        this.ifStillOpen(taskId, () => (this.task = {...this.task, photos: res.model.photos}));
+        this.ifStillOpen(taskId, () => {
+          this.task = {...this.task, photos: res.model.photos};
+          this.refreshHistory(taskId);
+        });
       }));
     });
   }
@@ -732,7 +761,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
     const taskId = this.task.id;
     this.run('commentSending', () => this.adhocService.addComment(taskId, text), (res) => {
       if (isOk(res)) {
-        this.ifStillOpen(taskId, () => this.absorb(res.model));
+        this.ifStillOpen(taskId, () => {
+          this.absorb(res.model);
+          this.refreshHistory(taskId);
+        });
       }
     });
   }
@@ -857,7 +889,10 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
           return;
         }
         this.changed.emit();
-        this.ifStillOpen(taskId, () => this.applyTask(res.model));
+        this.ifStillOpen(taskId, () => {
+          this.applyTask(res.model);
+          this.refreshHistory(taskId);
+        });
       }));
     });
   }
