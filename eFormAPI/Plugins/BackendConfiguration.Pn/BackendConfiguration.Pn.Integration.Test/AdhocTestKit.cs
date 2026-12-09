@@ -2,6 +2,7 @@
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Folders;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Rules;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -25,12 +26,13 @@ public static class AdhocTestKit
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
         IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, IAdhocRuleEvaluator? rules = null)
     {
         var access = new AdhocAccessResolver(db);
+        tags ??= NoGroups();
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
-            photos ?? new FakeAdhocPhotoStorage(), access, tags ?? NoGroups(),
-            new AdhocFolderService(db, access), clock);
+            photos ?? new FakeAdhocPhotoStorage(), access, tags, new AdhocFolderService(db, access),
+            rules ?? new AdhocRuleEvaluator(db, tags), clock);
     }
 
     /// <summary>

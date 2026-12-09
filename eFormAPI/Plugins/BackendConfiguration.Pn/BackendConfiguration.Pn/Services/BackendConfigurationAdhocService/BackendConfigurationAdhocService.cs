@@ -43,6 +43,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Rules;
 using Sentry;
 using UserPropertyAccess;
 using WorkerTagMembership;
@@ -61,6 +62,7 @@ public partial class BackendConfigurationAdhocService(
     IAdhocAccessResolver accessResolver,
     IWorkerTagMembershipService tagMembership,
     IAdhocFolderService folders,
+    IAdhocRuleEvaluator rules,
     TimeProvider? timeProvider = null)
     : IBackendConfigurationAdhocService
 {

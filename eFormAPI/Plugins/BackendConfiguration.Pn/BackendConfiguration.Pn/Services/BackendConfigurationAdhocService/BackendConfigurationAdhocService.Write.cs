@@ -66,8 +66,10 @@ public partial class BackendConfigurationAdhocService
             return replay;
         }
 
+        // §9.3: a locked caller's create is a submission - what it may not set is stripped, never refused.
+        var locked = await rules.IsLockedAsync(access, model.PropertyId);
         return await AdhocIdempotency.InsertOrRecoverAsync(dbContext, clientRequestId,
-            () => InsertTaskAsync(actor, access, model, workerId, folderId, clientRequestId),
+            () => InsertTaskAsync(actor, access, model, workerId, folderId, clientRequestId, locked),
             () => ReplayCreatedTaskAsync(actor, clientRequestId!));
     }
 
@@ -101,19 +103,28 @@ public partial class BackendConfigurationAdhocService
     }
 
     private async Task<AdhocTaskModel> InsertTaskAsync(AdhocActor actor, AdhocAccess access, AdhocTaskCreateModel model,
-        int workerId, int? folderId, string? clientRequestId)
+        int workerId, int? folderId, string? clientRequestId, bool locked)
     {
         var siteIds = (model.AssignedWorkerIds ?? []).Distinct().ToList();
         var groupIds = model.GroupIds.Distinct().ToList();
         var executionRule = model.ExecutionRule;
         // D-11 (H2): a new app build that chooses nobody sends the task to everyone; an old build keeps its rule.
-        if (actor.IsNewClient && siteIds.Count == 0 && groupIds.Count == 0)
+        // Not for a locked caller (J2): a submission goes to the leaders, not to everyone.
+        if (!locked && actor.IsNewClient && siteIds.Count == 0 && groupIds.Count == 0)
         {
             executionRule = (int)AdhocExecutionRuleValue.Everyone;
         }
 
-        var transition = CreateTransition(actor, siteIds, groupIds, executionRule);
         var resolved = await ResolveDeadlineAsync(model, null);
+        List<string> stripped = [];
+        if (locked)
+        {
+            stripped = StrippedOnCreate(model);
+            (siteIds, groupIds, executionRule, resolved) = ([], [], (int)AdhocExecutionRuleValue.AssignedOnly, default);
+        }
+
+        var transition = locked ? AdhocTransition.CreateAppLocked
+            : CreateTransition(actor, siteIds, groupIds, executionRule);
 
         var entity = new AdhocTaskEntity
         {
@@ -160,7 +171,7 @@ public partial class BackendConfigurationAdhocService
             await new AdhocTaskGroupAssignment { AdhocTaskId = entity.Id, WorkerTagId = groupId }.Create(dbContext);
         }
 
-        await AppendCreatedAsync(access, entity, transition, siteIds, groupIds);
+        await AppendCreatedAsync(access, entity, transition, siteIds, groupIds, stripped);
 
         // The events touched UpdatedAt behind the tracker.
         await dbContext.Entry(entity).ReloadAsync();
@@ -169,10 +180,18 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The create's events (§14): Created, plus Dispatched with the recipients when a web create sends the task out.
+    /// A locked create (J3) is Submitted, plus RuleApplied when anything was stripped.
     /// </summary>
     private async Task AppendCreatedAsync(AdhocAccess access, AdhocTaskEntity task, AdhocTransition transition,
-        List<int> siteIds, List<int> groupIds)
+        List<int> siteIds, List<int> groupIds, List<string>? stripped = null)
     {
+        if (transition == AdhocTransition.CreateAppLocked)
+        {
+            await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Submitted);
+            await AppendRuleAppliedAsync(access, task, stripped ?? []);
+            return;
+        }
+
         await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Created);
         if (transition == AdhocTransition.CreateWebWithRecipients)
         {
@@ -248,6 +267,11 @@ public partial class BackendConfigurationAdhocService
         // The task may only land on a property the actor may create on (the same or a new one).
         AdhocPolicy.Require(AdhocOperation.Create, access, null, model.PropertyId);
 
+        // §9.3: a locked caller keeps the stored assignees, deadline and execution rule (on the task's property and on
+        // the one it moves to).
+        var locked = await rules.IsLockedAsync(access, task.PropertyId)
+                     || (model.PropertyId != task.PropertyId && await rules.IsLockedAsync(access, model.PropertyId));
+
         return await AdhocWrite.InTransactionAsync(dbContext, async () =>
         {
             // §10.4: claim the edit by bumping EditVersion only while it is still the version the client edited
@@ -267,36 +291,45 @@ public partial class BackendConfigurationAdhocService
             await dbContext.Entry(task).ReloadAsync();
             var stored = await StoredDeadlineAsync(task);
             var resolved = await ResolveDeadlineAsync(model, task);
-            var changedFields = await ChangedFieldsAsync(task, model, stored, resolved);
-            task.Title = model.Title;
-            task.Description = model.Description;
-            task.Urgent = model.Urgent;
-            task.PropertyId = model.PropertyId;
-            task.AreaId = model.AreaId;
-            task.VisibleFrom = model.VisibleFrom;
+            // A locked caller's request with the stored assignees, deadline and execution rule put back (J2).
+            var (stripped, edit) = locked
+                ? await StripLockedUpdateAsync(task, model, stored, resolved)
+                : ([], model);
+            if (stripped.Contains(StrippedDeadline))
+            {
+                resolved = stored;
+            }
+
+            var changedFields = await ChangedFieldsAsync(task, edit, stored, resolved);
+            task.Title = edit.Title;
+            task.Description = edit.Description;
+            task.Urgent = edit.Urgent;
+            task.PropertyId = edit.PropertyId;
+            task.AreaId = edit.AreaId;
+            task.VisibleFrom = edit.VisibleFrom;
             ApplyDeadline(task, resolved);
             if (resolved.MovesFrom(stored))
             {
                 task.LastDeadlineReminderSentAt = null;
             }
 
-            task.VisibleReminder = model.VisibleReminder;
-            task.DeadlineReminder = model.DeadlineReminder;
-            task.DeadlineReminderRepeat = model.DeadlineReminderRepeat;
-            task.VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes;
-            task.DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes;
-            task.ExecutionRule = model.ExecutionRule;
+            task.VisibleReminder = edit.VisibleReminder;
+            task.DeadlineReminder = edit.DeadlineReminder;
+            task.DeadlineReminderRepeat = edit.DeadlineReminderRepeat;
+            task.VisibleReminderTimeMinutes = edit.VisibleReminderTimeMinutes;
+            task.DeadlineReminderTimeMinutes = edit.DeadlineReminderTimeMinutes;
+            task.ExecutionRule = edit.ExecutionRule;
             await task.Update(dbContext);
 
             // Null lists (REST PUT, decision G6) and the skip flags (new apps, §11.2) leave assignees/photos alone.
-            var assignedWorkerIds = !model.SkipAssigneeReconcile && model.AssignedWorkerIds != null
-                ? await ReconcileAssignmentsAsync(taskId, access.StampSiteFor(model.PropertyId) ?? 0, model.AssignedWorkerIds)
+            var assignedWorkerIds = !edit.SkipAssigneeReconcile && edit.AssignedWorkerIds != null
+                ? await ReconcileAssignmentsAsync(taskId, access.StampSiteFor(edit.PropertyId) ?? 0, edit.AssignedWorkerIds)
                 : await LoadAssignedWorkerIdsAsync(taskId);
-            await ReconcileTagsAsync(taskId, model.TagIds);
-            if (!model.SkipPhotoReconcile && model.PhotoIds != null)
+            await ReconcileTagsAsync(taskId, edit.TagIds);
+            if (!edit.SkipPhotoReconcile && edit.PhotoIds != null)
             {
                 // Each removed photo writes its own PhotoRemoved event (WS-G), so "photos" is not an Edited field.
-                await ReconcilePhotosAsync(access, task, model.PhotoIds);
+                await ReconcilePhotosAsync(access, task, edit.PhotoIds);
             }
 
             if (changedFields.Count > 0)
@@ -304,6 +337,8 @@ public partial class BackendConfigurationAdhocService
                 await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.Edited,
                     new { fields = changedFields });
             }
+
+            await AppendRuleAppliedAsync(access, task, stripped);
 
             return await WithFolderPathAsync(await MapToModelAsync(task, assignedWorkerIds));
         });
@@ -314,19 +349,32 @@ public partial class BackendConfigurationAdhocService
         var (source, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
         AdhocPolicy.Require(AdhocOperation.Create, access, null, source.PropertyId);
+        var locked = await rules.IsLockedAsync(access, source.PropertyId);
         return await AdhocWrite.InTransactionAsync(dbContext,
-            () => CopyTaskCoreAsync(actor, access, source, includeComments));
+            () => CopyTaskCoreAsync(actor, access, source, includeComments, locked));
     }
 
     private async Task<AdhocTaskModel> CopyTaskCoreAsync(AdhocActor actor, AdhocAccess access, AdhocTaskEntity source,
-        bool includeComments)
+        bool includeComments, bool locked)
     {
         var taskId = source.Id;
         var sourceAssignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
+        var sourceDeadline = await StoredDeadlineAsync(source);
+        var executionRule = source.ExecutionRule;
+        List<string> stripped = [];
+        if (locked)
+        {
+            // §9.3: a locked copy is a submission, like a locked create.
+            stripped = StrippedOnCopy(sourceAssignedWorkerIds, sourceDeadline, executionRule);
+            (sourceAssignedWorkerIds, sourceDeadline, executionRule) =
+                ([], default, (int)AdhocExecutionRuleValue.AssignedOnly);
+        }
+
         var workerId = access.StampSiteFor(source.PropertyId) ?? 0;
         // A copy is a create (§5.2): its status follows the create rule for its recipients. Group assignments are
         // not copied, so only sites and the execution rule count.
-        var transition = CreateTransition(actor, sourceAssignedWorkerIds, [], source.ExecutionRule);
+        var transition = locked ? AdhocTransition.CreateAppLocked
+            : CreateTransition(actor, sourceAssignedWorkerIds, [], executionRule);
 
         // New task, created by the copier (not the original's creator) -
         // REST "duplicate" semantics; starts uncompleted/unarchived
@@ -344,9 +392,9 @@ public partial class BackendConfigurationAdhocService
             DeadlineReminderRepeat = source.DeadlineReminderRepeat,
             VisibleReminderTimeMinutes = source.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = source.DeadlineReminderTimeMinutes,
-            ExecutionRule = source.ExecutionRule,
+            ExecutionRule = executionRule,
         };
-        ApplyDeadline(copy, await StoredDeadlineAsync(source));
+        ApplyDeadline(copy, sourceDeadline);
         StampCreator(copy, access);
         AdhocTransitions.ApplyStatus(copy, await CreateStatusAsync(transition));
         await copy.Create(dbContext);
@@ -413,7 +461,7 @@ public partial class BackendConfigurationAdhocService
             }
         }
 
-        await AppendCreatedAsync(access, copy, transition, sourceAssignedWorkerIds, []);
+        await AppendCreatedAsync(access, copy, transition, sourceAssignedWorkerIds, [], stripped);
 
         return await MapToModelAsync(copy, sourceAssignedWorkerIds);
     }
