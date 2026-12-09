@@ -177,4 +177,13 @@ public interface IBackendConfigurationAdhocService
     /// returns it. An already removed photo returns the task (idempotent); a photo of another task is not found.
     /// </summary>
     Task<AdhocTaskModel> RemovePhoto(AdhocActor actor, int taskId, int photoId);
+
+    /// <summary>
+    /// The first view per (task, site), stamped on the R-3 site (K1): one AdhocTaskSeen row and one Seen event;
+    /// a repeat, or a concurrent duplicate (K3), is a no-op. Never bumps EditVersion or changes the status.
+    /// </summary>
+    Task MarkSeen(AdhocActor actor, int taskId);
+
+    /// <summary>The ids in <paramref name="taskIds"/> seen through any of the actor's sites (K1); one query.</summary>
+    Task<IReadOnlySet<int>> SeenTaskIds(AdhocActor actor, IReadOnlyCollection<int> taskIds);
 }
