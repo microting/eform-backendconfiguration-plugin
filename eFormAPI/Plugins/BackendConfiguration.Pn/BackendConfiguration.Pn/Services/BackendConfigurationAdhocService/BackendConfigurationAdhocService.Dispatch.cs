@@ -78,14 +78,17 @@ public partial class BackendConfigurationAdhocService
 
                 var change = await ReplaceRecipientsAsync(access, task, siteIds, groupIds);
                 var deadlineMoved = false;
-                if (model.DeadlineDate != null)
+                if (model.DeadlineDate != null || model.ClearDeadline)
                 {
                     var stored = await StoredDeadlineAsync(task);
-                    var resolved = await ResolveDeadlineAsync(new AdhocTaskCreateModel
-                    {
-                        DeadlineDate = model.DeadlineDate,
-                        DeadlineTimeMinutes = model.DeadlineTimeMinutes,
-                    }, task);
+                    // A create model without any deadline resolves to "none": that is the clear.
+                    var resolved = await ResolveDeadlineAsync(model.ClearDeadline
+                        ? new AdhocTaskCreateModel()
+                        : new AdhocTaskCreateModel
+                        {
+                            DeadlineDate = model.DeadlineDate,
+                            DeadlineTimeMinutes = model.DeadlineTimeMinutes,
+                        }, task);
                     deadlineMoved = resolved.MovesFrom(stored);
                     ApplyDeadline(task, resolved);
                     if (deadlineMoved)
@@ -119,8 +122,14 @@ public partial class BackendConfigurationAdhocService
                     ? AdhocEventType.Dispatched
                     : AdhocEventType.Redispatched;
                 var payload = change.ToPayload();
-                payload["deadlineDate"] = model.DeadlineDate;
-                payload["deadlineTimeMinutes"] = model.DeadlineDate == null ? null : model.DeadlineTimeMinutes;
+                payload["deadlineDate"] = model.ClearDeadline ? null : model.DeadlineDate;
+                payload["deadlineTimeMinutes"] = model.ClearDeadline || model.DeadlineDate == null
+                    ? null
+                    : model.DeadlineTimeMinutes;
+                if (model.ClearDeadline)
+                {
+                    payload["deadlineCleared"] = true;
+                }
                 payload["comment"] = comment;
                 var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, type, payload,
                     key);

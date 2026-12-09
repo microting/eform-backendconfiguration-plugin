@@ -287,6 +287,40 @@ public class AdhocServiceDispatchTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Dispatch_ClearDeadline_RemovesTheDeadline()
+    {
+        var task = await ToDistributeAsync();
+        var first = To([_a]);
+        first.DeadlineDate = new DateOnly(2027, 1, 15);
+        first.DeadlineTimeMinutes = 870;
+        await Sut().Dispatch(Leader(), task.Id, first);
+
+        var clear = To([_a]);
+        clear.ClearDeadline = true;
+        var result = await Sut().Dispatch(Leader(), task.Id, clear);
+
+        var row = await RowAsync(task.Id);
+        Assert.That((row.DeadlineDate, row.DeadlineTimeMinutes, row.Deadline), Is.EqualTo(((DateOnly?)null, (int?)null, (DateTime?)null)));
+        Assert.That(result.Task.DeadlineDate, Is.Null);
+        Assert.That(result.Toast.Key, Is.EqualTo(BackendConfigurationAdhocService.ToastRedispatched));
+        using var payload = JsonDocument.Parse((await EventsAsync(task.Id)).Last().PayloadJson);
+        Assert.That(payload.RootElement.GetProperty("deadlineCleared").GetBoolean(), Is.True);
+    }
+
+    [Test]
+    public async Task Dispatch_NullDeadline_WithoutClear_KeepsTheDeadline()
+    {
+        var task = await ToDistributeAsync();
+        var first = To([_a]);
+        first.DeadlineDate = new DateOnly(2027, 1, 15);
+        await Sut().Dispatch(Leader(), task.Id, first);
+
+        await Sut().Dispatch(Leader(), task.Id, To([_a]));
+
+        Assert.That((await RowAsync(task.Id)).DeadlineDate, Is.EqualTo(new DateOnly(2027, 1, 15)));
+    }
+
+    [Test]
     public async Task Dispatch_Comment_IsWrittenWithTheLeaderAsAuthor()
     {
         var task = await ToDistributeAsync();
