@@ -14,8 +14,8 @@ import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse 
  * button is clicked and present afterwards, while the search filter is kept
  * (it is still in the input and still sent with the index request). The
  * button is disabled while the request is in flight: the index call is held
- * by a route handler until that has been asserted. The Historik view gets the
- * same check with a completed task.
+ * by a route handler until that has been asserted. The Udførte tab gets the
+ * same check with a completed task (it replaced the Historik page, WS-P).
  *
  * Seeds its own property via the UI; the tasks are created, completed and
  * deleted through the admin API.
@@ -32,7 +32,7 @@ const property = {
   cvrNumber: '5555555',
 };
 const listTaskTitle = `Adhoc-Refresh-List-${rand}`;
-const historyTaskTitle = `Adhoc-Refresh-History-${rand}`;
+const doneTaskTitle = `Adhoc-Refresh-Done-${rand}`;
 
 const createdTaskIds: number[] = [];
 
@@ -163,34 +163,34 @@ test.describe.serial('Adhoc overblik — refresh button (#1379)', () => {
     await expect(refreshBtn(page)).toBeEnabled({ timeout: UI_TIMEOUT });
   });
 
-  test('Historik: refresh shows a task completed elsewhere', async ({ page }) => {
-    // Login, the history tab load, three API round-trips and one refresh.
+  test('Udførte: refresh shows a task completed elsewhere', async ({ page }) => {
+    // Login, the Udførte tab load, three API round-trips and one refresh.
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
-    await adhocPage.goToHistory();
+    await adhocPage.selectTab('done');
 
-    const { id, headers } = await createTaskViaApi(page, historyTaskTitle);
+    const { id, headers } = await createTaskViaApi(page, doneTaskTitle);
     const completeRes = await page.request.post(`${API}/${id}/completed`, {
       headers,
       data: { completed: true },
       timeout: API_TIMEOUT,
     });
     expect((await completeRes.json())?.success, 'POST adhoc/{id}/completed failed').toBe(true);
-    await expect(adhocPage.historyRow(historyTaskTitle)).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(adhocPage.row(doneTaskTitle)).toHaveCount(0, { timeout: UI_TIMEOUT });
 
     const refreshedPromise = waitForApiResponse(
       page,
-      'POST adhoc/history/index after the refresh click',
-      (r) => r.url().includes('/api/backend-configuration-pn/adhoc/history/index') && r.request().method() === 'POST',
+      'POST adhoc/index after the refresh click',
+      (r) => r.url().endsWith('/api/backend-configuration-pn/adhoc/index') && r.request().method() === 'POST',
       API_TIMEOUT,
     );
     ignoreUnhandledRejections(refreshedPromise);
     await refreshBtn(page).click();
-    await refreshedPromise;
+    const refreshed = await refreshedPromise;
 
-    await expect(adhocPage.historyRow(historyTaskTitle)).toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(page).toHaveURL(/\/adhoc-tasks\/history(\?|$)/, { timeout: UI_TIMEOUT });
+    expect(refreshed.request().postDataJSON()?.tab, 'refresh must keep the Udførte tab').toBe(1);
+    await expect(adhocPage.row(doneTaskTitle)).toBeVisible({ timeout: UI_TIMEOUT });
   });
 });
