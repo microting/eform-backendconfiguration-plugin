@@ -20,14 +20,14 @@
       <p class="adhoc-rule__description">{{ 'adhocSubmitOnlyDescription' | translate }}</p>
 
       <span class="adhoc-rule__label" id="adhocRuleScopeLabel">{{ 'Applies to' | translate }}</span>
-      <div class="chip-row" id="adhocRuleScope" role="group" aria-labelledby="adhocRuleScopeLabel">
+      <div class="chip-row" id="adhocRuleScope" role="group" aria-labelledby="adhocRuleScopeLabel" [attr.aria-busy]="saving">
         <button
           type="button"
           class="chip"
           id="adhocRuleEveryone"
           [class.chip-selected]="rule.appliesToAll"
           [attr.aria-pressed]="rule.appliesToAll"
-          [disabled]="saving"
+          [attr.aria-disabled]="saving"
           (click)="onEveryone()"
         >
           <mat-icon *ngIf="rule.appliesToAll" aria-hidden="true">check</mat-icon>
@@ -40,7 +40,7 @@
           id="adhocRuleGroup-{{ g.id }}"
           [class.chip-selected]="g.selected"
           [attr.aria-pressed]="g.selected"
-          [disabled]="saving"
+          [attr.aria-disabled]="saving"
           (click)="onGroup(g.id)"
         >
           <mat-icon *ngIf="g.selected" aria-hidden="true">check</mat-icon>

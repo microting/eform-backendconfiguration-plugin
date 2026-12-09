@@ -220,7 +220,13 @@ test.describe.serial('Adhoc M6 — Regler', () => {
     ]);
     await expect(adhocPage.ruleToggle()).toHaveAttribute('aria-checked', 'true', { timeout: UI_TIMEOUT });
     await adhocPage.clickScope(teknik);
+    // Capture the settled state: the save has finished and only Teknik is selected.
+    await expect(page.locator('#adhocRuleScope')).toHaveAttribute('aria-busy', 'false', { timeout: UI_TIMEOUT });
     await expect(adhocPage.scopeChip(teknik)).toHaveAttribute('aria-pressed', 'true', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.scopeChip('everyone')).toHaveAttribute('aria-pressed', 'false', { timeout: UI_TIMEOUT });
+    // Away from the chip just clicked, so neither hover nor focus tints it in the capture.
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await capture('1440');
 
     await page.setViewportSize({ width: 390, height: 844 });

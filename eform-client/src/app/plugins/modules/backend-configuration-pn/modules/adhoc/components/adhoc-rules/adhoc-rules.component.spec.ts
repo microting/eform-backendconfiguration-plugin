@@ -270,15 +270,21 @@ describe('AdhocRulesComponent', () => {
       click('#adhocRuleGroup-7');
 
       expect(component.saving).toBe(true);
-      expect(q<HTMLButtonElement>('#adhocRuleEveryone').disabled).toBe(true);
-      expect(q<HTMLButtonElement>('#adhocRuleGroup-9').disabled).toBe(true);
+      // Chips keep their look (no native disabled), are aria-disabled and ignore clicks.
+      expect(q<HTMLButtonElement>('#adhocRuleEveryone').disabled).toBe(false);
+      expect(q('#adhocRuleEveryone').getAttribute('aria-disabled')).toBe('true');
+      expect(q('#adhocRuleGroup-9').getAttribute('aria-disabled')).toBe('true');
+      expect(q('#adhocRuleScope').getAttribute('aria-busy')).toBe('true');
       expect(toggleButton().disabled).toBe(true);
+      click('#adhocRuleGroup-9');
+      click('#adhocRuleEveryone');
+      expect(adhoc.updateSubmitOnlyRule).toHaveBeenCalledTimes(1);
 
       reply.next({success: true, model: rule({appliesToAll: false, groupIds: [7]})});
       reply.complete();
       detectChanges(fixture);
       expect(component.saving).toBe(false);
-      expect(q<HTMLButtonElement>('#adhocRuleEveryone').disabled).toBe(false);
+      expect(q('#adhocRuleEveryone').getAttribute('aria-disabled')).toBe('false');
     });
   });
 });

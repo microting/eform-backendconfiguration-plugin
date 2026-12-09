@@ -127,9 +127,12 @@ export class AdhocRulesComponent implements OnInit, OnDestroy {
       });
   }
 
+  // The chips are not `disabled` while a save runs (a native disabled button loses its colours and contrast): they
+  // are aria-disabled and ignore clicks until the server has answered.
+
   /** "Alle medarbejdere": clears the groups; clicking it while it is on does nothing. */
   onEveryone(): void {
-    if (!this.rule || this.rule.appliesToAll) {
+    if (!this.rule || this.saving || this.rule.appliesToAll) {
       return;
     }
     this.save({enabled: this.rule.enabled, ...scopeOf(true, [])});
@@ -137,7 +140,7 @@ export class AdhocRulesComponent implements OnInit, OnDestroy {
 
   /** A group chip adds or removes that group; removing the last one falls back to "Alle medarbejdere". */
   onGroup(id: number): void {
-    if (!this.rule) {
+    if (!this.rule || this.saving) {
       return;
     }
     const current = this.rule.appliesToAll ? [] : this.rule.groupIds;
