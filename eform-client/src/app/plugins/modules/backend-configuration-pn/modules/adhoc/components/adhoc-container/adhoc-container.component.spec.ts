@@ -33,9 +33,9 @@ function foldersServiceStub(): any {
   };
 }
 import {AdhocStateService} from '../store';
-import {AdhocContainerComponent, AdhocViewMode} from './adhoc-container.component';
+import {AdhocContainerComponent} from './adhoc-container.component';
 import {detectChanges} from '../../../../testing/detect-changes';
-import {AdhocHistoryComponent} from '../adhoc-history/adhoc-history.component';
+import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
 
 /**
  * Spy-provider unit test for `AdhocContainerComponent`. Authored, not run -
@@ -142,15 +142,15 @@ describe('AdhocContainerComponent', () => {
     const indexResult = (openCount: number) =>
       ({success: true, model: {entities: [{id: 7}], openCount, completedCount: 2, archivedCount: 3}});
 
-    const landOnHistory = (): void => {
+    const landOnRules = (): void => {
       // The stub's snapshot is a plain object, so the route can be moved in place.
-      (TestBed.inject(ActivatedRoute) as any).snapshot.firstChild = {routeConfig: {path: 'history'}};
+      (TestBed.inject(ActivatedRoute) as any).snapshot.firstChild = {routeConfig: {path: 'rules'}};
     };
 
-    const historyStub = (updateTable: () => any): AdhocHistoryComponent => {
-      const history = Object.create(AdhocHistoryComponent.prototype) as AdhocHistoryComponent;
-      history.updateTable = vi.fn(updateTable);
-      return history;
+    const rulesStub = (reload: () => any): AdhocRulesComponent => {
+      const rules = Object.create(AdhocRulesComponent.prototype) as AdhocRulesComponent;
+      rules.reload = vi.fn(reload);
+      return rules;
     };
 
     it('on Overblik re-fetches the list and updates rows and status counts', () => {
@@ -188,76 +188,71 @@ describe('AdhocContainerComponent', () => {
       expect(component.refreshing).toBe(false);
     });
 
-    it('on Historik reloads the routed history component, not the list', () => {
-      landOnHistory();
-      const history$ = new Subject<any>();
-      const history = historyStub(() => history$.subscribe());
-      component.onOutletActivate(history);
+    it('refresh_onRulesView_reloadsRules (not the list)', () => {
+      landOnRules();
+      const rules$ = new Subject<any>();
+      const rules = rulesStub(() => rules$.subscribe());
+      component.onOutletActivate(rules);
 
       component.refresh();
 
-      expect(history.updateTable).toHaveBeenCalledTimes(1);
+      expect(rules.reload).toHaveBeenCalledTimes(1);
       expect(adhocStateServiceSpy.getTasks).not.toHaveBeenCalled();
       expect(component.refreshing).toBe(true);
-      history$.complete();
+      rules$.complete();
       expect(component.refreshing).toBe(false);
     });
 
-    it('does nothing on Historik once the history component is deactivated', () => {
-      landOnHistory();
-      const history = historyStub(() => of(null).subscribe());
-      component.onOutletActivate(history);
+    it('does nothing on Regler once the rules component is deactivated', () => {
+      landOnRules();
+      const rules = rulesStub(() => of(null).subscribe());
+      component.onOutletActivate(rules);
       component.onOutletDeactivate();
 
       component.refresh();
 
-      expect(history.updateTable).not.toHaveBeenCalled();
+      expect(rules.reload).not.toHaveBeenCalled();
       expect(component.refreshing).toBe(false);
     });
   });
 });
 
 /**
- * The Overblik/Historik switcher: the workspace `.segmented` radiogroup whose
- * checked option is derived from the route and whose click/arrow keys
- * navigate. Rendered through TestBed; the filters, table, pagination and
- * router-outlet are unknown elements under NO_ERRORS_SCHEMA.
+ * Regler (spec §18 Web 6, P1/P2): the right-aligned tab after the list tabs, a child route `rules` rendered in the
+ * container's outlet. Rendered through TestBed; the filters, table, pagination and router-outlet are unknown
+ * elements under NO_ERRORS_SCHEMA.
  */
-describe('AdhocContainerComponent — view switcher', () => {
+describe('AdhocContainerComponent — Regler tab and route', () => {
   let fixture: ComponentFixture<AdhocContainerComponent>;
   let routerSpy: {url: string; navigate: Mock};
   let routeStub: {snapshot: {firstChild: any}};
+  let stateStub: any;
 
-  const group = (): HTMLElement => fixture.nativeElement.querySelector('.segmented[role="radiogroup"]');
-
-  const option = (view: AdhocViewMode): HTMLButtonElement =>
-    fixture.nativeElement.querySelector(`#backend-configuration-pn-adhoc-view-${view}`);
+  const tab = (name: string): HTMLButtonElement => fixture.nativeElement.querySelector(`#adhocTab-${name}`);
+  const q = (sel: string): HTMLElement | null => fixture.nativeElement.querySelector(sel);
 
   /** Simulates the router landing on a URL: the snapshot is replaced, as on any navigation. */
-  const landOn = (view: AdhocViewMode): void => {
-    routeStub.snapshot = {firstChild: view === 'history' ? {routeConfig: {path: 'history'}} : null};
+  const landOn = (path: 'rules' | null): void => {
+    routeStub.snapshot = {firstChild: path ? {routeConfig: {path}} : null};
     detectChanges(fixture);
   };
 
-  const press = (view: AdhocViewMode, key: string): void => {
-    option(view).dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
-    detectChanges(fixture);
-  };
-
-  /** Exactly `view` is checked: aria-checked, .active and the roving tabindex agree. */
-  const expectChecked = (view: AdhocViewMode): void => {
-    const other: AdhocViewMode = view === 'list' ? 'history' : 'list';
-    expect(option(view).getAttribute('aria-checked')).toBe('true');
-    expect(option(other).getAttribute('aria-checked')).toBe('false');
-    expect(option(view).classList).toContain('active');
-    expect(option(other).classList).not.toContain('active');
-    expect(option(view).getAttribute('tabindex')).toBe('0');
-    expect(option(other).getAttribute('tabindex')).toBe('-1');
-  };
-
-  beforeEach(() => {
+  function render(me: any = {role: 'owner'}, path: 'rules' | null = null, tab: string = 'open'): void {
     routerSpy = {url: '/adhoc-tasks', navigate: vi.fn().mockResolvedValue(true)};
-    routeStub = {snapshot: {firstChild: null}};
+    routeStub = {snapshot: {firstChild: path ? {routeConfig: {path}} : null}};
+    stateStub = {
+      getTasks: vi.fn().mockReturnValue(of({success: true, model: {entities: [], openCount: 0, completedCount: 0, archivedCount: 0}})),
+      loadProperties: vi.fn().mockReturnValue(of([])),
+      loadTags: vi.fn().mockReturnValue(of([])),
+      resetReferenceData: vi.fn(),
+      getMe: vi.fn().mockReturnValue(me instanceof Error ? throwError(() => me) : of(me)),
+      selectFolder: vi.fn(),
+      selectTab: vi.fn().mockImplementation((t: string) => (stateStub.currentFilters = {...stateStub.currentFilters, tab: t})),
+      selectPeriod: vi.fn(),
+      today: '2026-12-08',
+      currentFilters: {tab, period: '90', periodFrom: null, periodTo: null},
+      currentPagination: {},
+    };
 
     TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot()],
@@ -268,19 +263,7 @@ describe('AdhocContainerComponent — view switcher', () => {
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
         {provide: MatDialog, useValue: {open: vi.fn()}},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
-        {
-          provide: AdhocStateService,
-          useValue: {
-            getTasks: vi.fn().mockReturnValue(of({success: true, model: {entities: [], openCount: 0, completedCount: 0, archivedCount: 0}})),
-            loadProperties: vi.fn().mockReturnValue(of([])),
-            loadTags: vi.fn().mockReturnValue(of([])),
-            resetReferenceData: vi.fn(),
-            getMe: vi.fn().mockReturnValue(of(null)),
-            selectFolder: vi.fn(),
-            currentFilters: {tab: 'open'},
-            currentPagination: {},
-          },
-        },
+        {provide: AdhocStateService, useValue: stateStub},
         {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
         {provide: BackendConfigurationPnAdhocFoldersService, useValue: foldersServiceStub()},
       ],
@@ -289,81 +272,138 @@ describe('AdhocContainerComponent — view switcher', () => {
 
     fixture = TestBed.createComponent(AdhocContainerComponent);
     detectChanges(fixture);
-  });
+  }
 
   afterEach(() => {
     fixture.destroy();
   });
 
-  it('renders a .segmented radiogroup with role=radio buttons carrying the ids', () => {
-    expect(group()).toBeTruthy();
-    expect(group().classList).toContain('segmented');
-    for (const view of ['list', 'history'] as const) {
-      expect(option(view).tagName.toLowerCase()).toBe('button');
-      expect(option(view).getAttribute('role')).toBe('radio');
+  it('noViewSwitcher', () => {
+    render();
+    expect(q('.adhoc-view-toggle')).toBeNull();
+    expect(q('#backend-configuration-pn-adhoc-view-history')).toBeNull();
+    expect(q('#backend-configuration-pn-adhoc-view-list')).toBeNull();
+  });
+
+  it('rulesTab_shownForOwnerAdhocLeader_hiddenForEmployeeNoneAndFailedMe', () => {
+    for (const role of ['owner', 'adhoc', 'leader']) {
+      render({role});
+      expect(tab('rules')).not.toBeNull();
+      expect(tab('rules').getAttribute('role')).toBe('tab');
+      expect(tab('rules').classList).toContain('adhoc-tab--end');
+      expect(tab('rules').textContent).toContain('rule');
+      expect(tab('rules').textContent).toContain('Rules');
+      // Regler comes after the four list tabs.
+      const ids = Array.from(fixture.nativeElement.querySelectorAll('#adhocTabs button[role="tab"]')).map((b: any) => b.id);
+      expect(ids).toEqual(['adhocTab-toDistribute', 'adhocTab-open', 'adhocTab-done', 'adhocTab-archived', 'adhocTab-rules']);
+      fixture.destroy();
+      TestBed.resetTestingModule();
     }
+    for (const me of [{role: 'employee'}, {role: 'none'}, null, new HttpErrorResponse({status: 500})]) {
+      render(me);
+      expect(tab('rules')).toBeNull();
+      fixture.destroy();
+      TestBed.resetTestingModule();
+    }
+    render();
   });
 
-  it('checks Overblik on the list route', () => {
-    expectChecked('list');
+  it('rulesTab_navigatesToRules_andIsTheOnlyActiveTab', () => {
+    render();
+    tab('rules').click();
+    expect(routerSpy.navigate).toHaveBeenCalledWith(['rules'], {relativeTo: routeStub});
+
+    landOn('rules');
+    expect(tab('rules').classList).toContain('tab--active');
+    expect(tab('rules').getAttribute('aria-selected')).toBe('true');
+    expect(tab('rules').getAttribute('tabindex')).toBe('0');
+    for (const t of ['toDistribute', 'open', 'done', 'archived']) {
+      expect(tab(t).classList).not.toContain('tab--active');
+      expect(tab(t).getAttribute('aria-selected')).toBe('false');
+      expect(tab(t).getAttribute('tabindex')).toBe('-1');
+    }
+
+    routerSpy.navigate.mockClear();
+    tab('rules').click(); // already there
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
   });
 
-  it('follows the route in both directions (a click, or browser back/forward)', () => {
-    landOn('history');
-    expectChecked('history');
-
-    landOn('list');
-    expectChecked('list');
+  it('onRulesView_filtersTreeListAndPeriodHidden_tabsAndNewTaskShown', () => {
+    render({role: 'owner'}, 'rules', 'done');
+    expect(q('app-adhoc-filters')).toBeNull();
+    expect(q('#main-list-view')).toBeNull();
+    expect(q('app-adhoc-period-filter')).toBeNull();
+    expect(q('#adhocTabs')).not.toBeNull();
+    expect(q('#backend-configuration-pn-adhoc-new-task')).not.toBeNull();
+    expect(q('router-outlet')).not.toBeNull();
   });
 
-  it('clicking Historik navigates to the history child route', () => {
-    option('history').click();
-    detectChanges(fixture);
+  it('listTab_fromRulesView_navigatesBackAndSelects', () => {
+    render({role: 'owner'}, 'rules');
+    tab('done').click();
+    expect(routerSpy.navigate).toHaveBeenCalledWith(['./'], {relativeTo: routeStub});
+    expect(stateStub.selectTab).toHaveBeenCalledWith('done');
 
-    expect(routerSpy.navigate).toHaveBeenCalledTimes(1);
-    expect(routerSpy.navigate).toHaveBeenCalledWith(['history'], {relativeTo: routeStub});
+    // The tab that was active before Regler is selected again too (it reloads the list).
+    landOn('rules');
+    stateStub.selectTab.mockClear();
+    tab('done').click();
+    expect(stateStub.selectTab).toHaveBeenCalledWith('done');
   });
 
-  it('clicking Overblik from Historik navigates back to the container route', () => {
-    landOn('history');
-
-    option('list').click();
-    detectChanges(fixture);
-
-    expect(routerSpy.navigate).toHaveBeenCalledTimes(1);
+  it('employeeOnRulesUrl_isSentToTheList', () => {
+    render({role: 'employee'}, 'rules');
     expect(routerSpy.navigate).toHaveBeenCalledWith(['./'], {relativeTo: routeStub});
   });
 
-  it('re-clicking the already-checked Overblik does not navigate', () => {
-    option('list').click();
+  it('a leader on the rules URL stays there', () => {
+    render({role: 'leader'}, 'rules');
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+  });
+
+  it('arrowKeys_reachTheRulesTab', () => {
+    render();
+    tab('archived').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
+    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['rules'], {relativeTo: routeStub});
+    expect(document.activeElement).toBe(tab('rules'));
+
+    landOn('rules');
+    tab('rules').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
+    expect(stateStub.selectTab).toHaveBeenLastCalledWith('toDistribute'); // wraps
+
+    landOn(null);
+    routerSpy.navigate.mockClear();
+    tab('open').dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
+    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['rules'], {relativeTo: routeStub});
+  });
+
+  it('periodRow_onlyOnDoneAndArchived', () => {
+    for (const t of ['done', 'archived']) {
+      render({role: 'owner'}, null, t);
+      const row = fixture.debugElement.query(By.css('app-adhoc-period-filter'));
+      expect(row).not.toBeNull();
+      expect(row.properties['value']).toEqual({tab: t, period: '90', periodFrom: null, periodTo: null});
+      expect(row.properties['today']).toBe('2026-12-08');
+      fixture.destroy();
+      TestBed.resetTestingModule();
+    }
+    for (const t of ['open', 'toDistribute']) {
+      render({role: 'owner'}, null, t);
+      expect(q('app-adhoc-period-filter')).toBeNull();
+      fixture.destroy();
+      TestBed.resetTestingModule();
+    }
+    render({role: 'owner'}, null, 'done');
+    stateStub.accessDenied = true;
     detectChanges(fixture);
-
-    expect(routerSpy.navigate).not.toHaveBeenCalled();
+    expect(q('app-adhoc-period-filter')).toBeNull();
   });
 
-  it('ArrowRight on Overblik navigates to Historik; ArrowLeft on Historik back (wrapping)', () => {
-    press('list', 'ArrowRight');
-    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['history'], {relativeTo: routeStub});
-
-    landOn('history');
-    press('history', 'ArrowLeft');
-    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['./'], {relativeTo: routeStub});
-
-    routerSpy.navigate.mockClear();
-    landOn('list');
-    press('list', 'ArrowLeft'); // wraps to the last option
-    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['history'], {relativeTo: routeStub});
-  });
-
-  it('Home/End select the first/last option; other keys do nothing', () => {
-    landOn('history');
-    press('history', 'Home');
-    expect(routerSpy.navigate).toHaveBeenLastCalledWith(['./'], {relativeTo: routeStub});
-
-    routerSpy.navigate.mockClear();
-    press('history', 'End'); // already the last, checked option
-    press('list', 'a');
-    expect(routerSpy.navigate).not.toHaveBeenCalled();
+  it('periodChange_callsSelectPeriod', () => {
+    render({role: 'owner'}, null, 'done');
+    const value = {period: '30', periodFrom: null, periodTo: null};
+    fixture.debugElement.query(By.css('app-adhoc-period-filter')).triggerEventHandler('valueChange', value);
+    expect(stateStub.selectPeriod).toHaveBeenCalledWith(value);
   });
 });
 
@@ -541,11 +581,11 @@ describe('AdhocContainerComponent — tabs', () => {
     expect(stateStub.selectTab).toHaveBeenCalledTimes(2);
   });
 
-  it('tabs_hiddenOnHistoryAndOnAccessDenied', () => {
+  it('tabs_shownOnRules_hiddenOnAccessDenied', () => {
     render();
-    routeStub.snapshot = {firstChild: {routeConfig: {path: 'history'}}};
+    routeStub.snapshot = {firstChild: {routeConfig: {path: 'rules'}}};
     detectChanges(fixture);
-    expect(fixture.nativeElement.querySelector('#adhocTabs')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#adhocTabs')).not.toBeNull();
 
     routeStub.snapshot = {firstChild: null};
     stateStub.accessDenied = true;
@@ -845,6 +885,31 @@ describe('AdhocContainerComponent — folder pane', () => {
     translate.setTranslation('da', {'No folder': 'Uden mappe'});
     translate.use('da');
     expect(component.bulkMoveItems[0]).toEqual({id: 0, label: 'Uden mappe', depth: 0});
+  });
+
+  it('archive_fromKebab_callsArchiveThenReloadsListAndTree', () => {
+    render();
+    const adhoc = TestBed.inject(BackendConfigurationPnAdhocService) as any;
+    adhoc.archiveTask = vi.fn().mockReturnValue(of({success: true}));
+    stateStub.getTasks.mockClear();
+    folders.getFolders.mockClear();
+
+    table().triggerEventHandler('archiveTask', {id: 11, title: 'Task 11'});
+
+    expect(adhoc.archiveTask).toHaveBeenCalledWith(11);
+    expect(stateStub.getTasks).toHaveBeenCalledTimes(1);
+    expect(folders.getFolders).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused archive reloads nothing', () => {
+    render();
+    const adhoc = TestBed.inject(BackendConfigurationPnAdhocService) as any;
+    adhoc.archiveTask = vi.fn().mockReturnValue(of({success: false}));
+    stateStub.getTasks.mockClear();
+
+    table().triggerEventHandler('archiveTask', {id: 11, title: 'Task 11'});
+
+    expect(stateStub.getTasks).not.toHaveBeenCalled();
   });
 
   it('refresh_reloadsTree', () => {

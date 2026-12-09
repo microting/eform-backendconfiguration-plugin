@@ -18,12 +18,14 @@ import {
 } from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.component';
 import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.util';
 import {AdhocFolderDeleteModalComponent, AdhocFolderDeleteModalData} from '../adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
-import {AdhocStateService, isAdhocAccessDenied} from '../store';
+import {AdhocStateService, isAdhocAccessDenied, isAdhocLeaderRole} from '../store';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult, AdhocTaskDrawerData} from '../adhoc-task-drawer/adhoc-task-drawer.component';
 import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-modal.component';
 import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
 import {AdhocCompleteModalComponent} from '../adhoc-complete-modal/adhoc-complete-modal.component';
-import {AdhocHistoryComponent} from '../adhoc-history/adhoc-history.component';
+import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
+import {AdhocPeriodFilterComponent} from '../adhoc-period-filter/adhoc-period-filter.component';
+import {AdhocPeriodValue} from '../../adhoc-period.util';
 import {NgIf, NgFor} from '@angular/common';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {MatIcon} from '@angular/material/icon';
@@ -36,22 +38,19 @@ import {EformPaginationComponent} from 'src/app/common/modules/eform-shared/comp
 import {AdhocFiltersComponent} from '../adhoc-filters/adhoc-filters.component';
 import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
 
-export type AdhocViewMode = 'list' | 'history';
-
 /**
  * Top bar + Overblik data orchestration for the "Adhoc overblik" dashboard
  * (M5/F4, extended F5/F7/F8). The Overblik view (toolbar filters + table)
  * is embedded directly in this component's own template (not a routed
  * child - see the routing decision note in adhoc.routing.ts); only
- * Historik is an actual nested route, rendered through the
+ * Regler is an actual nested route (`rules`), rendered through the
  * `<router-outlet>` below.
  */
 @AutoUnsubscribe()
 @Component({
   selector: 'app-adhoc-container',
-  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent],
+  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent, AdhocPeriodFilterComponent],
   templateUrl: './adhoc-container.component.html',
-  styleUrls: ['./adhoc-container.component.scss'],
 })
 export class AdhocContainerComponent implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -91,15 +90,15 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /** True while a refresh-button reload is in flight; disables the button (#1379). */
   refreshing = false;
 
-  /** The routed Historik component while it is active, so refresh can reload it. */
-  private historyComponent?: AdhocHistoryComponent;
+  /** me.role owner/adhoc/leader (the server's WriteRules); false until `me` loads, and when it is refused. */
+  canSeeRules = false;
+
+  /** The routed Regler component while it is active, so refresh can reload it. */
+  private rulesComponent?: AdhocRulesComponent;
 
   private selectAdhocFilters$ = this.store.select(selectAdhocFilters);
 
-  /** The two switcher buttons, in `views` order; the arrow keys move focus along them. */
-  @ViewChildren('viewOption') viewOptions: QueryList<ElementRef<HTMLButtonElement>>;
-
-  /** The tab buttons, in `tabs` order; the arrow keys move focus along them. */
+  /** The tab buttons, in `tabs` order and Regler last; the arrow keys move focus along them. */
   @ViewChildren('tabOption') tabOptions: QueryList<ElementRef<HTMLButtonElement>>;
 
   /** The list's tabs (spec §18 Web 1), left to right. */
@@ -108,11 +107,6 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     {tab: 'open', labelKey: 'Open tasks'},
     {tab: 'done', labelKey: 'Finished tasks'},
     {tab: 'archived', labelKey: 'Archived'},
-  ];
-
-  readonly views: {mode: AdhocViewMode; label: string}[] = [
-    {mode: 'list', label: 'Overview'},
-    {mode: 'history', label: 'History'},
   ];
 
   titleSub$: Subscription;
@@ -134,6 +128,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   loadReferenceDataSub$: Subscription;
   viewTaskSub$: Subscription;
   editTaskSub$: Subscription;
+  archiveTaskSub$: Subscription;
 
   get activeTab(): AdhocListTab {
     return this.adhocStateService.currentFilters?.tab ?? 'open';
@@ -160,7 +155,14 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
     this.adhocStateService.resetReferenceData();
     this.meSub$ = this.adhocStateService.getMe().subscribe({
-      next: (me) => (this.canManageFolders = !!me && ['owner', 'adhoc', 'leader'].includes(me.role)),
+      next: (me) => {
+        this.canManageFolders = isAdhocLeaderRole(me);
+        this.canSeeRules = isAdhocLeaderRole(me);
+        // An employee (or a refused `me`) who opened …/rules directly lands on the list.
+        if (!this.canSeeRules && this.isRulesView) {
+          this.router.navigate(['./'], {relativeTo: this.route});
+        }
+      },
       error: (err: unknown) => this.onAdhocError(err),
     });
     this.loadFolders();
@@ -177,33 +179,30 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   // `route.snapshot` is replaced on every navigation (including browser
-  // back/forward), so both getters follow the URL without a router-events
+  // back/forward), so the getter follows the URL without a router-events
   // subscription.
-  get isHistoryView(): boolean {
-    return this.route.snapshot.firstChild?.routeConfig?.path === 'history';
+  get isRulesView(): boolean {
+    return this.route.snapshot.firstChild?.routeConfig?.path === 'rules';
   }
 
-  get viewMode(): AdhocViewMode {
-    return this.isHistoryView ? 'history' : 'list';
+  /** The period row (spec §18 Web 5) belongs to Udførte and Arkiverede. */
+  get showPeriod(): boolean {
+    return !this.isRulesView && (this.activeTab === 'done' || this.activeTab === 'archived');
   }
 
-  onViewModeChange(mode: AdhocViewMode): void {
-    // Re-selecting the checked option is a no-op (as the old toggle group,
-    // which fired no change event for it).
-    if (mode === this.viewMode) {
-      return;
+  /** The tenant's day, for the period row. */
+  get today(): string {
+    return this.adhocStateService.today;
+  }
+
+  onRulesTab(): void {
+    if (!this.isRulesView) {
+      this.router.navigate(['rules'], {relativeTo: this.route});
     }
-    this.router.navigate(mode === 'history' ? ['history'] : ['./'], {relativeTo: this.route});
   }
 
-  /**
-   * Radiogroup keyboard behaviour (as the compliance report's switcher):
-   * ArrowRight/Down checks the next option, ArrowLeft/Up the previous one,
-   * wrapping at both ends, Home/End the first/last. Checking navigates, as a
-   * click does, and focus follows the checked option.
-   */
-  onViewKeydown(event: KeyboardEvent, index: number): void {
-    this.roving(event, index, this.viewOptions, (next) => this.onViewModeChange(this.views[next].mode));
+  onPeriodChange(value: AdhocPeriodValue): void {
+    this.adhocStateService.selectPeriod(value);
   }
 
   /** Roving focus over `options` (radioKeyTarget's keys): selects the target option and moves focus to it. */
@@ -222,8 +221,11 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     options?.get(next)?.nativeElement.focus();
   }
 
+  /** From Regler, a list tab goes back to the list and (re)selects that tab, which reloads it. */
   onTabSelect(tab: AdhocListTab): void {
-    if (tab === this.activeTab) {
+    if (this.isRulesView) {
+      this.router.navigate(['./'], {relativeTo: this.route});
+    } else if (tab === this.activeTab) {
       return;
     }
     this.adhocStateService.selectTab(tab);
@@ -231,7 +233,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   /** Tablist keyboard behaviour: arrows, Home and End select a tab and move focus to it (roving tabindex). */
   onTabKeydown(event: KeyboardEvent, index: number): void {
-    this.roving(event, index, this.tabOptions, (next) => this.onTabSelect(this.tabs[next].tab));
+    this.roving(event, index, this.tabOptions, (next) =>
+      next < this.tabs.length ? this.onTabSelect(this.tabs[next].tab) : this.onRulesTab());
   }
 
   tabCount(tab: AdhocListTab): number {
@@ -241,18 +244,18 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /**
    * Refresh button (#1379): re-fetches the active view with its current
    * filters, pagination and status tab - Overblik through `updateTable()`
-   * (which also refreshes the status counts), Historik through the routed
-   * component's own `updateTable()`. Ignored while a refresh is in flight.
+   * (which also refreshes the status counts), Regler through the routed
+   * component's own `reload()`. Ignored while a refresh is in flight.
    */
   refresh(): void {
     if (this.refreshing) {
       return;
     }
-    const reload = this.isHistoryView ? this.historyComponent?.updateTable() : this.updateTable();
+    const reload = this.isRulesView ? this.rulesComponent?.reload() : this.updateTable();
     if (!reload) {
       return;
     }
-    if (!this.isHistoryView) {
+    if (!this.isRulesView) {
       this.loadFolders();
     }
     this.refreshing = true;
@@ -262,11 +265,11 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   onOutletActivate(component: unknown): void {
-    this.historyComponent = component instanceof AdhocHistoryComponent ? component : undefined;
+    this.rulesComponent = component instanceof AdhocRulesComponent ? component : undefined;
   }
 
   onOutletDeactivate(): void {
-    this.historyComponent = undefined;
+    this.rulesComponent = undefined;
   }
 
   /** A 403 shows the no-access state; any other failure was already shown by HttpErrorInterceptor. */
@@ -508,8 +511,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   // a keep-set, so an omission is no longer read as "delete", or gating the
   // save on a task version) and is not attempted here.
   //
-  // Mirrors AdhocHistoryComponent.onRowClick, including its silent no-open
-  // on a failed fetch.
+  // A failed fetch silently opens nothing.
   onViewTask(task: AdhocTaskModel): void {
     this.viewTaskSub$ = this.adhocService.getTask(task.id).subscribe((res) => {
       if (res && res.success && res.model) {
@@ -548,6 +550,14 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
           this.reloadListAndTree();
         }
       });
+  }
+
+  /** Arkivér from the row menu (P6), on Udført rows; a refusal (toast from ApiBaseService) reloads nothing. */
+  onArchiveTask(task: AdhocTaskModel): void {
+    this.archiveTaskSub$ = this.adhocService.archiveTask(task.id).subscribe({
+      next: (res) => res && res.success && this.reloadListAndTree(),
+      error: (err: unknown) => this.onAdhocError(err),
+    });
   }
 
   onCompleteTask(task: AdhocTaskModel): void {

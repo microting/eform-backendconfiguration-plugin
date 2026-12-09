@@ -13,10 +13,8 @@ export interface AdhocDeleteModalData {
 /**
  * Delete confirmation (M5/F8) - pattern:
  * `task-management-delete-modal.component.ts`. Only needs the task's id +
- * title (not the full `AdhocTaskModel`) so both the table (which has the
- * full model) and the Historik table (which only has
- * `AdhocTaskHistoryRowModel.taskId`/`taskTitle`) can open this the same
- * way.
+ * title (not the full `AdhocTaskModel`), so any caller that knows only
+ * those two can open it.
  */
 @AutoUnsubscribe()
 @Component({

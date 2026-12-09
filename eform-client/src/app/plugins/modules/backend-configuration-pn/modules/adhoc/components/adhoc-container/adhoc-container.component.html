@@ -10,35 +10,7 @@
     "Ny opgave" button to the row's right edge.
   -->
   <div class="d-flex flex-row flex-wrap align-items-end gap-12">
-    <!--
-      Overblik/Historik as the workspace `.segmented` control (same build as the
-      compliance report's mode switcher): a radiogroup with one tab stop on the
-      checked option, arrow keys move the selection and navigate. The checked
-      option is derived from the route (`viewMode`), so browser back/forward
-      moves it too.
-    -->
-    <div
-      class="segmented adhoc-view-toggle"
-      role="radiogroup"
-      [attr.aria-label]="'View mode' | translate"
-    >
-      <button
-        #viewOption
-        *ngFor="let v of views; let i = index"
-        type="button"
-        role="radio"
-        class="segmented-option"
-        id="backend-configuration-pn-adhoc-view-{{ v.mode }}"
-        [class.active]="viewMode === v.mode"
-        [attr.aria-checked]="viewMode === v.mode"
-        [attr.tabindex]="viewMode === v.mode ? 0 : -1"
-        (click)="onViewModeChange(v.mode)"
-        (keydown)="onViewKeydown($event, i)"
-      >
-        {{ v.label | translate }}
-      </button>
-    </div>
-    <app-adhoc-filters *ngIf="!isHistoryView && !accessDenied"></app-adhoc-filters>
+    <app-adhoc-filters *ngIf="!isRulesView && !accessDenied"></app-adhoc-filters>
     <!-- Refresh (#1379, same as the task list's #taskListRefreshBtn): reloads
          the active view with its current filters; disabled while in flight. -->
     <button
@@ -64,9 +36,10 @@
     </button>
   </div>
 
-  <!-- The list's tabs (spec §18 Web 1): workspace .tabs; one tab stop, arrow keys move between them. -->
+  <!-- The list's tabs (spec §18 Web 1) and Regler (Web 6, right-aligned): workspace .tabs; one tab stop, arrow
+       keys move between them. On Regler none of the list tabs is active. -->
   <div
-    *ngIf="!isHistoryView && !accessDenied"
+    *ngIf="!accessDenied"
     class="tabs adhoc-tabs"
     role="tablist"
     id="adhocTabs"
@@ -80,9 +53,9 @@
       class="tab"
       id="adhocTab-{{ t.tab }}"
       aria-controls="adhocTabPanel"
-      [class.tab--active]="activeTab === t.tab"
-      [attr.aria-selected]="activeTab === t.tab"
-      [attr.tabindex]="activeTab === t.tab ? 0 : -1"
+      [class.tab--active]="!isRulesView && activeTab === t.tab"
+      [attr.aria-selected]="!isRulesView && activeTab === t.tab"
+      [attr.tabindex]="!isRulesView && activeTab === t.tab ? 0 : -1"
       (click)="onTabSelect(t.tab)"
       (keydown)="onTabKeydown($event, i)"
     >
@@ -95,8 +68,33 @@
         <span>{{ t.labelKey | translate }} (<span class="adhoc-tab-count">{{ tabCount(t.tab) }}</span>)</span>
       </ng-template>
     </button>
+    <button
+      #tabOption
+      *ngIf="canSeeRules"
+      type="button"
+      role="tab"
+      class="tab adhoc-tab--end"
+      id="adhocTab-rules"
+      aria-controls="adhocRules"
+      [class.tab--active]="isRulesView"
+      [attr.aria-selected]="isRulesView"
+      [attr.tabindex]="isRulesView ? 0 : -1"
+      (click)="onRulesTab()"
+      (keydown)="onTabKeydown($event, tabs.length)"
+    >
+      <mat-icon aria-hidden="true">rule</mat-icon>
+      <span>{{ 'Rules' | translate }}</span>
+    </button>
   </div>
 </mat-card>
+
+<!-- Udførte and Arkiverede: the period row (spec §18 Web 5) between the filters and the list. -->
+<app-adhoc-period-filter
+  *ngIf="showPeriod && !accessDenied"
+  [value]="adhocStateService.currentFilters"
+  [today]="today"
+  (valueChange)="onPeriodChange($event)"
+></app-adhoc-period-filter>
 
 <mat-card *ngIf="accessDenied" id="adhoc-no-access" class="p-3 text-center">
   {{ 'No access to Adhoc' | translate }}
@@ -104,7 +102,7 @@
 
 <!-- Web 1 + Web 7: the 345 px folder pane beside the list. The tree host is display:contents, so its
      nav.archive-rail and div.adhoc-center are the grid items (as the Archive workspace). -->
-<div *ngIf="!isHistoryView && !accessDenied" id="main-list-view" class="adhoc-workspace">
+<div *ngIf="!isRulesView && !accessDenied" id="main-list-view" class="adhoc-workspace">
   <app-adhoc-folder-tree
     [folders]="folders"
     [allCount]="summary.allOpenCount"
@@ -159,6 +157,7 @@
       (copyTask)="onCopyTask($event)"
       (deleteTask)="onDeleteTask($event)"
       (completeTask)="onCompleteTask($event)"
+      (archiveTask)="onArchiveTask($event)"
     ></app-adhoc-table>
     <eform-pagination
       [pagination]="pagination"

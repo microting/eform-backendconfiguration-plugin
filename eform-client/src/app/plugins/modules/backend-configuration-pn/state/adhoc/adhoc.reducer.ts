@@ -3,7 +3,6 @@ import {Action, createReducer, on} from '@ngrx/store';
 import {
   adhocUpdateFilters,
   adhocUpdatePagination,
-  adhocUpdateHistoryFilters,
 } from './adhoc.actions';
 import {ADHOC_DEFAULT_PERIOD, AdhocPeriodPreset} from '../../modules/adhoc/adhoc-period.util';
 
@@ -16,7 +15,7 @@ export const ADHOC_TAB_TO_WIRE: Record<AdhocListTab, number> = {open: 0, done: 1
 /**
  * Filter state of the Adhoc list (M6 Web 1). `tab` replaces the old status select; the facade maps it to the numeric
  * wire value. `folderId` null with `noFolder` false is "Alle opgaver". `tagLogic` drives the tag popup's OG/ELLER
- * toggle (AND/OR), independent of the Historik tab's AND-only tag filter.
+ * toggle (AND/OR).
  */
 export interface AdhocFiltrationModel {
   tab: AdhocListTab;
@@ -36,29 +35,9 @@ export interface AdhocFiltrationModel {
   periodTo: string | null;
 }
 
-/**
- * Historik tab filter state (#1095 - mockup period chips 30/60/90 dage,
- * 6/12 måneder, Egen periode; default '90'; no 24-month option). The
- * resolved date range is DERIVED from the preset at fetch time, never
- * stored - only the custom range's raw inputs persist (mirroring the
- * mockup's `historyState`, with ngrx replacing its localStorage). `tagIds`
- * here is AND-only per the mockup's «Tags i historik (OG)» - unlike
- * `AdhocFiltrationModel.tagLogic`.
- */
-export interface AdhocHistoryFiltrationModel {
-  periodPreset: '30' | '60' | '90' | '6m' | '12m' | 'custom';
-  /** ISO date, only meaningful when `periodPreset` === 'custom'. */
-  customFrom: string | null;
-  customTo: string | null;
-  propertyId: number | null;
-  areaId: number | null;
-  tagIds: number[];
-}
-
 export interface AdhocState {
   pagination: CommonPaginationState;
   filters: AdhocFiltrationModel;
-  historyFilters: AdhocHistoryFiltrationModel;
 }
 
 export const adhocInitialState: AdhocState = {
@@ -85,14 +64,6 @@ export const adhocInitialState: AdhocState = {
     periodFrom: null,
     periodTo: null,
   },
-  historyFilters: {
-    periodPreset: '90',
-    customFrom: null,
-    customTo: null,
-    propertyId: null,
-    areaId: null,
-    tagIds: [],
-  },
 };
 
 export const _adhocReducer = createReducer(
@@ -105,11 +76,6 @@ export const _adhocReducer = createReducer(
   on(adhocUpdatePagination, (state, {payload}) => ({
       ...state,
       pagination: {...state.pagination, ...payload},
-    }
-  )),
-  on(adhocUpdateHistoryFilters, (state, {payload}) => ({
-      ...state,
-      historyFilters: {...state.historyFilters, ...payload},
     }
   )),
 );

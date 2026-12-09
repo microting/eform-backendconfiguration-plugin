@@ -13,5 +13,3 @@ export const selectAdhocFilters =
     createSelector(selectAdhoc, (state) => state.filters);
 export const selectAdhocTab =
     createSelector(selectAdhoc, (state) => state.filters.tab);
-export const selectAdhocHistoryFilters =
-    createSelector(selectAdhoc, (state) => state.historyFilters);

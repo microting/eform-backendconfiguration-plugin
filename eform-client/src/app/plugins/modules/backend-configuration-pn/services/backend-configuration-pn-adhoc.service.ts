@@ -1,6 +1,6 @@
 import {Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
-import {OperationDataResult, OperationResult, Paged} from 'src/app/common/models';
+import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
   AdhocAreaCreateModel,
@@ -9,7 +9,6 @@ import {
   AdhocAreaRenameModel,
   AdhocCommentCreateModel,
   AdhocCopyTaskModel,
-  AdhocHistoryFiltersModel,
   AdhocPropertyModel,
   AdhocRuleModel,
   AdhocRuleUpdateModel,
@@ -18,7 +17,6 @@ import {
   AdhocTagModel,
   AdhocTaskCreateModel,
   AdhocTaskFiltersModel,
-  AdhocTaskHistoryRowModel,
   AdhocTaskIndexResultModel,
   AdhocTaskModel,
   AdhocTaskPhotoModel,
@@ -35,7 +33,6 @@ export let BackendConfigurationPnAdhocMethods = {
   Index: 'api/backend-configuration-pn/adhoc/index',
   Me: 'api/backend-configuration-pn/adhoc/me',
   Tasks: 'api/backend-configuration-pn/adhoc/',
-  HistoryIndex: 'api/backend-configuration-pn/adhoc/history/index',
   Properties: 'api/backend-configuration-pn/adhoc/properties',
   Areas: 'api/backend-configuration-pn/adhoc/areas',
   Workers: 'api/backend-configuration-pn/adhoc/workers',
@@ -106,14 +103,6 @@ export class BackendConfigurationPnAdhocService {
   addComment(id: number, text: string): Observable<OperationDataResult<AdhocTaskModel>> {
     const body: AdhocCommentCreateModel = {text};
     return this.apiBaseService.post(`${BackendConfigurationPnAdhocMethods.Tasks}${id}/comments`, body);
-  }
-
-  // -----------------------------------------------------------------
-  // History
-  // -----------------------------------------------------------------
-
-  getHistory(model: AdhocHistoryFiltersModel): Observable<OperationDataResult<Paged<AdhocTaskHistoryRowModel>>> {
-    return this.apiBaseService.post(BackendConfigurationPnAdhocMethods.HistoryIndex, model);
   }
 
   // -----------------------------------------------------------------

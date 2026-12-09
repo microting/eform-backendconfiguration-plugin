@@ -153,16 +153,6 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
-  describe('getHistory', () => {
-    it('POSTs the history filters model to the history/index route', () => {
-      const filters: any = {dateFrom: '2026-01-01', dateTo: null, propertyId: null, areaId: null, tagIds: [], pageNumber: 1, pageSize: 25};
-
-      service.getHistory(filters).subscribe();
-
-      expect(apiBaseServiceSpy.post).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.HistoryIndex, filters);
-    });
-  });
-
   describe('rules', () => {
     it('getRules_getsTheRulesUrl', () => {
       service.getRules().subscribe();
