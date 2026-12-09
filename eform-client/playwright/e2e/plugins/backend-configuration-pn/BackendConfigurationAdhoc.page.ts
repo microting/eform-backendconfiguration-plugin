@@ -720,6 +720,11 @@ export class BackendConfigurationAdhocPage {
   /** Slet in the footer, the inline C8 bar, then `DELETE .../adhoc/{id}`; the panel closes. */
   async deleteTask(taskTitle: string): Promise<void> {
     await this.openTask(taskTitle);
+    await this.deleteOpenTask();
+  }
+
+  /** Deletes the task the panel shows (e.g. a copy that shares its source's title). */
+  async deleteOpenTask(): Promise<void> {
     await this.page.locator('#adhocPanelDelete').click();
     await this.page.locator('#adhocPanelDeleteBar').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await this.clickAndWaitForApi('delete', 'DELETE', '\\d+', this.page.locator('#adhocPanelDeleteConfirm'));
