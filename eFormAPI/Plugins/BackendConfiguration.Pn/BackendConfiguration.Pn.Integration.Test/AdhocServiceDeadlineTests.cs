@@ -184,6 +184,36 @@ public class AdhocServiceDeadlineTests : TestBaseSetup
         Assert.That((await Sut().GetMe(AdhocTestKit.Owner())).TimeZone, Is.EqualTo("Europe/Copenhagen"));
     }
 
+    [TestCase("2027-01-15T00:00:00Z", Description = "web wall clock with a literal Z")]
+    [TestCase("2027-01-15T14:30:00Z", Description = "an old app's UTC instant")]
+    public async Task LegacyDeadlineOnly_TitleOnlyEdit_ListsNoDeadline_AndKeepsTheMarker(string legacyIso)
+    {
+        // A row from before M6 (only the legacy Deadline) that already had its deadline reminder.
+        var legacy = DateTime.Parse(legacyIso, null, System.Globalization.DateTimeStyles.AdjustToUniversal);
+        var marker = new DateTime(2027, 1, 15, 8, 0, 0);
+        var row = new AdhocTaskEntity
+        {
+            Title = "Old", Description = "", PropertyId = _property.Id, CreatedByWorkerId = Creator, Deadline = legacy,
+            LastDeadlineReminderSentAt = marker, Status = AdhocTaskStatus.New,
+        };
+        await row.Create(BackendConfigurationPnDbContext!);
+        BackendConfigurationPnDbContext!.ChangeTracker.Clear();
+
+        // The client echoes the deadline it was given and changes only the title.
+        var edit = Model(deadline: legacy);
+        edit.Title = "Old, renamed";
+        edit.Description = "";
+        await Sut().UpdateTask(AdhocTestKit.Worker(Creator), row.Id, edit);
+
+        var after = await RowAsync(row.Id);
+        Assert.That(after.LastDeadlineReminderSentAt, Is.EqualTo(marker), "an unmoved deadline keeps its reminder marker");
+        Assert.That((after.Deadline, after.DeadlineDate), Is.EqualTo(((DateTime?)legacy, (DateOnly?)new DateOnly(2027, 1, 15))),
+            "the echo is kept and the date is now written");
+        var edited = await BackendConfigurationPnDbContext.AdhocTaskEvents.AsNoTracking()
+            .SingleAsync(e => e.AdhocTaskId == row.Id && e.Type == AdhocEventType.Edited);
+        Assert.That(edited.PayloadJson, Is.EqualTo("{\"fields\":[\"title\"]}"));
+    }
+
     [Test]
     public async Task MovedDeadline_ResetsTheDeadlineReminderMarker()
     {

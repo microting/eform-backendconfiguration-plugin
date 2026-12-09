@@ -97,6 +97,38 @@ public class AdhocServiceIndexTabsTests : TestBaseSetup
     }
 
     [Test]
+    public async Task DriftedRows_FromAnOldBuild_LandInDoneAndArchived_AndTheCountsMatch()
+    {
+        // Rows an old build wrote after the base bump: the legacy flags moved, Status stayed at New (or 0).
+        await SeedRawAsync("drift done", AdhocTaskStatus.New, completed: true, archived: false);
+        await SeedRawAsync("drift archived", AdhocTaskStatus.New, completed: true, archived: true);
+        await SeedRawAsync("unspecified archived", AdhocTaskStatus.Unspecified, completed: false, archived: true);
+        await SeedRawAsync("unspecified open", AdhocTaskStatus.Unspecified, completed: false, archived: false);
+        await SeedAsync("ny", AdhocTaskStatus.New);
+
+        var open = await IndexAsync(new AdhocTaskFiltersModel { Tab = 0 });
+        var done = await IndexAsync(new AdhocTaskFiltersModel { Tab = 1 });
+        var archived = await IndexAsync(new AdhocTaskFiltersModel { Tab = 2 });
+
+        Assert.That(open.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "ny", "unspecified open" }));
+        Assert.That(done.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "drift done" }));
+        Assert.That(archived.Entities.Select(e => e.Title), Is.EquivalentTo(new[] { "drift archived", "unspecified archived" }));
+        Assert.That((open.OpenCount, open.CompletedCount, open.ArchivedCount, open.ToDistributeCount), Is.EqualTo((2, 1, 2, 0)));
+        Assert.That(done.Entities.Single().Status, Is.EqualTo(AdhocTaskStatus.Done), "the row reads its effective status");
+    }
+
+    /// <summary>A row with exactly these status columns, as an old build would have written it.</summary>
+    private async Task SeedRawAsync(string title, AdhocTaskStatus status, bool completed, bool archived)
+    {
+        var row = new AdhocTaskEntity
+        {
+            Title = title, Description = "", PropertyId = _property.Id, Status = status, Completed = completed,
+            Archived = archived, CompletedAt = completed ? Now.AddDays(-1) : null, ArchivedAt = archived ? Now.AddDays(-1) : null,
+        };
+        await row.Create(BackendConfigurationPnDbContext!);
+    }
+
+    [Test]
     public async Task ToDistributeCount_CountsFordelOnly()
     {
         await SeedAsync("fordel 1", AdhocTaskStatus.ToDistribute);

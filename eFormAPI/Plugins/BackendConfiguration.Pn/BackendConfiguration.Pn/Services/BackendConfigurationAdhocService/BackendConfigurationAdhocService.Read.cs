@@ -113,18 +113,17 @@ public partial class BackendConfigurationAdhocService
         var query = await BuildIndexCandidateQueryAsync(access, filters);
 
         // Counts reflect every filter above EXCEPT the tab, so the tab counts stay meaningful as the caller switches.
-        var openCount = await query.CountAsync(t => t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.InProgress);
-        var completedCount = await query.CountAsync(t => t.Status == AdhocTaskStatus.Done);
-        var archivedCount = await query.CountAsync(t => t.Status == AdhocTaskStatus.Archived);
-        var toDistributeCount = await query.CountAsync(t => t.Status == AdhocTaskStatus.ToDistribute);
+        var openCount = await query.CountAsync(IsOpen);
+        var completedCount = await query.CountAsync(IsDone);
+        var archivedCount = await query.CountAsync(IsArchived);
+        var toDistributeCount = await query.CountAsync(IsToDistribute);
 
         // Tab 0 Open (ny + igang), 1 Done, 2 Archived, 3 ToDistribute. Without a tab the legacy Status filter keeps
         // what today's web page shows: its "open" is every task not done or archived, fordel included (§11.3).
         var tab = filters.Tab;
         if (tab == null && filters.Status == AdhocTaskStatusFilter.Open)
         {
-            query = query.Where(t => t.Status == AdhocTaskStatus.ToDistribute || t.Status == AdhocTaskStatus.New
-                                     || t.Status == AdhocTaskStatus.InProgress);
+            query = query.Where(IsOpenOrToDistribute);
         }
         else
         {
@@ -136,10 +135,10 @@ public partial class BackendConfigurationAdhocService
             };
             query = tab switch
             {
-                IndexTabOpen => query.Where(t => t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.InProgress),
-                IndexTabDone => query.Where(t => t.Status == AdhocTaskStatus.Done),
-                IndexTabArchived => query.Where(t => t.Status == AdhocTaskStatus.Archived),
-                IndexTabToDistribute => query.Where(t => t.Status == AdhocTaskStatus.ToDistribute),
+                IndexTabOpen => query.Where(IsOpen),
+                IndexTabDone => query.Where(IsDone),
+                IndexTabArchived => query.Where(IsArchived),
+                IndexTabToDistribute => query.Where(IsToDistribute),
                 _ => query,
             };
         }
@@ -187,6 +186,27 @@ public partial class BackendConfigurationAdhocService
             ToDistributeCount = toDistributeCount,
         };
     }
+
+    // The tab predicates as SQL, with AdhocTransitions.EffectiveStatus's rule: a row an old build left at New (or 0)
+    // with Completed/Archived set counts by its flags until admin/resync-status has fixed it.
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsArchived = t =>
+        t.Status == AdhocTaskStatus.Archived
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && t.Archived);
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsDone = t =>
+        t.Status == AdhocTaskStatus.Done
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && t.Completed && !t.Archived);
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsOpen = t =>
+        t.Status == AdhocTaskStatus.InProgress
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && !t.Completed && !t.Archived);
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsToDistribute = t =>
+        t.Status == AdhocTaskStatus.ToDistribute;
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsOpenOrToDistribute = t =>
+        t.Status == AdhocTaskStatus.ToDistribute || t.Status == AdhocTaskStatus.InProgress
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && !t.Completed && !t.Archived);
 
     private const int IndexTabOpen = 0;
     private const int IndexTabDone = 1;
@@ -358,7 +378,8 @@ public partial class BackendConfigurationAdhocService
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
 
-        return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
+        return await WithFolderPathAsync(
+            await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId), withHistory: true));
     }
 
     public async Task<AdhocMeModel> GetMe(AdhocActor actor)
@@ -509,7 +530,7 @@ public partial class BackendConfigurationAdhocService
                 CompletedByName = !string.IsNullOrEmpty(task.CompletedByName)
                     ? task.CompletedByName
                     : task.CompletedByWorkerId.HasValue ? ActorName(task.CompletedByWorkerId.Value) : "",
-                Status = EffectiveStatus(task) == AdhocTaskStatus.Archived
+                Status = AdhocTransitions.EffectiveStatus(task) == AdhocTaskStatus.Archived
                     ? AdhocTaskStatusFilter.Archived
                     : AdhocTaskStatusFilter.Completed,
                 PropertyName = propertyNamesById.GetValueOrDefault(task.PropertyId, ""),

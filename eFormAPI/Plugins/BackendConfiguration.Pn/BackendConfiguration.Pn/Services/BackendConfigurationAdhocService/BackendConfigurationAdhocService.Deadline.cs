@@ -25,15 +25,36 @@ public partial class BackendConfigurationAdhocService
     private async Task<TimeZoneInfo> TenantZoneAsync() =>
         _tenantZone ??= await AdhocTimeZone.ResolveAsync(dbContext);
 
+    /// <summary>The three deadline columns: the legacy Timestamp, the tenant-local date and the optional time.</summary>
+    private readonly record struct DeadlineColumns(DateTime? Deadline, DateOnly? Date, int? Minutes)
+    {
+        /// <summary>A different date or time: the deadline reminder is due again.</summary>
+        public bool MovesFrom(DeadlineColumns stored) => Date != stored.Date || Minutes != stored.Minutes;
+    }
+
     /// <summary>
-    /// The three deadline columns for a write (H1). A write with DeadlineDate stores it (and the time) and derives the
-    /// legacy Deadline as local midnight in UTC. A write with only the legacy Deadline stores it as sent - old clients
-    /// expect their exact echo - and derives DeadlineDate through <see cref="AdhocDeadline.FromLegacy"/>. When the
-    /// legacy value is the one already stored (an old client echoing it back), the stored date and time are kept.
+    /// The row's deadline as it reads (H1): a legacy row that only has Deadline gets its date through
+    /// <see cref="AdhocDeadline.FromLegacy"/>, so it compares (and copies) like a row written after S3.
+    /// </summary>
+    private async Task<DeadlineColumns> StoredDeadlineAsync(AdhocTaskEntity task)
+    {
+        var date = task.DeadlineDate;
+        if (date == null && task.Deadline.HasValue)
+        {
+            date = AdhocDeadline.FromLegacy(task.Deadline.Value, await TenantZoneAsync());
+        }
+
+        return new DeadlineColumns(task.Deadline, date, task.DeadlineTimeMinutes);
+    }
+
+    /// <summary>
+    /// The deadline columns for a write (H1). A write with DeadlineDate stores it (and the time) and derives the legacy
+    /// Deadline as local midnight in UTC. A write with only the legacy Deadline stores it as sent - old clients expect
+    /// their exact echo - and derives DeadlineDate through <see cref="AdhocDeadline.FromLegacy"/>. When that value is
+    /// the one already stored (an old client, or a web save, echoing it back), the stored deadline is kept as it reads.
     /// </summary>
     /// <exception cref="ArgumentException">DeadlineTimeMinutes outside 0..1439.</exception>
-    private async Task<(DateTime? Deadline, DateOnly? Date, int? Minutes)> ResolveDeadlineAsync(
-        AdhocTaskCreateModel model, AdhocTaskEntity? existing)
+    private async Task<DeadlineColumns> ResolveDeadlineAsync(AdhocTaskCreateModel model, AdhocTaskEntity? existing)
     {
         if (model.DeadlineTimeMinutes is < 0 or >= MinutesPerDay)
         {
@@ -42,33 +63,26 @@ public partial class BackendConfigurationAdhocService
         }
 
         var zone = await TenantZoneAsync();
-        if (model.DeadlineDate.HasValue)
+        if (model.DeadlineDate is { } date)
         {
-            var date = model.DeadlineDate.Value;
-            return (AdhocDeadline.LegacyDeadlineUtc(date, zone), date, model.DeadlineTimeMinutes);
+            return new DeadlineColumns(AdhocDeadline.LegacyDeadlineUtc(date, zone), date, model.DeadlineTimeMinutes);
         }
 
-        if (!model.Deadline.HasValue)
+        if (model.Deadline is not { } deadline)
         {
-            return (null, null, null);
+            return default;
         }
 
-        if (existing is { DeadlineDate: not null } && existing.Deadline == model.Deadline)
+        if (existing != null && existing.Deadline == deadline)
         {
-            return (existing.Deadline, existing.DeadlineDate, existing.DeadlineTimeMinutes);
+            return await StoredDeadlineAsync(existing);
         }
 
-        return (model.Deadline, AdhocDeadline.FromLegacy(model.Deadline.Value, zone), null);
+        return new DeadlineColumns(deadline, AdhocDeadline.FromLegacy(deadline, zone), null);
     }
 
-    /// <summary>Writes the deadline columns; a moved deadline gets a fresh deadline reminder.</summary>
-    private static void ApplyDeadline(AdhocTaskEntity task, (DateTime? Deadline, DateOnly? Date, int? Minutes) deadline)
+    private static void ApplyDeadline(AdhocTaskEntity task, DeadlineColumns deadline)
     {
-        if (task.DeadlineDate != deadline.Date || task.DeadlineTimeMinutes != deadline.Minutes)
-        {
-            task.LastDeadlineReminderSentAt = null;
-        }
-
         task.Deadline = deadline.Deadline;
         task.DeadlineDate = deadline.Date;
         task.DeadlineTimeMinutes = deadline.Minutes;

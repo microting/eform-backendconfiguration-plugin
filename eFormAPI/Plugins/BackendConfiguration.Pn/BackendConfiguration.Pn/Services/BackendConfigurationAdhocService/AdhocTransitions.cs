@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
+using static Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus;
 
 /// <summary>Every action that the §5.2 state machine decides on.</summary>
 public enum AdhocTransition
@@ -40,70 +41,67 @@ public enum AdhocTransition
 /// </summary>
 public static class AdhocTransitions
 {
-    private const AdhocTaskStatus None = AdhocTaskStatus.Unspecified;
-    private const AdhocTaskStatus Fordel = AdhocTaskStatus.ToDistribute;
-    private const AdhocTaskStatus Ny = AdhocTaskStatus.New;
-    private const AdhocTaskStatus Igang = AdhocTaskStatus.InProgress;
-    private const AdhocTaskStatus Udf = AdhocTaskStatus.Done;
-    private const AdhocTaskStatus Ark = AdhocTaskStatus.Archived;
+    /// <summary>How a table row picks the status after the action.</summary>
+    private enum Rule
+    {
+        /// <summary>The row's status.</summary>
+        To,
 
-    /// <summary>Marks "same status as before" in the table.</summary>
-    private const AdhocTaskStatus Same = (AdhocTaskStatus)(-1);
+        /// <summary>The status before the action.</summary>
+        Same,
 
-    /// <summary>Marks Restore's "Done when CompletedAt is set, else New".</summary>
-    private const AdhocTaskStatus DoneIfCompleted = (AdhocTaskStatus)(-2);
+        /// <summary>Restore: Done when CompletedAt is set, else New.</summary>
+        DoneIfCompleted,
+    }
 
-    private static readonly AdhocTaskStatus[] Live = [Fordel, Ny, Igang, Udf, Ark];
-    private static readonly AdhocTaskStatus[] NotArchived = [Fordel, Ny, Igang, Udf];
-
-    private static readonly Dictionary<(AdhocTransition, AdhocTaskStatus), AdhocTaskStatus> Table = Build();
+    private static readonly Dictionary<(AdhocTransition, AdhocTaskStatus), (Rule Rule, AdhocTaskStatus To)> Table = Build();
 
     private static readonly HashSet<(AdhocTransition, AdhocTaskStatus)> NoOps =
     [
-        (AdhocTransition.Complete, Udf),
-        (AdhocTransition.Uncomplete, Fordel),
-        (AdhocTransition.Uncomplete, Ny),
-        (AdhocTransition.Uncomplete, Igang),
-        (AdhocTransition.Archive, Ark),
+        (AdhocTransition.Complete, Done),
+        (AdhocTransition.Uncomplete, ToDistribute),
+        (AdhocTransition.Uncomplete, New),
+        (AdhocTransition.Uncomplete, InProgress),
+        (AdhocTransition.Archive, Archived),
     ];
 
-    private static Dictionary<(AdhocTransition, AdhocTaskStatus), AdhocTaskStatus> Build()
+    private static Dictionary<(AdhocTransition, AdhocTaskStatus), (Rule, AdhocTaskStatus)> Build()
     {
-        var t = new Dictionary<(AdhocTransition, AdhocTaskStatus), AdhocTaskStatus>
+        var t = new Dictionary<(AdhocTransition, AdhocTaskStatus), (Rule, AdhocTaskStatus)>
         {
-            [(AdhocTransition.CreateApp, None)] = Ny,
-            [(AdhocTransition.CreateAppLocked, None)] = Fordel,
-            [(AdhocTransition.CreateWebNoRecipients, None)] = Fordel,
-            [(AdhocTransition.CreateWebWithRecipients, None)] = Ny,
-            [(AdhocTransition.Dispatch, Fordel)] = Ny,
-            [(AdhocTransition.Redispatch, Ny)] = Ny,
-            [(AdhocTransition.Redispatch, Igang)] = Igang,
-            [(AdhocTransition.Redispatch, Udf)] = Ny,
-            [(AdhocTransition.Reassign, Ny)] = Ny,
-            [(AdhocTransition.Reassign, Igang)] = Igang,
-            [(AdhocTransition.AutoStart, Ny)] = Igang,
-            [(AdhocTransition.Complete, Ny)] = Udf,
-            [(AdhocTransition.Complete, Igang)] = Udf,
-            [(AdhocTransition.Uncomplete, Udf)] = Ny,
-            [(AdhocTransition.Restore, Ark)] = DoneIfCompleted,
-            [(AdhocTransition.Reopen, Udf)] = Ny,
-            [(AdhocTransition.Reopen, Ark)] = Ny,
+            [(AdhocTransition.CreateApp, Unspecified)] = (Rule.To, New),
+            [(AdhocTransition.CreateAppLocked, Unspecified)] = (Rule.To, ToDistribute),
+            [(AdhocTransition.CreateWebNoRecipients, Unspecified)] = (Rule.To, ToDistribute),
+            [(AdhocTransition.CreateWebWithRecipients, Unspecified)] = (Rule.To, New),
+            [(AdhocTransition.Dispatch, ToDistribute)] = (Rule.To, New),
+            [(AdhocTransition.Redispatch, New)] = (Rule.To, New),
+            [(AdhocTransition.Redispatch, InProgress)] = (Rule.To, InProgress),
+            [(AdhocTransition.Redispatch, Done)] = (Rule.To, New),
+            [(AdhocTransition.Reassign, New)] = (Rule.To, New),
+            [(AdhocTransition.Reassign, InProgress)] = (Rule.To, InProgress),
+            [(AdhocTransition.AutoStart, New)] = (Rule.To, InProgress),
+            [(AdhocTransition.Complete, New)] = (Rule.To, Done),
+            [(AdhocTransition.Complete, InProgress)] = (Rule.To, Done),
+            [(AdhocTransition.Uncomplete, Done)] = (Rule.To, New),
+            [(AdhocTransition.Restore, Archived)] = (Rule.DoneIfCompleted, Unspecified),
+            [(AdhocTransition.Reopen, Done)] = (Rule.To, New),
+            [(AdhocTransition.Reopen, Archived)] = (Rule.To, New),
         };
 
-        foreach (var from in NotArchived)
+        foreach (var from in new[] { ToDistribute, New, InProgress, Done })
         {
-            t[(AdhocTransition.Archive, from)] = Ark;
-            t[(AdhocTransition.Edit, from)] = Same;
-            t[(AdhocTransition.Comment, from)] = Same;
-            t[(AdhocTransition.AddPhoto, from)] = Same;
-            t[(AdhocTransition.RemovePhoto, from)] = Same;
+            t[(AdhocTransition.Archive, from)] = (Rule.To, Archived);
+            t[(AdhocTransition.Edit, from)] = (Rule.Same, from);
+            t[(AdhocTransition.Comment, from)] = (Rule.Same, from);
+            t[(AdhocTransition.AddPhoto, from)] = (Rule.Same, from);
+            t[(AdhocTransition.RemovePhoto, from)] = (Rule.Same, from);
         }
 
-        foreach (var from in Live)
+        foreach (var from in new[] { ToDistribute, New, InProgress, Done, Archived })
         {
-            t[(AdhocTransition.Delete, from)] = Same;
-            t[(AdhocTransition.MoveToFolder, from)] = Same;
-            t[(AdhocTransition.MarkSeen, from)] = Same;
+            t[(AdhocTransition.Delete, from)] = (Rule.Same, from);
+            t[(AdhocTransition.MoveToFolder, from)] = (Rule.Same, from);
+            t[(AdhocTransition.MarkSeen, from)] = (Rule.Same, from);
         }
 
         return t;
@@ -115,6 +113,16 @@ public static class AdhocTransitions
     /// <summary>True when <paramref name="action"/>'s target state already holds (H4): nothing to change, no event.</summary>
     public static bool IsNoOp(AdhocTransition action, AdhocTaskStatus from) => NoOps.Contains((action, from));
 
+    /// <summary>Refuses <paramref name="action"/> on <paramref name="task"/>'s current status.</summary>
+    /// <exception cref="AdhocPreconditionException">"invalid_transition" when the table has no row.</exception>
+    public static void Require(AdhocTransition action, AdhocTaskEntity task)
+    {
+        if (!IsAllowed(action, EffectiveStatus(task)))
+        {
+            throw new AdhocPreconditionException(AdhocPreconditionException.InvalidTransition);
+        }
+    }
+
     /// <summary>The status after <paramref name="action"/>.</summary>
     /// <exception cref="AdhocPreconditionException">"invalid_transition" when the table has no row.</exception>
     public static AdhocTaskStatus Next(AdhocTransition action, AdhocTaskStatus from, bool hasCompletedAt)
@@ -124,18 +132,27 @@ public static class AdhocTransitions
             return from;
         }
 
-        if (!Table.TryGetValue((action, from), out var to))
+        if (!Table.TryGetValue((action, from), out var row))
         {
             throw new AdhocPreconditionException(AdhocPreconditionException.InvalidTransition);
         }
 
-        return to switch
+        return row.Rule switch
         {
-            Same => from,
-            DoneIfCompleted => hasCompletedAt ? Udf : Ny,
-            _ => to,
+            Rule.Same => from,
+            Rule.DoneIfCompleted => hasCompletedAt ? Done : New,
+            _ => row.To,
         };
     }
+
+    /// <summary>
+    /// The row's status. A row an old build wrote between the base bump and S3 can carry Completed/Archived with
+    /// Status still at New (or 0); the legacy flags win then, until <c>admin/resync-status</c> has fixed the row.
+    /// </summary>
+    public static AdhocTaskStatus EffectiveStatus(AdhocTaskEntity task) =>
+        task.Status == Unspecified || (task.Status == New && (task.Completed || task.Archived))
+            ? AdhocTaskStatuses.FromLegacyFlags(task.Completed, task.Archived)
+            : task.Status;
 
     /// <summary>Writes <paramref name="status"/> and the legacy Completed/Archived flags old clients read (§5.3).</summary>
     public static void ApplyStatus(AdhocTaskEntity task, AdhocTaskStatus status)

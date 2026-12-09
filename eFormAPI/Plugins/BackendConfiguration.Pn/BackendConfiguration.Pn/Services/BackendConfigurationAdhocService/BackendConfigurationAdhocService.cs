@@ -347,7 +347,12 @@ public partial class BackendConfigurationAdhocService(
             .ToDictionary(g => g.Key, g => g.Select(r => r.WorkerId).ToList());
     }
 
-    private async Task<AdhocTaskModel> MapToModelAsync(AdhocTaskEntity task, List<int> assignedWorkerIds)
+    /// <param name="withHistory">
+    /// Fill Events and SeenBy (one event query, plus SDK names for synthesized history). Only single-task reads ask for
+    /// it (GET {id}, the web drawer); lists and write responses leave the history empty.
+    /// </param>
+    private async Task<AdhocTaskModel> MapToModelAsync(AdhocTaskEntity task, List<int> assignedWorkerIds,
+        bool withHistory = false)
     {
         var tagIds = await dbContext.AdhocTaskTags
             .Where(tt => tt.AdhocTaskId == task.Id && tt.WorkflowState != Constants.WorkflowStates.Removed)
@@ -426,7 +431,7 @@ public partial class BackendConfigurationAdhocService(
             Archived = task.Archived,
             ArchivedAt = task.ArchivedAt,
             Comments = comments,
-            Status = EffectiveStatus(task),
+            Status = AdhocTransitions.EffectiveStatus(task),
             EditVersion = task.EditVersion,
             CreatedByName = string.IsNullOrEmpty(task.CreatedByName)
                 ? siteNames.GetValueOrDefault(task.CreatedByWorkerId, "")
@@ -439,7 +444,10 @@ public partial class BackendConfigurationAdhocService(
             UpdatedAt = task.UpdatedAt ?? task.CreatedAt,
         };
         await MapDeadlineAsync(task, model);
-        await MapEventsAsync(task, model);
+        if (withHistory)
+        {
+            await MapEventsAsync(task, model);
+        }
         return model;
     }
 

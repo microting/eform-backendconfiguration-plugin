@@ -11,6 +11,8 @@ using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
@@ -291,6 +293,85 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
         await AssertOneEventAsync(task.Id, AdhocEventType.Uncompleted,
             () => _sut.SetCompleted(AdhocTestKit.Worker(Creator), task.Id, false));
         Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.New));
+    }
+
+    /// <summary>Two services on their own contexts (connections), as two concurrent requests would have.</summary>
+    private (BackendConfigurationAdhocService A, BackendConfigurationAdhocService B, BackendConfigurationPnDbContext DbA,
+        BackendConfigurationPnDbContext DbB) TwoRequests()
+    {
+        var options = (DbContextOptions<BackendConfigurationPnDbContext>)BackendConfigurationPnDbContext!
+            .GetService<IDbContextOptions>();
+        var dbA = new BackendConfigurationPnDbContext(options);
+        var dbB = new BackendConfigurationPnDbContext(options);
+        return (AdhocTestKit.CreateSut(dbA), AdhocTestKit.CreateSut(dbB), dbA, dbB);
+    }
+
+    [Test]
+    public async Task ConcurrentCompletes_WriteExactlyOneCompletedEvent()
+    {
+        var task = await AppCreateAsync();
+        var (a, b, dbA, dbB) = TwoRequests();
+        await using (dbA)
+        await using (dbB)
+        {
+            var results = await Task.WhenAll(
+                a.SetCompleted(AdhocTestKit.Worker(Creator), task.Id, true),
+                b.SetCompleted(AdhocTestKit.Worker(Recipient), task.Id, true));
+
+            Assert.That(results.All(r => r.Status == AdhocTaskStatus.Done), Is.True);
+        }
+
+        Assert.That((await EventsAsync(task.Id)).Count(e => e.Type == AdhocEventType.Completed), Is.EqualTo(1));
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.Done));
+    }
+
+    [Test]
+    public async Task ConcurrentFirstComments_WriteExactlyOneStartedEvent()
+    {
+        var task = await _sut.CreateTask(AdhocTestKit.Worker(Creator), Model([Recipient, Other]));
+        var (a, b, dbA, dbB) = TwoRequests();
+        await using (dbA)
+        await using (dbB)
+        {
+            await Task.WhenAll(
+                a.AddComment(AdhocTestKit.Worker(Recipient), task.Id, "On it"),
+                b.AddComment(AdhocTestKit.Worker(Other), task.Id, "Me too"));
+        }
+
+        Assert.That((await EventsAsync(task.Id)).Count(e => e.Type == AdhocEventType.Started), Is.EqualTo(1));
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.InProgress));
+        Assert.That(await BackendConfigurationPnDbContext!.AdhocTaskComments.CountAsync(c => c.AdhocTaskId == task.Id),
+            Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Replays_OnATaskArchivedSinceTheFirstCall_ReturnTheOriginalAnswer()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var core = Substitute.For<Microting.eFormApi.BasePn.Abstractions.IEFormCoreService>();
+        core.GetCore().Returns(GetCore());
+        var sut = AdhocTestKit.CreateSut(db, core);
+        var creator = AdhocTestKit.Worker(Creator);
+        var task = await sut.CreateTask(creator, Model([Recipient]));
+        var commentKey = Guid.NewGuid().ToString();
+        var photoKey = Guid.NewGuid().ToString();
+        await sut.AddComment(creator, task.Id, "Before archive", commentKey);
+        var photoId = await sut.SavePhoto(creator, task.Id, [1, 2, 3], "image/png", photoKey);
+        var removedId = await sut.SavePhoto(creator, task.Id, [4, 5, 6], "image/png");
+        await sut.RemovePhoto(creator, task.Id, removedId);
+        await sut.Archive(creator, task.Id);
+
+        // The outbox retries all three after the archive: each gets the answer its first call got.
+        var comment = await sut.AddComment(creator, task.Id, "Before archive", commentKey);
+        var photoAgain = await sut.SavePhoto(creator, task.Id, [1, 2, 3], "image/png", photoKey);
+        var removedAgain = await sut.RemovePhoto(creator, task.Id, removedId);
+
+        Assert.That(comment.Comments.Count(c => c.Text == "Before archive"), Is.EqualTo(1));
+        Assert.That(photoAgain, Is.EqualTo(photoId));
+        Assert.That(removedAgain.Photos.Select(p => p.Id), Does.Not.Contain(removedId));
+        // A new comment or photo is still refused.
+        var ex = await Assert.ThrowsAsync<AdhocPreconditionException>(() => sut.AddComment(creator, task.Id, "After"));
+        Assert.That(ex!.Reason, Is.EqualTo("invalid_transition"));
     }
 
     [Test]

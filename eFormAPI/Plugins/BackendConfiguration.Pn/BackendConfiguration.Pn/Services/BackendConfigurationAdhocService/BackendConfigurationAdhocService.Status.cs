@@ -24,16 +24,6 @@ public partial class BackendConfigurationAdhocService
     private const int PurgeAfterDays = 30;
 
     /// <summary>
-    /// The row's status. A row an old build wrote between the base bump and S3 can carry Completed/Archived with
-    /// Status still at New (or 0); the legacy flags win then, until <c>admin/resync-status</c> has fixed the row.
-    /// </summary>
-    internal static AdhocTaskStatus EffectiveStatus(AdhocTaskEntity task) =>
-        task.Status == AdhocTaskStatus.Unspecified
-        || (task.Status == AdhocTaskStatus.New && (task.Completed || task.Archived))
-            ? AdhocTaskStatuses.FromLegacyFlags(task.Completed, task.Archived)
-            : task.Status;
-
-    /// <summary>
     /// The create row of §5.2. App: always New (the locked case is WS-J). Web (H3): New when the task has recipients
     /// (sites, groups or everyone), otherwise ToDistribute.
     /// </summary>
@@ -113,18 +103,37 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
+    /// Claims a status change on the row: a conditional UPDATE that only matches while Status/Completed/Archived are
+    /// still what <paramref name="task"/> was read with. Inside a transaction it holds the row lock, so a concurrent
+    /// claim on the same values waits and then matches nothing.
+    /// </summary>
+    private async Task<bool> ClaimStatusAsync(AdhocTaskEntity task, AdhocTaskStatus to)
+    {
+        var (status, completed, archived) = (task.Status, task.Completed, task.Archived);
+        return await dbContext.AdhocTasks
+            .Where(t => t.Id == task.Id && t.Status == status && t.Completed == completed && t.Archived == archived)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, to)) == 1;
+    }
+
+    /// <summary>
     /// Auto-start (§5.2): a New task moves to InProgress, with a Started event, on the first comment or photo by a
-    /// recipient who is not its creator.
+    /// recipient who is not its creator. A concurrent first comment that loses the claim starts nothing.
     /// </summary>
     private async Task AutoStartAsync(AdhocTaskEntity task, AdhocAccess access, AdhocTaskFacts facts)
     {
-        if (EffectiveStatus(task) != AdhocTaskStatus.New
+        if (AdhocTransitions.EffectiveStatus(task) != AdhocTaskStatus.New
             || !AdhocPolicy.IsRecipient(access, facts) || AdhocPolicy.IsCreator(access, facts))
         {
             return;
         }
 
-        AdhocTransitions.ApplyStatus(task, AdhocTransitions.Next(AdhocTransition.AutoStart, AdhocTaskStatus.New, false));
+        var to = AdhocTransitions.Next(AdhocTransition.AutoStart, AdhocTaskStatus.New, false);
+        if (!await ClaimStatusAsync(task, to))
+        {
+            return;
+        }
+
+        AdhocTransitions.ApplyStatus(task, to);
         await task.Update(dbContext);
         await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Started);
     }
@@ -134,45 +143,38 @@ public partial class BackendConfigurationAdhocService
     /// removals are left out: they write their own PhotoRemoved events.
     /// </summary>
     private async Task<List<string>> ChangedFieldsAsync(AdhocTaskEntity task, AdhocTaskCreateModel model,
-        (DateTime? Deadline, DateOnly? Date, int? Minutes) deadline)
+        DeadlineColumns stored, DeadlineColumns resolved)
     {
-        var fields = new List<string>();
-        void Add(bool changed, string name)
-        {
-            if (changed)
-            {
-                fields.Add(name);
-            }
-        }
-
-        Add(task.Title != model.Title, "title");
-        Add(task.Description != model.Description, "description");
-        Add(task.Urgent != model.Urgent, "urgent");
-        Add(task.PropertyId != model.PropertyId, "propertyId");
-        Add(task.AreaId != model.AreaId, "areaId");
-        Add(task.Deadline != deadline.Deadline || task.DeadlineDate != deadline.Date
-            || task.DeadlineTimeMinutes != deadline.Minutes, "deadline");
-        Add(task.VisibleFrom != model.VisibleFrom, "visibleFrom");
-        Add(task.VisibleReminder != model.VisibleReminder || task.DeadlineReminder != model.DeadlineReminder
-            || task.DeadlineReminderRepeat != model.DeadlineReminderRepeat
-            || task.VisibleReminderTimeMinutes != model.VisibleReminderTimeMinutes
-            || task.DeadlineReminderTimeMinutes != model.DeadlineReminderTimeMinutes, "reminders");
-        Add(task.ExecutionRule != model.ExecutionRule, "executionRule");
+        List<(bool Changed, string Name)> fields =
+        [
+            (task.Title != model.Title, "title"),
+            (task.Description != model.Description, "description"),
+            (task.Urgent != model.Urgent, "urgent"),
+            (task.PropertyId != model.PropertyId, "propertyId"),
+            (task.AreaId != model.AreaId, "areaId"),
+            (stored != resolved, "deadline"),
+            (task.VisibleFrom != model.VisibleFrom, "visibleFrom"),
+            (task.VisibleReminder != model.VisibleReminder || task.DeadlineReminder != model.DeadlineReminder
+             || task.DeadlineReminderRepeat != model.DeadlineReminderRepeat
+             || task.VisibleReminderTimeMinutes != model.VisibleReminderTimeMinutes
+             || task.DeadlineReminderTimeMinutes != model.DeadlineReminderTimeMinutes, "reminders"),
+            (task.ExecutionRule != model.ExecutionRule, "executionRule"),
+        ];
 
         // Null lists (REST PUT, G6) and the skip flags (§11.2) leave assignees alone, so they cannot change them.
         if (!model.SkipAssigneeReconcile && model.AssignedWorkerIds != null)
         {
             var assigned = await LoadAssignedWorkerIdsAsync(task.Id);
-            Add(!assigned.ToHashSet().SetEquals(model.AssignedWorkerIds), "assignees");
+            fields.Add((!assigned.ToHashSet().SetEquals(model.AssignedWorkerIds), "assignees"));
         }
 
         var tagIds = await dbContext.AdhocTaskTags
             .Where(tt => tt.AdhocTaskId == task.Id && tt.WorkflowState != Constants.WorkflowStates.Removed)
             .Select(tt => tt.AdhocTagId)
             .ToListAsync();
-        Add(!tagIds.ToHashSet().SetEquals(model.TagIds), "tags");
+        fields.Add((!tagIds.ToHashSet().SetEquals(model.TagIds), "tags"));
 
         // Photos are not listed: each removed photo has its own PhotoRemoved event (WS-G).
-        return fields;
+        return fields.Where(f => f.Changed).Select(f => f.Name).ToList();
     }
 }

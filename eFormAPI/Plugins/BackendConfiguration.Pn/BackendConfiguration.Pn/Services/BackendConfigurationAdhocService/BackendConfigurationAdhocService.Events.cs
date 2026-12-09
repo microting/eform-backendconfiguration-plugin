@@ -57,6 +57,17 @@ public partial class BackendConfigurationAdhocService
 
         var names = await SiteNamesAsync(siteIds);
 
+        // Pre-M6 rows carry no completer name: the SDK site name, if there is a site.
+        string CompleterName()
+        {
+            if (!string.IsNullOrEmpty(task.CompletedByName))
+            {
+                return task.CompletedByName;
+            }
+
+            return task.CompletedByWorkerId is { } siteId ? names.GetValueOrDefault(siteId, "") : "";
+        }
+
         var synthesized = new List<AdhocEventModel>
         {
             new()
@@ -91,9 +102,7 @@ public partial class BackendConfigurationAdhocService
                 ActorKind = task.CompletedByKind,
                 ActorSiteId = task.CompletedByWorkerId,
                 ActorUserId = task.CompletedByUserId,
-                ActorName = !string.IsNullOrEmpty(task.CompletedByName)
-                    ? task.CompletedByName
-                    : task.CompletedByWorkerId.HasValue ? names.GetValueOrDefault(task.CompletedByWorkerId.Value, "") : "",
+                ActorName = CompleterName(),
                 OccurredAt = task.CompletedAt!.Value,
                 Synthesized = true,
             });

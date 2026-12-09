@@ -59,7 +59,7 @@ public partial class BackendConfigurationAdhocService
         if (key == null || await FindOwnCommentAsync(actor, taskId, key) == null)
         {
             // §5.2: an archived task takes no comments (a replay above still answers).
-            AdhocTransitions.Next(AdhocTransition.Comment, EffectiveStatus(task), task.CompletedAt.HasValue);
+            AdhocTransitions.Require(AdhocTransition.Comment, task);
             await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key,
                 () => InsertCommentAsync(access, facts, task, text, key),
                 () => FindOwnCommentAsync(actor, taskId, key!));
@@ -132,7 +132,7 @@ public partial class BackendConfigurationAdhocService
         }
 
         // §5.2: an archived task takes no photos.
-        AdhocTransitions.Next(AdhocTransition.AddPhoto, EffectiveStatus(task), task.CompletedAt.HasValue);
+        AdhocTransitions.Require(AdhocTransition.AddPhoto, task);
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var sdkDbContext = core.DbContextHelper.GetDbContext();
@@ -291,10 +291,11 @@ public partial class BackendConfigurationAdhocService
                     ?? throw new AdhocTaskPhotoNotFoundException(photoId);
         AdhocPolicy.Require(AdhocOperation.RemovePhoto, access,
             facts with { PhotoUploadedByWorkerId = photo.UploadedByWorkerId, PhotoUploadedByUserId = photo.UploadedByUserId });
-        AdhocTransitions.Next(AdhocTransition.RemovePhoto, EffectiveStatus(task), task.CompletedAt.HasValue);
 
+        // A retry of an already-removed photo keeps its original success, also once the task is archived.
         if (photo.WorkflowState != Constants.WorkflowStates.Removed)
         {
+            AdhocTransitions.Require(AdhocTransition.RemovePhoto, task);
             await AdhocWrite.InTransactionAsync(dbContext, async () =>
             {
                 await photo.Delete(dbContext);

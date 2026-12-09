@@ -113,7 +113,7 @@ public partial class BackendConfigurationAdhocService
         }
 
         var transition = CreateTransition(actor, siteIds, groupIds, executionRule);
-        var deadline = await ResolveDeadlineAsync(model, null);
+        var resolved = await ResolveDeadlineAsync(model, null);
 
         var entity = new AdhocTaskEntity
         {
@@ -123,9 +123,6 @@ public partial class BackendConfigurationAdhocService
             PropertyId = model.PropertyId,
             AreaId = model.AreaId,
             VisibleFrom = model.VisibleFrom,
-            Deadline = deadline.Deadline,
-            DeadlineDate = deadline.Date,
-            DeadlineTimeMinutes = deadline.Minutes,
             VisibleReminder = model.VisibleReminder,
             DeadlineReminder = model.DeadlineReminder,
             DeadlineReminderRepeat = model.DeadlineReminderRepeat,
@@ -136,6 +133,7 @@ public partial class BackendConfigurationAdhocService
             ClientRequestId = clientRequestId,
         };
         // CreatedByWorkerId/Kind/EformUserId are also what the actor-bound replay lookup matches.
+        ApplyDeadline(entity, resolved);
         StampCreator(entity, access);
         AdhocTransitions.ApplyStatus(entity, await CreateStatusAsync(transition));
         await entity.Create(dbContext);
@@ -146,16 +144,15 @@ public partial class BackendConfigurationAdhocService
             await tagJoin.Create(dbContext);
         }
 
-        var assignedWorkerIds = siteIds;
-        foreach (var assignedWorkerId in assignedWorkerIds)
+        foreach (var assignedWorkerId in siteIds)
         {
             var assignment = new AdhocTaskAssignment { AdhocTaskId = entity.Id, WorkerId = assignedWorkerId };
             await assignment.Create(dbContext);
         }
 
-        if (assignedWorkerIds.Count > 0)
+        if (siteIds.Count > 0)
         {
-            await AppendAssignmentLogAsync(entity.Id, workerId, [], assignedWorkerIds);
+            await AppendAssignmentLogAsync(entity.Id, workerId, [], siteIds);
         }
 
         foreach (var groupId in groupIds)
@@ -163,24 +160,33 @@ public partial class BackendConfigurationAdhocService
             await new AdhocTaskGroupAssignment { AdhocTaskId = entity.Id, WorkerTagId = groupId }.Create(dbContext);
         }
 
-        await AdhocEvents.AppendAsync(dbContext, access, entity.Id, entity.PropertyId, AdhocEventType.Created);
-        if (transition == AdhocTransition.CreateWebWithRecipients)
-        {
-            await AdhocEvents.AppendAsync(dbContext, access, entity.Id, entity.PropertyId, AdhocEventType.Dispatched,
-                new
-                {
-                    addedSites = assignedWorkerIds,
-                    removedSites = Array.Empty<int>(),
-                    addedGroups = groupIds,
-                    removedGroups = Array.Empty<int>(),
-                    deadlineDate = entity.DeadlineDate,
-                    deadlineTimeMinutes = entity.DeadlineTimeMinutes,
-                });
-        }
+        await AppendCreatedAsync(access, entity, transition, siteIds, groupIds);
 
         // The events touched UpdatedAt behind the tracker.
         await dbContext.Entry(entity).ReloadAsync();
-        return await WithFolderPathAsync(await MapToModelAsync(entity, assignedWorkerIds));
+        return await WithFolderPathAsync(await MapToModelAsync(entity, siteIds));
+    }
+
+    /// <summary>
+    /// The create's events (§14): Created, plus Dispatched with the recipients when a web create sends the task out.
+    /// </summary>
+    private async Task AppendCreatedAsync(AdhocAccess access, AdhocTaskEntity task, AdhocTransition transition,
+        List<int> siteIds, List<int> groupIds)
+    {
+        await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Created);
+        if (transition == AdhocTransition.CreateWebWithRecipients)
+        {
+            await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Dispatched,
+                new
+                {
+                    addedSites = siteIds,
+                    removedSites = Array.Empty<int>(),
+                    addedGroups = groupIds,
+                    removedGroups = Array.Empty<int>(),
+                    deadlineDate = task.DeadlineDate,
+                    deadlineTimeMinutes = task.DeadlineTimeMinutes,
+                });
+        }
     }
 
     /// <summary>
@@ -236,7 +242,7 @@ public partial class BackendConfigurationAdhocService
         }
 
         // §5.2: an archived task is read-only.
-        AdhocTransitions.Next(AdhocTransition.Edit, EffectiveStatus(task), task.CompletedAt.HasValue);
+        AdhocTransitions.Require(AdhocTransition.Edit, task);
         await ValidateAreaBelongsToPropertyAsync(model.AreaId, model.PropertyId);
 
         // The task may only land on a property the actor may create on (the same or a new one).
@@ -259,15 +265,21 @@ public partial class BackendConfigurationAdhocService
             }
 
             await dbContext.Entry(task).ReloadAsync();
-            var deadline = await ResolveDeadlineAsync(model, task);
-            var changedFields = await ChangedFieldsAsync(task, model, deadline);
+            var stored = await StoredDeadlineAsync(task);
+            var resolved = await ResolveDeadlineAsync(model, task);
+            var changedFields = await ChangedFieldsAsync(task, model, stored, resolved);
             task.Title = model.Title;
             task.Description = model.Description;
             task.Urgent = model.Urgent;
             task.PropertyId = model.PropertyId;
             task.AreaId = model.AreaId;
             task.VisibleFrom = model.VisibleFrom;
-            ApplyDeadline(task, deadline);
+            ApplyDeadline(task, resolved);
+            if (resolved.MovesFrom(stored))
+            {
+                task.LastDeadlineReminderSentAt = null;
+            }
+
             task.VisibleReminder = model.VisibleReminder;
             task.DeadlineReminder = model.DeadlineReminder;
             task.DeadlineReminderRepeat = model.DeadlineReminderRepeat;
@@ -327,18 +339,14 @@ public partial class BackendConfigurationAdhocService
             PropertyId = source.PropertyId,
             AreaId = source.AreaId,
             VisibleFrom = source.VisibleFrom,
-            Deadline = source.Deadline,
             VisibleReminder = source.VisibleReminder,
             DeadlineReminder = source.DeadlineReminder,
             DeadlineReminderRepeat = source.DeadlineReminderRepeat,
             VisibleReminderTimeMinutes = source.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = source.DeadlineReminderTimeMinutes,
             ExecutionRule = source.ExecutionRule,
-            DeadlineDate = source.DeadlineDate ?? (source.Deadline.HasValue
-                ? AdhocDeadline.FromLegacy(source.Deadline.Value, await TenantZoneAsync())
-                : null),
-            DeadlineTimeMinutes = source.DeadlineTimeMinutes,
         };
+        ApplyDeadline(copy, await StoredDeadlineAsync(source));
         StampCreator(copy, access);
         AdhocTransitions.ApplyStatus(copy, await CreateStatusAsync(transition));
         await copy.Create(dbContext);
@@ -405,7 +413,7 @@ public partial class BackendConfigurationAdhocService
             }
         }
 
-        await AdhocEvents.AppendAsync(dbContext, access, copy.Id, copy.PropertyId, AdhocEventType.Created);
+        await AppendCreatedAsync(access, copy, transition, sourceAssignedWorkerIds, []);
 
         return await MapToModelAsync(copy, sourceAssignedWorkerIds);
     }
