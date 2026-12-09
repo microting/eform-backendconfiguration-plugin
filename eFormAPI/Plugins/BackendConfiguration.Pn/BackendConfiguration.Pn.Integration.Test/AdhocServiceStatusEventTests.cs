@@ -177,6 +177,37 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     }
 
     [Test]
+    public async Task EveryMutation_PhotosAndFolderMoves_WriteExactlyOneEventEach()
+    {
+        // Photos (WS-G) write PhotoAdded/PhotoRemoved; a folder move (WS-I) writes MovedToFolder - one each, no
+        // Edited or Started next to them when the creator acts.
+        var db = BackendConfigurationPnDbContext!;
+        var core = Substitute.For<Microting.eFormApi.BasePn.Abstractions.IEFormCoreService>();
+        core.GetCore().Returns(GetCore());
+        var sut = AdhocTestKit.CreateSut(db, core);
+        var creator = AdhocTestKit.Worker(Creator);
+        var task = await sut.CreateTask(creator, Model([Recipient]));
+
+        var photoId = 0;
+        await AssertOneEventAsync(task.Id, AdhocEventType.PhotoAdded,
+            async () => photoId = await sut.SavePhoto(creator, task.Id, [1, 2, 3], "image/png"));
+        await AssertOneEventAsync(task.Id, AdhocEventType.PhotoRemoved, () => sut.RemovePhoto(creator, task.Id, photoId));
+
+        var folders = new BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Folders.AdhocFolderService(
+            db, new AdhocAccessResolver(db));
+        var folder = await folders.Create(AdhocTestKit.Owner(), new AdhocFolderCreateModel { Name = "Stald" });
+        await AssertOneEventAsync(task.Id, AdhocEventType.MovedToFolder, () => folders.MoveTasks(AdhocTestKit.Owner(),
+            new AdhocTasksMoveModel { TaskIds = [task.Id], FolderId = folder.Id }));
+
+        // An edit that only drops a photo writes that photo's PhotoRemoved, not an Edited next to it.
+        var second = await sut.SavePhoto(creator, task.Id, [4, 5, 6], "image/png");
+        var edit = Model([Recipient]);
+        edit.PhotoIds = [];
+        await AssertOneEventAsync(task.Id, AdhocEventType.PhotoRemoved, () => sut.UpdateTask(creator, task.Id, edit));
+        Assert.That(second, Is.Positive);
+    }
+
+    [Test]
     public async Task Edit_PayloadNamesTheChangedFields_AndANoChangeSaveWritesNothing()
     {
         var creator = AdhocTestKit.Worker(Creator);
