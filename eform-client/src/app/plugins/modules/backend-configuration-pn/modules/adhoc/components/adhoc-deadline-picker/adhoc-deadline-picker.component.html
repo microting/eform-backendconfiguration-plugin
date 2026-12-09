@@ -1,0 +1,72 @@
+<div class="adhoc-deadline" id="adhocDeadlinePicker">
+  <div class="adhoc-deadline__chips" role="group" [attr.aria-label]="'Deadline' | translate">
+    <button type="button" id="adhocDeadlineToday" class="chip" [class.chip-selected]="isQuick('today')"
+            [attr.aria-pressed]="isQuick('today')" [disabled]="disabled" (click)="pick('today')">
+      {{ 'Today' | translate }}
+    </button>
+    <button type="button" id="adhocDeadlineTomorrow" class="chip" [class.chip-selected]="isQuick('tomorrow')"
+            [attr.aria-pressed]="isQuick('tomorrow')" [disabled]="disabled" (click)="pick('tomorrow')">
+      {{ 'Tomorrow' | translate }}
+    </button>
+    <button type="button" id="adhocDeadlineWeek" class="chip" [class.chip-selected]="isQuick('week')"
+            [attr.aria-pressed]="isQuick('week')" [disabled]="disabled" (click)="pick('week')">
+      {{ '1 week' | translate }}
+    </button>
+    <button type="button" id="adhocDeadlinePick" class="chip" [class.chip-selected]="!!customLabel"
+            [attr.aria-pressed]="!!customLabel" [attr.aria-expanded]="calendarOpen" [disabled]="disabled"
+            (click)="toggleCalendar()">
+      <mat-icon class="adhoc-deadline__icon">calendar_month</mat-icon>
+      {{ customLabel || ('Set date' | translate) }}
+    </button>
+    <button type="button" id="adhocDeadlineClear" class="chip adhoc-deadline__clear" *ngIf="value?.date && !disabled"
+            (click)="clear()">
+      {{ 'Remove deadline' | translate }}
+    </button>
+  </div>
+
+  <div class="adhoc-cal" id="adhocDeadlineCalendar" role="dialog" *ngIf="calendarOpen"
+       [attr.aria-label]="'Set date' | translate">
+    <div class="adhoc-cal__head">
+      <button type="button" id="adhocCalPrev" class="btn-quiet adhoc-cal__nav" (click)="shiftMonth(-1)"
+              [attr.aria-label]="'Previous month' | translate">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <span class="adhoc-cal__month" id="adhocCalMonth">{{ monthLabel }}</span>
+      <button type="button" id="adhocCalNext" class="btn-quiet adhoc-cal__nav" (click)="shiftMonth(1)"
+              [attr.aria-label]="'Next month' | translate">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </div>
+    <table class="adhoc-cal__grid">
+      <thead>
+        <tr>
+          <th class="adhoc-cal__week" scope="col">{{ 'Week' | translate }}</th>
+          <th scope="col" *ngFor="let label of weekdayLabels">{{ label }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let row of weeks">
+          <td class="adhoc-cal__week">{{ row.week }}</td>
+          <td *ngFor="let day of row.days">
+            <button type="button" class="adhoc-cal__day"
+                    [attr.data-date]="day.date"
+                    [ngClass]="{
+                      'adhoc-cal__day--outside': !day.inMonth,
+                      'adhoc-cal__day--today': day.date === today,
+                      'adhoc-cal__day--selected': day.date === value?.date
+                    }"
+                    [attr.aria-current]="day.date === today ? 'date' : null"
+                    [attr.aria-pressed]="day.date === value?.date"
+                    [disabled]="isPast(day.date)"
+                    (click)="pickDay(day.date)">
+              {{ dayNumber(day.date) }}
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="adhoc-cal__foot">
+      <button type="button" id="adhocCalClose" class="btn-quiet" (click)="closeCalendar()">{{ 'Close' | translate }}</button>
+    </div>
+  </div>
+</div>
