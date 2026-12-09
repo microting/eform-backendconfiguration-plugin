@@ -275,6 +275,25 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
     }
 
     [Test]
+    public async Task OldClientUncomplete_WithoutTheRight_IsIgnoredWithoutAnEvent_WithTheRightWritesUncompleted()
+    {
+        // #1582: an old app client that may See but not Uncomplete is accepted and ignored - no state change, no event.
+        var task = await AppCreateAsync();
+        await _sut.SetCompleted(AdhocTestKit.Worker(Creator), task.Id, true);
+        var before = (await EventsAsync(task.Id)).Count;
+
+        var ignored = await _sut.SetCompleted(AdhocTestKit.Worker(Recipient), task.Id, false);
+
+        Assert.That((ignored.Status, ignored.Completed), Is.EqualTo((AdhocTaskStatus.Done, true)));
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.Done));
+        Assert.That(await EventsAsync(task.Id), Has.Count.EqualTo(before));
+
+        await AssertOneEventAsync(task.Id, AdhocEventType.Uncompleted,
+            () => _sut.SetCompleted(AdhocTestKit.Worker(Creator), task.Id, false));
+        Assert.That((await RowAsync(task.Id)).Status, Is.EqualTo(AdhocTaskStatus.New));
+    }
+
+    [Test]
     public async Task Archive_OnArchived_IsANoOp()
     {
         var task = await AppCreateAsync();
