@@ -18,19 +18,6 @@ using Rules;
 /// </summary>
 public partial class BackendConfigurationAdhocService
 {
-    public async Task<AdhocCreatePolicyModel> GetCreatePolicy(AdhocActor actor, int propertyId)
-    {
-        var access = await accessResolver.ResolveAsync(actor);
-        AdhocPolicy.Require(AdhocOperation.Create, access, null, propertyId);
-        var locked = await rules.IsLockedAsync(access, propertyId);
-        return new AdhocCreatePolicyModel
-        {
-            Locked = locked,
-            IsLeader = access.IsLeaderOn(propertyId),
-            Reason = locked ? AdhocRuleKeys.SubmitOnly : "",
-        };
-    }
-
     // The RuleApplied payload names (§4.4), in the order they are listed.
     private const string StrippedAssignees = "assignees";
     private const string StrippedGroups = "groups";
@@ -87,4 +74,17 @@ public partial class BackendConfigurationAdhocService
 
     private static List<string> Names(params (bool Stripped, string Name)[] fields) =>
         fields.Where(f => f.Stripped).Select(f => f.Name).ToList();
+
+    public async Task<AdhocCreatePolicyModel> GetCreatePolicy(AdhocActor actor, int propertyId)
+    {
+        var access = await accessResolver.ResolveAsync(actor);
+        AdhocPolicy.Require(AdhocOperation.Create, access, null, propertyId);
+        var locked = await rules.IsLockedAsync(access, propertyId);
+        return new AdhocCreatePolicyModel
+        {
+            Locked = locked,
+            IsLeader = access.IsLeaderOn(propertyId),
+            Reason = locked ? AdhocRuleKeys.SubmitOnly : "",
+        };
+    }
 }

@@ -2,11 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
@@ -128,14 +130,62 @@ public class AdhocServiceSeenTests : TestBaseSetup
     public async Task MarkSeen_Concurrent_FirstCalls_WriteOneRowAndOneEvent()
     {
         var task = await CreateAsync(_property, _recipient);
-        var (a, b) = (FreshSut(), FreshSut());
+        // Both calls pass the "already seen?" check and open their transactions before either inserts: the loser
+        // waits on the unique (task, site) index and then takes the duplicate-key branch (K3).
+        var barrier = new SeenInsertBarrier(2);
+        var (a, b) = (BarrierSut(barrier), BarrierSut(barrier));
 
         await Assert.DoesNotThrowAsync(() => Task.WhenAll(
             a.MarkSeen(App(_recipient), task.Id),
             b.MarkSeen(App(_recipient), task.Id)));
 
+        // More than two when InnoDB picks a deadlock victim (both hold the task row's FK lock) and the execution
+        // strategy re-runs that call's transaction; it then ends in the duplicate-key branch as well.
+        Assert.That(barrier.Arrived, Is.GreaterThanOrEqualTo(2), "both calls reached the insert");
         Assert.That(await SeenRowsAsync(task.Id), Is.EqualTo(1));
         Assert.That(await SeenEventsAsync(task.Id), Is.EqualTo(1));
+    }
+
+    /// <summary>The service on its own context, held at <paramref name="barrier"/> before it saves its seen row.</summary>
+    private BackendConfigurationAdhocService BarrierSut(SeenInsertBarrier barrier)
+    {
+        var connection = BackendConfigurationPnDbContext!.Database.GetConnectionString()!;
+        var db = new BackendConfigurationPnDbContext(new DbContextOptionsBuilder<BackendConfigurationPnDbContext>()
+            .UseMySql(connection, ServerVersion.AutoDetect(connection), o => o.EnableRetryOnFailure())
+            .AddInterceptors(barrier)
+            .Options);
+        _freshContexts.Add(db);
+        return AdhocTestKit.CreateSut(db);
+    }
+
+    /// <summary>
+    /// Holds each context's first save of an AdhocTaskSeen row until <c>participants</c> contexts have reached it
+    /// (inside their transactions), so the inserts race on the unique index.
+    /// </summary>
+    private sealed class SeenInsertBarrier(int participants) : SaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrived;
+
+        public int Arrived => Volatile.Read(ref _arrived);
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var addsSeen = eventData.Context!.ChangeTracker.Entries<Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities.AdhocTaskSeen>()
+                .Any(e => e.State == EntityState.Added);
+            if (addsSeen && eventData.Context.Database.CurrentTransaction != null)
+            {
+                if (Interlocked.Increment(ref _arrived) == participants)
+                {
+                    _all.TrySetResult();
+                }
+
+                await _all.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            }
+
+            return result;
+        }
     }
 
     [TestCase(AdhocTaskStatus.ToDistribute)]

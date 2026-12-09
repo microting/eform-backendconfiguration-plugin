@@ -26,7 +26,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <see cref="AdhocTaskPhotoNotFoundException"/>/<see cref="AdhocAreaNotFoundException"/>
 /// -&gt; <c>NotFound</c> (in <c>GetPhoto</c> only, a <see cref="FileNotFoundException"/>
 /// from photo storage counts as a missing photo);
-/// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c> (in <c>MarkSeen</c> only, <c>NotFound</c>: K2);
+/// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c> (except <c>MarkSeen</c>, see there);
 /// <see cref="AdhocPreconditionException"/> -&gt; <c>FailedPrecondition</c> with the reason as detail;
 /// any other <see cref="ArgumentException"/> (bad input, e.g. an empty tag name) -&gt; <c>InvalidArgument</c>.
 ///
@@ -96,12 +96,12 @@ public class AdhocGrpcService(
         {
             // Old clients send no cursor: today's full list, no delta fields (§11.2).
             var tasks = await adhocService.ListTasks(actor, scope, propertyId).ConfigureAwait(false);
-            response.Tasks.AddRange(await ToWireAsync(actor, tasks).ConfigureAwait(false));
+            response.Tasks.AddRange(await ToWireListAsync(actor, tasks).ConfigureAwait(false));
             return response;
         }
 
         var delta = await adhocService.ListTasksDelta(actor, scope, propertyId, request.Cursor).ConfigureAwait(false);
-        response.Tasks.AddRange(await ToWireAsync(actor, delta.Tasks).ConfigureAwait(false));
+        response.Tasks.AddRange(await ToWireListAsync(actor, delta.Tasks).ConfigureAwait(false));
         response.RemovedTaskIds.AddRange(delta.RemovedTaskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         response.VisibleTaskIds.AddRange(delta.VisibleTaskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         response.NextCursor = delta.NextCursor;
@@ -124,7 +124,7 @@ public class AdhocGrpcService(
         var model = MapCreateModel(request);
 
         var task = await RunAsync(() => adhocService.CreateTask(actor, model)).ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> UpdateTask(UpdateTaskRequest request, ServerCallContext context)
@@ -134,7 +134,7 @@ public class AdhocGrpcService(
         var model = MapCreateModel(request);
 
         var task = await RunAsync(() => adhocService.UpdateTask(actor, taskId, model)).ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     /// <summary>Reassign / Overdrag (spec §13.2): the full new set; a replay of the key answers with the task.</summary>
@@ -150,7 +150,7 @@ public class AdhocGrpcService(
         };
 
         var task = await RunAsync(() => adhocService.Reassign(actor, taskId, model)).ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> SetCompleted(SetCompletedRequest request, ServerCallContext context)
@@ -160,7 +160,7 @@ public class AdhocGrpcService(
 
         var task = await RunAsync(() => adhocService.SetCompleted(actor, taskId, request.Completed))
             .ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> Archive(ArchiveRequest request, ServerCallContext context)
@@ -169,7 +169,7 @@ public class AdhocGrpcService(
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
         var task = await RunAsync(() => adhocService.Archive(actor, taskId)).ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> Reopen(ReopenRequest request, ServerCallContext context)
@@ -178,7 +178,7 @@ public class AdhocGrpcService(
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
         var task = await RunAsync(() => adhocService.Reopen(actor, taskId)).ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<DeleteResponse> Delete(DeleteRequest request, ServerCallContext context)
@@ -197,7 +197,7 @@ public class AdhocGrpcService(
 
         var task = await RunAsync(() => adhocService.AddComment(actor, taskId, request.Text ?? string.Empty, NullIfEmpty(request.ClientRequestId)))
             .ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> RemovePhoto(RemoveTaskPhotoRequest request, ServerCallContext context)
@@ -207,7 +207,7 @@ public class AdhocGrpcService(
         var photoId = ParseRequiredId(request.PhotoId, "photo_id");
 
         var task = await RunAsync(() => adhocService.RemovePhoto(actor, taskId, photoId)).ConfigureAwait(false);
-        return new TaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -220,17 +220,8 @@ public class AdhocGrpcService(
         var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        await RunVoidAsync(async () =>
-        {
-            try
-            {
-                await adhocService.MarkSeen(actor, taskId).ConfigureAwait(false);
-            }
-            catch (AdhocTaskUnauthorizedException)
-            {
-                throw new AdhocTaskNotFoundException(taskId);
-            }
-        }).ConfigureAwait(false);
+        await RunVoidAsync(() => NotFoundIfDeniedAsync(taskId, () => adhocService.MarkSeen(actor, taskId)))
+            .ConfigureAwait(false);
         return new MarkSeenResponse();
     }
 
@@ -253,12 +244,7 @@ public class AdhocGrpcService(
         var groups = await RunAsync(() => adhocService.ListGroups(actor, propertyId)).ConfigureAwait(false);
 
         var response = new ListGroupsResponse();
-        response.Groups.AddRange(groups.Select(g =>
-        {
-            var group = new GroupRef { Id = g.Id.ToString(CultureInfo.InvariantCulture), Name = g.Name };
-            group.MemberSiteIds.AddRange(g.MemberSiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
-            return group;
-        }));
+        response.Groups.AddRange(groups.Select(MapGroup));
         return response;
     }
 
@@ -469,6 +455,19 @@ public class AdhocGrpcService(
 
     private static string NullIfEmpty(string value) => string.IsNullOrEmpty(value) ? null : value;
 
+    /// <summary>K2: a refusal answers like a missing task.</summary>
+    private static async Task NotFoundIfDeniedAsync(int taskId, Func<Task> action)
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        catch (AdhocTaskUnauthorizedException)
+        {
+            throw new AdhocTaskNotFoundException(taskId);
+        }
+    }
+
     /// <summary>Runs a service call, mapping the typed Adhoc exceptions to RPC status codes.</summary>
     private static async Task<T> RunAsync<T>(Func<Task<T>> action)
     {
@@ -631,15 +630,24 @@ public class AdhocGrpcService(
     /// One task for the wire with its <c>seen_by_me</c> (K5: on every response, so a write response that replaces the
     /// app's cached row never brings the "Ny" badge back).
     /// </summary>
-    private async Task<AdhocTask> ToWireAsync(AdhocActor actor, AdhocTaskModel model) =>
-        (await ToWireAsync(actor, [model]).ConfigureAwait(false))[0];
+    private async Task<AdhocTask> ToWireAsync(AdhocActor actor, AdhocTaskModel model)
+    {
+        var seen = await SeenByMeAsync(actor, [model.Id]).ConfigureAwait(false);
+        return MapTask(model, seen.Contains(model.Id));
+    }
 
     /// <summary>The tasks for the wire, with one <see cref="IBackendConfigurationAdhocService.SeenTaskIds"/> query.</summary>
-    private async Task<List<AdhocTask>> ToWireAsync(AdhocActor actor, IReadOnlyList<AdhocTaskModel> models)
+    private async Task<List<AdhocTask>> ToWireListAsync(AdhocActor actor, IReadOnlyList<AdhocTaskModel> models)
     {
-        var seen = await adhocService.SeenTaskIds(actor, models.Select(m => m.Id).ToList()).ConfigureAwait(false);
+        var seen = await SeenByMeAsync(actor, models.Select(m => m.Id).ToList()).ConfigureAwait(false);
         return models.Select(m => MapTask(m, seen.Contains(m.Id))).ToList();
     }
+
+    private async Task<TaskResponse> ToTaskResponseAsync(AdhocActor actor, AdhocTaskModel model) =>
+        new() { Task = await ToWireAsync(actor, model).ConfigureAwait(false) };
+
+    private Task<IReadOnlySet<int>> SeenByMeAsync(AdhocActor actor, IReadOnlyCollection<int> taskIds) =>
+        adhocService.SeenTaskIds(actor, taskIds);
 
     private static AdhocTask MapTask(AdhocTaskModel model, bool seenByMe)
     {
@@ -737,6 +745,13 @@ public class AdhocGrpcService(
         wire.AddedGroupIds.AddRange(Ids(model.AddedGroupIds));
         wire.RemovedGroupIds.AddRange(Ids(model.RemovedGroupIds));
         return wire;
+    }
+
+    private static GroupRef MapGroup(AdhocGroupModel model)
+    {
+        var group = new GroupRef { Id = model.Id.ToString(CultureInfo.InvariantCulture), Name = model.Name };
+        group.MemberSiteIds.AddRange(model.MemberSiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        return group;
     }
 
     private static AdhocTag MapTag(AdhocTagModel model) => new()

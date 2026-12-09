@@ -8,7 +8,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Access;
 using Microsoft.EntityFrameworkCore;
-using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
@@ -46,11 +45,8 @@ public partial class BackendConfigurationAdhocService
         catch (DbUpdateException ex) when (AdhocIdempotency.IsDuplicateKey(ex))
         {
             // K3: a concurrent first call won the unique (task, site) index; its row and event are the ones kept.
-            foreach (var entry in dbContext.ChangeTracker.Entries<AdhocTaskSeen>()
-                         .Where(e => e.State == EntityState.Added).ToList())
-            {
-                entry.State = EntityState.Detached;
-            }
+            // Our rows were rolled back, so nothing tracked is worth keeping (as AdhocIdempotency.InsertOrRecoverAsync).
+            dbContext.ChangeTracker.Clear();
         }
     }
 
@@ -61,13 +57,13 @@ public partial class BackendConfigurationAdhocService
             return new HashSet<int>();
         }
 
-        var ids = taskIds.Distinct().ToList();
+        // Any row counts, removed or not: the (task, site) unique index covers removed rows, so MarkSeen could never
+        // write a live one next to it.
+        var ids = taskIds.ToList();
         var siteIds = actor.SiteIds.ToList();
         var seen = await dbContext.AdhocTaskSeen.AsNoTracking()
-            .Where(s => ids.Contains(s.AdhocTaskId) && siteIds.Contains(s.SiteId)
-                                                     && s.WorkflowState != Constants.WorkflowStates.Removed)
+            .Where(s => ids.Contains(s.AdhocTaskId) && siteIds.Contains(s.SiteId))
             .Select(s => s.AdhocTaskId)
-            .Distinct()
             .ToListAsync();
         return seen.ToHashSet();
     }
