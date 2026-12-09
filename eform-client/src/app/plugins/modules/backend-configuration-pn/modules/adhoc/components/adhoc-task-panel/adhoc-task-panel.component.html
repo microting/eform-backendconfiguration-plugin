@@ -56,9 +56,9 @@
     </label>
 
     <!-- The selects sit in mat-form-field as the toolbar's do (the platform's select look in both themes); each takes
-         its grid cell's width (inline: the form field's own 180 px infix would otherwise spill into the next cell). -->
+         its grid cell's width (.adhoc-panel__select in eform-angular-frontend's _adhoc.scss, #8279). -->
     <div class="adhoc-panel__row2">
-      <mat-form-field class="adhoc-panel__select" style="width: 100%">
+      <mat-form-field class="adhoc-panel__select">
         <mat-label>{{ 'Property' | translate }}</mat-label>
         <mtx-select id="adhocPanelProperty"
                     [items]="adhocStateService.properties"
@@ -69,7 +69,7 @@
                     [ngModel]="draft.propertyId"
                     (ngModelChange)="onPropertyChange($event)"></mtx-select>
       </mat-form-field>
-      <mat-form-field class="adhoc-panel__select" style="width: 100%">
+      <mat-form-field class="adhoc-panel__select">
         <mat-label>{{ 'Area' | translate }}</mat-label>
         <mtx-select id="adhocPanelArea"
                     [items]="areas"
@@ -152,7 +152,7 @@
 
     <!-- Mappe: applies at once -->
     <div class="adhoc-panel__box" id="adhocPanelFolderBox">
-      <mat-form-field class="adhoc-panel__select" style="width: 100%">
+      <mat-form-field class="adhoc-panel__select">
         <mat-label>{{ 'Folder' | translate }}</mat-label>
         <mtx-select id="adhocPanelFolder"
                     [items]="folderItems"
