@@ -69,16 +69,16 @@
             type="button"
             class="adhoc-folder-link"
             [id]="'adhocFolderLink-' + row.id"
-            [matTooltip]="'Show the folder' | translate"
+            [matTooltip]="('Show the folder' | translate) + ': ' + row.folderPath"
             (click)="onFolderLink(row)"
           >
-            <mat-icon aria-hidden="true">folder</mat-icon><span [attr.title]="row.folderPath">{{ row.folderPath }}</span>
+            <mat-icon aria-hidden="true">folder</mat-icon><span>{{ row.folderPath }}</span>
           </button>
           <ng-template #noFolder><span class="helper-text">{{ 'No folder' | translate }}</span></ng-template>
         </td>
         <td class="col-property">
           <div [attr.title]="propertyNameFor(row)">{{ propertyNameFor(row) }}</div>
-          <div class="cell-sub helper-text" *ngIf="areaNameFor(row) as area">{{ area }}</div>
+          <div class="cell-sub helper-text" *ngIf="areaNameFor(row) as area" [attr.title]="area">{{ area }}</div>
         </td>
         <td class="col-assigned">{{ assigneeTextFor(row) }}</td>
         <td class="col-deadline">

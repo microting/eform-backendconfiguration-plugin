@@ -121,10 +121,17 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    // No row selection here: at phone width the shell's navigation can cover the list, so a click on the row
-    // checkbox would wait for an element it can never reach. The 1440 captures already show a selected row.
+    // No row selection here: the 1440 captures already show a selected row.
+    // At phone width the shell's side navigation is an overlay; close it so the list is what the capture shows.
+    const navBackdrop = page.locator('.mat-drawer-backdrop.mat-drawer-shown');
+    if (await navBackdrop.isVisible()) {
+      await navBackdrop.click();
+    } else if ((await page.locator('mat-drawer.mat-drawer-opened').count()) > 0) {
+      await page.keyboard.press('Escape');
+    }
+    await expect(page.locator('mat-drawer.mat-drawer-opened')).toHaveCount(0, { timeout: UI_TIMEOUT });
     await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
-    await expect(adhocPage.row(taskA)).toBeAttached({ timeout: UI_TIMEOUT });
+    await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
     // Nothing may push the page wider than the phone (no horizontal scroll).
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
