@@ -1,4 +1,4 @@
-import {Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, inject} from '@angular/core';
+import {Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren, inject} from '@angular/core';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {ActivatedRoute, Router, RouterOutlet} from '@angular/router';
 import {AppMenuStateService} from 'src/app/common/store';
@@ -19,10 +19,7 @@ import {
 import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.util';
 import {AdhocFolderDeleteModalComponent, AdhocFolderDeleteModalData} from '../adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
 import {AdhocStateService, isAdhocLeaderRole} from '../store';
-import {AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult, AdhocTaskDrawerData} from '../adhoc-task-drawer/adhoc-task-drawer.component';
-import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-modal.component';
-import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
-import {AdhocCompleteModalComponent} from '../adhoc-complete-modal/adhoc-complete-modal.component';
+import {AdhocPanelMode, AdhocTaskPanelComponent} from '../adhoc-task-panel/adhoc-task-panel.component';
 import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
 import {AdhocPeriodFilterComponent} from '../adhoc-period-filter/adhoc-period-filter.component';
 import {AdhocPeriodValue} from '../../adhoc-period.util';
@@ -49,7 +46,7 @@ import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
 @AutoUnsubscribe()
 @Component({
   selector: 'app-adhoc-container',
-  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent, AdhocPeriodFilterComponent],
+  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent, AdhocPeriodFilterComponent, AdhocTaskPanelComponent],
   templateUrl: './adhoc-container.component.html',
 })
 export class AdhocContainerComponent implements OnInit, OnDestroy {
@@ -90,6 +87,10 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /** "Uden mappe" first (value 0), then the folders; rebuilt with the folders so ng-select keeps one reference. */
   bulkMoveItems: {id: number; label: string; depth: number}[] = [];
 
+  /** The side panel (O1): which task, or create mode; null = closed. */
+  panel: {mode: AdhocPanelMode; taskId: number | null} | null = null;
+  @ViewChild(AdhocTaskPanelComponent) panelRef?: AdhocTaskPanelComponent;
+
   /** True while a refresh-button reload is in flight; disables the button (#1379). */
   refreshing = false;
 
@@ -126,9 +127,6 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     return this.adhocStateService.accessDenied === true;
   }
   loadReferenceDataSub$: Subscription;
-  viewTaskSub$: Subscription;
-  editTaskSub$: Subscription;
-  archiveTaskSub$: Subscription;
 
   get activeTab(): AdhocListTab {
     return this.adhocStateService.currentFilters?.tab ?? 'open';
@@ -476,112 +474,48 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     });
   }
 
-  private openDrawer(data: AdhocTaskDrawerData): void {
-    this.dialog
-      .open(AdhocTaskDrawerComponent, {
-        ...dialogConfigHelper(this.overlay, data),
-        // Right-anchored, full-height drawer (M5 plan decision) - see
-        // adhoc-task-drawer.component.scss's `.adhoc-drawer-panel` rules
-        // (ViewEncapsulation.None) for the panel-shape half of this.
-        position: {top: '0', right: '0'},
-        height: '100vh',
-        maxHeight: '100vh',
-        panelClass: 'adhoc-drawer-panel',
-      })
-      .afterClosed()
-      .subscribe((result: AdhocTaskDrawerCloseResult) => {
-        // The drawer's own "Udfør opgave" action (F8) closes with
-        // `{action: 'complete', task}` instead of a plain boolean, so the
-        // complete modal can be chained on top - satisfies the plan's
-        // "triggered from the status cell on open rows AND from the
-        // drawer" requirement without the drawer needing to know about
-        // AdhocCompleteModalComponent itself.
-        if (result && typeof result === 'object' && result.action === 'complete') {
-          this.onCompleteTask(result.task);
-          return;
-        }
-        if (result) {
-          this.reloadListAndTree();
-        }
-      });
+  // -----------------------------------------------------------------
+  // Side panel (Web 2-4)
+  // -----------------------------------------------------------------
+
+  /** Opens the panel on a task; with unsaved work in the open panel it asks "Kassér ændringer?" first (O4). */
+  openPanel(taskId: number): void {
+    if (this.panel?.mode === 'edit' && this.panel.taskId === taskId) {
+      return;
+    }
+    this.switchPanel({mode: 'edit', taskId});
   }
 
   openCreateTask(): void {
-    this.openDrawer({mode: 'create'});
+    if (this.panel?.mode === 'create') {
+      return;
+    }
+    this.switchPanel({mode: 'create', taskId: null});
   }
 
-  // Refetch by id rather than reusing the table row: the row is a snapshot
-  // from the last index call, and the drawer submits its photoIds back on
-  // save, where ReconcilePhotosAsync soft-deletes by omission - so a stale
-  // row would silently wipe any photo added on mobile since that index load
-  // (potentially hours ago - Overblik does not poll).
-  //
-  // This only NARROWS the data-loss window, it does not close it:
-  // `task` is captured once, at drawer-open time, and visiblePhotos reads
-  // from that snapshot, not a live one - so a photo uploaded from a phone
-  // while the drawer sits open is still soft-deleted by omission when this
-  // drawer saves. Closing that window is a separate design decision (e.g.
-  // having the drawer send its already-tracked `removedPhotoIds` instead of
-  // a keep-set, so an omission is no longer read as "delete", or gating the
-  // save on a task version) and is not attempted here.
-  //
-  // A failed fetch silently opens nothing.
+  private switchPanel(next: {mode: AdhocPanelMode; taskId: number | null}): void {
+    if (this.panelRef) {
+      this.panelRef.requestLeave(() => (this.panel = next));
+      return;
+    }
+    this.panel = next;
+  }
+
   onViewTask(task: AdhocTaskModel): void {
-    this.viewTaskSub$ = this.adhocService.getTask(task.id).subscribe((res) => {
-      if (res && res.success && res.model) {
-        this.openDrawer({mode: 'view', task: res.model});
-      }
+    this.openPanel(task.id);
+  }
+
+  /** Focus goes back to the row the panel showed, else to "Ny opgave". */
+  onPanelClosed(): void {
+    const taskId = this.panel?.taskId ?? null;
+    this.panel = null;
+    queueMicrotask(() => {
+      const row = taskId != null ? document.querySelector<HTMLElement>(`tr[data-task-id="${taskId}"]`) : null;
+      (row ?? document.getElementById('backend-configuration-pn-adhoc-new-task'))?.focus();
     });
   }
 
-  onEditTask(task: AdhocTaskModel): void {
-    this.editTaskSub$ = this.adhocService.getTask(task.id).subscribe((res) => {
-      if (res && res.success && res.model) {
-        this.openDrawer({mode: 'edit', task: res.model});
-      }
-    });
-  }
-
-  onCopyTask(task: AdhocTaskModel): void {
-    this.dialog
-      .open(AdhocCopyModalComponent, dialogConfigHelper(this.overlay, {id: task.id, title: task.title}))
-      .afterClosed()
-      .subscribe((result) => {
-        if (result) {
-          // The mockup's copy flow always lands the user in the edit
-          // drawer on the freshly-created copy, not back on the table.
-          this.openDrawer({mode: 'edit', task: result});
-        }
-      });
-  }
-
-  onDeleteTask(task: AdhocTaskModel): void {
-    this.dialog
-      .open(AdhocDeleteModalComponent, dialogConfigHelper(this.overlay, {id: task.id, title: task.title}))
-      .afterClosed()
-      .subscribe((result) => {
-        if (result) {
-          this.reloadListAndTree();
-        }
-      });
-  }
-
-  /** Arkivér from the row menu (P6), on Udført rows; a refusal (toast from ApiBaseService) reloads nothing. */
-  onArchiveTask(task: AdhocTaskModel): void {
-    this.archiveTaskSub$ = this.adhocService.archiveTask(task.id).subscribe({
-      next: (res) => res && res.success && this.reloadListAndTree(),
-      error: (err: unknown) => this.onAdhocError(err),
-    });
-  }
-
-  onCompleteTask(task: AdhocTaskModel): void {
-    this.dialog
-      .open(AdhocCompleteModalComponent, dialogConfigHelper(this.overlay, {id: task.id, propertyId: task.propertyId, title: task.title}))
-      .afterClosed()
-      .subscribe((result) => {
-        if (result) {
-          this.reloadListAndTree();
-        }
-      });
+  onPanelChanged(): void {
+    this.reloadListAndTree();
   }
 }

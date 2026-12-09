@@ -28,17 +28,18 @@
           </button>
         </th>
         <th class="col-status">{{ 'Status' | translate }}</th>
-        <th class="col-actions" [attr.aria-label]="'Actions' | translate"></th>
       </tr>
     </thead>
     <tbody>
       <tr
-        *ngFor="let row of tasks; let i = index; trackBy: trackById"
+        *ngFor="let row of tasks; trackBy: trackById"
         class="adhoc-task-row"
         tabindex="0"
         [attr.data-task-id]="row.id"
         [attr.draggable]="canManage ? 'true' : null"
         [class.adhoc-task-row--selected]="isSelected(row.id)"
+        [class.adhoc-task-row--active]="row.id === activeTaskId"
+        [attr.aria-current]="row.id === activeTaskId ? 'true' : null"
         (click)="viewTask.emit(row)"
         (keydown.enter)="onRowKey($event, row)"
         (keydown.space)="onRowKey($event, row)"
@@ -87,42 +88,9 @@
         <td class="col-status">
           <span *ngIf="statusChipFor(row) as chip" [class]="chip.cssClass">{{ chipText(chip) }}</span>
         </td>
-        <td class="col-actions" (click)="$event.stopPropagation()">
-          <div [id]="'action-items-' + i">
-            <button id="adhocActionMenu-{{i}}" mat-icon-button type="button" [matMenuTriggerFor]="menu" [matTooltip]="'Actions' | translate">
-              <mat-icon>more_vert</mat-icon>
-            </button>
-            <mat-menu #menu="matMenu">
-              <button mat-menu-item id="adhocViewBtn-{{i}}" class="adhocViewBtn" (click)="viewTask.emit(row)">
-                <mat-icon fontSet="material-symbols-outlined">visibility</mat-icon>
-                <span>{{ 'View' | translate }}</span>
-              </button>
-              <button mat-menu-item id="adhocEditBtn-{{i}}" class="adhocEditBtn" (click)="editTask.emit(row)">
-                <mat-icon fontSet="material-symbols-outlined">edit_square</mat-icon>
-                <span>{{ 'Edit task' | translate }}</span>
-              </button>
-              <button *ngIf="canComplete(row)" mat-menu-item id="adhocCompleteBtn-{{i}}" class="adhocCompleteBtn" (click)="completeTask.emit(row)">
-                <mat-icon fontSet="material-symbols-outlined">task_alt</mat-icon>
-                <span>{{ 'Complete task' | translate }}</span>
-              </button>
-              <button *ngIf="canArchive(row)" mat-menu-item id="adhocArchiveBtn-{{i}}" class="adhocArchiveBtn" (click)="archiveTask.emit(row)">
-                <mat-icon fontSet="material-symbols-outlined">archive</mat-icon>
-                <span>{{ 'Archive task' | translate }}</span>
-              </button>
-              <button mat-menu-item id="adhocCopyBtn-{{i}}" class="adhocCopyBtn" (click)="copyTask.emit(row)">
-                <mat-icon fontSet="material-symbols-outlined">content_copy</mat-icon>
-                <span>{{ 'Copy task' | translate }}</span>
-              </button>
-              <button mat-menu-item id="adhocDeleteBtn-{{i}}" class="adhocDeleteBtn btn-delete-menu" (click)="deleteTask.emit(row)">
-                <mat-icon color="warn" fontSet="material-symbols-outlined">delete</mat-icon>
-                <span>{{ 'Delete task' | translate }}</span>
-              </button>
-            </mat-menu>
-          </div>
-        </td>
       </tr>
       <tr *ngIf="!tasks.length">
-        <td [attr.colspan]="canManage ? 8 : 7" class="helper-text" id="adhocNoTasks">{{ 'No tasks in the folder.' | translate }}</td>
+        <td [attr.colspan]="canManage ? 7 : 6" class="helper-text" id="adhocNoTasks">{{ 'No tasks in the folder.' | translate }}</td>
       </tr>
     </tbody>
   </table>

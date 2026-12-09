@@ -98,53 +98,86 @@ describe('AdhocContainerComponent', () => {
     component = buildComponent();
   });
 
-  it('onViewTask refetches the task by id and opens the drawer with the fresh model', () => {
-    const fresh = {id: 42, title: 'Fix roof', photos: [{id: 9, contentType: 'image/jpeg'}]};
-    adhocServiceSpy.getTask.mockReturnValue(of({success: true, model: fresh}));
+  describe('side panel (WS-O)', () => {
+    /** A panel stand-in: `blocks` = it has unsaved work and holds the leave until "Kassér". */
+    const panelStub = (blocks: boolean) => {
+      const stub: any = {pendingLeave: null as null | (() => void)};
+      stub.requestLeave = vi.fn((proceed: () => void) => {
+        if (blocks) {
+          stub.pendingLeave = proceed;
+          return false;
+        }
+        proceed();
+        return true;
+      });
+      return stub;
+    };
 
-    component.onViewTask({id: 42, title: 'stale', photos: []} as any);
+    it('rowClick_opensPanelForThatTask', () => {
+      component.onViewTask({id: 42, title: 'Skift pære'} as any);
+      expect(component.panel).toEqual({mode: 'edit', taskId: 42});
+      expect(adhocServiceSpy.getTask).not.toHaveBeenCalled();
+      expect(dialogSpy.open).not.toHaveBeenCalled();
+    });
 
-    expect(adhocServiceSpy.getTask).toHaveBeenCalledWith(42);
-    const openArgs = dialogSpy.open.mock.lastCall;
-    expect(openArgs[1].data.mode).toBe('view');
-    expect(openArgs[1].data.task).toBe(fresh);
-  });
+    it('newTask_opensCreatePanel', () => {
+      component.openCreateTask();
+      expect(component.panel).toEqual({mode: 'create', taskId: null});
+    });
 
-  it('onEditTask refetches the task by id and opens the drawer in edit mode', () => {
-    const fresh = {id: 42, title: 'Fix roof', photos: []};
-    adhocServiceSpy.getTask.mockReturnValue(of({success: true, model: fresh}));
+    it('newTask_withSelectedFolderAsDefault', () => {
+      adhocStateServiceSpy.currentFilters = {tab: 'open', folderId: 11, noFolder: false};
+      expect(component.folderSelection.folderId).toBe(11);
+    });
 
-    component.onEditTask({id: 42, title: 'stale', photos: []} as any);
+    it('rowClick_whilePanelBlocks_keepsPanelAndRow', () => {
+      component.openPanel(42);
+      const stub = panelStub(true);
+      component.panelRef = stub;
+      component.openPanel(43);
+      expect(component.panel).toEqual({mode: 'edit', taskId: 42});
+      stub.pendingLeave();
+      expect(component.panel).toEqual({mode: 'edit', taskId: 43});
+    });
 
-    expect(adhocServiceSpy.getTask).toHaveBeenCalledWith(42);
-    const openArgs = dialogSpy.open.mock.lastCall;
-    expect(openArgs[1].data.mode).toBe('edit');
-    expect(openArgs[1].data.task).toBe(fresh);
-  });
+    it('rowClick_sameTask_isNoOp', () => {
+      component.openPanel(42);
+      const stub = panelStub(false);
+      component.panelRef = stub;
+      component.openPanel(42);
+      expect(stub.requestLeave).not.toHaveBeenCalled();
+    });
 
-  it('does not open the drawer when the refetch fails', () => {
-    adhocServiceSpy.getTask.mockReturnValue(of({success: false, model: null}));
+    it('openTask_fromCopy_switchesPanel', () => {
+      component.openPanel(42);
+      component.panelRef = panelStub(false);
+      component.openPanel(70);
+      expect(component.panel).toEqual({mode: 'edit', taskId: 70});
+    });
 
-    component.onViewTask({id: 42} as any);
+    it('panelChanged_reloadsListAndTree', () => {
+      const updateTable = vi.spyOn(component, 'updateTable').mockImplementation(() => undefined);
+      const loadFolders = vi.spyOn(component, 'loadFolders').mockImplementation(() => undefined);
+      component.onPanelChanged();
+      expect(updateTable).toHaveBeenCalledTimes(1);
+      expect(loadFolders).toHaveBeenCalledTimes(1);
+    });
 
-    expect(dialogSpy.open).not.toHaveBeenCalled();
-  });
-
-  // The stale photoIds the drawer would otherwise submit are what
-  // ReconcilePhotosAsync soft-deletes by omission, so the copy flow must keep
-  // using the copy endpoint's own fresh response rather than refetching.
-  it('onCopyTask still opens the drawer with the copy modal result, without refetching', () => {
-    const copied = {id: 99, title: 'Fix roof (copy)'};
-    dialogSpy.open
-      .mockReturnValueOnce({afterClosed: () => of(copied)})
-      .mockReturnValueOnce({afterClosed: () => of(true)});
-
-    component.onCopyTask({id: 42, title: 'Fix roof'} as any);
-
-    expect(adhocServiceSpy.getTask).not.toHaveBeenCalled();
-    const drawerArgs = dialogSpy.open.mock.calls[1];
-    expect(drawerArgs[1].data.mode).toBe('edit');
-    expect(drawerArgs[1].data.task).toBe(copied);
+    it('panelClosed_returnsFocusToRow', async () => {
+      const row = document.createElement('tr');
+      row.setAttribute('data-task-id', '42');
+      row.tabIndex = 0;
+      document.body.appendChild(row);
+      try {
+        component.openPanel(42);
+        component.onPanelClosed();
+        expect(component.panel).toBeNull();
+        await Promise.resolve();
+        expect(document.activeElement).toBe(row);
+      } finally {
+        row.remove();
+      }
+    });
   });
 
   // #1379 refresh button.
