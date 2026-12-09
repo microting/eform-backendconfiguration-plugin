@@ -212,7 +212,8 @@ public class GrpcSiteResolverAccountDisabledTests : TestBaseSetup
         var resolver = await CreateResolverAsync(seeded.Email, isActive: false);
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), Substitute.For<IEFormCoreService>(),
-            resolver, BaseDbContext, Substitute.For<IHttpContextAccessor>(), TestContextLogger<AdhocActorResolver>.Instance);
+            resolver, BaseDbContext, Substitute.For<IHttpContextAccessor>(), TestContextLogger<AdhocActorResolver>.Instance,
+            BackendConfigurationPnDbContext!);
         var sut = new AdhocGrpcService(adhocService, actorResolver,
             new AdhocAccessResolver(BackendConfigurationPnDbContext!), TestContextLogger<AdhocGrpcService>.Instance);
 

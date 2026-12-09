@@ -75,6 +75,10 @@ public class AdhocGrpcService(
         response.SiteIds.AddRange(actor.SiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         var me = await adhocService.GetMe(actor).ConfigureAwait(false);
         response.TimeZone = me?.TimeZone ?? string.Empty;
+        // J13: the new app prompts for an update before the cutoff; empty/unset when the settings are not set.
+        response.MinClientVersion = me?.MinClientVersion ?? string.Empty;
+        var cutoff = ToTimestamp(me?.ClientUnsupportedAfter);
+        if (cutoff != null) response.ClientUnsupportedAfter = cutoff;
         return response;
     }
 

@@ -389,6 +389,7 @@ public partial class BackendConfigurationAdhocService
             ? await dbContext.Properties.Where(p => p.WorkflowState != Constants.WorkflowStates.Removed)
                 .Select(p => p.Id).ToListAsync()
             : access.LeaderPropertyIds.Union(access.EmployeePropertyIds).ToList();
+        var (minVersion, cutoffUtc) = await AdhocSettings.ClientCutoffAsync(dbContext);
 
         return new AdhocMeModel
         {
@@ -406,6 +407,8 @@ public partial class BackendConfigurationAdhocService
             },
             PropertyIds = propertyIds.Order().ToList(),
             TimeZone = (await TenantZoneAsync()).Id,
+            MinClientVersion = minVersion,
+            ClientUnsupportedAfter = cutoffUtc,
         };
     }
 

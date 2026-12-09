@@ -2,6 +2,7 @@
 
 namespace BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 
+using System;
 using System.Collections.Generic;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
@@ -21,4 +22,10 @@ public class AdhocMeModel
 
     /// <summary>The tenant zone (IANA id, spec §8): the web renders event times in it (H8).</summary>
     public string TimeZone { get; set; } = "";
+
+    /// <summary>AdhocMinClientVersion (§10.5), or null when unset: the app prompts for an update below it.</summary>
+    public string? MinClientVersion { get; set; }
+
+    /// <summary>AdhocClientCutoffUtc (§10.5), or null when unset: from then on old builds get client_unsupported.</summary>
+    public DateTime? ClientUnsupportedAfter { get; set; }
 }

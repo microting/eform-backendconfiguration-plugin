@@ -82,7 +82,7 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
 
         var adhocService = AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, coreHelper, _photoStorage);
         var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), coreHelper, resolver, BaseDbContext,
-            Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance);
+            Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance, BackendConfigurationPnDbContext!);
         return new AdhocGrpcService(adhocService, actorResolver,
             new AdhocAccessResolver(BackendConfigurationPnDbContext!), NullLogger<AdhocGrpcService>.Instance);
     }

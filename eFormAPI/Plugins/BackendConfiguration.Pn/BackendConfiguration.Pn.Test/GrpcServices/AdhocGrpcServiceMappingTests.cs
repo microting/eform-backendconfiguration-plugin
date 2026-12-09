@@ -44,7 +44,7 @@ public class AdhocGrpcServiceMappingTests
         }
 
         var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), Substitute.For<IEFormCoreService>(),
-            resolver, null, Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance);
+            resolver, null, Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance, null);
         return new AdhocGrpcService(adhocService, actorResolver, accessResolver, NullLogger<AdhocGrpcService>.Instance);
     }
 

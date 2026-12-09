@@ -121,14 +121,27 @@ public static class AdhocTestKit
     public static Task SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext db, bool on) =>
         SetFlagAsync(db, AdhocSettings.WebCreateWithoutRecipientsToDistributeName, on);
 
-    private static async Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on)
+    /// <summary>Sets BackendConfigurationSettings:AdhocDispatchPushEnabled (one row, replaced).</summary>
+    public static Task SetDispatchPushAsync(BackendConfigurationPnDbContext db, bool on) =>
+        SetFlagAsync(db, AdhocSettings.DispatchPushEnabledName, on);
+
+    private static Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on) =>
+        SetSettingAsync(db, name, on ? "true" : "false");
+
+    /// <summary>Replaces the PluginConfigurationValues row <paramref name="name"/>; null removes it.</summary>
+    public static async Task SetSettingAsync(BackendConfigurationPnDbContext db, string name, string? value)
     {
         await db.PluginConfigurationValues.Where(x => x.Name == name).ExecuteDeleteAsync();
+        if (value == null)
+        {
+            return;
+        }
+
         await db.Database.ExecuteSqlRawAsync(
             @"INSERT INTO `PluginConfigurationValues`
                   (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
               VALUES ({0}, {1}, {2}, {2}, 1, {3}, 1, 1)",
-            name, on ? "true" : "false", DateTime.UtcNow, Constants.WorkflowStates.Created);
+            name, value, DateTime.UtcNow, Constants.WorkflowStates.Created);
     }
 
     // --- WS-G (sync) helpers ---
@@ -160,7 +173,8 @@ public static class AdhocTestKit
     /// <summary>The gRPC service over the real Adhoc service, as the app signed in as SDK site <paramref name="siteId"/>.</summary>
     public static BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService GrpcAs(BackendConfigurationPnDbContext db,
         Microting.EformAngularFrontendBase.Infrastructure.Data.BaseDbContext baseDb, int siteId,
-        IEFormCoreService? coreHelper = null, IAdhocPhotoStorage? photos = null)
+        IEFormCoreService? coreHelper = null, IAdhocPhotoStorage? photos = null, TimeProvider? clock = null,
+        IWorkerTagMembershipService? tags = null)
     {
         coreHelper ??= Substitute.For<IEFormCoreService>();
         var resolver = Substitute.For<BackendConfiguration.Pn.Services.GrpcServices.IGrpcSiteResolver>();
@@ -168,8 +182,8 @@ public static class AdhocTestKit
         resolver.GetDisplayNameAsync(siteId).Returns($"Worker {siteId}");
         var actorResolver = new AdhocActorResolver(Substitute.For<Microting.eFormApi.BasePn.Abstractions.IUserService>(),
             coreHelper, resolver, baseDb, Substitute.For<Microsoft.AspNetCore.Http.IHttpContextAccessor>(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdhocActorResolver>.Instance);
-        return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdhocActorResolver>.Instance, db, clock);
+        return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos, tags, clock),
             actorResolver, new AdhocAccessResolver(db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService>.Instance);
     }
