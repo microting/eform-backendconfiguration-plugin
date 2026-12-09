@@ -47,6 +47,43 @@ public static class AdhocTestKit
         tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
             .Returns(_ => new HashSet<int>());
+        tags.GetLiveMemberSiteIdsByTagOnPropertyAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new Dictionary<int, HashSet<int>>());
+        tags.GetTagIdsForSitesOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(_ => new HashSet<int>());
+        return tags;
+    }
+
+    /// <summary>
+    /// Worker groups whose live members on <paramref name="propertyId"/> are <paramref name="membersByTag"/> (tag id →
+    /// site ids); no group has a member on any other property. Answers every property-scoped lookup the Adhoc service
+    /// makes consistently with that one table.
+    /// </summary>
+    public static IWorkerTagMembershipService Groups(int propertyId, Dictionary<int, int[]> membersByTag)
+    {
+        var tags = NoGroups();
+        HashSet<int> MembersOf(IEnumerable<int> tagIds) =>
+            tagIds.SelectMany(id => membersByTag.GetValueOrDefault(id, [])).ToHashSet();
+        HashSet<int> TagsOf(IEnumerable<int> siteIds) =>
+            membersByTag.Where(g => g.Value.Intersect(siteIds).Any()).Select(g => g.Key).ToHashSet();
+
+        tags.GetLiveMemberSiteIdsOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyId,
+                Arg.Any<CancellationToken>())
+            .Returns(ci => MembersOf(ci.Arg<IReadOnlyCollection<int>>()));
+        tags.GetLiveMemberSiteIdsByTagOnPropertyAsync(propertyId, Arg.Any<CancellationToken>())
+            .Returns(_ => membersByTag.Where(g => g.Value.Length > 0).ToDictionary(g => g.Key, g => g.Value.ToHashSet()));
+        tags.GetTagIdsForSitesOnPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), propertyId,
+                Arg.Any<CancellationToken>())
+            .Returns(ci => TagsOf(ci.Arg<IReadOnlyCollection<int>>()));
+        tags.GetTagIdsForSitesByPropertyAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var found = TagsOf(ci.Arg<IReadOnlyCollection<int>>());
+                return found.Count == 0
+                    ? new Dictionary<int, HashSet<int>>()
+                    : new Dictionary<int, HashSet<int>> { [propertyId] = found };
+            });
         return tags;
     }
 

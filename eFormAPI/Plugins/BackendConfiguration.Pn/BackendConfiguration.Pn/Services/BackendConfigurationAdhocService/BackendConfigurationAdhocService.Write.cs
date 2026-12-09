@@ -122,6 +122,11 @@ public partial class BackendConfigurationAdhocService
             stripped = StrippedOnCreate(model);
             (siteIds, groupIds, executionRule, resolved) = ([], [], (int)AdhocExecutionRuleValue.AssignedOnly, default);
         }
+        else if (groupIds.Count > 0)
+        {
+            // J5: a group without a live member on the property would send the task to nobody.
+            await ValidateRecipientsAsync(model.PropertyId, [], groupIds, false);
+        }
 
         var transition = locked ? AdhocTransition.CreateAppLocked
             : CreateTransition(actor, siteIds, groupIds, executionRule);

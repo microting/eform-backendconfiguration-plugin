@@ -115,6 +115,12 @@ public interface IBackendConfigurationAdhocService
     /// <summary>Non-resigned workers linked to the property, named from SDK Sites.Name.</summary>
     Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int propertyId);
 
+    /// <summary>
+    /// The worker groups with a live member on <paramref name="propertyId"/>, with those members (spec §17.1 GET groups),
+    /// sorted by Danish name then id. Needs a role on the property.
+    /// </summary>
+    Task<List<AdhocGroupModel>> ListGroups(AdhocActor actor, int propertyId);
+
     Task<List<AdhocTagModel>> ListTags(AdhocActor actor);
 
     Task<AdhocTagModel> CreateTag(AdhocActor actor, string name);

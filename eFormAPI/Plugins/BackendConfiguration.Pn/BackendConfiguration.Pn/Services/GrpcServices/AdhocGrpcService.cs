@@ -582,7 +582,7 @@ public class AdhocGrpcService(
             Completed = model.Completed,
             CompletedBy = model.CompletedByWorkerId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             Archived = model.Archived,
-            // The proto enum has the base enum's numbers (WS-D P2). group_ids and seen_by_me stay default until WS-J/WS-K.
+            // The proto enum has the base enum's numbers (WS-D P2). seen_by_me stays default until WS-K.
             Status = (AdhocStatus)(int)model.Status,
             CreatedByName = model.CreatedByName ?? string.Empty,
             CompletedByName = model.CompletedByName ?? string.Empty,
@@ -613,6 +613,7 @@ public class AdhocGrpcService(
             ContentType = p.ContentType
         }));
         task.AssignedWorkerIds.AddRange(model.AssignedWorkerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        task.GroupIds.AddRange(model.GroupIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         task.AssignmentLog.AddRange(model.AssignmentLog.Select(l =>
         {
             var entry = new AssignmentLogEntry

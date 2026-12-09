@@ -251,6 +251,16 @@ public class AdhocController : Controller
             "ErrorWhileGettingAdhocWorkers");
     }
 
+    /// <summary>Worker groups with live members on the property (spec §17.1), for Udsend and the Regler tab.</summary>
+    [HttpGet]
+    [Route("groups")]
+    public async Task<OperationDataResult<List<AdhocGroupModel>>> ListGroups(int propertyId)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.ListGroups(actor, propertyId),
+            "ErrorWhileGettingAdhocGroups");
+    }
+
     // -----------------------------------------------------------------
     // Rules (Regler, spec §9) - the rule service is taken per action, so the constructor stays as it was.
     // -----------------------------------------------------------------

@@ -426,6 +426,7 @@ public partial class BackendConfigurationAdhocService(
             DeadlineReminderTimeMinutes = task.DeadlineReminderTimeMinutes,
             ExecutionRule = task.ExecutionRule,
             AssignedWorkerIds = assignedWorkerIds,
+            GroupIds = await LoadGroupIdsAsync(task.Id),
             AssignmentLog = assignmentLog,
             Completed = task.Completed,
             CompletedByWorkerId = task.CompletedByWorkerId,

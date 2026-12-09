@@ -208,6 +208,22 @@ public class AdhocGrpcServiceMappingTests
     }
 
     [Test]
+    public async Task MapTask_MapsGroupIds()
+    {
+        var resolver = Substitute.For<IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(7);
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var model = SampleTask();
+        model.GroupIds = [55, 56];
+        adhocService.GetTask(Site7(), 42).Returns(model);
+
+        var response = await CreateSut(adhocService, resolver)
+            .GetTask(new GetTaskRequest { TaskId = "42" }, Substitute.For<ServerCallContext>());
+
+        Assert.That(response.Task.GroupIds, Is.EqualTo(new[] { "55", "56" }));
+    }
+
+    [Test]
     public async Task GetTask_NotFound_MapsToRpcNotFound()
     {
         var resolver = Substitute.For<IGrpcSiteResolver>();
