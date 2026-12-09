@@ -130,11 +130,20 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
       await page.keyboard.press('Escape');
     }
     await expect(page.locator('mat-drawer.mat-drawer-opened')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    // The close animates: wait until the drawer is gone from view, not just marked closed.
+    await expect(page.locator('mat-drawer')).toBeHidden({ timeout: UI_TIMEOUT });
     await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
     await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
-    // Nothing may push the page wider than the phone (no horizontal scroll).
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // Nothing in the Adhoc list may push it wider than the phone. Measured on the list itself: the default
+    // theme's app header is a fixed 1920 px wide until eform-angular-frontend#8279 caps it, which makes the
+    // whole document 1920 px wide on any page (not an Adhoc layout issue).
+    const listBox = await page.evaluate(() => {
+      const list = document.querySelector('#main-list-view') as HTMLElement;
+      return { right: list.getBoundingClientRect().right, scrollWidth: list.scrollWidth, clientWidth: list.clientWidth };
+    });
+    expect(listBox.right).toBeLessThanOrEqual(390);
+    expect(listBox.scrollWidth).toBeLessThanOrEqual(listBox.clientWidth);
     await capture('390');
   });
 
