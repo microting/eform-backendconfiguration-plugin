@@ -42,6 +42,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -66,7 +67,7 @@ public partial class BackendConfigurationAdhocService
         }
 
         return await AdhocIdempotency.InsertOrRecoverAsync(dbContext, clientRequestId,
-            () => InsertTaskAsync(access, model, workerId, folderId, clientRequestId),
+            () => InsertTaskAsync(actor, access, model, workerId, folderId, clientRequestId),
             () => ReplayCreatedTaskAsync(actor, clientRequestId!));
     }
 
@@ -99,9 +100,21 @@ public partial class BackendConfigurationAdhocService
         return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(task.Id));
     }
 
-    private async Task<AdhocTaskModel> InsertTaskAsync(AdhocAccess access, AdhocTaskCreateModel model, int workerId,
-        int? folderId, string? clientRequestId)
+    private async Task<AdhocTaskModel> InsertTaskAsync(AdhocActor actor, AdhocAccess access, AdhocTaskCreateModel model,
+        int workerId, int? folderId, string? clientRequestId)
     {
+        var siteIds = (model.AssignedWorkerIds ?? []).Distinct().ToList();
+        var groupIds = model.GroupIds.Distinct().ToList();
+        var executionRule = model.ExecutionRule;
+        // D-11 (H2): a new app build that chooses nobody sends the task to everyone; an old build keeps its rule.
+        if (actor.IsNewClient && siteIds.Count == 0 && groupIds.Count == 0)
+        {
+            executionRule = (int)AdhocExecutionRuleValue.Everyone;
+        }
+
+        var transition = CreateTransition(actor, siteIds, groupIds, executionRule);
+        var resolved = await ResolveDeadlineAsync(model, null);
+
         var entity = new AdhocTaskEntity
         {
             Title = model.Title,
@@ -110,20 +123,19 @@ public partial class BackendConfigurationAdhocService
             PropertyId = model.PropertyId,
             AreaId = model.AreaId,
             VisibleFrom = model.VisibleFrom,
-            Deadline = model.Deadline,
             VisibleReminder = model.VisibleReminder,
             DeadlineReminder = model.DeadlineReminder,
             DeadlineReminderRepeat = model.DeadlineReminderRepeat,
             VisibleReminderTimeMinutes = model.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = model.DeadlineReminderTimeMinutes,
-            ExecutionRule = model.ExecutionRule,
+            ExecutionRule = executionRule,
             FolderId = folderId,
-            Completed = false,
-            Archived = false,
             ClientRequestId = clientRequestId,
         };
         // CreatedByWorkerId/Kind/EformUserId are also what the actor-bound replay lookup matches.
+        ApplyDeadline(entity, resolved);
         StampCreator(entity, access);
+        AdhocTransitions.ApplyStatus(entity, await CreateStatusAsync(transition));
         await entity.Create(dbContext);
 
         foreach (var tagId in model.TagIds.Distinct())
@@ -132,19 +144,49 @@ public partial class BackendConfigurationAdhocService
             await tagJoin.Create(dbContext);
         }
 
-        var assignedWorkerIds = (model.AssignedWorkerIds ?? []).Distinct().ToList();
-        foreach (var assignedWorkerId in assignedWorkerIds)
+        foreach (var assignedWorkerId in siteIds)
         {
             var assignment = new AdhocTaskAssignment { AdhocTaskId = entity.Id, WorkerId = assignedWorkerId };
             await assignment.Create(dbContext);
         }
 
-        if (assignedWorkerIds.Count > 0)
+        if (siteIds.Count > 0)
         {
-            await AppendAssignmentLogAsync(entity.Id, workerId, [], assignedWorkerIds);
+            await AppendAssignmentLogAsync(entity.Id, workerId, [], siteIds);
         }
 
-        return await WithFolderPathAsync(await MapToModelAsync(entity, assignedWorkerIds));
+        foreach (var groupId in groupIds)
+        {
+            await new AdhocTaskGroupAssignment { AdhocTaskId = entity.Id, WorkerTagId = groupId }.Create(dbContext);
+        }
+
+        await AppendCreatedAsync(access, entity, transition, siteIds, groupIds);
+
+        // The events touched UpdatedAt behind the tracker.
+        await dbContext.Entry(entity).ReloadAsync();
+        return await WithFolderPathAsync(await MapToModelAsync(entity, siteIds));
+    }
+
+    /// <summary>
+    /// The create's events (§14): Created, plus Dispatched with the recipients when a web create sends the task out.
+    /// </summary>
+    private async Task AppendCreatedAsync(AdhocAccess access, AdhocTaskEntity task, AdhocTransition transition,
+        List<int> siteIds, List<int> groupIds)
+    {
+        await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Created);
+        if (transition == AdhocTransition.CreateWebWithRecipients)
+        {
+            await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Dispatched,
+                new
+                {
+                    addedSites = siteIds,
+                    removedSites = Array.Empty<int>(),
+                    addedGroups = groupIds,
+                    removedGroups = Array.Empty<int>(),
+                    deadlineDate = task.DeadlineDate,
+                    deadlineTimeMinutes = task.DeadlineTimeMinutes,
+                });
+        }
     }
 
     /// <summary>
@@ -199,6 +241,8 @@ public partial class BackendConfigurationAdhocService
             AdhocPolicy.Require(AdhocOperation.Edit, access, facts);
         }
 
+        // §5.2: an archived task is read-only.
+        AdhocTransitions.Require(AdhocTransition.Edit, task);
         await ValidateAreaBelongsToPropertyAsync(model.AreaId, model.PropertyId);
 
         // The task may only land on a property the actor may create on (the same or a new one).
@@ -221,13 +265,21 @@ public partial class BackendConfigurationAdhocService
             }
 
             await dbContext.Entry(task).ReloadAsync();
+            var stored = await StoredDeadlineAsync(task);
+            var resolved = await ResolveDeadlineAsync(model, task);
+            var changedFields = await ChangedFieldsAsync(task, model, stored, resolved);
             task.Title = model.Title;
             task.Description = model.Description;
             task.Urgent = model.Urgent;
             task.PropertyId = model.PropertyId;
             task.AreaId = model.AreaId;
             task.VisibleFrom = model.VisibleFrom;
-            task.Deadline = model.Deadline;
+            ApplyDeadline(task, resolved);
+            if (resolved.MovesFrom(stored))
+            {
+                task.LastDeadlineReminderSentAt = null;
+            }
+
             task.VisibleReminder = model.VisibleReminder;
             task.DeadlineReminder = model.DeadlineReminder;
             task.DeadlineReminderRepeat = model.DeadlineReminderRepeat;
@@ -243,7 +295,14 @@ public partial class BackendConfigurationAdhocService
             await ReconcileTagsAsync(taskId, model.TagIds);
             if (!model.SkipPhotoReconcile && model.PhotoIds != null)
             {
+                // Each removed photo writes its own PhotoRemoved event (WS-G), so "photos" is not an Edited field.
                 await ReconcilePhotosAsync(access, task, model.PhotoIds);
+            }
+
+            if (changedFields.Count > 0)
+            {
+                await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.Edited,
+                    new { fields = changedFields });
             }
 
             return await WithFolderPathAsync(await MapToModelAsync(task, assignedWorkerIds));
@@ -255,8 +314,19 @@ public partial class BackendConfigurationAdhocService
         var (source, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
         AdhocPolicy.Require(AdhocOperation.Create, access, null, source.PropertyId);
+        return await AdhocWrite.InTransactionAsync(dbContext,
+            () => CopyTaskCoreAsync(actor, access, source, includeComments));
+    }
+
+    private async Task<AdhocTaskModel> CopyTaskCoreAsync(AdhocActor actor, AdhocAccess access, AdhocTaskEntity source,
+        bool includeComments)
+    {
+        var taskId = source.Id;
         var sourceAssignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
         var workerId = access.StampSiteFor(source.PropertyId) ?? 0;
+        // A copy is a create (§5.2): its status follows the create rule for its recipients. Group assignments are
+        // not copied, so only sites and the execution rule count.
+        var transition = CreateTransition(actor, sourceAssignedWorkerIds, [], source.ExecutionRule);
 
         // New task, created by the copier (not the original's creator) -
         // REST "duplicate" semantics; starts uncompleted/unarchived
@@ -269,17 +339,16 @@ public partial class BackendConfigurationAdhocService
             PropertyId = source.PropertyId,
             AreaId = source.AreaId,
             VisibleFrom = source.VisibleFrom,
-            Deadline = source.Deadline,
             VisibleReminder = source.VisibleReminder,
             DeadlineReminder = source.DeadlineReminder,
             DeadlineReminderRepeat = source.DeadlineReminderRepeat,
             VisibleReminderTimeMinutes = source.VisibleReminderTimeMinutes,
             DeadlineReminderTimeMinutes = source.DeadlineReminderTimeMinutes,
             ExecutionRule = source.ExecutionRule,
-            Completed = false,
-            Archived = false,
         };
+        ApplyDeadline(copy, await StoredDeadlineAsync(source));
         StampCreator(copy, access);
+        AdhocTransitions.ApplyStatus(copy, await CreateStatusAsync(transition));
         await copy.Create(dbContext);
 
         var sourceTagIds = await dbContext.AdhocTaskTags
@@ -343,6 +412,8 @@ public partial class BackendConfigurationAdhocService
                 await commentCopy.Create(dbContext);
             }
         }
+
+        await AppendCreatedAsync(access, copy, transition, sourceAssignedWorkerIds, []);
 
         return await MapToModelAsync(copy, sourceAssignedWorkerIds);
     }

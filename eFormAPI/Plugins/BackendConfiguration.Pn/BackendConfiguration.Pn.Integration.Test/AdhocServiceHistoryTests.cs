@@ -33,6 +33,7 @@ using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using NSubstitute;
 
 namespace BackendConfiguration.Pn.Integration.Test;
@@ -303,22 +304,43 @@ public class AdhocServiceHistoryTests : TestBaseSetup
     }
 
     [Test]
-    public async Task ListHistory_CompletedByName_IsEmptyString_WhenCompletedByWorkerIdIsNull()
+    public async Task ListHistory_WebCompleterWithoutASite_IsNamedFromTheCompletionStamp()
     {
         var property = await CreatePropertyAsync();
         var core = await GetCore();
         var sut = CreateSut(core);
         var task = await sut.CreateTask(AdhocTestKit.Owner(), MakeCreateModel(property.Id));
 
-        // Dashboard-style completion (synthetic workerId 0, no performer
-        // selected) stamps a NULL CompletedByWorkerId - the row must carry
-        // an empty string (the client renders its own "—" fallback), not
-        // null and not a thrown lookup.
+        // D-13: a web user without a site completing without a performer is stamped as the completer by kind User,
+        // user id and name; no site is recorded (NULL, never the synthetic 0).
         await sut.SetCompleted(AdhocTestKit.Owner(), task.Id, true);
 
         var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
 
         var row = result.Entities.Single(r => r.TaskId == task.Id);
+        Assert.That(row.CompletedByName, Is.EqualTo("Owner"));
+        var stored = await BackendConfigurationPnDbContext!.AdhocTasks.AsNoTracking().SingleAsync(t => t.Id == task.Id);
+        Assert.That(stored.CompletedByWorkerId, Is.Null);
+    }
+
+    [Test]
+    public async Task ListHistory_CompletedByName_IsEmptyString_WhenNoCompleterWasRecorded()
+    {
+        // A pre-M6 dashboard completion: completed, but neither a site nor a name was recorded. The row carries an
+        // empty string (the client renders its own "—"), not null and not a thrown lookup.
+        var property = await CreatePropertyAsync();
+        var core = await GetCore();
+        var sut = CreateSut(core);
+        var legacy = new AdhocTaskEntity
+        {
+            Title = "Legacy completed", Description = "", PropertyId = property.Id, Completed = true,
+            Status = AdhocTaskStatus.Done, CompletedAt = DateTime.UtcNow,
+        };
+        await legacy.Create(BackendConfigurationPnDbContext!);
+
+        var result = await sut.ListHistory(AdhocTestKit.Owner(), new AdhocHistoryFiltersModel());
+
+        var row = result.Entities.Single(r => r.TaskId == legacy.Id);
         Assert.That(row.CompletedByName, Is.EqualTo(""));
     }
 

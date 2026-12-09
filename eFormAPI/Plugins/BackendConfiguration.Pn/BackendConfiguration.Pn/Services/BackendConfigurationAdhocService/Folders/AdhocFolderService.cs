@@ -303,6 +303,8 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
             foreach (var task in tasks)
             {
                 AdhocPolicy.Require(AdhocOperation.ManageFolders, access, Facts(task));
+                // §5.2 "Move to folder": any live status, unchanged; the table refuses a row without a status.
+                AdhocTransitions.Require(AdhocTransition.MoveToFolder, task);
             }
 
             var toPath = "";

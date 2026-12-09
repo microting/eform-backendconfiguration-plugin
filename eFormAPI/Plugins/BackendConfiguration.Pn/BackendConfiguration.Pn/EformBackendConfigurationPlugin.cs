@@ -143,6 +143,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
             Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
+            Services.BackendConfigurationAdhocService.AdhocAdminService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocPhotoStorage,
             Services.BackendConfigurationAdhocService.AdhocPhotoStorage>();
         // Adhoc M6 (S1): the caller as an actor, and its roles per property; scoped so one request resolves once.

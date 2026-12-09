@@ -58,15 +58,18 @@ public class AdhocController : Controller
     private readonly IBackendConfigurationAdhocService _adhocService;
     private readonly IAdhocActorResolver _actorResolver;
     private readonly IBackendConfigurationLocalizationService _localizationService;
+    private readonly IAdhocAdminService _adminService;
 
     public AdhocController(
         IBackendConfigurationAdhocService adhocService,
         IAdhocActorResolver actorResolver,
-        IBackendConfigurationLocalizationService localizationService)
+        IBackendConfigurationLocalizationService localizationService,
+        IAdhocAdminService adminService)
     {
         _adhocService = adhocService;
         _actorResolver = actorResolver;
         _localizationService = localizationService;
+        _adminService = adminService;
     }
 
     /// <summary>Who the caller is to Adhoc: kind, name, role and reachable properties (spec §17.1).</summary>
@@ -150,6 +153,15 @@ public class AdhocController : Controller
     {
         return await ExecuteAsync(
             actor => _adhocService.Archive(actor, id),
+            "ErrorWhileUpdatingAdhocTask");
+    }
+
+    [HttpPost]
+    [Route("{id:int}/restore")]
+    public async Task<OperationDataResult<AdhocTaskModel>> Restore(int id)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.Restore(actor, id),
             "ErrorWhileUpdatingAdhocTask");
     }
 
@@ -338,6 +350,40 @@ public class AdhocController : Controller
         {
             SentrySdk.CaptureException(e);
             return StatusCode(500, $"{_localizationService.GetString("ErrorWhileGettingAdhocPhoto")}: {e.Message}");
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Owner-only one-off data fixes, run per tenant by the fleet scripts (spec §7.3; WS-C D5). dryRun defaults to true.
+    // -----------------------------------------------------------------
+
+    [HttpPost]
+    [Route("admin/backfill-deadlines")]
+    public Task<IActionResult> BackfillDeadlines([FromQuery] bool dryRun = true) =>
+        OwnerOnlyAsync(() => _adminService.BackfillDeadlinesAsync(dryRun), "ErrorWhileUpdatingAdhocTask");
+
+    [HttpPost]
+    [Route("admin/resync-status")]
+    public Task<IActionResult> ResyncStatus([FromQuery] bool dryRun = true) =>
+        OwnerOnlyAsync(() => _adminService.ResyncStatusAsync(dryRun), "ErrorWhileUpdatingAdhocTask");
+
+    /// <summary>HTTP 403 unless the caller is a tenant admin; otherwise the action's result as an OperationDataResult.</summary>
+    private async Task<IActionResult> OwnerOnlyAsync<T>(Func<Task<T>> action, string errorKey)
+    {
+        var actor = await _actorResolver.ResolveWebAsync().ConfigureAwait(false);
+        if (!actor.IsTenantAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        try
+        {
+            return Ok(new OperationDataResult<T>(true, await action().ConfigureAwait(false)));
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            return Ok(new OperationDataResult<T>(false, $"{_localizationService.GetString(errorKey)}: {e.Message}"));
         }
     }
 

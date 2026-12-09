@@ -44,6 +44,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -111,26 +112,47 @@ public partial class BackendConfigurationAdhocService
         var access = await accessResolver.ResolveAsync(actor);
         var query = await BuildIndexCandidateQueryAsync(access, filters);
 
-        // Counts reflect every filter above EXCEPT Status, so the mockup's
-        // status-tab counts stay meaningful as the caller switches tabs.
-        var openCount = await query.CountAsync(t => !t.Completed && !t.Archived);
-        var completedCount = await query.CountAsync(t => t.Completed && !t.Archived);
-        var archivedCount = await query.CountAsync(t => t.Archived);
+        // Counts reflect every filter above EXCEPT the tab, so the tab counts stay meaningful as the caller switches.
+        var openCount = await query.CountAsync(IsOpen);
+        var completedCount = await query.CountAsync(IsDone);
+        var archivedCount = await query.CountAsync(IsArchived);
+        var toDistributeCount = await query.CountAsync(IsToDistribute);
 
-        if (filters.Status.HasValue)
+        // Tab 0 Open (ny + igang), 1 Done, 2 Archived, 3 ToDistribute. Without a tab the legacy Status filter keeps
+        // what today's web page shows: its "open" is every task not done or archived, fordel included (§11.3).
+        var tab = filters.Tab;
+        if (tab == null && filters.Status == AdhocTaskStatusFilter.Open)
         {
-            query = filters.Status.Value switch
+            query = query.Where(IsOpenOrToDistribute);
+        }
+        else
+        {
+            tab ??= filters.Status switch
             {
-                AdhocTaskStatusFilter.Open => query.Where(t => !t.Completed && !t.Archived),
-                AdhocTaskStatusFilter.Completed => query.Where(t => t.Completed && !t.Archived),
-                AdhocTaskStatusFilter.Archived => query.Where(t => t.Archived),
-                _ => query
+                AdhocTaskStatusFilter.Completed => IndexTabDone,
+                AdhocTaskStatusFilter.Archived => IndexTabArchived,
+                _ => null,
+            };
+            query = tab switch
+            {
+                IndexTabOpen => query.Where(IsOpen),
+                IndexTabDone => query.Where(IsDone),
+                IndexTabArchived => query.Where(IsArchived),
+                IndexTabToDistribute => query.Where(IsToDistribute),
+                _ => query,
             };
         }
 
+        var zone = await TenantZoneAsync();
+        query = ApplyPeriodFilter(query, tab, filters.CompletedFrom, filters.CompletedTo, zone);
+
         var total = await query.CountAsync();
 
-        query = ApplyIndexSort(query, filters.SortColumn, filters.SortAscending);
+        var sortColumn = (filters.SortColumn ?? string.Empty).Trim().ToLowerInvariant();
+        // The smart order is the new tab UI's default; the legacy Status filter keeps its explicit/CreatedAt order.
+        query = filters.Tab != null && sortColumn is "" or "smart"
+            ? ApplySmartSort(query, tab.Value, Clock.GetUtcNow().UtcDateTime, zone)
+            : ApplyIndexSort(query, filters.SortColumn, filters.SortAscending);
 
         var pageNumber = filters.PageNumber < 1 ? 1 : filters.PageNumber;
         var pageSize = ClampPageSize(filters.PageSize);
@@ -161,7 +183,104 @@ public partial class BackendConfigurationAdhocService
             OpenCount = openCount,
             CompletedCount = completedCount,
             ArchivedCount = archivedCount,
+            ToDistributeCount = toDistributeCount,
         };
+    }
+
+    // The tab predicates as SQL, with AdhocTransitions.EffectiveStatus's rule: a row an old build left at New (or 0)
+    // with Completed/Archived set counts by its flags until admin/resync-status has fixed it.
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsArchived = t =>
+        t.Status == AdhocTaskStatus.Archived
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && t.Archived);
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsDone = t =>
+        t.Status == AdhocTaskStatus.Done
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && t.Completed && !t.Archived);
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsOpen = t =>
+        t.Status == AdhocTaskStatus.InProgress
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && !t.Completed && !t.Archived);
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsToDistribute = t =>
+        t.Status == AdhocTaskStatus.ToDistribute;
+
+    private static readonly System.Linq.Expressions.Expression<Func<AdhocTaskEntity, bool>> IsOpenOrToDistribute = t =>
+        t.Status == AdhocTaskStatus.ToDistribute || t.Status == AdhocTaskStatus.InProgress
+        || ((t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.Unspecified) && !t.Completed && !t.Archived);
+
+    private const int IndexTabOpen = 0;
+    private const int IndexTabDone = 1;
+    private const int IndexTabArchived = 2;
+    private const int IndexTabToDistribute = 3;
+
+    /// <summary>
+    /// The period filter (tenant-local days, both inclusive) on CompletedAt for the Done tab and on ArchivedAt for the
+    /// Archived tab; other tabs ignore it.
+    /// </summary>
+    private static IQueryable<AdhocTaskEntity> ApplyPeriodFilter(IQueryable<AdhocTaskEntity> query, int? tab,
+        DateTime? from, DateTime? to, TimeZoneInfo zone)
+    {
+        if (tab is not (IndexTabDone or IndexTabArchived))
+        {
+            return query;
+        }
+
+        if (from.HasValue)
+        {
+            var fromUtc = AdhocDeadline.LegacyDeadlineUtc(DateOnly.FromDateTime(from.Value), zone);
+            query = tab == IndexTabDone
+                ? query.Where(t => t.CompletedAt >= fromUtc)
+                : query.Where(t => t.ArchivedAt >= fromUtc);
+        }
+
+        if (to.HasValue)
+        {
+            var toUtc = AdhocDeadline.LegacyDeadlineUtc(DateOnly.FromDateTime(to.Value).AddDays(1), zone);
+            query = tab == IndexTabDone
+                ? query.Where(t => t.CompletedAt < toUtc)
+                : query.Where(t => t.ArchivedAt < toUtc);
+        }
+
+        return query;
+    }
+
+    /// <summary>
+    /// The "smart" order (spec §18). Open and ToDistribute: overdue first, then urgent, then the deadline (date, then
+    /// time, no deadline last), then newest. Done: newest completion first. Archived: newest archive first. "Today" and
+    /// "now" are tenant-local and computed here, so the SQL compares plain values. A legacy row that has only the old
+    /// Deadline column (before admin/backfill-deadlines ran) is overdue when that value is before today's date.
+    /// </summary>
+    private static IQueryable<AdhocTaskEntity> ApplySmartSort(IQueryable<AdhocTaskEntity> query, int tab,
+        DateTime utcNow, TimeZoneInfo zone)
+    {
+        switch (tab)
+        {
+            case IndexTabDone:
+                return query.OrderByDescending(t => t.CompletedAt).ThenByDescending(t => t.Id);
+            case IndexTabArchived:
+                return query.OrderByDescending(t => t.ArchivedAt).ThenByDescending(t => t.Id);
+        }
+
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), zone);
+        var today = DateOnly.FromDateTime(local);
+        var todayStart = local.Date;
+        var nowMinutes = (int)local.TimeOfDay.TotalMinutes;
+
+        return query
+            .OrderByDescending(t =>
+                (t.DeadlineDate != null
+                 && (t.DeadlineDate < today
+                     || (t.DeadlineDate == today && t.DeadlineTimeMinutes != null && t.DeadlineTimeMinutes < nowMinutes)))
+                || (t.DeadlineDate == null && t.Deadline != null && t.Deadline < todayStart))
+            .ThenByDescending(t => t.Urgent)
+            .ThenBy(t => t.DeadlineDate == null && t.Deadline == null)
+            .ThenBy(t => t.DeadlineDate == null)
+            .ThenBy(t => t.DeadlineDate)
+            .ThenBy(t => t.Deadline)
+            .ThenBy(t => t.DeadlineTimeMinutes == null)
+            .ThenBy(t => t.DeadlineTimeMinutes)
+            .ThenByDescending(t => t.CreatedAt)
+            .ThenByDescending(t => t.Id);
     }
 
     /// <summary>
@@ -259,7 +378,8 @@ public partial class BackendConfigurationAdhocService
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.See, access, facts);
 
-        return await WithFolderPathAsync(await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId)));
+        return await WithFolderPathAsync(
+            await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId), withHistory: true));
     }
 
     public async Task<AdhocMeModel> GetMe(AdhocActor actor)
@@ -285,6 +405,7 @@ public partial class BackendConfigurationAdhocService
                 _ => "none",
             },
             PropertyIds = propertyIds.Order().ToList(),
+            TimeZone = (await TenantZoneAsync()).Id,
         };
     }
 
@@ -309,7 +430,11 @@ public partial class BackendConfigurationAdhocService
         // written defensively so a row that somehow breaks it (e.g.
         // Archived=true with a null CompletedAt) silently stays out of
         // Historik instead of crashing on CompletedAt!.Value below.
-        candidateQuery = candidateQuery.Where(t => (t.Completed || t.Archived) && t.CompletedAt.HasValue);
+        // H9: Status decides (the booleans too, for rows an old build wrote before admin/resync-status ran). A task
+        // archived without ever being completed is listed at its ArchivedAt.
+        candidateQuery = candidateQuery.Where(t =>
+            (t.Status == AdhocTaskStatus.Done || t.Status == AdhocTaskStatus.Archived || t.Completed || t.Archived)
+            && (t.CompletedAt.HasValue || t.ArchivedAt.HasValue));
 
         candidateQuery = await VisibleTasksAsync(candidateQuery, await accessResolver.ResolveAsync(actor));
 
@@ -400,11 +525,14 @@ public partial class BackendConfigurationAdhocService
             {
                 TaskId = task.Id,
                 TaskTitle = task.Title,
-                // Always the completion ("Løst") date - never ArchivedAt.
-                CompletedAt = task.CompletedAt!.Value,
-                CompletedByName = !string.IsNullOrEmpty(task.CompletedByName) ? task.CompletedByName
+                // The completion ("Løst") date; ArchivedAt only for a task archived without being completed (H9).
+                CompletedAt = (task.CompletedAt ?? task.ArchivedAt)!.Value,
+                CompletedByName = !string.IsNullOrEmpty(task.CompletedByName)
+                    ? task.CompletedByName
                     : task.CompletedByWorkerId.HasValue ? ActorName(task.CompletedByWorkerId.Value) : "",
-                Status = task.Archived ? AdhocTaskStatusFilter.Archived : AdhocTaskStatusFilter.Completed,
+                Status = AdhocTransitions.EffectiveStatus(task) == AdhocTaskStatus.Archived
+                    ? AdhocTaskStatusFilter.Archived
+                    : AdhocTaskStatusFilter.Completed,
                 PropertyName = propertyNamesById.GetValueOrDefault(task.PropertyId, ""),
                 AreaName = task.AreaId.HasValue ? areaNamesById.GetValueOrDefault(task.AreaId.Value) : null,
                 TagNames = tagNamesByTask.GetValueOrDefault(task.Id, []),

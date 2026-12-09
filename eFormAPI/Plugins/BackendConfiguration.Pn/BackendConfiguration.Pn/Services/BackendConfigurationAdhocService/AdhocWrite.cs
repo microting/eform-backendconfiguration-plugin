@@ -34,6 +34,14 @@ public static class AdhocWrite
         });
     }
 
+    /// <summary><see cref="InTransactionAsync{T}"/> for work without a result.</summary>
+    public static Task InTransactionAsync(BackendConfigurationPnDbContext db, Func<Task> work) =>
+        InTransactionAsync(db, async () =>
+        {
+            await work();
+            return true;
+        });
+
     /// <summary>Bumps the task's UpdatedAt (delta sync, §10.1). No Versions row, no EditVersion change.</summary>
     public static Task TouchAsync(BackendConfigurationPnDbContext db, int taskId)
     {

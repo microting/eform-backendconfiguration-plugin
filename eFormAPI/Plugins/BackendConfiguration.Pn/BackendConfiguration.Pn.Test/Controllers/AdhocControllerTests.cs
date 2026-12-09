@@ -29,13 +29,53 @@ public class AdhocControllerTests
 
     private static AdhocController CreateSut(
         IBackendConfigurationAdhocService adhocService = null,
-        IBackendConfigurationLocalizationService localizationService = null)
+        IBackendConfigurationLocalizationService localizationService = null,
+        IAdhocAdminService adminService = null,
+        AdhocActor actor = null)
     {
         adhocService ??= Substitute.For<IBackendConfigurationAdhocService>();
         localizationService ??= Substitute.For<IBackendConfigurationLocalizationService>();
         var actorResolver = Substitute.For<IAdhocActorResolver>();
-        actorResolver.ResolveWebAsync().Returns(Actor);
-        return new AdhocController(adhocService, actorResolver, localizationService);
+        actorResolver.ResolveWebAsync().Returns(actor ?? Actor);
+        return new AdhocController(adhocService, actorResolver, localizationService,
+            adminService ?? Substitute.For<IAdhocAdminService>());
+    }
+
+    // ---- owner-only admin routes ----
+
+    [Test]
+    public async Task AdminRoutes_RefuseANonOwner_With403()
+    {
+        var adminService = Substitute.For<IAdhocAdminService>();
+        var sut = CreateSut(adminService: adminService);
+
+        var backfill = await sut.BackfillDeadlines(false);
+        var resync = await sut.ResyncStatus(false);
+
+        foreach (var result in new[] { backfill, resync })
+        {
+            Assert.That(result, Is.InstanceOf<Microsoft.AspNetCore.Mvc.StatusCodeResult>());
+            Assert.That(((Microsoft.AspNetCore.Mvc.StatusCodeResult)result).StatusCode, Is.EqualTo(403));
+        }
+        await adminService.DidNotReceiveWithAnyArgs().BackfillDeadlinesAsync(default);
+        await adminService.DidNotReceiveWithAnyArgs().ResyncStatusAsync(default);
+    }
+
+    [Test]
+    public async Task AdminRoutes_RunForAnOwner_DryRunByDefault()
+    {
+        var adminService = Substitute.For<IAdhocAdminService>();
+        adminService.ResyncStatusAsync(true).Returns(new AdhocStatusResyncResult { DryRun = true, TasksToDone = 2 });
+        var owner = AdhocActor.WebUser(1, "Owner", true, false);
+        var sut = CreateSut(adminService: adminService, actor: owner);
+
+        var result = await sut.ResyncStatus();
+        await sut.BackfillDeadlines();
+
+        var body = (Microting.eFormApi.BasePn.Infrastructure.Models.API.OperationDataResult<AdhocStatusResyncResult>)
+            ((Microsoft.AspNetCore.Mvc.OkObjectResult)result).Value!;
+        Assert.That((body.Success, body.Model.TasksToDone), Is.EqualTo((true, 2)));
+        await adminService.Received(1).BackfillDeadlinesAsync(true);
     }
 
     // ---- tasks ----

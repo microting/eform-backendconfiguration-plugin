@@ -209,7 +209,7 @@ public class AdhocServiceIdempotencyTests : TestBaseSetup
         var photo = await db.AdhocTaskPhotos.AsNoTracking().SingleAsync(p => p.Id == photoId);
         Assert.That(photo.UploadedByWorkerId, Is.EqualTo(Creator));
         Assert.That(photo.UploadedByUserId, Is.Null);
-        var evt = await db.AdhocTaskEvents.AsNoTracking().SingleAsync(e => e.AdhocTaskId == task.Id);
+        var evt = await db.AdhocTaskEvents.AsNoTracking().SingleAsync(e => e.AdhocTaskId == task.Id && e.Type == AdhocEventType.PhotoAdded);
         Assert.That(evt.Type, Is.EqualTo(AdhocEventType.PhotoAdded));
         Assert.That(evt.ClientRequestId, Is.EqualTo(key));
         Assert.That(evt.PayloadJson, Is.EqualTo($"{{\"photoId\":{photoId}}}"));

@@ -46,14 +46,12 @@ using Sentry;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
 
-/// <summary>Complete/uncomplete, archive, reopen, delete.</summary>
+/// <summary>Complete/uncomplete, archive, restore, reopen, delete - every one through <see cref="AdhocTransitions"/>.</summary>
 public partial class BackendConfigurationAdhocService
 {
     public async Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null)
     {
         var (task, access, facts) = await LoadForAsync(actor, taskId);
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-
         // An old app client (no x-adhoc-client-version) that may See the task but not Uncomplete it is accepted
         // and IGNORED, like UpdateTask's non-editor save: a PERMISSION_DENIED would park its outbox row and block
         // the task for good, and reopening for it would hand a right to anyone who omits the header. Nothing
@@ -64,47 +62,28 @@ public partial class BackendConfigurationAdhocService
         {
             Console.WriteLine(
                 $"BackendConfigurationAdhocService.SetCompleted: accepted-and-ignored an uncomplete from worker {actor.PrimarySiteId} without the right on adhoc task {taskId}.");
-            return await MapToModelAsync(task, assignedWorkerIds);
+            return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
         }
 
-        AdhocPolicy.Require(completed ? AdhocOperation.Complete : AdhocOperation.Uncomplete, access, facts);
+        var (operation, action) = completed
+            ? (AdhocOperation.Complete, AdhocTransition.Complete)
+            : (AdhocOperation.Uncomplete, AdhocTransition.Uncomplete);
+        AdhocPolicy.Require(operation, access, facts);
 
-        if (completed)
+        if (!completed)
         {
-            var stampedWorkerId = access.StampSiteFor(task.PropertyId) ?? 0;
-            // Only the leader column (leader on the property, Owner, Web Adhoc) may name another performer (§6.3
-            // "with a performer select on the web"); anyone else completes as themselves.
-            if (completedByWorkerId.HasValue && access.IsLeaderOn(task.PropertyId))
+            return await TransitionAsync(task, access, action, AdhocEventType.Uncompleted, () =>
             {
-                var performerHasAccess = await propertyAccess.HasAccessAsync(completedByWorkerId.Value, task.PropertyId);
-                if (!performerHasAccess)
-                {
-                    throw new ArgumentException(
-                        $"Worker {completedByWorkerId.Value} has no access to property {task.PropertyId} and cannot be recorded as the performer.",
-                        nameof(completedByWorkerId));
-                }
-
-                stampedWorkerId = completedByWorkerId.Value;
-            }
-
-            task.Completed = true;
-            // A web user without a site completing without selecting a
-            // performer stamps NULL, not 0 - 0 is not a real SDK site, and
-            // history/name resolution treats a null CompletedByWorkerId as "no
-            // recorded performer".
-            task.CompletedByWorkerId = stampedWorkerId == 0 ? null : stampedWorkerId;
-            task.CompletedAt = DateTime.UtcNow;
-        }
-        else
-        {
-            task.Completed = false;
-            task.CompletedByWorkerId = null;
-            task.CompletedAt = null;
+                ClearCompletion(task);
+                return NoPayload;
+            });
         }
 
-        await task.Update(dbContext);
-
-        return await MapToModelAsync(task, assignedWorkerIds);
+        // Only the leader column (leader on the property, Owner, Web Adhoc) may name another performer (§6.3 "with a
+        // performer select on the web"); anyone else completes as themselves.
+        var performer = access.IsLeaderOn(task.PropertyId) ? completedByWorkerId : null;
+        return await TransitionAsync(task, access, action, AdhocEventType.Completed,
+            () => StampCompletionAsync(task, access, performer));
     }
 
     public async Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId)
@@ -112,12 +91,24 @@ public partial class BackendConfigurationAdhocService
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.Archive, access, facts);
 
-        task.Archived = true;
-        task.ArchivedAt = DateTime.UtcNow;
-        await task.Update(dbContext);
+        return await TransitionAsync(task, access, AdhocTransition.Archive, AdhocEventType.Archived, () =>
+        {
+            task.ArchivedAt = DateTime.UtcNow;
+            return NoPayload;
+        });
+    }
 
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        return await MapToModelAsync(task, assignedWorkerIds);
+    public async Task<AdhocTaskModel> Restore(AdhocActor actor, int taskId)
+    {
+        var (task, access, facts) = await LoadForAsync(actor, taskId);
+        AdhocPolicy.Require(AdhocOperation.Restore, access, facts);
+
+        // Gendan: back to Done when the task was completed before it was archived, else New; completion is kept.
+        return await TransitionAsync(task, access, AdhocTransition.Restore, AdhocEventType.Restored, () =>
+        {
+            task.ArchivedAt = null;
+            return NoPayload;
+        });
     }
 
     public async Task<AdhocTaskModel> Reopen(AdhocActor actor, int taskId)
@@ -126,21 +117,83 @@ public partial class BackendConfigurationAdhocService
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(access.IsLeaderOn(task.PropertyId) ? AdhocOperation.Restore : AdhocOperation.Edit, access, facts);
 
-        task.Archived = false;
-        task.ArchivedAt = null;
-        task.Completed = false;
-        task.CompletedByWorkerId = null;
-        task.CompletedAt = null;
-        await task.Update(dbContext);
+        // The old RPC keeps its semantics: completion and archive are both cleared.
+        var eventType = AdhocTransitions.EffectiveStatus(task) == AdhocTaskStatus.Archived
+            ? AdhocEventType.Restored
+            : AdhocEventType.Uncompleted;
+        return await TransitionAsync(task, access, AdhocTransition.Reopen, eventType, () =>
+        {
+            task.ArchivedAt = null;
+            ClearCompletion(task);
+            return NoPayload;
+        });
+    }
 
-        var assignedWorkerIds = await LoadAssignedWorkerIdsAsync(taskId);
-        return await MapToModelAsync(task, assignedWorkerIds);
+    private static readonly Task<object?> NoPayload = Task.FromResult<object?>(null);
+
+    /// <summary>Attempts at a transition before a caller that keeps losing the race to concurrent writers gives up.</summary>
+    private const int TransitionAttempts = 3;
+
+    /// <summary>
+    /// Runs one status transition: refuses it when the table has no row, returns the task unchanged for a no-op (H4),
+    /// else - in one transaction - claims the row, applies <paramref name="apply"/> (which returns the event payload),
+    /// the new status and its flags, and writes the event. The claim is a conditional UPDATE on the status columns the
+    /// decision was made on, so of two concurrent callers exactly one writes; the other re-reads the winner's row and
+    /// decides again (typically a no-op, so no second event).
+    /// </summary>
+    private async Task<AdhocTaskModel> TransitionAsync(AdhocTaskEntity task, AdhocAccess access,
+        AdhocTransition action, AdhocEventType eventType, Func<Task<object?>> apply)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var from = AdhocTransitions.EffectiveStatus(task);
+            if (AdhocTransitions.IsNoOp(action, from))
+            {
+                break;
+            }
+
+            var to = AdhocTransitions.Next(action, from, task.CompletedAt.HasValue);
+            var claimed = await AdhocWrite.InTransactionAsync(dbContext, async () =>
+            {
+                if (!await ClaimStatusAsync(task, to))
+                {
+                    return false;
+                }
+
+                var payload = await apply();
+                AdhocTransitions.ApplyStatus(task, to);
+                await task.Update(dbContext);
+                await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, eventType, payload);
+                return true;
+            });
+            if (claimed)
+            {
+                break;
+            }
+
+            await dbContext.Entry(task).ReloadAsync();
+            if (attempt == TransitionAttempts && !AdhocTransitions.IsNoOp(action, AdhocTransitions.EffectiveStatus(task)))
+            {
+                throw new AdhocPreconditionException(AdhocPreconditionException.EditConflict);
+            }
+        }
+
+        return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(task.Id));
     }
 
     public async Task Delete(AdhocActor actor, int taskId)
     {
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         AdhocPolicy.Require(AdhocOperation.Delete, access, facts);
+        AdhocTransitions.Require(AdhocTransition.Delete, task);
+        await AdhocWrite.InTransactionAsync(dbContext, () => DeleteCoreAsync(task, access));
+    }
+
+    private async Task DeleteCoreAsync(AdhocTaskEntity task, AdhocAccess access)
+    {
+        var taskId = task.Id;
+        await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.Deleted);
+        task.PurgeAfter = DateTime.UtcNow.AddDays(PurgeAfterDays);
 
         var assignments = await dbContext.AdhocTaskAssignments
             .Where(a => a.AdhocTaskId == taskId && a.WorkflowState != Constants.WorkflowStates.Removed)

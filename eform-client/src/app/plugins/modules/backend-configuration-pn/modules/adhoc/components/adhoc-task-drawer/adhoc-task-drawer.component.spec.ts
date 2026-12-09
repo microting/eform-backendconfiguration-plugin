@@ -61,6 +61,9 @@ describe('AdhocTaskDrawerComponent', () => {
       getAreasForProperty: vi.fn().mockReturnValue(of([{id: 10, propertyId: 1, name: 'Stald 1'}])),
       getWorkersForProperty: vi.fn().mockReturnValue(of([{workerId: 100, displayName: 'Mette Hansen', propertyIds: [1]}])),
       loadTags: vi.fn().mockReturnValue(of([])),
+      getMe: vi.fn().mockReturnValue(of({
+        actorKind: 1, siteId: null, userId: 1, name: 'Owner', role: 'owner', propertyIds: [1], timeZone: 'Europe/Copenhagen',
+      })),
     };
     adhocServiceSpy = {
       createTask: vi.fn(),
@@ -502,6 +505,34 @@ describe('AdhocTaskDrawerComponent', () => {
       component.onSave();
 
       expect(adhocServiceSpy.updateTask.mock.lastCall[1].deadlineReminderTimeMinutes).toBe(480);
+    });
+  });
+
+  describe('Historik', () => {
+    const historyEvent = (id: number, type: number) => ({
+      id, type, actorKind: 1, actorSiteId: null, actorUserId: 2, actorName: 'Jane Doe',
+      occurredAt: '2027-01-15T13:05:00Z', channel: 0, addedSiteIds: [], removedSiteIds: [], addedGroupIds: [],
+      removedGroupIds: [], comment: null, folderPath: null, synthesized: false,
+    });
+
+    it('shows the Historik rows from events, without photo events', () => {
+      const component = buildComponent({
+        mode: 'view',
+        task: {...existingTask, events: [historyEvent(1, 1), historyEvent(2, 15), historyEvent(3, 3)]},
+      });
+
+      expect(component.hasHistory).toBe(true);
+      expect(component.historyRows.map((r) => r.type)).toEqual(['Created', 'Edited']);
+      expect(component.historyRows[1].text).toBe('AdhocEventEdited');
+      expect(adhocStateServiceSpy.getMe).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the legacy assignment log for a task without events', () => {
+      const component = buildComponent({mode: 'view', task: existingTask});
+
+      expect(component.hasHistory).toBe(false);
+      expect(component.historyRows).toEqual([]);
+      expect(adhocStateServiceSpy.getMe).not.toHaveBeenCalled();
     });
   });
 });

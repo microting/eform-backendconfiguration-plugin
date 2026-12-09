@@ -58,8 +58,10 @@ public partial class BackendConfigurationAdhocService
         // §10.2: a retried comment (same task, author and key) adds nothing and answers with the task.
         if (key == null || await FindOwnCommentAsync(actor, taskId, key) == null)
         {
+            // §5.2: an archived task takes no comments (a replay above still answers).
+            AdhocTransitions.Require(AdhocTransition.Comment, task);
             await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key,
-                () => InsertCommentAsync(access, task, text, key),
+                () => InsertCommentAsync(access, facts, task, text, key),
                 () => FindOwnCommentAsync(actor, taskId, key!));
         }
 
@@ -69,9 +71,12 @@ public partial class BackendConfigurationAdhocService
         return await MapToModelAsync(task, await LoadAssignedWorkerIdsAsync(taskId));
     }
 
-    /// <summary>The comment stamped with its author (also what the actor-bound replay lookup matches); touches the task.</summary>
-    private async Task<AdhocTaskComment> InsertCommentAsync(AdhocAccess access, AdhocTaskEntity task, string text,
-        string? key)
+    /// <summary>
+    /// The comment stamped with its author (also what the actor-bound replay lookup matches); touches the task. A
+    /// recipient's first comment starts the task (§5.2 auto-start).
+    /// </summary>
+    private async Task<AdhocTaskComment> InsertCommentAsync(AdhocAccess access, AdhocTaskFacts facts,
+        AdhocTaskEntity task, string text, string? key)
     {
         var actor = access.Actor;
         var comment = new AdhocTaskComment
@@ -86,6 +91,7 @@ public partial class BackendConfigurationAdhocService
         };
         await comment.Create(dbContext);
         await AdhocWrite.TouchAsync(dbContext, task.Id);
+        await AutoStartAsync(task, access, facts);
         return comment;
     }
 
@@ -124,6 +130,9 @@ public partial class BackendConfigurationAdhocService
         {
             return existing.PhotoId;
         }
+
+        // §5.2: an archived task takes no photos.
+        AdhocTransitions.Require(AdhocTransition.AddPhoto, task);
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var sdkDbContext = core.DbContextHelper.GetDbContext();
@@ -194,6 +203,8 @@ public partial class BackendConfigurationAdhocService
                 var payload = new AdhocPhotoPayload(photo.Id);
                 await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.PhotoAdded,
                     payload, key);
+                // §5.2: a recipient's first photo starts the task (its own Started event).
+                await AutoStartAsync(task, access, facts);
                 return payload;
             },
             () => FindOwnUploadAsync(actor, taskId, key!),
@@ -281,8 +292,10 @@ public partial class BackendConfigurationAdhocService
         AdhocPolicy.Require(AdhocOperation.RemovePhoto, access,
             facts with { PhotoUploadedByWorkerId = photo.UploadedByWorkerId, PhotoUploadedByUserId = photo.UploadedByUserId });
 
+        // A retry of an already-removed photo keeps its original success, also once the task is archived.
         if (photo.WorkflowState != Constants.WorkflowStates.Removed)
         {
+            AdhocTransitions.Require(AdhocTransition.RemovePhoto, task);
             await AdhocWrite.InTransactionAsync(dbContext, async () =>
             {
                 await photo.Delete(dbContext);

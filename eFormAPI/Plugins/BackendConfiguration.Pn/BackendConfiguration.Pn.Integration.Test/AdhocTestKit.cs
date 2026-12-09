@@ -24,12 +24,13 @@ public static class AdhocTestKit
     /// (no SDK: names stay empty), <paramref name="tags"/> to a substitute with no group members.
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
-        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null)
+        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null,
+        TimeProvider? clock = null)
     {
         var access = new AdhocAccessResolver(db);
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
             photos ?? new FakeAdhocPhotoStorage(), access, tags ?? NoGroups(),
-            new AdhocFolderService(db, access));
+            new AdhocFolderService(db, access), clock);
     }
 
     /// <summary>
@@ -113,14 +114,21 @@ public static class AdhocTestKit
         LederAssignmentStore.GrantSiteAsync(db, siteId, 1);
 
     /// <summary>Sets BackendConfigurationSettings:AdhocAccessEnforced (one row, replaced).</summary>
-    public static async Task SetAccessEnforcedAsync(BackendConfigurationPnDbContext db, bool on)
+    public static Task SetAccessEnforcedAsync(BackendConfigurationPnDbContext db, bool on) =>
+        SetFlagAsync(db, AdhocSettings.AccessEnforcedName, on);
+
+    /// <summary>Sets BackendConfigurationSettings:AdhocWebCreateWithoutRecipientsToDistribute (one row, replaced).</summary>
+    public static Task SetWebCreateToDistributeAsync(BackendConfigurationPnDbContext db, bool on) =>
+        SetFlagAsync(db, AdhocSettings.WebCreateWithoutRecipientsToDistributeName, on);
+
+    private static async Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on)
     {
-        await db.PluginConfigurationValues.Where(x => x.Name == AdhocSettings.AccessEnforcedName).ExecuteDeleteAsync();
+        await db.PluginConfigurationValues.Where(x => x.Name == name).ExecuteDeleteAsync();
         await db.Database.ExecuteSqlRawAsync(
             @"INSERT INTO `PluginConfigurationValues`
                   (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
               VALUES ({0}, {1}, {2}, {2}, 1, {3}, 1, 1)",
-            AdhocSettings.AccessEnforcedName, on ? "true" : "false", DateTime.UtcNow, Constants.WorkflowStates.Created);
+            name, on ? "true" : "false", DateTime.UtcNow, Constants.WorkflowStates.Created);
     }
 
     // --- WS-G (sync) helpers ---

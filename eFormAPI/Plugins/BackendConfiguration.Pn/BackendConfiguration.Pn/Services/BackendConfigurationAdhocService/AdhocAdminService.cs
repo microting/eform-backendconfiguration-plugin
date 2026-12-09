@@ -1,0 +1,73 @@
+#nullable enable
+
+namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Infrastructure.Models.Adhoc;
+using Microsoft.EntityFrameworkCore;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
+
+/// <inheritdoc />
+public sealed class AdhocAdminService(BackendConfigurationPnDbContext dbContext) : IAdhocAdminService
+{
+    public async Task<AdhocDeadlineBackfillResult> BackfillDeadlinesAsync(bool dryRun)
+    {
+        var zone = await AdhocTimeZone.ResolveAsync(dbContext);
+        var candidates = await dbContext.AdhocTasks
+            .Where(t => t.Deadline != null && t.DeadlineDate == null)
+            .Select(t => new { t.Id, Deadline = t.Deadline!.Value })
+            .ToListAsync();
+
+        var result = new AdhocDeadlineBackfillResult
+        {
+            DryRun = dryRun,
+            Candidates = candidates.Count,
+            MidnightTakenAsDate = candidates.Count(c => c.Deadline.TimeOfDay == TimeSpan.Zero),
+        };
+        result.InstantConverted = result.Candidates - result.MidnightTakenAsDate;
+        if (dryRun)
+        {
+            return result;
+        }
+
+        // One UPDATE per distinct date; the DeadlineDate == null guard keeps a concurrent write's value.
+        foreach (var byDate in candidates.GroupBy(c => AdhocDeadline.FromLegacy(c.Deadline, zone)))
+        {
+            var ids = byDate.Select(c => c.Id).ToList();
+            DateOnly? date = byDate.Key;
+            result.Written += await dbContext.AdhocTasks
+                .Where(t => ids.Contains(t.Id) && t.DeadlineDate == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.DeadlineDate, date));
+        }
+
+        return result;
+    }
+
+    public async Task<AdhocStatusResyncResult> ResyncStatusAsync(bool dryRun)
+    {
+        var drifted = dbContext.AdhocTasks.Where(t => t.Status == AdhocTaskStatus.New && (t.Archived || t.Completed));
+        var result = new AdhocStatusResyncResult
+        {
+            DryRun = dryRun,
+            TasksToArchived = await drifted.CountAsync(t => t.Archived),
+            TasksToDone = await drifted.CountAsync(t => !t.Archived),
+            VersionRowsToFix = await dbContext.AdhocTaskVersions
+                .CountAsync(v => v.Status == AdhocTaskStatus.New && (v.Archived || v.Completed)),
+        };
+        if (dryRun)
+        {
+            return result;
+        }
+
+        // Verbatim from WS-C (D5), on both tables.
+        result.Written += await dbContext.Database.ExecuteSqlRawAsync(
+            "UPDATE `AdhocTasks` SET `Status` = CASE WHEN `Archived` = 1 THEN 5 ELSE 4 END WHERE `Status` = 2 AND (`Archived` = 1 OR `Completed` = 1);");
+        result.Written += await dbContext.Database.ExecuteSqlRawAsync(
+            "UPDATE `AdhocTaskVersions` SET `Status` = CASE WHEN `Archived` = 1 THEN 5 ELSE 4 END WHERE `Status` = 2 AND (`Archived` = 1 OR `Completed` = 1);");
+        return result;
+    }
+}

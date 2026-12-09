@@ -18,4 +18,7 @@ public class AdhocMeModel
 
     /// <summary>Every live property for Owner/Web Adhoc; otherwise the leader and employee properties, sorted.</summary>
     public List<int> PropertyIds { get; set; } = [];
+
+    /// <summary>The tenant zone (IANA id, spec §8): the web renders event times in it (H8).</summary>
+    public string TimeZone { get; set; } = "";
 }

@@ -613,7 +613,7 @@ public class AdhocGrpcServiceMappingTests
     }
 
     [Test]
-    public async Task MapTask_MapsTheS1Fields_AndLeavesStatusEventsGroupsSeenAtDefault()
+    public async Task MapTask_MapsTheS1Fields_AndLeavesEventsGroupsSeenAtDefault()
     {
         var (sut, adhocService, _) = NewSut();
         var model = SampleTask();
@@ -638,11 +638,72 @@ public class AdhocGrpcServiceMappingTests
         Assert.That(task.FolderId, Is.EqualTo("4"));
         Assert.That(task.UpdatedAt, Is.EqualTo(Timestamp.FromDateTime(model.UpdatedAt)));
         Assert.That(task.Comments[0].AuthorName, Is.EqualTo("Jane Doe"));
-        // A new client falls back to completed/archived while status is UNSPECIFIED (until S3).
-        Assert.That(task.Status, Is.EqualTo(AdhocStatus.Unspecified));
         Assert.That(task.GroupIds, Is.Empty);
         Assert.That(task.Events, Is.Empty);
         Assert.That(task.SeenByMe, Is.False);
+    }
+
+    [TestCase(Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus.ToDistribute, AdhocStatus.ToDistribute)]
+    [TestCase(Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus.New, AdhocStatus.New)]
+    [TestCase(Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus.InProgress, AdhocStatus.InProgress)]
+    [TestCase(Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus.Done, AdhocStatus.Done)]
+    [TestCase(Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus.Archived, AdhocStatus.Archived)]
+    public async Task MapTask_MapsStatus(Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskStatus status, AdhocStatus wire)
+    {
+        var (sut, adhocService, _) = NewSut();
+        var model = SampleTask();
+        model.Status = status;
+        adhocService.GetTask(Site7(), 42).Returns(model);
+
+        var task = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task;
+
+        Assert.That(task.Status, Is.EqualTo(wire));
+    }
+
+    [Test]
+    public async Task MapTask_MapsEvents()
+    {
+        var (sut, adhocService, _) = NewSut();
+        var model = SampleTask();
+        var at = new DateTime(2027, 1, 15, 9, 30, 0, DateTimeKind.Utc);
+        model.Events =
+        [
+            new AdhocEventModel
+            {
+                Id = 0, Type = Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocEventType.Created,
+                ActorName = "Jane Doe", OccurredAt = at, Synthesized = true,
+            },
+            new AdhocEventModel
+            {
+                Id = 12, Type = Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocEventType.Redispatched,
+                ActorSiteId = 7, ActorName = "John Doe", OccurredAt = at, AddedSiteIds = [8], RemovedSiteIds = [9],
+                AddedGroupIds = [3], RemovedGroupIds = [4], Comment = "Please hurry",
+            },
+        ];
+        adhocService.GetTask(Site7(), 42).Returns(model);
+
+        var events = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task.Events;
+
+        Assert.That((events[0].Id, events[0].Type, events[0].ActorId, events[0].ActorName, events[0].Text),
+            Is.EqualTo(("", AdhocEventType.Created, "", "Jane Doe", "")));
+        Assert.That((events[1].Id, events[1].Type, events[1].ActorId, events[1].Text),
+            Is.EqualTo(("12", AdhocEventType.Redispatched, "7", "Please hurry")));
+        Assert.That(events[1].At, Is.EqualTo(Timestamp.FromDateTime(at)));
+        Assert.That((events[1].AddedSiteIds.Single(), events[1].RemovedSiteIds.Single(),
+                events[1].AddedGroupIds.Single(), events[1].RemovedGroupIds.Single()),
+            Is.EqualTo(("8", "9", "3", "4")));
+    }
+
+    [Test]
+    public async Task GetCurrentWorker_SendsTheTenantZone()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListProperties(Site7()).Returns([]);
+        adhocService.GetMe(Site7()).Returns(new AdhocMeModel { TimeZone = "Europe/London" });
+
+        var worker = await sut.GetCurrentWorker(new GetCurrentWorkerRequest(), Ctx());
+
+        Assert.That(worker.TimeZone, Is.EqualTo("Europe/London"));
     }
 
     [Test]
