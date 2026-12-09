@@ -3,7 +3,7 @@ import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
-import { UI_TIMEOUT } from '../wait-helpers';
+import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 
 /**
  * Adhoc M6 side panel — "Ny opgave" sent at once, the footer (Markér udført, Arkivér, Gendan, Slet) and "…" Kopiér
@@ -95,9 +95,12 @@ test.describe.serial('Adhoc M6 side panel — create and footer', () => {
     const dir = 'playwright-results/adhoc-panel';
     const adhocPage = new BackendConfigurationAdhocPage(page);
     const capture = async (name: string): Promise<void> => {
+      await settleTransitions(page);
       await page.screenshot({ path: `${dir}/adhoc-panel-eform-${name}.png`, fullPage: true });
       await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
       try {
+        // The theme swap starts colour transitions (e.g. the chips' 0.18 s background-color) too.
+        await settleTransitions(page);
         await page.screenshot({ path: `${dir}/adhoc-panel-workspace-${name}.png`, fullPage: true });
       } finally {
         // Back to the default theme even when the capture fails, so later steps see the page as the app left it.
