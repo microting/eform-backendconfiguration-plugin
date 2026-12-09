@@ -80,31 +80,46 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await expect(page.locator('#adhocBulkBar')).toHaveCount(0);
   });
 
-  test('screenshots of the list for review (CI artifact adhoc-list-screenshots)', async ({ page }) => {
-    // Three full-page captures of the real app; uploaded by the workflow's "Archive adhoc list screenshots" step.
-    test.setTimeout(60000);
+  test('screenshots of the list for review, in both themes (CI artifact adhoc-list-screenshots)', async ({ page }) => {
+    // Full-page captures of the real app, uploaded by the workflow's "Archive adhoc list screenshots" step. Each view
+    // is taken in the default theme (body.theme-eform) and again with the workspace theme's body class (CSS only).
+    test.setTimeout(90000);
     const dir = 'playwright-results/adhoc-list';
     const adhocPage = new BackendConfigurationAdhocPage(page);
+    const capture = async (name: string): Promise<void> => {
+      await page.screenshot({ path: `${dir}/adhoc-list-eform-${name}.png`, fullPage: true });
+      await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
+      await page.screenshot({ path: `${dir}/adhoc-list-workspace-${name}.png`, fullPage: true });
+      await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
+    };
+    const showSelectedRow = async (): Promise<void> => {
+      await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
+      await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
+      await adhocPage.checkRow(taskA);
+      await expect(page.locator('#adhocBulkBar')).toBeVisible({ timeout: UI_TIMEOUT });
+    };
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await adhocPage.loginAndOpenAdhoc();
-    await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true');
-    await expect(adhocPage.row(taskA)).toBeVisible({ timeout: UI_TIMEOUT });
-    await adhocPage.checkRow(taskA);
-    await expect(page.locator('#adhocBulkBar')).toBeVisible();
-    await page.screenshot({ path: `${dir}/adhoc-list-1440.png`, fullPage: true });
+    await showSelectedRow();
+    await capture('1440');
 
     const driftRow = adhocPage.folderRow(drift);
     await driftRow.hover();
     await driftRow.locator('[id^="adhocFolderMove-"]').click();
     const picker = adhocPage.folderTree().locator('select[id^="adhocFolderMoveSelect-"]');
     await expect(picker).toBeVisible({ timeout: UI_TIMEOUT });
-    await page.screenshot({ path: `${dir}/adhoc-list-move-picker-1440.png`, fullPage: true });
+    await capture('move-picker-1440');
     await picker.press('Escape');
     await expect(picker).toHaveCount(0);
 
+    // Phone width: resize first, then reload, so the shell lays out for 390 px from the start.
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(adhocPage.row(taskA)).toBeVisible();
-    await page.screenshot({ path: `${dir}/adhoc-list-390.png`, fullPage: true });
+    await page.reload();
+    await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await showSelectedRow();
+    await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
+    await capture('390');
   });
 
   test('inline rename updates the path in the list', async ({ page }) => {
