@@ -61,6 +61,8 @@ public class AdhocGrpcServiceMappingTests
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var resolver = Substitute.For<IGrpcSiteResolver>();
         resolver.GetSdkSiteIdAsync().Returns(7);
+        adhocService.SeenTaskIds(Arg.Any<AdhocActor>(), Arg.Any<IReadOnlyCollection<int>>())
+            .Returns(new HashSet<int>());
         return (CreateSut(adhocService, resolver), adhocService, resolver);
     }
 
@@ -601,7 +603,6 @@ public class AdhocGrpcServiceMappingTests
 
     private static IEnumerable<TestCaseData> NewRpcs()
     {
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(MarkSeen)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(GetCreatePolicy)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");
     }
@@ -620,6 +621,78 @@ public class AdhocGrpcServiceMappingTests
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.Unimplemented));
         Assert.That(adhocService.ReceivedCalls(), Is.Empty, "a stub must not reach the service");
         Assert.That(resolver.ReceivedCalls(), Is.Empty, "a stub must not resolve the caller");
+    }
+
+    // ---- MarkSeen and seen_by_me (WS-K) ----
+
+    [Test]
+    public async Task MarkSeen_ForwardsTheId_AndAnswersEmpty()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var response = await sut.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx());
+
+        await adhocService.Received(1).MarkSeen(Site7(), 42);
+        Assert.That(response, Is.EqualTo(new MarkSeenResponse()));
+    }
+
+    [Test]
+    public async Task MarkSeen_Unauthorized_MapsToNotFound()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.MarkSeen(Site7(), 42).Returns(_ => throw new AdhocTaskUnauthorizedException("refused"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() => sut.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task MarkSeen_TaskNotFound_MapsToNotFound()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.MarkSeen(Site7(), 42).Returns(_ => throw new AdhocTaskNotFoundException(42));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() => sut.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task MarkSeen_BadId_IsInvalidArgument_AndDoesNotReachTheService()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() => sut.MarkSeen(new MarkSeenRequest { TaskId = "abc" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+        await adhocService.DidNotReceive().MarkSeen(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    [Test]
+    public async Task ListTasks_SeenByMe_ComesFromOneSeenTaskIdsCall()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListTasks(Site7(), TaskScopeFilter.All, null).Returns([SampleTask(1), SampleTask(2)]);
+        adhocService.SeenTaskIds(Site7(), Arg.Any<IReadOnlyCollection<int>>()).Returns(new HashSet<int> { 1 });
+
+        var response = await sut.ListTasks(new ListTasksRequest(), Ctx());
+
+        Assert.That(response.Tasks.Select(t => t.SeenByMe), Is.EqualTo(new[] { true, false }));
+        await adhocService.Received(1).SeenTaskIds(Site7(),
+            Arg.Is<IReadOnlyCollection<int>>(ids => ids.OrderBy(i => i).SequenceEqual(new[] { 1, 2 })));
+    }
+
+    [Test]
+    public async Task GetTask_SeenByMe_IsMapped()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetTask(Site7(), 42).Returns(SampleTask());
+        adhocService.SeenTaskIds(Site7(), Arg.Any<IReadOnlyCollection<int>>()).Returns(new HashSet<int> { 42 });
+
+        var task = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task;
+
+        Assert.That(task.SeenByMe, Is.True);
     }
 
     [Test]
