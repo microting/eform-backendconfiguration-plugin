@@ -603,7 +603,6 @@ public class AdhocGrpcServiceMappingTests
 
     private static IEnumerable<TestCaseData> NewRpcs()
     {
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(GetCreatePolicy)");
         yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");
     }
 
@@ -667,6 +666,45 @@ public class AdhocGrpcServiceMappingTests
 
         Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
         await adhocService.DidNotReceive().MarkSeen(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    // ---- GetCreatePolicy (WS-K K6) ----
+
+    [Test]
+    public async Task GetCreatePolicy_MapsTheModel()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetCreatePolicy(Site7(), 10)
+            .Returns(new AdhocCreatePolicyModel { Locked = true, IsLeader = true, Reason = "submit_only" });
+
+        var policy = await sut.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx());
+
+        Assert.That((policy.Locked, policy.IsLeader, policy.Reason), Is.EqualTo((true, true, "submit_only")));
+    }
+
+    [Test]
+    public async Task GetCreatePolicy_BadPropertyId_IsInvalidArgument()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+        await adhocService.DidNotReceive().GetCreatePolicy(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    [Test]
+    public async Task GetCreatePolicy_Unauthorized_IsPermissionDenied()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetCreatePolicy(Site7(), 10)
+            .Returns<AdhocCreatePolicyModel>(_ => throw new AdhocTaskUnauthorizedException("refused"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.PermissionDenied));
     }
 
     [Test]

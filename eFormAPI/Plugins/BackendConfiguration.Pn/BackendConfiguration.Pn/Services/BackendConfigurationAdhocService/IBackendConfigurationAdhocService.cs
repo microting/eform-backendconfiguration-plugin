@@ -186,4 +186,10 @@ public interface IBackendConfigurationAdhocService
 
     /// <summary>The ids in <paramref name="taskIds"/> seen through any of the actor's sites (K1); one query.</summary>
     Task<IReadOnlySet<int>> SeenTaskIds(AdhocActor actor, IReadOnlyCollection<int> taskIds);
+
+    /// <summary>
+    /// Whether the actor's create on <paramref name="propertyId"/> is a submission (K6): locked by submit_only, and
+    /// whether the actor leads the property. Needs the Employee role there.
+    /// </summary>
+    Task<AdhocCreatePolicyModel> GetCreatePolicy(AdhocActor actor, int propertyId);
 }

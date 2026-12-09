@@ -39,7 +39,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>Unauthenticated</c> before the service is reached.
 ///
 /// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
-/// <c>GetCreatePolicy</c> / <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
+/// <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
 /// their slice (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
@@ -233,6 +233,16 @@ public class AdhocGrpcService(
             }
         }).ConfigureAwait(false);
         return new MarkSeenResponse();
+    }
+
+    /// <summary>Whether the caller's create on the property becomes a submission (K6, spec §9.2).</summary>
+    public override async Task<CreatePolicy> GetCreatePolicy(GetCreatePolicyRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var propertyId = ParseRequiredId(request.PropertyId, "property_id");
+
+        var policy = await RunAsync(() => adhocService.GetCreatePolicy(actor, propertyId)).ConfigureAwait(false);
+        return new CreatePolicy { Locked = policy.Locked, IsLeader = policy.IsLeader, Reason = policy.Reason };
     }
 
     public override async Task<ListAdhocPropertiesResponse> ListProperties(
