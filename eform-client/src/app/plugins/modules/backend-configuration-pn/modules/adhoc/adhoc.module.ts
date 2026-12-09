@@ -27,6 +27,7 @@ import {
   AdhocCopyModalComponent,
   AdhocDeleteModalComponent,
   AdhocFiltersComponent,
+  AdhocFolderDeleteModalComponent,
   AdhocHistoryComponent,
   AdhocPhotoDeleteModalComponent,
   AdhocTableComponent,
@@ -75,6 +76,7 @@ import {
     AdhocHistoryComponent,
     AdhocAreaCreateModalComponent,
     AdhocAreaAdminModalComponent,
+    AdhocFolderDeleteModalComponent,
   ],
   providers: [],
 })

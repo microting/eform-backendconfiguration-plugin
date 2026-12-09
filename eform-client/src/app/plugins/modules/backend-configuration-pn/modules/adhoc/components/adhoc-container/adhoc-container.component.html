@@ -101,20 +101,69 @@
   {{ 'No access to Adhoc' | translate }}
 </mat-card>
 
-<div *ngIf="!isHistoryView && !accessDenied" id="main-list-view">
-  <app-adhoc-table
-    [tasks]="tasks"
-    (updateTable)="updateTable()"
-    (viewTask)="onViewTask($event)"
-    (editTask)="onEditTask($event)"
-    (copyTask)="onCopyTask($event)"
-    (deleteTask)="onDeleteTask($event)"
-    (completeTask)="onCompleteTask($event)"
-  ></app-adhoc-table>
-  <eform-pagination
-    [pagination]="pagination"
-    (paginationChanged)="onPaginationChanged($event)"
-  ></eform-pagination>
+<!-- Web 1 + Web 7: the 345 px folder pane beside the list. The tree host is display:contents, so its
+     nav.archive-rail and div.adhoc-center are the grid items (as the Archive workspace). -->
+<div *ngIf="!isHistoryView && !accessDenied" id="main-list-view" class="adhoc-workspace">
+  <app-adhoc-folder-tree
+    [folders]="folders"
+    [allCount]="summary.allOpenCount"
+    [noFolderCount]="summary.noFolderOpenCount"
+    [selection]="folderSelection"
+    [canManage]="canManageFolders"
+    [taskDragCount]="draggedTaskIds.length"
+    (selectionChange)="onFolderSelection($event)"
+    (createFolder)="onCreateFolder($event)"
+    (renameFolder)="onRenameFolder($event)"
+    (deleteFolder)="onDeleteFolder($event)"
+    (moveFolder)="onMoveFolder($event)"
+    (tasksDropped)="onTasksDropped($event)"
+  ></app-adhoc-folder-tree>
+
+  <div class="adhoc-center">
+    <div class="archive-selbar" id="adhocBulkBar" *ngIf="canManageFolders && selectedTaskIds.size">
+      <strong>{{ '{{count}} selected' | translate: {count: selectedTaskIds.size} }}</strong>
+      <span class="helper-text">{{ 'Drag them into a folder, or' | translate }}</span>
+      <mtx-select
+        id="adhocBulkMoveSelect"
+        class="adhoc-bulk-move"
+        [items]="bulkMoveItems"
+        bindLabel="label"
+        bindValue="id"
+        [clearable]="false"
+        [searchable]="true"
+        [placeholder]="('Move to folder' | translate) + ' …'"
+        [ngModel]="bulkMoveValue"
+        (ngModelChange)="onBulkMove($event)"
+      >
+        <ng-template ng-option-tmp let-item="item">
+          <span [style.padding-left.px]="item.depth > 1 ? (item.depth - 1) * 16 : 0">{{ item.label }}</span>
+        </ng-template>
+      </mtx-select>
+      <button mat-icon-button type="button" id="adhocClearSelectionBtn" [attr.aria-label]="'Clear selection' | translate" (click)="clearSelection()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <app-adhoc-table
+      [tasks]="tasks"
+      [canManage]="canManageFolders"
+      [selectedIds]="selectedTaskIds"
+      (selectionChange)="onSelectionChange($event)"
+      (rowDragStart)="onRowDragStart($event)"
+      (rowDragEnd)="onRowDragEnd()"
+      (folderLinkClick)="onFolderLinkClick($event)"
+      (updateTable)="updateTable()"
+      (viewTask)="onViewTask($event)"
+      (editTask)="onEditTask($event)"
+      (copyTask)="onCopyTask($event)"
+      (deleteTask)="onDeleteTask($event)"
+      (completeTask)="onCompleteTask($event)"
+    ></app-adhoc-table>
+    <eform-pagination
+      [pagination]="pagination"
+      (paginationChanged)="onPaginationChanged($event)"
+    ></eform-pagination>
+  </div>
 </div>
 
 <!-- Kept mounted (the route stays), only hidden while the no-access state shows. -->

@@ -4,14 +4,20 @@ import {ActivatedRoute, Router, RouterOutlet} from '@angular/router';
 import {AppMenuStateService} from 'src/app/common/store';
 import {PaginationModel} from 'src/app/common/models';
 import {Store} from '@ngrx/store';
-import {Subscription, skip} from 'rxjs';
+import {Subscription, forkJoin, skip} from 'rxjs';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
-import {AdhocTaskModel} from '../../../../models';
+import {AdhocFolderModel, AdhocFolderSummaryModel, AdhocTaskModel} from '../../../../models';
 import {AdhocListTab, selectAdhocFilters} from '../../../../state';
 import {radioKeyTarget} from '../../adhoc-display.util';
-import {BackendConfigurationPnAdhocService} from '../../../../services';
+import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
+import {
+  AdhocFolderSelection,
+  AdhocFolderTreeComponent,
+} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.component';
+import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.util';
+import {AdhocFolderDeleteModalComponent, AdhocFolderDeleteModalData} from '../adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
 import {AdhocStateService, isAdhocAccessDenied} from '../store';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult, AdhocTaskDrawerData} from '../adhoc-task-drawer/adhoc-task-drawer.component';
 import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-modal.component';
@@ -19,11 +25,13 @@ import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.comp
 import {AdhocCompleteModalComponent} from '../adhoc-complete-modal/adhoc-complete-modal.component';
 import {AdhocHistoryComponent} from '../adhoc-history/adhoc-history.component';
 import {NgIf, NgFor} from '@angular/common';
-import {TranslatePipe} from '@ngx-translate/core';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatIconButton} from '@angular/material/button';
 import {MatCard} from '@angular/material/card';
 import {MatTooltip} from '@angular/material/tooltip';
+import {FormsModule} from '@angular/forms';
+import {MtxSelect, MtxSelectOptionTemplate} from '@ng-matero/extensions/select';
 import {EformPaginationComponent} from 'src/app/common/modules/eform-shared/components';
 import {AdhocFiltersComponent} from '../adhoc-filters/adhoc-filters.component';
 import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
@@ -41,7 +49,7 @@ export type AdhocViewMode = 'list' | 'history';
 @AutoUnsubscribe()
 @Component({
   selector: 'app-adhoc-container',
-  imports: [NgIf, NgFor, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent],
+  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent],
   templateUrl: './adhoc-container.component.html',
   styleUrls: ['./adhoc-container.component.scss'],
 })
@@ -53,6 +61,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   private dialog = inject(MatDialog);
   private overlay = inject(Overlay);
   private adhocService = inject(BackendConfigurationPnAdhocService);
+  private foldersService = inject(BackendConfigurationPnAdhocFoldersService);
+  private translate = inject(TranslateService);
   public adhocStateService = inject(AdhocStateService);
 
   // Resolved once in ngOnInit — getTitleByUrl subscribes to the menu store
@@ -63,6 +73,20 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   tasks: AdhocTaskModel[] = [];
   counts = {toDistribute: 0, open: 0, done: 0, archived: 0};
+
+  // --- Folder pane (spec §12, §18 Web 7) ---
+  folders: AdhocFolderModel[] = [];
+  summary: AdhocFolderSummaryModel = {allOpenCount: 0, noFolderOpenCount: 0};
+  /** me.role owner/adhoc/leader. Enforcement off makes every web user "owner", so everything stays visible. */
+  canManageFolders = false;
+  /** Page-local selection (N10): cleared on any page, tab, filter or folder change. */
+  selectedTaskIds = new Set<number>();
+  /** The rows a running row drag carries (set on dragstart, read on the tree's drop). */
+  draggedTaskIds: number[] = [];
+  bulkMoveValue: number | null = null;
+
+  /** "Uden mappe" first (value 0), then the folders; rebuilt with the folders so ng-select keeps one reference. */
+  bulkMoveItems: {id: number; label: string; depth: number}[] = [];
 
   /** True while a refresh-button reload is in flight; disables the button (#1379). */
   refreshing = false;
@@ -94,6 +118,10 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   titleSub$: Subscription;
   filtersSub$: Subscription;
   getTasksSub$: Subscription;
+  meSub$: Subscription;
+  foldersSub$: Subscription;
+  folderOpSub$: Subscription;
+  moveTasksSub$: Subscription;
 
   /**
    * The server answered 403: with AdhocAccessEnforced on, a user without any Adhoc role (no adhoc_enable, Leder site
@@ -124,9 +152,17 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     // page 1 as part of the same user action, so this single subscription
     // is enough (no separate pagination subscription - mirrors
     // TaskManagementContainerComponent's own skip(1) pattern).
-    this.filtersSub$ = this.selectAdhocFilters$.pipe(skip(1)).subscribe(() => this.updateTable());
+    this.filtersSub$ = this.selectAdhocFilters$.pipe(skip(1)).subscribe(() => {
+      this.clearSelection();
+      this.updateTable();
+    });
 
     this.adhocStateService.resetReferenceData();
+    this.meSub$ = this.adhocStateService.getMe().subscribe({
+      next: (me) => (this.canManageFolders = !!me && ['owner', 'adhoc', 'leader'].includes(me.role)),
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+    this.loadFolders();
     this.loadReferenceDataSub$ = this.adhocStateService.loadProperties().subscribe({
       error: (err: unknown) => this.onAdhocError(err),
     });
@@ -210,6 +246,9 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     if (!reload) {
       return;
     }
+    if (!this.isHistoryView) {
+      this.loadFolders();
+    }
     this.refreshing = true;
     // Runs on completion, error or unsubscribe - and immediately when the
     // request already finished synchronously.
@@ -252,8 +291,159 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   onPaginationChanged(pagination: PaginationModel): void {
+    this.clearSelection();
     this.adhocStateService.changePage(pagination);
     this.updateTable();
+  }
+
+  /** The list changed in a way that can move open counts: reload rows and the tree. */
+  private reloadListAndTree(): void {
+    this.updateTable();
+    this.loadFolders();
+  }
+
+  // -----------------------------------------------------------------
+  // Folder pane
+  // -----------------------------------------------------------------
+
+  get folderSelection(): AdhocFolderSelection {
+    const f = this.adhocStateService.currentFilters;
+    return {folderId: f?.folderId ?? null, noFolder: !!f?.noFolder};
+  }
+
+  /** GET folders + summary; a selected folder that no longer exists falls back to "Alle opgaver". */
+  loadFolders(): Subscription {
+    this.foldersSub$ = forkJoin([this.foldersService.getFolders(), this.foldersService.getFolderSummary()]).subscribe({
+      next: ([foldersRes, summaryRes]) => {
+        if (foldersRes && foldersRes.success) {
+          this.folders = foldersRes.model ?? [];
+          this.bulkMoveItems = [
+            {id: 0, label: this.translate.instant('No folder'), depth: 0},
+            ...adhocFolderOptions(this.folders),
+          ];
+          const selectedId = this.adhocStateService.currentFilters?.folderId;
+          if (selectedId != null && !this.folders.some((f) => f.id === selectedId)) {
+            this.adhocStateService.selectFolder({folderId: null, noFolder: false});
+          }
+        }
+        if (summaryRes && summaryRes.success && summaryRes.model) {
+          this.summary = summaryRes.model;
+        }
+      },
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+    return this.foldersSub$;
+  }
+
+  onFolderSelection(sel: AdhocFolderSelection): void {
+    this.adhocStateService.selectFolder(sel);
+  }
+
+  onFolderLinkClick(folderId: number): void {
+    this.onFolderSelection({folderId, noFolder: false});
+  }
+
+  onCreateFolder(e: {name: string; parentId: number | null}): void {
+    this.folderOpSub$ = this.foldersService.createFolder({name: e.name, parentId: e.parentId}).subscribe({
+      next: (res) => res && res.success && this.loadFolders(),
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+  }
+
+  /** Rename and move change the folder paths the rows show, so both reload the list too. */
+  onRenameFolder(e: {id: number; name: string}): void {
+    this.folderOpSub$ = this.foldersService.renameFolder(e.id, e.name).subscribe({
+      next: (res) => res && res.success && this.reloadListAndTree(),
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+  }
+
+  onMoveFolder(e: {id: number; parentId: number | null; beforeId: number | null}): void {
+    this.folderOpSub$ = this.foldersService.moveFolder(e.id, {parentId: e.parentId, beforeId: e.beforeId}).subscribe({
+      next: (res) => res && res.success && this.reloadListAndTree(),
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+  }
+
+  /** Dry run for the counts, the confirm dialog naming them, then the delete (N8). */
+  onDeleteFolder(folder: AdhocFolderModel): void {
+    this.folderOpSub$ = this.foldersService.deleteFolder(folder.id, true).subscribe({
+      next: (dry) => {
+        if (!dry || !dry.success || !dry.model) {
+          return;
+        }
+        const data: AdhocFolderDeleteModalData = {
+          name: folder.name,
+          folderCount: dry.model.folderCount,
+          movedTaskCount: dry.model.movedTaskCount,
+        };
+        this.dialog
+          .open(AdhocFolderDeleteModalComponent, {...dialogConfigHelper(this.overlay, data), minWidth: 400})
+          .afterClosed()
+          .subscribe((confirmed) => {
+            if (!confirmed) {
+              return;
+            }
+            this.folderOpSub$ = this.foldersService.deleteFolder(folder.id).subscribe({
+              next: (res) => res && res.success && this.reloadListAndTree(),
+              error: (err: unknown) => this.onAdhocError(err),
+            });
+          });
+      },
+      error: (err: unknown) => this.onAdhocError(err),
+    });
+  }
+
+  // -----------------------------------------------------------------
+  // Task selection, drag and bulk move (W12)
+  // -----------------------------------------------------------------
+
+  onSelectionChange(ids: Set<number>): void {
+    this.selectedTaskIds = ids;
+  }
+
+  clearSelection(): void {
+    if (this.selectedTaskIds.size) {
+      this.selectedTaskIds = new Set();
+    }
+  }
+
+  onRowDragStart(ids: number[]): void {
+    this.draggedTaskIds = ids;
+  }
+
+  onRowDragEnd(): void {
+    this.draggedTaskIds = [];
+  }
+
+  onTasksDropped(e: {folderId: number | null}): void {
+    this.moveTasks(this.draggedTaskIds, e.folderId);
+    this.draggedTaskIds = [];
+  }
+
+  /** The bulk select: 0 is "Uden mappe". */
+  onBulkMove(value: number | null): void {
+    this.bulkMoveValue = null;
+    if (value == null) {
+      return;
+    }
+    this.moveTasks([...this.selectedTaskIds], value === 0 ? null : value);
+  }
+
+  /** A refusal (success false; the toast comes from ApiBaseService) keeps the selection and reloads nothing. */
+  private moveTasks(taskIds: number[], folderId: number | null): void {
+    if (!taskIds.length) {
+      return;
+    }
+    this.moveTasksSub$ = this.foldersService.moveTasks({taskIds, folderId}).subscribe({
+      next: (res) => {
+        if (res && res.success) {
+          this.selectedTaskIds = new Set();
+          this.reloadListAndTree();
+        }
+      },
+      error: (err: unknown) => this.onAdhocError(err),
+    });
   }
 
   private openDrawer(data: AdhocTaskDrawerData): void {
@@ -281,7 +471,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
           return;
         }
         if (result) {
-          this.updateTable();
+          this.reloadListAndTree();
         }
       });
   }
@@ -342,7 +532,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       .afterClosed()
       .subscribe((result) => {
         if (result) {
-          this.updateTable();
+          this.reloadListAndTree();
         }
       });
   }
@@ -353,7 +543,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       .afterClosed()
       .subscribe((result) => {
         if (result) {
-          this.updateTable();
+          this.reloadListAndTree();
         }
       });
   }
