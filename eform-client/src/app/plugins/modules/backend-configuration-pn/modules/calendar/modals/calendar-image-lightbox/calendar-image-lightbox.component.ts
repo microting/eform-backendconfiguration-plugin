@@ -123,8 +123,8 @@ export interface CalendarImageLightboxData {
   // The overlay pane (`.calendar-lightbox-panel`, set via
   // MatDialogConfig.panelClass by both callers) and the dialog container it
   // wraps live OUTSIDE this component's own DOM subtree, so the below-720px
-  // full-bleed rules need global scope to reach them. Same reason, and the same
-  // shape, as AdhocTaskDrawerComponent. Every class in the stylesheet is
+  // full-bleed rules need global scope to reach them (the pattern the old Adhoc
+  // task drawer used; the Adhoc side panel replaced it). Every class in the stylesheet is
   // `calendar-lightbox`-prefixed precisely because those rules are global.
   encapsulation: ViewEncapsulation.None,
 })
