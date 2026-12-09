@@ -62,27 +62,24 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
-  test('complete with a selected performer — moves off Åben, appears under Løste with Udført af', async ({ page }) => {
+  test('complete with a selected performer — moves off Åbne, appears under Udførte', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
 
     await expect(adhocPage.row(taskTitle)).toBeVisible();
-    await adhocPage.completeButtonInRow(taskTitle).click();
+    await adhocPage.completeTask(taskTitle);
 
-    await expect(adhocPage.completeConfirmBtn()).toBeVisible({ timeout: 10000 });
     await adhocPage.selectCompletePerformer(performer.name as string);
     await adhocPage.confirmComplete();
 
-    // Still on the default "Åben" filter — the now-completed task must be gone.
+    // Still on the default "Åbne" tab — the now-completed task must be gone.
     await expect(adhocPage.row(taskTitle)).toHaveCount(0, { timeout: 15000 });
 
-    await adhocPage.selectStatusFilter('Løste');
+    await adhocPage.selectTab('done');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
-    await expect(adhocPage.statusChip(taskTitle)).toContainText('Løste');
-    // "Udført af" (completedByName) only renders once status !== 'open'.
-    await expect(adhocPage.columnCell(taskTitle, 'completedByName')).toContainText(performer.name as string);
+    await expect(adhocPage.statusChip(taskTitle)).toContainText('Udført');
   });
 
   test('archive from the Historik row menu — appears under Arkiverede', async ({ page }) => {
@@ -100,9 +97,9 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     // which is this suite's actual contract.
 
     await adhocPage.goToOverview();
-    await adhocPage.selectStatusFilter('Arkiverede');
+    await adhocPage.selectTab('archived');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
-    await expect(adhocPage.statusChip(taskTitle)).toContainText('Arkiverede');
+    await expect(adhocPage.statusChip(taskTitle)).toContainText('Arkiveret');
   });
 
   test('delete via the table row menu — gone everywhere', async ({ page }) => {
@@ -110,7 +107,7 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
-    await adhocPage.selectStatusFilter('Arkiverede');
+    await adhocPage.selectTab('archived');
 
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
     await adhocPage.openRowMenu(taskTitle);

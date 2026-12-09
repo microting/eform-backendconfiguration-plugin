@@ -12,7 +12,7 @@ import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page
  * `420_eform-backend-configuration-plugin.sql`), so - like every other
  * non-`a` shard - it starts from a fresh, empty database and must seed its
  * own data via the UI: two properties, one task per property (created via
- * the "Ny opgave" drawer), then filter/search/column-picker assertions
+ * the "Ny opgave" drawer), then filter/search/tab assertions
  * against that seeded pair.
  *
  * Runs as `admin@admin.com` throughout (`LoginPage.login()` default), but
@@ -116,37 +116,20 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
     await expect(adhocPage.row(taskATitle)).toHaveCount(0);
   });
 
-  test('status filter changes the row set (Åben vs Løste)', async ({ page }) => {
+  test('tabs change the row set (Åbne vs Udførte)', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
 
-    // Neither seeded task is completed yet, so the "Løste" (Solved) status
-    // tab must be empty while both remain visible on "Åben" (Open, default).
-    await adhocPage.selectStatusFilter('Løste');
+    // Neither seeded task is completed yet, so the "Udførte" tab must be
+    // empty while both remain visible on "Åbne" (the default tab).
+    await adhocPage.selectTab('done');
     await expect(adhocPage.row(taskATitle)).toHaveCount(0);
     await expect(adhocPage.row(taskBTitle)).toHaveCount(0);
 
-    await adhocPage.selectStatusFilter('Åben');
+    await adhocPage.selectTab('open');
     await expect(adhocPage.row(taskATitle)).toBeVisible();
     await expect(adhocPage.row(taskBTitle)).toBeVisible();
-  });
-
-  test('column picker toggles a column header off', async ({ page }) => {
-    test.setTimeout(120000);
-    await login(page);
-    const adhocPage = new BackendConfigurationAdhocPage(page);
-    await adhocPage.goToAdhoc();
-
-    // The picker is only enabled on the "Åben" status (adhoc-table.component.html
-    // `[disabled]="status !== 'open'"`) - default filter state satisfies this.
-    await expect(adhocPage.columnHeader('propertyName')).toBeVisible();
-
-    await adhocPage.openColumnPicker();
-    await adhocPage.toggleColumnByLabel('Ejendom');
-    await adhocPage.closeColumnPicker();
-
-    await expect(adhocPage.columnHeader('propertyName')).toHaveCount(0);
   });
 });

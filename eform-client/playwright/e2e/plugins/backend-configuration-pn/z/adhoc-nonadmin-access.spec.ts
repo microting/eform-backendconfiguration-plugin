@@ -374,7 +374,7 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
     // The admin-seeded task on a property this user is not assigned to: the
     // claim gives the Web Adhoc role on every property (§6.2).
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 20000 });
-    await expect(adhocPage.columnCell(taskTitle, 'propertyName')).toContainText(property.name);
+    await expect(adhocPage.columnCell(taskTitle, 'property')).toContainText(property.name);
     await expect(page.locator('#adhoc-no-access')).toHaveCount(0);
 
     // Open the task read-only (row menu → "Vis"), then click the thumbnail,

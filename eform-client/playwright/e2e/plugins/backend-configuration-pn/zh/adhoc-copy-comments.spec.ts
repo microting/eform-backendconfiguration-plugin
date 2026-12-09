@@ -96,7 +96,7 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     // Both the source and the renamed copy are listed; the copy kept the tag.
     await expect(adhocPage.row(sourceTitle)).toHaveCount(1, { timeout: UI_TIMEOUT });
     await expect(adhocPage.row(renamedCopyTitle)).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(adhocPage.columnCell(renamedCopyTitle, 'tags')).toContainText(tagName);
+    await expect(adhocPage.columnCell(renamedCopyTitle, 'title')).toContainText(tagName);
 
     // The copied comment is stored on the copy, not just shown in the drawer.
     await adhocPage.openTaskFromRowMenu(renamedCopyTitle, 'view');

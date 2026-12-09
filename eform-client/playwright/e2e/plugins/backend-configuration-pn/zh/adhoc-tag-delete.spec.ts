@@ -48,8 +48,8 @@ test.describe.serial('Adhoc overblik — tag delete from the filter popup (#1565
 
     await adhocPage.createTaskWithTags(property.name, taggedTitle, [doomedTag, keptTag]);
     await adhocPage.createTaskWithTags(property.name, untaggedTitle, []);
-    await expect(adhocPage.columnCell(taggedTitle, 'tags')).toContainText(doomedTag);
-    await expect(adhocPage.columnCell(taggedTitle, 'tags')).toContainText(keptTag);
+    await expect(adhocPage.columnCell(taggedTitle, 'title')).toContainText(doomedTag);
+    await expect(adhocPage.columnCell(taggedTitle, 'title')).toContainText(keptTag);
   });
 
   test('deleting a tag that is an active filter drops the filter and the tag from its task', async ({ page }) => {
@@ -83,8 +83,8 @@ test.describe.serial('Adhoc overblik — tag delete from the filter popup (#1565
     // The server dropped the tag from the task too, not only from the cache.
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    await expect(adhocPage.columnCell(taggedTitle, 'tags')).toContainText(keptTag, { timeout: UI_TIMEOUT });
-    await expect(adhocPage.columnCell(taggedTitle, 'tags')).not.toContainText(doomedTag);
+    await expect(adhocPage.columnCell(taggedTitle, 'title')).toContainText(keptTag, { timeout: UI_TIMEOUT });
+    await expect(adhocPage.columnCell(taggedTitle, 'title')).not.toContainText(doomedTag);
     await adhocPage.openTagFilterPanel();
     await expect(adhocPage.tagFilterRow(keptTag)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(adhocPage.tagFilterRow(doomedTag)).toHaveCount(0);
