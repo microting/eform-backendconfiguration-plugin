@@ -9,7 +9,8 @@ import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
 import {AdhocTaskModel} from '../../../../models';
-import {selectAdhocFilters} from '../../../../state';
+import {AdhocListTab, selectAdhocFilters} from '../../../../state';
+import {radioKeyTarget} from '../../adhoc-display.util';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService, isAdhocAccessDenied} from '../store';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult, AdhocTaskDrawerData} from '../adhoc-task-drawer/adhoc-task-drawer.component';
@@ -61,7 +62,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   public pageTitle: string = '';
 
   tasks: AdhocTaskModel[] = [];
-  counts = {open: 0, completed: 0, archived: 0};
+  counts = {toDistribute: 0, open: 0, done: 0, archived: 0};
 
   /** True while a refresh-button reload is in flight; disables the button (#1379). */
   refreshing = false;
@@ -73,6 +74,17 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   /** The two switcher buttons, in `views` order; the arrow keys move focus along them. */
   @ViewChildren('viewOption') viewOptions: QueryList<ElementRef<HTMLButtonElement>>;
+
+  /** The tab buttons, in `tabs` order; the arrow keys move focus along them. */
+  @ViewChildren('tabOption') tabOptions: QueryList<ElementRef<HTMLButtonElement>>;
+
+  /** The list's tabs (spec §18 Web 1), left to right. */
+  readonly tabs: {tab: AdhocListTab; labelKey: string; icon?: string}[] = [
+    {tab: 'toDistribute', labelKey: 'To distribute', icon: 'inbox'},
+    {tab: 'open', labelKey: 'Open tasks'},
+    {tab: 'done', labelKey: 'Finished tasks'},
+    {tab: 'archived', labelKey: 'Archived'},
+  ];
 
   readonly views: {mode: AdhocViewMode; label: string}[] = [
     {mode: 'list', label: 'Overview'},
@@ -94,7 +106,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   viewTaskSub$: Subscription;
   editTaskSub$: Subscription;
 
-  get status() {
+  get activeTab(): AdhocListTab {
     return this.adhocStateService.currentFilters?.tab ?? 'open';
   }
 
@@ -153,29 +165,35 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
    * click does, and focus follows the checked option.
    */
   onViewKeydown(event: KeyboardEvent, index: number): void {
-    const count = this.views.length;
-    let next: number;
-    switch (event.key) {
-      case 'ArrowRight':
-      case 'ArrowDown':
-        next = (index + 1) % count;
-        break;
-      case 'ArrowLeft':
-      case 'ArrowUp':
-        next = (index - 1 + count) % count;
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = count - 1;
-        break;
-      default:
-        return;
+    const next = radioKeyTarget(event.key, index, this.views.length);
+    if (next == null) {
+      return;
     }
     event.preventDefault();
     this.onViewModeChange(this.views[next].mode);
     this.viewOptions?.get(next)?.nativeElement.focus();
+  }
+
+  onTabSelect(tab: AdhocListTab): void {
+    if (tab === this.activeTab) {
+      return;
+    }
+    this.adhocStateService.selectTab(tab);
+  }
+
+  /** Tablist keyboard behaviour: arrows, Home and End select a tab and move focus to it (roving tabindex). */
+  onTabKeydown(event: KeyboardEvent, index: number): void {
+    const next = radioKeyTarget(event.key, index, this.tabs.length);
+    if (next == null) {
+      return;
+    }
+    event.preventDefault();
+    this.onTabSelect(this.tabs[next].tab);
+    this.tabOptions?.get(next)?.nativeElement.focus();
+  }
+
+  tabCount(tab: AdhocListTab): number {
+    return this.counts[tab] ?? 0;
   }
 
   /**
@@ -219,8 +237,9 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
         if (data && data.success && data.model) {
           this.tasks = data.model.entities;
           this.counts = {
+            toDistribute: data.model.toDistributeCount ?? 0,
             open: data.model.openCount,
-            completed: data.model.completedCount,
+            done: data.model.completedCount,
             archived: data.model.archivedCount,
           };
         }

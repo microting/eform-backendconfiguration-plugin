@@ -1,5 +1,8 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h2 style="margin: 0">{{ pageTitle | translate }}</h2>
+  <h2 class="d-flex align-items-center gap-8" style="margin: 0">
+    <mat-icon aria-hidden="true">bolt</mat-icon>
+    <span>{{ pageTitle | translate }}</span>
+  </h2>
   <!--
     Filters render inline in this sub-header row via the plugin's
     `.filters-inline` display:contents convention (see
@@ -35,7 +38,7 @@
         {{ v.label | translate }}
       </button>
     </div>
-    <app-adhoc-filters *ngIf="!isHistoryView && !accessDenied" [counts]="counts"></app-adhoc-filters>
+    <app-adhoc-filters *ngIf="!isHistoryView && !accessDenied"></app-adhoc-filters>
     <!-- Refresh (#1379, same as the task list's #taskListRefreshBtn): reloads
          the active view with its current filters; disabled while in flight. -->
     <button
@@ -60,6 +63,38 @@
       <span>{{ 'New task' | translate }}</span>
     </button>
   </div>
+
+  <!-- The list's tabs (spec §18 Web 1): workspace .tabs; one tab stop, arrow keys move between them. -->
+  <div
+    *ngIf="!isHistoryView && !accessDenied"
+    class="tabs adhoc-tabs"
+    role="tablist"
+    id="adhocTabs"
+    [attr.aria-label]="'Tasks' | translate"
+  >
+    <button
+      #tabOption
+      *ngFor="let t of tabs; let i = index"
+      type="button"
+      role="tab"
+      class="tab"
+      id="adhocTab-{{ t.tab }}"
+      [class.tab--active]="activeTab === t.tab"
+      [attr.aria-selected]="activeTab === t.tab"
+      [attr.tabindex]="activeTab === t.tab ? 0 : -1"
+      (click)="onTabSelect(t.tab)"
+      (keydown)="onTabKeydown($event, i)"
+    >
+      <mat-icon *ngIf="t.icon" aria-hidden="true">{{ t.icon }}</mat-icon>
+      <ng-container *ngIf="t.tab === 'toDistribute'; else countedTab">
+        <span>{{ t.labelKey | translate }}</span>
+        <span *ngIf="counts.toDistribute > 0" class="badge badge-error" id="adhocToDistributeBadge">{{ counts.toDistribute }}</span>
+      </ng-container>
+      <ng-template #countedTab>
+        <span>{{ t.labelKey | translate }} (<span class="adhoc-tab-count">{{ tabCount(t.tab) }}</span>)</span>
+      </ng-template>
+    </button>
+  </div>
 </mat-card>
 
 <mat-card *ngIf="accessDenied" id="adhoc-no-access" class="p-3 text-center">
@@ -69,7 +104,7 @@
 <div *ngIf="!isHistoryView && !accessDenied" id="main-list-view">
   <app-adhoc-table
     [tasks]="tasks"
-    [status]="status"
+    [status]="activeTab"
     (updateTable)="updateTable()"
     (viewTask)="onViewTask($event)"
     (editTask)="onEditTask($event)"

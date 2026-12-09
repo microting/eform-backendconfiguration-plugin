@@ -44,7 +44,7 @@ describe('AdhocContainerComponent', () => {
       loadProperties: vi.fn().mockReturnValue(of([])),
       loadTags: vi.fn().mockReturnValue(of([])),
       resetReferenceData: vi.fn(),
-      currentFilters: {status: 'open'},
+      currentFilters: {tab: 'open'},
       currentPagination: {},
     };
 
@@ -141,7 +141,7 @@ describe('AdhocContainerComponent', () => {
 
       expect(adhocStateServiceSpy.getTasks).toHaveBeenCalledTimes(1);
       expect(component.tasks).toEqual([{id: 7}]);
-      expect(component.counts).toEqual({open: 5, completed: 2, archived: 3});
+      expect(component.counts).toEqual({toDistribute: 0, open: 5, done: 2, archived: 3});
       expect(component.refreshing).toBe(false);
     });
 
@@ -256,7 +256,7 @@ describe('AdhocContainerComponent — view switcher', () => {
             loadProperties: vi.fn().mockReturnValue(of([])),
             loadTags: vi.fn().mockReturnValue(of([])),
             resetReferenceData: vi.fn(),
-            currentFilters: {status: 'open'},
+            currentFilters: {tab: 'open'},
             currentPagination: {},
           },
         },
@@ -373,7 +373,7 @@ describe('AdhocContainerComponent — no access (403)', () => {
             loadProperties,
             loadTags,
             resetReferenceData: vi.fn(),
-            currentFilters: {status: 'open'},
+            currentFilters: {tab: 'open'},
             currentPagination: {},
           },
         },
@@ -425,5 +425,117 @@ describe('AdhocContainerComponent — no access (403)', () => {
 
     expect(() => render()).not.toThrow();
     expect(fixture.nativeElement.querySelector('#adhoc-no-access')).toBeNull();
+  });
+});
+
+/** The list's tabs (spec §18 Web 1): workspace .tabs with counts, the red "Til fordeling" badge, roving focus. */
+describe('AdhocContainerComponent — tabs', () => {
+  let fixture: ComponentFixture<AdhocContainerComponent>;
+  let stateStub: any;
+  let routeStub: {snapshot: {firstChild: any}};
+
+  const tab = (name: string): HTMLButtonElement => fixture.nativeElement.querySelector(`#adhocTab-${name}`);
+
+  function render(model: any = {entities: [], toDistributeCount: 0, openCount: 4, completedCount: 2, archivedCount: 1}): void {
+    routeStub = {snapshot: {firstChild: null}};
+    stateStub = {
+      getTasks: vi.fn().mockReturnValue(of({success: true, model})),
+      loadProperties: vi.fn().mockReturnValue(of([])),
+      loadTags: vi.fn().mockReturnValue(of([])),
+      resetReferenceData: vi.fn(),
+      selectTab: vi.fn().mockImplementation((t: string) => (stateStub.currentFilters = {...stateStub.currentFilters, tab: t})),
+      currentFilters: {tab: 'open'},
+      currentPagination: {},
+    };
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [
+        {provide: Router, useValue: {url: '/adhoc-tasks', navigate: vi.fn()}},
+        {provide: ActivatedRoute, useValue: routeStub},
+        {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
+        {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
+        {provide: AdhocStateService, useValue: stateStub},
+        {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+    fixture = TestBed.createComponent(AdhocContainerComponent);
+    detectChanges(fixture);
+  }
+
+  afterEach(() => fixture.destroy());
+
+  it('tabs_showCounts_fromIndexResult', () => {
+    render();
+
+    expect(fixture.nativeElement.querySelector('.tabs[role="tablist"]')).not.toBeNull();
+    expect(tab('open').textContent).toContain('Open tasks');
+    expect(tab('open').querySelector('.adhoc-tab-count').textContent).toBe('4');
+    expect(tab('done').querySelector('.adhoc-tab-count').textContent).toBe('2');
+    expect(tab('archived').querySelector('.adhoc-tab-count').textContent).toBe('1');
+    expect(tab('open').classList).toContain('tab--active');
+    expect(tab('open').getAttribute('aria-selected')).toBe('true');
+    expect(tab('open').getAttribute('tabindex')).toBe('0');
+    expect(tab('done').getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('toDistributeBadge_onlyWhenCountAboveZero', () => {
+    render();
+    expect(fixture.nativeElement.querySelector('#adhocToDistributeBadge')).toBeNull();
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    render({entities: [], toDistributeCount: 3, openCount: 0, completedCount: 0, archivedCount: 0});
+    const badge = fixture.nativeElement.querySelector('#adhocToDistributeBadge');
+    expect(badge.textContent.trim()).toBe('3');
+    expect(badge.classList).toContain('badge-error');
+  });
+
+  it('clickingATab_callsSelectTab', () => {
+    render();
+
+    tab('done').click();
+    tab('open').click(); // after the click above, "done" is active; "open" is a change again
+    expect(stateStub.selectTab).toHaveBeenNthCalledWith(1, 'done');
+    expect(stateStub.selectTab).toHaveBeenNthCalledWith(2, 'open');
+
+    tab('open').click(); // the active tab: no-op
+    expect(stateStub.selectTab).toHaveBeenCalledTimes(2);
+  });
+
+  it('tabs_hiddenOnHistoryAndOnAccessDenied', () => {
+    render();
+    routeStub.snapshot = {firstChild: {routeConfig: {path: 'history'}}};
+    detectChanges(fixture);
+    expect(fixture.nativeElement.querySelector('#adhocTabs')).toBeNull();
+
+    routeStub.snapshot = {firstChild: null};
+    stateStub.accessDenied = true;
+    detectChanges(fixture);
+    expect(fixture.nativeElement.querySelector('#adhocTabs')).toBeNull();
+  });
+
+  it('arrowKeys_moveBetweenTabs', () => {
+    render();
+
+    tab('open').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
+    expect(stateStub.selectTab).toHaveBeenLastCalledWith('done');
+    detectChanges(fixture);
+    expect(document.activeElement).toBe(tab('done'));
+
+    tab('done').dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true, cancelable: true}));
+    expect(stateStub.selectTab).toHaveBeenLastCalledWith('toDistribute');
+
+    tab('toDistribute').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true}));
+    expect(stateStub.selectTab).toHaveBeenLastCalledWith('archived');
+  });
+
+  it('the header carries the bolt icon before the title', () => {
+    render();
+    const h2: HTMLElement = fixture.nativeElement.querySelector('h2');
+    expect(h2.textContent).toContain('bolt');
+    expect(h2.textContent).toContain('Adhoc');
   });
 });

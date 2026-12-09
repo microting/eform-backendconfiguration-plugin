@@ -1,14 +1,14 @@
-import {Component, ElementRef, HostListener, OnChanges, OnDestroy, OnInit, Input, SimpleChanges} from '@angular/core';
+import {Component, ElementRef, HostListener, OnDestroy, OnInit} from '@angular/core';
 import {FormControl, FormsModule, ReactiveFormsModule} from '@angular/forms';
-import {TranslateService, TranslatePipe} from '@ngx-translate/core';
+import {TranslatePipe} from '@ngx-translate/core';
 import {MatDialog} from '@angular/material/dialog';
 import {ComponentType} from '@angular/cdk/portal';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
 import {Subscription, debounceTime, distinctUntilChanged} from 'rxjs';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
-import {AdhocAreaModel, AdhocTagModel} from '../../../../models';
-import {AdhocFiltrationModel, AdhocListTab} from '../../../../state';
+import {AdhocAreaModel, AdhocTagModel, AdhocWorkerModel} from '../../../../models';
+import {AdhocFiltrationModel} from '../../../../state';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService} from '../store';
 import {AdhocAreaCreateModalComponent} from '../adhoc-area-create-modal/adhoc-area-create-modal.component';
@@ -24,11 +24,6 @@ import {MatCheckbox} from '@angular/material/checkbox';
 import {MatButtonToggleGroup, MatButtonToggle} from '@angular/material/button-toggle';
 import {PropertySelectWidthDirective} from '../../../../directives';
 
-interface AdhocStatusOption {
-  value: AdhocListTab;
-  label: string;
-}
-
 /**
  * Toolbar filters for the "Adhoc overblik" table (M5/F6), rendered inline
  * in the container's `eform-sub-header` card via the plugin's
@@ -37,8 +32,8 @@ interface AdhocStatusOption {
  * create/delete - "Administrer/opret tags" per the plan, kept inline
  * rather than as separate modal components since none are named in the F6
  * file list), debounced search, property select, dependent area select,
- * and a status select showing the P2 index-response counts
- * ("Åbne (12)"/"Løste (4)"/"Arkiverede (1)").
+ * and the "Tildelt" assignee select (M6 Web 1; the tabs in the container
+ * replaced the old status select).
  *
  * `EformSharedTagsModule`'s `EformsTagsComponent` was considered (per the
  * plan's own VERIFY-AT-EXECUTION note) but doesn't fit: it drives a
@@ -53,29 +48,20 @@ interface AdhocStatusOption {
   templateUrl: './adhoc-filters.component.html',
   styleUrls: ['./adhoc-filters.component.scss'],
 })
-export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
-  @Input() counts = {open: 0, completed: 0, archived: 0};
-
+export class AdhocFiltersComponent implements OnInit, OnDestroy {
   searchControl = new FormControl('');
   tagPopupOpen = false;
   newTagName = '';
   areas: AdhocAreaModel[] = [];
-
-  // Bound to the status mtx-select's `[items]`. Computed once per actual
-  // `counts` change (`ngOnChanges`) rather than as a getter re-evaluated on
-  // every change-detection pass - `[items]="someGetter()"` would hand
-  // ng-select a brand-new array reference on nearly every CD tick (mouse
-  // moves, keystrokes, unrelated store emissions), and ng-select's own
-  // `ngOnChanges` treats any `items` reference change as a full items-list
-  // reset (`_setItems`), which can null out an in-flight option click before
-  // its mouseup/select handler runs - e.g. selecting a status option would
-  // silently no-op with the dropdown panel left open. Memoizing this array
-  // keeps the reference stable across CD ticks that don't actually change
-  // `counts`, so an option click only ever races a *real* items update.
-  statusOptions: AdhocStatusOption[] = [];
+  /**
+   * The "Tildelt" options: the selected property's workers, else every worker the caller can see. A field (not a
+   * getter) so ng-select keeps one array reference between change-detection passes.
+   */
+  assigneeOptions: AdhocWorkerModel[] = [];
 
   searchSub$: Subscription;
   areasSub$: Subscription;
+  assigneesSub$: Subscription;
   createTagSub$: Subscription;
   deleteTagSub$: Subscription;
   loadTagsSub$: Subscription;
@@ -83,7 +69,6 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
   constructor(
     public adhocStateService: AdhocStateService,
     private adhocService: BackendConfigurationPnAdhocService,
-    private translate: TranslateService,
     private elementRef: ElementRef,
     private dialog: MatDialog,
     private overlay: Overlay,
@@ -94,16 +79,7 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
     return this.adhocStateService.currentFilters;
   }
 
-  private computeStatusOptions(): void {
-    this.statusOptions = [
-      {value: 'open', label: `${this.translate.instant('Open')} (${this.counts.open})`},
-      {value: 'done', label: `${this.translate.instant('Solved')} (${this.counts.completed})`},
-      {value: 'archived', label: `${this.translate.instant('Archived')} (${this.counts.archived})`},
-    ];
-  }
-
   ngOnInit(): void {
-    this.computeStatusOptions();
 
     this.searchControl.setValue(this.currentFilters.search, {emitEvent: false});
     this.searchSub$ = this.searchControl.valueChanges
@@ -113,12 +89,7 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
     if (this.currentFilters.propertyId != null) {
       this.loadAreas(this.currentFilters.propertyId);
     }
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['counts']) {
-      this.computeStatusOptions();
-    }
+    this.loadAssignees(this.currentFilters.propertyId);
   }
 
   ngOnDestroy(): void {
@@ -132,7 +103,7 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   // -----------------------------------------------------------------
-  // Property / area / status
+  // Property / area / assignee
   // -----------------------------------------------------------------
 
   onPropertyChange(propertyId: number | null): void {
@@ -142,6 +113,28 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
     } else {
       this.areas = [];
     }
+    this.loadAssignees(propertyId, true);
+  }
+
+  /**
+   * Loads the "Tildelt" options for the property (or all of them). After a property change, an assignee who does not
+   * work on the new property is cleared, so the list never filters on a person the select cannot show.
+   */
+  private loadAssignees(propertyId: number | null, clearMissing = false): void {
+    const workers$ = propertyId != null
+      ? this.adhocStateService.getWorkersForProperty(propertyId)
+      : this.adhocStateService.getAllWorkers();
+    this.assigneesSub$ = workers$.subscribe((workers) => {
+      this.assigneeOptions = workers;
+      const siteId = this.currentFilters.assigneeSiteId;
+      if (clearMissing && siteId != null && !workers.some((w) => w.workerId === siteId)) {
+        this.adhocStateService.updateFilters({assigneeSiteId: null});
+      }
+    });
+  }
+
+  onAssigneeChange(siteId: number | null): void {
+    this.adhocStateService.updateFilters({assigneeSiteId: siteId ?? null});
   }
 
   private loadAreas(propertyId: number): void {
@@ -180,10 +173,6 @@ export class AdhocFiltersComponent implements OnInit, OnChanges, OnDestroy {
 
   private propertyName(propertyId: number): string {
     return this.adhocStateService.properties.find((p) => p.id === propertyId)?.name ?? '';
-  }
-
-  onStatusChange(tab: AdhocListTab): void {
-    this.adhocStateService.selectTab(tab);
   }
 
   // -----------------------------------------------------------------

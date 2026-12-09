@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {adhocEventText, isVisibleAdhocEvent} from './adhoc-display.util';
+import {adhocEventText, isVisibleAdhocEvent, radioKeyTarget} from './adhoc-display.util';
 import {AdhocEventModel, AdhocMeModel} from '../../models';
 
 /** A TranslateService stand-in: returns the key with its params, so the test reads what was asked for. */
@@ -57,5 +57,18 @@ describe('adhocEventText', () => {
     expect(isVisibleAdhocEvent(event({type: 12}))).toBe(false);
     expect(adhocEventText(event({type: 15}), viewer, t)).toBe('');
     expect(isVisibleAdhocEvent(event({type: 1}))).toBe(true);
+  });
+});
+
+describe('radioKeyTarget', () => {
+  it('radioKeyTarget_cases', () => {
+    expect(radioKeyTarget('ArrowRight', 0, 4)).toBe(1);
+    expect(radioKeyTarget('ArrowDown', 3, 4)).toBe(0);
+    expect(radioKeyTarget('ArrowLeft', 0, 4)).toBe(3);
+    expect(radioKeyTarget('ArrowUp', 2, 4)).toBe(1);
+    expect(radioKeyTarget('Home', 2, 4)).toBe(0);
+    expect(radioKeyTarget('End', 0, 4)).toBe(3);
+    expect(radioKeyTarget('Enter', 1, 4)).toBeNull();
+    expect(radioKeyTarget('ArrowRight', 0, 0)).toBeNull();
   });
 });

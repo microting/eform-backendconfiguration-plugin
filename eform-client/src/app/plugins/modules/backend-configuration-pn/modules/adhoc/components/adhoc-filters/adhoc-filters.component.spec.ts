@@ -1,5 +1,14 @@
-import {describe, it, expect, beforeEach, vi} from 'vitest';
+import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import {of} from 'rxjs';
+import {CommonModule} from '@angular/common';
+import {NO_ERRORS_SCHEMA} from '@angular/core';
+import {TestBed} from '@angular/core/testing';
+import {TranslateModule} from '@ngx-translate/core';
+import {MatDialog} from '@angular/material/dialog';
+import {Overlay} from '@angular/cdk/overlay';
+import {BackendConfigurationPnAdhocService} from '../../../../services';
+import {AdhocStateService} from '../store';
+import {detectChanges} from '../../../../testing/detect-changes';
 import {AdhocFiltersComponent} from './adhoc-filters.component';
 import {adhocInitialState} from '../../../../state';
 
@@ -11,7 +20,6 @@ describe('AdhocFiltersComponent', () => {
   let component: AdhocFiltersComponent;
   let adhocStateServiceSpy: any;
   let adhocServiceSpy: any;
-  let translateSpy: any;
   let elementRefSpy: any;
   let dialogSpy: any;
   let overlaySpy: any;
@@ -28,36 +36,83 @@ describe('AdhocFiltersComponent', () => {
         adhocStateServiceSpy.currentFilters = {...adhocStateServiceSpy.currentFilters, ...partial};
       }),
       getAreasForProperty: vi.fn().mockReturnValue(of([{id: 100, propertyId: 1, name: 'Stald 1'}])),
+      getWorkersForProperty: vi.fn().mockReturnValue(of([{workerId: 7, displayName: 'Jane Doe', propertyIds: [1]}])),
+      getAllWorkers: vi.fn().mockReturnValue(of([
+        {workerId: 7, displayName: 'Jane Doe', propertyIds: [1]},
+        {workerId: 8, displayName: 'John Roe', propertyIds: [2]},
+      ])),
       loadTags: vi.fn().mockReturnValue(of([])),
     };
     adhocServiceSpy = {
       createTag: vi.fn().mockReturnValue(of({success: true, model: {id: 12, name: 'Ny', isUserTag: false}})),
       deleteTag: vi.fn().mockReturnValue(of({success: true})),
     };
-    translateSpy = {instant: (key: string) => key};
     elementRefSpy = {nativeElement: {contains: () => true}};
     dialogSpy = {open: vi.fn()};
     // dialogConfigHelper reads overlay.scrollStrategies.reposition() — a bare
     // {} makes every dialog-opening action throw before dialog.open is hit.
     overlaySpy = {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}};
 
-    component = new AdhocFiltersComponent(adhocStateServiceSpy, adhocServiceSpy, translateSpy, elementRefSpy, dialogSpy, overlaySpy);
+    component = new AdhocFiltersComponent(adhocStateServiceSpy, adhocServiceSpy, elementRefSpy, dialogSpy, overlaySpy);
   });
 
-  describe('statusOptions', () => {
-    it('renders each option label with its count', () => {
-      component.counts = {open: 12, completed: 4, archived: 1};
-      // statusOptions is recomputed from ngOnChanges (not a getter - see the
-      // component's own comment on why an `[items]`-bound array must stay a
-      // stable reference across change-detection ticks), so a direct
-      // `component.counts =` assignment in this non-TestBed spec needs an
-      // explicit ngOnChanges call to mirror what Angular would otherwise
-      // trigger on the real `@Input()` binding.
-      component.ngOnChanges({counts: {currentValue: component.counts, previousValue: null, firstChange: false, isFirstChange: () => false}});
-      const options = component.statusOptions;
-      expect(options.find((o) => o.value === 'open').label).toBe('Open (12)');
-      expect(options.find((o) => o.value === 'done').label).toBe('Solved (4)');
-      expect(options.find((o) => o.value === 'archived').label).toBe('Archived (1)');
+  describe('assignee filter (Tildelt)', () => {
+    it('assigneeOptions_followTheProperty_elseAllWorkers', () => {
+      component.ngOnInit();
+      expect(adhocStateServiceSpy.getAllWorkers).toHaveBeenCalled();
+      expect(component.assigneeOptions.map((w) => w.displayName)).toEqual(['Jane Doe', 'John Roe']);
+
+      component.onPropertyChange(1);
+      expect(adhocStateServiceSpy.getWorkersForProperty).toHaveBeenCalledWith(1);
+      expect(component.assigneeOptions.map((w) => w.displayName)).toEqual(['Jane Doe']);
+
+      component.onPropertyChange(null);
+      expect(component.assigneeOptions.map((w) => w.displayName)).toEqual(['Jane Doe', 'John Roe']);
+    });
+
+    it('a selected property loads its workers on init', () => {
+      adhocStateServiceSpy.currentFilters.propertyId = 1;
+      component.ngOnInit();
+      expect(adhocStateServiceSpy.getWorkersForProperty).toHaveBeenCalledWith(1);
+      expect(adhocStateServiceSpy.getAllWorkers).not.toHaveBeenCalled();
+    });
+
+    it('assigneeChange_updatesFilters', () => {
+      component.onAssigneeChange(7);
+      expect(adhocStateServiceSpy.updateFilters).toHaveBeenLastCalledWith({assigneeSiteId: 7});
+
+      component.onAssigneeChange(undefined as any);
+      expect(adhocStateServiceSpy.updateFilters).toHaveBeenLastCalledWith({assigneeSiteId: null});
+    });
+
+    it('propertyChange_clearsAnAssigneeNotOnTheNewProperty', () => {
+      adhocStateServiceSpy.currentFilters.assigneeSiteId = 8;
+      component.onPropertyChange(1);
+      expect(adhocStateServiceSpy.updateFilters).toHaveBeenCalledWith({assigneeSiteId: null});
+    });
+
+    it('propertyChange keeps an assignee who works on the new property', () => {
+      adhocStateServiceSpy.currentFilters.assigneeSiteId = 7;
+      component.onPropertyChange(1);
+      expect(adhocStateServiceSpy.updateFilters).not.toHaveBeenCalledWith({assigneeSiteId: null});
+      expect(adhocStateServiceSpy.currentFilters.assigneeSiteId).toBe(7);
+    });
+  });
+
+  describe('search', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('search_isDebounced', () => {
+      vi.useFakeTimers();
+      component.ngOnInit();
+
+      component.searchControl.setValue('ta');
+      component.searchControl.setValue('tag');
+      expect(adhocStateServiceSpy.updateFilters).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(500);
+      expect(adhocStateServiceSpy.updateFilters).toHaveBeenCalledTimes(1);
+      expect(adhocStateServiceSpy.updateFilters).toHaveBeenCalledWith({search: 'tag'});
     });
   });
 
@@ -160,6 +215,31 @@ describe('AdhocFiltersComponent', () => {
         expect.objectContaining({data: {propertyId: 1, propertyName: 'Gård Nord'}}),
       );
       expect(adhocStateServiceSpy.getAreasForProperty).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('template', () => {
+    it('noStatusSelect, search labelled "Search task", the Tildelt select present', () => {
+      TestBed.configureTestingModule({
+        imports: [TranslateModule.forRoot()],
+        providers: [
+          {provide: AdhocStateService, useValue: adhocStateServiceSpy},
+          {provide: BackendConfigurationPnAdhocService, useValue: adhocServiceSpy},
+          {provide: MatDialog, useValue: dialogSpy},
+          {provide: Overlay, useValue: overlaySpy},
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      }).overrideComponent(AdhocFiltersComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+      const fixture = TestBed.createComponent(AdhocFiltersComponent);
+      detectChanges(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('#task-status-filter')).toBeNull();
+      expect(el.textContent).not.toContain('Status');
+      expect(el.textContent).toContain('Search task');
+      expect(el.querySelector('#search')).not.toBeNull();
+      expect(el.querySelector('#adhocAssigneeFilter')).not.toBeNull();
+      fixture.destroy();
     });
   });
 });
