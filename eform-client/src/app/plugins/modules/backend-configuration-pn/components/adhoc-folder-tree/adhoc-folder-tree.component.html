@@ -1,0 +1,193 @@
+<nav class="archive-rail adhoc-folder-tree" id="adhocFolderTree" [attr.aria-label]="'Folders' | translate">
+  <div class="archive-rail__head">
+    <span>{{ 'Folders' | translate }}</span>
+  </div>
+
+  <!-- "Alle opgaver": a folder dropped here becomes top level; tasks are never dropped here. -->
+  <div
+    #allRow
+    class="archive-folder-row adhoc-folder-row"
+    id="adhocFolderAll"
+    [class.archive-folder-row--selected]="allSelected"
+    [class.archive-folder-row--drop]="isDropHover('all', 'inside')"
+    (dragover)="onDragOver($event, 'all', allRow)"
+    (dragleave)="onDragLeave('all')"
+    (drop)="onDrop($event, 'all', allRow)"
+  >
+    <span class="archive-folder-row__toggle"></span>
+    <button
+      type="button"
+      class="archive-folder-row__main"
+      [attr.aria-current]="allSelected ? 'true' : null"
+      (click)="select({folderId: null, noFolder: false})"
+    >
+      <mat-icon class="archive-folder-row__icon">inbox</mat-icon>
+      <span class="archive-folder-row__name">{{ 'All tasks' | translate }}</span>
+      <span class="archive-folder-row__count">{{ allCount }}</span>
+    </button>
+  </div>
+
+  <ng-container *ngFor="let row of rows; trackBy: trackByRow">
+    <ng-container *ngTemplateOutlet="folderRow; context: {$implicit: row.folder, hasChildren: row.hasChildren}"></ng-container>
+  </ng-container>
+
+  <!-- "Uden mappe": tasks dropped here leave their folder. -->
+  <div
+    #noneRow
+    class="archive-folder-row adhoc-folder-row"
+    id="adhocFolderNone"
+    [class.archive-folder-row--selected]="selection.noFolder"
+    [class.archive-folder-row--drop]="isDropHover('none', 'inside')"
+    (dragover)="onDragOver($event, 'none', noneRow)"
+    (dragleave)="onDragLeave('none')"
+    (drop)="onDrop($event, 'none', noneRow)"
+  >
+    <span class="archive-folder-row__toggle"></span>
+    <button
+      type="button"
+      class="archive-folder-row__main"
+      [attr.aria-current]="selection.noFolder ? 'true' : null"
+      (click)="select({folderId: null, noFolder: true})"
+    >
+      <mat-icon class="archive-folder-row__icon">folder_off</mat-icon>
+      <span class="archive-folder-row__name">{{ 'No folder' | translate }}</span>
+      <span class="archive-folder-row__count">{{ noFolderCount }}</span>
+    </button>
+  </div>
+
+  <div class="adhoc-folder-tree__foldall" *ngIf="hasParents">
+    <button type="button" class="btn-link" id="adhocFolderExpandAll" (click)="expandAll()">{{ 'Expand all' | translate }}</button>
+    <button type="button" class="btn-link" id="adhocFolderCollapseAll" (click)="collapseAll()">{{ 'Collapse all' | translate }}</button>
+  </div>
+
+  <ng-container *ngIf="canManage">
+    <div class="adhoc-folder-tree__new" *ngIf="!creating; else createTpl">
+      <button type="button" class="btn-link" id="adhocNewFolderBtn" (click)="startCreate()">
+        <mat-icon>create_new_folder</mat-icon>
+        <span *ngIf="newFolderParentId != null">{{ 'New folder in {{path}}' | translate: {path: newFolderParentPath} }}</span>
+        <span *ngIf="newFolderParentId == null">{{ 'New top-level folder' | translate }}</span>
+      </button>
+    </div>
+    <ng-template #createTpl>
+      <div class="adhoc-folder-tree__new adhoc-folder-row__rename">
+        <input
+          type="text"
+          class="form-control"
+          id="adhocNewFolderInput"
+          maxlength="250"
+          [attr.aria-label]="'Folder name' | translate"
+          [placeholder]="'Folder name' | translate"
+          [(ngModel)]="newName"
+          (keydown.enter)="submitCreate()"
+          (keydown.escape)="cancelCreate()"
+        >
+        <button type="button" class="btn-primary" id="adhocNewFolderCreateBtn" (click)="submitCreate()">{{ 'Create' | translate }}</button>
+        <button mat-icon-button type="button" id="adhocNewFolderCancelBtn" [attr.aria-label]="'Cancel' | translate" (click)="cancelCreate()">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </ng-template>
+  </ng-container>
+
+  <div class="alert--error" role="alert" *ngIf="error">{{ error.key | translate: error.params }}</div>
+
+  <p class="archive-rail__foot" *ngIf="canManage">
+    <mat-icon>info</mat-icon>
+    <span>{{ 'adhocFolderTreeHelp' | translate }}</span>
+  </p>
+</nav>
+
+<ng-template #folderRow let-folder let-hasChildren="hasChildren">
+  <div
+    #rowEl
+    class="archive-folder-row adhoc-folder-row"
+    [style.--adhoc-folder-depth]="folder.depth - 1"
+    [class.archive-folder-row--selected]="isSelected(folder)"
+    [class.archive-folder-row--empty]="folder.openCountInclSub === 0"
+    [class.archive-folder-row--drop]="isDropHover(folder.id, 'inside')"
+    [class.adhoc-folder-row--drop-before]="isDropHover(folder.id, 'before')"
+    [class.adhoc-folder-row--drop-after]="isDropHover(folder.id, 'after')"
+    [attr.data-folder-id]="folder.id"
+    [attr.data-folder-name]="folder.name"
+    [attr.draggable]="canManage && editingId !== folder.id ? 'true' : null"
+    (dragstart)="onFolderDragStart($event, folder)"
+    (dragend)="onDragEnd()"
+    (dragover)="onDragOver($event, folder.id, rowEl)"
+    (dragleave)="onDragLeave(folder.id)"
+    (drop)="onDrop($event, folder.id, rowEl)"
+  >
+    <button
+      *ngIf="hasChildren; else noToggle"
+      type="button"
+      class="archive-folder-row__toggle"
+      [id]="'adhocFolderToggle-' + folder.id"
+      [attr.aria-expanded]="!isCollapsed(folder.id)"
+      [attr.aria-label]="(isCollapsed(folder.id) ? 'Expand' : 'Collapse') | translate"
+      (click)="toggle(folder.id)"
+    >
+      <mat-icon>{{ isCollapsed(folder.id) ? 'chevron_right' : 'expand_more' }}</mat-icon>
+    </button>
+    <ng-template #noToggle><span class="archive-folder-row__toggle"></span></ng-template>
+
+    <ng-container *ngIf="editingId === folder.id; else nameTpl">
+      <div class="adhoc-folder-row__rename">
+        <input
+          type="text"
+          class="form-control"
+          maxlength="250"
+          [id]="'adhocFolderRenameInput-' + folder.id"
+          [attr.aria-label]="'Folder name' | translate"
+          [(ngModel)]="editName"
+          (keydown)="onRenameKeydown($event, folder)"
+          (blur)="onRenameBlur(folder)"
+        >
+        <button
+          mat-icon-button
+          type="button"
+          [id]="'adhocFolderRenameSave-' + folder.id"
+          [attr.aria-label]="'Save name' | translate"
+          (mousedown)="$event.preventDefault()"
+          (click)="saveRename(folder)"
+        >
+          <mat-icon>check</mat-icon>
+        </button>
+      </div>
+    </ng-container>
+    <ng-template #nameTpl>
+      <button
+        type="button"
+        class="archive-folder-row__main"
+        [attr.aria-current]="isSelected(folder) ? 'true' : null"
+        (click)="select({folderId: folder.id, noFolder: false})"
+      >
+        <mat-icon class="archive-folder-row__icon">{{ folderIcon(folder) }}</mat-icon>
+        <span class="archive-folder-row__name">{{ folder.name }}</span>
+        <span class="archive-folder-row__count">{{ folder.openCountInclSub }}</span>
+      </button>
+      <ng-container *ngIf="canManage">
+        <button
+          mat-icon-button
+          type="button"
+          class="adhoc-folder-row__edit"
+          [id]="'adhocFolderRename-' + folder.id"
+          [matTooltip]="'Rename folder' | translate"
+          [attr.aria-label]="'Rename folder' | translate"
+          (click)="startRename(folder)"
+        >
+          <mat-icon>edit</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          class="adhoc-folder-row__delete"
+          [id]="'adhocFolderDelete-' + folder.id"
+          [matTooltip]="'Delete folder' | translate"
+          [attr.aria-label]="'Delete folder' | translate"
+          (click)="onDelete(folder)"
+        >
+          <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
+        </button>
+      </ng-container>
+    </ng-template>
+  </div>
+</ng-template>
