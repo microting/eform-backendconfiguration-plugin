@@ -291,16 +291,7 @@ public partial class BackendConfigurationAdhocService
             // §10.4: claim the edit by bumping EditVersion only while it is still the version the client edited
             // (0 = no check, old clients). One conditional UPDATE, so of two saves racing on one version exactly one
             // wins and the other is edit_conflict before anything is written. Comments, photos and touches never bump.
-            var claim = dbContext.AdhocTasks.Where(t => t.Id == taskId);
-            if (model.ExpectedEditVersion > 0)
-            {
-                claim = claim.Where(t => t.EditVersion == model.ExpectedEditVersion);
-            }
-
-            if (await claim.ExecuteUpdateAsync(s => s.SetProperty(t => t.EditVersion, t => t.EditVersion + 1)) == 0)
-            {
-                throw new AdhocPreconditionException(AdhocPreconditionException.EditConflict);
-            }
+            await ClaimEditVersionAsync(taskId, model.ExpectedEditVersion);
 
             await dbContext.Entry(task).ReloadAsync();
             var stored = await StoredDeadlineAsync(task);

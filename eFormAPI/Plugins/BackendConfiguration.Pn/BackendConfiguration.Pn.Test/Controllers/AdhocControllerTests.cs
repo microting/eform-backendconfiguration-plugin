@@ -367,6 +367,36 @@ public class AdhocControllerTests
     }
 
     [Test]
+    public async Task Dispatch_ForwardsActorAndModel_ReturnsTaskAndToast()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var model = new AdhocDispatchModel { SiteIds = [5], ExpectedEditVersion = 2 };
+        var expected = new AdhocDispatchResultModel
+        {
+            Task = new AdhocTaskModel { Id = 42 },
+            Toast = new AdhocToastModel { Key = "AdhocToastDispatchedNoDeadline" },
+        };
+        adhocService.Dispatch(Actor, 42, model).Returns(expected);
+
+        var result = await CreateSut(adhocService).Dispatch(42, model);
+
+        Assert.That((result.Success, result.Model), Is.EqualTo((true, expected)));
+    }
+
+    [Test]
+    public async Task Dispatch_PreconditionMapsToSuccessFalse()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        adhocService.Dispatch(Actor, 42, Arg.Any<AdhocDispatchModel>())
+            .Returns(Task.FromException<AdhocDispatchResultModel>(
+                new AdhocPreconditionException(AdhocPreconditionException.InvalidTransition)));
+
+        var result = await CreateSut(adhocService).Dispatch(42, new AdhocDispatchModel());
+
+        Assert.That((result.Success, result.Message), Is.EqualTo((false, "invalid_transition")));
+    }
+
+    [Test]
     public async Task Precondition_IsAnsweredWithTheBareReason()
     {
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();

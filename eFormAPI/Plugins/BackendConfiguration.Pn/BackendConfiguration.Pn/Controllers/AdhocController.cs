@@ -138,6 +138,16 @@ public class AdhocController : Controller
             "ErrorWhileUpdatingAdhocTask");
     }
 
+    /// <summary>Udsend (spec §13.1): the task and the toast; a precondition answers success=false with its reason.</summary>
+    [HttpPost]
+    [Route("{id:int}/dispatch")]
+    public async Task<OperationDataResult<AdhocDispatchResultModel>> Dispatch(int id, [FromBody] AdhocDispatchModel model)
+    {
+        return await ExecuteAsync(
+            actor => _adhocService.Dispatch(actor, id, model ?? new AdhocDispatchModel()),
+            "ErrorWhileDispatchingAdhocTask");
+    }
+
     [HttpPost]
     [Route("{id:int}/completed")]
     public async Task<OperationDataResult<AdhocTaskModel>> SetCompleted(int id, [FromBody] AdhocSetCompletedModel model)

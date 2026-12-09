@@ -64,6 +64,13 @@ public interface IBackendConfigurationAdhocService
     Task<AdhocTaskModel> UpdateTask(AdhocActor actor, int taskId, AdhocTaskCreateModel model);
 
     /// <summary>
+    /// Udsend / Udsend igen (spec §13.1): leader only; full replace of sites and groups, optional deadline and comment,
+    /// EditVersion++, one Dispatched/Redispatched event and the pushes (Q14). A retry with the same clientRequestId
+    /// answers with the current task and toast (J8).
+    /// </summary>
+    Task<AdhocDispatchResultModel> Dispatch(AdhocActor actor, int taskId, AdhocDispatchModel model);
+
+    /// <summary>
     /// Complete / Uncomplete. <paramref name="completedByWorkerId"/> (web performer select) is stamped instead of the
     /// actor when set, after checking that worker has a PropertyWorker row on the task's property; throws
     /// <see cref="System.ArgumentException"/> if not.
