@@ -9,6 +9,9 @@ import {
   AdhocAreaRenameModel,
   AdhocCommentCreateModel,
   AdhocCopyTaskModel,
+  AdhocDispatchModel,
+  AdhocDispatchResultModel,
+  AdhocGroupModel,
   AdhocPropertyModel,
   AdhocRuleModel,
   AdhocRuleUpdateModel,
@@ -36,6 +39,7 @@ export let BackendConfigurationPnAdhocMethods = {
   Properties: 'api/backend-configuration-pn/adhoc/properties',
   Areas: 'api/backend-configuration-pn/adhoc/areas',
   Workers: 'api/backend-configuration-pn/adhoc/workers',
+  Groups: 'api/backend-configuration-pn/adhoc/groups',
   Tags: 'api/backend-configuration-pn/adhoc/tags',
   Photos: 'api/backend-configuration-pn/adhoc/photos',
   Rules: 'api/backend-configuration-pn/adhoc/rules',
@@ -89,6 +93,16 @@ export class BackendConfigurationPnAdhocService {
 
   reopenTask(id: number): Observable<OperationDataResult<AdhocTaskModel>> {
     return this.apiBaseService.post(`${BackendConfigurationPnAdhocMethods.Tasks}${id}/reopen`, {});
+  }
+
+  /** Udsend (spec §13.1). No toast: the panel shows one message for a refusal (edit_conflict or another error). */
+  dispatchTask(id: number, model: AdhocDispatchModel): Observable<OperationDataResult<AdhocDispatchResultModel>> {
+    return this.apiBaseService.postNoToast(`${BackendConfigurationPnAdhocMethods.Tasks}${id}/dispatch`, model);
+  }
+
+  /** Gendan: an archived task goes back to Udførte (or Åbne when it was never completed). */
+  restoreTask(id: number): Observable<OperationDataResult<AdhocTaskModel>> {
+    return this.apiBaseService.post(`${BackendConfigurationPnAdhocMethods.Tasks}${id}/restore`, {});
   }
 
   deleteTask(id: number): Observable<OperationResult> {
@@ -149,6 +163,11 @@ export class BackendConfigurationPnAdhocService {
     return propertyId == null
       ? this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Workers)
       : this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Workers, {propertyId});
+  }
+
+  /** Worker groups with members on the property (Tildelt picker, Historik names). */
+  getGroups(propertyId: number): Observable<OperationDataResult<AdhocGroupModel[]>> {
+    return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Groups, {propertyId});
   }
 
   // -----------------------------------------------------------------

@@ -17,6 +17,7 @@ describe('BackendConfigurationPnAdhocService', () => {
       put: vi.fn(),
       delete: vi.fn(),
       putNoToast: vi.fn(),
+      postNoToast: vi.fn(),
       postFormData: vi.fn(),
       getBlobData: vi.fn(),
     };
@@ -24,6 +25,7 @@ describe('BackendConfigurationPnAdhocService', () => {
     apiBaseServiceSpy.post.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.put.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.putNoToast.mockReturnValue(of({success: true, model: {}}));
+    apiBaseServiceSpy.postNoToast.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.delete.mockReturnValue(of({success: true}));
     apiBaseServiceSpy.postFormData.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.getBlobData.mockReturnValue(of(new Blob([])));
@@ -120,6 +122,37 @@ describe('BackendConfigurationPnAdhocService', () => {
       service.reopenTask(9).subscribe();
 
       expect(apiBaseServiceSpy.post).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9/reopen`, {});
+    });
+  });
+
+  describe('M6 panel (WS-O)', () => {
+    it('dispatchTask_postsBodyWithoutToast', () => {
+      const body = {
+        siteIds: [5],
+        groupIds: [2],
+        deadlineDate: '2026-12-10',
+        deadlineTimeMinutes: null,
+        comment: 'Husk stigen',
+        expectedEditVersion: 3,
+        clientRequestId: 'req-1',
+      };
+
+      service.dispatchTask(7, body).subscribe();
+
+      expect(apiBaseServiceSpy.postNoToast).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/7/dispatch', body);
+      expect(apiBaseServiceSpy.post).not.toHaveBeenCalled();
+    });
+
+    it('restoreTask_postsToRestore', () => {
+      service.restoreTask(7).subscribe();
+
+      expect(apiBaseServiceSpy.post).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/7/restore', {});
+    });
+
+    it('getGroups_sendsPropertyId', () => {
+      service.getGroups(4).subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/groups', {propertyId: 4});
     });
   });
 

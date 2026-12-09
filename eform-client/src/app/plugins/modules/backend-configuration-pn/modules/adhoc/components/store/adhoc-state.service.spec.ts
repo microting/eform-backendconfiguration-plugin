@@ -1,6 +1,6 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
-import {of} from 'rxjs';
+import {of, throwError} from 'rxjs';
 import {HttpErrorResponse} from '@angular/common/http';
 import {AdhocStateService, isAdhocLeaderRole} from './adhoc-state.service';
 import {
@@ -53,6 +53,7 @@ describe('AdhocStateService', () => {
       getTags: vi.fn(),
       getAreas: vi.fn(),
       getWorkers: vi.fn(),
+      getGroups: vi.fn(),
       createAreas: vi.fn(),
       renameArea: vi.fn(),
       deleteArea: vi.fn(),
@@ -345,6 +346,37 @@ describe('AdhocStateService', () => {
       service.resetReferenceData();
       service.getAllWorkers().subscribe();
       expect(adhocServiceSpy.getWorkers).toHaveBeenCalledTimes(2);
+    });
+
+    it('getGroupsForProperty_isCachedPerProperty_untilReset', () => {
+      adhocServiceSpy.getGroups.mockReturnValue(of({success: true, model: [{id: 3, name: 'Teknik', memberSiteIds: [100]}]}));
+      let groups: any[] = [];
+
+      service.getGroupsForProperty(1).subscribe((g) => (groups = g));
+      service.getGroupsForProperty(1).subscribe();
+      expect(adhocServiceSpy.getGroups).toHaveBeenCalledTimes(1);
+      expect(adhocServiceSpy.getGroups).toHaveBeenCalledWith(1);
+      expect(groups.map((g) => g.name)).toEqual(['Teknik']);
+
+      service.getGroupsForProperty(2).subscribe();
+      expect(adhocServiceSpy.getGroups).toHaveBeenCalledTimes(2);
+
+      service.resetReferenceData();
+      service.getGroupsForProperty(1).subscribe();
+      expect(adhocServiceSpy.getGroups).toHaveBeenCalledTimes(3);
+    });
+
+    it('getGroupsForProperty_failure_givesEmptyList', () => {
+      adhocServiceSpy.getGroups.mockReturnValue(of({success: false, message: 'nope'}));
+      let groups: any[] | undefined;
+
+      service.getGroupsForProperty(1).subscribe((g) => (groups = g));
+
+      expect(groups).toEqual([]);
+      adhocServiceSpy.getGroups.mockReturnValue(throwError(() => new Error('down')));
+      service.getGroupsForProperty(1).subscribe((g) => (groups = g));
+      expect(groups).toEqual([]);
+      expect(adhocServiceSpy.getGroups).toHaveBeenCalledTimes(2);
     });
 
     it('resetReferenceData clears every cache', () => {

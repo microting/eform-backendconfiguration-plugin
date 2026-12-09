@@ -2,12 +2,13 @@ import {HttpErrorResponse} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {Observable, of} from 'rxjs';
-import {map, shareReplay, switchMap, tap} from 'rxjs/operators';
+import {catchError, map, shareReplay, switchMap, tap} from 'rxjs/operators';
 import {updateTableSort} from 'src/app/common/helpers';
 import {CommonPaginationState, OperationDataResult, PaginationModel} from 'src/app/common/models';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {
   AdhocAreaModel,
+  AdhocGroupModel,
   AdhocMeModel,
   AdhocPropertyModel,
   AdhocTagModel,
@@ -80,6 +81,7 @@ export class AdhocStateService {
   now: () => Date = () => new Date();
   private areasByProperty = new Map<number, AdhocAreaModel[]>();
   private workersByProperty = new Map<number, AdhocWorkerModel[]>();
+  private groupsByProperty = new Map<number, AdhocGroupModel[]>();
   private allWorkers$: Observable<AdhocWorkerModel[]> | null = null;
   private me$: Observable<AdhocMeModel | null> | null = null;
 
@@ -111,6 +113,7 @@ export class AdhocStateService {
     this.tags = [];
     this.areasByProperty.clear();
     this.workersByProperty.clear();
+    this.groupsByProperty.clear();
     this.allWorkers$ = null;
     this.me$ = null;
   }
@@ -160,6 +163,20 @@ export class AdhocStateService {
     return this.service.getWorkers(propertyId).pipe(
       map((res) => (res && res.success && res.model) || []),
       tap((model) => this.workersByProperty.set(propertyId, model))
+    );
+  }
+
+  /** Worker groups of the property, cached like the workers; [] on a failure (not cached, so a retry can work). */
+  getGroupsForProperty(propertyId: number): Observable<AdhocGroupModel[]> {
+    const cached = this.groupsByProperty.get(propertyId);
+    if (cached) {
+      return of(cached);
+    }
+    return this.service.getGroups(propertyId).pipe(
+      map((res) => (res && res.success && res.model) || null),
+      tap((model) => model && this.groupsByProperty.set(propertyId, model)),
+      map((model) => model || []),
+      catchError(() => of([] as AdhocGroupModel[]))
     );
   }
 
