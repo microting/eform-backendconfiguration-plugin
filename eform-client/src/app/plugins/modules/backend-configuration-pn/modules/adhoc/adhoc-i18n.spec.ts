@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {da} from './da';
-import {enUS} from './enUS';
+import {da} from '../../i18n/da';
+import {enUS} from '../../i18n/enUS';
 
 /** WS-N (Adhoc M6 web list and folder tree): every new text exists in English and Danish. */
 const NEW_KEYS = [

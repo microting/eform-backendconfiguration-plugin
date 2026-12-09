@@ -447,9 +447,19 @@ export class BackendConfigurationAdhocPage {
   async createFolder(name: string, under?: string): Promise<void> {
     await this.selectFolder(under ?? 'all');
     await this.page.locator('#adhocNewFolderBtn').click();
-    await fillInDialog(this.page, this.page.locator('#adhocNewFolderInput'), name);
+    await this.fillInline(this.page.locator('#adhocNewFolderInput'), name);
     await this.clickAndWaitForApi('create folder', 'POST', 'folders', this.page.locator('#adhocNewFolderCreateBtn'));
     await expect(this.folderRow(name)).toBeVisible({ timeout: UI_TIMEOUT });
+  }
+
+  /**
+   * Fills an inline input in the folder pane (new folder, rename). These live in the page, not in a
+   * MatDialog, so `fillInDialog`'s dialog-settle wait does not apply; the value check still does.
+   */
+  private async fillInline(input: Locator, value: string): Promise<void> {
+    await input.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await input.fill(value);
+    await expect(input).toHaveValue(value, { timeout: UI_TIMEOUT });
   }
 
   /** Inline rename, saved with Enter. */
@@ -458,7 +468,7 @@ export class BackendConfigurationAdhocPage {
     await row.hover();
     await row.locator('[id^="adhocFolderRename-"]').click();
     const input = row.locator('[id^="adhocFolderRenameInput-"]');
-    await fillInDialog(this.page, input, newName);
+    await this.fillInline(input, newName);
     await Promise.all([this.waitForAdhocApi('rename folder', 'PUT', 'folders/\\d+'), input.press('Enter')]);
     await expect(this.folderRow(newName)).toBeVisible({ timeout: UI_TIMEOUT });
   }
