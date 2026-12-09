@@ -1474,4 +1474,7 @@ export const deDE = {
   'The number is already confirmed on another user': 'Die Nummer ist bereits bei einem anderen Benutzer bestätigt',
   'Confirmation is not switched on yet.': 'Die Bestätigung ist noch nicht eingeschaltet.',
   'That did not work. Try again later.': 'Das hat nicht geklappt. Versuchen Sie es später erneut.',
+  'Send again': 'Erneut senden',
+  'Not connected to my.microting.com': 'Nicht mit my.microting.com verbunden',
+  'Enter e-mail or phone number': 'E-Mail oder Telefonnummer angeben',
 };

@@ -1297,4 +1297,7 @@ export const svSE = {
   'The number is already confirmed on another user': 'Numret är redan bekräftat på en annan användare',
   'Confirmation is not switched on yet.': 'Bekräftelse är inte påslagen än.',
   'That did not work. Try again later.': 'Det gick inte. Försök igen senare.',
+  'Send again': 'Skicka igen',
+  'Not connected to my.microting.com': 'Inte ansluten till my.microting.com',
+  'Enter e-mail or phone number': 'Ange e-post eller telefonnummer',
 };

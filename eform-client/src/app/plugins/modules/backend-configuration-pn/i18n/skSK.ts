@@ -1174,4 +1174,7 @@ export const skSK = {
   'The number is already confirmed on another user': 'Číslo je už potvrdené u iného používateľa',
   'Confirmation is not switched on yet.': 'Potvrdenie zatiaľ nie je zapnuté.',
   'That did not work. Try again later.': 'Nepodarilo sa. Skúste to neskôr.',
+  'Send again': 'Odoslať znova',
+  'Not connected to my.microting.com': 'Neprepojené s my.microting.com',
+  'Enter e-mail or phone number': 'Zadajte e-mail alebo telefónne číslo',
 };

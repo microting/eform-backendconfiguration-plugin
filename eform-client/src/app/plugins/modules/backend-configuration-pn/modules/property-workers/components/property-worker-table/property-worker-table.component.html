@@ -178,7 +178,7 @@
       </button>
       <button
         mat-menu-item
-        *ngIf="row.workerEmail"
+        *ngIf="row.hasLogin"
         id="setPasswordBtn-{{i}}"
         (click)="openSetPasswordModal(row)"
       >

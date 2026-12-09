@@ -1174,4 +1174,7 @@ export const huHU = {
   'The number is already confirmed on another user': 'A szám már meg van erősítve egy másik felhasználónál',
   'Confirmation is not switched on yet.': 'A megerősítés még nincs bekapcsolva.',
   'That did not work. Try again later.': 'Nem sikerült. Próbálja újra később.',
+  'Send again': 'Újraküldés',
+  'Not connected to my.microting.com': 'Nincs összekapcsolva a my.microting.com-mal',
+  'Enter e-mail or phone number': 'Adjon meg e-mail-címet vagy telefonszámot',
 };

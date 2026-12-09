@@ -1174,4 +1174,7 @@ export const elGR = {
   'The number is already confirmed on another user': 'Ο αριθμός έχει ήδη επιβεβαιωθεί σε άλλον χρήστη',
   'Confirmation is not switched on yet.': 'Η επιβεβαίωση δεν έχει ενεργοποιηθεί ακόμη.',
   'That did not work. Try again later.': 'Δεν ήταν δυνατό. Δοκιμάστε ξανά αργότερα.',
+  'Send again': 'Επαναποστολή',
+  'Not connected to my.microting.com': 'Δεν είναι συνδεδεμένο με το my.microting.com',
+  'Enter e-mail or phone number': 'Εισαγάγετε email ή αριθμό τηλεφώνου',
 };

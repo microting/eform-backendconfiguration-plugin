@@ -1450,4 +1450,7 @@ export const da = {
   'The number is already confirmed on another user': 'Nummeret er allerede bekræftet på en anden bruger',
   'Confirmation is not switched on yet.': 'Bekræftelse er ikke slået til endnu.',
   'That did not work. Try again later.': 'Det lykkedes ikke. Prøv igen senere.',
+  'Send again': 'Send igen',
+  'Not connected to my.microting.com': 'Ikke forbundet til my.microting.com',
+  'Enter e-mail or phone number': 'Angiv e-mail eller telefonnummer',
 };

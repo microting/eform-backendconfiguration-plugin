@@ -1174,4 +1174,7 @@ export const etET = {
   'The number is already confirmed on another user': 'Number on juba kinnitatud teisel kasutajal',
   'Confirmation is not switched on yet.': 'Kinnitamine pole veel sisse lülitatud.',
   'That did not work. Try again later.': 'See ei õnnestunud. Proovi hiljem uuesti.',
+  'Send again': 'Saada uuesti',
+  'Not connected to my.microting.com': 'Pole ühendatud my.microting.com-iga',
+  'Enter e-mail or phone number': 'Sisesta e-post või telefoninumber',
 };

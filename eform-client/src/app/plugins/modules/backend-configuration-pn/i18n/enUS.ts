@@ -1550,4 +1550,7 @@ export const enUS= {
   'The number is already confirmed on another user': 'The number is already confirmed on another user',
   'Confirmation is not switched on yet.': 'Confirmation is not switched on yet.',
   'That did not work. Try again later.': 'That did not work. Try again later.',
+  'Send again': 'Send again',
+  'Not connected to my.microting.com': 'Not connected to my.microting.com',
+  'Enter e-mail or phone number': 'Enter e-mail or phone number',
 };

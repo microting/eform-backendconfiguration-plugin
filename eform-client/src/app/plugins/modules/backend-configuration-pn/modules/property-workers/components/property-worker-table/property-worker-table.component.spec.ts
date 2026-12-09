@@ -13,6 +13,7 @@ import {selectAuthIsAdmin, selectCurrentUserIsFirstUser} from 'src/app/state';
 import {BackendConfigurationPnContactVerificationService} from '../../../../services';
 import {PropertyWorkersStateService} from '../store';
 import {PropertyWorkerTableComponent} from './property-worker-table.component';
+import {WorkerSetPasswordModalComponent} from '../worker-set-password-modal/worker-set-password-modal.component';
 
 const notSkipped = of({success: true, message: '', model: false});
 
@@ -118,11 +119,13 @@ describe('PropertyWorkerTableComponent contact confirmation status', () => {
     {siteId: 1, workerEmail: 'Jane.Doe@example.org', phoneNumber: '+4512345678'},
     {siteId: 2, workerEmail: 'john.doe@example.org', phoneNumber: '87654321'},
     {siteId: 3, workerEmail: 'local.user@example.org', phoneNumber: ''},
+    {siteId: 4, workerEmail: '', phoneNumber: '20 00 00 01'},
   ] as any[];
   const statusRows = [
-    {email: 'jane.doe@example.org', userId: 11, available: true, phone: '+4512345678', phoneConfirmed: true, emailConfirmed: true},
-    {email: 'john.doe@example.org', userId: 12, available: true, phone: '+4587654321', phoneConfirmed: false, emailConfirmed: false},
-    {email: 'local.user@example.org', userId: 13, available: false, phone: null, phoneConfirmed: false, emailConfirmed: false},
+    {key: 'Jane.Doe@example.org', email: 'jane.doe@example.org', userId: 11, available: true, phone: '+4512345678', phoneConfirmed: true, emailConfirmed: true},
+    {key: 'john.doe@example.org', email: 'john.doe@example.org', userId: 12, available: true, phone: '+4587654321', phoneConfirmed: false, emailConfirmed: false},
+    {key: 'local.user@example.org', email: 'local.user@example.org', userId: 13, available: false, phone: null, phoneConfirmed: false, emailConfirmed: false},
+    {key: '004520000001', email: '', userId: 14, available: true, phone: '+4520000001', phoneConfirmed: true, emailConfirmed: false},
   ];
 
   function withRows(component: PropertyWorkerTableComponent): void {
@@ -130,13 +133,21 @@ describe('PropertyWorkerTableComponent contact confirmation status', () => {
     component.ngOnChanges({sitesDto: new SimpleChange(undefined, rows, false)});
   }
 
-  it('asks the status of every row e-mail when the rows change (admin)', () => {
+  it('asks the status of every row\'s contact key when the rows change (admin): e-mail, else "00" + E.164', () => {
     const {component, getStatus} = createComponent({isAdmin: true, contactRows: statusRows});
     withRows(component);
-    expect(getStatus).toHaveBeenCalledWith(['Jane.Doe@example.org', 'john.doe@example.org', 'local.user@example.org']);
+    expect(getStatus).toHaveBeenCalledWith(['Jane.Doe@example.org', 'john.doe@example.org', 'local.user@example.org', '004520000001']);
   });
 
-  it('gives each row its status, matching the e-mail without case', () => {
+  it('a phone-only worker gets the row of its number key', () => {
+    const {component} = createComponent({isAdmin: true, contactRows: statusRows});
+    withRows(component);
+    const status = component.contactStatus(rows[3])!;
+    expect(status).toMatchObject({key: '004520000001', userId: 14});
+    expect(component.phoneConfirmed(rows[3], status)).toBe(true);
+  });
+
+  it('gives each row its status, matching the key without case', () => {
     const {component} = createComponent({isAdmin: true, contactRows: statusRows});
     withRows(component);
     expect(component.contactStatus(rows[0])).toMatchObject({phoneConfirmed: true, emailConfirmed: true});
@@ -204,5 +215,34 @@ describe('PropertyWorkerTableComponent contact confirmation status', () => {
     component.openEditModal(rows[0]);
     expect(updateTable).toHaveBeenCalled();
     expect(getStatus).not.toHaveBeenCalled();
+  });
+});
+
+// #1562: "Set password" follows the login (hasLogin) and names it by loginKey; a phone-only worker's key is a
+// synthetic address that the dialog must not show.
+describe('PropertyWorkerTableComponent set password', () => {
+  function openWith(row: Record<string, unknown>): Mock {
+    const {component} = createComponent({isAdmin: true});
+    const dialog = TestBed.inject(MatDialog) as unknown as {open: Mock};
+    dialog.open.mockReturnValue({componentInstance: {userPasswordSet: of()}, close: vi.fn()});
+    component.openSetPasswordModal(row as any);
+    return dialog.open;
+  }
+
+  it('a phone-only worker: the login key goes to the call, the phone is what the dialog shows', () => {
+    const open = openWith({hasLogin: true, loginKey: '4520000001@phone.invalid', workerEmail: '', phoneNumber: '20 00 00 01'});
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][0]).toBe(WorkerSetPasswordModalComponent);
+    expect(open.mock.calls[0][1].data).toEqual({email: '4520000001@phone.invalid', contact: '20 00 00 01'});
+  });
+
+  it('an e-mail worker: the login key is its user name, the dialog shows the e-mail', () => {
+    const open = openWith({hasLogin: true, loginKey: 'jane.doe@example.org', workerEmail: 'jane.doe@example.org', phoneNumber: ''});
+    expect(open.mock.calls[0][1].data).toEqual({email: 'jane.doe@example.org', contact: 'jane.doe@example.org'});
+  });
+
+  it('no login, or no key: no dialog', () => {
+    expect(openWith({hasLogin: false, loginKey: null, workerEmail: 'jane.doe@example.org'})).not.toHaveBeenCalled();
+    expect(openWith({hasLogin: true, loginKey: null, workerEmail: 'jane.doe@example.org'})).not.toHaveBeenCalled();
   });
 });

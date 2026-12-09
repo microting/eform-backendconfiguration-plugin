@@ -1,62 +1,68 @@
 <div class="contact-verify" [attr.data-channel]="channel" [attr.data-confirmed]="confirmed ? 'true' : 'false'">
-  <div class="contact-verify-line">
-    @if (confirmed) {
-      <mat-chip class="tag-success" id="contactConfirmedChip-{{channel}}">
-        <span class="contact-verify-chip-label"><mat-icon>check</mat-icon>{{ copy.Confirmed | translate }}</span>
-      </mat-chip>
-    } @else {
-      @if (codeSentTo === null) {
-        <mat-chip id="contactNotConfirmedChip-{{channel}}">
-          <span>{{ copy.NotConfirmed | translate }}</span>
+  @if (notLinked) {
+    <div class="contact-verify-line">
+      <div class="helper" id="contactNotLinked-{{channel}}">{{ copy.NotLinked | translate }}</div>
+    </div>
+  } @else {
+    <div class="contact-verify-line">
+      @if (confirmed) {
+        <mat-chip class="tag-success" id="contactConfirmedChip-{{channel}}">
+          <span class="contact-verify-chip-label"><mat-icon>check</mat-icon>{{ copy.Confirmed | translate }}</span>
         </mat-chip>
+      } @else {
+        @if (codeSentTo === null) {
+          <mat-chip id="contactNotConfirmedChip-{{channel}}">
+            <span>{{ copy.NotConfirmed | translate }}</span>
+          </mat-chip>
+        }
+        <button
+          class="btn-secondary btn-secondary--icon-left"
+          type="button"
+          id="contactSendBtn-{{channel}}"
+          [disabled]="!canSend"
+          (click)="send()">
+          <mat-icon>{{ channel === 'sms' ? 'sms' : 'mail' }}</mat-icon>
+          <span>{{ resendIn > 0 ? (copy.SendAgainIn | translate: {seconds: resendIn}) : (sendLabel | translate) }}</span>
+        </button>
       }
-      <button
-        class="btn-secondary btn-secondary--icon-left"
-        type="button"
-        id="contactSendBtn-{{channel}}"
-        [disabled]="!canSend"
-        (click)="send()">
-        <mat-icon>{{ channel === 'sms' ? 'sms' : 'mail' }}</mat-icon>
-        <span>{{ resendIn > 0 ? (copy.SendAgainIn | translate: {seconds: resendIn}) : (sendLabel | translate) }}</span>
-      </button>
+    </div>
+
+    @if (confirmed && channel === 'sms') {
+      <div class="helper" id="contactChangeHint-{{channel}}">{{ copy.ChangeNeedsConfirm | translate }}</div>
     }
-  </div>
+    @if (!confirmed && needsSave) {
+      <div class="helper" id="contactNeedsSave-{{channel}}">{{ copy.SaveFirst | translate }}</div>
+    }
 
-  @if (confirmed && channel === 'sms') {
-    <div class="helper" id="contactChangeHint-{{channel}}">{{ copy.ChangeNeedsConfirm | translate }}</div>
-  }
-  @if (!confirmed && needsSave) {
-    <div class="helper" id="contactNeedsSave-{{channel}}">{{ copy.SaveFirst | translate }}</div>
-  }
+    @if (!confirmed && codeSentTo !== null) {
+      <div class="helper" id="contactReadAloud-{{channel}}">{{ copy.ReadCodeAloud | translate }}</div>
+      <div class="contact-verify-code">
+        <mat-form-field>
+          <mat-label>{{ codeLabel | translate }}</mat-label>
+          <input
+            matInput
+            id="contactCode-{{channel}}"
+            [formControl]="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            (keydown.enter)="$event.preventDefault(); confirm()">
+        </mat-form-field>
+        <button
+          class="btn-primary"
+          type="button"
+          id="contactConfirmBtn-{{channel}}"
+          [disabled]="busy || code.invalid"
+          (click)="confirm()">
+          {{ copy.Confirm | translate }}
+        </button>
+      </div>
+    }
 
-  @if (!confirmed && codeSentTo !== null) {
-    <div class="helper" id="contactReadAloud-{{channel}}">{{ copy.ReadCodeAloud | translate }}</div>
-    <div class="contact-verify-code">
-      <mat-form-field>
-        <mat-label>{{ codeLabel | translate }}</mat-label>
-        <input
-          matInput
-          id="contactCode-{{channel}}"
-          [formControl]="code"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          maxlength="6"
-          (keydown.enter)="$event.preventDefault(); confirm()">
-      </mat-form-field>
-      <button
-        class="btn-primary"
-        type="button"
-        id="contactConfirmBtn-{{channel}}"
-        [disabled]="busy || code.invalid"
-        (click)="confirm()">
-        {{ copy.Confirm | translate }}
-      </button>
-    </div>
-  }
-
-  @if (message) {
-    <div class="text-danger contact-verify-message" role="alert" id="contactMessage-{{channel}}">
-      {{ message.key | translate: message.params }}
-    </div>
+    @if (message) {
+      <div class="text-danger contact-verify-message" role="alert" id="contactMessage-{{channel}}">
+        {{ message.key | translate: message.params }}
+      </div>
+    }
   }
 </div>

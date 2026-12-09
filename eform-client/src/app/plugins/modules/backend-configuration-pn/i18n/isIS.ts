@@ -1174,4 +1174,7 @@ export const isIS = {
   'The number is already confirmed on another user': 'Númerið er þegar staðfest á öðrum notanda',
   'Confirmation is not switched on yet.': 'Staðfesting er ekki virk enn.',
   'That did not work. Try again later.': 'Það tókst ekki. Reyndu aftur síðar.',
+  'Send again': 'Senda aftur',
+  'Not connected to my.microting.com': 'Ekki tengt við my.microting.com',
+  'Enter e-mail or phone number': 'Sláðu inn netfang eða símanúmer',
 };

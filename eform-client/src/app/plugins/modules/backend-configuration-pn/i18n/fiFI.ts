@@ -1297,4 +1297,7 @@ export const fiFI = {
   'The number is already confirmed on another user': 'Numero on jo vahvistettu toiselle käyttäjälle',
   'Confirmation is not switched on yet.': 'Vahvistus ei ole vielä käytössä.',
   'That did not work. Try again later.': 'Se ei onnistunut. Yritä myöhemmin uudelleen.',
+  'Send again': 'Lähetä uudelleen',
+  'Not connected to my.microting.com': 'Ei yhdistetty my.microting.comiin',
+  'Enter e-mail or phone number': 'Anna sähköposti tai puhelinnumero',
 };
