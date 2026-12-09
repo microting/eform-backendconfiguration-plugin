@@ -20,6 +20,7 @@ import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc
 import {AdhocFolderDeleteModalComponent, AdhocFolderDeleteModalData} from '../adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
 import {AdhocStateService, isAdhocLeaderRole} from '../store';
 import {AdhocPanelMode, AdhocTaskPanelComponent} from '../adhoc-task-panel/adhoc-task-panel.component';
+import {AdhocLeaveService} from '../../adhoc-leave.guard';
 import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
 import {AdhocPeriodFilterComponent} from '../adhoc-period-filter/adhoc-period-filter.component';
 import {AdhocPeriodValue} from '../../adhoc-period.util';
@@ -60,6 +61,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   private foldersService = inject(BackendConfigurationPnAdhocFoldersService);
   private translate = inject(TranslateService);
   public adhocStateService = inject(AdhocStateService);
+  private leaveService = inject(AdhocLeaveService);
 
   // Resolved once in ngOnInit — getTitleByUrl subscribes to the menu store
   // internally without unsubscribing, so calling it from the template would
@@ -136,7 +138,11 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     return this.adhocStateService.currentPagination;
   }
 
+  /** The page's "may I leave?" check for the route guard (registered while the page lives). */
+  private readonly leaveCheck = () => this.canLeave();
+
   ngOnInit(): void {
+    this.leaveService.register(this.leaveCheck);
     this.titleSub$ = this.appMenuStateService.leftAppMenus$.subscribe(() => {
       this.pageTitle = this.appMenuStateService.getTitleByUrl(this.router.url);
     });
@@ -173,6 +179,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.leaveService.unregister(this.leaveCheck);
   }
 
   // `route.snapshot` is replaced on every navigation (including browser
