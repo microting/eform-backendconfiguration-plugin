@@ -10,6 +10,7 @@ using Access;
 using Infrastructure.Models.Adhoc;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Rules;
 
 /// <summary>
 /// "Medarbejdere sender kun opgaver ind" on the write paths (spec §9.3, decisions J2/J3): what a locked caller may not
@@ -73,4 +74,17 @@ public partial class BackendConfigurationAdhocService
 
     private static List<string> Names(params (bool Stripped, string Name)[] fields) =>
         fields.Where(f => f.Stripped).Select(f => f.Name).ToList();
+
+    public async Task<AdhocCreatePolicyModel> GetCreatePolicy(AdhocActor actor, int propertyId)
+    {
+        var access = await accessResolver.ResolveAsync(actor);
+        AdhocPolicy.Require(AdhocOperation.Create, access, null, propertyId);
+        var locked = await rules.IsLockedAsync(access, propertyId);
+        return new AdhocCreatePolicyModel
+        {
+            Locked = locked,
+            IsLeader = access.IsLeaderOn(propertyId),
+            Reason = locked ? AdhocRuleKeys.SubmitOnly : "",
+        };
+    }
 }

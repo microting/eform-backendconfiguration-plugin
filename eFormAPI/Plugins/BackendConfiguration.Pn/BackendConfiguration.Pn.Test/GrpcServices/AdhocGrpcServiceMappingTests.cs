@@ -61,6 +61,8 @@ public class AdhocGrpcServiceMappingTests
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
         var resolver = Substitute.For<IGrpcSiteResolver>();
         resolver.GetSdkSiteIdAsync().Returns(7);
+        adhocService.SeenTaskIds(Arg.Any<AdhocActor>(), Arg.Any<IReadOnlyCollection<int>>())
+            .Returns(new HashSet<int>());
         return (CreateSut(adhocService, resolver), adhocService, resolver);
     }
 
@@ -595,31 +597,163 @@ public class AdhocGrpcServiceMappingTests
         Assert.That(ex.StatusCode, Is.EqualTo(StatusCode.NotFound));
     }
 
-    // ---- M6 contract stubs (spec §17.2, #1569): new rpcs UNIMPLEMENTED, new fields at defaults ----
+    // ---- M6 contract (spec §17.2, #1569): new fields at defaults ----
 
     private static ServerCallContext Ctx() => Substitute.For<ServerCallContext>();
 
-    private static IEnumerable<TestCaseData> NewRpcs()
+    // ---- MarkSeen and seen_by_me (WS-K) ----
+
+    [Test]
+    public async Task MarkSeen_ForwardsTheId_AndAnswersEmpty()
     {
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(MarkSeen)");
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(GetCreatePolicy)");
-        yield return new TestCaseData((Func<AdhocGrpcService, Task>)(s => s.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()))).SetName("NewRpcs_AnswerUnimplemented(ListGroups)");
+        var (sut, adhocService, _) = NewSut();
+
+        var response = await sut.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx());
+
+        await adhocService.Received(1).MarkSeen(Site7(), 42);
+        Assert.That(response, Is.EqualTo(new MarkSeenResponse()));
     }
 
-    /// <summary>
-    /// The M6 rpcs are not overridden until their slice ships (S2 WS-G, S5 WS-J, S6 WS-K), so the
-    /// generated base answers UNIMPLEMENTED. flutter-adhoc parks UNIMPLEMENTED outbox rows for good.
-    /// </summary>
-    [TestCaseSource(nameof(NewRpcs))]
-    public async Task NewRpcs_AnswerUnimplemented(Func<AdhocGrpcService, Task> call)
+    [Test]
+    public async Task MarkSeen_Unauthorized_MapsToNotFound()
     {
-        var (sut, adhocService, resolver) = NewSut();
+        var (sut, adhocService, _) = NewSut();
+        adhocService.MarkSeen(Site7(), 42).Returns(_ => throw new AdhocTaskUnauthorizedException("refused"));
 
-        var ex = await Assert.ThrowsAsync<RpcException>(() => call(sut));
+        var ex = await Assert.ThrowsAsync<RpcException>(() => sut.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.Unimplemented));
-        Assert.That(adhocService.ReceivedCalls(), Is.Empty, "a stub must not reach the service");
-        Assert.That(resolver.ReceivedCalls(), Is.Empty, "a stub must not resolve the caller");
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task MarkSeen_TaskNotFound_MapsToNotFound()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.MarkSeen(Site7(), 42).Returns(_ => throw new AdhocTaskNotFoundException(42));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() => sut.MarkSeen(new MarkSeenRequest { TaskId = "42" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task MarkSeen_BadId_IsInvalidArgument_AndDoesNotReachTheService()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() => sut.MarkSeen(new MarkSeenRequest { TaskId = "abc" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+        await adhocService.DidNotReceive().MarkSeen(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    // ---- ListGroups (WS-K K7) ----
+
+    [Test]
+    public async Task ListGroups_MapsIdsNamesAndMembers_InServiceOrder()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListGroups(Site7(), 10).Returns([
+            new AdhocGroupModel { Id = 7, Name = "Teknik", MemberSiteIds = [3, 5] },
+            new AdhocGroupModel { Id = 2, Name = "Øst", MemberSiteIds = [] },
+        ]);
+
+        var response = await sut.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx());
+
+        Assert.That(response.Groups.Select(g => g.Id), Is.EqualTo(new[] { "7", "2" }));
+        Assert.That(response.Groups.Select(g => g.Name), Is.EqualTo(new[] { "Teknik", "Øst" }));
+        Assert.That(response.Groups[0].MemberSiteIds, Is.EqualTo(new[] { "3", "5" }));
+        Assert.That(response.Groups[1].MemberSiteIds, Is.Empty);
+    }
+
+    [Test]
+    public async Task ListGroups_BadPropertyId_IsInvalidArgument()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.ListGroups(new ListGroupsRequest { PropertyId = "x" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+        await adhocService.DidNotReceive().ListGroups(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    [Test]
+    public async Task ListGroups_Unauthorized_IsPermissionDenied()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListGroups(Site7(), 10)
+            .Returns<List<AdhocGroupModel>>(_ => throw new AdhocTaskUnauthorizedException("refused"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.ListGroups(new ListGroupsRequest { PropertyId = "10" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.PermissionDenied));
+    }
+
+    // ---- GetCreatePolicy (WS-K K6) ----
+
+    [Test]
+    public async Task GetCreatePolicy_MapsTheModel()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetCreatePolicy(Site7(), 10)
+            .Returns(new AdhocCreatePolicyModel { Locked = true, IsLeader = true, Reason = "submit_only" });
+
+        var policy = await sut.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx());
+
+        Assert.That((policy.Locked, policy.IsLeader, policy.Reason), Is.EqualTo((true, true, "submit_only")));
+    }
+
+    [Test]
+    public async Task GetCreatePolicy_BadPropertyId_IsInvalidArgument()
+    {
+        var (sut, adhocService, _) = NewSut();
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+        await adhocService.DidNotReceive().GetCreatePolicy(Arg.Any<AdhocActor>(), Arg.Any<int>());
+    }
+
+    [Test]
+    public async Task GetCreatePolicy_Unauthorized_IsPermissionDenied()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetCreatePolicy(Site7(), 10)
+            .Returns<AdhocCreatePolicyModel>(_ => throw new AdhocTaskUnauthorizedException("refused"));
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            sut.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "10" }, Ctx()));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.PermissionDenied));
+    }
+
+    [Test]
+    public async Task ListTasks_SeenByMe_ComesFromOneSeenTaskIdsCall()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.ListTasks(Site7(), TaskScopeFilter.All, null).Returns([SampleTask(1), SampleTask(2)]);
+        adhocService.SeenTaskIds(Site7(), Arg.Any<IReadOnlyCollection<int>>()).Returns(new HashSet<int> { 1 });
+
+        var response = await sut.ListTasks(new ListTasksRequest(), Ctx());
+
+        Assert.That(response.Tasks.Select(t => t.SeenByMe), Is.EqualTo(new[] { true, false }));
+        await adhocService.Received(1).SeenTaskIds(Site7(),
+            Arg.Is<IReadOnlyCollection<int>>(ids => ids.OrderBy(i => i).SequenceEqual(new[] { 1, 2 })));
+    }
+
+    [Test]
+    public async Task GetTask_SeenByMe_IsMapped()
+    {
+        var (sut, adhocService, _) = NewSut();
+        adhocService.GetTask(Site7(), 42).Returns(SampleTask());
+        adhocService.SeenTaskIds(Site7(), Arg.Any<IReadOnlyCollection<int>>()).Returns(new HashSet<int> { 42 });
+
+        var task = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Ctx())).Task;
+
+        Assert.That(task.SeenByMe, Is.True);
     }
 
     [Test]

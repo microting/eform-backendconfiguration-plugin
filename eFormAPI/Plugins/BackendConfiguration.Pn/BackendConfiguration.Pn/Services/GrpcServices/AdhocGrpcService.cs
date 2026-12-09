@@ -26,7 +26,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <see cref="AdhocTaskPhotoNotFoundException"/>/<see cref="AdhocAreaNotFoundException"/>
 /// -&gt; <c>NotFound</c> (in <c>GetPhoto</c> only, a <see cref="FileNotFoundException"/>
 /// from photo storage counts as a missing photo);
-/// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c>;
+/// <see cref="AdhocTaskUnauthorizedException"/> -&gt; <c>PermissionDenied</c> (except <c>MarkSeen</c>, see there);
 /// <see cref="AdhocPreconditionException"/> -&gt; <c>FailedPrecondition</c> with the reason as detail;
 /// any other <see cref="ArgumentException"/> (bad input, e.g. an empty tag name) -&gt; <c>InvalidArgument</c>.
 ///
@@ -38,8 +38,7 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// <c>BackendConfigurationHub</c> has none). A token-less caller has no current user, so the actor resolver answers
 /// <c>Unauthenticated</c> before the service is reached.
 ///
-/// M6 RPCs not overridden here answer <c>UNIMPLEMENTED</c> from the generated base until their slice:
-/// <c>MarkSeen</c> / <c>GetCreatePolicy</c> / <c>ListGroups</c> S6 (WS-K). New request fields are mapped into the service models; the service applies them from
+/// Every RPC in adhoc.proto is implemented. New request fields are mapped into the service models; the service applies them from
 /// their slice (spec §17.2).
 /// </summary>
 public class AdhocGrpcService(
@@ -97,12 +96,12 @@ public class AdhocGrpcService(
         {
             // Old clients send no cursor: today's full list, no delta fields (§11.2).
             var tasks = await adhocService.ListTasks(actor, scope, propertyId).ConfigureAwait(false);
-            response.Tasks.AddRange(tasks.Select(MapTask));
+            response.Tasks.AddRange(await ToWireListAsync(actor, tasks).ConfigureAwait(false));
             return response;
         }
 
         var delta = await adhocService.ListTasksDelta(actor, scope, propertyId, request.Cursor).ConfigureAwait(false);
-        response.Tasks.AddRange(delta.Tasks.Select(MapTask));
+        response.Tasks.AddRange(await ToWireListAsync(actor, delta.Tasks).ConfigureAwait(false));
         response.RemovedTaskIds.AddRange(delta.RemovedTaskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         response.VisibleTaskIds.AddRange(delta.VisibleTaskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         response.NextCursor = delta.NextCursor;
@@ -116,7 +115,7 @@ public class AdhocGrpcService(
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
         var task = await RunAsync(() => adhocService.GetTask(actor, taskId)).ConfigureAwait(false);
-        return new GetTaskResponse { Task = MapTask(task) };
+        return new GetTaskResponse { Task = await ToWireAsync(actor, task).ConfigureAwait(false) };
     }
 
     public override async Task<TaskResponse> CreateTask(CreateTaskRequest request, ServerCallContext context)
@@ -125,7 +124,7 @@ public class AdhocGrpcService(
         var model = MapCreateModel(request);
 
         var task = await RunAsync(() => adhocService.CreateTask(actor, model)).ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> UpdateTask(UpdateTaskRequest request, ServerCallContext context)
@@ -135,7 +134,7 @@ public class AdhocGrpcService(
         var model = MapCreateModel(request);
 
         var task = await RunAsync(() => adhocService.UpdateTask(actor, taskId, model)).ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     /// <summary>Reassign / Overdrag (spec §13.2): the full new set; a replay of the key answers with the task.</summary>
@@ -151,7 +150,7 @@ public class AdhocGrpcService(
         };
 
         var task = await RunAsync(() => adhocService.Reassign(actor, taskId, model)).ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> SetCompleted(SetCompletedRequest request, ServerCallContext context)
@@ -161,7 +160,7 @@ public class AdhocGrpcService(
 
         var task = await RunAsync(() => adhocService.SetCompleted(actor, taskId, request.Completed))
             .ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> Archive(ArchiveRequest request, ServerCallContext context)
@@ -170,7 +169,7 @@ public class AdhocGrpcService(
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
         var task = await RunAsync(() => adhocService.Archive(actor, taskId)).ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> Reopen(ReopenRequest request, ServerCallContext context)
@@ -179,7 +178,7 @@ public class AdhocGrpcService(
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
         var task = await RunAsync(() => adhocService.Reopen(actor, taskId)).ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<DeleteResponse> Delete(DeleteRequest request, ServerCallContext context)
@@ -198,7 +197,7 @@ public class AdhocGrpcService(
 
         var task = await RunAsync(() => adhocService.AddComment(actor, taskId, request.Text ?? string.Empty, NullIfEmpty(request.ClientRequestId)))
             .ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }
 
     public override async Task<TaskResponse> RemovePhoto(RemoveTaskPhotoRequest request, ServerCallContext context)
@@ -208,7 +207,45 @@ public class AdhocGrpcService(
         var photoId = ParseRequiredId(request.PhotoId, "photo_id");
 
         var task = await RunAsync(() => adhocService.RemovePhoto(actor, taskId, photoId)).ConfigureAwait(false);
-        return new TaskResponse { Task = MapTask(task) };
+        return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The app opened the task (spec §13.4). A refused task is <c>NotFound</c> like a vanished one, never
+    /// <c>PermissionDenied</c> (K2): the app's outbox drops a NotFound seen marker, while a denied one would sit in the
+    /// rejected-changes strip after the worker merely lost the task. One code for both adds no existence oracle.
+    /// </summary>
+    public override async Task<MarkSeenResponse> MarkSeen(MarkSeenRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var taskId = ParseRequiredId(request.TaskId, "task_id");
+
+        await RunVoidAsync(() => NotFoundIfDeniedAsync(taskId, () => adhocService.MarkSeen(actor, taskId)))
+            .ConfigureAwait(false);
+        return new MarkSeenResponse();
+    }
+
+    /// <summary>Whether the caller's create on the property becomes a submission (K6, spec §9.2).</summary>
+    public override async Task<CreatePolicy> GetCreatePolicy(GetCreatePolicyRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var propertyId = ParseRequiredId(request.PropertyId, "property_id");
+
+        var policy = await RunAsync(() => adhocService.GetCreatePolicy(actor, propertyId)).ConfigureAwait(false);
+        return new CreatePolicy { Locked = policy.Locked, IsLeader = policy.IsLeader, Reason = policy.Reason };
+    }
+
+    /// <summary>The worker groups with a live member on the property, in the service's (Danish) order (K7).</summary>
+    public override async Task<ListGroupsResponse> ListGroups(ListGroupsRequest request, ServerCallContext context)
+    {
+        var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
+        var propertyId = ParseRequiredId(request.PropertyId, "property_id");
+
+        var groups = await RunAsync(() => adhocService.ListGroups(actor, propertyId)).ConfigureAwait(false);
+
+        var response = new ListGroupsResponse();
+        response.Groups.AddRange(groups.Select(MapGroup));
+        return response;
     }
 
     public override async Task<ListAdhocPropertiesResponse> ListProperties(
@@ -418,6 +455,19 @@ public class AdhocGrpcService(
 
     private static string NullIfEmpty(string value) => string.IsNullOrEmpty(value) ? null : value;
 
+    /// <summary>K2: a refusal answers like a missing task.</summary>
+    private static async Task NotFoundIfDeniedAsync(int taskId, Func<Task> action)
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        catch (AdhocTaskUnauthorizedException)
+        {
+            throw new AdhocTaskNotFoundException(taskId);
+        }
+    }
+
     /// <summary>Runs a service call, mapping the typed Adhoc exceptions to RPC status codes.</summary>
     private static async Task<T> RunAsync<T>(Func<Task<T>> action)
     {
@@ -576,7 +626,30 @@ public class AdhocGrpcService(
         throw new RpcException(new Status(StatusCode.InvalidArgument, "deadline_date must be yyyy-MM-dd."));
     }
 
-    private static AdhocTask MapTask(AdhocTaskModel model)
+    /// <summary>
+    /// One task for the wire with its <c>seen_by_me</c> (K5: on every response, so a write response that replaces the
+    /// app's cached row never brings the "Ny" badge back).
+    /// </summary>
+    private async Task<AdhocTask> ToWireAsync(AdhocActor actor, AdhocTaskModel model)
+    {
+        var seen = await SeenByMeAsync(actor, [model.Id]).ConfigureAwait(false);
+        return MapTask(model, seen.Contains(model.Id));
+    }
+
+    /// <summary>The tasks for the wire, with one <see cref="IBackendConfigurationAdhocService.SeenTaskIds"/> query.</summary>
+    private async Task<List<AdhocTask>> ToWireListAsync(AdhocActor actor, IReadOnlyList<AdhocTaskModel> models)
+    {
+        var seen = await SeenByMeAsync(actor, models.Select(m => m.Id).ToList()).ConfigureAwait(false);
+        return models.Select(m => MapTask(m, seen.Contains(m.Id))).ToList();
+    }
+
+    private async Task<TaskResponse> ToTaskResponseAsync(AdhocActor actor, AdhocTaskModel model) =>
+        new() { Task = await ToWireAsync(actor, model).ConfigureAwait(false) };
+
+    private Task<IReadOnlySet<int>> SeenByMeAsync(AdhocActor actor, IReadOnlyCollection<int> taskIds) =>
+        adhocService.SeenTaskIds(actor, taskIds);
+
+    private static AdhocTask MapTask(AdhocTaskModel model, bool seenByMe)
     {
         var task = new AdhocTask
         {
@@ -597,14 +670,15 @@ public class AdhocGrpcService(
             Completed = model.Completed,
             CompletedBy = model.CompletedByWorkerId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             Archived = model.Archived,
-            // The proto enum has the base enum's numbers (WS-D P2). seen_by_me stays default until WS-K.
+            // The proto enum has the base enum's numbers (WS-D P2).
             Status = (AdhocStatus)(int)model.Status,
             CreatedByName = model.CreatedByName ?? string.Empty,
             CompletedByName = model.CompletedByName ?? string.Empty,
             EditVersion = model.EditVersion,
             DeadlineDate = model.DeadlineDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
             FolderId = model.FolderId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            UpdatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(model.UpdatedAt, DateTimeKind.Utc))
+            UpdatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(model.UpdatedAt, DateTimeKind.Utc)),
+            SeenByMe = seenByMe,
         };
 
         if (model.DeadlineTimeMinutes.HasValue) task.DeadlineTimeMinutes = model.DeadlineTimeMinutes.Value;
@@ -671,6 +745,13 @@ public class AdhocGrpcService(
         wire.AddedGroupIds.AddRange(Ids(model.AddedGroupIds));
         wire.RemovedGroupIds.AddRange(Ids(model.RemovedGroupIds));
         return wire;
+    }
+
+    private static GroupRef MapGroup(AdhocGroupModel model)
+    {
+        var group = new GroupRef { Id = model.Id.ToString(CultureInfo.InvariantCulture), Name = model.Name };
+        group.MemberSiteIds.AddRange(model.MemberSiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        return group;
     }
 
     private static AdhocTag MapTag(AdhocTagModel model) => new()
