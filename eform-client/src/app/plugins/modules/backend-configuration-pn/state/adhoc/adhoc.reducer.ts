@@ -5,6 +5,7 @@ import {
   adhocUpdatePagination,
   adhocUpdateHistoryFilters,
 } from './adhoc.actions';
+import {ADHOC_DEFAULT_PERIOD, AdhocPeriodPreset} from '../../modules/adhoc/adhoc-period.util';
 
 /** The list's four tabs (spec §18 Web 1). */
 export type AdhocListTab = 'toDistribute' | 'open' | 'done' | 'archived';
@@ -28,6 +29,11 @@ export interface AdhocFiltrationModel {
   noFolder: boolean;
   assigneeSiteId: number | null;
   assigneeGroupId: number | null;
+  /** Udførte/Arkiverede period (spec §18 Web 5); sent only on those tabs, as completedFrom/completedTo. */
+  period: AdhocPeriodPreset;
+  /** ISO dates, read only when `period` is 'custom'. */
+  periodFrom: string | null;
+  periodTo: string | null;
 }
 
 /**
@@ -75,6 +81,9 @@ export const adhocInitialState: AdhocState = {
     noFolder: false,
     assigneeSiteId: null,
     assigneeGroupId: null,
+    period: ADHOC_DEFAULT_PERIOD,
+    periodFrom: null,
+    periodTo: null,
   },
   historyFilters: {
     periodPreset: '90',

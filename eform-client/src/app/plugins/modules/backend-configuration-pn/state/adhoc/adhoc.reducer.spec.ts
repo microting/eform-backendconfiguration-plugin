@@ -24,6 +24,10 @@ describe('adhocReducer', () => {
     expect(adhocInitialState.pagination.isSortDsc).toBe(false);
     expect(adhocInitialState.pagination.pageSize).toBe(25);
     expect('hiddenColumns' in adhocInitialState).toBe(false);
+    // Udførte/Arkiverede period (WS-P): "90 dage" by default.
+    expect(adhocInitialState.filters.period).toBe('90');
+    expect(adhocInitialState.filters.periodFrom).toBeNull();
+    expect(adhocInitialState.filters.periodTo).toBeNull();
     // Mockup default chip: "90 dage" (#1095).
     expect(adhocInitialState.historyFilters.periodPreset).toBe('90');
     expect(adhocInitialState.historyFilters.customFrom).toBeNull();
@@ -51,6 +55,19 @@ describe('adhocReducer', () => {
 
       expect(state.pagination).toEqual(adhocInitialState.pagination);
       expect(state.historyFilters).toEqual(adhocInitialState.historyFilters);
+    });
+
+    it('stores the period, which survives a tab switch', () => {
+      const withPeriod = adhocReducer(
+        adhocInitialState,
+        adhocUpdateFilters({...adhocInitialState.filters, tab: 'done', period: 'custom', periodFrom: '2026-01-01', periodTo: '2026-02-01'})
+      );
+
+      const state = adhocReducer(withPeriod, adhocUpdateFilters({...withPeriod.filters, tab: 'archived'}));
+
+      expect(state.filters.period).toBe('custom');
+      expect(state.filters.periodFrom).toBe('2026-01-01');
+      expect(state.filters.periodTo).toBe('2026-02-01');
     });
 
     it('switching tab does not reset tagIds or search', () => {

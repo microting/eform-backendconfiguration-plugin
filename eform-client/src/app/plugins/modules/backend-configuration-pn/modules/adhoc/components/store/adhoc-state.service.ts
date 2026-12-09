@@ -24,6 +24,7 @@ import {
   selectAdhocFilters,
   selectAdhocPagination,
 } from '../../../../state';
+import {ADHOC_DEFAULT_TIME_ZONE, AdhocPeriodValue, adhocPeriodRange, adhocTodayIn} from '../../adhoc-period.util';
 
 /** The list's default order (spec §18), restored on every tab change. */
 const SMART_SORT = 'smart';
@@ -53,6 +54,14 @@ export function isAdhocAccessDenied(err: unknown): boolean {
   return err instanceof HttpErrorResponse && err.status === 403;
 }
 
+/**
+ * The roles that may switch the Adhoc rules and manage folders (server `IsLeaderAnywhere`: Leader, WebAdhoc, Owner).
+ * With AdhocAccessEnforced off every web user is "owner". False while `me` is unknown or refused.
+ */
+export function isAdhocLeaderRole(me: AdhocMeModel | null | undefined): boolean {
+  return !!me && (me.role === 'owner' || me.role === 'adhoc' || me.role === 'leader');
+}
+
 @Injectable({providedIn: 'root'})
 export class AdhocStateService {
   private selectAdhocFilters$ = this.store.select(selectAdhocFilters);
@@ -65,6 +74,10 @@ export class AdhocStateService {
   tags: AdhocTagModel[] = [];
   /** Set by whichever Adhoc request first gets the 403 (see isAdhocAccessDenied); the container shows the empty state. */
   accessDenied = false;
+  /** The tenant's IANA zone from `me` (spec §8): the period filter's "today" is the tenant's day, not the browser's. */
+  tenantTimeZone = ADHOC_DEFAULT_TIME_ZONE;
+  /** The clock "today" is read from; replaceable in tests. */
+  now: () => Date = () => new Date();
   private areasByProperty = new Map<number, AdhocAreaModel[]>();
   private workersByProperty = new Map<number, AdhocWorkerModel[]>();
   private allWorkers$: Observable<AdhocWorkerModel[]> | null = null;
@@ -84,6 +97,7 @@ export class AdhocStateService {
 
   resetReferenceData(): void {
     this.accessDenied = false;
+    this.tenantTimeZone = ADHOC_DEFAULT_TIME_ZONE;
     this.properties = [];
     this.tags = [];
     this.areasByProperty.clear();
@@ -97,6 +111,7 @@ export class AdhocStateService {
     if (!this.me$) {
       this.me$ = this.service.getMe().pipe(
         map((res) => (res && res.success && res.model) || null),
+        tap((me) => (this.tenantTimeZone = me?.timeZone || ADHOC_DEFAULT_TIME_ZONE)),
         shareReplay(1)
       );
     }
@@ -236,9 +251,18 @@ export class AdhocStateService {
     );
   }
 
+  /** The tenant's calendar day now (`yyyy-MM-dd`). */
+  get today(): string {
+    return adhocTodayIn(this.tenantTimeZone, this.now());
+  }
+
   private buildFiltersModel(): AdhocTaskFiltersModel {
     const f = this.currentFilters;
     const p = this.currentPagination;
+    // The period applies to Udførte and Arkiverede only; the server ignores it elsewhere, so send null there.
+    const range = f.tab === 'done' || f.tab === 'archived'
+      ? adhocPeriodRange({period: f.period, periodFrom: f.periodFrom, periodTo: f.periodTo}, this.today)
+      : null;
     return {
       propertyId: f.propertyId,
       areaId: f.areaId,
@@ -252,6 +276,8 @@ export class AdhocStateService {
       assigneeGroupId: f.assigneeGroupId,
       tagIds: [...f.tagIds],
       tagsMatchAll: f.tagLogic === 'and',
+      completedFrom: range?.from ?? null,
+      completedTo: range?.to ?? null,
       searchText: f.search || null,
       pageNumber: p.pageIndex + 1,
       pageSize: p.pageSize,
@@ -313,6 +339,11 @@ export class AdhocStateService {
         offset: 0,
       })
     );
+  }
+
+  /** Udførte/Arkiverede period chips and dates; like every filter change, back to page 1. */
+  selectPeriod(value: AdhocPeriodValue): void {
+    this.updateFilters({period: value.period, periodFrom: value.periodFrom, periodTo: value.periodTo});
   }
 
   /** Folder pane selection: a folder (with its subfolders), "Uden mappe", or neither = "Alle opgaver". */
