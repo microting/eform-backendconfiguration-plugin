@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
@@ -69,13 +68,13 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
 
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(propA.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskATitle);
+    await adhocPage.fillTitle(taskATitle);
     await adhocPage.saveDrawer(true);
     await expect(adhocPage.row(taskATitle)).toBeVisible({ timeout: 15000 });
 
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(propB.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskBTitle);
+    await adhocPage.fillTitle(taskBTitle);
     await adhocPage.saveDrawer(true);
     await expect(adhocPage.row(taskBTitle)).toBeVisible({ timeout: 15000 });
 

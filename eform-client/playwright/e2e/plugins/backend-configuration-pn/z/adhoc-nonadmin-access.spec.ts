@@ -1,5 +1,4 @@
 import { test, expect, Page } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import * as path from 'path';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
@@ -294,7 +293,7 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
 
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
+    await adhocPage.fillTitle(taskTitle);
     await adhocPage.saveDrawer(true);
     // No recipients: the task waits in Til fordeling (WS-O O7).
     await adhocPage.selectTab('toDistribute');

@@ -1,5 +1,4 @@
 import { test, expect, Page } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
@@ -53,7 +52,7 @@ test.describe.serial('Adhoc M6 list — tabs, counts and filters', () => {
     for (const title of [janesTask, otherTask, doneTask]) {
       await adhocPage.openNewTask();
       await adhocPage.selectDrawerProperty(property.name);
-      await fillInDialog(page, adhocPage.drawerTitleInput(), title);
+      await adhocPage.fillTitle(title);
       if (title !== otherTask) {
         await adhocPage.assignDrawerWorker(worker.surname as string);
       }

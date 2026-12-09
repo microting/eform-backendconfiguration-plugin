@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
@@ -58,7 +57,7 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
+    await adhocPage.fillTitle(taskTitle);
     // With a recipient the task is sent at once and is open (ny); without one it would wait in Til fordeling.
     await adhocPage.assignDrawerWorker(performer.name as string);
     await adhocPage.saveDrawer(true);

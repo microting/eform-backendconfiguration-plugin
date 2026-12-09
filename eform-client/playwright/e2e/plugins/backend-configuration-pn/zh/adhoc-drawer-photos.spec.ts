@@ -1,6 +1,5 @@
 import * as path from 'path';
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
@@ -44,7 +43,7 @@ test.describe.serial('Adhoc overblik — panel photos (#1565)', () => {
 
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
+    await adhocPage.fillTitle(taskTitle);
 
     await adhocPage.photoUploadInput().setInputFiles(PHOTO_FIXTURE);
     await expect(adhocPage.queuedPhotoThumbs()).toHaveCount(1, { timeout: UI_TIMEOUT });

@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
@@ -30,14 +29,14 @@ test.describe.serial('Adhoc drawer — Historik from events (#1575)', () => {
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), title);
+    await adhocPage.fillTitle(title);
     await adhocPage.saveDrawer(true);
     // No recipients: the new task waits in Til fordeling (WS-O O7).
     await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
 
     await adhocPage.openTask(title);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), renamed);
+    await adhocPage.fillTitle(renamed);
     await adhocPage.saveEditedDrawer();
     await expect(adhocPage.row(renamed)).toBeVisible({ timeout: UI_TIMEOUT });
 

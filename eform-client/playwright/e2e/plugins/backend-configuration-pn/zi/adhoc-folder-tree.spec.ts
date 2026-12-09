@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
@@ -48,7 +47,7 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     for (const title of [taskA, taskB, taskC]) {
       await adhocPage.openNewTask();
       await adhocPage.selectDrawerProperty(property.name);
-      await fillInDialog(page, adhocPage.drawerTitleInput(), title);
+      await adhocPage.fillTitle(title);
       await adhocPage.assignDrawerWorker(worker.surname as string);
       await adhocPage.saveDrawer(true);
     }

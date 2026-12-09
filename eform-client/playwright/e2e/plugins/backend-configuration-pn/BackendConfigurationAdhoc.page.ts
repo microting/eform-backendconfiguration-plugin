@@ -472,8 +472,8 @@ export class BackendConfigurationAdhocPage {
   }
 
   /**
-   * Fills an inline input in the folder pane (new folder, rename). These live in the page, not in a
-   * MatDialog, so `fillInDialog`'s dialog-settle wait does not apply; the value check still does.
+   * Fills an inline input in the page: the folder pane (new folder, rename) and the side panel (an `aside`, not a
+   * MatDialog - `fillInDialog` refuses fields outside a mat-dialog-container). The value check still applies.
    */
   private async fillInline(input: Locator, value: string): Promise<void> {
     await input.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
@@ -605,7 +605,7 @@ export class BackendConfigurationAdhocPage {
   }
 
   async fillTitle(title: string): Promise<void> {
-    await fillInDialog(this.page, this.drawerTitleInput(), title);
+    await this.fillInline(this.drawerTitleInput(), title);
   }
 
   drawerDescriptionTextarea(): Locator {
@@ -613,7 +613,7 @@ export class BackendConfigurationAdhocPage {
   }
 
   async fillDescription(text: string): Promise<void> {
-    await fillInDialog(this.page, this.drawerDescriptionTextarea(), text);
+    await this.fillInline(this.drawerDescriptionTextarea(), text);
   }
 
   drawerUrgentCheckbox(): Locator {
@@ -635,7 +635,7 @@ export class BackendConfigurationAdhocPage {
 
   /** "Ny etiket" + "Tilføj": creates a global tag and selects it in the draft. */
   async createDrawerTag(tagName: string): Promise<void> {
-    await fillInDialog(this.page, this.page.locator('#adhocPanelNewTag'), tagName);
+    await this.fillInline(this.page.locator('#adhocPanelNewTag'), tagName);
     await this.clickAndWaitForApi('create tag', 'POST', 'tags', this.page.locator('#adhocPanelNewTagBtn'));
     await expect(this.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
@@ -650,7 +650,7 @@ export class BackendConfigurationAdhocPage {
   /** Tildelt > Tilføj > search the person and toggle the chip (pending until Udsend / create). */
   async assignDrawerWorker(workerName: string): Promise<void> {
     await this.openAssigneePicker();
-    await fillInDialog(this.page, this.page.locator('#adhocAssigneeSearch'), workerName);
+    await this.fillInline(this.page.locator('#adhocAssigneeSearch'), workerName);
     await this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeWorker-"]').filter({ hasText: workerName }).click();
     await expect(this.page.locator('#adhocAssigneeBox .adhoc-assignee').filter({ hasText: workerName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
@@ -846,7 +846,7 @@ export class BackendConfigurationAdhocPage {
 
   /** Types `text` and presses Enter (posts at once, no Gem), awaiting `POST .../adhoc/{id}/comments`. */
   async addComment(text: string): Promise<void> {
-    await fillInDialog(this.page, this.commentComposer(), text);
+    await this.fillInline(this.commentComposer(), text);
     await Promise.all([this.waitForAdhocApi('add comment', 'POST', '\\d+/comments'), this.commentComposer().press('Enter')]);
   }
 

@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationAdhocPage, makeProperty } from '../BackendConfigurationAdhoc.page';
@@ -46,8 +45,8 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     // Create mode has no comment section: comments need an existing task.
     await expect(adhocPage.commentSection()).toHaveCount(0);
     await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), sourceTitle);
-    await fillInDialog(page, adhocPage.drawerDescriptionTextarea(), description);
+    await adhocPage.fillTitle(sourceTitle);
+    await adhocPage.fillDescription(description);
     await adhocPage.createDrawerTag(tagName);
     await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
     await adhocPage.saveDrawer(true);
@@ -93,7 +92,7 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
 
-    await fillInDialog(page, adhocPage.drawerTitleInput(), renamedCopyTitle);
+    await adhocPage.fillTitle(renamedCopyTitle);
     await adhocPage.saveEditedDrawer();
 
     // Both the source and the renamed copy are listed; the copy kept the tag.
