@@ -20,6 +20,7 @@ const NEW_KEYS = [
   'Switch the rule on?',
   'adhocOldClientsWarning',
   'Switch on',
+  'Period by archive date',
 ];
 
 /** Texts the new templates reuse; they must stay. */
@@ -75,6 +76,7 @@ describe('Adhoc M6 Regler and period texts (da + en)', () => {
     expect(enUS['adhocOldClientsWarning']).toContain('{{count}}');
     expect(da['adhocOldClientsWarning']).toContain('{{count}}');
     expect(da['Group {{id}}']).toBe('Gruppe {{id}}');
+    expect(da['Period by archive date']).toBe('Periode efter arkiveringsdato');
   });
 
   it('no WS-P template uses a key missing from enUS', async () => {

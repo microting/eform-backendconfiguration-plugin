@@ -1622,4 +1622,5 @@ export const enUS= {
   'Switch the rule on?': 'Switch the rule on?',
   'adhocOldClientsWarning': '{{count}} devices have used an old version of the Adhoc app in the last 30 days. That version does not show that a task is submitted: the people and deadline chosen there are removed without notice.',
   'Switch on': 'Switch on',
+  'Period by archive date': 'Period by archive date',
 };

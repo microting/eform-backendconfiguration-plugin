@@ -157,7 +157,7 @@ export function adhocAssigneeText(row: AdhocTaskModel, workers: AdhocWorkerModel
   return row.executionRule === 1 ? everyoneLabel : '';
 }
 
-/** AdhocEventType (base enum numbers, spec §14) -> its name; also the `data-type` of a Historik row. */
+/** AdhocEventType (base enum numbers, spec §14) -> its name; also the `data-type` of a row in a task's event list (the drawer's Historik). */
 export const ADHOC_EVENT_TYPE_NAMES: Record<number, string> = {
   1: 'Created',
   2: 'Submitted',
@@ -178,14 +178,14 @@ export const ADHOC_EVENT_TYPE_NAMES: Record<number, string> = {
   17: 'RuleApplied',
 };
 
-/** Not shown in Historik in v1 (spec §14). */
+/** Not shown in a task's event list in v1 (spec §14). */
 const HIDDEN_EVENT_TYPES = new Set(['PhotoAdded', 'PhotoRemoved', 'Deleted']);
 
 export function adhocEventTypeName(event: AdhocEventModel): string {
   return ADHOC_EVENT_TYPE_NAMES[event.type] ?? '';
 }
 
-/** True for the events Historik renders (photo and delete events are left out). */
+/** True for the events a task's event list renders (photo and delete events are left out). */
 export function isVisibleAdhocEvent(event: AdhocEventModel): boolean {
   const name = adhocEventTypeName(event);
   return !!name && !HIDDEN_EVENT_TYPES.has(name);
@@ -207,9 +207,9 @@ function tenantTime(iso: string, timeZone: string | undefined): {at: string; tim
 }
 
 /**
- * The Danish (or English) Historik line for one event (spec §14). "dig"/"you" replaces the name when the viewer is
+ * The Danish (or English) line for one event in a task's event list (spec §14). "dig"/"you" replaces the name when the viewer is
  * the actor. `siteName` resolves site ids in recipient lists; unknown ids fall back to the id. Returns '' for the
- * event types Historik does not show.
+ * event types the list does not show.
  */
 export function adhocEventText(
   event: AdhocEventModel,

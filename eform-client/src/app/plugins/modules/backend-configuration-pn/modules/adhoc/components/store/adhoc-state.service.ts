@@ -95,6 +95,15 @@ export class AdhocStateService {
   // Reference data (properties/tags global, areas/workers per property)
   // -----------------------------------------------------------------
 
+  /** A 403 from any Adhoc request shows the page's no-access state; true when `err` was that 403. */
+  markAccessDenied(err: unknown): boolean {
+    const denied = isAdhocAccessDenied(err);
+    if (denied) {
+      this.accessDenied = true;
+    }
+    return denied;
+  }
+
   resetReferenceData(): void {
     this.accessDenied = false;
     this.tenantTimeZone = ADHOC_DEFAULT_TIME_ZONE;
@@ -106,7 +115,7 @@ export class AdhocStateService {
     this.me$ = null;
   }
 
-  /** GET adhoc/me, fetched once and shared (Historik needs the viewer and the tenant zone). Null when refused. */
+  /** GET adhoc/me, fetched once and shared (the task's event list needs the viewer, the period filter the tenant zone). Null when refused. */
   getMe(): Observable<AdhocMeModel | null> {
     if (!this.me$) {
       this.me$ = this.service.getMe().pipe(
@@ -238,7 +247,7 @@ export class AdhocStateService {
         // Propagate the fetched total into the pagination slice - the
         // container binds `[pagination]` (including `total`) straight into
         // eform-pagination, so without this dispatch `[length]` stays 0 and
-        // pages past 1 are unreachable (mirrors Historik's local `total`).
+        // pages past 1 are unreachable .
         if (res && res.success && res.model) {
           this.store.dispatch(
             adhocUpdatePagination({

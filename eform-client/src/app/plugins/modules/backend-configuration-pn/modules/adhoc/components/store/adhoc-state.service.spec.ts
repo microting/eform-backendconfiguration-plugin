@@ -1,6 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {of} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
 import {AdhocStateService, isAdhocLeaderRole} from './adhoc-state.service';
 import {
   ADHOC_TAB_TO_WIRE,
@@ -205,6 +206,13 @@ describe('AdhocStateService', () => {
       expect(storeSpy.dispatch.mock.calls[0][0].payload.tab).toBe('done');
       expect(storeSpy.dispatch.mock.calls[1][0].payload.pageIndex).toBe(0);
       expect(storeSpy.dispatch.mock.calls[1][0].payload.offset).toBe(0);
+    });
+
+    it('markAccessDenied sets the flag on a 403 only', () => {
+      expect(service.markAccessDenied(new HttpErrorResponse({status: 500}))).toBe(false);
+      expect(service.accessDenied).toBe(false);
+      expect(service.markAccessDenied(new HttpErrorResponse({status: 403}))).toBe(true);
+      expect(service.accessDenied).toBe(true);
     });
 
     it('isAdhocLeaderRole_cases', () => {

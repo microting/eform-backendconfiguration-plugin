@@ -1,5 +1,5 @@
-<div class="adhoc-period" id="adhocPeriodFilter" role="group" [attr.aria-label]="'Period' | translate">
-  <span class="adhoc-period__label">{{ 'Period' | translate }}</span>
+<div class="adhoc-period" id="adhocPeriodFilter" role="group" [attr.aria-label]="labelKey | translate">
+  <span class="adhoc-period__label" id="adhocPeriodLabel">{{ labelKey | translate }}</span>
   <div class="chip-row">
     <button
       *ngFor="let p of presets"

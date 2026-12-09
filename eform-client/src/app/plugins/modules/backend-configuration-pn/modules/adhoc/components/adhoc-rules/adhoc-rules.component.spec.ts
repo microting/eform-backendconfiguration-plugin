@@ -10,7 +10,7 @@ import {Observable, Subject, of, throwError} from 'rxjs';
 import {AdhocRuleModel} from '../../../../models';
 import {BackendConfigurationPnAdhocService, BackendConfigurationPnWorkerTagsService} from '../../../../services';
 import {detectChanges} from '../../../../testing/detect-changes';
-import {AdhocStateService} from '../store';
+import {ActivatedRoute, Router} from '@angular/router';
 import {AdhocRuleEnableModalComponent} from '../adhoc-rule-enable-modal/adhoc-rule-enable-modal.component';
 import {AdhocRulesComponent} from './adhoc-rules.component';
 
@@ -25,7 +25,8 @@ describe('AdhocRulesComponent', () => {
   let adhoc: {getRules: Mock; updateSubmitOnlyRule: Mock};
   let workerTags: {getWorkerTags: Mock};
   let dialog: {open: Mock};
-  let state: {accessDenied: boolean};
+  let router: {navigate: Mock};
+  const route = {snapshot: {}};
 
   function render(
     getRules: Observable<any> = of({success: true, model: rule()}),
@@ -37,13 +38,14 @@ describe('AdhocRulesComponent', () => {
     };
     workerTags = {getWorkerTags: vi.fn().mockReturnValue(groups)};
     dialog = {open: vi.fn().mockReturnValue({afterClosed: () => of(false)})};
-    state = {accessDenied: false};
+    router = {navigate: vi.fn().mockResolvedValue(true)};
     TestBed.configureTestingModule({
       imports: [AdhocRulesComponent, NoopAnimationsModule, TranslateModule.forRoot()],
       providers: [
         {provide: BackendConfigurationPnAdhocService, useValue: adhoc},
         {provide: BackendConfigurationPnWorkerTagsService, useValue: workerTags},
-        {provide: AdhocStateService, useValue: state},
+        {provide: Router, useValue: router},
+        {provide: ActivatedRoute, useValue: route},
         {provide: MatDialog, useValue: dialog},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
       ],
@@ -100,12 +102,12 @@ describe('AdhocRulesComponent', () => {
     it('a network failure shows the error too', () => {
       render(throwError(() => new HttpErrorResponse({status: 500})));
       expect(q('#adhocRulesError')).not.toBeNull();
-      expect(state.accessDenied).toBe(false);
+      expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it('get403_setsAccessDenied', () => {
+    it('get403_goesBackToTheList', () => {
       render(throwError(() => new HttpErrorResponse({status: 403})));
-      expect(state.accessDenied).toBe(true);
+      expect(router.navigate).toHaveBeenCalledWith(['..'], {relativeTo: route});
     });
 
     it('renders nothing but the intro while loading', () => {
@@ -238,16 +240,27 @@ describe('AdhocRulesComponent', () => {
 
       expect(adhoc.getRules).toHaveBeenCalledTimes(2);
       expect(q('#adhocRuleEveryone').classList).toContain('chip-selected');
-      expect(state.accessDenied).toBe(false);
+      expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it('save_403_setsAccessDenied', () => {
+    it('save_403_goesBackToTheList', () => {
       render();
       adhoc.updateSubmitOnlyRule.mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
       clickToggle();
 
-      expect(state.accessDenied).toBe(true);
+      expect(router.navigate).toHaveBeenCalledWith(['..'], {relativeTo: route});
       expect(component.saving).toBe(false);
+    });
+
+    it('save fails and the reload fails too: the switch shows the stored rule again', () => {
+      render();
+      adhoc.updateSubmitOnlyRule.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+      adhoc.getRules.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+      clickToggle();
+
+      expect(adhoc.getRules).toHaveBeenCalledTimes(2);
+      expect(toggleButton().getAttribute('aria-checked')).toBe('false');
+      expect(q('#adhocRulesError')).not.toBeNull();
     });
 
     it('controlsDisabledWhileSaving', () => {

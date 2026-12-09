@@ -32,20 +32,34 @@ export interface AdhocPeriodRange {
   to: string;
 }
 
-const ISO_DAY = 'yyyy-MM-dd';
+/** A calendar day as `yyyy-MM-dd` (the wire and store format of the period dates). */
+export function toIsoDay(date: Date): string {
+  return format(date, 'yyyy-MM-dd');
+}
+
+/** Months back per month preset. */
+const MONTHS_BY_PRESET: Partial<Record<AdhocPeriodPreset, number>> = {'6m': 6, '12m': 12};
+
+/** One formatter per zone: `today` is read on every change detection. Null for a zone the browser does not know. */
+const dayFormatters = new Map<string, Intl.DateTimeFormat | null>();
+
+function dayFormatter(zone: string): Intl.DateTimeFormat | null {
+  if (!dayFormatters.has(zone)) {
+    let formatter: Intl.DateTimeFormat | null = null;
+    try {
+      formatter = new Intl.DateTimeFormat('en-CA', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'});
+    } catch {
+      // RangeError for an unknown zone.
+    }
+    dayFormatters.set(zone, formatter);
+  }
+  return dayFormatters.get(zone);
+}
 
 /** `now` as a calendar day (`yyyy-MM-dd`) in `timeZone`; an empty or unknown zone falls back to Europe/Copenhagen. */
 export function adhocTodayIn(timeZone: string | null | undefined, now: Date): string {
-  const dayIn = (zone: string) =>
-    new Intl.DateTimeFormat('en-CA', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
-  if (timeZone) {
-    try {
-      return dayIn(timeZone);
-    } catch {
-      // RangeError for a zone the browser does not know: use the default below.
-    }
-  }
-  return dayIn(ADHOC_DEFAULT_TIME_ZONE);
+  const formatter = (timeZone && dayFormatter(timeZone)) || dayFormatter(ADHOC_DEFAULT_TIME_ZONE);
+  return formatter.format(now);
 }
 
 /**
@@ -60,8 +74,7 @@ export function adhocPeriodRange(value: AdhocPeriodValue, today: string): AdhocP
     return from <= to ? {from, to} : {from: to, to: from};
   }
   const day = parseISO(today);
-  const start = value.period === '6m' || value.period === '12m'
-    ? subMonths(day, value.period === '6m' ? 6 : 12)
-    : subDays(day, Number(value.period) - 1);
-  return {from: format(start, ISO_DAY), to: today};
+  const months = MONTHS_BY_PRESET[value.period];
+  const start = months ? subMonths(day, months) : subDays(day, Number(value.period) - 1);
+  return {from: toIsoDay(start), to: today};
 }

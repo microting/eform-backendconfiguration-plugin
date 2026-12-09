@@ -13,6 +13,7 @@ import {
   AdhocPeriodRange,
   AdhocPeriodValue,
   adhocPeriodRange,
+  toIsoDay,
 } from '../../adhoc-period.util';
 
 /** The Fra/Til fields read and write dd.MM.yyyy (mockup Web 5); the host provides the date-fns adapter. */
@@ -35,6 +36,8 @@ export class AdhocPeriodFilterComponent implements OnChanges {
   @Input() value: AdhocPeriodValue;
   /** The tenant's day, `yyyy-MM-dd`. */
   @Input() today: string;
+  /** On Arkiverede the period is the archive date (the server filters ArchivedAt there); the label says so. */
+  @Input() archived = false;
   @Output() valueChange = new EventEmitter<AdhocPeriodValue>();
 
   readonly presets = ADHOC_PERIOD_PRESETS;
@@ -53,25 +56,30 @@ export class AdhocPeriodFilterComponent implements OnChanges {
     this.rangeText = {from: format(this.fromDate, 'dd.MM.yyyy'), to: format(this.toDate, 'dd.MM.yyyy')};
   }
 
+  get labelKey(): string {
+    return this.archived ? 'Period by archive date' : 'Period';
+  }
+
   /** The selected chip again does nothing; "Egen periode" starts from the range shown. */
   onPreset(period: AdhocPeriodPreset): void {
     if (period === this.value.period) {
       return;
     }
+    let value: AdhocPeriodValue;
     if (period === 'custom') {
-      const {from, to} = this.range;
-      this.valueChange.emit({period, periodFrom: from, periodTo: to});
-      return;
+      value = {period, periodFrom: this.range.from, periodTo: this.range.to};
+    } else {
+      value = {period, periodFrom: null, periodTo: null};
     }
-    this.valueChange.emit({period, periodFrom: null, periodTo: null});
+    this.valueChange.emit(value);
   }
 
   /** Editing a date switches to "Egen periode"; the other side keeps the date it shows. */
   onFrom(date: Date | null): void {
-    this.valueChange.emit({period: 'custom', periodFrom: date ? format(date, 'yyyy-MM-dd') : null, periodTo: this.range.to});
+    this.valueChange.emit({period: 'custom', periodFrom: date ? toIsoDay(date) : null, periodTo: this.range.to});
   }
 
   onTo(date: Date | null): void {
-    this.valueChange.emit({period: 'custom', periodFrom: this.range.from, periodTo: date ? format(date, 'yyyy-MM-dd') : null});
+    this.valueChange.emit({period: 'custom', periodFrom: this.range.from, periodTo: date ? toIsoDay(date) : null});
   }
 }

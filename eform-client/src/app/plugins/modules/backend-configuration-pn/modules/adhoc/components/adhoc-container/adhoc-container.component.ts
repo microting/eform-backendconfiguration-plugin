@@ -18,7 +18,7 @@ import {
 } from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.component';
 import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.util';
 import {AdhocFolderDeleteModalComponent, AdhocFolderDeleteModalData} from '../adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
-import {AdhocStateService, isAdhocAccessDenied, isAdhocLeaderRole} from '../store';
+import {AdhocStateService, isAdhocLeaderRole} from '../store';
 import {AdhocTaskDrawerComponent, AdhocTaskDrawerCloseResult, AdhocTaskDrawerData} from '../adhoc-task-drawer/adhoc-task-drawer.component';
 import {AdhocDeleteModalComponent} from '../adhoc-delete-modal/adhoc-delete-modal.component';
 import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
@@ -76,8 +76,11 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   // --- Folder pane (spec §12, §18 Web 7) ---
   folders: AdhocFolderModel[] = [];
   summary: AdhocFolderSummaryModel = {allOpenCount: 0, noFolderOpenCount: 0};
-  /** me.role owner/adhoc/leader. Enforcement off makes every web user "owner", so everything stays visible. */
-  canManageFolders = false;
+  /**
+   * me.role owner/adhoc/leader (the server's IsLeaderAnywhere): folder management, bulk move and Regler. Enforcement
+   * off makes every web user "owner", so everything stays visible. False until `me` loads, and when it is refused.
+   */
+  isLeader = false;
   /** Page-local selection (N10): cleared on any page, tab, filter or folder change. */
   selectedTaskIds = new Set<number>();
   /** The rows a running row drag carries (set on dragstart, read on the tree's drop). */
@@ -89,9 +92,6 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   /** True while a refresh-button reload is in flight; disables the button (#1379). */
   refreshing = false;
-
-  /** me.role owner/adhoc/leader (the server's WriteRules); false until `me` loads, and when it is refused. */
-  canSeeRules = false;
 
   /** The routed Regler component while it is active, so refresh can reload it. */
   private rulesComponent?: AdhocRulesComponent;
@@ -156,14 +156,13 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.adhocStateService.resetReferenceData();
     this.meSub$ = this.adhocStateService.getMe().subscribe({
       next: (me) => {
-        this.canManageFolders = isAdhocLeaderRole(me);
-        this.canSeeRules = isAdhocLeaderRole(me);
-        // An employee (or a refused `me`) who opened …/rules directly lands on the list.
-        if (!this.canSeeRules && this.isRulesView) {
-          this.router.navigate(['./'], {relativeTo: this.route});
-        }
+        this.isLeader = isAdhocLeaderRole(me);
+        this.leaveRulesUnlessLeader();
       },
-      error: (err: unknown) => this.onAdhocError(err),
+      error: (err: unknown) => {
+        this.onAdhocError(err);
+        this.leaveRulesUnlessLeader();
+      },
     });
     this.loadFolders();
     this.langSub$ = this.translate.onLangChange.subscribe(() => this.rebuildBulkMoveItems());
@@ -181,6 +180,23 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   // `route.snapshot` is replaced on every navigation (including browser
   // back/forward), so the getter follows the URL without a router-events
   // subscription.
+  /** The list tab shown as selected: none while Regler is open. */
+  get selectedTab(): AdhocListTab | null {
+    return this.isRulesView ? null : this.activeTab;
+  }
+
+  /** Regler's place in the roving tab order: after the list tabs (its button is rendered after them). */
+  get rulesTabIndex(): number {
+    return this.tabs.length;
+  }
+
+  /** An employee, or a `me` that failed, on …/rules lands on the list (the outlet waits for `isLeader`). */
+  private leaveRulesUnlessLeader(): void {
+    if (!this.isLeader && this.isRulesView) {
+      this.router.navigate(['./'], {relativeTo: this.route});
+    }
+  }
+
   get isRulesView(): boolean {
     return this.route.snapshot.firstChild?.routeConfig?.path === 'rules';
   }
@@ -234,7 +250,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /** Tablist keyboard behaviour: arrows, Home and End select a tab and move focus to it (roving tabindex). */
   onTabKeydown(event: KeyboardEvent, index: number): void {
     this.roving(event, index, this.tabOptions, (next) =>
-      next < this.tabs.length ? this.onTabSelect(this.tabs[next].tab) : this.onRulesTab());
+      next === this.rulesTabIndex ? this.onRulesTab() : this.onTabSelect(this.tabs[next].tab));
   }
 
   tabCount(tab: AdhocListTab): number {
@@ -274,9 +290,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   /** A 403 shows the no-access state; any other failure was already shown by HttpErrorInterceptor. */
   private onAdhocError(err: unknown): void {
-    if (isAdhocAccessDenied(err)) {
-      this.adhocStateService.accessDenied = true;
-    }
+    this.adhocStateService.markAccessDenied(err);
   }
 
   updateTable(): Subscription {

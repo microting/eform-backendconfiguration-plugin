@@ -20,6 +20,15 @@ import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocSe
 import {BehaviorSubject} from 'rxjs';
 import {By} from '@angular/platform-browser';
 
+/** AdhocStateService.markAccessDenied as the stubs need it: the 403 sets the stub's flag. */
+function denyOn403(this: {accessDenied?: boolean}, err: unknown): boolean {
+  const denied = err instanceof HttpErrorResponse && err.status === 403;
+  if (denied) {
+    this.accessDenied = true;
+  }
+  return denied;
+}
+
 /** The folders service as the container sees it: an empty tree unless a test says otherwise. */
 function foldersServiceStub(): any {
   return {
@@ -38,12 +47,12 @@ import {detectChanges} from '../../../../testing/detect-changes';
 import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
 
 /**
- * Spy-provider unit test for `AdhocContainerComponent`. Authored, not run -
- * jest runs from the host frontend only (repo convention).
+ * Spy-provider unit test for `AdhocContainerComponent`, run through the
+ * host's `ng test`.
  *
- * Uses TestBed.runInInjectionContext rather than the `new Component(...)`
- * idiom of adhoc-history.component.spec.ts, because this component uses
- * inject() field injection and has no constructor.
+ * Uses TestBed.runInInjectionContext rather than `new Component(...)`,
+ * because this component uses inject() field injection and has no
+ * constructor.
  */
 describe('AdhocContainerComponent', () => {
   let adhocServiceSpy: any;
@@ -59,6 +68,7 @@ describe('AdhocContainerComponent', () => {
       loadProperties: vi.fn().mockReturnValue(of([])),
       loadTags: vi.fn().mockReturnValue(of([])),
       resetReferenceData: vi.fn(),
+      markAccessDenied: denyOn403,
       getMe: vi.fn().mockReturnValue(of(null)),
       selectFolder: vi.fn(),
       currentFilters: {tab: 'open'},
@@ -245,6 +255,7 @@ describe('AdhocContainerComponent — Regler tab and route', () => {
       loadProperties: vi.fn().mockReturnValue(of([])),
       loadTags: vi.fn().mockReturnValue(of([])),
       resetReferenceData: vi.fn(),
+      markAccessDenied: denyOn403,
       getMe: vi.fn().mockReturnValue(me instanceof Error ? throwError(() => me) : of(me)),
       selectFolder: vi.fn(),
       selectTab: vi.fn().mockImplementation((t: string) => (stateStub.currentFilters = {...stateStub.currentFilters, tab: t})),
@@ -351,9 +362,21 @@ describe('AdhocContainerComponent — Regler tab and route', () => {
     expect(stateStub.selectTab).toHaveBeenCalledWith('done');
   });
 
-  it('employeeOnRulesUrl_isSentToTheList', () => {
+  it('employeeOnRulesUrl_isSentToTheList, and the Regler outlet is never rendered for them', () => {
     render({role: 'employee'}, 'rules');
     expect(routerSpy.navigate).toHaveBeenCalledWith(['./'], {relativeTo: routeStub});
+    expect(q('router-outlet')).toBeNull();
+  });
+
+  it('the Regler outlet waits for me', () => {
+    render(null, 'rules');
+    expect(q('router-outlet')).toBeNull();
+  });
+
+  it('a failed me (not 403) on the rules URL also lands on the list', () => {
+    render(new HttpErrorResponse({status: 500}), 'rules');
+    expect(routerSpy.navigate).toHaveBeenCalledWith(['./'], {relativeTo: routeStub});
+    expect(stateStub.accessDenied).toBeUndefined();
   });
 
   it('a leader on the rules URL stays there', () => {
@@ -384,6 +407,7 @@ describe('AdhocContainerComponent — Regler tab and route', () => {
       expect(row).not.toBeNull();
       expect(row.properties['value']).toEqual({tab: t, period: '90', periodFrom: null, periodTo: null});
       expect(row.properties['today']).toBe('2026-12-08');
+      expect(row.properties['archived']).toBe(t === 'archived');
       fixture.destroy();
       TestBed.resetTestingModule();
     }
@@ -435,6 +459,7 @@ describe('AdhocContainerComponent — no access (403)', () => {
             loadProperties,
             loadTags,
             resetReferenceData: vi.fn(),
+            markAccessDenied: denyOn403,
             getMe: vi.fn().mockReturnValue(of(null)),
             selectFolder: vi.fn(),
             currentFilters: {tab: 'open'},
@@ -508,6 +533,7 @@ describe('AdhocContainerComponent — tabs', () => {
       loadProperties: vi.fn().mockReturnValue(of([])),
       loadTags: vi.fn().mockReturnValue(of([])),
       resetReferenceData: vi.fn(),
+      markAccessDenied: denyOn403,
       getMe: vi.fn().mockReturnValue(of(null)),
       selectFolder: vi.fn(),
       selectTab: vi.fn().mockImplementation((t: string) => (stateStub.currentFilters = {...stateStub.currentFilters, tab: t})),
@@ -637,6 +663,7 @@ describe('AdhocContainerComponent — folder pane', () => {
       loadProperties: vi.fn().mockReturnValue(of([])),
       loadTags: vi.fn().mockReturnValue(of([])),
       resetReferenceData: vi.fn(),
+      markAccessDenied: denyOn403,
       getMe: vi.fn().mockReturnValue(of(me)),
       selectFolder: vi.fn(),
       selectTab: vi.fn(),
@@ -706,7 +733,7 @@ describe('AdhocContainerComponent — folder pane', () => {
 
   it('ownerRole_enforcementOff_showsManagementAndBulk', () => {
     render({role: 'owner'});
-    expect(component.canManageFolders).toBe(true);
+    expect(component.isLeader).toBe(true);
     expect(tree().properties['canManage']).toBe(true);
     expect(table().properties['canManage']).toBe(true);
     // Tag popup and area admin live in the filters row, which stays.
@@ -720,7 +747,7 @@ describe('AdhocContainerComponent — folder pane', () => {
 
   it('employeeRole_treeReadOnly_noCheckboxes', () => {
     render({role: 'employee'});
-    expect(component.canManageFolders).toBe(false);
+    expect(component.isLeader).toBe(false);
     expect(tree().properties['canManage']).toBe(false);
     expect(table().properties['canManage']).toBe(false);
 
@@ -731,7 +758,7 @@ describe('AdhocContainerComponent — folder pane', () => {
 
   it('meRefused_treeReadOnly_listStillShown', () => {
     render(null);
-    expect(component.canManageFolders).toBe(false);
+    expect(component.isLeader).toBe(false);
     expect(fixture.nativeElement.querySelector('#main-list-view')).not.toBeNull();
     expect(table()).not.toBeNull();
   });

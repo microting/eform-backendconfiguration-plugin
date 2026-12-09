@@ -30,6 +30,8 @@ describe('AdhocPeriodFilterComponent', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', {
       '90 days': '90 dage',
+      Period: 'Periode',
+      'Period by archive date': 'Periode efter arkiveringsdato',
       'Active period': 'Aktiv periode',
       '{{from}} to {{to}} inclusive of both days': '{{from}} — {{to}} (inkl. begge dage).',
     });
@@ -100,6 +102,15 @@ describe('AdhocPeriodFilterComponent', () => {
     const line = el().querySelector('#adhocPeriodActive');
     expect(line.getAttribute('aria-live')).toBe('polite');
     expect(line.textContent.trim()).toBe('Aktiv periode: 10.09.2026 — 08.12.2026 (inkl. begge dage).');
+  });
+
+  it('names the archive date on Arkiverede', () => {
+    render();
+    expect(el().querySelector('#adhocPeriodLabel').textContent.trim()).toBe('Periode');
+    fixture.componentRef.setInput('archived', true);
+    detectChanges(fixture);
+    expect(el().querySelector('#adhocPeriodLabel').textContent.trim()).toBe('Periode efter arkiveringsdato');
+    expect(el().querySelector('#adhocPeriodFilter').getAttribute('aria-label')).toBe('Periode efter arkiveringsdato');
   });
 
   it('follows a new value from the container', () => {

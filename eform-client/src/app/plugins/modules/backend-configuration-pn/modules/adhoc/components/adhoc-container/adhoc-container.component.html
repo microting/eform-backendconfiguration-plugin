@@ -53,9 +53,9 @@
       class="tab"
       id="adhocTab-{{ t.tab }}"
       aria-controls="adhocTabPanel"
-      [class.tab--active]="!isRulesView && activeTab === t.tab"
-      [attr.aria-selected]="!isRulesView && activeTab === t.tab"
-      [attr.tabindex]="!isRulesView && activeTab === t.tab ? 0 : -1"
+      [class.tab--active]="selectedTab === t.tab"
+      [attr.aria-selected]="selectedTab === t.tab"
+      [attr.tabindex]="selectedTab === t.tab ? 0 : -1"
       (click)="onTabSelect(t.tab)"
       (keydown)="onTabKeydown($event, i)"
     >
@@ -70,7 +70,7 @@
     </button>
     <button
       #tabOption
-      *ngIf="canSeeRules"
+      *ngIf="isLeader"
       type="button"
       role="tab"
       class="tab adhoc-tab--end"
@@ -80,7 +80,7 @@
       [attr.aria-selected]="isRulesView"
       [attr.tabindex]="isRulesView ? 0 : -1"
       (click)="onRulesTab()"
-      (keydown)="onTabKeydown($event, tabs.length)"
+      (keydown)="onTabKeydown($event, rulesTabIndex)"
     >
       <mat-icon aria-hidden="true">rule</mat-icon>
       <span>{{ 'Rules' | translate }}</span>
@@ -93,6 +93,7 @@
   *ngIf="showPeriod && !accessDenied"
   [value]="adhocStateService.currentFilters"
   [today]="today"
+  [archived]="activeTab === 'archived'"
   (valueChange)="onPeriodChange($event)"
 ></app-adhoc-period-filter>
 
@@ -108,7 +109,7 @@
     [allCount]="summary.allOpenCount"
     [noFolderCount]="summary.noFolderOpenCount"
     [selection]="folderSelection"
-    [canManage]="canManageFolders"
+    [canManage]="isLeader"
     [taskDragCount]="draggedTaskIds.length"
     (selectionChange)="onFolderSelection($event)"
     (createFolder)="onCreateFolder($event)"
@@ -119,7 +120,7 @@
   ></app-adhoc-folder-tree>
 
   <div class="adhoc-center" id="adhocTabPanel" role="tabpanel" [attr.aria-labelledby]="'adhocTab-' + activeTab">
-    <div class="archive-selbar" id="adhocBulkBar" *ngIf="canManageFolders && selectedTaskIds.size">
+    <div class="archive-selbar" id="adhocBulkBar" *ngIf="isLeader && selectedTaskIds.size">
       <strong>{{ '{{count}} selected' | translate: {count: selectedTaskIds.size} }}</strong>
       <span class="helper-text">{{ 'Drag them into a folder, or' | translate }}</span>
       <mtx-select
@@ -145,7 +146,7 @@
 
     <app-adhoc-table
       [tasks]="tasks"
-      [canManage]="canManageFolders"
+      [canManage]="isLeader"
       [selectedIds]="selectedTaskIds"
       (selectionChange)="onSelectionChange($event)"
       (rowDragStart)="onRowDragStart($event)"
@@ -166,7 +167,8 @@
   </div>
 </div>
 
-<!-- Kept mounted (the route stays), only hidden while the no-access state shows. -->
-<div [hidden]="accessDenied">
+<!-- Regler's outlet, only for leaders: an employee who opens …/rules never sees it before `me` answers and the
+     container sends them to the list. Kept mounted while the no-access state shows, only hidden. -->
+<div *ngIf="isLeader" [hidden]="accessDenied">
   <router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
 </div>
