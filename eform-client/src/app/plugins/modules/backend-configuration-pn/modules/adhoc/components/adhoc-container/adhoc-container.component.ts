@@ -501,6 +501,18 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.panel = next;
   }
 
+  /**
+   * For the route's CanDeactivate guard: true when nothing would be lost; otherwise the panel asks
+   * "Kassér ændringer?" and the answer resolves the promise (Kassér = leave, Annullér = stay).
+   */
+  canLeave(): boolean | Promise<boolean> {
+    const panel = this.panelRef;
+    if (!panel?.hasUnsavedWork) {
+      return true;
+    }
+    return new Promise<boolean>((resolve) => panel.requestLeave(() => resolve(true), () => resolve(false)));
+  }
+
   onViewTask(task: AdhocTaskModel): void {
     this.openPanel(task.id);
   }

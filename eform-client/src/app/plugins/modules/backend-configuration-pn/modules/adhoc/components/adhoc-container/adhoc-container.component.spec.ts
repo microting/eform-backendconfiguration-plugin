@@ -101,10 +101,11 @@ describe('AdhocContainerComponent', () => {
   describe('side panel (WS-O)', () => {
     /** A panel stand-in: `blocks` = it has unsaved work and holds the leave until "Kassér". */
     const panelStub = (blocks: boolean) => {
-      const stub: any = {pendingLeave: null as null | (() => void)};
-      stub.requestLeave = vi.fn((proceed: () => void) => {
+      const stub: any = {pendingLeave: null as null | (() => void), pendingStay: null as null | (() => void), hasUnsavedWork: blocks};
+      stub.requestLeave = vi.fn((proceed: () => void, stay?: () => void) => {
         if (blocks) {
           stub.pendingLeave = proceed;
+          stub.pendingStay = stay ?? null;
           return false;
         }
         proceed();
@@ -112,6 +113,35 @@ describe('AdhocContainerComponent', () => {
       });
       return stub;
     };
+
+    it('canLeave_withoutUnsavedWork_isTrue', () => {
+      expect(component.canLeave()).toBe(true);
+      component.panelRef = panelStub(false);
+      expect(component.canLeave()).toBe(true);
+    });
+
+    it('canLeave_withUnsavedWork_waitsForTheAnswer', async () => {
+      const stub = panelStub(true);
+      component.panelRef = stub;
+      const kept = component.canLeave() as Promise<boolean>;
+      stub.pendingStay();
+      await expect(kept).resolves.toBe(false);
+
+      const left = component.canLeave() as Promise<boolean>;
+      stub.pendingLeave();
+      await expect(left).resolves.toBe(true);
+    });
+
+    it('viewSwitch_toHistorik_asksThePanelFirst', () => {
+      const router = TestBed.inject(Router) as any;
+      router.navigate = vi.fn();
+      const stub = panelStub(true);
+      component.panelRef = stub;
+      component.onViewModeChange('history');
+      expect(router.navigate).not.toHaveBeenCalled();
+      stub.pendingLeave();
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+    });
 
     it('rowClick_opensPanelForThatTask', () => {
       component.onViewTask({id: 42, title: 'Skift pære'} as any);

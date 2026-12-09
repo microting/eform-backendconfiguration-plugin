@@ -1,6 +1,7 @@
 import {NgModule} from '@angular/core';
 import {RouterModule, Routes} from '@angular/router';
 import {AdhocContainerComponent, AdhocRulesComponent} from './components';
+import {adhocLeaveGuard} from './adhoc-leave.guard';
 
 // The list (filters, folder pane, table) is embedded directly in
 // AdhocContainerComponent's own template rather than as a routed child (see
@@ -12,6 +13,7 @@ export const routes: Routes = [
   {
     path: '',
     component: AdhocContainerComponent,
+    canDeactivate: [adhocLeaveGuard],
     children: [
       {path: 'rules', component: AdhocRulesComponent},
       {path: 'history', redirectTo: '', pathMatch: 'full'},
