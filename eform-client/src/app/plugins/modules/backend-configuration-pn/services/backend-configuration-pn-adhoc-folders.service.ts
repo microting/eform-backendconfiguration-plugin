@@ -7,6 +7,7 @@ import {
   AdhocFolderDeleteResult,
   AdhocFolderModel,
   AdhocFolderMoveModel,
+  AdhocFolderSummaryModel,
   AdhocTasksMoveModel,
   AdhocTasksMoveResult,
 } from '../models';
@@ -14,6 +15,7 @@ import {
 /** Routes of AdhocFoldersController.cs (Adhoc M6, spec §17.1). */
 export const BackendConfigurationPnAdhocFoldersMethods = {
   Folders: 'api/backend-configuration-pn/adhoc/folders',
+  FolderSummary: 'api/backend-configuration-pn/adhoc/folders/summary',
   MoveTasks: 'api/backend-configuration-pn/adhoc/tasks/move',
 };
 
@@ -27,6 +29,11 @@ export class BackendConfigurationPnAdhocFoldersService {
 
   getFolders(): Observable<OperationDataResult<AdhocFolderModel[]>> {
     return this.apiBaseService.get(BackendConfigurationPnAdhocFoldersMethods.Folders);
+  }
+
+  /** Open counts for the tree's fixed rows "Alle opgaver" and "Uden mappe". */
+  getFolderSummary(): Observable<OperationDataResult<AdhocFolderSummaryModel>> {
+    return this.apiBaseService.get(BackendConfigurationPnAdhocFoldersMethods.FolderSummary);
   }
 
   createFolder(model: AdhocFolderCreateModel): Observable<OperationDataResult<AdhocFolderModel>> {

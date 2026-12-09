@@ -31,6 +31,13 @@ describe('BackendConfigurationPnAdhocFoldersService', () => {
     expect(api.get).toHaveBeenCalledWith(folders);
   });
 
+  it('getFolderSummary GETs folders/summary', () => {
+    service.getFolderSummary().subscribe();
+
+    expect(BackendConfigurationPnAdhocFoldersMethods.FolderSummary).toBe(`${folders}/summary`);
+    expect(api.get).toHaveBeenCalledWith(`${folders}/summary`);
+  });
+
   it('createFolder POSTs the name and parent to folders', () => {
     const model = {name: 'Drift', parentId: 4};
 

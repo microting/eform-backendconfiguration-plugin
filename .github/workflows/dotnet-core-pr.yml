@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh]
+        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -309,6 +309,14 @@ jobs:
       with:
         name: tail-bite-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/tail-bite/
+        retention-days: 7
+        if-no-files-found: ignore
+    - name: Archive adhoc list screenshots
+      if: always() && matrix.test == 'zi'
+      uses: actions/upload-artifact@v4
+      with:
+        name: adhoc-list-screenshots
+        path: eform-angular-frontend/eform-client/playwright-results/adhoc-list/
         retention-days: 7
         if-no-files-found: ignore
   test-dotnet:

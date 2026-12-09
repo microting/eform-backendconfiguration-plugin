@@ -3,7 +3,6 @@ import {adhocReducer, adhocInitialState, AdhocFiltrationModel, AdhocHistoryFiltr
 import {
   adhocUpdateFilters,
   adhocUpdatePagination,
-  adhocUpdateHiddenColumns,
   adhocUpdateHistoryFilters,
 } from './adhoc.actions';
 import {CommonPaginationState} from 'src/app/common/models';
@@ -14,11 +13,17 @@ describe('adhocReducer', () => {
     expect(state).toEqual(adhocInitialState);
   });
 
-  it('initial state defaults to status "open", sort "CreatedAt" desc, no hidden columns, period "90"', () => {
-    expect(adhocInitialState.filters.status).toBe('open');
-    expect(adhocInitialState.pagination.sort).toBe('CreatedAt');
-    expect(adhocInitialState.pagination.isSortDsc).toBe(true);
-    expect(adhocInitialState.hiddenColumns).toEqual([]);
+  it('initial state defaults to tab "open", the smart sort, page size 25, no hidden columns, period "90"', () => {
+    expect(adhocInitialState.filters.tab).toBe('open');
+    expect(adhocInitialState.filters.folderId).toBeNull();
+    expect(adhocInitialState.filters.noFolder).toBe(false);
+    expect(adhocInitialState.filters.assigneeSiteId).toBeNull();
+    expect(adhocInitialState.filters.assigneeGroupId).toBeNull();
+    expect('status' in adhocInitialState.filters).toBe(false);
+    expect(adhocInitialState.pagination.sort).toBe('smart');
+    expect(adhocInitialState.pagination.isSortDsc).toBe(false);
+    expect(adhocInitialState.pagination.pageSize).toBe(25);
+    expect('hiddenColumns' in adhocInitialState).toBe(false);
     // Mockup default chip: "90 dage" (#1095).
     expect(adhocInitialState.historyFilters.periodPreset).toBe('90');
     expect(adhocInitialState.historyFilters.customFrom).toBeNull();
@@ -35,21 +40,20 @@ describe('adhocReducer', () => {
       const state = adhocReducer(adhocInitialState, adhocUpdateFilters(payload));
 
       expect(state.filters.search).toBe('leak');
-      expect(state.filters.status).toBe('open');
+      expect(state.filters.tab).toBe('open');
       expect(state.filters.tagLogic).toBe('or');
     });
 
-    it('does not mutate pagination, hiddenColumns or historyFilters', () => {
-      const payload: AdhocFiltrationModel = {...adhocInitialState.filters, status: 'completed'};
+    it('does not mutate pagination or historyFilters', () => {
+      const payload: AdhocFiltrationModel = {...adhocInitialState.filters, tab: 'done'};
 
       const state = adhocReducer(adhocInitialState, adhocUpdateFilters(payload));
 
       expect(state.pagination).toEqual(adhocInitialState.pagination);
-      expect(state.hiddenColumns).toEqual(adhocInitialState.hiddenColumns);
       expect(state.historyFilters).toEqual(adhocInitialState.historyFilters);
     });
 
-    it('switching status does not reset tagIds or search', () => {
+    it('switching tab does not reset tagIds or search', () => {
       const withSearch = adhocReducer(
         adhocInitialState,
         adhocUpdateFilters({...adhocInitialState.filters, search: 'roof', tagIds: [1, 2]})
@@ -57,10 +61,10 @@ describe('adhocReducer', () => {
 
       const state = adhocReducer(
         withSearch,
-        adhocUpdateFilters({...withSearch.filters, status: 'archived'})
+        adhocUpdateFilters({...withSearch.filters, tab: 'archived'})
       );
 
-      expect(state.filters.status).toBe('archived');
+      expect(state.filters.tab).toBe('archived');
       expect(state.filters.search).toBe('roof');
       expect(state.filters.tagIds).toEqual([1, 2]);
     });
@@ -81,30 +85,13 @@ describe('adhocReducer', () => {
       expect(state.pagination.pageSize).toBe(25);
     });
 
-    it('does not mutate filters, hiddenColumns or historyFilters', () => {
+    it('does not mutate filters or historyFilters', () => {
       const payload: CommonPaginationState = {...adhocInitialState.pagination, sort: 'Title', isSortDsc: false};
 
       const state = adhocReducer(adhocInitialState, adhocUpdatePagination(payload));
 
       expect(state.filters).toEqual(adhocInitialState.filters);
-      expect(state.hiddenColumns).toEqual(adhocInitialState.hiddenColumns);
       expect(state.historyFilters).toEqual(adhocInitialState.historyFilters);
-    });
-  });
-
-  describe('adhocUpdateHiddenColumns', () => {
-    it('replaces hiddenColumns wholesale (not a merge)', () => {
-      const withColumns = adhocReducer(adhocInitialState, adhocUpdateHiddenColumns(['propertyName', 'areaName']));
-      expect(withColumns.hiddenColumns).toEqual(['propertyName', 'areaName']);
-
-      const state = adhocReducer(withColumns, adhocUpdateHiddenColumns(['tags']));
-      expect(state.hiddenColumns).toEqual(['tags']);
-    });
-
-    it('an empty array clears all hidden columns', () => {
-      const withColumns = adhocReducer(adhocInitialState, adhocUpdateHiddenColumns(['propertyName']));
-      const state = adhocReducer(withColumns, adhocUpdateHiddenColumns([]));
-      expect(state.hiddenColumns).toEqual([]);
     });
   });
 
@@ -134,14 +121,13 @@ describe('adhocReducer', () => {
       expect(state.filters.tagLogic).toBe('or');
     });
 
-    it('does not mutate filters, pagination or hiddenColumns', () => {
+    it('does not mutate filters or pagination', () => {
       const payload: AdhocHistoryFiltrationModel = {...adhocInitialState.historyFilters, propertyId: 7};
 
       const state = adhocReducer(adhocInitialState, adhocUpdateHistoryFilters(payload));
 
       expect(state.filters).toEqual(adhocInitialState.filters);
       expect(state.pagination).toEqual(adhocInitialState.pagination);
-      expect(state.hiddenColumns).toEqual(adhocInitialState.hiddenColumns);
     });
   });
 });

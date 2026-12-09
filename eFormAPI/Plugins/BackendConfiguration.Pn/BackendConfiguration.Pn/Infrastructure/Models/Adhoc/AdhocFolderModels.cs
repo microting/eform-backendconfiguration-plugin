@@ -22,6 +22,16 @@ public sealed class AdhocFolderModel
     public int OpenCountInclSub { get; set; }
 }
 
+/// <summary>GET adhoc/folders/summary: open counts for "Alle opgaver" and "Uden mappe" in the caller's scope.</summary>
+public sealed class AdhocFolderSummaryModel
+{
+    /// <summary>Live New/InProgress tasks in every folder and in none.</summary>
+    public int AllOpenCount { get; set; }
+
+    /// <summary>Live New/InProgress tasks without a folder.</summary>
+    public int NoFolderOpenCount { get; set; }
+}
+
 public sealed class AdhocFolderCreateModel
 {
     public string Name { get; set; } = "";

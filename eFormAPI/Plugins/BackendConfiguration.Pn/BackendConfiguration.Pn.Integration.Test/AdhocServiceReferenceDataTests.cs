@@ -252,6 +252,68 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
     }
 
     /// <summary>
+    /// WS-N: the web list's "Tildelt" filter asks without a property and gets the workers of every property the
+    /// caller can see (ListProperties), each once; a property outside the caller's reach contributes nobody.
+    /// </summary>
+    [Test]
+    public async Task ListWorkers_WithoutProperty_ReturnsWorkersOfEveryVisibleProperty_Distinct()
+    {
+        var propertyA = await CreatePropertyAsync();
+        var propertyB = await CreatePropertyAsync();
+        var hidden = await CreatePropertyAsync();
+        await GrantPropertyAccessAsync(propertyA.Id, 1);
+        await GrantPropertyAccessAsync(propertyB.Id, 1);
+
+        var core = await GetCore();
+        var sdkDbContext = core.DbContextHelper.GetDbContext();
+        var onBoth = await SeedSdkSiteWithWorkerAsync(sdkDbContext, $"Jane Doe {Guid.NewGuid():N}", resigned: false);
+        var onB = await SeedSdkSiteWithWorkerAsync(sdkDbContext, $"Søren Ærø {Guid.NewGuid():N}", resigned: false);
+        var onHidden = await SeedSdkSiteWithWorkerAsync(sdkDbContext, $"John Roe {Guid.NewGuid():N}", resigned: false);
+        await GrantPropertyAccessAsync(propertyA.Id, onBoth);
+        await GrantPropertyAccessAsync(propertyB.Id, onBoth);
+        await GrantPropertyAccessAsync(propertyB.Id, onB);
+        await GrantPropertyAccessAsync(hidden.Id, onHidden);
+
+        var coreHelper = Substitute.For<IEFormCoreService>();
+        coreHelper.GetCore().Returns(Task.FromResult(core));
+        var sut = CreateSut(coreHelper);
+
+        foreach (var propertyId in new int?[] { null, 0 })
+        {
+            var ids = (await sut.ListWorkers(AdhocTestKit.Worker(1), propertyId)).Select(w => w.WorkerId).ToList();
+
+            Assert.That(ids.Count(id => id == onBoth), Is.EqualTo(1), "a worker on two visible properties is listed once");
+            Assert.That(ids, Does.Contain(onB));
+            Assert.That(ids, Does.Not.Contain(onHidden), "a property the caller cannot see contributes nobody");
+        }
+    }
+
+    [Test]
+    public async Task ListWorkers_WithProperty_Unchanged()
+    {
+        var propertyA = await CreatePropertyAsync();
+        var propertyB = await CreatePropertyAsync();
+        await GrantPropertyAccessAsync(propertyA.Id, 1);
+        await GrantPropertyAccessAsync(propertyB.Id, 1);
+
+        var core = await GetCore();
+        var sdkDbContext = core.DbContextHelper.GetDbContext();
+        var onA = await SeedSdkSiteWithWorkerAsync(sdkDbContext, $"Jane Doe {Guid.NewGuid():N}", resigned: false);
+        var onB = await SeedSdkSiteWithWorkerAsync(sdkDbContext, $"John Roe {Guid.NewGuid():N}", resigned: false);
+        await GrantPropertyAccessAsync(propertyA.Id, onA);
+        await GrantPropertyAccessAsync(propertyB.Id, onB);
+
+        var coreHelper = Substitute.For<IEFormCoreService>();
+        coreHelper.GetCore().Returns(Task.FromResult(core));
+        var sut = CreateSut(coreHelper);
+
+        var ids = (await sut.ListWorkers(AdhocTestKit.Worker(1), propertyA.Id)).Select(w => w.WorkerId).ToList();
+
+        Assert.That(ids, Does.Contain(onA));
+        Assert.That(ids, Does.Not.Contain(onB));
+    }
+
+    /// <summary>
     /// Seeds the SDK Site + Worker + SiteWorker triple real device-user creation
     /// leaves behind, through the CORE's own post-migration DbContext (the fixture's
     /// bootstrap SQL creates <c>Workers</c> without <c>Resigned</c>/<c>ResignedAtDate</c>,

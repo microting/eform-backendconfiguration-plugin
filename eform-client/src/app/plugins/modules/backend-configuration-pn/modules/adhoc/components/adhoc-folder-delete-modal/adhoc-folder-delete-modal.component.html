@@ -1,0 +1,14 @@
+<h3 mat-dialog-title id="adhocFolderDeleteTitle">{{ 'Delete the folder "{{name}}"?' | translate: {name: data.name} }}</h3>
+<div mat-dialog-content>
+  <p id="adhocFolderDeleteText">
+    {{ '{{folders}} folders and {{tasks}} tasks are affected. The tasks are moved to "No folder".' | translate: {folders: data.folderCount, tasks: data.movedTaskCount} }}
+  </p>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end">
+  <button type="button" class="btn-cancel" id="adhocFolderDeleteCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-delete" id="adhocFolderDeleteConfirmBtn" (click)="confirm()">
+    {{ 'Delete' | translate }}
+  </button>
+</div>

@@ -12,6 +12,14 @@ export interface AdhocFolderModel {
   openCountInclSub: number;
 }
 
+/** `GET adhoc/folders/summary`: open counts of the tree's two fixed rows, in the same scope as the tree. */
+export interface AdhocFolderSummaryModel {
+  /** "Alle opgaver": every folder and none. */
+  allOpenCount: number;
+  /** "Uden mappe". */
+  noFolderOpenCount: number;
+}
+
 export interface AdhocFolderCreateModel {
   name: string;
   /** null = top level; a level-3 parent creates a sibling of it. */

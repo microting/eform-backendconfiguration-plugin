@@ -1,144 +1,234 @@
-import {describe, it, expect} from 'vitest';
-import {
-  assignedToDisplay,
-  deadlineVisual,
-  resolveAreaName,
-  resolvePropertyName,
-  resolveTagNames,
-  resolveWorkerName,
-  resolveWorkerNames,
-} from '../../adhoc-display.util';
-import {AdhocAreaModel, AdhocPropertyModel, AdhocTagModel, AdhocWorkerModel} from '../../../../models';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {of} from 'rxjs';
+import {NO_ERRORS_SCHEMA} from '@angular/core';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
+import {TranslateModule} from '@ngx-translate/core';
+import {AdhocTaskModel, AdhocTaskStatus} from '../../../../models';
+import {AdhocStateService} from '../store';
+import {detectChanges} from '../../../../testing/detect-changes';
+import {AdhocTableComponent} from './adhoc-table.component';
+import {ADHOC_TASKS_DRAG_TYPE} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.component';
 
-// Per the M5/F5 plan: pure-function level tests for the deadline banding
-// and assignedTo/"Alle" logic used by adhoc-table.component (and reused by
-// the drawer/history components). Authored, not run - jest runs from the
-// host frontend only (repo convention; see docs/superpowers noted in the
-// F1-F4 report for this milestone).
-describe('adhoc-display.util', () => {
-  const properties: AdhocPropertyModel[] = [{id: 1, name: 'Gård Nord'}];
-  const areas: AdhocAreaModel[] = [{id: 10, propertyId: 1, name: 'Stald 1'}];
-  const workers: AdhocWorkerModel[] = [
-    {workerId: 100, displayName: 'Mette Hansen', propertyIds: [1]},
-    {workerId: 101, displayName: 'Erik Eriksen', propertyIds: [1]},
-  ];
-  const tags: AdhocTagModel[] = [
-    {id: 1000, name: 'Vedligehold', isUserTag: false},
-    {id: 1001, name: 'Sikkerhed', isUserTag: false},
-  ];
+function task(id: number, overrides: Partial<AdhocTaskModel> = {}): AdhocTaskModel {
+  return {
+    id,
+    title: `Task ${id}`,
+    propertyId: 1,
+    areaId: 10,
+    tagIds: [],
+    executionRule: 0,
+    assignedWorkerIds: [],
+    completed: false,
+    archived: false,
+    comments: [],
+    status: AdhocTaskStatus.New,
+    deadlineState: 'none',
+    folderId: null,
+    folderPath: null,
+    ...overrides,
+  } as AdhocTaskModel;
+}
 
-  describe('resolvePropertyName/resolveAreaName/resolveWorkerName/resolveTagNames', () => {
-    it('resolves a known id to its name', () => {
-      expect(resolvePropertyName(properties, 1)).toBe('Gård Nord');
-      expect(resolveAreaName(areas, 10)).toBe('Stald 1');
-      expect(resolveWorkerName(workers, 100)).toBe('Mette Hansen');
-    });
+describe('AdhocTableComponent', () => {
+  let fixture: ComponentFixture<AdhocTableComponent>;
+  let component: AdhocTableComponent;
+  let state: any;
 
-    it('returns an empty string for a null/undefined/unknown id', () => {
-      expect(resolvePropertyName(properties, null)).toBe('');
-      expect(resolvePropertyName(properties, undefined)).toBe('');
-      expect(resolvePropertyName(properties, 999)).toBe('');
-      expect(resolveAreaName(areas, null)).toBe('');
-      expect(resolveWorkerName(workers, null)).toBe('');
-    });
+  function render(tasks: AdhocTaskModel[], canManage = true, selectedIds: number[] = []): void {
+    fixture = TestBed.createComponent(AdhocTableComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('tasks', tasks);
+    fixture.componentRef.setInput('canManage', canManage);
+    fixture.componentRef.setInput('selectedIds', new Set(selectedIds));
+    detectChanges(fixture);
+  }
 
-    it('resolveWorkerNames maps multiple ids and drops unresolved ones', () => {
-      expect(resolveWorkerNames(workers, [100, 101])).toEqual(['Mette Hansen', 'Erik Eriksen']);
-      expect(resolveWorkerNames(workers, [100, 999])).toEqual(['Mette Hansen']);
-      expect(resolveWorkerNames(workers, [])).toEqual([]);
-      expect(resolveWorkerNames(workers, null)).toEqual([]);
-    });
+  const q = (sel: string): HTMLElement | null => fixture.nativeElement.querySelector(sel);
+  const rows = (): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll('tr.adhoc-task-row'));
 
-    it('resolveTagNames maps multiple ids and drops unresolved ones', () => {
-      expect(resolveTagNames(tags, [1000, 1001])).toEqual(['Vedligehold', 'Sikkerhed']);
-      expect(resolveTagNames(tags, [1000, 9999])).toEqual(['Vedligehold']);
-    });
-  });
-
-  describe('assignedToDisplay', () => {
-    // Issue #1085: executionRule and assignedWorkerIds are independent, so a
-    // task can be assigned to named workers AND "everyone" at the same time -
-    // both the name chips and the "Alle" chip must render.
-    it('executionRule 1 (everyone) with assignedWorkerIds returns everyone:true AND the resolved names', () => {
-      const result = assignedToDisplay(1, [100, 101], workers);
-      expect(result.everyone).toBe(true);
-      expect(result.names).toEqual(['Mette Hansen', 'Erik Eriksen']);
-    });
-
-    it('executionRule 1 (everyone) with no assignees returns everyone:true with no names', () => {
-      const result = assignedToDisplay(1, [], workers);
-      expect(result.everyone).toBe(true);
-      expect(result.names).toEqual([]);
-
-      const nullResult = assignedToDisplay(1, null, workers);
-      expect(nullResult.everyone).toBe(true);
-      expect(nullResult.names).toEqual([]);
-    });
-
-    it('executionRule 0 (assignedOnly) resolves the assigned worker names', () => {
-      const result = assignedToDisplay(0, [100], workers);
-      expect(result.everyone).toBe(false);
-      expect(result.names).toEqual(['Mette Hansen']);
-    });
-
-    it('executionRule 0 with no assignees returns an empty names list', () => {
-      const result = assignedToDisplay(0, [], workers);
-      expect(result.everyone).toBe(false);
-      expect(result.names).toEqual([]);
+  beforeEach(() => {
+    state = {
+      properties: [{id: 1, name: 'Example Farm A/S'}],
+      tags: [{id: 5, name: 'Vedligehold', isUserTag: false}],
+      currentPagination: {sort: 'smart', isSortDsc: false},
+      getAreasForProperty: vi.fn().mockReturnValue(of([])),
+      getWorkersForProperty: vi.fn().mockReturnValue(of([])),
+      getCachedAreas: vi.fn().mockReturnValue([{id: 10, propertyId: 1, name: 'Stald 1'}]),
+      getCachedWorkers: vi.fn().mockReturnValue([{workerId: 100, displayName: 'Jane Doe', propertyIds: [1]}]),
+      onSortTable: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [{provide: AdhocStateService, useValue: state}],
+      schemas: [NO_ERRORS_SCHEMA],
     });
   });
 
-  describe('deadlineVisual', () => {
-    const today = new Date(2026, 3, 15); // 2026-04-15 (local, matches mockup fixtures' month)
+  afterEach(() => fixture?.destroy());
 
-    it('no deadline -> band "none", pct 0, days null', () => {
-      const v = deadlineVisual(null, today);
-      expect(v.band).toBe('none');
-      expect(v.pct).toBe(0);
-      expect(v.days).toBeNull();
-    });
+  it('columns_inMockupOrder', () => {
+    render([task(1)]);
+    const headers = Array.from(fixture.nativeElement.querySelectorAll('thead th')).map((th: any) => th.className);
+    expect(headers).toEqual(['col-select', 'col-title', 'col-folder', 'col-property', 'col-assigned', 'col-deadline', 'col-status', 'col-actions']);
+    expect(q('#adhocTaskTable').classList).toContain('table');
+  });
 
-    it('a past date -> band "overdue", pct 100, negative days', () => {
-      const v = deadlineVisual('2026-04-10', today);
-      expect(v.band).toBe('overdue');
-      expect(v.pct).toBe(100);
-      expect(v.days).toBe(-5);
-    });
+  it('checkboxes_onlyForManagers', () => {
+    render([task(1)], false);
+    expect(q('.col-select')).toBeNull();
+    expect(rows()[0].getAttribute('draggable')).toBeNull();
+    fixture.destroy();
 
-    it('today -> band "today", pct 94, days 0', () => {
-      const v = deadlineVisual('2026-04-15', today);
-      expect(v.band).toBe('today');
-      expect(v.pct).toBe(94);
-      expect(v.days).toBe(0);
-    });
+    render([task(1)], true);
+    expect(q('#adhocSelectAll')).not.toBeNull();
+    expect(q('#adhocSelect-1')).not.toBeNull();
+    expect(rows()[0].getAttribute('draggable')).toBe('true');
+  });
 
-    it('1-5 days away -> band "soon"', () => {
-      const v1 = deadlineVisual('2026-04-16', today);
-      expect(v1.band).toBe('soon');
-      expect(v1.days).toBe(1);
-      expect(v1.pct).toBe(88);
+  it('headerCheckbox_selectsThePage', () => {
+    render([task(1), task(2)], true, [1]);
+    const emitted: Set<number>[] = [];
+    component.selectionChange.subscribe((s) => emitted.push(s));
 
-      const v5 = deadlineVisual('2026-04-20', today);
-      expect(v5.band).toBe('soon');
-      expect(v5.days).toBe(5);
-      expect(v5.pct).toBe(68);
-    });
+    expect(component.someSelected).toBe(true);
+    component.toggleAll(true);
+    component.toggleAll(false);
+    component.toggle(2);
 
-    it('6+ days away -> band "far"', () => {
-      const v = deadlineVisual('2026-04-25', today);
-      expect(v.band).toBe('far');
-      expect(v.days).toBe(10);
-      expect(v.pct).toBeLessThan(58);
-      expect(v.pct).toBeGreaterThanOrEqual(12);
-    });
+    expect([...emitted[0]]).toEqual([1, 2]);
+    expect([...emitted[1]]).toEqual([]);
+    expect([...emitted[2]].sort()).toEqual([1, 2]);
+  });
 
-    it('far in the future clamps pct to the 22 floor (the day-cap kicks in before the 12 floor)', () => {
-      // pct = max(12, 58 - min(d - 6, 24) * 1.5): the min(…, 24) day-cap
-      // bottoms the formula out at 58 - 36 = 22, so 22 is the effective
-      // floor for any far-future deadline (the 12 floor is unreachable).
-      const v = deadlineVisual('2027-04-25', today);
-      expect(v.band).toBe('far');
-      expect(v.pct).toBe(22);
-    });
+  it('rowClick_viewsTask_butNotFromCheckboxOrLinkOrMenu', () => {
+    render([task(1, {folderId: 4, folderPath: 'Drift › Stalde'})]);
+    const viewed: AdhocTaskModel[] = [];
+    component.viewTask.subscribe((t) => viewed.push(t));
+
+    (q('tr.adhoc-task-row .col-title') as HTMLElement).click();
+    expect(viewed.length).toBe(1);
+
+    (q('tr.adhoc-task-row td.col-select') as HTMLElement).click();
+    (q('#adhocFolderLink-1') as HTMLElement).click();
+    (q('tr.adhoc-task-row td.col-actions') as HTMLElement).click();
+    expect(viewed.length).toBe(1);
+
+    const row = rows()[0];
+    row.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    expect(viewed.length).toBe(2);
+  });
+
+  it('folderLink_emitsFolderId', () => {
+    render([task(1, {folderId: 4, folderPath: 'Drift › Stalde'})]);
+    const folders: number[] = [];
+    component.folderLinkClick.subscribe((id) => folders.push(id));
+
+    expect(q('#adhocFolderLink-1').textContent).toContain('Drift › Stalde');
+    (q('#adhocFolderLink-1') as HTMLElement).click();
+
+    expect(folders).toEqual([4]);
+  });
+
+  it('noFolder_showsUdenMappe', () => {
+    render([task(1)]);
+    expect(q('#adhocFolderLink-1')).toBeNull();
+    expect(q('td.col-folder .helper-text').textContent).toContain('No folder');
+  });
+
+  it('cells show property with area, assignee, deadline and status chips', () => {
+    render([task(1, {
+      urgent: true,
+      tagIds: [5],
+      assignedWorkerIds: [100],
+      deadlineState: 'overdue',
+      deadlineDate: '2026-12-05',
+      status: AdhocTaskStatus.InProgress,
+    })]);
+
+    expect(q('td.col-title b').textContent).toBe('Task 1');
+    expect(q('td.col-title .badge-error').textContent).toContain('Urgent');
+    expect(q('td.col-title .tag').textContent).toBe('Vedligehold');
+    expect(q('td.col-property').textContent).toContain('Example Farm A/S');
+    expect(q('td.col-property .cell-sub').textContent).toBe('Stald 1');
+    expect(q('td.col-assigned').textContent.trim()).toBe('Jane Doe');
+    expect(q('td.col-deadline .badge-error').textContent).toContain('Overdue');
+    expect(q('td.col-deadline .badge-error').textContent).toContain('05.12');
+    expect(q('td.col-status .status-chip--info').textContent).toContain('In progress');
+  });
+
+  it('commentCount_shownWhenAboveZero', () => {
+    render([task(1, {commentCount: 3}), task(2, {commentCount: 0})]);
+    const counts = fixture.nativeElement.querySelectorAll('.adhoc-comment-count');
+    expect(counts.length).toBe(1);
+    expect(counts[0].textContent).toContain('3');
+  });
+
+  it('completeMenuItem_onlyOnNewAndInProgress', () => {
+    render([]);
+    expect(component.canComplete(task(1, {status: AdhocTaskStatus.New}))).toBe(true);
+    expect(component.canComplete(task(1, {status: AdhocTaskStatus.InProgress}))).toBe(true);
+    expect(component.canComplete(task(1, {status: AdhocTaskStatus.ToDistribute}))).toBe(false);
+    expect(component.canComplete(task(1, {status: AdhocTaskStatus.Done, completed: true}))).toBe(false);
+    expect(component.canComplete(task(1, {status: AdhocTaskStatus.Archived, archived: true}))).toBe(false);
+    expect(component.canComplete(task(1, {status: undefined}))).toBe(true);
+    expect(component.canComplete(task(1, {status: undefined, completed: true}))).toBe(false);
+  });
+
+  it('dragOfSelectedRow_carriesAllSelectedIds_unselectedRow_carriesOnlyItself', () => {
+    render([task(1), task(2), task(3)], true, [1, 3]);
+    const dragged: number[][] = [];
+    component.rowDragStart.subscribe((ids) => dragged.push(ids));
+    const dataTransfer = () => ({setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: 'none'});
+    const rowDe = (id: number) => fixture.debugElement.query(By.css(`tr[data-task-id="${id}"]`));
+
+    const first = {dataTransfer: dataTransfer(), preventDefault: vi.fn()};
+    rowDe(3).triggerEventHandler('dragstart', first);
+    const second = {dataTransfer: dataTransfer(), preventDefault: vi.fn()};
+    rowDe(2).triggerEventHandler('dragstart', second);
+
+    expect(dragged).toEqual([[1, 3], [2]]);
+    expect(first.dataTransfer.setData).toHaveBeenCalledWith(ADHOC_TASKS_DRAG_TYPE, '1,3');
+    expect(first.dataTransfer.effectAllowed).toBe('move');
+    expect(first.dataTransfer.setDragImage).toHaveBeenCalled();
+  });
+
+  it('a non-manager cannot start a row drag', () => {
+    render([task(1)], false);
+    const dragged: number[][] = [];
+    component.rowDragStart.subscribe((ids) => dragged.push(ids));
+    const event = {dataTransfer: {setData: vi.fn()}, preventDefault: vi.fn()};
+
+    fixture.debugElement.query(By.css('tr[data-task-id="1"]')).triggerEventHandler('dragstart', event);
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(dragged).toEqual([]);
+  });
+
+  it('empty_showsNoTasksInFolder', () => {
+    render([]);
+    expect(q('#adhocNoTasks').textContent).toContain('No tasks in the folder.');
+    expect(q('#adhocNoTasks').getAttribute('colspan')).toBe('8');
+  });
+
+  it('sortable headers: Opgave and Udfør senest only', () => {
+    render([task(1)]);
+    let updates = 0;
+    component.updateTable.subscribe(() => updates++);
+
+    (q('#adhocSortTitle') as HTMLElement).click();
+    (q('#adhocSortDeadline') as HTMLElement).click();
+
+    expect(state.onSortTable).toHaveBeenNthCalledWith(1, 'Title');
+    expect(state.onSortTable).toHaveBeenNthCalledWith(2, 'Deadline');
+    expect(updates).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('.table-sort-btn').length).toBe(2);
+  });
+
+  it('rows_haveNoStripeClass', () => {
+    render([task(1), task(2), task(3)]);
+    for (const row of rows()) {
+      expect(row.className.trim()).toBe('adhoc-task-row');
+    }
   });
 });

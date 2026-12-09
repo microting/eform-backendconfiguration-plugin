@@ -1,5 +1,8 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h2 style="margin: 0">{{ pageTitle | translate }}</h2>
+  <h2 class="d-flex align-items-center gap-8" style="margin: 0">
+    <mat-icon aria-hidden="true">bolt</mat-icon>
+    <span>{{ pageTitle | translate }}</span>
+  </h2>
   <!--
     Filters render inline in this sub-header row via the plugin's
     `.filters-inline` display:contents convention (see
@@ -35,7 +38,7 @@
         {{ v.label | translate }}
       </button>
     </div>
-    <app-adhoc-filters *ngIf="!isHistoryView && !accessDenied" [counts]="counts"></app-adhoc-filters>
+    <app-adhoc-filters *ngIf="!isHistoryView && !accessDenied"></app-adhoc-filters>
     <!-- Refresh (#1379, same as the task list's #taskListRefreshBtn): reloads
          the active view with its current filters; disabled while in flight. -->
     <button
@@ -60,27 +63,108 @@
       <span>{{ 'New task' | translate }}</span>
     </button>
   </div>
+
+  <!-- The list's tabs (spec §18 Web 1): workspace .tabs; one tab stop, arrow keys move between them. -->
+  <div
+    *ngIf="!isHistoryView && !accessDenied"
+    class="tabs adhoc-tabs"
+    role="tablist"
+    id="adhocTabs"
+    [attr.aria-label]="'Tasks' | translate"
+  >
+    <button
+      #tabOption
+      *ngFor="let t of tabs; let i = index"
+      type="button"
+      role="tab"
+      class="tab"
+      id="adhocTab-{{ t.tab }}"
+      aria-controls="adhocTabPanel"
+      [class.tab--active]="activeTab === t.tab"
+      [attr.aria-selected]="activeTab === t.tab"
+      [attr.tabindex]="activeTab === t.tab ? 0 : -1"
+      (click)="onTabSelect(t.tab)"
+      (keydown)="onTabKeydown($event, i)"
+    >
+      <mat-icon *ngIf="t.icon" aria-hidden="true">{{ t.icon }}</mat-icon>
+      <ng-container *ngIf="t.tab === 'toDistribute'; else countedTab">
+        <span>{{ t.labelKey | translate }}</span>
+        <span *ngIf="counts.toDistribute > 0" class="badge badge-error" id="adhocToDistributeBadge">{{ counts.toDistribute }}</span>
+      </ng-container>
+      <ng-template #countedTab>
+        <span>{{ t.labelKey | translate }} (<span class="adhoc-tab-count">{{ tabCount(t.tab) }}</span>)</span>
+      </ng-template>
+    </button>
+  </div>
 </mat-card>
 
 <mat-card *ngIf="accessDenied" id="adhoc-no-access" class="p-3 text-center">
   {{ 'No access to Adhoc' | translate }}
 </mat-card>
 
-<div *ngIf="!isHistoryView && !accessDenied" id="main-list-view">
-  <app-adhoc-table
-    [tasks]="tasks"
-    [status]="status"
-    (updateTable)="updateTable()"
-    (viewTask)="onViewTask($event)"
-    (editTask)="onEditTask($event)"
-    (copyTask)="onCopyTask($event)"
-    (deleteTask)="onDeleteTask($event)"
-    (completeTask)="onCompleteTask($event)"
-  ></app-adhoc-table>
-  <eform-pagination
-    [pagination]="pagination"
-    (paginationChanged)="onPaginationChanged($event)"
-  ></eform-pagination>
+<!-- Web 1 + Web 7: the 345 px folder pane beside the list. The tree host is display:contents, so its
+     nav.archive-rail and div.adhoc-center are the grid items (as the Archive workspace). -->
+<div *ngIf="!isHistoryView && !accessDenied" id="main-list-view" class="adhoc-workspace">
+  <app-adhoc-folder-tree
+    [folders]="folders"
+    [allCount]="summary.allOpenCount"
+    [noFolderCount]="summary.noFolderOpenCount"
+    [selection]="folderSelection"
+    [canManage]="canManageFolders"
+    [taskDragCount]="draggedTaskIds.length"
+    (selectionChange)="onFolderSelection($event)"
+    (createFolder)="onCreateFolder($event)"
+    (renameFolder)="onRenameFolder($event)"
+    (deleteFolder)="onDeleteFolder($event)"
+    (moveFolder)="onMoveFolder($event)"
+    (tasksDropped)="onTasksDropped($event)"
+  ></app-adhoc-folder-tree>
+
+  <div class="adhoc-center" id="adhocTabPanel" role="tabpanel" [attr.aria-labelledby]="'adhocTab-' + activeTab">
+    <div class="archive-selbar" id="adhocBulkBar" *ngIf="canManageFolders && selectedTaskIds.size">
+      <strong>{{ '{{count}} selected' | translate: {count: selectedTaskIds.size} }}</strong>
+      <span class="helper-text">{{ 'Drag them into a folder, or' | translate }}</span>
+      <mtx-select
+        id="adhocBulkMoveSelect"
+        class="adhoc-bulk-move"
+        [items]="bulkMoveItems"
+        bindLabel="label"
+        bindValue="id"
+        [clearable]="false"
+        [searchable]="true"
+        [placeholder]="('Move to folder' | translate) + ' …'"
+        [ngModel]="bulkMoveValue"
+        (ngModelChange)="onBulkMove($event)"
+      >
+        <ng-template ng-option-tmp let-item="item">
+          <span [style.padding-left.px]="item.depth > 1 ? (item.depth - 1) * 16 : 0">{{ item.label }}</span>
+        </ng-template>
+      </mtx-select>
+      <button mat-icon-button type="button" id="adhocClearSelectionBtn" [attr.aria-label]="'Clear selection' | translate" (click)="clearSelection()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <app-adhoc-table
+      [tasks]="tasks"
+      [canManage]="canManageFolders"
+      [selectedIds]="selectedTaskIds"
+      (selectionChange)="onSelectionChange($event)"
+      (rowDragStart)="onRowDragStart($event)"
+      (rowDragEnd)="onRowDragEnd()"
+      (folderLinkClick)="onFolderLinkClick($event)"
+      (updateTable)="updateTable()"
+      (viewTask)="onViewTask($event)"
+      (editTask)="onEditTask($event)"
+      (copyTask)="onCopyTask($event)"
+      (deleteTask)="onDeleteTask($event)"
+      (completeTask)="onCompleteTask($event)"
+    ></app-adhoc-table>
+    <eform-pagination
+      [pagination]="pagination"
+      (paginationChanged)="onPaginationChanged($event)"
+    ></eform-pagination>
+  </div>
 </div>
 
 <!-- Kept mounted (the route stays), only hidden while the no-access state shows. -->

@@ -3,25 +3,31 @@ import {Action, createReducer, on} from '@ngrx/store';
 import {
   adhocUpdateFilters,
   adhocUpdatePagination,
-  adhocUpdateHiddenColumns,
   adhocUpdateHistoryFilters,
 } from './adhoc.actions';
 
+/** The list's four tabs (spec §18 Web 1). */
+export type AdhocListTab = 'toDistribute' | 'open' | 'done' | 'archived';
+
+/** The `tab` wire value of `POST adhoc/index` (C# `IndexTasks`): 0 Open, 1 Done, 2 Archived, 3 ToDistribute. */
+export const ADHOC_TAB_TO_WIRE: Record<AdhocListTab, number> = {open: 0, done: 1, archived: 2, toDistribute: 3};
+
 /**
- * Toolbar filter state for the "Adhoc overblik" task table (mockup
- * `.toolbar-card`). `status` mirrors the C# `AdhocTaskStatusFilter` enum
- * (Open/Completed/Archived) as a string union on the Angular side; the
- * facade (F5) maps it to the numeric wire value when building
- * `AdhocTaskFiltersModel`. `tagLogic` drives the tag popup's OG/ELLER
+ * Filter state of the Adhoc list (M6 Web 1). `tab` replaces the old status select; the facade maps it to the numeric
+ * wire value. `folderId` null with `noFolder` false is "Alle opgaver". `tagLogic` drives the tag popup's OG/ELLER
  * toggle (AND/OR), independent of the Historik tab's AND-only tag filter.
  */
 export interface AdhocFiltrationModel {
+  tab: AdhocListTab;
   propertyId: number | null;
   areaId: number | null;
-  status: 'open' | 'completed' | 'archived';
   tagIds: number[];
   tagLogic: 'and' | 'or';
   search: string;
+  folderId: number | null;
+  noFolder: boolean;
+  assigneeSiteId: number | null;
+  assigneeGroupId: number | null;
 }
 
 /**
@@ -46,28 +52,30 @@ export interface AdhocHistoryFiltrationModel {
 export interface AdhocState {
   pagination: CommonPaginationState;
   filters: AdhocFiltrationModel;
-  hiddenColumns: string[];
   historyFilters: AdhocHistoryFiltrationModel;
 }
 
 export const adhocInitialState: AdhocState = {
   pagination: {
     pageSize: 25,
-    sort: 'CreatedAt',
-    isSortDsc: true,
+    sort: 'smart',
+    isSortDsc: false,
     offset: 0,
     pageIndex: 0,
     total: 0,
   },
   filters: {
+    tab: 'open',
     propertyId: null,
     areaId: null,
-    status: 'open',
     tagIds: [],
     tagLogic: 'or',
     search: '',
+    folderId: null,
+    noFolder: false,
+    assigneeSiteId: null,
+    assigneeGroupId: null,
   },
-  hiddenColumns: [],
   historyFilters: {
     periodPreset: '90',
     customFrom: null,
@@ -88,11 +96,6 @@ export const _adhocReducer = createReducer(
   on(adhocUpdatePagination, (state, {payload}) => ({
       ...state,
       pagination: {...state.pagination, ...payload},
-    }
-  )),
-  on(adhocUpdateHiddenColumns, (state, {payload}) => ({
-      ...state,
-      hiddenColumns: [...payload],
     }
   )),
   on(adhocUpdateHistoryFilters, (state, {payload}) => ({

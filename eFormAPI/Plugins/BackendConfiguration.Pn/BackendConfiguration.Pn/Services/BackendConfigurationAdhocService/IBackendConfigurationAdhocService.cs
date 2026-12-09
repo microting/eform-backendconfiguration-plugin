@@ -126,8 +126,11 @@ public interface IBackendConfigurationAdhocService
     /// <summary>Soft-deletes an area; tasks keep their AreaId. Access as <see cref="RenameArea"/>.</summary>
     Task DeleteArea(AdhocActor actor, int areaId);
 
-    /// <summary>Non-resigned workers linked to the property, named from SDK Sites.Name.</summary>
-    Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int propertyId);
+    /// <summary>
+    /// Non-resigned workers linked to the property, named from SDK Sites.Name. Without a property (null or ≤ 0): the
+    /// workers of every property <see cref="ListProperties"/> returns for the caller, each once.
+    /// </summary>
+    Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int? propertyId);
 
     /// <summary>
     /// The worker groups with a live member on <paramref name="propertyId"/>, with those members (spec §17.1 GET groups),

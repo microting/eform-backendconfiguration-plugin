@@ -80,12 +80,22 @@ public partial class BackendConfigurationAdhocService
             .ToListAsync();
     }
 
-    public async Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int propertyId)
+    public async Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int? propertyId)
     {
-        await RequirePropertyRoleAsync(actor, propertyId);
+        List<int> propertyIds;
+        if (propertyId is > 0 and var id)
+        {
+            await RequirePropertyRoleAsync(actor, id);
+            propertyIds = [id];
+        }
+        else
+        {
+            // No property (the web list's "Tildelt" filter): every property the caller can see.
+            propertyIds = (await ListProperties(actor)).Select(p => p.Id).ToList();
+        }
 
         var siteIds = await dbContext.PropertyWorkers
-            .Where(pw => pw.PropertyId == propertyId && pw.WorkflowState != Constants.WorkflowStates.Removed)
+            .Where(pw => propertyIds.Contains(pw.PropertyId) && pw.WorkflowState != Constants.WorkflowStates.Removed)
             .Select(pw => pw.WorkerId)
             .Distinct()
             .ToListAsync();

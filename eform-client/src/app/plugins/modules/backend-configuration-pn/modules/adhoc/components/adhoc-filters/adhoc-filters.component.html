@@ -50,7 +50,7 @@
   </div>
 
   <mat-form-field>
-    <mat-label>{{ 'Search' | translate }}</mat-label>
+    <mat-label>{{ 'Search task' | translate }}</mat-label>
     <input matInput id="search" [formControl]="searchControl">
   </mat-form-field>
 
@@ -61,6 +61,7 @@
       bindLabel="name"
       bindValue="id"
       id="ejendom"
+      [placeholder]="'All properties' | translate"
       [ngModel]="currentFilters.propertyId"
       (ngModelChange)="onPropertyChange($event)"
     ></mtx-select>
@@ -94,15 +95,16 @@
   </div>
 
   <mat-form-field>
-    <mat-label>{{ 'Status' | translate }}</mat-label>
+    <mat-label>{{ 'Assigned to' | translate }}</mat-label>
     <mtx-select
-      [items]="statusOptions"
-      bindLabel="label"
-      bindValue="value"
-      [clearable]="false"
-      id="task-status-filter"
-      [ngModel]="currentFilters.status"
-      (ngModelChange)="onStatusChange($event)"
+      [items]="assigneeOptions"
+      bindLabel="displayName"
+      bindValue="workerId"
+      [clearable]="true"
+      id="adhocAssigneeFilter"
+      [placeholder]="'All assignees' | translate"
+      [ngModel]="currentFilters.assigneeSiteId"
+      (ngModelChange)="onAssigneeChange($event)"
     ></mtx-select>
   </mat-form-field>
 </div>

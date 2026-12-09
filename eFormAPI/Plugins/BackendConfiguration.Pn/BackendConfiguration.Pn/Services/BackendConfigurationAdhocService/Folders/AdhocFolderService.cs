@@ -70,6 +70,26 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
         return result;
     }
 
+    public async Task<AdhocFolderSummaryModel> GetSummary(AdhocActor actor)
+    {
+        var access = await accessResolver.ResolveAsync(actor);
+        if (!access.HasAnyRole)
+        {
+            throw new AdhocTaskUnauthorizedException("The caller has no Adhoc role.");
+        }
+
+        var counts = await OpenTasksInScope(access)
+            .GroupBy(t => t.FolderId == null)
+            .Select(g => new { NoFolder = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        return new AdhocFolderSummaryModel
+        {
+            AllOpenCount = counts.Sum(c => c.Count),
+            NoFolderOpenCount = counts.Where(c => c.NoFolder).Sum(c => c.Count),
+        };
+    }
+
     public async Task<bool> Exists(int folderId) =>
         await db.AdhocFolders.AnyAsync(f => f.Id == folderId && f.WorkflowState != Removed);
 
@@ -346,9 +366,10 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
             .ToListAsync());
 
     /// <summary>Direct open counts per folder (one grouped query, W6), within the caller's property scope (§12).</summary>
-    private async Task<Dictionary<int, int>> OpenCountsAsync(AdhocAccess access)
+    /// <summary>Live New/InProgress tasks within the caller's leader property scope (spec §12 open counts).</summary>
+    private IQueryable<AdhocTaskEntity> OpenTasksInScope(AdhocAccess access)
     {
-        var query = db.AdhocTasks.Where(t => t.WorkflowState != Removed && t.FolderId != null
+        var query = db.AdhocTasks.Where(t => t.WorkflowState != Removed
                                              && (t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.InProgress));
         if (access.LeaderScopePropertyIds is { } scope)
         {
@@ -356,7 +377,13 @@ public sealed class AdhocFolderService(BackendConfigurationPnDbContext db, IAdho
             query = query.Where(t => propertyIds.Contains(t.PropertyId));
         }
 
-        return await query
+        return query;
+    }
+
+    private async Task<Dictionary<int, int>> OpenCountsAsync(AdhocAccess access)
+    {
+        return await OpenTasksInScope(access)
+            .Where(t => t.FolderId != null)
             .GroupBy(t => t.FolderId!.Value)
             .Select(g => new { FolderId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.FolderId, x => x.Count);

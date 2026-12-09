@@ -1,61 +1,49 @@
 import {Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject} from '@angular/core';
-import {MtxGridColumn, MtxGrid} from '@ng-matero/extensions/grid';
-import {TranslateService, TranslatePipe} from '@ngx-translate/core';
-import {Sort} from '@angular/material/sort';
-import {Store} from '@ngrx/store';
-import {AdhocTaskModel} from '../../../../models';
-import {
-  AdhocFiltrationModel,
-  selectAdhocPaginationIsSortDsc,
-  selectAdhocPaginationSort,
-} from '../../../../state';
-import {AdhocStateService} from '../store';
-import {
-  AssignedToDisplay,
-  DEADLINE_BAND_COLORS,
-  DeadlineVisual,
-  assignedToDisplay,
-  deadlineVisual,
-  resolveAreaName,
-  resolvePropertyName,
-  resolveTagNames,
-  resolveWorkerName,
-} from '../../adhoc-display.util';
-import {NgIf, NgFor, NgSwitch, NgSwitchCase, NgSwitchDefault, AsyncPipe, DatePipe} from '@angular/common';
+import {NgFor, NgIf} from '@angular/common';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {MatIcon} from '@angular/material/icon';
-import {MatIconButton, MatButton} from '@angular/material/button';
+import {MatIconButton} from '@angular/material/button';
 import {MatTooltip} from '@angular/material/tooltip';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatCheckbox} from '@angular/material/checkbox';
-import {MatChip} from '@angular/material/chips';
+import {AdhocTaskModel, AdhocTaskStatus} from '../../../../models';
+import {ADHOC_TASKS_DRAG_TYPE} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.component';
+import {AdhocStateService} from '../store';
+import {
+  AdhocChip,
+  adhocAssigneeText,
+  adhocDeadlineChip,
+  adhocEffectiveStatus,
+  adhocStatusChip,
+  resolveAreaName,
+  resolvePropertyName,
+  resolveTagNames,
+} from '../../adhoc-display.util';
 
 /**
- * "Adhoc overblik" table (M5/F5) - mtx-grid over the current page of
- * `AdhocTaskModel` rows + a column picker. Since `AdhocTaskModel` carries
- * ids only (no propertyName/areaName/createdByName/tag or worker names -
- * see adhoc-display.util.ts's header comment), every "name" cell resolves
- * client-side from `AdhocStateService`'s reference-data caches
- * (properties/tags global; areas/workers loaded lazily per the row's
- * `propertyId` and cached for the container's lifetime).
- *
- * Row actions (Vis/Rediger/Kopier/Slet) and the "Udfør" trigger on open
- * rows' status cell are stubbed here pending the drawer (F7) and modals
- * (F8) - same TODO-stub pattern F4 used for the container's "Ny opgave"
- * button.
+ * The Adhoc list (M6 Web 1): a plain workspace `table.table` so whole rows can be native drag sources for the folder
+ * tree (the Archive precedent; mtx-grid exposes no row attributes). Columns: selection (managers), Opgave, Mappe,
+ * Ejendom, Tildelt, Udfør senest, Status and the row menu. Selection lives in the container; the table only reports
+ * changes. Every row looks the same (no striping) — the styling is the workspace `.table` plus `_adhoc.scss`.
  */
 @Component({
   selector: 'app-adhoc-table',
-  imports: [NgIf, NgFor, NgSwitch, NgSwitchCase, NgSwitchDefault, AsyncPipe, DatePipe, TranslatePipe, MatIcon, MatIconButton, MatButton, MtxGrid, MatTooltip, MatMenu, MatMenuItem, MatMenuTrigger, MatCheckbox, MatChip],
+  imports: [NgIf, NgFor, TranslatePipe, MatIcon, MatIconButton, MatTooltip, MatMenu, MatMenuItem, MatMenuTrigger, MatCheckbox],
   templateUrl: './adhoc-table.component.html',
-  styleUrls: ['./adhoc-table.component.scss'],
 })
 export class AdhocTableComponent implements OnChanges {
-  private store = inject(Store);
   private translateService = inject(TranslateService);
-  public adhocStateService = inject(AdhocStateService);
+  private adhocStateService = inject(AdhocStateService);
 
   @Input() tasks: AdhocTaskModel[] = [];
-  @Input() status: AdhocFiltrationModel['status'] = 'open';
+  /** Managers get the checkboxes and draggable rows. */
+  @Input() canManage = false;
+  @Input() selectedIds: ReadonlySet<number> = new Set();
+  @Output() selectionChange = new EventEmitter<Set<number>>();
+  /** The ids a row drag carries: every selected row when the dragged row is selected, else just that row. */
+  @Output() rowDragStart = new EventEmitter<number[]>();
+  @Output() rowDragEnd = new EventEmitter<void>();
+  @Output() folderLinkClick = new EventEmitter<number>();
   @Output() updateTable: EventEmitter<void> = new EventEmitter<void>();
   @Output() viewTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
   @Output() editTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
@@ -63,54 +51,13 @@ export class AdhocTableComponent implements OnChanges {
   @Output() deleteTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
   @Output() completeTask: EventEmitter<AdhocTaskModel> = new EventEmitter<AdhocTaskModel>();
 
-  public selectAdhocPaginationSort$ = this.store.select(selectAdhocPaginationSort);
-  public selectAdhocPaginationIsSortDsc$ = this.store.select(selectAdhocPaginationIsSortDsc);
-
-  columnPickerOpen = false;
-
-  tableHeaders: MtxGridColumn[] = [
-    {header: this.translateService.stream('Task'), field: 'title', sortProp: {id: 'Title'}, sortable: true, class: 'title'},
-    {header: this.translateService.stream('Content'), field: 'content', class: 'content'},
-    {header: this.translateService.stream('Property'), field: 'propertyName', class: 'propertyName'},
-    {header: this.translateService.stream('Area'), field: 'areaName', class: 'areaName'},
-    {header: this.translateService.stream('Tags'), field: 'tags', class: 'tags'},
-    {header: this.translateService.stream('Created by'), field: 'createdByName', class: 'createdByName'},
-    {header: this.translateService.stream('Assigned to'), field: 'assignedTo', class: 'assignedTo'},
-    {header: this.translateService.stream('Last deadline'), field: 'deadline', sortProp: {id: 'Deadline'}, sortable: true, class: 'deadline'},
-    {header: this.translateService.stream('Completed by'), field: 'completedByName', class: 'completedByName'},
-    {header: this.translateService.stream('Created'), field: 'createdAt', sortProp: {id: 'CreatedAt'}, sortable: true, type: 'date', typeParameter: {format: 'dd.MM.yyyy'}, class: 'createdAt'},
-    {header: this.translateService.stream('Status'), field: 'status', class: 'status'},
-    {header: this.translateService.stream('Actions'), field: 'actions', width: '90px', pinned: 'right', right: '0px'},
-  ];
-
-  /** Column fields the user may hide via the column picker (id/actions/title are always shown). */
-  toggleableFields = [
-    'content', 'propertyName', 'areaName', 'tags', 'createdByName', 'assignedTo',
-    'deadline', 'completedByName', 'createdAt', 'status',
-  ];
-
-  get toggleableColumns(): MtxGridColumn[] {
-    return this.tableHeaders.filter((c) => this.toggleableFields.includes(c.field));
-  }
-
-  get visibleColumns(): MtxGridColumn[] {
-    const hidden = this.adhocStateService.currentHiddenColumns ?? [];
-    return this.tableHeaders.filter((c) => {
-      if (c.field === 'completedByName') {
-        // Mockup: "Udført af" only appears for Løste/Arkiverede.
-        return this.status !== 'open' && !hidden.includes(c.field);
-      }
-      return !hidden.includes(c.field);
-    });
-  }
-
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['tasks']) {
       this.loadReferenceDataForVisibleRows();
     }
   }
 
-  /** Loads areas/workers for every distinct propertyId on the current page (cached - see AdhocStateService). */
+  /** Areas and workers for every property on the page (cached - see AdhocStateService). */
   private loadReferenceDataForVisibleRows(): void {
     const propertyIds = Array.from(new Set((this.tasks ?? []).map((t) => t.propertyId)));
     for (const propertyId of propertyIds) {
@@ -120,7 +67,7 @@ export class AdhocTableComponent implements OnChanges {
   }
 
   // -----------------------------------------------------------------
-  // Name resolution (template helpers)
+  // Cells
   // -----------------------------------------------------------------
 
   propertyNameFor(task: AdhocTaskModel): string {
@@ -131,81 +78,137 @@ export class AdhocTableComponent implements OnChanges {
     return resolveAreaName(this.adhocStateService.getCachedAreas(task.propertyId), task.areaId);
   }
 
-  createdByNameFor(task: AdhocTaskModel): string {
-    return resolveWorkerName(this.adhocStateService.getCachedWorkers(task.propertyId), task.createdByWorkerId);
-  }
-
-  completedByNameFor(task: AdhocTaskModel): string {
-    return resolveWorkerName(this.adhocStateService.getCachedWorkers(task.propertyId), task.completedByWorkerId);
-  }
-
   tagNamesFor(task: AdhocTaskModel): string[] {
     return resolveTagNames(this.adhocStateService.tags, task.tagIds);
   }
 
-  assignedToFor(task: AdhocTaskModel): AssignedToDisplay {
-    return assignedToDisplay(task.executionRule, task.assignedWorkerIds, this.adhocStateService.getCachedWorkers(task.propertyId));
+  assigneeTextFor(task: AdhocTaskModel): string {
+    return adhocAssigneeText(task, this.adhocStateService.getCachedWorkers(task.propertyId),
+      this.translateService.instant('Everyone'));
   }
 
-  deadlineVisualFor(task: AdhocTaskModel): DeadlineVisual {
-    return deadlineVisual(task.deadline);
+  deadlineChipFor(task: AdhocTaskModel): AdhocChip {
+    return adhocDeadlineChip(task);
   }
 
-  deadlineColor(band: DeadlineVisual['band']): string {
-    return DEADLINE_BAND_COLORS[band];
+  statusChipFor(task: AdhocTaskModel): AdhocChip {
+    return adhocStatusChip(task);
+  }
+
+  /** The chip's text: the translated label, then the date/time suffix. */
+  chipText(chip: AdhocChip): string {
+    return [chip.labelKey ? this.translateService.instant(chip.labelKey) : '', chip.suffix ?? '']
+      .filter((part) => !!part)
+      .join(' ');
+  }
+
+  commentCountFor(task: AdhocTaskModel): number {
+    return task.commentCount ?? task.comments?.length ?? 0;
+  }
+
+  /** "Udfør opgave" only on open tasks (Ny, I gang); legacy rows by their flags. */
+  canComplete(task: AdhocTaskModel): boolean {
+    const status = adhocEffectiveStatus(task);
+    return status === AdhocTaskStatus.New || status === AdhocTaskStatus.InProgress;
   }
 
   // -----------------------------------------------------------------
-  // Sorting / column picker
+  // Sorting (Opgave and Udfør senest only; the default is the smart order)
   // -----------------------------------------------------------------
 
-  sortTable(sort: Sort): void {
-    this.adhocStateService.onSortTable(sort.active);
+  sortIcon(column: string): string | null {
+    const p = this.adhocStateService.currentPagination;
+    if (!p || p.sort !== column) {
+      return null;
+    }
+    return p.isSortDsc ? 'arrow_downward' : 'arrow_upward';
+  }
+
+  sortBy(column: string): void {
+    this.adhocStateService.onSortTable(column);
     this.updateTable.emit();
   }
 
-  toggleColumnPicker(): void {
-    if (this.status !== 'open') {
+  // -----------------------------------------------------------------
+  // Selection
+  // -----------------------------------------------------------------
+
+  isSelected(id: number): boolean {
+    return this.selectedIds.has(id);
+  }
+
+  get allSelected(): boolean {
+    return this.tasks.length > 0 && this.tasks.every((t) => this.selectedIds.has(t.id));
+  }
+
+  get someSelected(): boolean {
+    return !this.allSelected && this.tasks.some((t) => this.selectedIds.has(t.id));
+  }
+
+  toggle(id: number): void {
+    const next = new Set(this.selectedIds);
+    if (!next.delete(id)) {
+      next.add(id);
+    }
+    this.selectionChange.emit(next);
+  }
+
+  /** The header checkbox selects or clears the current page. */
+  toggleAll(checked: boolean): void {
+    this.selectionChange.emit(checked ? new Set(this.tasks.map((t) => t.id)) : new Set());
+  }
+
+  // -----------------------------------------------------------------
+  // Row click, keyboard and drag
+  // -----------------------------------------------------------------
+
+  onRowKey(event: KeyboardEvent, task: AdhocTaskModel): void {
+    // Only the row itself: Enter/Space on a checkbox, link or menu button inside keeps its own meaning.
+    if (event.target !== event.currentTarget) {
       return;
     }
-    this.columnPickerOpen = !this.columnPickerOpen;
-  }
-
-  closeColumnPicker(): void {
-    this.columnPickerOpen = false;
-  }
-
-  isColumnHidden(field: string): boolean {
-    return (this.adhocStateService.currentHiddenColumns ?? []).includes(field);
-  }
-
-  onToggleColumn(field: string): void {
-    const current = this.adhocStateService.currentHiddenColumns ?? [];
-    const next = current.includes(field) ? current.filter((f) => f !== field) : [...current, field];
-    this.adhocStateService.updateHiddenColumns(next);
-  }
-
-  // -----------------------------------------------------------------
-  // Row actions (wired up by F7/F8)
-  // -----------------------------------------------------------------
-
-  onViewTask(task: AdhocTaskModel): void {
+    event.preventDefault();
     this.viewTask.emit(task);
   }
 
-  onEditTask(task: AdhocTaskModel): void {
-    this.editTask.emit(task);
+  /** Only rendered for rows with a folder. */
+  onFolderLink(task: AdhocTaskModel): void {
+    this.folderLinkClick.emit(task.folderId);
   }
 
-  onCopyTask(task: AdhocTaskModel): void {
-    this.copyTask.emit(task);
+  onDragStart(event: DragEvent, task: AdhocTaskModel): void {
+    if (!this.canManage) {
+      event.preventDefault();
+      return;
+    }
+    const ids = this.selectedIds.has(task.id)
+      ? this.tasks.filter((t) => this.selectedIds.has(t.id)).map((t) => t.id)
+      : [task.id];
+    const dt = event.dataTransfer;
+    if (dt) {
+      dt.setData(ADHOC_TASKS_DRAG_TYPE, ids.join(','));
+      // Firefox only starts a drag with data set.
+      dt.setData('text/plain', ids.join(','));
+      dt.effectAllowed = 'move';
+      this.setDragImage(dt, ids.length);
+    }
+    this.rowDragStart.emit(ids);
   }
 
-  onDeleteTask(task: AdhocTaskModel): void {
-    this.deleteTask.emit(task);
+  /** "{n} opgaver" as the drag ghost, from an off-screen element removed right after the browser snapshots it. */
+  private setDragImage(dt: DataTransfer, count: number): void {
+    if (typeof dt.setDragImage !== 'function') {
+      return;
+    }
+    const ghost = document.createElement('div');
+    ghost.className = 'adhoc-drag-image';
+    ghost.textContent = this.translateService.instant('{{count}} tasks', {count});
+    document.body.appendChild(ghost);
+    dt.setDragImage(ghost, 0, 0);
+    setTimeout(() => ghost.remove());
   }
 
-  onCompleteTask(task: AdhocTaskModel): void {
-    this.completeTask.emit(task);
+  trackById(_: number, task: AdhocTaskModel): number {
+    return task.id;
   }
 }

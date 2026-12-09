@@ -215,6 +215,20 @@ describe('BackendConfigurationPnAdhocService', () => {
 
       expect(apiBaseServiceSpy.get).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.Workers, {propertyId: 3});
     });
+
+    it('sends no propertyId when called with null or nothing (workers across properties)', () => {
+      service.getWorkers(null).subscribe();
+      service.getWorkers().subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenNthCalledWith(1, BackendConfigurationPnAdhocMethods.Workers);
+      expect(apiBaseServiceSpy.get).toHaveBeenNthCalledWith(2, BackendConfigurationPnAdhocMethods.Workers);
+    });
+
+    it('getWorkers(5) sends propertyId=5', () => {
+      service.getWorkers(5).subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.Workers, {propertyId: 5});
+    });
   });
 
   describe('getTags', () => {

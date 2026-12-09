@@ -12,11 +12,6 @@ export const adhocUpdatePagination = createAction(
   (payload: CommonPaginationState) => ({payload})
 )
 
-export const adhocUpdateHiddenColumns = createAction(
-  '[Adhoc] Update hidden columns',
-  (payload: string[]) => ({payload})
-)
-
 export const adhocUpdateHistoryFilters = createAction(
   '[Adhoc] Update history filters',
   (payload: AdhocHistoryFiltrationModel) => ({payload})

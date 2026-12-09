@@ -111,19 +111,18 @@ test.describe.serial('Adhoc overblik — new task drawer (all sections)', () => 
     const row = adhocPage.row(taskTitle);
     await expect(row).toBeVisible();
 
-    // Haster pill (adhoc-table.component.html titleTpl - `*ngIf="row.urgent"`).
-    await expect(adhocPage.columnCell(taskTitle, 'title').locator('.haster-pill')).toContainText('Haster');
+    // Haster badge in the Opgave cell (adhoc-table.component.html - `*ngIf="row.urgent"`).
+    await expect(adhocPage.columnCell(taskTitle, 'title').locator('.badge-error')).toContainText('Haster');
 
-    // Selected tag rendered as a chip in the tags column.
-    await expect(adhocPage.columnCell(taskTitle, 'tags')).toContainText(tagName);
+    // Selected tag rendered as a `.tag` in the Opgave cell (M6: no separate tags column).
+    await expect(adhocPage.columnCell(taskTitle, 'title').locator('.tag')).toContainText(tagName);
 
-    // "Tildelt til" (assignedTo column) shows the assigned worker's display name.
-    await expect(adhocPage.columnCell(taskTitle, 'assignedTo')).toContainText(worker.name as string);
+    // "Tildelt" shows the assigned worker's display name.
+    await expect(adhocPage.columnCell(taskTitle, 'assigned')).toContainText(worker.name as string);
 
-    // "Sidste frist" (deadline column) is no longer "Ingen sidste frist" -
-    // the deadline bar + a day-count/overdue/today label render instead.
-    await expect(adhocPage.columnCell(taskTitle, 'deadline').locator('.cell-muted')).toHaveCount(0);
-    await expect(adhocPage.columnCell(taskTitle, 'deadline').locator('.deadline-bar')).toBeVisible();
+    // "Udfør senest" is no longer "Ikke sat" - a date/overdue/today chip renders instead.
+    await expect(adhocPage.columnCell(taskTitle, 'deadline').locator('.helper-text')).toHaveCount(0);
+    await expect(adhocPage.columnCell(taskTitle, 'deadline').locator('.status-chip, .badge')).toBeVisible();
   });
 
   test('the read-only view drawer shows the saved rule and disables the Kun tildelte/Alle toggle (#1331)', async ({ page }) => {

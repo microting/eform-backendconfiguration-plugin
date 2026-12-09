@@ -18,27 +18,30 @@ import { fillInDialog } from './dialog-helpers';
  *     `.segmented` radiogroup - the option buttons
  *     `#backend-configuration-pn-adhoc-view-list` / `-view-history` are
  *     `role=radio` and carry `aria-checked`; "Ny opgave" `#backend-configuration-pn-adhoc-new-task`.
+ *   - Tabs (M6 Web 1, `adhoc-container.component.html`): `.tabs[role=tablist]`
+ *     with `#adhocTab-toDistribute|open|done|archived`; counts in
+ *     `.adhoc-tab-count`, the red "Til fordeling" count in `#adhocToDistributeBadge`.
  *   - Toolbar filters (`adhoc-filters.component.html`, rendered inline in
  *     the sub-header card via the plugin's `.filters-inline` convention -
- *     NOT inside `#main-list-view`): `#search` (500ms
+ *     NOT inside `#main-list-view`): `#search` ("Søg opgave", 500ms
  *     debounce), `#ejendom` (property mtx-select), `#toolbar-omraade` (area,
- *     dependent on property), `#task-status-filter` (status - bindValue is
- *     the raw status, the VISIBLE label is `"<Åben/Løste/Arkiverede>
- *     (<count>)"`), tag popup `#tag-filter-btn`/`#tag-filter-panel` (OG/
- *     ELLER `.tag-logic-toggle` mat-button-toggle-group + inline
- *     create/delete, `#toolbar-tag-ny`).
- *   - Table (`adhoc-table.component.html`): mtx-grid → `.mat-mdc-row` rows,
- *     `.mat-column-<field>` cells (fields: title, content, propertyName,
- *     areaName, tags, createdByName, assignedTo, deadline, completedByName,
- *     createdAt, status, actions). Column picker `#column-picker-btn`/
- *     `#column-picker-panel` (disabled unless status filter is `Åben`). Row
- *     `mat-menu` items carry BOTH an `id="adhoc<Action>Btn-{{i}}"` (row
- *     index, not task id) AND a stable class (`.adhocViewBtn`/
- *     `.adhocEditBtn`/`.adhocCopyBtn`/`.adhocDeleteBtn`) - this page object
- *     uses the class, since only one row's menu is open (and thus in the
- *     CDK overlay) at a time. NO archive action in the table - only in
- *     Historik. `.btn-complete-task` renders in the status cell on open
- *     (non-completed, non-archived) rows.
+ *     dependent on property), `#adhocAssigneeFilter` (Tildelt), tag popup
+ *     `#tag-filter-btn`/`#tag-filter-panel` (OG/ELLER `.tag-logic-toggle`
+ *     mat-button-toggle-group + inline create/delete, `#toolbar-tag-ny`).
+ *   - Folder pane (`app-adhoc-folder-tree`): `#adhocFolderTree`, rows
+ *     `[data-folder-name]`, `#adhocFolderAll`, `#adhocFolderNone`, rename/
+ *     delete `#adhocFolderRename-{id}`/`#adhocFolderDelete-{id}`, new folder
+ *     `#adhocNewFolderBtn` + `#adhocNewFolderInput`, inline errors
+ *     `.alert--error`. Bulk bar `#adhocBulkBar` with `#adhocBulkMoveSelect`.
+ *   - Table (`adhoc-table.component.html`): a plain `table#adhocTaskTable`,
+ *     rows `tr.adhoc-task-row`, cells `td.col-<field>` (title, folder,
+ *     property, assigned, deadline, status). Row `mat-menu` items carry BOTH
+ *     an `id="adhoc<Action>Btn-{{i}}"` (row index, not task id) AND a stable
+ *     class (`.adhocViewBtn`/`.adhocEditBtn`/`.adhocCopyBtn`/`.adhocDeleteBtn`/
+ *     `.adhocCompleteBtn`) - this page object uses the class, since only one
+ *     row's menu is open (and thus in the CDK overlay) at a time. "Udfør
+ *     opgave" lives in that menu on Ny/I gang rows. NO archive action in the
+ *     table - only in Historik.
  *   - Drawer (`adhoc-task-drawer.component.html`): a right-anchored,
  *     full-height `MatDialog` (`.adhoc-drawer` root). Reactive-form fields
  *     have no ids but keep their `formControlName` as a literal
@@ -76,6 +79,9 @@ import { fillInDialog } from './dialog-helpers';
  *     Archive lives (the table's row menu never offers it).
  */
 const ADHOC_BASE_URL = 'http://localhost:4200';
+
+export type AdhocTab = 'toDistribute' | 'open' | 'done' | 'archived';
+export type AdhocColumn = 'title' | 'folder' | 'property' | 'assigned' | 'deadline' | 'status';
 
 /**
  * Seed data for one property, as `BackendConfigurationPropertiesPage.createProperty`
@@ -287,11 +293,6 @@ export class BackendConfigurationAdhocPage {
     await this.page.locator('#adhocAreaAdminCloseBtn').click();
   }
 
-  /** `labelSubstring` matches the visible "<Label> (<count>)" option text - e.g. "Løste". */
-  async selectStatusFilter(labelSubstring: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '#task-status-filter', labelSubstring);
-  }
-
   tagFilterBtn(): Locator {
     return this.page.locator('#tag-filter-btn');
   }
@@ -337,61 +338,200 @@ export class BackendConfigurationAdhocPage {
     await this.page.waitForTimeout(800);
   }
 
+  // ----- Tabs (M6 Web 1) ------------------------------------------------------
+
+  tab(name: AdhocTab): Locator {
+    return this.page.locator(`#adhocTab-${name}`);
+  }
+
+  /** Clicks a tab and waits for the list's `POST .../adhoc/index` it fires. */
+  async selectTab(name: AdhocTab): Promise<void> {
+    if ((await this.tab(name).getAttribute('aria-selected')) === 'true') {
+      return;
+    }
+    await Promise.all([this.waitForAdhocApi(`select tab ${name}`, 'POST', 'index'), this.tab(name).click()]);
+  }
+
+  /** The tab's count: "(n)" on Åbne/Udførte/Arkiverede, the badge (absent = 0) on Til fordeling. */
+  async tabCount(name: AdhocTab): Promise<number> {
+    const counter = name === 'toDistribute'
+      ? this.page.locator('#adhocToDistributeBadge')
+      : this.tab(name).locator('.adhoc-tab-count');
+    if ((await counter.count()) === 0) {
+      return 0;
+    }
+    return Number((await counter.innerText()).trim());
+  }
+
+  async selectAssigneeFilter(name: string): Promise<void> {
+    await Promise.all([
+      this.waitForAdhocApi(`assignee filter ${name}`, 'POST', 'index'),
+      selectValueInNgSelector(this.page, '#adhocAssigneeFilter', name),
+    ]);
+  }
+
   // ----- Table ---------------------------------------------------------------
 
   grid(): Locator {
-    return this.page.locator('mtx-grid');
+    return this.page.locator('#adhocTaskTable');
   }
 
   row(taskTitle: string): Locator {
-    return this.grid().locator('.mat-mdc-row').filter({ hasText: taskTitle });
+    return this.grid().locator('tr.adhoc-task-row').filter({ hasText: taskTitle });
   }
 
   async rowCount(): Promise<number> {
-    return this.grid().locator('.mat-mdc-row').count();
+    return this.grid().locator('tr.adhoc-task-row').count();
   }
 
-  columnCell(taskTitle: string, field: string): Locator {
-    return this.row(taskTitle).locator(`.mat-column-${field}`);
-  }
-
-  columnHeader(field: string): Locator {
-    return this.grid().locator(`.mat-column-${field}`).first();
-  }
-
-  columnPickerBtn(): Locator {
-    return this.page.locator('#column-picker-btn');
-  }
-
-  columnPickerPanel(): Locator {
-    return this.page.locator('#column-picker-panel');
-  }
-
-  async openColumnPicker(): Promise<void> {
-    await this.columnPickerBtn().click();
-    await this.columnPickerPanel().waitFor({ state: 'visible', timeout: 5000 });
-  }
-
-  async toggleColumnByLabel(label: string): Promise<void> {
-    await this.columnPickerPanel()
-      .locator('.column-picker-row')
-      .filter({ hasText: label })
-      .locator('mat-checkbox')
-      .click();
-  }
-
-  async closeColumnPicker(): Promise<void> {
-    // adhoc-table.component.html's picker only closes via its own "Luk"
-    // button (never on outside click), so this must be an explicit click.
-    await this.columnPickerPanel().locator('button', { hasText: 'Luk' }).click();
-  }
-
-  completeButtonInRow(taskTitle: string): Locator {
-    return this.row(taskTitle).locator('.btn-complete-task');
+  /** A row's cell; fields `title|folder|property|assigned|deadline|status`. */
+  columnCell(taskTitle: string, field: AdhocColumn): Locator {
+    return this.row(taskTitle).locator(`td.col-${field}`);
   }
 
   statusChip(taskTitle: string): Locator {
-    return this.row(taskTitle).locator('.cell-status mat-chip');
+    return this.columnCell(taskTitle, 'status').locator('.status-chip');
+  }
+
+  /** "Udfør opgave" from the row menu (Ny/I gang rows only); opens the complete modal. */
+  async completeTask(taskTitle: string): Promise<void> {
+    await this.openRowMenu(taskTitle);
+    await this.page.locator('.cdk-overlay-container [id^="adhocCompleteBtn-"]').click();
+    await this.completeConfirmBtn().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+  }
+
+  /** Ticks a row's checkbox (managers only). */
+  async checkRow(taskTitle: string): Promise<void> {
+    await this.row(taskTitle).locator('td.col-select mat-checkbox').click();
+  }
+
+  // ----- Folder pane (M6 Web 7) ----------------------------------------------
+
+  folderTree(): Locator {
+    return this.page.locator('#adhocFolderTree');
+  }
+
+  folderRow(name: string): Locator {
+    return this.folderTree().locator(`[data-folder-name="${name}"]`);
+  }
+
+  private folderTarget(name: string | 'all' | 'none'): Locator {
+    if (name === 'all') {
+      return this.page.locator('#adhocFolderAll');
+    }
+    if (name === 'none') {
+      return this.page.locator('#adhocFolderNone');
+    }
+    return this.folderRow(name);
+  }
+
+  /** The open count shown on a tree row. */
+  async folderCount(name: string | 'all' | 'none'): Promise<number> {
+    return Number((await this.folderTarget(name).locator('.archive-folder-row__count').innerText()).trim());
+  }
+
+  folderError(): Locator {
+    return this.page.locator('#adhocFolderTree .alert--error');
+  }
+
+  /** Selects a folder, "Alle opgaver" ('all') or "Uden mappe" ('none'); waits for the list reload. */
+  async selectFolder(name: string | 'all' | 'none'): Promise<void> {
+    const main = this.folderTarget(name).locator('.archive-folder-row__main');
+    if ((await main.getAttribute('aria-current')) === 'true') {
+      return;
+    }
+    await Promise.all([this.waitForAdhocApi(`select folder ${name}`, 'POST', 'index'), main.click()]);
+  }
+
+  /** Creates a folder at the top level, or inside `under` (selected first). */
+  async createFolder(name: string, under?: string): Promise<void> {
+    await this.selectFolder(under ?? 'all');
+    await this.page.locator('#adhocNewFolderBtn').click();
+    await this.fillInline(this.page.locator('#adhocNewFolderInput'), name);
+    await this.clickAndWaitForApi('create folder', 'POST', 'folders', this.page.locator('#adhocNewFolderCreateBtn'));
+    await expect(this.folderRow(name)).toBeVisible({ timeout: UI_TIMEOUT });
+  }
+
+  /**
+   * Fills an inline input in the folder pane (new folder, rename). These live in the page, not in a
+   * MatDialog, so `fillInDialog`'s dialog-settle wait does not apply; the value check still does.
+   */
+  private async fillInline(input: Locator, value: string): Promise<void> {
+    await input.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await input.fill(value);
+    await expect(input).toHaveValue(value, { timeout: UI_TIMEOUT });
+  }
+
+  /** Inline rename, saved with Enter. */
+  async renameFolder(name: string, newName: string): Promise<void> {
+    const row = this.folderRow(name);
+    await row.hover();
+    await row.locator('[id^="adhocFolderRename-"]').click();
+    const input = row.locator('[id^="adhocFolderRenameInput-"]');
+    await this.fillInline(input, newName);
+    await Promise.all([this.waitForAdhocApi('rename folder', 'PUT', 'folders/\\d+'), input.press('Enter')]);
+    await expect(this.folderRow(newName)).toBeVisible({ timeout: UI_TIMEOUT });
+  }
+
+  /** Deletes a folder: returns the confirm dialog's text, then confirms and waits for the real delete. */
+  async deleteFolder(name: string): Promise<string> {
+    const row = this.folderRow(name);
+    await row.hover();
+    await Promise.all([
+      this.waitForAdhocApi('delete folder (dry run)', 'DELETE', 'folders/\\d+\\?dryRun=true'),
+      row.locator('[id^="adhocFolderDelete-"]').click(),
+    ]);
+    const text = this.page.locator('#adhocFolderDeleteText');
+    await text.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    const confirmText = (await text.innerText()).trim();
+    await this.clickAndWaitForApi('delete folder', 'DELETE', 'folders/\\d+(\\?dryRun=false)?', this.page.locator('#adhocFolderDeleteConfirmBtn'));
+    return confirmText;
+  }
+
+  /** Drags a task row onto a folder (or "Uden mappe") and waits for `POST .../adhoc/tasks/move`. */
+  async dragTaskToFolder(taskTitle: string, folder: string | 'none'): Promise<void> {
+    await Promise.all([
+      this.waitForAdhocApi('drag task to folder', 'POST', 'tasks/move'),
+      this.row(taskTitle).dragTo(this.folderTarget(folder)),
+    ]);
+  }
+
+  /** Drags a folder before (upper 15 %), inside (middle) or after (lower 85 %) a target row, or onto "Alle opgaver". */
+  async dragFolder(name: string, target: string | 'all', zone: 'before' | 'inside' | 'after'): Promise<void> {
+    const targetRow = this.folderTarget(target);
+    const box = await targetRow.boundingBox();
+    if (!box) {
+      throw new Error(`folder row "${target}" has no box to drop on`);
+    }
+    const ratio = zone === 'before' ? 0.15 : zone === 'after' ? 0.85 : 0.5;
+    await this.folderRow(name).dragTo(targetRow, { targetPosition: { x: box.width / 2, y: box.height * ratio } });
+  }
+
+  /**
+   * "Flyt mappe" without dragging: opens the row's picker, chooses the option whose visible text is `optionLabel`
+   * (e.g. "Øverste niveau", "Før Drift", "Inde i Drift"), confirms and waits for `POST .../folders/{id}/move`.
+   */
+  async moveFolderViaMenu(name: string, optionLabel: string): Promise<void> {
+    const row = this.folderRow(name);
+    await row.hover();
+    await row.locator('[id^="adhocFolderMove-"]').click();
+    const select = this.folderTree().locator('select[id^="adhocFolderMoveSelect-"]');
+    await select.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await select.selectOption({ label: optionLabel });
+    await this.clickAndWaitForApi(
+      'move folder (menu)',
+      'POST',
+      'folders/\\d+/move',
+      this.folderTree().locator('[id^="adhocFolderMoveConfirm-"]'),
+    );
+  }
+
+  /** The bulk "Flyt til mappe …" select: `folderLabel` is the folder's full path or "Uden mappe". */
+  async bulkMoveTo(folderLabel: string): Promise<void> {
+    await Promise.all([
+      this.waitForAdhocApi('bulk move', 'POST', 'tasks/move'),
+      selectValueInNgSelector(this.page, '#adhocBulkMoveSelect', folderLabel),
+    ]);
   }
 
   async openRowMenu(taskTitle: string): Promise<void> {
@@ -413,6 +553,10 @@ export class BackendConfigurationAdhocPage {
 
   deleteMenuItem(): Locator {
     return this.page.locator('.adhocDeleteBtn');
+  }
+
+  completeMenuItem(): Locator {
+    return this.page.locator('.adhocCompleteBtn');
   }
 
   // ----- Drawer ----------------------------------------------------------------
