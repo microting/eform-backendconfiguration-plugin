@@ -341,6 +341,7 @@ public partial class BackendConfigurationAdhocService(
     {
         var rows = await dbContext.AdhocTaskAssignments
             .Where(a => taskIds.Contains(a.AdhocTaskId) && a.WorkflowState != Constants.WorkflowStates.Removed)
+            .OrderBy(a => a.Id)
             .Select(a => new { a.AdhocTaskId, a.WorkerId })
             .ToListAsync();
 

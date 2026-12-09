@@ -176,6 +176,18 @@ public partial class BackendConfigurationAdhocService
             mapped.Add(row);
         }
 
+        // §17.1 row fields, one SDK lookup each for the whole page.
+        var siteNames = await SiteNamesAsync(mapped.SelectMany(r => r.AssignedWorkerIds));
+        var groupNames = await TagNamesAsync(mapped.SelectMany(r => r.GroupIds));
+        foreach (var row in mapped)
+        {
+            row.AssigneeNames = row.AssignedWorkerIds.Select(id => siteNames.GetValueOrDefault(id, ""))
+                .Where(name => name.Length > 0).ToList();
+            row.GroupNames = row.GroupIds.Select(id => groupNames.GetValueOrDefault(id, ""))
+                .Where(name => name.Length > 0).ToList();
+            row.CommentCount = row.Comments.Count;
+        }
+
         return new AdhocTaskIndexResultModel
         {
             Total = total,
@@ -332,7 +344,37 @@ public partial class BackendConfigurationAdhocService
             query = query.Where(t => t.Title.Contains(needle) || t.Description.Contains(needle));
         }
 
+        query = await ApplyAssigneeFilterAsync(query, filters);
         return await ApplyFolderFilterAsync(query, filters);
+    }
+
+    /// <summary>
+    /// §17.1: <c>assigneeSiteId</c> = the site is explicitly assigned, or is a live member - on the task's property
+    /// (D-12) - of an assigned group (the (property, tag) keys VisibleTasksAsync uses); <c>assigneeGroupId</c> = the
+    /// group is assigned.
+    /// </summary>
+    private async Task<IQueryable<AdhocTaskEntity>> ApplyAssigneeFilterAsync(IQueryable<AdhocTaskEntity> query,
+        AdhocTaskFiltersModel filters)
+    {
+        var removed = Constants.WorkflowStates.Removed;
+        if (filters.AssigneeSiteId is { } siteId)
+        {
+            var groupKeys = (await tagMembership.GetTagIdsForSitesByPropertyAsync([siteId]))
+                .SelectMany(p => p.Value.Select(tagId => GroupKey(p.Key, tagId))).ToList();
+            query = query.Where(t =>
+                dbContext.AdhocTaskAssignments.Any(a =>
+                    a.AdhocTaskId == t.Id && a.WorkerId == siteId && a.WorkflowState != removed)
+                || dbContext.AdhocTaskGroupAssignments.Any(g => g.AdhocTaskId == t.Id && g.WorkflowState != removed
+                    && groupKeys.Contains((long)t.PropertyId * GroupKeyFactor + g.WorkerTagId)));
+        }
+
+        if (filters.AssigneeGroupId is { } groupId)
+        {
+            query = query.Where(t => dbContext.AdhocTaskGroupAssignments.Any(g =>
+                g.AdhocTaskId == t.Id && g.WorkerTagId == groupId && g.WorkflowState != removed));
+        }
+
+        return query;
     }
 
     /// <summary>
