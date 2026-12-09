@@ -611,3 +611,108 @@ describe('AdhocTaskPanelComponent (Tildelt and Udsend)', () => {
     expect(h.q('#adhocAssigneeAdd')).toBeNull();
   });
 });
+
+describe('AdhocTaskPanelComponent (footer)', () => {
+  let h: PanelHarness;
+  const withStatus = (status: AdhocTaskStatus) => new PanelHarness(OWNER, panelTestTask({status})).render();
+  const visible = () => ['#adhocPanelComplete', '#adhocPanelArchive', '#adhocPanelRestore', '#adhocPanelDelete']
+    .filter((id) => !!h.q(id));
+
+  afterEach(() => h?.destroy());
+
+  it('footer_visibilityPerStatus fordel', () => {
+    h = withStatus(AdhocTaskStatus.ToDistribute);
+    expect(visible()).toEqual(['#adhocPanelArchive', '#adhocPanelDelete']);
+  });
+
+  it('footer_visibilityPerStatus ny', () => {
+    h = withStatus(AdhocTaskStatus.New);
+    expect(visible()).toEqual(['#adhocPanelComplete', '#adhocPanelArchive', '#adhocPanelDelete']);
+  });
+
+  it('footer_visibilityPerStatus igang', () => {
+    h = withStatus(AdhocTaskStatus.InProgress);
+    expect(visible()).toEqual(['#adhocPanelComplete', '#adhocPanelArchive', '#adhocPanelDelete']);
+  });
+
+  it('footer_visibilityPerStatus udf', () => {
+    h = withStatus(AdhocTaskStatus.Done);
+    expect(visible()).toEqual(['#adhocPanelArchive', '#adhocPanelDelete']);
+  });
+
+  it('footer_visibilityPerStatus ark', () => {
+    h = withStatus(AdhocTaskStatus.Archived);
+    expect(visible()).toEqual(['#adhocPanelRestore', '#adhocPanelDelete']);
+  });
+
+  it('complete_opensPerformerModal_thenReloads', () => {
+    h = withStatus(AdhocTaskStatus.New);
+    h.click('#adhocPanelComplete');
+    expect(h.dialog.open.mock.lastCall[1].data).toEqual({id: 7, propertyId: 1, title: 'Skift pære'});
+    expect(h.service.getTask).toHaveBeenCalledTimes(2);
+    expect(h.events.changed).toBe(1);
+  });
+
+  it('archive_thenReloads', () => {
+    h = withStatus(AdhocTaskStatus.Done);
+    h.service.archiveTask.mockReturnValue(of({success: true, model: panelTestTask({status: AdhocTaskStatus.Archived})}));
+    h.click('#adhocPanelArchive');
+    expect(h.service.archiveTask).toHaveBeenCalledWith(7);
+    expect(h.events.changed).toBe(1);
+    expect(h.q('#adhocPanelRestore')).not.toBeNull();
+  });
+
+  it('restore_thenReloads', () => {
+    h = withStatus(AdhocTaskStatus.Archived);
+    h.service.restoreTask.mockReturnValue(of({success: true, model: panelTestTask({status: AdhocTaskStatus.Done})}));
+    h.click('#adhocPanelRestore');
+    expect(h.service.restoreTask).toHaveBeenCalledWith(7);
+    expect(h.events.changed).toBe(1);
+    expect(h.q('#adhocPanelArchive')).not.toBeNull();
+  });
+
+  it('delete_showsC8Text_cancelKeepsTask', () => {
+    h = withStatus(AdhocTaskStatus.New);
+    h.click('#adhocPanelDelete');
+    expect(h.q('#adhocPanelDeleteBar').textContent).toContain('Delete the task? It cannot be restored. Comments and pictures are deleted too.');
+    h.click('#adhocPanelDeleteCancel');
+    expect(h.q('#adhocPanelDeleteBar')).toBeNull();
+    expect(h.service.deleteTask).not.toHaveBeenCalled();
+  });
+
+  it('delete_confirm_emitsChangedAndClosed', () => {
+    h = withStatus(AdhocTaskStatus.New);
+    h.service.deleteTask.mockReturnValue(of({success: true}));
+    h.click('#adhocPanelDelete');
+    h.click('#adhocPanelDeleteConfirm');
+    expect(h.service.deleteTask).toHaveBeenCalledWith(7);
+    expect(h.events.changed).toBe(1);
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('copy_emitsOpenTaskWithCopyId', () => {
+    h = withStatus(AdhocTaskStatus.New);
+    h.dialog.open.mockReturnValue({afterClosed: () => of(panelTestTask({id: 70}))});
+    h.component.onCopy();
+    expect(h.dialog.open.mock.lastCall[1].data).toEqual({id: 7, title: 'Skift pære'});
+    expect(h.events.openTask).toEqual([70]);
+    expect(h.events.changed).toBe(1);
+  });
+
+  it('footerAction_whilePending_asksFirst', () => {
+    h = withStatus(AdhocTaskStatus.New);
+    h.component.onPendingChange({siteIds: [101], groupIds: []});
+    h.detect();
+    h.click('#adhocPanelArchive');
+    expect(h.service.archiveTask).not.toHaveBeenCalled();
+    expect(h.q('#adhocPanelBlocked')).not.toBeNull();
+    h.service.archiveTask.mockReturnValue(of({success: true, model: panelTestTask({status: AdhocTaskStatus.Archived})}));
+    h.click('#adhocPanelDiscardConfirm');
+    expect(h.service.archiveTask).toHaveBeenCalledWith(7);
+  });
+
+  it('employeeNonCreator_noArchiveNoDelete', () => {
+    h = new PanelHarness({...OWNER, role: 'employee', siteId: 999, userId: 9}).render();
+    expect(visible()).toEqual(['#adhocPanelComplete']);
+  });
+});

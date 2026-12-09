@@ -18,6 +18,7 @@ import {Overlay} from '@angular/cdk/overlay';
 import {MatIcon} from '@angular/material/icon';
 import {MatIconButton} from '@angular/material/button';
 import {MatCheckbox} from '@angular/material/checkbox';
+import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MtxSelect, MtxSelectOptionTemplate} from '@ng-matero/extensions/select';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
@@ -41,6 +42,8 @@ import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc
 import {adhocEffectiveStatus, adhocEventText, adhocEventTypeName, isVisibleAdhocEvent} from '../../adhoc-display.util';
 import {AdhocStateService} from '../store';
 import {AdhocPhotoDeleteModalComponent} from '../adhoc-photo-delete-modal/adhoc-photo-delete-modal.component';
+import {AdhocCompleteModalComponent} from '../adhoc-complete-modal/adhoc-complete-modal.component';
+import {AdhocCopyModalComponent} from '../adhoc-copy-modal/adhoc-copy-modal.component';
 import {AdhocPanelCommentsComponent} from '../adhoc-panel-comments/adhoc-panel-comments.component';
 import {AdhocDeadlinePickerComponent} from '../adhoc-deadline-picker/adhoc-deadline-picker.component';
 import {AdhocAssigneeBoxComponent} from '../adhoc-assignee-box/adhoc-assignee-box.component';
@@ -104,6 +107,9 @@ interface AdhocLeavePrompt {
     MatIcon,
     MatIconButton,
     MatCheckbox,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
     MtxSelect,
     MtxSelectOptionTemplate,
     AuthImagePipe,
@@ -147,6 +153,8 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   groups: AdhocGroupModel[] = [];
   historyRows: {type: string; text: string}[] = [];
   newTagName = '';
+  /** The inline "Slet opgaven?" bar (C8). */
+  deleteConfirm = false;
   leavePrompt: AdhocLeavePrompt | null = null;
 
   private loadSub$?: Subscription;
@@ -265,6 +273,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   private open(): void {
     this.leavePrompt = null;
+    this.deleteConfirm = false;
     this.newTagName = '';
     if (this.mode === 'edit' && this.taskId != null) {
       this.reload(this.taskId);
@@ -590,6 +599,86 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
         }
       },
       error: () => (this.commentSending = false),
+    });
+  }
+
+  // -----------------------------------------------------------------
+  // Footer and the "…" menu; each asks first when something is unsaved
+  // -----------------------------------------------------------------
+
+  /** Markér udført: the performer modal (empty = the leader is credited, D-13), then what the server holds now. */
+  onComplete(): void {
+    this.requestLeave(() => {
+      const task = this.task;
+      if (!task) {
+        return;
+      }
+      this.opSub$ = this.dialog
+        .open(AdhocCompleteModalComponent, dialogConfigHelper(this.overlay, {id: task.id, propertyId: task.propertyId, title: task.title}))
+        .afterClosed()
+        .subscribe((done) => {
+          if (done) {
+            this.reload(task.id);
+            this.changed.emit();
+          }
+        });
+    });
+  }
+
+  onArchive(): void {
+    this.requestLeave(() => this.task && this.applyLifecycle(this.adhocService.archiveTask(this.task.id)));
+  }
+
+  onRestore(): void {
+    this.requestLeave(() => this.task && this.applyLifecycle(this.adhocService.restoreTask(this.task.id)));
+  }
+
+  private applyLifecycle(request: ReturnType<BackendConfigurationPnAdhocService['archiveTask']>): void {
+    this.opSub$ = request.subscribe((res) => {
+      if (res && res.success && res.model) {
+        this.applyTask(res.model);
+        this.changed.emit();
+      }
+    });
+  }
+
+  onDeleteAsk(): void {
+    this.requestLeave(() => (this.deleteConfirm = true));
+  }
+
+  onDeleteCancel(): void {
+    this.deleteConfirm = false;
+  }
+
+  onDeleteConfirm(): void {
+    if (!this.task) {
+      return;
+    }
+    this.opSub$ = this.adhocService.deleteTask(this.task.id).subscribe((res) => {
+      if (res && res.success) {
+        this.deleteConfirm = false;
+        this.changed.emit();
+        this.closed.emit();
+      }
+    });
+  }
+
+  /** "…" > Kopiér opgave: the copy modal, then the panel opens on the copy. */
+  onCopy(): void {
+    this.requestLeave(() => {
+      const task = this.task;
+      if (!task) {
+        return;
+      }
+      this.opSub$ = this.dialog
+        .open(AdhocCopyModalComponent, dialogConfigHelper(this.overlay, {id: task.id, title: task.title}))
+        .afterClosed()
+        .subscribe((copy: AdhocTaskModel | false) => {
+          if (copy) {
+            this.changed.emit();
+            this.openTask.emit(copy.id);
+          }
+        });
     });
   }
 

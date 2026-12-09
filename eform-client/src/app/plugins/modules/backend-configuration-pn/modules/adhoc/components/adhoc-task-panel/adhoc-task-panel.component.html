@@ -14,6 +14,18 @@
       <ng-container *ngIf="isCreate; else createdBy">{{ 'New task' | translate }}</ng-container>
       <ng-template #createdBy>{{ headerText }}</ng-template>
     </span>
+    <ng-container *ngIf="!isCreate && task">
+      <button mat-icon-button type="button" id="adhocPanelMore" [matMenuTriggerFor]="moreMenu"
+              [attr.aria-label]="'More actions' | translate">
+        <mat-icon>more_horiz</mat-icon>
+      </button>
+      <mat-menu #moreMenu="matMenu">
+        <button mat-menu-item id="adhocPanelCopy" (click)="onCopy()">
+          <mat-icon>content_copy</mat-icon>
+          <span>{{ 'Copy task' | translate }}</span>
+        </button>
+      </mat-menu>
+    </ng-container>
     <button mat-icon-button type="button" id="adhocPanelClose" [attr.aria-label]="'Close' | translate" (click)="requestClose()">
       <mat-icon>close</mat-icon>
     </button>
@@ -200,6 +212,39 @@
         <div id="adhocPanelHistory" class="adhoc-panel__history">
           <div class="adhoc-panel__history-row" *ngFor="let row of historyRows" [attr.data-type]="row.type">{{ row.text }}</div>
         </div>
+      </div>
+
+      <!-- Slet (C8) -->
+      <div class="alert alert--error adhoc-panel__delete-bar" id="adhocPanelDeleteBar" role="alertdialog" *ngIf="deleteConfirm">
+        <span class="adhoc-panel__delete-text">{{ 'Delete the task? It cannot be restored. Comments and pictures are deleted too.' | translate }}</span>
+        <span class="adhoc-panel__leave-actions">
+          <button type="button" class="btn-cancel" id="adhocPanelDeleteCancel" (click)="onDeleteCancel()">{{ 'Cancel' | translate }}</button>
+          <button type="button" class="btn-delete" id="adhocPanelDeleteConfirm" (click)="onDeleteConfirm()">{{ 'Delete' | translate }}</button>
+        </span>
+      </div>
+
+      <div class="adhoc-panel__footer" id="adhocPanelFooter">
+        <button type="button" class="btn-primary btn-primary--icon-left adhoc-panel__complete" id="adhocPanelComplete"
+                *ngIf="actions.showComplete" (click)="onComplete()">
+          <mat-icon>check</mat-icon>
+          <span>{{ 'Mark as done' | translate }}</span>
+        </button>
+        <button type="button" class="btn-secondary btn-secondary--icon-left" id="adhocPanelArchive"
+                *ngIf="actions.showArchive" (click)="onArchive()">
+          <mat-icon>inventory_2</mat-icon>
+          <span>{{ 'Archive task' | translate }}</span>
+        </button>
+        <button type="button" class="btn-secondary btn-secondary--icon-left" id="adhocPanelRestore"
+                *ngIf="actions.showRestore" (click)="onRestore()">
+          <mat-icon>unarchive</mat-icon>
+          <span>{{ 'Restore' | translate }}</span>
+        </button>
+        <span class="adhoc-panel__spacer"></span>
+        <button type="button" class="btn-quiet adhoc-panel__delete" id="adhocPanelDelete"
+                *ngIf="actions.canDelete" (click)="onDeleteAsk()">
+          <mat-icon>delete</mat-icon>
+          <span>{{ 'Delete' | translate }}</span>
+        </button>
       </div>
     </ng-container>
   </ng-container>
