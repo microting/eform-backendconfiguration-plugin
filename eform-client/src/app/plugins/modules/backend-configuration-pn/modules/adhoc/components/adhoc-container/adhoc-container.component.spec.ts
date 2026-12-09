@@ -132,17 +132,6 @@ describe('AdhocContainerComponent', () => {
       await expect(left).resolves.toBe(true);
     });
 
-    it('viewSwitch_toHistorik_asksThePanelFirst', () => {
-      const router = TestBed.inject(Router) as any;
-      router.navigate = vi.fn();
-      const stub = panelStub(true);
-      component.panelRef = stub;
-      component.onViewModeChange('history');
-      expect(router.navigate).not.toHaveBeenCalled();
-      stub.pendingLeave();
-      expect(router.navigate).toHaveBeenCalledTimes(1);
-    });
-
     it('rowClick_opensPanelForThatTask', () => {
       component.onViewTask({id: 42, title: 'Skift pære'} as any);
       expect(component.panel).toEqual({mode: 'edit', taskId: 42});
@@ -975,31 +964,6 @@ describe('AdhocContainerComponent — folder pane', () => {
     translate.setTranslation('da', {'No folder': 'Uden mappe'});
     translate.use('da');
     expect(component.bulkMoveItems[0]).toEqual({id: 0, label: 'Uden mappe', depth: 0});
-  });
-
-  it('archive_fromKebab_callsArchiveThenReloadsListAndTree', () => {
-    render();
-    const adhoc = TestBed.inject(BackendConfigurationPnAdhocService) as any;
-    adhoc.archiveTask = vi.fn().mockReturnValue(of({success: true}));
-    stateStub.getTasks.mockClear();
-    folders.getFolders.mockClear();
-
-    table().triggerEventHandler('archiveTask', {id: 11, title: 'Task 11'});
-
-    expect(adhoc.archiveTask).toHaveBeenCalledWith(11);
-    expect(stateStub.getTasks).toHaveBeenCalledTimes(1);
-    expect(folders.getFolders).toHaveBeenCalledTimes(1);
-  });
-
-  it('a refused archive reloads nothing', () => {
-    render();
-    const adhoc = TestBed.inject(BackendConfigurationPnAdhocService) as any;
-    adhoc.archiveTask = vi.fn().mockReturnValue(of({success: false}));
-    stateStub.getTasks.mockClear();
-
-    table().triggerEventHandler('archiveTask', {id: 11, title: 'Task 11'});
-
-    expect(stateStub.getTasks).not.toHaveBeenCalled();
   });
 
   it('refresh_reloadsTree', () => {

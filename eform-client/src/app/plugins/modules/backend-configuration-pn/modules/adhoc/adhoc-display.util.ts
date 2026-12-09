@@ -15,8 +15,8 @@ import {
  * dashboard (M5/F5). `AdhocTaskModel` (the wire model, M3-B2/M5-P2/P3)
  * carries only ids (`propertyId`, `areaId`, `createdByWorkerId`,
  * `assignedWorkerIds`, `tagIds`, `completedByWorkerId`) - no name
- * projections - so the table (adhoc-table.component) and drawer
- * (adhoc-task-drawer.component) resolve display names from the
+ * projections - so the table (adhoc-table.component) and side panel
+ * (adhoc-task-panel.component) resolve display names from the
  * reference-data lists the state facade (AdhocStateService) loads via
  * `getProperties`/`getAreas`/`getWorkers`/`getTags`. Kept as pure functions
  * (no DI) so they're trivially unit-testable and reusable from any

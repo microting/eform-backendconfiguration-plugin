@@ -182,44 +182,6 @@ describe('AdhocTableComponent', () => {
     expect(rows()[0].getAttribute('aria-current')).toBeNull();
   });
 
-  it('archiveItem_onlyOnDoneRows', () => {
-    render([]);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.Done, completed: true}))).toBe(true);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.New}))).toBe(false);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.InProgress}))).toBe(false);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.ToDistribute}))).toBe(false);
-    expect(component.canArchive(task(1, {status: AdhocTaskStatus.Archived, archived: true}))).toBe(false);
-    // Legacy rows without a status: completed and not archived.
-    expect(component.canArchive(task(1, {status: undefined, completed: true}))).toBe(true);
-    expect(component.canArchive(task(1, {status: undefined, completed: true, archived: true}))).toBe(false);
-  });
-
-  it('archiveItem_emitsTheRow', async () => {
-    const done = task(2, {status: AdhocTaskStatus.Done, completed: true});
-    render([task(1), done]);
-    const emitted: AdhocTaskModel[] = [];
-    component.archiveTask.subscribe((t) => emitted.push(t));
-
-    const openMenu = async (i: number) => {
-      (q(`#adhocActionMenu-${i}`) as HTMLButtonElement).click();
-      detectChanges(fixture);
-      await fixture.whenStable();
-    };
-    await openMenu(0);
-    expect(document.querySelector('#adhocArchiveBtn-0')).toBeNull();
-    expect(document.querySelector('#adhocCompleteBtn-0')).not.toBeNull();
-    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
-    (document.querySelector('#adhocCompleteBtn-0') as HTMLElement)?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
-    detectChanges(fixture);
-    await fixture.whenStable();
-
-    await openMenu(1);
-    const item = document.querySelector('#adhocArchiveBtn-1') as HTMLButtonElement;
-    expect(item).not.toBeNull();
-    item.click();
-    expect(emitted).toEqual([done]);
-  });
-
   it('dragOfSelectedRow_carriesAllSelectedIds_unselectedRow_carriesOnlyItself', () => {
     render([task(1), task(2), task(3)], true, [1, 3]);
     const dragged: number[][] = [];

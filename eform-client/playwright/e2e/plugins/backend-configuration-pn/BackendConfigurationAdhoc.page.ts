@@ -61,7 +61,7 @@ import { fillInDialog } from './dialog-helpers';
  *     Create mode: `#adhocPanelCreate`. Leaving with unsaved work shows
  *     `#adhocPanelBlocked` ("Kassér ændringer?") with `#adhocPanelDiscardConfirm`.
  *     Photos and comments apply at once - there is no staged delete any more.
- *   - Modals: delete (`#adhocDeleteConfirmBtn`/`-CancelBtn`), copy
+ *   - Modals: copy
  *     (`#adhocCopyWithCommentsBtn`/`-WithoutCommentsBtn`/`-CancelBtn`),
  *     complete (`#adhocCompletePerformerSelect` - optional, no PIN field per
  *     F8's documented deviation - `#adhocCompleteConfirmBtn`/`-CancelBtn`).
@@ -937,27 +937,7 @@ export class BackendConfigurationAdhocPage {
     await this.panel().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
-  // ----- Modals: delete / copy / complete ---------------------------------------
-
-  deleteConfirmBtn(): Locator {
-    return this.page.locator('#adhocDeleteConfirmBtn');
-  }
-
-  deleteCancelBtn(): Locator {
-    return this.page.locator('#adhocDeleteCancelBtn');
-  }
-
-  async confirmDelete(): Promise<void> {
-    await Promise.all([
-      waitForApiResponse(
-        this.page,
-        'DELETE /api/backend-configuration-pn/adhoc/ (delete adhoc task)',
-        (r) => r.url().includes('/api/backend-configuration-pn/adhoc/') && r.request().method() === 'DELETE',
-        API_TIMEOUT,
-      ),
-      this.deleteConfirmBtn().click(),
-    ]);
-  }
+  // ----- Modals: copy / complete ----------------------------------------------------
 
   copyWithCommentsBtn(): Locator {
     return this.page.locator('#adhocCopyWithCommentsBtn');

@@ -25,7 +25,6 @@ import {
   AdhocCompleteModalComponent,
   AdhocContainerComponent,
   AdhocCopyModalComponent,
-  AdhocDeleteModalComponent,
   AdhocFiltersComponent,
   AdhocFolderDeleteModalComponent,
   AdhocPeriodFilterComponent,
@@ -33,7 +32,6 @@ import {
   AdhocRuleEnableModalComponent,
   AdhocRulesComponent,
   AdhocTableComponent,
-  AdhocTaskDrawerComponent,
   AdhocTaskPanelComponent,
 } from './components';
 
@@ -71,8 +69,6 @@ import {
     AdhocContainerComponent,
     AdhocTableComponent,
     AdhocFiltersComponent,
-    AdhocTaskDrawerComponent,
-    AdhocDeleteModalComponent,
     AdhocPhotoDeleteModalComponent,
     AdhocCopyModalComponent,
     AdhocCompleteModalComponent,
