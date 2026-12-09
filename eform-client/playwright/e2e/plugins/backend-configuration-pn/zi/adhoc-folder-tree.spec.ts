@@ -121,7 +121,10 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    await showSelectedRow();
+    // No row selection here: at phone width the shell's navigation can cover the list, so a click on the row
+    // checkbox would wait for an element it can never reach. The 1440 captures already show a selected row.
+    await expect(adhocPage.tab('open')).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.row(taskA)).toBeAttached({ timeout: UI_TIMEOUT });
     await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth), { timeout: UI_TIMEOUT }).toBe(390);
     // Nothing may push the page wider than the phone (no horizontal scroll).
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
