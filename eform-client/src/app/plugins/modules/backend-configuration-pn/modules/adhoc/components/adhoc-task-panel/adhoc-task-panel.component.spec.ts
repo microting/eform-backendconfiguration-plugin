@@ -1,0 +1,436 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+// The real component graph reaches ng-gallery, which throws under the Angular test builder; stub the package.
+vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
+vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
+import {Pipe, PipeTransform} from '@angular/core';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {of} from 'rxjs';
+import {TranslateModule, TranslateService} from '@ngx-translate/core';
+import {ToastrService} from 'ngx-toastr';
+import {MatDialog} from '@angular/material/dialog';
+import {Overlay} from '@angular/cdk/overlay';
+import {Gallery} from 'ng-gallery';
+import {Lightbox} from 'ng-gallery/lightbox';
+import {AuthImagePipe} from 'src/app/common/pipes';
+import {AdhocMeModel, AdhocTaskModel, AdhocTaskStatus} from '../../../../models';
+import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
+import {AdhocStateService} from '../store';
+import {detectChanges} from '../../../../testing/detect-changes';
+import {AdhocTaskPanelComponent} from './adhoc-task-panel.component';
+
+@Pipe({name: 'authImage'})
+class StubAuthImagePipe implements PipeTransform {
+  transform(): unknown {
+    return of('');
+  }
+}
+
+function panelTestTask(overrides: Partial<AdhocTaskModel> = {}): AdhocTaskModel {
+  return {
+    id: 7,
+    createdByWorkerId: 300,
+    createdByName: 'Jane Doe',
+    createdAt: '2026-12-09T13:05:00Z',
+    title: 'Skift pære',
+    description: 'I laden',
+    urgent: false,
+    propertyId: 1,
+    areaId: 10,
+    tagIds: [5],
+    photos: [{id: 50, contentType: 'image/png'}],
+    visibleFrom: '2026-12-02T00:00:00Z',
+    deadline: null,
+    visibleReminder: true,
+    deadlineReminder: true,
+    deadlineReminderRepeat: 1,
+    visibleReminderTimeMinutes: 420,
+    deadlineReminderTimeMinutes: 540,
+    executionRule: 1,
+    assignedWorkerIds: [100],
+    assignmentLog: [],
+    completed: false,
+    completedByWorkerId: null,
+    completedAt: null,
+    archived: false,
+    archivedAt: null,
+    comments: [],
+    status: AdhocTaskStatus.New,
+    editVersion: 4,
+    groupIds: [],
+    deadlineDate: '2026-12-10',
+    deadlineTimeMinutes: null,
+    folderId: null,
+    events: [],
+    ...overrides,
+  };
+}
+
+const OWNER: AdhocMeModel = {
+  actorKind: 1, siteId: null, userId: 1, name: 'John Smith', role: 'owner', propertyIds: [1], timeZone: 'Europe/Copenhagen',
+};
+
+/** Everything the panel injects, as spies; `render` builds it in edit mode on task 7 unless told otherwise. */
+class PanelHarness {
+  fixture: ComponentFixture<AdhocTaskPanelComponent>;
+  component: AdhocTaskPanelComponent;
+  state: any;
+  service: any;
+  folders: any;
+  toastr: any;
+  dialog: any;
+  events = {closed: 0, changed: 0, openTask: [] as number[]};
+
+  constructor(public me: AdhocMeModel | null = OWNER, public task: AdhocTaskModel = panelTestTask()) {
+    this.state = {
+      properties: [{id: 1, name: 'Example Farm A/S'}, {id: 2, name: 'Østergård'}],
+      tags: [{id: 5, name: 'Vedligehold', isUserTag: false}, {id: 6, name: 'Reparation', isUserTag: false}],
+      loadProperties: vi.fn().mockReturnValue(of([])),
+      loadTags: vi.fn().mockReturnValue(of([])),
+      getMe: vi.fn(() => of(this.me)),
+      getAreasForProperty: vi.fn((id: number) => of(id === 1 ? [{id: 10, propertyId: 1, name: 'Stald 1'}] : [{id: 20, propertyId: 2, name: 'Lade'}])),
+      getWorkersForProperty: vi.fn().mockReturnValue(of([
+        {workerId: 100, displayName: 'Jane Doe', propertyIds: [1]},
+        {workerId: 101, displayName: 'John Smith', propertyIds: [1]},
+      ])),
+      getGroupsForProperty: vi.fn().mockReturnValue(of([{id: 3, name: 'Teknik', memberSiteIds: [100]}])),
+    };
+    this.service = {
+      getTask: vi.fn(() => of({success: true, model: this.task})),
+      updateTask: vi.fn(),
+      createTask: vi.fn(),
+      dispatchTask: vi.fn(),
+      archiveTask: vi.fn(),
+      restoreTask: vi.fn(),
+      deleteTask: vi.fn(),
+      addComment: vi.fn(),
+      createTag: vi.fn(),
+      uploadPhoto: vi.fn(),
+      removePhoto: vi.fn(),
+      getPhotoBlob: vi.fn(),
+      photoUrl: vi.fn((id: number) => `/photos/${id}`),
+    };
+    this.folders = {moveTasks: vi.fn().mockReturnValue(of({success: true, model: {moved: 1}}))};
+    this.toastr = {error: vi.fn(), success: vi.fn()};
+    this.dialog = {open: vi.fn().mockReturnValue({afterClosed: () => of(true)})};
+
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [
+        {provide: AdhocStateService, useValue: this.state},
+        {provide: BackendConfigurationPnAdhocService, useValue: this.service},
+        {provide: BackendConfigurationPnAdhocFoldersService, useValue: this.folders},
+        {provide: ToastrService, useValue: this.toastr},
+        {provide: MatDialog, useValue: this.dialog},
+        {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
+        {provide: Gallery, useValue: {ref: vi.fn().mockReturnValue({load: vi.fn()})}},
+        {provide: Lightbox, useValue: {open: vi.fn()}},
+      ],
+    });
+    TestBed.overrideComponent(AdhocTaskPanelComponent, {
+      remove: {imports: [AuthImagePipe]},
+      add: {imports: [StubAuthImagePipe]},
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('da', {
+      AdhocEventCreated: 'Oprettet af {{name}} {{at}}',
+      AdhocEventEdited: 'Redigeret af {{name}} kl. {{time}}',
+      AdhocEventDispatched: 'Udsendt af {{name}} kl. {{time}} til {{list}}',
+      AdhocYou: 'dig',
+      'Task was changed by someone else': 'Opgaven er ændret af en anden',
+      AdhocToastDispatched: '"{{title}}" er fordelt til {{list}} med frist {{deadline}}.',
+      AdhocToastDispatchedNoDeadline: '"{{title}}" er fordelt til {{list}}.',
+      AdhocToastRedispatched: '"{{title}}" er sendt igen til {{list}}.',
+      '"{{title}}" is in To distribute.': '"{{title}}" ligger i Til fordeling.',
+      'Changes are not saved': 'Ændringer er ikke gemt',
+      'You have not sent out the changes': 'Du har ikke udsendt ændringer',
+    });
+    translate.use('da');
+  }
+
+  render(inputs: {mode?: 'create' | 'edit'; taskId?: number | null; folders?: any[]; defaultFolderId?: number | null} = {}): this {
+    this.fixture = TestBed.createComponent(AdhocTaskPanelComponent);
+    this.component = this.fixture.componentInstance;
+    this.fixture.componentRef.setInput('mode', inputs.mode ?? 'edit');
+    this.fixture.componentRef.setInput('taskId', inputs.mode === 'create' ? null : inputs.taskId ?? this.task.id);
+    this.fixture.componentRef.setInput('folders', inputs.folders ?? [
+      {id: 11, name: 'Stalde', parentId: null, sortOrder: 0, depth: 1, openCount: 0, openCountInclSub: 0},
+    ]);
+    this.fixture.componentRef.setInput('defaultFolderId', inputs.defaultFolderId ?? null);
+    this.component.closed.subscribe(() => this.events.closed++);
+    this.component.changed.subscribe(() => this.events.changed++);
+    this.component.openTask.subscribe((id) => this.events.openTask.push(id));
+    this.detect();
+    return this;
+  }
+
+  detect(): void {
+    detectChanges(this.fixture);
+  }
+
+  /** NgModel applies [disabled] in a microtask. */
+  async settle(): Promise<void> {
+    await this.fixture.whenStable();
+    this.detect();
+  }
+
+  q<T extends HTMLElement = HTMLElement>(sel: string): T | null {
+    return this.fixture.nativeElement.querySelector(sel);
+  }
+
+  click(sel: string): void {
+    const el = this.q<HTMLButtonElement>(sel);
+    if (!el) {
+      throw new Error(`no element ${sel}`);
+    }
+    el.click();
+    this.detect();
+  }
+
+  type(sel: string, value: string): void {
+    const input = this.q<HTMLInputElement>(sel);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    this.detect();
+  }
+
+  destroy(): void {
+    this.fixture?.destroy();
+  }
+}
+
+describe('AdhocTaskPanelComponent (edit)', () => {
+  let h: PanelHarness;
+
+  afterEach(() => h?.destroy());
+
+  describe('as owner', () => {
+    beforeEach(() => {
+      h = new PanelHarness();
+    });
+
+    it('open_loadsTaskById_andShowsCreatedByHeader', () => {
+      h.render();
+      expect(h.service.getTask).toHaveBeenCalledWith(7);
+      expect(h.q('#adhocPanel').getAttribute('data-task-id')).toBe('7');
+      expect(h.q('#adhocPanel').getAttribute('data-mode')).toBe('edit');
+      expect(h.q('#adhocPanelHeader').textContent.trim()).toBe('Oprettet af Jane Doe 09.12 14.05');
+    });
+
+    it('fieldsInMockupOrder', () => {
+      h.render();
+      const ids = ['adhocPanelTitle', 'adhocPanelProperty', 'adhocPanelArea', 'adhocDeadlinePicker', 'adhocPanelUrgent',
+        'adhocPanelTag-5', 'adhocPanelDescription', 'adhocPanelPhotoAdd', 'adhocPanelFolder', 'adhocPanelComments', 'adhocPanelHistory'];
+      const all = Array.from(h.fixture.nativeElement.querySelectorAll('[id]')).map((e: any) => e.id);
+      const positions = ids.map((id) => all.indexOf(id));
+      expect(positions.every((p) => p >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    });
+
+    it('editingTitle_showsDraftBar_undoRestores', async () => {
+      h.render();
+      expect(h.q('#adhocDraftBar')).toBeNull();
+      h.type('#adhocPanelTitle', 'Skift pære i laden');
+      expect(h.component.dirty).toBe(true);
+      expect(h.q('#adhocDraftBar')).not.toBeNull();
+      h.click('#adhocDraftUndo');
+      expect(h.component.draft.title).toBe('Skift pære');
+      expect(h.q('#adhocDraftBar')).toBeNull();
+    });
+
+    it('propertyChange_clearsArea', () => {
+      h.render();
+      h.component.onPropertyChange(2);
+      expect(h.component.draft.areaId).toBeNull();
+      expect(h.state.getAreasForProperty).toHaveBeenLastCalledWith(2);
+      expect(h.component.areas.map((a) => a.name)).toEqual(['Lade']);
+    });
+
+    it('save_sendsBuildUpdateModel_withEditVersion', () => {
+      h.render();
+      h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Nyt', editVersion: 5})}));
+      h.type('#adhocPanelTitle', 'Nyt');
+      h.click('#adhocDraftSave');
+      const [id, body] = h.service.updateTask.mock.lastCall;
+      expect(id).toBe(7);
+      expect(body).toMatchObject({
+        title: 'Nyt', expectedEditVersion: 4, assignedWorkerIds: null, photoIds: null,
+        skipAssigneeReconcile: true, skipPhotoReconcile: true, visibleFrom: '2026-12-02T00:00:00Z',
+        executionRule: 1, deadlineReminderRepeat: 1, deadlineDate: '2026-12-10',
+      });
+    });
+
+    it('save_success_emitsChanged_andHidesBar', () => {
+      h.render();
+      h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Nyt', editVersion: 5})}));
+      h.type('#adhocPanelTitle', 'Nyt');
+      h.click('#adhocDraftSave');
+      expect(h.events.changed).toBe(1);
+      expect(h.q('#adhocDraftBar')).toBeNull();
+      expect(h.component.task.editVersion).toBe(5);
+      expect(h.toastr.error).not.toHaveBeenCalled();
+    });
+
+    it('save_keepsPendingRecipients', () => {
+      h.render();
+      h.service.updateTask.mockReturnValue(of({success: true, model: panelTestTask({title: 'Nyt'})}));
+      h.component.pending = {siteIds: [100, 101], groupIds: []};
+      h.type('#adhocPanelTitle', 'Nyt');
+      h.click('#adhocDraftSave');
+      expect(h.component.pending.siteIds).toEqual([100, 101]);
+    });
+
+    it('save_editConflict_showsOneMessageAndReloads', () => {
+      h.render();
+      h.service.updateTask.mockReturnValue(of({success: false, message: 'edit_conflict'}));
+      h.task = panelTestTask({title: 'Skiftet af en anden', editVersion: 6});
+      h.type('#adhocPanelTitle', 'Mit forslag');
+      h.click('#adhocDraftSave');
+      expect(h.toastr.error).toHaveBeenCalledTimes(1);
+      expect(h.toastr.error).toHaveBeenCalledWith('Opgaven er ændret af en anden');
+      expect(h.service.getTask).toHaveBeenCalledTimes(2);
+      expect(h.component.draft.title).toBe('Skiftet af en anden');
+      expect(h.component.dirty).toBe(false);
+      expect(h.events.changed).toBe(0);
+    });
+
+    it('save_otherRefusal_showsServerMessageOnce_andReloads', () => {
+      h.render();
+      h.service.updateTask.mockReturnValue(of({success: false, message: 'Nope'}));
+      h.type('#adhocPanelTitle', 'Mit forslag');
+      h.click('#adhocDraftSave');
+      expect(h.toastr.error).toHaveBeenCalledTimes(1);
+      expect(h.toastr.error).toHaveBeenCalledWith('Nope');
+      expect(h.service.getTask).toHaveBeenCalledTimes(2);
+    });
+
+    it('folderChange_movesAtOnce_withoutGem', () => {
+      h.render();
+      h.component.onFolderChange(11);
+      expect(h.folders.moveTasks).toHaveBeenCalledWith({taskIds: [7], folderId: 11});
+      expect(h.service.updateTask).not.toHaveBeenCalled();
+      expect(h.component.task.folderId).toBe(11);
+      expect(h.events.changed).toBe(1);
+      h.component.onFolderChange(0);
+      expect(h.folders.moveTasks).toHaveBeenLastCalledWith({taskIds: [7], folderId: null});
+    });
+
+    it('folderChange_refused_revertsSelection', () => {
+      h.render();
+      h.folders.moveTasks.mockReturnValue(of({success: false, message: 'Nope'}));
+      h.component.onFolderChange(11);
+      expect(h.component.folderValue).toBe(0);
+      expect(h.component.task.folderId).toBeNull();
+      expect(h.events.changed).toBe(0);
+    });
+
+    it('photoAdd_uploadsAtOnce', () => {
+      h.render();
+      h.service.uploadPhoto.mockReturnValue(of({success: true, model: {id: 51, contentType: 'image/png'}}));
+      const file = new File(['x'], 'a.png', {type: 'image/png'});
+      h.component.onFilesSelected({target: {files: [file], value: 'a.png'}} as any);
+      expect(h.service.uploadPhoto).toHaveBeenCalledWith(7, file);
+      expect(h.component.photos.map((p) => p.id)).toEqual([50, 51]);
+      expect(h.events.changed).toBe(1);
+    });
+
+    it('photoRemove_confirmThenDelete', () => {
+      h.render();
+      h.service.removePhoto.mockReturnValue(of({success: true, model: panelTestTask({photos: []})}));
+      h.dialog.open.mockReturnValueOnce({afterClosed: () => of(false)});
+      h.click('#adhocPanelPhotoRemove-50');
+      expect(h.service.removePhoto).not.toHaveBeenCalled();
+      h.click('#adhocPanelPhotoRemove-50');
+      expect(h.service.removePhoto).toHaveBeenCalledWith(7, 50);
+      expect(h.component.photos).toEqual([]);
+    });
+
+    it('newTag_createsAndSelects', () => {
+      h.render();
+      h.service.createTag.mockReturnValue(of({success: true, model: {id: 9, name: 'Indkøb', isUserTag: false}}));
+      h.component.newTagName = ' Indkøb ';
+      h.component.onCreateTag();
+      expect(h.service.createTag).toHaveBeenCalledWith('Indkøb');
+      expect(h.component.draft.tagIds).toEqual([5, 9]);
+      expect(h.state.loadTags).toHaveBeenCalled();
+    });
+
+    it('history_rendersEvents_groupsByName', () => {
+      h.task = panelTestTask({
+        events: [{
+          id: 1, type: 4, actorKind: 1, actorSiteId: null, actorUserId: 1, actorName: 'John Smith',
+          occurredAt: '2026-12-09T13:05:00Z', channel: 0, addedSiteIds: [100], removedSiteIds: [],
+          addedGroupIds: [3], removedGroupIds: [], comment: null, folderPath: null, synthesized: false,
+        }],
+      });
+      h.render();
+      const row = h.q('#adhocPanelHistory [data-type="Dispatched"]');
+      expect(row.textContent).toBe('Udsendt af dig kl. 14.05 til Jane Doe, Teknik');
+    });
+
+    it('taskIdChange_reloads', () => {
+      h.render();
+      h.task = panelTestTask({id: 8, title: 'Anden'});
+      h.fixture.componentRef.setInput('taskId', 8);
+      h.detect();
+      expect(h.service.getTask).toHaveBeenLastCalledWith(8);
+      expect(h.q('#adhocPanel').getAttribute('data-task-id')).toBe('8');
+      expect(h.component.draft.title).toBe('Anden');
+    });
+
+    it('sendComment_updatesComments_keepsDraft', () => {
+      h.render();
+      h.service.addComment.mockReturnValue(of({success: true, model: panelTestTask({
+        comments: [{authorWorkerId: 0, authorName: 'John Smith', createdAt: '2026-12-09T13:05:00Z', text: 'Hej'}],
+        editVersion: 9,
+      })}));
+      h.type('#adhocPanelTitle', 'Ændret');
+      h.component.onSendComment('Hej');
+      expect(h.service.addComment).toHaveBeenCalledWith(7, 'Hej');
+      expect(h.component.task.comments.length).toBe(1);
+      expect(h.component.draft.title).toBe('Ændret');
+      expect(h.component.task.editVersion).toBe(4);
+    });
+
+    it('close_withDirtyDraft_asksToDiscard', () => {
+      h.render();
+      h.type('#adhocPanelTitle', 'Ændret');
+      h.click('#adhocPanelClose');
+      expect(h.events.closed).toBe(0);
+      expect(h.q('#adhocPanelBlockedReason').textContent).toContain('Ændringer er ikke gemt');
+      h.click('#adhocPanelDiscardCancel');
+      expect(h.q('#adhocPanelBlocked')).toBeNull();
+      expect(h.component.draft.title).toBe('Ændret');
+      h.click('#adhocPanelClose');
+      h.click('#adhocPanelDiscardConfirm');
+      expect(h.events.closed).toBe(1);
+      expect(h.component.dirty).toBe(false);
+    });
+
+    it('close_clean_closesAtOnce', () => {
+      h.render();
+      expect(h.component.requestClose()).toBe(true);
+      expect(h.events.closed).toBe(1);
+    });
+
+    it('archived_fieldsDisabled', async () => {
+      h.task = panelTestTask({status: AdhocTaskStatus.Archived});
+      h.render();
+      await h.settle();
+      expect(h.q<HTMLInputElement>('#adhocPanelTitle').disabled).toBe(true);
+      expect(h.q<HTMLTextAreaElement>('#adhocPanelDescription').disabled).toBe(true);
+      expect(h.q('#adhocPanelPhotoAdd')).toBeNull();
+      expect(h.q('#adhocPanelCommentInput')).toBeNull();
+    });
+  });
+
+  it('employeeNonCreator_fieldsDisabled', async () => {
+    h = new PanelHarness({...OWNER, role: 'employee', siteId: 999, userId: 9});
+    h.render();
+    await h.settle();
+    expect(h.q<HTMLInputElement>('#adhocPanelTitle').disabled).toBe(true);
+    expect(h.q('#adhocPanelNewTag')).toBeNull();
+    expect(h.q('#adhocPanelPhotoRemove-50')).toBeNull();
+    h.component.onSave();
+    expect(h.service.updateTask).not.toHaveBeenCalled();
+  });
+});

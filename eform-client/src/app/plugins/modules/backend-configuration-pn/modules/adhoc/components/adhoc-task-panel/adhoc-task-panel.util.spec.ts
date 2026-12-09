@@ -6,7 +6,9 @@ import {
   buildUpdateModel,
   commentHeader,
   draftFromTask,
+  formatTenantStamp,
   formatToastDeadline,
+  newClientRequestId,
   isDraftDirty,
   isOnlyDeadlineDirty,
   isoWeek,
@@ -169,6 +171,17 @@ describe('adhoc-task-panel.util', () => {
     expect(formatToastDeadline({date: '2026-12-10', timeMinutes: 870})).toBe('10.12.2026 kl. 14.30');
     expect(formatToastDeadline({date: '2026-12-10', timeMinutes: null})).toBe('10.12.2026');
     expect(formatToastDeadline({date: null, timeMinutes: null})).toBe('');
+  });
+
+  it('formatTenantStamp_tenantZone', () => {
+    expect(formatTenantStamp('2026-12-09T13:05:00Z', 'Europe/Copenhagen')).toBe('09.12 14.05');
+    expect(formatTenantStamp(null)).toBe('');
+  });
+
+  it('newClientRequestId_isAUuid_eachCall', () => {
+    const a = newClientRequestId();
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(newClientRequestId()).not.toBe(a);
   });
 
   it('commentHeader_tenantZone', () => {

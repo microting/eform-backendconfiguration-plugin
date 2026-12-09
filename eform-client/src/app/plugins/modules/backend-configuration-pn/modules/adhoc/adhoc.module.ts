@@ -34,6 +34,7 @@ import {
   AdhocRulesComponent,
   AdhocTableComponent,
   AdhocTaskDrawerComponent,
+  AdhocTaskPanelComponent,
 } from './components';
 
 /**
@@ -81,6 +82,7 @@ import {
     AdhocRulesComponent,
     AdhocRuleEnableModalComponent,
     AdhocPeriodFilterComponent,
+    AdhocTaskPanelComponent,
   ],
   providers: [],
 })

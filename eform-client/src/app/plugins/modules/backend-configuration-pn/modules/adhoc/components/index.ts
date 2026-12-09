@@ -12,3 +12,4 @@ export * from './adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
 export * from './adhoc-period-filter/adhoc-period-filter.component';
 export * from './adhoc-rules/adhoc-rules.component';
 export * from './adhoc-rule-enable-modal/adhoc-rule-enable-modal.component';
+export * from './adhoc-task-panel/adhoc-task-panel.component';

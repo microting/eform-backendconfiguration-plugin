@@ -258,6 +258,35 @@ export function formatToastDeadline(value: AdhocDeadlineValue): string {
     : `${date} kl. ${pad2(Math.floor(value.timeMinutes / 60))}.${pad2(value.timeMinutes % 60)}`;
 }
 
+/** 'dd.MM HH.mm' of an instant in the tenant zone (the panel header, as Historik's Created line). */
+export function formatTenantStamp(iso: string | null | undefined, timeZone?: string): string {
+  if (!iso) {
+    return '';
+  }
+  const p = zonedParts(new Date(iso), timeZone);
+  return `${p.day}.${p.month} ${p.hour}.${p.minute}`;
+}
+
+/** A UUID per click (idempotency key, spec §10.2); falls back where crypto.randomUUID is missing (plain http). */
+export function newClientRequestId(): string {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) {
+    return c.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (c?.getRandomValues) {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** The C10 comment header in the tenant zone: '[Jane Doe; 09.12.2026; kl: 14:05]'. */
 export function commentHeader(comment: AdhocCommentModel, timeZone?: string): string {
   const p = zonedParts(new Date(comment.createdAt), timeZone);
