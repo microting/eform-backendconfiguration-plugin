@@ -1646,4 +1646,8 @@ export const da = {
   AdhocKpiStatusOk: 'I orden',
   AdhocKpiUnavailable: 'Nøgletallene kan ikke hentes lige nu.',
   AdhocKpiNoScope: 'Ingen nøgletal for denne ejendom',
+  'Minimum app version': 'Minimum appversion',
+  'Below minimum': 'Under minimum',
+  'Empty = no minimum': 'Tom = intet minimum',
+  'Minimum {{version}}': 'Minimum {{version}}',
 };

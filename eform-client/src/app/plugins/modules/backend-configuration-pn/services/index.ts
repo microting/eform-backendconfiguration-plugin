@@ -26,3 +26,4 @@ export * from './archive-account-disabled.handler';
 export * from './backend-configuration-pn-archive-folders.service';
 export * from './backend-configuration-pn-contact-verification.service';
 export * from './backend-configuration-pn-notification-log.service';
+export * from './app-version-policy.service';
