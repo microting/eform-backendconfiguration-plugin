@@ -33,11 +33,12 @@ import {
   AdhocMeModel,
   AdhocTaskModel,
   AdhocTaskPhotoModel,
+  AdhocTaskStatus,
   AdhocWorkerModel,
 } from '../../../../models';
 import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
 import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.util';
-import {adhocEventText, adhocEventTypeName, isVisibleAdhocEvent} from '../../adhoc-display.util';
+import {adhocEffectiveStatus, adhocEventText, adhocEventTypeName, isVisibleAdhocEvent} from '../../adhoc-display.util';
 import {AdhocStateService} from '../store';
 import {AdhocPhotoDeleteModalComponent} from '../adhoc-photo-delete-modal/adhoc-photo-delete-modal.component';
 import {AdhocPanelCommentsComponent} from '../adhoc-panel-comments/adhoc-panel-comments.component';
@@ -51,8 +52,12 @@ import {
   buildUpdateModel,
   draftFromTask,
   formatTenantStamp,
+  hasRecipients,
   isDraftDirty,
+  isOnlyDeadlineDirty,
+  newClientRequestId,
   panelActions,
+  recipientDiff,
   recipientsOf,
 } from './adhoc-task-panel.util';
 
@@ -132,6 +137,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   current: AdhocRecipients = {siteIds: [], groupIds: []};
   pending: AdhocRecipients = {siteIds: [], groupIds: []};
   saving = false;
+  dispatching = false;
   commentSending = false;
   /** The Mappe select's value: a folder id or NO_FOLDER. */
   folderValue = NO_FOLDER;
@@ -165,6 +171,34 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   get dirty(): boolean {
     return isDraftDirty(this.base, this.draft);
+  }
+
+  get recipientsChanged(): boolean {
+    return recipientDiff(this.current, this.pending).changed;
+  }
+
+  /** A draft change other than the deadline: Udsend waits for Gem or Fortryd (O4/O5, one request per action). */
+  get otherFieldsDirty(): boolean {
+    return this.dirty && !isOnlyDeadlineDirty(this.base, this.draft);
+  }
+
+  get canSendDispatch(): boolean {
+    return hasRecipients(this.pending) && !this.dispatching && !this.otherFieldsDirty;
+  }
+
+  get isToDistribute(): boolean {
+    return !!this.task && adhocEffectiveStatus(this.task) === AdhocTaskStatus.ToDistribute;
+  }
+
+  /** The Udsend block's hint: unsaved fields first, else the advisory one on fordel (Q8). */
+  get dispatchHintKey(): string | null {
+    if (this.otherFieldsDirty) {
+      return 'Save or undo the changes first.';
+    }
+    if (this.isToDistribute && (!hasRecipients(this.pending) || !this.draft.deadline.date)) {
+      return 'Choose recipients under Assigned to and a deadline under Deadline.';
+    }
+    return null;
   }
 
   get timeZone(): string | undefined {
@@ -401,6 +435,57 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   // -----------------------------------------------------------------
+  // Tildelt and Udsend (W23-W26, spec §13.1)
+  // -----------------------------------------------------------------
+
+  onPendingChange(pending: AdhocRecipients): void {
+    this.pending = pending;
+  }
+
+  onCancelRecipients(): void {
+    this.pending = recipientsOf(this.task);
+  }
+
+  /**
+   * Udsend: the pending recipients, the draft's deadline when it changed (else null = keep), the comment being typed
+   * and the version the edit started from. One request per click; the green toast carries the server's text.
+   */
+  onDispatch(): void {
+    if (!this.task || !this.actions.canDispatch || !this.canSendDispatch) {
+      return;
+    }
+    const task = this.task;
+    const deadlineChanged = isOnlyDeadlineDirty(this.base, this.draft);
+    const comment = this.commentsRef?.text?.trim() || null;
+    this.dispatching = true;
+    this.opSub$ = this.adhocService.dispatchTask(task.id, {
+      siteIds: [...this.pending.siteIds],
+      groupIds: [...this.pending.groupIds],
+      deadlineDate: deadlineChanged ? this.draft.deadline.date : null,
+      deadlineTimeMinutes: deadlineChanged && this.draft.deadline.date ? this.draft.deadline.timeMinutes : null,
+      comment,
+      expectedEditVersion: task.editVersion ?? 0,
+      clientRequestId: newClientRequestId(),
+    }).subscribe({
+      next: (res) => {
+        this.dispatching = false;
+        if (res && res.success && res.model) {
+          const toast = res.model.toast;
+          if (toast?.key) {
+            this.toastrService.success(this.translateService.instant(toast.key, toast), '', {timeOut: 5000});
+          }
+          this.changed.emit();
+          // Nothing is pending any more: close without asking.
+          this.closed.emit();
+          return;
+        }
+        this.onRefused(res?.message, task.id);
+      },
+      error: () => (this.dispatching = false),
+    });
+  }
+
+  // -----------------------------------------------------------------
   // Mappe (applies at once, no Gem)
   // -----------------------------------------------------------------
 
@@ -514,6 +599,9 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Why leaving would lose work, or null when nothing is unsaved. */
   get unsavedMessageKey(): string | null {
+    if (this.recipientsChanged) {
+      return 'You have not sent out the changes';
+    }
     return this.dirty ? 'Changes are not saved' : null;
   }
 

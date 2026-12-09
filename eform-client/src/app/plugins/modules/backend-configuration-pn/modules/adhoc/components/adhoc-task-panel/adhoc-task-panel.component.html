@@ -164,6 +164,14 @@
       </mtx-select>
     </div>
 
+    <app-adhoc-assignee-box
+      [current]="current"
+      [pending]="pending"
+      [workers]="workers"
+      [groups]="groups"
+      [disabled]="!isCreate && !actions.canDispatch"
+      (pendingChange)="onPendingChange($event)"></app-adhoc-assignee-box>
+
     <ng-container *ngIf="!isCreate">
       <app-adhoc-panel-comments
         [comments]="task?.comments ?? []"
@@ -171,6 +179,21 @@
         [canComment]="actions.canComment"
         [sending]="commentSending"
         (send)="onSendComment($event)"></app-adhoc-panel-comments>
+
+      <!-- Udsend (Web 4) -->
+      <div class="adhoc-panel__dispatch" id="adhocDispatchBlock" *ngIf="actions.canDispatch">
+        <div class="adhoc-panel__dispatch-actions">
+          <button type="button" class="btn-cancel" id="adhocDispatchCancel" *ngIf="recipientsChanged" (click)="onCancelRecipients()">
+            {{ 'Cancel' | translate }}
+          </button>
+          <button type="button" class="btn-primary btn-primary--icon-left" id="adhocDispatchBtn"
+                  [disabled]="!canSendDispatch" (click)="onDispatch()">
+            <mat-icon>send</mat-icon>
+            <span>{{ actions.dispatchLabelKey | translate }}</span>
+          </button>
+        </div>
+        <span class="helper-text" id="adhocDispatchHint" *ngIf="dispatchHintKey">{{ dispatchHintKey | translate }}</span>
+      </div>
 
       <div class="adhoc-panel__box" id="adhocPanelHistoryBox">
         <span class="section-heading">{{ 'History' | translate }}</span>

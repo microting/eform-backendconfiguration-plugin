@@ -4,7 +4,7 @@ vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageI
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
 import {Pipe, PipeTransform} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {of} from 'rxjs';
+import {Subject, of} from 'rxjs';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
 import {MatDialog} from '@angular/material/dialog';
@@ -432,5 +432,182 @@ describe('AdhocTaskPanelComponent (edit)', () => {
     expect(h.q('#adhocPanelPhotoRemove-50')).toBeNull();
     h.component.onSave();
     expect(h.service.updateTask).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdhocTaskPanelComponent (Tildelt and Udsend)', () => {
+  let h: PanelHarness;
+  const fordel = () => panelTestTask({status: AdhocTaskStatus.ToDistribute, assignedWorkerIds: [], deadlineDate: null});
+  const dispatchOk = (key = 'AdhocToastDispatched') => of({
+    success: true,
+    model: {task: panelTestTask(), toast: {key, title: 'Skift pære', list: 'Jane Doe', deadline: '10.12.2026'}},
+  });
+
+  afterEach(() => h?.destroy());
+
+  it('dispatch_disabledWithoutRecipients', () => {
+    h = new PanelHarness(OWNER, fordel()).render();
+    expect(h.q<HTMLButtonElement>('#adhocDispatchBtn').disabled).toBe(true);
+    h.component.onPendingChange({siteIds: [100], groupIds: []});
+    h.detect();
+    expect(h.q<HTMLButtonElement>('#adhocDispatchBtn').disabled).toBe(false);
+  });
+
+  it('dispatch_labelOnFordel', () => {
+    h = new PanelHarness(OWNER, fordel()).render();
+    expect(h.component.actions.dispatchLabelKey).toBe('Send out task');
+  });
+
+  it('dispatch_labelOtherwise_isAgain', () => {
+    h = new PanelHarness().render();
+    expect(h.component.actions.dispatchLabelKey).toBe('Send out task again');
+  });
+
+  it('dispatch_hintOnFordelMissingDeadline', () => {
+    h = new PanelHarness(OWNER, fordel()).render();
+    h.component.onPendingChange({siteIds: [100], groupIds: []});
+    expect(h.component.dispatchHintKey).toBe('Choose recipients under Assigned to and a deadline under Deadline.');
+    h.component.onDeadlineChange({date: '2026-12-11', timeMinutes: null});
+    expect(h.component.dispatchHintKey).toBeNull();
+    h.detect();
+    expect(h.q('#adhocDispatchHint')).toBeNull();
+  });
+
+  it('dispatch_sendsPendingSetDeadlineAndTypedComment', () => {
+    h = new PanelHarness(OWNER, fordel()).render();
+    h.service.dispatchTask.mockReturnValue(dispatchOk());
+    h.component.onPendingChange({siteIds: [100], groupIds: [3]});
+    h.component.onDeadlineChange({date: '2026-12-11', timeMinutes: null});
+    h.detect();
+    h.component.commentsRef.text = '  Husk stigen ';
+    h.click('#adhocDispatchBtn');
+    const [id, body] = h.service.dispatchTask.mock.lastCall;
+    expect(id).toBe(7);
+    expect(body).toMatchObject({
+      siteIds: [100], groupIds: [3], deadlineDate: '2026-12-11', deadlineTimeMinutes: null,
+      comment: 'Husk stigen', expectedEditVersion: 4,
+    });
+    expect(body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('dispatch_unchangedDeadline_sendsNull', () => {
+    h = new PanelHarness().render();
+    h.service.dispatchTask.mockReturnValue(dispatchOk('AdhocToastRedispatched'));
+    h.click('#adhocDispatchBtn');
+    const body = h.service.dispatchTask.mock.lastCall[1];
+    expect(body.deadlineDate).toBeNull();
+    expect(body.comment).toBeNull();
+    expect(body.siteIds).toEqual([100]);
+  });
+
+  it('dispatch_disabledWhenOtherDraftFieldsDirty', () => {
+    h = new PanelHarness().render();
+    h.type('#adhocPanelTitle', 'Ændret');
+    expect(h.q<HTMLButtonElement>('#adhocDispatchBtn').disabled).toBe(true);
+    expect(h.component.dispatchHintKey).toBe('Save or undo the changes first.');
+    h.component.onDispatch();
+    expect(h.service.dispatchTask).not.toHaveBeenCalled();
+  });
+
+  it('dispatch_success_showsTranslatedToastFor5s_emitsChangedAndClosed', () => {
+    h = new PanelHarness().render();
+    h.service.dispatchTask.mockReturnValue(dispatchOk());
+    h.click('#adhocDispatchBtn');
+    expect(h.toastr.success).toHaveBeenCalledTimes(1);
+    expect(h.toastr.success).toHaveBeenCalledWith('"Skift pære" er fordelt til Jane Doe med frist 10.12.2026.', '', {timeOut: 5000});
+    expect(h.events.changed).toBe(1);
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('dispatch_editConflict_showsOneMessageAndReloads', () => {
+    h = new PanelHarness().render();
+    h.service.dispatchTask.mockReturnValue(of({success: false, message: 'edit_conflict'}));
+    h.component.onPendingChange({siteIds: [100, 101], groupIds: []});
+    h.detect();
+    h.click('#adhocDispatchBtn');
+    expect(h.toastr.error).toHaveBeenCalledTimes(1);
+    expect(h.toastr.error).toHaveBeenCalledWith('Opgaven er ændret af en anden');
+    expect(h.toastr.success).not.toHaveBeenCalled();
+    expect(h.service.getTask).toHaveBeenCalledTimes(2);
+    expect(h.component.pending).toEqual({siteIds: [100], groupIds: []});
+    expect(h.events.closed).toBe(0);
+  });
+
+  it('dispatch_doubleClick_sendsOnce', () => {
+    h = new PanelHarness().render();
+    const inFlight = new Subject<any>();
+    h.service.dispatchTask.mockReturnValue(inFlight);
+    h.component.onDispatch();
+    h.component.onDispatch();
+    h.detect();
+    expect(h.q<HTMLButtonElement>('#adhocDispatchBtn').disabled).toBe(true);
+    expect(h.service.dispatchTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel_resetsPending', () => {
+    h = new PanelHarness().render();
+    expect(h.q('#adhocDispatchCancel')).toBeNull();
+    h.component.onPendingChange({siteIds: [], groupIds: [3]});
+    h.detect();
+    h.click('#adhocDispatchCancel');
+    expect(h.component.pending).toEqual({siteIds: [100], groupIds: []});
+    expect(h.q('#adhocDispatchCancel')).toBeNull();
+  });
+
+  it('close_withPendingRecipients_asksToDiscard', () => {
+    h = new PanelHarness().render();
+    h.component.onPendingChange({siteIds: [100, 101], groupIds: []});
+    h.detect();
+    expect(h.component.requestClose()).toBe(false);
+    h.detect();
+    expect(h.q('#adhocPanelBlockedReason').textContent).toBe('Du har ikke udsendt ændringer');
+    expect(h.events.closed).toBe(0);
+  });
+
+  it('close_afterCancelOrUndo_closes', () => {
+    h = new PanelHarness().render();
+    h.component.onPendingChange({siteIds: [], groupIds: []});
+    h.component.onCancelRecipients();
+    h.type('#adhocPanelTitle', 'Ændret');
+    h.component.onUndo();
+    expect(h.component.requestClose()).toBe(true);
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('discard_dropsPendingAndCloses', () => {
+    h = new PanelHarness().render();
+    h.component.onPendingChange({siteIds: [101], groupIds: []});
+    h.component.requestClose();
+    h.detect();
+    h.click('#adhocPanelDiscardConfirm');
+    expect(h.component.pending).toEqual({siteIds: [100], groupIds: []});
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('escape_requestsClose', () => {
+    h = new PanelHarness().render();
+    h.q('#adhocPanelTitle').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('escape_withPrompt_keepsEditing', () => {
+    h = new PanelHarness().render();
+    h.type('#adhocPanelTitle', 'Ændret');
+    h.component.requestClose();
+    h.detect();
+    h.q('#adhocPanelTitle').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(h.component.leavePrompt).toBeNull();
+    expect(h.events.closed).toBe(0);
+  });
+
+  it('archived_hidesDispatchBlock', () => {
+    h = new PanelHarness(OWNER, panelTestTask({status: AdhocTaskStatus.Archived})).render();
+    expect(h.q('#adhocDispatchBlock')).toBeNull();
+  });
+
+  it('employee_hidesDispatchBlock_andAssigneeEditing', () => {
+    h = new PanelHarness({...OWNER, role: 'employee', siteId: 300, userId: 9}).render();
+    expect(h.q('#adhocDispatchBlock')).toBeNull();
+    expect(h.q('#adhocAssigneeAdd')).toBeNull();
   });
 });
