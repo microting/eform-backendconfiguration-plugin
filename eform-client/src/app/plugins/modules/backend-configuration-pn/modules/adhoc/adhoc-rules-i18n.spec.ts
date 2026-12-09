@@ -19,6 +19,7 @@ const NEW_KEYS = [
   'Group {{id}}',
   'Switch the rule on?',
   'adhocOldClientsWarning',
+  'adhocOldClientsWarningOne',
   'Switch on',
   'Period by archive date',
 ];

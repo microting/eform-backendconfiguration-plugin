@@ -120,9 +120,12 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     test.setTimeout(60000);
     const dir = 'playwright-results/adhoc-rules';
     const capture = async (name: string): Promise<void> => {
+      await settleTransitions(page);
       await page.screenshot({ path: `${dir}/adhoc-period-eform-${name}.png`, fullPage: true });
       await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
       try {
+        // The theme swap starts colour transitions (e.g. the chips' 0.18 s background-color) too.
+        await settleTransitions(page);
         await page.screenshot({ path: `${dir}/adhoc-period-workspace-${name}.png`, fullPage: true });
       } finally {
         await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
@@ -149,6 +152,15 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     await capture('390');
   });
 });
+
+/**
+ * Waits for the running CSS transitions to end. The chips transition their background-color for 0.18 s but switch
+ * their text colour at once, so a capture right after a click shows white text on the old grey background.
+ */
+async function settleTransitions(page: Page): Promise<void> {
+  await page.evaluate(() => Promise.allSettled(
+    document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+}
 
 /** At phone width the shell's side navigation is an overlay: close it and wait until it has left the view. */
 async function closeSideNav(page: Page): Promise<void> {

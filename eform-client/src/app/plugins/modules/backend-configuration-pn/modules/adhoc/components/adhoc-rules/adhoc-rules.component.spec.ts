@@ -205,6 +205,19 @@ describe('AdhocRulesComponent', () => {
       expect(q('#adhocRuleGroup-42')).toBeNull();
     });
 
+    it('appliesToAll true + stored groupIds -> chips unselected, enabled', () => {
+      render(of({success: true, model: rule({enabled: true, appliesToAll: true, groupIds: [7, 9]})}));
+      expect(q('#adhocRuleEveryone').getAttribute('aria-pressed')).toBe('true');
+      for (const id of [7, 9]) {
+        const chip = q<HTMLButtonElement>(`#adhocRuleGroup-${id}`);
+        expect(chip.classList).not.toContain('chip-selected');
+        expect(chip.getAttribute('aria-pressed')).toBe('false');
+        expect(chip.textContent).not.toContain('check');
+        expect(chip.disabled).toBe(false);
+        expect(chip.getAttribute('aria-disabled')).toBe('false');
+      }
+    });
+
     it('groups of an "everyone" rule are not shown as selected', () => {
       render(of({success: true, model: rule({appliesToAll: true, groupIds: [7]})}));
       expect(q('#adhocRuleGroup-7').classList).not.toContain('chip-selected');

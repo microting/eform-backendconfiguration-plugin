@@ -23,6 +23,11 @@ export class AdhocRuleEnableModalComponent {
   ) {
   }
 
+  /** Two keys rather than one plural string (the plugin's pattern): "1 enhed har" / "{{count}} enheder har". */
+  get warningKey(): string {
+    return this.data.oldClientInstalls30d === 1 ? 'adhocOldClientsWarningOne' : 'adhocOldClientsWarning';
+  }
+
   cancel(): void {
     this.dialogRef.close(false);
   }

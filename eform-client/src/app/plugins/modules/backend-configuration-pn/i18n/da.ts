@@ -1521,6 +1521,7 @@ export const da = {
   'Group {{id}}': 'Gruppe {{id}}',
   'Switch the rule on?': 'Slå reglen til?',
   'adhocOldClientsWarning': '{{count}} enheder har brugt en gammel version af Adhoc-appen de seneste 30 dage. Den version viser ikke, at opgaven sendes ind: modtagere og frist, der vælges dér, fjernes uden besked.',
+  'adhocOldClientsWarningOne': '1 enhed har brugt en gammel version af Adhoc-appen de seneste 30 dage. Den version viser ikke, at opgaven sendes ind: modtagere og frist, der vælges dér, fjernes uden besked.',
   'Switch on': 'Slå til',
   'Period by archive date': 'Periode efter arkiveringsdato',
 };
