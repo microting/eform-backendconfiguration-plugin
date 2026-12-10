@@ -1,5 +1,5 @@
 /**
- * The 109 keys the Adhoc M6 web work added to enUS.ts, in enUS file order (frozen in WS-Q, #1598).
+ * The Adhoc M6 web keys: 109 frozen in WS-Q (#1598), + 13 KPI keys in WS-U (#1604), in enUS file order.
  *
  * Generated once: the enUS keys at stable 2151fe4a8 that are absent from enUS at 4782dc367^ (the commit
  * before the first M6 text, #1572), minus the keys added by 731a95573 (notification dashboard, not M6)
@@ -117,6 +117,20 @@ export const ADHOC_M6_KEYS: readonly string[] = [
   'Your comment is not sent',
   'AdhocEventDeadlineCleared',
   'The task was created, but a picture could not be uploaded.',
+  // WS-U (#1604): the KPI tiles.
+  'AdhocKpiRegion',
+  'AdhocKpiOpen',
+  'AdhocKpiOverdue',
+  'AdhocKpiUrgent',
+  'AdhocKpiDone7',
+  'AdhocKpiOnTime',
+  'AdhocKpiOnTimeHint',
+  'AdhocKpiOnTimeNone',
+  'AdhocKpiStatusRequiresAction',
+  'AdhocKpiStatusFollowUp',
+  'AdhocKpiStatusOk',
+  'AdhocKpiUnavailable',
+  'AdhocKpiNoScope',
 ];
 
 /** The 24 locale files besides da and enUS that must carry every ADHOC_M6_KEYS entry. */
