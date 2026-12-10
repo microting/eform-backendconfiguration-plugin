@@ -1746,4 +1746,10 @@ export const enUS= {
   AdhocKpiStatusOk: 'In order',
   AdhocKpiUnavailable: 'The key figures cannot be loaded right now.',
   AdhocKpiNoScope: 'No key figures for this property',
+  'Minimum app version': 'Minimum app version',
+  'Android': 'Android',
+  'iOS': 'iOS',
+  'Below minimum': 'Below minimum',
+  'Empty = no minimum': 'Empty = no minimum',
+  'Minimum {{version}}': 'Minimum {{version}}',
 };

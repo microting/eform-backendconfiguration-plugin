@@ -213,9 +213,18 @@
       <span>{{ appStateLabel(app) | translate }}</span>
     </mat-chip>
     <div class="app-install-version" *ngIf="app?.version">{{ app.version }}</div>
-    <mat-chip class="app-install-update tag-warning" *ngIf="app?.needsUpdate">
-      <span>{{ 'Needs update' | translate }}</span>
+    <mat-chip
+      class="app-install-below-minimum tag-error"
+      *ngIf="app?.belowMinimum; else needsUpdateChip"
+      [matTooltip]="'Minimum {{version}}' | translate: {version: app.minimumVersion}"
+    >
+      <span>{{ 'Below minimum' | translate }}</span>
     </mat-chip>
+    <ng-template #needsUpdateChip>
+      <mat-chip class="app-install-update tag-warning" *ngIf="app?.needsUpdate">
+        <span>{{ 'Needs update' | translate }}</span>
+      </mat-chip>
+    </ng-template>
   </div>
 </ng-template>
 
