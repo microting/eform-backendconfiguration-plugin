@@ -39,7 +39,9 @@ const LOCALES: Record<AdhocM6Locale, Dict> = {
 };
 
 /** Keys whose translation may equal the English text, each with its reason. */
-const SAME_AS_EN: Partial<Record<AdhocM6Locale, string[]>> = {};
+const SAME_AS_EN: Partial<Record<AdhocM6Locale, string[]>> = {
+  nlNL: ['1 week'], // Dutch "week" is spelled as in English.
+};
 
 const en = enUS as Dict;
 const tokens = (value: string): string[] => (value.match(/\{\{.*?\}\}/g) ?? []).sort();
