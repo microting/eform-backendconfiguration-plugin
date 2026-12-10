@@ -1,0 +1,37 @@
+namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LegacyMigration;
+
+using System;
+using System.Collections.Generic;
+
+/// <summary>State of a migration pass.</summary>
+public enum AdhocLegacyMigrationState
+{
+    Running,
+    Done,
+    Failed,
+}
+
+/// <summary>Counts and legacy row ids only - no names or e-mail addresses.</summary>
+public sealed class AdhocLegacyMigrationReport
+{
+    public bool DryRun { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
+    public AdhocLegacyMigrationState State { get; set; }
+
+    public int InScopeOpen { get; set; }
+    public int InScopeDone { get; set; }
+
+    public int Migrated { get; set; }
+    public int SkippedExisting { get; set; }
+    public int Failed { get; set; }
+    public int PhotosCopied { get; set; }
+    public int PhotosFailed { get; set; }
+    public int AssigneesUnresolved { get; set; }
+    public int AreasCreated { get; set; }
+
+    public List<int> UnresolvedAssigneeLegacyIds { get; set; } = new();
+    public List<int> FailedPhotoLegacyIds { get; set; } = new();
+    public List<int> FailedFamilyLegacyIds { get; set; } = new();
+    public List<int> DuplicateLeadingLegacyIds { get; set; } = new();
+}
