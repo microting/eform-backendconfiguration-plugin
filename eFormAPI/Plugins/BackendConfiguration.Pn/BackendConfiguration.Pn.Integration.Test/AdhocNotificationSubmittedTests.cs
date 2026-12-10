@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Notifications;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
 using eFormCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -119,7 +120,7 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
     public async Task Submit_PushDisabled_QueuesNothing()
     {
         var leader = await LeaderAsync(NewEmail());
-        await TokenAsync(leader, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
         await AdhocTestKit.SetDispatchPushAsync(BackendConfigurationPnDbContext!, false);
 
         var task = await SubmitAsync();
@@ -131,7 +132,7 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
     public async Task Submit_LeaderWithAdhocToken_GetsPush()
     {
         var leader = await LeaderAsync(NewEmail());
-        await TokenAsync(leader, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
 
         var task = await SubmitAsync();
 
@@ -194,6 +195,7 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
         Assert.That(payload.GetProperty("mode").GetString(), Is.EqualTo("summary"));
         Assert.That(payload.GetProperty("to").GetString(), Is.EqualTo(email));
         Assert.That(payload.GetProperty("subject").GetString(), Is.EqualTo("Adhoc: {n} opgaver venter på fordeling"));
+        Assert.That(payload.GetProperty("subjectOne").GetString(), Is.EqualTo("Adhoc: 1 opgave venter på fordeling"));
         Assert.That(payload.GetProperty("line").GetString(),
             Is.EqualTo($"Lækage i stald 3 (sendt ind af Worker {_employee})"));
     }
@@ -241,12 +243,12 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
     public async Task Submit_NonLeaders_AndOtherPropertyLeaders_GetNothing()
     {
         var leader = await LeaderAsync(NewEmail());
-        await TokenAsync(leader, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
         var colleague = await LeaderAsync(NewEmail(), leader: false);
-        await TokenAsync(colleague, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(colleague, DeviceAppIds.Adhoc);
         var otherProperty = (await AdhocTestKit.CreatePropertyAsync(BackendConfigurationPnDbContext!)).Id;
         var elsewhere = await LeaderAsync(NewEmail(), otherProperty);
-        await TokenAsync(elsewhere, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(elsewhere, DeviceAppIds.Adhoc);
 
         var task = await SubmitAsync();
 
@@ -257,9 +259,9 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
     public async Task Submit_TheSubmittingLeader_IsNotNotified()
     {
         var leader = await LeaderAsync(NewEmail());
-        await TokenAsync(leader, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
         var other = await LeaderAsync(NewEmail());
-        await TokenAsync(other, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(other, DeviceAppIds.Adhoc);
 
         var task = await Sut().CreateTask(AdhocTestKit.Worker(leader),
             new AdhocTaskCreateModel { Title = "Lækage i stald 3", PropertyId = _property });
@@ -271,7 +273,7 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
     public async Task Submit_DedupeKey_IsTypeTaskSiteEvent()
     {
         var leader = await LeaderAsync(NewEmail());
-        await TokenAsync(leader, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
 
         var task = await SubmitAsync();
 
@@ -285,7 +287,7 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
     {
         var db = BackendConfigurationPnDbContext!;
         var leader = await LeaderAsync(NewEmail());
-        await TokenAsync(leader, AdhocNotificationOutbox.AdhocAppId);
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
         await db.AdhocRules.ExecuteDeleteAsync();
         await db.AdhocRuleGroups.ExecuteDeleteAsync();
 

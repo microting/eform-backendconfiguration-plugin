@@ -32,6 +32,18 @@ public class AdhocServiceLocationTests : TestBaseSetup
         await AdhocTestKit.SetWebCreateToDistributeAsync(db, false);
         _worker = AdhocTestKit.NextSiteId();
         _property = await AdhocTestKit.PropertyWithAsync(db, _worker);
+        await db.UserNotificationPreferences.ExecuteDeleteAsync();
+    }
+
+    /// <summary>The worker's own "location on completion" switch (no row = off).</summary>
+    private async Task GpsAsync(bool on)
+    {
+        var row = Microting.EformBackendConfigurationBase.Infrastructure.Helpers.UserNotificationPreferenceDefaults
+            .ForSite(_worker, "adhoc");
+        row.GpsOnCompletion = on;
+        row.CreatedByUserId = 1;
+        row.UpdatedByUserId = 1;
+        await row.Create(BackendConfigurationPnDbContext!);
     }
 
     private AdhocGrpcServiceFacade Grpc() => new(AdhocTestKit.GrpcAs(BackendConfigurationPnDbContext!, BaseDbContext, _worker));
@@ -63,6 +75,7 @@ public class AdhocServiceLocationTests : TestBaseSetup
     [Test]
     public async Task Complete_WithLocation_StampsCompletedEvent()
     {
+        await GpsAsync(true);
         var taskId = await TaskAsync();
         var capturedAt = new DateTime(2026, 12, 10, 9, 59, 0, DateTimeKind.Utc);
 
@@ -83,6 +96,7 @@ public class AdhocServiceLocationTests : TestBaseSetup
     [TestCase(double.NaN, 12.5, 5)]
     public async Task Complete_OutOfRange_DropsIt_StillCompletes(double lat, double lng, double accuracy)
     {
+        await GpsAsync(true);
         var taskId = await TaskAsync();
 
         var response = await Grpc().SetCompleted(taskId, true, Location(lat, lng, accuracy, DateTime.UtcNow));
@@ -98,6 +112,7 @@ public class AdhocServiceLocationTests : TestBaseSetup
     [Test]
     public async Task Uncomplete_IgnoresLocation()
     {
+        await GpsAsync(true);
         var taskId = await TaskAsync();
         await Grpc().SetCompleted(taskId, true);
 
@@ -121,5 +136,25 @@ public class AdhocServiceLocationTests : TestBaseSetup
         using var payload = JsonDocument.Parse(completed.PayloadJson);
         Assert.That(payload.RootElement.EnumerateObject().Select(p => p.Name),
             Is.EquivalentTo(new[] { "performerSiteId", "performerName" }));
+    }
+
+    [TestCase(false, TestName = "Complete_GpsSwitchedOff_DropsTheLocation")]
+    [TestCase(null, TestName = "Complete_NoPrefsRow_DropsTheLocation")]
+    public async Task Complete_WithoutTheWorkersGpsSetting_DropsTheLocation(bool? gps)
+    {
+        if (gps != null)
+        {
+            await GpsAsync(gps.Value);
+        }
+
+        var taskId = await TaskAsync();
+
+        var response = await Grpc().SetCompleted(taskId, true, Location(55.6761, 12.5683, 8.5, DateTime.UtcNow));
+
+        Assert.That(response.Task.Completed, Is.True, "the completion stands");
+        var completed = (await EventsAsync(taskId, AdhocEventType.Completed)).Single();
+        Assert.That(completed.Latitude, Is.Null);
+        using var payload = JsonDocument.Parse(completed.PayloadJson);
+        Assert.That(payload.RootElement.TryGetProperty("capturedAt", out _), Is.False);
     }
 }

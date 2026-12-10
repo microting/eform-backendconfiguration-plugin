@@ -35,6 +35,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Access;
 using Infrastructure.Models.Adhoc;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -83,11 +84,29 @@ public partial class BackendConfigurationAdhocService
         // Only the leader column (leader on the property, Owner, Web Adhoc) may name another performer (§6.3 "with a
         // performer select on the web"); anyone else completes as themselves.
         var performer = access.IsLeaderOn(task.PropertyId) ? completedByWorkerId : null;
-        // WS-T S4: an out-of-range position is dropped; the completion stands.
-        var where = position is { IsValid: true } ? position : null;
+        // WS-T S4: kept only when valid and the worker switched "location on completion" on; else dropped, the
+        // completion stands.
+        var where = position is { IsValid: true } && await LocationOnCompletionAsync(actor) ? position : null;
         return await TransitionAsync(task, access, action, AdhocEventType.Completed,
             () => StampCompletionAsync(task, access, performer, where?.CapturedAtUtc),
             completed => QueueCompletedAsync(access, task, completed), where);
+    }
+
+    /// <summary>
+    /// The worker's own GpsOnCompletion for the Adhoc app (owner, phase 4 review): no row = the default, off. Checked
+    /// on the server too, so a position sent while the setting is off is never stored.
+    /// </summary>
+    private async Task<bool> LocationOnCompletionAsync(AdhocActor actor)
+    {
+        var site = actor.PrimarySiteId;
+        if (site is not > 0)
+        {
+            return false;
+        }
+
+        return await dbContext.UserNotificationPreferences.AsNoTracking()
+            .AnyAsync(p => p.SdkSiteId == site && p.AppId == DeviceAppIds.Adhoc
+                           && p.WorkflowState != Constants.WorkflowStates.Removed && p.GpsOnCompletion);
     }
 
     public async Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId)

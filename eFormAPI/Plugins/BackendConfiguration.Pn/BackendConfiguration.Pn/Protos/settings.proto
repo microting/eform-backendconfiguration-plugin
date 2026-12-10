@@ -47,7 +47,9 @@ enum NotificationCategory {
 message NotificationCategoryPref { NotificationCategory category = 1; bool enabled = 2; }
 // Minutes after midnight, tenant wall clock, 0-1439; start == end = an empty window.
 message QuietHours { bool enabled = 1; int32 start_minutes = 2; int32 end_minutes = 3; }
-message AppPrefs { repeated NotificationCategoryPref categories = 1; QuietHours quiet_hours = 2; bool location_on_completion = 3; }
+// In SetUserPrefs a field left out keeps its stored value (a category missing from the list, no quiet_hours, no
+// location_on_completion); GetUserPrefs always sets all three.
+message AppPrefs { repeated NotificationCategoryPref categories = 1; QuietHours quiet_hours = 2; optional bool location_on_completion = 3; }
 message GetUserPrefsRequest { string app_id = 1; }
 message UserPrefs { AppPrefs app_prefs = 1; }
 

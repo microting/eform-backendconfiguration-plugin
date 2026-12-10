@@ -114,7 +114,7 @@ public class AdhocNotificationTextsTests
         foreach (var language in AdhocNotificationOutbox.SupportedLanguages)
         {
             var (subject, text) = AdhocNotificationOutbox.RenderSubmittedEmail(Actor, Title, language);
-            var (template, line) = AdhocNotificationOutbox.RenderSummaryParts(Actor, Title, language);
+            var (template, one, line) = AdhocNotificationOutbox.RenderSummaryParts(Actor, Title, language);
             Assert.Multiple(() =>
             {
                 Assert.That(subject, Does.Contain(Actor).And.Not.Contain("{"), language);
@@ -122,6 +122,7 @@ public class AdhocNotificationTextsTests
                 Assert.That(text.Length, Is.GreaterThan(Title.Length + 10), language);
                 Assert.That(template, Does.Contain("{n}").And.Contain("Adhoc"), language);
                 Assert.That(template.Replace("{n}", ""), Does.Not.Contain("{"), language);
+                Assert.That(one, Does.Contain("1").And.Contain("Adhoc").And.Not.Contain("{"), language);
                 Assert.That(line, Does.Contain(Actor).And.Contain(Title).And.Not.Contain("{"), language);
                 if (language != "da")
                 {
@@ -151,9 +152,11 @@ public class AdhocNotificationTextsTests
     public void SummaryParts_KeepTheCountPlaceholder()
     {
         Assert.That(AdhocNotificationOutbox.RenderSummaryParts(Actor, "Lækage", "da"),
-            Is.EqualTo(("Adhoc: {n} opgaver venter på fordeling", "Lækage (sendt ind af Jane Doe)")));
+            Is.EqualTo(("Adhoc: {n} opgaver venter på fordeling", "Adhoc: 1 opgave venter på fordeling",
+                "Lækage (sendt ind af Jane Doe)")));
         Assert.That(AdhocNotificationOutbox.RenderSummaryParts(Actor, "Leak", "en-US"),
-            Is.EqualTo(("Adhoc: {n} tasks waiting to be distributed", "Leak (submitted by Jane Doe)")));
+            Is.EqualTo(("Adhoc: {n} tasks waiting to be distributed", "Adhoc: 1 task waiting to be distributed",
+                "Leak (submitted by Jane Doe)")));
     }
 
     [Test]
@@ -161,14 +164,14 @@ public class AdhocNotificationTextsTests
     {
         var du = new Regex(@"\b(du|dich|dir|dein\w*)\b", RegexOptions.IgnoreCase);
         var (subject, text) = AdhocNotificationOutbox.RenderSubmittedEmail(Actor, "T", "de-DE");
-        var (template, line) = AdhocNotificationOutbox.RenderSummaryParts(Actor, "T", "de-DE");
+        var (template, one, line) = AdhocNotificationOutbox.RenderSummaryParts(Actor, "T", "de-DE");
         foreach (var type in PushedTypes)
         {
             var (title, body) = AdhocNotificationOutbox.Render(type, Actor, "T", "de-DE");
             Assert.That(du.IsMatch(title + " " + body), Is.False, type.ToString());
         }
 
-        Assert.That(du.IsMatch(string.Join(" ", subject, text, template, line)), Is.False);
+        Assert.That(du.IsMatch(string.Join(" ", subject, text, template, one, line)), Is.False);
     }
 
     [Test]

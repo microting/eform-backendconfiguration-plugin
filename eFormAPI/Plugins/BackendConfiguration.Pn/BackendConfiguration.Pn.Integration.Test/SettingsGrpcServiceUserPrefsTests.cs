@@ -35,9 +35,14 @@ public class SettingsGrpcServiceUserPrefsTests : TestBaseSetup
     private static AdhocCallContext Ctx() => new();
 
     private static AppPrefs Prefs(bool? assigned = null, bool? commented = null, bool? completed = null,
-        bool? overdue = null, QuietHours? quiet = null, bool location = false)
+        bool? overdue = null, QuietHours? quiet = null, bool? location = null)
     {
-        var prefs = new AppPrefs { QuietHours = quiet, LocationOnCompletion = location };
+        var prefs = new AppPrefs { QuietHours = quiet };
+        if (location != null)
+        {
+            prefs.LocationOnCompletion = location.Value;
+        }
+
         void Add(NotificationCategory c, bool? on)
         {
             if (on != null) prefs.Categories.Add(new NotificationCategoryPref { Category = c, Enabled = on.Value });
@@ -201,5 +206,19 @@ public class SettingsGrpcServiceUserPrefsTests : TestBaseSetup
 
         Assert.That((string)Shape(await GetAsync())[0], Is.EqualTo("1:True,2:True,3:True,4:False"));
         Assert.That((string)Shape(await GetAsync(site: Site + 1))[0], Is.EqualTo("1:True,2:True,3:True,4:True"));
+    }
+
+    [Test]
+    public async Task SetUserPrefs_LocationAbsent_KeepsStoredValue()
+    {
+        await SetAsync(Prefs(location: true));
+        await SetAsync(Prefs(commented: false));
+
+        Assert.That((await GetAsync()).LocationOnCompletion, Is.True, "absent = unchanged");
+
+        await SetAsync(Prefs(location: false));
+        var prefs = await GetAsync();
+        Assert.That((prefs.HasLocationOnCompletion, prefs.LocationOnCompletion), Is.EqualTo((true, false)),
+            "an explicit false is stored, and Get always sets the field");
     }
 }

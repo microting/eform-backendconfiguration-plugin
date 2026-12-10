@@ -83,6 +83,9 @@ public class SettingsProtoCompatibilityTests
             ["NOTIFICATION_CATEGORY_TASK_COMPLETED"] = 3,
             ["NOTIFICATION_CATEGORY_TASK_OVERDUE"] = 4,
         }));
+        Assert.That(Current.Messages["microting.settings.v1.AppPrefs"].Single(f => f.Number == 3),
+            Is.EqualTo(new ProtoContract.Field("location_on_completion", 3, "bool", false, null, true)),
+            "optional: absent in SetUserPrefs keeps the stored value");
         Assert.That(Current.Messages["microting.settings.v1.SetUserPrefsRequest"].Select(f => (f.Name, f.Number)),
             Is.EqualTo(new[] { ("language", 1), ("biometric_enabled", 2), ("push_enabled", 3), ("app_id", 4), ("app_prefs", 5) }));
     }

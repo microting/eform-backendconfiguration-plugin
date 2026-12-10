@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Access;
+using Infrastructure.Helpers;
 using Leder;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -84,7 +85,7 @@ public partial class BackendConfigurationAdhocService
         }
 
         var withApp = (await dbContext.DeviceTokens.AsNoTracking()
-                .Where(t => t.AppId == AdhocNotificationOutbox.AdhocAppId && leaders.Contains(t.SdkSiteId)
+                .Where(t => t.AppId == DeviceAppIds.Adhoc && leaders.Contains(t.SdkSiteId)
                             && t.WorkflowState != Constants.WorkflowStates.Removed
                             && t.FcmToken != null && t.FcmToken != "")
                 .Select(t => t.SdkSiteId)

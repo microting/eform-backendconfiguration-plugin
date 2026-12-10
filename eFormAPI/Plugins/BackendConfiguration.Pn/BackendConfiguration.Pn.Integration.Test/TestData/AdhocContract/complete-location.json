@@ -1,5 +1,5 @@
 {
-  "about": "Phase 4 (WS-T S4): SetCompleted carries an optional location; out of range it is dropped and the task still completes; on an uncomplete it is ignored. The stored position is checked by AdhocServiceLocationTests (AdhocEvent has no location fields)",
+  "about": "Phase 4 (WS-T S4): SetCompleted carries an optional location; the task completes whether it is kept or dropped (dropped when out of range or when the worker's location_on_completion is off, the default); on an uncomplete it is ignored. The stored position is checked by AdhocServiceLocationTests (AdhocEvent has no location fields)",
   "steps": [
     { "rpc": "CreateTask",
       "request": { "title": "Tjek vandkop", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d41" },

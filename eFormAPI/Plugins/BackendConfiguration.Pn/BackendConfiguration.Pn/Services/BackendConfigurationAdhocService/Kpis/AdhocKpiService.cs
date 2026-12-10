@@ -33,6 +33,9 @@ public sealed class AdhocKpiService(
 
     private const int DefaultWeeks = 8;
 
+    /// <summary>53 weeks: a longer period is refused (the web asks for 8).</summary>
+    internal const int MaxWindowDays = 371;
+
     private TimeProvider Clock => timeProvider ?? TimeProvider.System;
 
     public async Task<AdhocKpisModel> GetKpis(AdhocActor actor, DateOnly? from, DateOnly? to, int? propertyId)
@@ -56,10 +59,36 @@ public sealed class AdhocKpiService(
             throw new ArgumentException("from must not be after to.", nameof(from));
         }
 
-        var windowStart = AdhocDeadline.LegacyDeadlineUtc(firstDay, zone);
-        var windowEnd = AdhocDeadline.LegacyDeadlineUtc(lastDay.AddDays(1), zone);
-        var weekAgo = now.AddDays(-7);
+        if (lastDay.DayNumber - firstDay.DayNumber > MaxWindowDays)
+        {
+            throw new ArgumentException($"The period may span at most {MaxWindowDays} days (53 weeks).", nameof(from));
+        }
 
+        var window = new Window(firstDay, lastDay, AdhocDeadline.LegacyDeadlineUtc(firstDay, zone),
+            AdhocDeadline.LegacyDeadlineUtc(lastDay.AddDays(1), zone), now, zone);
+        var counts = await CountModernAsync(properties, window);
+        if (!await AdhocSettings.IsLegacyMigratedAsync(db))
+        {
+            counts = await AddLegacyAsync(counts, properties, window);
+        }
+
+        return new AdhocKpisModel(counts.Open, counts.UrgentOpen, counts.OverdueOpen, counts.DoneInPeriod,
+            counts.DoneLast7Days, counts.OnTimeRate, StatusOf(counts.Open, counts.UrgentOpen));
+    }
+
+    /// <summary>The period in tenant days and as the UTC instants [Start, End).</summary>
+    private sealed record Window(DateOnly FirstDay, DateOnly LastDay, DateTime Start, DateTime End, DateTime Now,
+        TimeZoneInfo Zone)
+    {
+        public DateTime WeekAgo => Now.AddDays(-7);
+    }
+
+    private sealed record Counts(int Open, int UrgentOpen, int OverdueOpen, int DoneInPeriod, int DoneLast7Days,
+        IReadOnlyList<AdhocKpiWeek> OnTimeRate);
+
+    /// <summary>D1-D4 over the Adhoc tasks.</summary>
+    private async Task<Counts> CountModernAsync(IReadOnlyCollection<int>? properties, Window w)
+    {
         var tasks = db.AdhocTasks.AsNoTracking().Where(t => t.WorkflowState != Constants.WorkflowStates.Removed);
         if (properties != null)
         {
@@ -67,48 +96,57 @@ public sealed class AdhocKpiService(
         }
 
         var open = tasks.Where(t => t.Status == AdhocTaskStatus.New || t.Status == AdhocTaskStatus.InProgress);
-        var openCount = await open.CountAsync();
-        var urgentOpen = await open.CountAsync(t => t.Urgent);
         var openDeadlines = await open.Where(t => t.DeadlineDate != null || t.Deadline != null)
             .Select(t => new { t.DeadlineDate, t.Deadline, t.DeadlineTimeMinutes })
             .ToListAsync();
-        var overdueOpen = openDeadlines.Count(t =>
-            AdhocDeadline.IsOverdue(t.DeadlineDate ?? AdhocDeadline.FromLegacy(t.Deadline!.Value, zone),
-                t.DeadlineTimeMinutes, now, zone));
+        var overdueOpen = openDeadlines.Count(t => AdhocDeadline.IsOverdue(
+            AdhocLocalTime.EffectiveDate(t.DeadlineDate, t.Deadline, w.Zone), t.DeadlineTimeMinutes, w.Now, w.Zone));
 
         var done = tasks.Where(t => t.Status == AdhocTaskStatus.Done && t.CompletedAt != null);
-        var doneInWindow = done.Where(t => t.CompletedAt >= windowStart && t.CompletedAt < windowEnd);
-        var doneInPeriod = await doneInWindow.CountAsync();
-        var doneLast7Days = await done.CountAsync(t => t.CompletedAt >= weekAgo);
+        var doneInWindow = done.Where(t => t.CompletedAt >= w.Start && t.CompletedAt < w.End);
         var withDeadline = await doneInWindow.Where(t => t.DeadlineDate != null || t.Deadline != null)
             .Select(t => new { CompletedAt = t.CompletedAt!.Value, t.DeadlineDate, t.Deadline, t.DeadlineTimeMinutes })
             .ToListAsync();
-        var onTimeRate = Weeks(firstDay, lastDay, withDeadline.Select(t =>
+        var onTimeRate = Weeks(w.FirstDay, w.LastDay, withDeadline.Select(t =>
         {
-            var deadline = t.DeadlineDate ?? AdhocDeadline.FromLegacy(t.Deadline!.Value, zone);
-            return (Completed: AdhocDeadline.Today(t.CompletedAt, zone),
-                OnTime: t.CompletedAt <= AdhocDeadline.EffectiveUtc(deadline, t.DeadlineTimeMinutes, zone));
+            var deadline = AdhocLocalTime.EffectiveDate(t.DeadlineDate, t.Deadline, w.Zone)!.Value;
+            return (Completed: AdhocDeadline.Today(t.CompletedAt, w.Zone),
+                OnTime: t.CompletedAt <= AdhocDeadline.EffectiveUtc(deadline, t.DeadlineTimeMinutes, w.Zone));
         }));
 
-        if (!await AdhocSettings.IsLegacyMigratedAsync(db))
-        {
-            var legacy = AdhocLegacyTasks.Leading(db).AsNoTracking();
-            if (properties != null)
-            {
-                legacy = legacy.Where(x => properties.Contains(x.PropertyWorker.PropertyId));
-            }
+        return new Counts(await open.CountAsync(), await open.CountAsync(t => t.Urgent), overdueOpen,
+            await doneInWindow.CountAsync(), await done.CountAsync(t => t.CompletedAt >= w.WeekAgo), onTimeRate);
+    }
 
-            var legacyOpen = legacy.Where(x =>
-                x.CaseStatusesEnum != CaseStatusesEnum.NewTask && x.CaseStatusesEnum != CaseStatusesEnum.Completed);
-            openCount += await legacyOpen.CountAsync();
-            urgentOpen += await legacyOpen.CountAsync(x => x.Priority == "1");
-            var legacyDone = legacy.Where(x => x.CaseStatusesEnum == CaseStatusesEnum.Completed);
-            doneInPeriod += await legacyDone.CountAsync(x => x.UpdatedAt >= windowStart && x.UpdatedAt < windowEnd);
-            doneLast7Days += await legacyDone.CountAsync(x => x.UpdatedAt >= weekAgo);
+    /// <summary>Adds the legacy leading WorkorderCases (never overdue, never in the on-time weeks).</summary>
+    private async Task<Counts> AddLegacyAsync(Counts counts, IReadOnlyCollection<int>? properties, Window w)
+    {
+        var legacy = AdhocLegacyTasks.Leading(db).AsNoTracking();
+        if (properties != null)
+        {
+            legacy = legacy.Where(x => properties.Contains(x.PropertyWorker.PropertyId));
         }
 
-        var status = urgentOpen > 0 ? RequiresAction : openCount > 0 ? FollowUp : Ok;
-        return new AdhocKpisModel(openCount, urgentOpen, overdueOpen, doneInPeriod, doneLast7Days, onTimeRate, status);
+        var open = legacy.Where(x =>
+            x.CaseStatusesEnum != CaseStatusesEnum.NewTask && x.CaseStatusesEnum != CaseStatusesEnum.Completed);
+        var done = legacy.Where(x => x.CaseStatusesEnum == CaseStatusesEnum.Completed);
+        return counts with
+        {
+            Open = counts.Open + await open.CountAsync(),
+            UrgentOpen = counts.UrgentOpen + await open.CountAsync(x => x.Priority == "1"),
+            DoneInPeriod = counts.DoneInPeriod + await done.CountAsync(x => x.UpdatedAt >= w.Start && x.UpdatedAt < w.End),
+            DoneLast7Days = counts.DoneLast7Days + await done.CountAsync(x => x.UpdatedAt >= w.WeekAgo),
+        };
+    }
+
+    private static string StatusOf(int open, int urgentOpen)
+    {
+        if (urgentOpen > 0)
+        {
+            return RequiresAction;
+        }
+
+        return open > 0 ? FollowUp : Ok;
     }
 
     private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));

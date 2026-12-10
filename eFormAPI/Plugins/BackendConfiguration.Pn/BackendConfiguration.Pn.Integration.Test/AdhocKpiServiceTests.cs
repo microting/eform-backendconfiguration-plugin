@@ -228,4 +228,12 @@ public class AdhocKpiServiceTests : TestBaseSetup
     {
         await Assert.ThrowsAsync<ArgumentException>(() => KpisAsync(new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 1)));
     }
+
+    [Test]
+    public async Task Kpis_WindowOver53Weeks_IsRejected()
+    {
+        // 371 days (53 weeks) is the longest period; 372 is refused (the controller answers 400).
+        Assert.That((await KpisAsync(new DateOnly(2025, 12, 4), new DateOnly(2026, 12, 10))).OnTimeRate, Is.Not.Empty);
+        await Assert.ThrowsAsync<ArgumentException>(() => KpisAsync(new DateOnly(2025, 12, 3), new DateOnly(2026, 12, 10)));
+    }
 }

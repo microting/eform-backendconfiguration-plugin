@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -28,7 +29,7 @@ public partial class SettingsGrpcService
 
     /// <summary>The categories the app shows, in display order. Only the Adhoc app has any today.</summary>
     private static IReadOnlyList<NotificationCategory> CategoriesFor(string appId) =>
-        appId == Services.BackendConfigurationAdhocService.Notifications.AdhocNotificationOutbox.AdhocAppId
+        appId == DeviceAppIds.Adhoc
             ?
             [
                 NotificationCategory.TaskAssigned, NotificationCategory.TaskCommented,
@@ -103,8 +104,8 @@ public partial class SettingsGrpcService
 
     /// <summary>
     /// Copies <paramref name="prefs"/> onto <paramref name="row"/>: the listed categories that apply to the app (a
-    /// missing one keeps its value, one that does not apply is ignored), the quiet hours when sent, and the location
-    /// switch. True when anything changed.
+    /// missing one keeps its value, one that does not apply is ignored), and the quiet hours and the location switch
+    /// when sent. True when anything changed.
     /// </summary>
     private static bool Apply(UserNotificationPreference row, AppPrefs prefs, string appId)
     {
@@ -128,7 +129,10 @@ public partial class SettingsGrpcService
             row.QuietEndMinutes = quiet.EndMinutes;
         }
 
-        row.GpsOnCompletion = prefs.LocationOnCompletion;
+        if (prefs.HasLocationOnCompletion)
+        {
+            row.GpsOnCompletion = prefs.LocationOnCompletion;
+        }
         return Snapshot(row) != before;
     }
 
