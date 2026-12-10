@@ -16,7 +16,7 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 /// <summary>
 /// The push outbox (spec §15, decision J10): one Pending AdhocNotifications row per recipient site, written in the
 /// trigger's transaction and sent by the service plugin's AdhocNotificationJob. Title and body are rendered here, in
-/// the recipient's language (Danish, else English).
+/// the recipient's language: a missing language is Danish, a language without push texts is English.
 /// </summary>
 public static class AdhocNotificationOutbox
 {
@@ -25,23 +25,74 @@ public static class AdhocNotificationOutbox
 
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);
 
-    /// <summary>(title, body) templates per language; {actor} and {title} are filled in by <see cref="Render"/>.</summary>
-    private static readonly Dictionary<(AdhocNotificationType, string), (string Title, string Body)> Texts = new()
+    /// <summary>
+    /// The title templates of one language; {actor} and {title} are filled in by <see cref="Render"/>. The bodies
+    /// ("{title} · Adhoc", "Adhoc") hold no words and are the same in every language.
+    /// </summary>
+    private sealed record PushTexts(string Assigned, string Resent, string CompletedToCreator, string NoName);
+
+    /// <summary>
+    /// Push titles per language: Danish (the source), English, and every SDK site language the plugin has a web locale
+    /// for, keyed by the SDK code (Languages.LanguageCode). tr-TR has no plugin locale and gets English.
+    /// </summary>
+    private static readonly Dictionary<string, PushTexts> TextsByLanguage = new()
     {
-        [(AdhocNotificationType.Assigned, Danish)] = ("{actor} har givet dig en opgave", "{title} · Adhoc"),
-        [(AdhocNotificationType.Assigned, English)] = ("{actor} gave you a task", "{title} · Adhoc"),
-        [(AdhocNotificationType.Resent, Danish)] = ("Opgaven er sendt igen", "{title} · Adhoc"),
-        [(AdhocNotificationType.Resent, English)] = ("The task was sent again", "{title} · Adhoc"),
-        [(AdhocNotificationType.CompletedToCreator, Danish)] = ("{actor} har udført {title}", "Adhoc"),
-        [(AdhocNotificationType.CompletedToCreator, English)] = ("{actor} completed {title}", "Adhoc"),
+        [Danish] = new("{actor} har givet dig en opgave", "Opgaven er sendt igen", "{actor} har udført {title}",
+            "En kollega"),
+        [English] = new("{actor} gave you a task", "The task was sent again", "{actor} completed {title}",
+            "A colleague"),
+        ["de-DE"] = new("{actor} hat dir eine Aufgabe zugewiesen", "Die Aufgabe wurde erneut gesendet",
+            "{actor} hat {title} erledigt", "Ein Kollege"),
+        ["uk-UA"] = new("{actor} доручив(ла) вам завдання", "Завдання надіслано повторно",
+            "{actor} виконав(ла) {title}", "Колега"),
+        ["pl-PL"] = new("{actor} przydzielił(a) ci zadanie", "Zadanie wysłano ponownie",
+            "{actor} wykonał(a) {title}", "Współpracownik"),
+        ["no-NO"] = new("{actor} har gitt deg en oppgave", "Oppgaven er sendt igjen", "{actor} har utført {title}",
+            "En kollega"),
+        ["sv-SE"] = new("{actor} har gett dig en uppgift", "Uppgiften har skickats igen", "{actor} har utfört {title}",
+            "En kollega"),
+        ["es-ES"] = new("{actor} te ha asignado una tarea", "La tarea se ha enviado de nuevo",
+            "{actor} ha realizado {title}", "Un compañero"),
+        ["fr-FR"] = new("{actor} vous a confié une tâche", "La tâche a été renvoyée", "{actor} a terminé {title}",
+            "Un collègue"),
+        ["it-IT"] = new("{actor} ti ha assegnato un compito", "Il compito è stato inviato di nuovo",
+            "{actor} ha completato {title}", "Un collega"),
+        ["nl-NL"] = new("{actor} heeft je een taak gegeven", "De taak is opnieuw verzonden",
+            "{actor} heeft {title} uitgevoerd", "Een collega"),
+        ["pt-BR"] = new("{actor} atribuiu uma tarefa a você", "A tarefa foi reenviada", "{actor} concluiu {title}",
+            "Um colega"),
+        ["pt-PT"] = new("{actor} atribuiu-lhe uma tarefa", "A tarefa foi reenviada", "{actor} concluiu {title}",
+            "Um colega"),
+        ["fi-FI"] = new("{actor} antoi sinulle tehtävän", "Tehtävä lähetettiin uudelleen",
+            "{actor} suoritti tehtävän {title}", "Työkaveri"),
+        ["et-ET"] = new("{actor} andis sulle ülesande", "Ülesanne saadeti uuesti", "{actor} tegi ülesande {title} ära",
+            "Kolleeg"),
+        ["lv-LV"] = new("{actor} jums piešķīra uzdevumu", "Uzdevums nosūtīts vēlreiz", "{actor} izpildīja {title}",
+            "Kolēģis"),
+        ["lt-LT"] = new("{actor} jums skyrė užduotį", "Užduotis išsiųsta pakartotinai", "{actor} atliko {title}",
+            "Kolega"),
+        ["ro-RO"] = new("{actor} ți-a atribuit o sarcină", "Sarcina a fost retrimisă", "{actor} a finalizat {title}",
+            "Un coleg"),
+        ["bg-BG"] = new("{actor} ви възложи задача", "Задачата е изпратена отново", "{actor} изпълни {title}",
+            "Колега"),
+        ["sk-SK"] = new("{actor} vám pridelil(a) úlohu", "Úloha bola znova odoslaná", "{actor} dokončil(a) {title}",
+            "Kolega"),
+        ["sl-SL"] = new("{actor} vam je dodelil/a nalogo", "Naloga je bila ponovno poslana",
+            "{actor} je opravil/a {title}", "Sodelavec"),
+        ["is-IS"] = new("{actor} úthlutaði þér verkefni", "Verkefnið var sent aftur", "{actor} lauk {title}",
+            "Samstarfsmaður"),
+        ["cs-CZ"] = new("{actor} vám přidělil(a) úkol", "Úkol byl znovu odeslán", "{actor} dokončil(a) {title}",
+            "Kolega"),
+        ["hr-HR"] = new("{actor} vam je dodijelio/la zadatak", "Zadatak je ponovno poslan",
+            "{actor} je izvršio/la {title}", "Kolega"),
+        ["el-GR"] = new("{actor} σας ανέθεσε μια εργασία", "Η εργασία στάλθηκε ξανά", "{actor} ολοκλήρωσε {title}",
+            "Ένας συνάδελφος"),
+        ["hu-HU"] = new("{actor} feladatot adott Önnek", "A feladat újra ki lett küldve", "{actor} elvégezte: {title}",
+            "Egy kolléga"),
     };
 
-    /// <summary>Who acted, when the actor has no name snapshot.</summary>
-    private static readonly Dictionary<string, string> NoName = new()
-    {
-        [Danish] = "En kollega",
-        [English] = "A colleague",
-    };
+    /// <summary>The languages that have push texts: "da", "en" and 24 SDK codes such as "de-DE".</summary>
+    public static IReadOnlyList<string> SupportedLanguages { get; } = TextsByLanguage.Keys.ToList();
 
     /// <summary>
     /// Queues one Pending push per site in <paramref name="recipientSiteIds"/>, skipping the actor's own sites and
@@ -96,21 +147,36 @@ public static class AdhocNotificationOutbox
     private static List<int> Recipients(AdhocAccess access, IEnumerable<int> recipientSiteIds) =>
         recipientSiteIds.Where(site => site > 0 && !access.IsOwnSite(site)).Distinct().Order().ToList();
 
-    /// <summary>The J10 texts; <paramref name="languageCode"/> "da…" or missing = Danish, anything else = English.</summary>
+    /// <summary>
+    /// The entry of <see cref="SupportedLanguages"/> for an SDK language code: missing or "da…" = Danish (today's
+    /// rule), a supported code matched in full and case-insensitively (pt-BR is not pt-PT), anything else English.
+    /// </summary>
+    internal static string ResolveLanguage(string? languageCode)
+    {
+        if (string.IsNullOrEmpty(languageCode) || languageCode.StartsWith(Danish, StringComparison.OrdinalIgnoreCase))
+        {
+            return Danish;
+        }
+
+        return SupportedLanguages.FirstOrDefault(code =>
+            string.Equals(code, languageCode, StringComparison.OrdinalIgnoreCase)) ?? English;
+    }
+
+    /// <summary>The J10 texts in the language <see cref="ResolveLanguage"/> picks for <paramref name="languageCode"/>.</summary>
     public static (string Title, string Body) Render(AdhocNotificationType type, string actorName, string taskTitle,
         string? languageCode = null)
     {
-        var language = string.IsNullOrEmpty(languageCode)
-                       || languageCode.StartsWith(Danish, StringComparison.OrdinalIgnoreCase)
-            ? Danish
-            : English;
-        if (!Texts.TryGetValue((type, language), out var template))
+        var texts = TextsByLanguage[ResolveLanguage(languageCode)];
+        var (title, body) = type switch
         {
-            throw new ArgumentOutOfRangeException(nameof(type), type, "No push text for this notification type.");
-        }
+            AdhocNotificationType.Assigned => (texts.Assigned, "{title} · Adhoc"),
+            AdhocNotificationType.Resent => (texts.Resent, "{title} · Adhoc"),
+            AdhocNotificationType.CompletedToCreator => (texts.CompletedToCreator, "Adhoc"),
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No push text for this notification type."),
+        };
 
-        var actor = string.IsNullOrWhiteSpace(actorName) ? NoName[language] : actorName.Trim();
-        return (Fill(template.Title), Fill(template.Body));
+        var actor = string.IsNullOrWhiteSpace(actorName) ? texts.NoName : actorName.Trim();
+        return (Fill(title), Fill(body));
 
         string Fill(string text) => text.Replace("{actor}", actor).Replace("{title}", taskTitle);
     }
