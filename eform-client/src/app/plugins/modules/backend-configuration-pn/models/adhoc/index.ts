@@ -12,3 +12,4 @@ export * from './adhoc-folder.model';
 export * from './adhoc-rule.model';
 export * from './adhoc-group.model';
 export * from './adhoc-dispatch.model';
+export * from './adhoc-kpi.model';

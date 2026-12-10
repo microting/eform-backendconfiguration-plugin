@@ -1,0 +1,30 @@
+<section id="adhocKpis" class="adhoc-kpis" role="region"
+         [attr.aria-label]="'AdhocKpiRegion' | translate"
+         [attr.aria-busy]="state === 'loading'">
+  @switch (state) {
+    @case ('error') {
+      <p id="adhocKpisUnavailable" class="helper-text">{{ 'AdhocKpiUnavailable' | translate }}</p>
+    }
+    @case ('noScope') {
+      <p id="adhocKpisNoScope" class="helper-text">{{ 'AdhocKpiNoScope' | translate }}</p>
+    }
+    @default {
+      @for (tile of view.tiles; track tile.id) {
+        <div [id]="'adhocKpi-' + tile.id" class="kpi-card adhoc-kpi" [class.adhoc-kpi--alert]="tile.alert">
+          <span class="kpi-card__label">{{ tile.labelKey | translate }}</span>
+          <span class="kpi-card__value">{{ tile.value }}</span>
+          @if (tile.id === 'open' && view.chip; as chip) {
+            <span id="adhocKpiStatus" class="status-chip" [class]="chip.modifier">{{ chip.labelKey | translate }}</span>
+          }
+        </div>
+      }
+      <div id="adhocKpi-onTime" class="kpi-card adhoc-kpi" [class]="view.accent">
+        <span class="kpi-card__label">{{ 'AdhocKpiOnTime' | translate }}</span>
+        <span class="kpi-card__value">{{ view.onTimeText }}</span>
+        @if (view.onTimeHint; as hint) {
+          <span class="kpi-card__hint">{{ hint.key | translate: hint.params }}</span>
+        }
+      </div>
+    }
+  }
+</section>

@@ -6,7 +6,7 @@ import type {Mock} from 'vitest';
 // test builder; the gallery is not under test, so stub the package.
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
-import {of, Subject, throwError} from 'rxjs';
+import {EMPTY, of, Subject, throwError} from 'rxjs';
 import {HttpErrorResponse} from '@angular/common/http';
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
@@ -312,6 +312,7 @@ describe('AdhocContainerComponent — Regler tab and route', () => {
       selectFolder: vi.fn(),
       selectTab: vi.fn().mockImplementation((t: string) => (stateStub.currentFilters = {...stateStub.currentFilters, tab: t})),
       selectPeriod: vi.fn(),
+      getKpis: vi.fn().mockReturnValue(of({success: true, model: null})),
       today: '2026-12-08',
       currentFilters: {tab, period: '90', periodFrom: null, periodTo: null},
       currentPagination: {},
@@ -720,6 +721,7 @@ describe('AdhocContainerComponent — folder pane', () => {
       selectFolder: vi.fn(),
       selectTab: vi.fn(),
       changePage: vi.fn(),
+      getKpis: vi.fn().mockReturnValue(of({success: true, model: null})),
       currentFilters,
       currentPagination: {},
     };
@@ -975,5 +977,210 @@ describe('AdhocContainerComponent — folder pane', () => {
 
     expect(folders.getFolders).toHaveBeenCalledTimes(1);
     expect(folders.getFolderSummary).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdhocContainerComponent — KPI tiles (WS-U)', () => {
+  let fixture: ComponentFixture<AdhocContainerComponent>;
+  let component: AdhocContainerComponent;
+  let stateStub: any;
+  let me$: Subject<any>;
+
+  const kpis = {
+    open: 7, urgentOpen: 3, overdueOpen: 2, doneInPeriod: 12, doneLast7Days: 5,
+    onTimeRate: [{isoYear: 2026, isoWeek: 49, doneWithDeadline: 7, doneOnTime: 6}],
+    moduleStatus: 'requiresAction',
+  };
+  const tasksResult = {success: true, model: {entities: [{id: 11}], openCount: 1, completedCount: 0, archivedCount: 0}};
+
+  /** `me` answers after init, as over HTTP: the first list load runs before the role is known. */
+  function render(): void {
+    me$ = new Subject<any>();
+    stateStub = {
+      getTasks: vi.fn().mockReturnValue(of(tasksResult)),
+      getKpis: vi.fn().mockReturnValue(of({success: true, model: kpis})),
+      loadProperties: vi.fn().mockReturnValue(of([])),
+      loadTags: vi.fn().mockReturnValue(of([])),
+      resetReferenceData: vi.fn(),
+      markAccessDenied: denyOn403,
+      getMe: vi.fn().mockReturnValue(me$),
+      selectFolder: vi.fn(),
+      selectTab: vi.fn(),
+      changePage: vi.fn(),
+      currentFilters: {tab: 'open', folderId: null, noFolder: false},
+      currentPagination: {},
+    };
+
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [
+        {provide: Router, useValue: {url: '/adhoc-tasks', navigate: vi.fn()}},
+        {provide: ActivatedRoute, useValue: {snapshot: {firstChild: null}}},
+        {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
+        {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
+        {provide: AdhocStateService, useValue: stateStub},
+        {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
+        {provide: BackendConfigurationPnAdhocFoldersService, useValue: foldersServiceStub()},
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+    fixture = TestBed.createComponent(AdhocContainerComponent);
+    component = fixture.componentInstance;
+    detectChanges(fixture);
+  }
+
+  function answerMe(role: string): void {
+    me$.next({role});
+    detectChanges(fixture);
+  }
+
+  const tiles = (): HTMLElement | null => fixture.nativeElement.querySelector('.adhoc-center > app-adhoc-kpi-tiles:first-child');
+
+  afterEach(() => fixture.destroy());
+
+  it('a leader on their own property: the tiles load once and render first in .adhoc-center', () => {
+    render();
+    expect(stateStub.getKpis).not.toHaveBeenCalled();
+    expect(tiles()).toBeNull();
+
+    answerMe('leader');
+
+    expect(stateStub.getKpis).toHaveBeenCalledTimes(1);
+    expect(component.kpiState).toBe('ready');
+    expect(component.kpis).toEqual(kpis);
+    expect(tiles()).not.toBeNull();
+  });
+
+  it.each(['owner', 'adhoc'])('%s users get the tiles too', (role) => {
+    render();
+    answerMe(role);
+    expect(stateStub.getKpis).toHaveBeenCalledTimes(1);
+    expect(tiles()).not.toBeNull();
+  });
+
+  it('an employee: no tiles and no KPI call, also on reloads', () => {
+    render();
+    answerMe('employee');
+    component.updateTable();
+    detectChanges(fixture);
+
+    expect(stateStub.getKpis).not.toHaveBeenCalled();
+    expect(tiles()).toBeNull();
+    expect(component.tasks).toEqual([{id: 11}]);
+  });
+
+  it('a refused me (not 403): no tiles and no KPI call', () => {
+    render();
+    me$.error(new HttpErrorResponse({status: 500}));
+    detectChanges(fixture);
+
+    expect(stateStub.getKpis).not.toHaveBeenCalled();
+    expect(tiles()).toBeNull();
+  });
+
+  it('every list reload reloads the tiles', () => {
+    render();
+    answerMe('leader');
+    component.updateTable();
+    expect(stateStub.getKpis).toHaveBeenCalledTimes(2);
+  });
+
+  it('a late reply for the old property never overwrites the newest', () => {
+    render();
+    answerMe('leader');
+    const first = new Subject<any>();
+    const second = new Subject<any>();
+    stateStub.getKpis.mockReturnValueOnce(first).mockReturnValueOnce(second);
+
+    component.updateTable();
+    component.updateTable();
+    second.next({success: true, model: {...kpis, open: 2}});
+    first.next({success: true, model: {...kpis, open: 9}});
+
+    expect(component.kpis?.open).toBe(2);
+  });
+
+  it('a reload keeps the previous numbers while loading', () => {
+    render();
+    answerMe('leader');
+    const pending = new Subject<any>();
+    stateStub.getKpis.mockReturnValueOnce(pending);
+
+    component.updateTable();
+
+    expect(component.kpiState).toBe('loading');
+    expect(component.kpis).toEqual(kpis);
+  });
+
+  it('a call that completes without an answer (the host interceptor ending a read quietly) shows the error line', () => {
+    render();
+    answerMe('leader');
+    stateStub.getKpis.mockReturnValueOnce(EMPTY);
+
+    component.updateTable();
+    detectChanges(fixture);
+
+    expect(component.kpiState).toBe('error');
+    expect(component.kpis).toBeNull();
+    expect(component.accessDenied).toBe(false);
+  });
+
+  it('a property switch never shows the old property\'s numbers while the new ones load', () => {
+    render();
+    answerMe('leader');
+    expect(component.kpis).toEqual(kpis);
+    const pending = new Subject<any>();
+    stateStub.getKpis.mockReturnValueOnce(pending);
+    stateStub.currentFilters = {...stateStub.currentFilters, propertyId: 5};
+
+    component.updateTable();
+
+    expect(component.kpiState).toBe('loading');
+    expect(component.kpis).toBeNull();
+    pending.next({success: true, model: {...kpis, open: 4}});
+    expect(component.kpis?.open).toBe(4);
+    expect(component.kpiState).toBe('ready');
+  });
+
+  it('success:false and HTTP 500/404 set the error state and leave the list and access alone', () => {
+    render();
+    stateStub.getKpis.mockReturnValueOnce(of({success: false, message: 'x'}));
+    answerMe('leader');
+    expect(component.kpiState).toBe('error');
+    expect(component.kpis).toBeNull();
+
+    for (const status of [500, 404]) {
+      stateStub.getKpis.mockReturnValueOnce(throwError(() => new HttpErrorResponse({status})));
+      component.updateTable();
+      detectChanges(fixture);
+      expect(component.kpiState).toBe('error');
+    }
+    expect(component.accessDenied).toBe(false);
+    expect(stateStub.accessDenied).toBeUndefined();
+    expect(component.tasks).toEqual([{id: 11}]);
+    expect(fixture.nativeElement.querySelector('#main-list-view')).not.toBeNull();
+  });
+
+  it('a leader on a property where they are not a leader (403): the neutral state, the page stays usable', () => {
+    render();
+    answerMe('leader');
+    stateStub.getKpis.mockReturnValueOnce(throwError(() => new HttpErrorResponse({status: 403})));
+
+    component.updateTable();
+    detectChanges(fixture);
+
+    expect(component.kpiState).toBe('noScope');
+    expect(component.kpis).toBeNull();
+    expect(component.accessDenied).toBe(false);
+    expect(stateStub.accessDenied).toBeUndefined();
+    expect(fixture.nativeElement.querySelector('#main-list-view')).not.toBeNull();
+    expect(tiles()).not.toBeNull();
+
+    // Back on an own property, the tiles return.
+    component.updateTable();
+    expect(component.kpiState).toBe('ready');
+    expect(component.kpis).toEqual(kpis);
   });
 });

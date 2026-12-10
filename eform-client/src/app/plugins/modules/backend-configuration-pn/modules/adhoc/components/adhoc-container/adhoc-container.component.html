@@ -120,6 +120,7 @@
   ></app-adhoc-folder-tree>
 
   <div class="adhoc-center" id="adhocTabPanel" role="tabpanel" [attr.aria-labelledby]="'adhocTab-' + activeTab">
+    <app-adhoc-kpi-tiles *ngIf="isLeader" [kpis]="kpis" [state]="kpiState"></app-adhoc-kpi-tiles>
     <div class="archive-selbar" id="adhocBulkBar" *ngIf="isLeader && selectedTaskIds.size">
       <strong>{{ '{{count}} selected' | translate: {count: selectedTaskIds.size} }}</strong>
       <span class="helper-text">{{ 'Drag them into a folder, or' | translate }}</span>
