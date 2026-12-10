@@ -1,16 +1,22 @@
 import { test, expect, Page } from '@playwright/test';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
+import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationAdhocPage, AdhocKpiKey, makeProperty } from '../BackendConfigurationAdhoc.page';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk } from '../archive-api-helpers';
+import { customerDatabase, runMariadbSql } from '../db-helpers';
 import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 
 /**
  * Adhoc M6 KPI tiles (WS-U, spec §16/§18, p4-s0-04): Åbne opgaver with the module status chip, Overskredne, Haster,
- * Udført de sidste 7 dage and Løst inden for fristen, at the top of the list. `GET adhoc/kpis` is answered by
- * `mockKpis` (the endpoint comes from WS-S), so the numbers are fixed. Runs as admin with AdhocAccessEnforced off, so
+ * Udført de sidste 7 dage and Løst inden for fristen, at the top of the list. Most tests answer `GET adhoc/kpis` with
+ * `mockKpis`, so the numbers are fixed; one test reads the real endpoint (WS-S) for three tasks on the seeded
+ * property. Runs as admin with AdhocAccessEnforced off, so
  * `GET me` answers owner and the tiles are shown. Shard zm loads no DB dump: the first test seeds one property for the
  * property filter. Screenshots in both themes go to the CI artifact adhoc-kpi-screenshots.
  */
 const property = makeProperty('adhoc-kpi', '7777777');
+const rand = generateRandmString(6).toLowerCase();
+const API = '/api/backend-configuration-pn/adhoc';
 
 const KPIS = {
   open: 7, urgentOpen: 3, overdueOpen: 2, doneInPeriod: 12, doneLast7Days: 5,
@@ -159,6 +165,55 @@ test.describe.serial('Adhoc M6 list — KPI tiles', () => {
     await closeSideNav(page);
     await expect(adhocPage.kpiValue('open')).toHaveText('1234', { timeout: UI_TIMEOUT });
     await expectTilesFit(page, adhocPage);
+  });
+
+  test('real endpoint: counts for a fresh property', async ({ page }) => {
+    // Three API creates, one API complete and one SQL update, then the tiles through the real GET adhoc/kpis.
+    test.setTimeout(90000);
+    const adhocPage = new BackendConfigurationAdhocPage(page);
+    await adhocPage.login();
+    const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
+    const properties = await callOk(page.request, 'GET', `${API}/properties`, token, 'listing adhoc properties');
+    const propertyId = properties.model.find((p: { name: string }) => p.name === property.name)?.id;
+    expect(propertyId, `property ${property.name}`).toBeTruthy();
+
+    // executionRule 1 (everyone) counts as recipients, so each task is open (ny), not waiting in Til fordeling.
+    const create = async (title: string, urgent: boolean): Promise<number> => {
+      const created = await callOk(page.request, 'POST', `${API}/`, token, `creating ${title}`,
+        { data: { title, propertyId, executionRule: 1, urgent } });
+      return Number(created.model.id);
+    };
+    await create(`KPI-A-urgent-${rand}`, true);
+    const late = await create(`KPI-B-overdue-${rand}`, false);
+    const done = await create(`KPI-C-done-${rand}`, false);
+    await callOk(page.request, 'POST', `${API}/${done}/completed`, token, 'completing task C', { data: { completed: true } });
+    // B's deadline two days ago (both the date column and the legacy timestamp), so it is overdue.
+    const out = await runMariadbSql(
+      `UPDATE AdhocTasks SET DeadlineDate = DATE_SUB(CURDATE(), INTERVAL 2 DAY), Deadline = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY) WHERE Id = ${late}; SELECT ROW_COUNT();`,
+      'set task B\'s deadline two days back', customerDatabase('eform-backend-configuration-plugin'));
+    expect(out.trim(), 'exactly one task got the past deadline').toBe('1');
+
+    await adhocPage.goToAdhoc();
+    const answered = page.waitForResponse(
+      (r) => r.url().includes(`${API}/kpis`) && new URL(r.url()).searchParams.get('propertyId') === String(propertyId),
+      { timeout: UI_TIMEOUT });
+    await adhocPage.selectPropertyFilter(property.name);
+    const res = await answered;
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    // The real answer carries exactly the fields the web model reads.
+    expect(Object.keys(body.model).sort())
+      .toEqual(['doneInPeriod', 'doneLast7Days', 'moduleStatus', 'onTimeRate', 'open', 'overdueOpen', 'urgentOpen']);
+    expect(Object.keys(body.model.onTimeRate[0]).sort()).toEqual(['doneOnTime', 'doneWithDeadline', 'isoWeek', 'isoYear']);
+    expect(body.model.onTimeRate).toHaveLength(8);
+
+    await expect(adhocPage.kpiValue('open')).toHaveText('2', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.kpiValue('urgent')).toHaveText('1', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.kpiValue('overdue')).toHaveText('1', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.kpiValue('done7')).toHaveText('1', { timeout: UI_TIMEOUT });
+    // C had no deadline, so no week has a deadline-bearing completion.
+    await expect(adhocPage.kpiValue('onTime')).toHaveText('–', { timeout: UI_TIMEOUT });
+    await expect(adhocPage.kpiStatus()).toHaveText('Kræver handling', { timeout: UI_TIMEOUT });
   });
 
   test('screenshots in both themes (CI artifact adhoc-kpi-screenshots)', async ({ page }) => {
