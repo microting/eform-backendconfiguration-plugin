@@ -1,0 +1,39 @@
+{
+  "about": "Phase 4 (WS-T S1, S2, S7): GetUserPrefs answers the defaults, SetUserPrefs replaces the stored prefs per (worker, app), the same prefs twice is a no-op",
+  "steps": [
+    { "rpc": "GetUserPrefs",
+      "request": { "appId": "adhoc" },
+      "expect": {
+        "appPrefs.categories": { "$len": 4 },
+        "appPrefs.quietHours": { "enabled": true, "startMinutes": 1260, "endMinutes": 420 },
+        "appPrefs.locationOnCompletion": false
+      } },
+    { "rpc": "SetUserPrefs",
+      "request": { "appId": "adhoc", "appPrefs": {
+        "categories": [ { "category": "NOTIFICATION_CATEGORY_TASK_COMMENTED", "enabled": false } ],
+        "quietHours": { "enabled": true, "startMinutes": 1320, "endMinutes": 360 },
+        "locationOnCompletion": true } } },
+    { "rpc": "GetUserPrefs",
+      "request": { "appId": "adhoc" },
+      "expect": {
+        "appPrefs.categories": { "$has": { "category": "NOTIFICATION_CATEGORY_TASK_COMMENTED", "enabled": false } },
+        "appPrefs.quietHours": { "enabled": true, "startMinutes": 1320, "endMinutes": 360 },
+        "appPrefs.locationOnCompletion": true
+      } },
+    { "rpc": "SetUserPrefs",
+      "request": { "appId": "adhoc", "appPrefs": {
+        "categories": [ { "category": "NOTIFICATION_CATEGORY_TASK_COMMENTED", "enabled": false } ],
+        "quietHours": { "enabled": true, "startMinutes": 1320, "endMinutes": 360 },
+        "locationOnCompletion": true } } },
+    { "rpc": "GetUserPrefs",
+      "request": { "appId": "adhoc" },
+      "expect": {
+        "appPrefs.categories": { "$len": 4 },
+        "appPrefs.quietHours.startMinutes": 1320,
+        "appPrefs.locationOnCompletion": true
+      } },
+    { "rpc": "GetUserPrefs",
+      "request": { "appId": "eform" },
+      "expect": { "appPrefs.categories": { "$len": 0 }, "appPrefs.quietHours.startMinutes": 1260 } }
+  ]
+}

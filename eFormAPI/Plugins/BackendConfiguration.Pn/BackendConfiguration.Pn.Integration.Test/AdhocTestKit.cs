@@ -243,6 +243,16 @@ public static class AdhocTestKit
             actorResolver, new AdhocAccessResolver(db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService>.Instance);
     }
+
+    /// <summary>The Settings gRPC service as the app signed in as SDK site <paramref name="siteId"/>.</summary>
+    public static BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService SettingsAs(
+        BackendConfigurationPnDbContext db, int siteId)
+    {
+        var resolver = Substitute.For<BackendConfiguration.Pn.Services.GrpcServices.IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(siteId);
+        return new BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService(db, resolver,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService>.Instance);
+    }
 }
 
 /// <summary>A gRPC server call context with chosen request headers; everything else at safe defaults.</summary>

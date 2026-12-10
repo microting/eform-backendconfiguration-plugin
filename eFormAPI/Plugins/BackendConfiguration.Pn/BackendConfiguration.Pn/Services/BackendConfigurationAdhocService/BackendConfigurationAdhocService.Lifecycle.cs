@@ -49,7 +49,8 @@ using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedDat
 /// <summary>Complete/uncomplete, archive, restore, reopen, delete - every one through <see cref="AdhocTransitions"/>.</summary>
 public partial class BackendConfigurationAdhocService
 {
-    public async Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null)
+    public async Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null,
+        AdhocPosition? position = null)
     {
         var (task, access, facts) = await LoadForAsync(actor, taskId);
         // An old app client (no x-adhoc-client-version) that may See the task but not Uncomplete it is accepted
@@ -82,9 +83,11 @@ public partial class BackendConfigurationAdhocService
         // Only the leader column (leader on the property, Owner, Web Adhoc) may name another performer (§6.3 "with a
         // performer select on the web"); anyone else completes as themselves.
         var performer = access.IsLeaderOn(task.PropertyId) ? completedByWorkerId : null;
+        // WS-T S4: an out-of-range position is dropped; the completion stands.
+        var where = position is { IsValid: true } ? position : null;
         return await TransitionAsync(task, access, action, AdhocEventType.Completed,
-            () => StampCompletionAsync(task, access, performer),
-            completed => QueueCompletedAsync(access, task, completed));
+            () => StampCompletionAsync(task, access, performer, where?.CapturedAtUtc),
+            completed => QueueCompletedAsync(access, task, completed), where);
     }
 
     public async Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId)
@@ -145,7 +148,7 @@ public partial class BackendConfigurationAdhocService
     /// <param name="afterEvent">Runs in the same transaction after the event is written (the push outbox).</param>
     private async Task<AdhocTaskModel> TransitionAsync(AdhocTaskEntity task, AdhocAccess access,
         AdhocTransition action, AdhocEventType eventType, Func<Task<object?>> apply,
-        Func<AdhocTaskEvent, Task>? afterEvent = null)
+        Func<AdhocTaskEvent, Task>? afterEvent = null, AdhocPosition? position = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -166,7 +169,8 @@ public partial class BackendConfigurationAdhocService
                 var payload = await apply();
                 AdhocTransitions.ApplyStatus(task, to);
                 await task.Update(dbContext);
-                var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, eventType, payload);
+                var row = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, eventType, payload,
+                    position: position);
                 if (afterEvent != null)
                 {
                     await afterEvent(row);

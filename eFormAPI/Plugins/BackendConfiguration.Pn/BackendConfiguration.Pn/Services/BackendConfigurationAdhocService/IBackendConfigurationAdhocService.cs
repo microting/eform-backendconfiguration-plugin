@@ -80,9 +80,11 @@ public interface IBackendConfigurationAdhocService
     /// <summary>
     /// Complete / Uncomplete. <paramref name="completedByWorkerId"/> (web performer select) is stamped instead of the
     /// actor when set, after checking that worker has a PropertyWorker row on the task's property; throws
-    /// <see cref="System.ArgumentException"/> if not.
+    /// <see cref="System.ArgumentException"/> if not. <paramref name="position"/> (app, WS-T S4) is stamped on the
+    /// Completed event when valid; dropped when out of range, ignored on an uncomplete.
     /// </summary>
-    Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null);
+    Task<AdhocTaskModel> SetCompleted(AdhocActor actor, int taskId, bool completed, int? completedByWorkerId = null,
+        AdhocPosition? position = null);
 
     Task<AdhocTaskModel> Archive(AdhocActor actor, int taskId);
 
