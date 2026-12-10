@@ -27,6 +27,8 @@
       <None Update="TestData\adhoc.v1.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
       <!-- Frozen Adhoc M6 contract (spec §17.2); flutter-adhoc builds from it. Never edit; add a new fixture instead. -->
       <None Update="TestData\adhoc.m6.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Frozen Settings contract the shipped eForm and Adhoc apps were built from (#1603). Never edit. -->
+      <None Update="TestData\settings.v1.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

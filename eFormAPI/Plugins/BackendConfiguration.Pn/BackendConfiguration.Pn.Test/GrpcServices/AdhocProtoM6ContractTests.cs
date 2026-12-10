@@ -35,9 +35,6 @@ public class AdhocProtoM6ContractTests
 {
     private static readonly ProtoContract M6 = ProtoContract.Parse(AdhocProtoFixtures.Source("adhoc.m6.frozen.proto"));
 
-    private const string RelaxHint =
-        " (a later slice added to adhoc.proto: relax this to the M6-side subset; never edit the fixture)";
-
     [Test]
     public void CompiledContract_KeepsTheM6Contract()
     {
@@ -47,13 +44,13 @@ public class AdhocProtoM6ContractTests
     }
 
     /// <summary>
-    /// While the compiled proto and the M6 file are the same contract, the parse must equal the
-    /// descriptor exactly (catches a typo in the frozen copy). The first later slice that adds to
-    /// adhoc.proto switches this to <c>exact: false</c>, as the v1 fixture uses.
+    /// The parse must reproduce the compiled descriptor for everything in the M6 file. Phase 4
+    /// (#1603) added SetCompletedRequest.location and CompletionLocation, so only the M6-side
+    /// subset is compared, as the v1 fixture does.
     /// </summary>
     [Test]
     public void M6Fixture_ParsesLikeTheCompiler() =>
-        AdhocProtoFixtures.AssertParsesLikeCompiler(M6, exact: true, RelaxHint);
+        AdhocProtoFixtures.AssertParsesLikeCompiler(M6, exact: false);
 
     [Test]
     public void M6Fixture_PinsTheNewNumbers()
