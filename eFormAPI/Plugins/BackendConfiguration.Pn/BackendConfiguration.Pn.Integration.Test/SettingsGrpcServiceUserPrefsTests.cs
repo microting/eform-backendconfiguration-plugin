@@ -174,6 +174,14 @@ public class SettingsGrpcServiceUserPrefsTests : TestBaseSetup
     }
 
     [Test]
+    public async Task GetUserPrefs_EmptyAppId_IsInvalidArgument()
+    {
+        var ex = await Assert.ThrowsAsync<RpcException>(() => GetAsync(""));
+
+        Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument));
+    }
+
+    [Test]
     public async Task SetUserPrefs_RevivesRemovedRow()
     {
         await SetAsync(Prefs(false));
