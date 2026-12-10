@@ -184,7 +184,7 @@ message UpdateTaskRequest {
   repeated string assigned_worker_ids = 17;
   bool skip_photo_reconcile = 18; // false = legacy photo keep-set reconcile (§10.3)
   bool skip_assignee_reconcile = 19; // false = legacy assignee reconcile (§11.2)
-  int32 expected_edit_version = 20; // 0 = no version check (§10.4)
+  int32 expected_edit_version = 20; // the edit_version read (§10.4); 0 = no check for old clients only; web and current apps send the version they read
   string deadline_date = 21; // "yyyy-MM-dd" in the tenant zone; "" = none
   optional int32 deadline_time_minutes = 22; // minutes after midnight; unset = whole day
 }

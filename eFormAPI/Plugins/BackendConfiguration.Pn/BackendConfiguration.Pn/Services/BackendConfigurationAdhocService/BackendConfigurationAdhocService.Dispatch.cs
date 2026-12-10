@@ -67,7 +67,7 @@ public partial class BackendConfigurationAdhocService
 
         var written = await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key, async () =>
             {
-                await ClaimEditVersionAsync(taskId, model.ExpectedEditVersion);
+                await ClaimEditVersionAsync(actor, taskId, model.ExpectedEditVersion);
                 await dbContext.Entry(task).ReloadAsync();
                 var from = AdhocTransitions.EffectiveStatus(task);
                 var to = AdhocTransitions.Next(transition, from, task.CompletedAt.HasValue);
@@ -210,14 +210,16 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
-    /// §10.4: claims the edit by bumping EditVersion only while it is still <paramref name="expected"/> (0 = no
-    /// check). One conditional UPDATE, so of two writes on one version exactly one wins.
+    /// §10.4: claims the edit by bumping EditVersion only while it is still <paramref name="expected"/>. One
+    /// conditional UPDATE, so of two writes on one version exactly one wins. Web callers and new app clients send the
+    /// version they read, so 0 is checked like any other value (a never-edited task is at 0, #1599); only an old app
+    /// (no x-adhoc-client-version header) sends 0 meaning "no check".
     /// </summary>
     /// <exception cref="AdhocPreconditionException">edit_conflict.</exception>
-    private async Task ClaimEditVersionAsync(int taskId, int expected)
+    private async Task ClaimEditVersionAsync(AdhocActor actor, int taskId, int expected)
     {
         var claim = dbContext.AdhocTasks.Where(t => t.Id == taskId);
-        if (expected > 0)
+        if (expected > 0 || ChecksEditVersionZero(actor))
         {
             claim = claim.Where(t => t.EditVersion == expected);
         }
@@ -227,6 +229,10 @@ public partial class BackendConfigurationAdhocService
             throw new AdhocPreconditionException(AdhocPreconditionException.EditConflict);
         }
     }
+
+    /// <summary>The rule on <see cref="ClaimEditVersionAsync"/>: 0 is checked for these callers.</summary>
+    private static bool ChecksEditVersionZero(AdhocActor actor) =>
+        actor.Channel == AdhocChannel.Web || actor.IsNewClient;
 
     /// <summary>
     /// J8: the event of one of <paramref name="types"/> this actor wrote under <paramref name="key"/> on the task, or

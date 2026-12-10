@@ -184,7 +184,7 @@ public class AdhocTaskCreateModel
     public int? FolderId { get; set; }
     public bool SkipPhotoReconcile { get; set; }
     public bool SkipAssigneeReconcile { get; set; }
-    /// <summary>0 = no version check (§10.4).</summary>
+    /// <summary>The EditVersion the caller read (§10.4); see ClaimEditVersionAsync for when 0 is checked.</summary>
     public int ExpectedEditVersion { get; set; }
 }
 

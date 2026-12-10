@@ -288,10 +288,9 @@ public partial class BackendConfigurationAdhocService
 
         return await AdhocWrite.InTransactionAsync(dbContext, async () =>
         {
-            // §10.4: claim the edit by bumping EditVersion only while it is still the version the client edited
-            // (0 = no check, old clients). One conditional UPDATE, so of two saves racing on one version exactly one
-            // wins and the other is edit_conflict before anything is written. Comments, photos and touches never bump.
-            await ClaimEditVersionAsync(taskId, model.ExpectedEditVersion);
+            // §10.4: claim the edit before anything is written (see ClaimEditVersionAsync for when 0 is checked).
+            // Comments, photos and touches never bump EditVersion.
+            await ClaimEditVersionAsync(actor, taskId, model.ExpectedEditVersion);
 
             await dbContext.Entry(task).ReloadAsync();
             var stored = await StoredDeadlineAsync(task);

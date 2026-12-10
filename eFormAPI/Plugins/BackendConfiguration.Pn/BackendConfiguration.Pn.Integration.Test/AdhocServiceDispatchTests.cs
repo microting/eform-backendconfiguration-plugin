@@ -62,11 +62,14 @@ public class AdhocServiceDispatchTests : TestBaseSetup
         GroupIds = groups ?? [],
     };
 
-    private static AdhocDispatchModel To(List<int>? sites = null, List<int>? groups = null, string? key = null) => new()
+    /// <param name="version">The EditVersion the leader read, as the web panel sends it (0 is checked too, #1599).</param>
+    private static AdhocDispatchModel To(List<int>? sites = null, List<int>? groups = null, string? key = null,
+        int version = 0) => new()
     {
         SiteIds = sites ?? [],
         GroupIds = groups ?? [],
         ClientRequestId = key,
+        ExpectedEditVersion = version,
     };
 
     private async Task<List<AdhocTaskEvent>> EventsAsync(int taskId) =>
@@ -185,6 +188,22 @@ public class AdhocServiceDispatchTests : TestBaseSetup
         Assert.That(ex!.Reason, Is.EqualTo(AdhocPreconditionException.EditConflict));
     }
 
+    /// <summary>#1599: a never-dispatched task is at version 0, and the web's 0 is checked like any other version.</summary>
+    [Test]
+    public async Task Dispatch_ExpectedZero_OnAFreshTask_Applies_ThenASecondZeroIsEditConflict()
+    {
+        var task = await ToDistributeAsync();
+        Assert.That(task.EditVersion, Is.Zero);
+
+        var first = await Sut().Dispatch(Leader(), task.Id, To([_a]));
+        var ex = await Assert.ThrowsAsync<AdhocPreconditionException>(() =>
+            Sut().Dispatch(Leader(), task.Id, To([_a, _c])));
+
+        Assert.That(first.Task.EditVersion, Is.EqualTo(1));
+        Assert.That(ex!.Reason, Is.EqualTo(AdhocPreconditionException.EditConflict));
+        Assert.That((await RowAsync(task.Id)).EditVersion, Is.EqualTo(1));
+    }
+
     [Test]
     public async Task Dispatch_Replay_WithStaleVersion_ReturnsTask_NoSecondEventOrPush()
     {
@@ -230,9 +249,9 @@ public class AdhocServiceDispatchTests : TestBaseSetup
     public async Task Redispatch_ResentOnlyWhenDeadlineOrCommentChanged()
     {
         var task = await ToDistributeAsync();
-        await Sut().Dispatch(Leader(), task.Id, To([_a]));
+        var dispatched = await Sut().Dispatch(Leader(), task.Id, To([_a]));
 
-        await Sut().Dispatch(Leader(), task.Id, To([_a, _c]));
+        var plain = await Sut().Dispatch(Leader(), task.Id, To([_a, _c], version: dispatched.Task.EditVersion));
         var afterPlain = await PushesAsync(task.Id);
         Assert.That(afterPlain.Select(p => (p.Type, p.RecipientSiteId)), Is.EqualTo(new[]
         {
@@ -240,9 +259,9 @@ public class AdhocServiceDispatchTests : TestBaseSetup
             (AdhocNotificationType.Assigned, (int?)_c),
         }), "only the added worker is told; the kept one hears nothing");
 
-        var withComment = To([_a, _c]);
+        var withComment = To([_a, _c], version: plain.Task.EditVersion);
         withComment.Comment = "Husk stigen";
-        await Sut().Dispatch(Leader(), task.Id, withComment);
+        var commented = await Sut().Dispatch(Leader(), task.Id, withComment);
         var resent = (await PushesAsync(task.Id)).Skip(afterPlain.Count).ToList();
         Assert.That(resent.Select(p => (p.Type, p.RecipientSiteId)), Is.EquivalentTo(new[]
         {
@@ -250,7 +269,7 @@ public class AdhocServiceDispatchTests : TestBaseSetup
             (AdhocNotificationType.Resent, (int?)_c),
         }));
 
-        var withDeadline = To([_a, _c]);
+        var withDeadline = To([_a, _c], version: commented.Task.EditVersion);
         withDeadline.DeadlineDate = new DateOnly(2027, 1, 15);
         await Sut().Dispatch(Leader(), task.Id, withDeadline);
         Assert.That((await PushesAsync(task.Id)).Count, Is.EqualTo(afterPlain.Count + 4));
@@ -280,9 +299,9 @@ public class AdhocServiceDispatchTests : TestBaseSetup
             "15.01.2027 kl. 14.30")));
 
         var plain = await sut.CreateTask(Leader(), Model());
-        Assert.That((await sut.Dispatch(Leader(), plain.Id, To([_a]))).Toast.Key,
-            Is.EqualTo(BackendConfigurationAdhocService.ToastDispatchedNoDeadline));
-        Assert.That((await sut.Dispatch(Leader(), plain.Id, To([_a]))).Toast.Key,
+        var firstPlain = await sut.Dispatch(Leader(), plain.Id, To([_a]));
+        Assert.That(firstPlain.Toast.Key, Is.EqualTo(BackendConfigurationAdhocService.ToastDispatchedNoDeadline));
+        Assert.That((await sut.Dispatch(Leader(), plain.Id, To([_a], version: firstPlain.Task.EditVersion))).Toast.Key,
             Is.EqualTo(BackendConfigurationAdhocService.ToastRedispatched));
     }
 
@@ -293,9 +312,9 @@ public class AdhocServiceDispatchTests : TestBaseSetup
         var first = To([_a]);
         first.DeadlineDate = new DateOnly(2027, 1, 15);
         first.DeadlineTimeMinutes = 870;
-        await Sut().Dispatch(Leader(), task.Id, first);
+        var dispatched = await Sut().Dispatch(Leader(), task.Id, first);
 
-        var clear = To([_a]);
+        var clear = To([_a], version: dispatched.Task.EditVersion);
         clear.ClearDeadline = true;
         var result = await Sut().Dispatch(Leader(), task.Id, clear);
 
@@ -316,9 +335,9 @@ public class AdhocServiceDispatchTests : TestBaseSetup
         var task = await ToDistributeAsync();
         var first = To([_a]);
         first.DeadlineDate = new DateOnly(2027, 1, 15);
-        await Sut().Dispatch(Leader(), task.Id, first);
+        var dispatched = await Sut().Dispatch(Leader(), task.Id, first);
 
-        await Sut().Dispatch(Leader(), task.Id, To([_a]));
+        await Sut().Dispatch(Leader(), task.Id, To([_a], version: dispatched.Task.EditVersion));
 
         Assert.That((await RowAsync(task.Id)).DeadlineDate, Is.EqualTo(new DateOnly(2027, 1, 15)));
     }
