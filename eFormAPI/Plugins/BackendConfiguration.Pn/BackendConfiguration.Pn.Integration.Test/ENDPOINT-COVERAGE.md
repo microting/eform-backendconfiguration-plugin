@@ -46,6 +46,8 @@ Status mapping pinned here: REST answers a refusal as HTTP 200 with `success=fal
 | GET photos/{photoId} | `R.GetPhoto_Employee_IsForbidden` | `R.GetPhoto_Leader_ReturnsTheStoredBytes` | `R.GetPhoto_UnknownId_IsNotFound` |
 | POST admin/backfill-deadlines | `R.Admin_NonOwner_Is403_ForBothRoutes`, CT | `R.Admin_Owner_RunsBothRoutes_DryRunByDefault`, AdhocAdminServiceTests | n/a: only the dryRun flag |
 | POST admin/resync-status | same as above | same as above | n/a: only the dryRun flag |
+| POST admin/legacy-migration | `R.LegacyMigration_NonOwner_Is403_ForPostAndGet_AndNothingIsWritten` | `R.LegacyMigration_Owner_PostWritesTheRequestRow_GetReturnsTheStatus_DryRunByDefault`, AdhocLegacyMigrationWorkerTests | n/a: a missing body means dry run |
+| GET admin/legacy-migration | same as above | same as above | n/a: no input |
 
 ## REST: AdhocFoldersController
 

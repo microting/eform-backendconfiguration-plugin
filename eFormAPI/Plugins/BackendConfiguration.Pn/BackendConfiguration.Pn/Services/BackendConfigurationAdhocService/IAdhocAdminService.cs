@@ -21,4 +21,13 @@ public interface IAdhocAdminService
     /// Archived set move to Done or Archived. Rows already off New are untouched.
     /// </summary>
     Task<AdhocStatusResyncResult> ResyncStatusAsync(bool dryRun);
+
+    /// <summary>
+    /// Phase 5 (spec §6.4): writes the AdhocLegacyMigrationRequest row ("dryRun" or "run"); the background worker picks
+    /// it up within a minute. Runs nothing itself.
+    /// </summary>
+    Task RequestLegacyMigrationAsync(bool dryRun);
+
+    /// <summary>The pending request, the last report and the AdhocLegacyMigrated flag.</summary>
+    Task<AdhocLegacyMigrationStatus> LegacyMigrationStatusAsync();
 }
