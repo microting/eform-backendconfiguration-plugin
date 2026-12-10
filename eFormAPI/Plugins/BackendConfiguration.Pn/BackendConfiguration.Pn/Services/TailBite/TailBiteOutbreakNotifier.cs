@@ -29,9 +29,12 @@ namespace BackendConfiguration.Pn.Services.TailBite;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 
 public class TailBiteOutbreakNotifier(BackendConfigurationPnDbContext db, ITailBitePushSender push) : ITailBiteOutbreakNotifier
 {
@@ -51,7 +54,9 @@ public class TailBiteOutbreakNotifier(BackendConfigurationPnDbContext db, ITailB
         {
             var data = new Dictionary<string, string> { ["type"] = "tailbite_outbreak", ["outbreak_id"] = outbreak.Id.ToString() };
             foreach (var site in managers)
-                await push.SendToSiteAsync(site, "Udbrud af halebid", $"{outbreak.Name}: risikovurdering mangler.", data);
+                await push.SendToSiteAsync(site, "Udbrud af halebid", $"{outbreak.Name}: risikovurdering mangler.", data,
+                    new NotificationDispatchSubject(NotificationDispatchKind.TailBiteOutbreak, NotificationSender.PluginHost,
+                        DeviceAppIds.Halebid, site, PropertyId: propertyId));
         }
     }
 }
