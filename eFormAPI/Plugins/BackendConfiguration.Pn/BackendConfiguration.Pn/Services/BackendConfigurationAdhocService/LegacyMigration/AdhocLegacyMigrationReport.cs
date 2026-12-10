@@ -31,6 +31,9 @@ public sealed class AdhocLegacyMigrationReport
     public int Failed { get; set; }
     public int PhotosCopied { get; set; }
     public int PhotosFailed { get; set; }
+
+    /// <summary>Photos not copied because the tenant has no S3 storage (local storage cannot reach legacy photos); counted once, not listed.</summary>
+    public int PhotosSkippedNoS3 { get; set; }
     public int AssigneesUnresolved { get; set; }
     public int AreasCreated { get; set; }
 
