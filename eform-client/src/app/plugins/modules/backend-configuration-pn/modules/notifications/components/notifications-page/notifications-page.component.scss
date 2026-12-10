@@ -67,17 +67,28 @@
 
 .np-info {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 0 0 12px;
   font-size: 13px;
   color: var(--md-on-surface-variant);
 
+  // flex-shrink: 0 so a wrapping line never squeezes (and clips) the icon.
   .mat-icon {
+    flex-shrink: 0;
     font-size: 18px;
     width: 18px;
     height: 18px;
   }
+}
+
+// The workspace theme sets the underline's resting colour (--md-primary), but Material's :focus/:hover rules use
+// their own tokens, which fall back to the system primary: the underline turned another colour after a click. Same
+// colour in every state. (The eform theme hides the underline and fills the active tab instead.)
+.np-tabs {
+  --mat-tab-active-indicator-color: var(--md-primary);
+  --mat-tab-active-focus-indicator-color: var(--md-primary);
+  --mat-tab-active-hover-indicator-color: var(--md-primary);
 }
 
 .np-tab {

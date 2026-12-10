@@ -2,7 +2,10 @@ import {describe, it, expect} from 'vitest';
 import {NotificationLogRowModel, NotificationLogWorkerModel, NotificationState} from '../../models';
 import {
   CHART,
+  CHART_MIN_LABEL_PX,
   buildTimeline,
+  chartFontSize,
+  chartLabelStep,
   chartModel,
   initials,
   niceMax,
@@ -113,6 +116,24 @@ describe('notification dashboard helpers', () => {
       expect(m.ticks.map((t) => t.value)).toEqual([0, 20, 40, 60, 80]);
       expect(b.showLabel).toBe(true);
       expect(b.key).toBe('2026-12-09');
+    });
+
+    it('keeps the labels at least 11 CSS px however narrow the chart is drawn, never smaller when wide', () => {
+      expect(chartFontSize(300) * 300 / CHART.width).toBeCloseTo(CHART_MIN_LABEL_PX);
+      expect(chartFontSize(CHART.width)).toBe(CHART_MIN_LABEL_PX);
+      expect(chartFontSize(900)).toBe(CHART_MIN_LABEL_PX);
+      expect(chartFontSize(0)).toBe(CHART_MIN_LABEL_PX);
+    });
+
+    it('labels every second day at the default size and fewer when the labels grow; the last day always', () => {
+      expect(chartLabelStep(0, CHART_MIN_LABEL_PX)).toBe(2);
+      expect(chartLabelStep(14, CHART_MIN_LABEL_PX)).toBe(2);
+      expect(chartLabelStep(30, CHART_MIN_LABEL_PX)).toBe(2);
+      expect(chartLabelStep(30, chartFontSize(300))).toBe(4);
+      const days = Array.from({length: 30}, (_, i) => ({day: `d${i}`, sent: 0, failed: 0, expired: 0}));
+      const labelled = chartModel(days, chartFontSize(300)).bars.filter((b) => b.showLabel).map((b) => b.key);
+      expect(labelled.at(-1)).toBe('d29');
+      expect(labelled).toHaveLength(8);
     });
   });
 

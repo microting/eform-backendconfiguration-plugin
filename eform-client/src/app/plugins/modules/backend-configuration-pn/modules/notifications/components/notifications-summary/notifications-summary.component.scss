@@ -62,6 +62,7 @@
   font-weight: 700;
 }
 
+// Only a queue that is not empty gets the warning colour.
 .ns-queue .ns-val {
   color: var(--text-warning-dark);
 }
@@ -115,13 +116,15 @@
   fill: var(--status-afventer-bg);
 }
 
+// The label size is set in viewBox units on the <svg> (it follows the rendered width); labels may reach past the
+// viewBox at phone width, so the SVG does not clip them.
 .ns-chart {
   width: 100%;
   height: auto;
   display: block;
+  overflow: visible;
 
   text {
-    font-size: 11px;
     fill: var(--md-on-surface-variant);
   }
 }

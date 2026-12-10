@@ -162,7 +162,7 @@ export interface ChartBar {
   sent: ChartSegment;
   failed: ChartSegment;
   expired: ChartSegment;
-  /** Whether to print the day under the bar (every other day, and the last). */
+  /** Whether to print the day under the bar (every `labelStep`-th day counted back from the last, which always has one). */
   showLabel: boolean;
   counts: NotificationLogDayModel;
 }
@@ -187,7 +187,28 @@ export function niceMax(max: number): number {
   return step * 4;
 }
 
-export function chartModel(days: NotificationLogDayModel[]): ChartModel {
+/** The axis labels never render smaller than this many CSS pixels, however narrow the chart gets. */
+export const CHART_MIN_LABEL_PX = 11;
+
+/**
+ * The label font size in viewBox units for a chart drawn `renderedWidth` CSS pixels wide: the viewBox scales with the
+ * width, so a phone-width chart needs larger units to keep the labels at CHART_MIN_LABEL_PX. Never below that size.
+ */
+export function chartFontSize(renderedWidth: number): number {
+  if (renderedWidth <= 0) {
+    return CHART_MIN_LABEL_PX;
+  }
+  return Math.max(CHART_MIN_LABEL_PX, (CHART_MIN_LABEL_PX * CHART.width) / renderedWidth);
+}
+
+/** Every how many days a date label fits: a "dd.M" label is about 3em wide; at least every second day. */
+export function chartLabelStep(dayCount: number, fontSize: number): number {
+  const slot = (CHART.right - CHART.left) / dayCount;
+  return Math.max(2, Math.ceil((3 * fontSize) / slot));
+}
+
+export function chartModel(days: NotificationLogDayModel[], fontSize = CHART_MIN_LABEL_PX): ChartModel {
+  const step = chartLabelStep(days.length, fontSize);
   const max = niceMax(Math.max(0, ...days.map((d) => d.sent + d.failed + d.expired)));
   const plot = CHART.base - CHART.top;
   const scale = plot / max;
@@ -205,7 +226,7 @@ export function chartModel(days: NotificationLogDayModel[]): ChartModel {
       sent: {y: CHART.base - sentH, h: sentH},
       failed: {y: CHART.base - sentH - failedH, h: failedH},
       expired: {y: CHART.base - sentH - failedH - expiredH, h: expiredH},
-      showLabel: i % 2 === (days.length - 1) % 2,
+      showLabel: (days.length - 1 - i) % step === 0,
       counts: day,
     };
   });

@@ -1,7 +1,9 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import type {Mock} from 'vitest';
 import {TestBed} from '@angular/core/testing';
+import {TranslateService} from '@ngx-translate/core';
 import {Subject, of, throwError} from 'rxjs';
+import {TitleService} from 'src/app/common/services';
 import {NotificationState} from '../../../../models';
 import {BackendConfigurationPnNotificationLogService} from '../../../../services';
 import {NotificationsPageComponent} from './notifications-page.component';
@@ -11,6 +13,7 @@ const ok = <T>(model: T) => of({success: true, model});
 describe('NotificationsPageComponent', () => {
   let service: Record<'index' | 'summary' | 'status' | 'devices' | 'filterOptions', Mock>;
   let component: NotificationsPageComponent;
+  let title: {setTitle: Mock};
 
   beforeEach(() => {
     vi.useFakeTimers({toFake: ['Date']});
@@ -22,8 +25,13 @@ describe('NotificationsPageComponent', () => {
       devices: vi.fn().mockReturnValue(ok({workers: []})),
       filterOptions: vi.fn().mockReturnValue(ok({workers: [{id: 1, name: 'Mette'}], properties: []})),
     };
+    title = {setTitle: vi.fn()};
     TestBed.configureTestingModule({
-      providers: [{provide: BackendConfigurationPnNotificationLogService, useValue: service}],
+      providers: [
+        {provide: BackendConfigurationPnNotificationLogService, useValue: service},
+        {provide: TitleService, useValue: title},
+        {provide: TranslateService, useValue: {get: vi.fn((key: string) => of(key === 'Notifications' ? 'Notifikationer' : key))}},
+      ],
     });
     component = TestBed.runInInjectionContext(() => new NotificationsPageComponent());
     component.ngOnInit();
@@ -54,6 +62,12 @@ describe('NotificationsPageComponent', () => {
     component.onTabChange(1);
     expect(service.devices).toHaveBeenCalledTimes(1);
     expect(service.devices).toHaveBeenCalledWith(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it('names the browser tab after the page and gives the default title back on leaving', () => {
+    expect(title.setTitle).toHaveBeenCalledWith('Notifikationer');
+    component.ngOnDestroy();
+    expect(title.setTitle).toHaveBeenLastCalledWith('eForm Backend');
   });
 
   it('turns the filters into a request and starts again on the first page', () => {
