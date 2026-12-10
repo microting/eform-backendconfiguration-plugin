@@ -19,8 +19,9 @@ namespace BackendConfiguration.Pn.Integration.Test;
 
 /// <summary>
 /// The optimistic <c>EditVersion</c> check (spec §10.4, WS-G Task 4): a stale <c>expected_edit_version</c> is
-/// <c>edit_conflict</c> and changes nothing; an applied edit bumps the version; 0 skips the check; comments, photos
-/// and touches never bump it.
+/// <c>edit_conflict</c> and changes nothing; an applied edit bumps the version; comments, photos and touches never
+/// bump it. An expected version of 0 is checked like any other for web callers and new apps (#1599: a never-edited
+/// task is at 0); only an old app (no version header) sends 0 meaning "no check".
 /// </summary>
 [Parallelizable(ParallelScope.Fixtures)]
 [TestFixture]
@@ -98,6 +99,91 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
         Assert.That((await RowAsync(task.Id)).EditVersion, Is.EqualTo(task.EditVersion + 2));
     }
 
+    private static AdhocActor ZeroCheckingCaller(string kind) => kind == "web"
+        ? AdhocTestKit.Owner()
+        : AdhocTestKit.Worker(Creator, newClient: true);
+
+    /// <summary>#1599: the first edit of a fresh task is checked at 0, applies and bumps to 1.</summary>
+    [TestCase("newApp")]
+    [TestCase("web")]
+    public async Task ExpectedZero_OnAFreshTask_Applies_AndBumpsTo1(string kind)
+    {
+        var task = await TaskAsync();
+        Assert.That(task.EditVersion, Is.Zero);
+
+        var updated = await Sut().UpdateTask(ZeroCheckingCaller(kind), task.Id, Edit(task, "First", 0));
+
+        Assert.That(updated.Title, Is.EqualTo("First"));
+        Assert.That(updated.EditVersion, Is.EqualTo(1));
+    }
+
+    /// <summary>#1599: a second editor that also read version 0 no longer overwrites the first one silently.</summary>
+    [TestCase("newApp")]
+    [TestCase("web")]
+    public async Task ExpectedZero_AfterAnotherEdit_IsEditConflict(string kind)
+    {
+        var task = await TaskAsync();
+        await Sut().UpdateTask(ZeroCheckingCaller(kind), task.Id, Edit(task, "First", 0));
+
+        var ex = await Assert.ThrowsAsync<AdhocPreconditionException>(() =>
+            Sut().UpdateTask(ZeroCheckingCaller(kind), task.Id, Edit(task, "Second", 0)));
+
+        Assert.That(ex!.Reason, Is.EqualTo(AdhocPreconditionException.EditConflict));
+        var row = await RowAsync(task.Id);
+        Assert.That((row.Title, row.EditVersion), Is.EqualTo(("First", 1)));
+    }
+
+    /// <summary>#1599: two new-app saves racing on a fresh task, both read at 0: exactly one wins.</summary>
+    [Test]
+    public async Task ExpectedZero_ConcurrentEditsOnAFreshTask_OneWins_OneIsEditConflict()
+    {
+        var task = await TaskAsync();
+        await using var dbA = CreateFreshBackendConfigurationDbContext();
+        await using var dbB = CreateFreshBackendConfigurationDbContext();
+
+        var results = await Task.WhenAll(
+            Outcome(AdhocTestKit.CreateSut(dbA).UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id, Edit(task, "A", 0))),
+            Outcome(AdhocTestKit.CreateSut(dbB).UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id, Edit(task, "B", 0))));
+
+        Assert.That(results.Count(r => r == "ok"), Is.EqualTo(1));
+        Assert.That(results.Count(r => r == AdhocPreconditionException.EditConflict), Is.EqualTo(1));
+        Assert.That((await RowAsync(task.Id)).EditVersion, Is.EqualTo(1));
+
+        static async Task<string> Outcome(Task<AdhocTaskModel> save)
+        {
+            try
+            {
+                await save;
+                return "ok";
+            }
+            catch (AdhocPreconditionException ex)
+            {
+                return ex.Reason;
+            }
+        }
+    }
+
+    [Test]
+    public async Task NewAppExpectedZero_OnAnEditedTask_IsFailedPreconditionOverGrpc()
+    {
+        var task = await VersionedTaskAsync();
+        var grpc = AdhocTestKit.GrpcAs(BackendConfigurationPnDbContext!, BaseDbContext, Creator);
+        var request = new UpdateTaskRequest
+        {
+            Id = task.Id.ToString(),
+            Title = "Zero",
+            PropertyId = task.PropertyId.ToString(),
+            ExpectedEditVersion = 0,
+        };
+
+        var ex = await Assert.ThrowsAsync<RpcException>(() =>
+            grpc.UpdateTask(request, new AdhocCallContext(AdhocTestKit.NewClientVersion)));
+
+        Assert.That((ex!.StatusCode, ex.Status.Detail), Is.EqualTo((StatusCode.FailedPrecondition, "edit_conflict")));
+        Assert.That((await RowAsync(task.Id)).Title, Is.EqualTo("First"));
+    }
+
+    /// <summary>An old app (no version header) sends 0 meaning "no check": unchanged by #1599.</summary>
     [Test]
     public async Task ZeroVersion_SkipsTheCheck()
     {

@@ -28,7 +28,7 @@ public class AdhocDispatchModel
     /// <summary>Written as a comment by the leader when not blank.</summary>
     public string? Comment { get; set; }
 
-    /// <summary>The EditVersion the leader saw; 0 = no check (§10.4).</summary>
+    /// <summary>The EditVersion the leader saw; checked even when 0 (web caller, §10.4, #1599).</summary>
     public int ExpectedEditVersion { get; set; }
 
     public string? ClientRequestId { get; set; }
