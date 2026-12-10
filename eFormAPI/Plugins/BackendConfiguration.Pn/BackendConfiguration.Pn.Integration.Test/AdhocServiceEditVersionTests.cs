@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using System.Data.Common;
+using System.Threading;
 using System.Linq;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Adhoc;
@@ -10,6 +12,8 @@ using BackendConfiguration.Pn.Services.GrpcServices;
 using Grpc.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
@@ -68,12 +72,12 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
     public async Task StaleVersion_IsEditConflict_AndChangesNothing()
     {
         var first = await VersionedTaskAsync();
-        await Sut().UpdateTask(AdhocTestKit.Worker(Creator, true), first.Id, Edit(first, "Second", first.EditVersion));
+        await Sut().UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), first.Id, Edit(first, "Second", first.EditVersion));
         var before = await RowAsync(first.Id);
 
         // A second editor still holds "first" and saves on top of "Second".
         var ex = await Assert.ThrowsAsync<AdhocPreconditionException>(() =>
-            Sut().UpdateTask(AdhocTestKit.Worker(Creator, true), first.Id, Edit(first, "Stale", first.EditVersion)));
+            Sut().UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), first.Id, Edit(first, "Stale", first.EditVersion)));
 
         Assert.That(ex!.Reason, Is.EqualTo(AdhocPreconditionException.EditConflict));
         var after = await RowAsync(first.Id);
@@ -88,9 +92,9 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
         var task = await VersionedTaskAsync();
         Assert.That(task.EditVersion, Is.GreaterThan(0));
 
-        var updated = await Sut().UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id,
+        var updated = await Sut().UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), task.Id,
             Edit(task, "Renamed", task.EditVersion));
-        var again = await Sut().UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id,
+        var again = await Sut().UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), task.Id,
             Edit(updated, "Renamed again", updated.EditVersion));
 
         Assert.That(updated.Title, Is.EqualTo("Renamed"));
@@ -99,34 +103,41 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
         Assert.That((await RowAsync(task.Id)).EditVersion, Is.EqualTo(task.EditVersion + 2));
     }
 
-    private static AdhocActor ZeroCheckingCaller(string kind) => kind == "web"
+    /// <summary>The callers whose expected version 0 is checked (#1599).</summary>
+    public enum ZeroChecking
+    {
+        NewApp,
+        Web,
+    }
+
+    private static AdhocActor Caller(ZeroChecking kind) => kind == ZeroChecking.Web
         ? AdhocTestKit.Owner()
         : AdhocTestKit.Worker(Creator, newClient: true);
 
     /// <summary>#1599: the first edit of a fresh task is checked at 0, applies and bumps to 1.</summary>
-    [TestCase("newApp")]
-    [TestCase("web")]
-    public async Task ExpectedZero_OnAFreshTask_Applies_AndBumpsTo1(string kind)
+    [TestCase(ZeroChecking.NewApp)]
+    [TestCase(ZeroChecking.Web)]
+    public async Task ExpectedZero_OnAFreshTask_Applies_AndBumpsTo1(ZeroChecking kind)
     {
         var task = await TaskAsync();
         Assert.That(task.EditVersion, Is.Zero);
 
-        var updated = await Sut().UpdateTask(ZeroCheckingCaller(kind), task.Id, Edit(task, "First", 0));
+        var updated = await Sut().UpdateTask(Caller(kind), task.Id, Edit(task, "First", 0));
 
         Assert.That(updated.Title, Is.EqualTo("First"));
         Assert.That(updated.EditVersion, Is.EqualTo(1));
     }
 
     /// <summary>#1599: a second editor that also read version 0 no longer overwrites the first one silently.</summary>
-    [TestCase("newApp")]
-    [TestCase("web")]
-    public async Task ExpectedZero_AfterAnotherEdit_IsEditConflict(string kind)
+    [TestCase(ZeroChecking.NewApp)]
+    [TestCase(ZeroChecking.Web)]
+    public async Task ExpectedZero_AfterAnotherEdit_IsEditConflict(ZeroChecking kind)
     {
         var task = await TaskAsync();
-        await Sut().UpdateTask(ZeroCheckingCaller(kind), task.Id, Edit(task, "First", 0));
+        await Sut().UpdateTask(Caller(kind), task.Id, Edit(task, "First", 0));
 
         var ex = await Assert.ThrowsAsync<AdhocPreconditionException>(() =>
-            Sut().UpdateTask(ZeroCheckingCaller(kind), task.Id, Edit(task, "Second", 0)));
+            Sut().UpdateTask(Caller(kind), task.Id, Edit(task, "Second", 0)));
 
         Assert.That(ex!.Reason, Is.EqualTo(AdhocPreconditionException.EditConflict));
         var row = await RowAsync(task.Id);
@@ -138,13 +149,17 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
     public async Task ExpectedZero_ConcurrentEditsOnAFreshTask_OneWins_OneIsEditConflict()
     {
         var task = await TaskAsync();
-        await using var dbA = CreateFreshBackendConfigurationDbContext();
-        await using var dbB = CreateFreshBackendConfigurationDbContext();
+        // Both saves reach their claim inside their transactions before either runs it: the loser's conditional
+        // UPDATE waits on the winner's row lock, then matches no row (EditVersion is 1 by then).
+        var barrier = new ClaimBarrier(2);
+        await using var dbA = BarrierContext(barrier);
+        await using var dbB = BarrierContext(barrier);
 
         var results = await Task.WhenAll(
-            Outcome(AdhocTestKit.CreateSut(dbA).UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id, Edit(task, "A", 0))),
-            Outcome(AdhocTestKit.CreateSut(dbB).UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id, Edit(task, "B", 0))));
+            Outcome(AdhocTestKit.CreateSut(dbA).UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), task.Id, Edit(task, "A", 0))),
+            Outcome(AdhocTestKit.CreateSut(dbB).UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), task.Id, Edit(task, "B", 0))));
 
+        Assert.That(barrier.Arrived, Is.GreaterThanOrEqualTo(2), "both saves reached the claim");
         Assert.That(results.Count(r => r == "ok"), Is.EqualTo(1));
         Assert.That(results.Count(r => r == AdhocPreconditionException.EditConflict), Is.EqualTo(1));
         Assert.That((await RowAsync(task.Id)).EditVersion, Is.EqualTo(1));
@@ -160,6 +175,46 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
             {
                 return ex.Reason;
             }
+        }
+    }
+
+    /// <summary>A context on the test database whose EditVersion claims wait at <paramref name="barrier"/>.</summary>
+    private BackendConfigurationPnDbContext BarrierContext(ClaimBarrier barrier)
+    {
+        var connection = BackendConfigurationPnDbContext!.Database.GetConnectionString()!;
+        return new BackendConfigurationPnDbContext(new DbContextOptionsBuilder<BackendConfigurationPnDbContext>()
+            .UseMySql(connection, ServerVersion.AutoDetect(connection), o => o.EnableRetryOnFailure())
+            .AddInterceptors(barrier)
+            .Options);
+    }
+
+    /// <summary>
+    /// Holds the EditVersion claim (the conditional <c>EditVersion + 1</c> UPDATE) of each save, inside its
+    /// transaction, until <c>participants</c> saves have reached it; later commands pass straight through.
+    /// </summary>
+    private sealed class ClaimBarrier(int participants) : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrived;
+
+        public int Arrived => Volatile.Read(ref _arrived);
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_all.Task.IsCompleted && command.Transaction != null
+                && command.CommandText.Contains("UPDATE", StringComparison.OrdinalIgnoreCase)
+                && command.CommandText.Contains("`EditVersion` + 1", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref _arrived) >= participants)
+                {
+                    _all.TrySetResult();
+                }
+
+                await _all.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            }
+
+            return result;
         }
     }
 
@@ -218,7 +273,7 @@ public class AdhocServiceEditVersionTests : TestBaseSetup
     public async Task StaleVersion_IsFailedPreconditionEditConflict()
     {
         var task = await VersionedTaskAsync();
-        await Sut().UpdateTask(AdhocTestKit.Worker(Creator, true), task.Id, Edit(task, "First", task.EditVersion));
+        await Sut().UpdateTask(AdhocTestKit.Worker(Creator, newClient: true), task.Id, Edit(task, "First", task.EditVersion));
         var grpc = AdhocTestKit.GrpcAs(BackendConfigurationPnDbContext!, BaseDbContext, Creator);
 
         var request = new UpdateTaskRequest

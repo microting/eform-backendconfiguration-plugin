@@ -247,12 +247,12 @@ public class AdhocServiceDeadlineTests : TestBaseSetup
         // The reminder job writes the marker from another process; the next request loads the row fresh.
         BackendConfigurationPnDbContext.ChangeTracker.Clear();
 
-        await sut.UpdateTask(creator, task.Id, Model(date: new DateOnly(2027, 1, 15), minutes: 600));
+        var saved = await sut.UpdateTask(creator, task.Id, Model(date: new DateOnly(2027, 1, 15), minutes: 600));
         Assert.That((await RowAsync(task.Id)).LastDeadlineReminderSentAt, Is.Not.Null, "unchanged deadline keeps the marker");
         BackendConfigurationPnDbContext.ChangeTracker.Clear();
 
         var moved = Model(date: new DateOnly(2027, 1, 15), minutes: 660);
-        moved.ExpectedEditVersion = 1; // the version the new client read after its first save (#1599)
+        moved.ExpectedEditVersion = saved.EditVersion; // the version the new client read (#1599)
         await Sut().UpdateTask(creator, task.Id, moved);
         Assert.That((await RowAsync(task.Id)).LastDeadlineReminderSentAt, Is.Null, "a new time gets a fresh reminder");
     }

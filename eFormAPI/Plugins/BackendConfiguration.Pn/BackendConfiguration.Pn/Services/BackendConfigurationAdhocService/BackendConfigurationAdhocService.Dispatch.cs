@@ -230,7 +230,7 @@ public partial class BackendConfigurationAdhocService
         }
     }
 
-    /// <summary>Whether an expected EditVersion of 0 is a real version (web, new app) or "no check" (old app).</summary>
+    /// <summary>The rule on <see cref="ClaimEditVersionAsync"/>: 0 is checked for these callers.</summary>
     private static bool ChecksEditVersionZero(AdhocActor actor) =>
         actor.Channel == AdhocChannel.Web || actor.IsNewClient;
 

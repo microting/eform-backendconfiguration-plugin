@@ -46,6 +46,6 @@ export interface AdhocTaskCreateModel {
   folderId?: number | null;
   skipPhotoReconcile?: boolean;
   skipAssigneeReconcile?: boolean;
-  /** The task's `editVersion` when the edit started; 0 = no check. A stale one answers `edit_conflict`. */
+  /** The task's `editVersion` when the edit started, 0 included (a fresh task is at 0); a stale one answers `edit_conflict`. */
   expectedEditVersion?: number;
 }

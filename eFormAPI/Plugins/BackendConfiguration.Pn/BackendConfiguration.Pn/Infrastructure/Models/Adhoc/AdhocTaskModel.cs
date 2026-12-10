@@ -184,8 +184,7 @@ public class AdhocTaskCreateModel
     public int? FolderId { get; set; }
     public bool SkipPhotoReconcile { get; set; }
     public bool SkipAssigneeReconcile { get; set; }
-    /// <summary>The EditVersion the caller read (§10.4). 0 is a real version for web callers and new apps (#1599);
-    /// only an old app (no x-adhoc-client-version header) sends 0 meaning "no check".</summary>
+    /// <summary>The EditVersion the caller read (§10.4); see ClaimEditVersionAsync for when 0 is checked.</summary>
     public int ExpectedEditVersion { get; set; }
 }
 
