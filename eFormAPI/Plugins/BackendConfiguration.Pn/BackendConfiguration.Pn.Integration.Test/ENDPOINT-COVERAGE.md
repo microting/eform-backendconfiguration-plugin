@@ -14,8 +14,8 @@ Status mapping pinned here: REST answers a refusal as HTTP 200 with `success=fal
 |---|---|---|---|
 | GET me | n/a: the filter answers 403 (AF); the action reports role none (`R.Me_NoRole_AnswersRoleNone_NotAnError`) | `R.Me_Leader_ReportsRoleAndProperty` | n/a: no input |
 | GET kpis | `R.Kpis_Employee_Is403`, `R.Kpis_LeaderAsksForAnotherProperty_Is403` | `R.Kpis_LeaderOnOwnProperty_AnswersTheFigures`, KPI | `R.Kpis_FromAfterTo_Is400`, KPI |
-| POST index | `R.Index_Employee_SeesNothingOfSomeoneElsesTask` (scoped, not refused) | `R.Index_Leader_ListsTheTask` | `R.Index_PageSizeZero_DoesNotCrash_AndAnswersAnEnvelope` (no input is refused; pins an envelope) |
-| POST history/index | `R.HistoryIndex_Employee_SeesNothingOfSomeoneElsesTask` | `R.HistoryIndex_Leader_ListsTheDoneTask` | `R.HistoryIndex_PageSizeZero_AnswersAnEnvelope` |
+| POST index | `R.Index_Employee_SeesNothingOfSomeoneElsesTask` (scoped, not refused) | `R.Index_Leader_ListsTheTask` | n/a: filters are optional and nothing is refused |
+| POST history/index | `R.HistoryIndex_Employee_SeesNothingOfSomeoneElsesTask` | `R.HistoryIndex_Leader_ListsTheDoneTask` | n/a: filters are optional and nothing is refused |
 | POST {id}/copy | `R.Copy_Employee_IsRefused_AndNothingIsCopied` | `R.Copy_Leader_StoresASecondTask` | `R.Copy_UnknownId_IsRefused` |
 | GET {id} | `R.GetTask_Employee_IsRefused` | `R.GetTask_Leader_ReturnsTheTask` | `R.GetTask_UnknownId_IsRefused` |
 | POST (create) | `R.Create_WithNoRoleOnTheProperty_IsRefused_AndNothingIsStored` | `R.Create_Employee_StoresTheTaskWithItsCreator` | `R.Create_AreaOfAnotherProperty_IsRefused`. **Empty title is accepted (see Findings).** |
@@ -73,11 +73,11 @@ Status mapping pinned here: REST answers a refusal as HTTP 200 with `success=fal
 | GetCurrentWorker | n/a: any signed-in worker; an unresolvable caller is UNAUTHENTICATED (AdhocGrpcServiceMappingTests) | OC `GetCurrentWorker_EmptyRequest_...` | n/a: empty request |
 | ListTasks | `G.ListTasks_Outsider_SeesNothing_AStrangerOnTheProperty_AlsoNothing` (scoped, not refused) | OC `ListTasks_*` | n/a: property_id is an optional filter; unparseable is ignored (`G.ListTasks_NonNumericPropertyId_IsIgnoredAsNoFilter`) |
 | GetTask | `G.GetTask_Stranger_IsPermissionDenied` | `G.GetTask_Recipient_ReturnsTheTask` | `G.GetTask_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument` |
-| CreateTask | OC `CreateTask_WithoutPropertyAccess_IsPermissionDenied` | OC `CreateTask_AppDraft_...` | `G.CreateTask_AreaOfAnotherProperty_IsInvalidArgument_AndNothingIsStored`, `G.CreateTask_NonNumericPropertyId_IsInvalidArgument`. **Empty title accepted (Findings).** |
+| CreateTask | OC `CreateTask_WithoutPropertyAccess_IsPermissionDenied` (old client), `G.CreateTask_NewClientOutsider_IsPermissionDenied_AndNothingIsStored` (enforced) | OC `CreateTask_AppDraft_...` | `G.CreateTask_AreaOfAnotherProperty_IsInvalidArgument_AndNothingIsStored`, `G.CreateTask_NonNumericPropertyId_IsInvalidArgument`. **Empty title accepted (Findings).** |
 | UpdateTask | `G.UpdateTask_NewClientStranger_IsPermissionDenied_AndTheTitleStays` | OC `UpdateTask_ByCreator_...` | `G.UpdateTask_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument` |
 | SetCompleted | `G.SetCompleted_Stranger_IsPermissionDenied_AndTheTaskStaysOpen` | OC `SetCompleted_ByAssignee_...` | `G.SetCompleted_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument` |
 | Archive | OC `ArchiveReopenDelete_ByNonCreator_ArePermissionDenied`, `G.Archive_Stranger_IsPermissionDenied_NewClientToo` | OC `ArchiveThenReopen_ByCreator_...` | `G.ArchiveReopenDelete_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument` |
-| Reopen | OC `ArchiveReopenDelete_ByNonCreator_...` | OC `ArchiveThenReopen_ByCreator_...` | `G.ArchiveReopenDelete_...` |
+| Reopen | `G.Reopen_NewClientStranger_IsPermissionDenied_AndTheTaskStaysDone` (OC covers the old client) | OC `ArchiveThenReopen_ByCreator_...` | `G.ArchiveReopenDelete_...` |
 | Delete | OC `ArchiveReopenDelete_ByNonCreator_...`, `G.Archive_Stranger_...` | OC `Delete_ByCreator_RemovesTheTask_...` | OC `Delete_...` repeat is NOT_FOUND; `G.ArchiveReopenDelete_...` |
 | AddComment | `G.AddComment_Stranger_IsPermissionDenied_AndNothingIsStored` | OC `AddComment_ByAssignee_...` | `G.AddComment_UnknownId_IsNotFound_ClientRequestIdTooLongIsInvalidArgument` |
 | ListProperties | n/a: scoped (`G.ListProperties_Outsider_SeesNone_Leader_SeesOwn`) | OC `ListProperties_EmptyRequest_...` | n/a: no input |

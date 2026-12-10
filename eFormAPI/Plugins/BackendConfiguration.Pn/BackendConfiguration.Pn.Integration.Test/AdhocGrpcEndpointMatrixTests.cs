@@ -46,18 +46,14 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
 
     private static AdhocCallContext Ctx() => new(AdhocTestKit.NewClientVersion);
 
-    private Grpc As(int site) => new(AdhocTestKit.GrpcAs(BackendConfigurationPnDbContext!, BaseDbContext, site));
-
-    private sealed class Grpc(BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService svc)
-    {
-        public BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService Svc { get; } = svc;
-    }
+    private BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService As(int site) =>
+        AdhocTestKit.GrpcAs(BackendConfigurationPnDbContext!, BaseDbContext, site);
 
     private async Task<AdhocTask> SeedAsync()
     {
         var request = new CreateTaskRequest { Title = "Skift filter", PropertyId = _property.ToString() };
         request.AssignedWorkerIds.Add(_recipient.ToString());
-        return (await As(_creator).Svc.CreateTask(request, Ctx())).Task;
+        return (await As(_creator).CreateTask(request, Ctx())).Task;
     }
 
     private static async Task<RpcException> Thrown(Func<Task> call) =>
@@ -78,7 +74,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
 
         foreach (var site in new[] { _outsider, _stranger })
         {
-            var response = await As(site).Svc.ListTasks(new ListTasksRequest(), Ctx());
+            var response = await As(site).ListTasks(new ListTasksRequest(), Ctx());
             Assert.That(response.Tasks, Is.Empty, $"site {site}");
         }
     }
@@ -89,7 +85,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedAsync();
 
-        var response = await As(_creator).Svc.ListTasks(new ListTasksRequest { PropertyId = "abc" }, Ctx());
+        var response = await As(_creator).ListTasks(new ListTasksRequest { PropertyId = "abc" }, Ctx());
 
         Assert.That(response.Tasks.Select(t => t.Id), Is.EqualTo(new[] { task.Id }));
     }
@@ -102,7 +98,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
 
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.GetTask(new GetTaskRequest { TaskId = task.Id }, Ctx()));
+            () => As(_stranger).GetTask(new GetTaskRequest { TaskId = task.Id }, Ctx()));
     }
 
     [Test]
@@ -110,7 +106,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedAsync();
 
-        var response = await As(_recipient).Svc.GetTask(new GetTaskRequest { TaskId = task.Id }, Ctx());
+        var response = await As(_recipient).GetTask(new GetTaskRequest { TaskId = task.Id }, Ctx());
 
         Assert.That((response.Task.Id, response.Task.Title), Is.EqualTo((task.Id, "Skift filter")));
     }
@@ -119,9 +115,9 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     public async Task GetTask_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument()
     {
         await AssertStatus(StatusCode.NotFound,
-            () => As(_creator).Svc.GetTask(new GetTaskRequest { TaskId = "987654" }, Ctx()));
+            () => As(_creator).GetTask(new GetTaskRequest { TaskId = "987654" }, Ctx()));
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_creator).Svc.GetTask(new GetTaskRequest { TaskId = "abc" }, Ctx()));
+            () => As(_creator).GetTask(new GetTaskRequest { TaskId = "abc" }, Ctx()));
     }
 
     // ------------------------------------------------------------------ CreateTask
@@ -133,7 +129,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var area = new AdhocArea { PropertyId = other, Name = "Lade" };
         await area.Create(BackendConfigurationPnDbContext!);
 
-        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).Svc.CreateTask(
+        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).CreateTask(
             new CreateTaskRequest { Title = "Skift filter", PropertyId = _property.ToString(), AreaId = area.Id.ToString() },
             Ctx()));
 
@@ -141,9 +137,30 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     }
 
     [Test]
+    public async Task CreateTask_NewClientOutsider_IsPermissionDenied_AndNothingIsStored()
+    {
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).CreateTask(
+            new CreateTaskRequest { Title = "Skift filter", PropertyId = _property.ToString() }, Ctx()));
+
+        Assert.That(await BackendConfigurationPnDbContext!.AdhocTasks.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task Reopen_NewClientStranger_IsPermissionDenied_AndTheTaskStaysDone()
+    {
+        var task = await SeedAsync();
+        await As(_creator).SetCompleted(new SetCompletedRequest { TaskId = task.Id, Completed = true }, Ctx());
+
+        await AssertStatus(StatusCode.PermissionDenied,
+            () => As(_stranger).Reopen(new ReopenRequest { TaskId = task.Id }, Ctx()));
+
+        Assert.That((await RowAsync(task.Id)).Completed, Is.True);
+    }
+
+    [Test]
     public async Task CreateTask_NonNumericPropertyId_IsInvalidArgument() =>
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_creator).Svc.CreateTask(new CreateTaskRequest { Title = "x", PropertyId = "abc" }, Ctx()));
+            () => As(_creator).CreateTask(new CreateTaskRequest { Title = "x", PropertyId = "abc" }, Ctx()));
 
     // ------------------------------------------------------------------ UpdateTask
 
@@ -164,7 +181,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
 
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.UpdateTask(Update(task, "Hijacked"), Ctx()));
+            () => As(_stranger).UpdateTask(Update(task, "Hijacked"), Ctx()));
 
         Assert.That((await RowAsync(task.Id)).Title, Is.EqualTo("Skift filter"));
     }
@@ -178,8 +195,8 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var bad = Update(task, "x");
         bad.Id = "abc";
 
-        await AssertStatus(StatusCode.NotFound, () => As(_creator).Svc.UpdateTask(unknown, Ctx()));
-        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).Svc.UpdateTask(bad, Ctx()));
+        await AssertStatus(StatusCode.NotFound, () => As(_creator).UpdateTask(unknown, Ctx()));
+        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).UpdateTask(bad, Ctx()));
     }
 
     // ------------------------------------------------------------------ Reassign
@@ -191,9 +208,9 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var request = new ReassignRequest { TaskId = task.Id };
         request.SiteIds.Add(_stranger.ToString());
 
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).Svc.Reassign(request, Ctx()));
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).Reassign(request, Ctx()));
 
-        Assert.That((await As(_creator).Svc.GetTask(new GetTaskRequest { TaskId = task.Id }, Ctx())).Task.AssignedWorkerIds,
+        Assert.That((await As(_creator).GetTask(new GetTaskRequest { TaskId = task.Id }, Ctx())).Task.AssignedWorkerIds,
             Is.EqualTo(new[] { _recipient.ToString() }));
     }
 
@@ -203,10 +220,10 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
 
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_creator).Svc.Reassign(new ReassignRequest { TaskId = task.Id }, Ctx()));
+            () => As(_creator).Reassign(new ReassignRequest { TaskId = task.Id }, Ctx()));
         var unknown = new ReassignRequest { TaskId = "987654" };
         unknown.SiteIds.Add(_recipient.ToString());
-        await AssertStatus(StatusCode.NotFound, () => As(_creator).Svc.Reassign(unknown, Ctx()));
+        await AssertStatus(StatusCode.NotFound, () => As(_creator).Reassign(unknown, Ctx()));
     }
 
     // ------------------------------------------------------------------ SetCompleted
@@ -216,7 +233,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedAsync();
 
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).Svc.SetCompleted(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).SetCompleted(
             new SetCompletedRequest { TaskId = task.Id, Completed = true }, Ctx()));
 
         Assert.That((await RowAsync(task.Id)).Completed, Is.False);
@@ -226,9 +243,9 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     public async Task SetCompleted_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument()
     {
         await AssertStatus(StatusCode.NotFound,
-            () => As(_creator).Svc.SetCompleted(new SetCompletedRequest { TaskId = "987654", Completed = true }, Ctx()));
+            () => As(_creator).SetCompleted(new SetCompletedRequest { TaskId = "987654", Completed = true }, Ctx()));
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_creator).Svc.SetCompleted(new SetCompletedRequest { TaskId = "abc", Completed = true }, Ctx()));
+            () => As(_creator).SetCompleted(new SetCompletedRequest { TaskId = "abc", Completed = true }, Ctx()));
     }
 
     // ------------------------------------------------------------------ Archive, Reopen, Delete (validation)
@@ -236,7 +253,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     [Test]
     public async Task ArchiveReopenDelete_UnknownId_IsNotFound_AndNonNumericIsInvalidArgument()
     {
-        var svc = As(_creator).Svc;
+        var svc = As(_creator);
 
         await AssertStatus(StatusCode.NotFound, () => svc.Archive(new ArchiveRequest { TaskId = "987654" }, Ctx()));
         await AssertStatus(StatusCode.NotFound, () => svc.Reopen(new ReopenRequest { TaskId = "987654" }, Ctx()));
@@ -252,9 +269,9 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
 
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.Archive(new ArchiveRequest { TaskId = task.Id }, Ctx()));
+            () => As(_stranger).Archive(new ArchiveRequest { TaskId = task.Id }, Ctx()));
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.Delete(new DeleteRequest { TaskId = task.Id }, Ctx()));
+            () => As(_stranger).Delete(new DeleteRequest { TaskId = task.Id }, Ctx()));
         Assert.That((await RowAsync(task.Id)).ArchivedAt, Is.Null);
     }
 
@@ -265,7 +282,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedAsync();
 
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).Svc.AddComment(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).AddComment(
             new AddCommentRequest { TaskId = task.Id, Text = "looked at it" }, Ctx()));
 
         Assert.That(await BackendConfigurationPnDbContext!.AdhocTaskComments.CountAsync(), Is.Zero);
@@ -276,9 +293,9 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedAsync();
 
-        await AssertStatus(StatusCode.NotFound, () => As(_creator).Svc.AddComment(
+        await AssertStatus(StatusCode.NotFound, () => As(_creator).AddComment(
             new AddCommentRequest { TaskId = "987654", Text = "x" }, Ctx()));
-        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).Svc.AddComment(
+        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).AddComment(
             new AddCommentRequest { TaskId = task.Id, Text = "x", ClientRequestId = new string('x', 500) }, Ctx()));
     }
 
@@ -300,7 +317,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
         var photo = await PhotoRowAsync(task.Id, _creator);
 
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).Svc.RemovePhoto(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_stranger).RemovePhoto(
             new RemoveTaskPhotoRequest { TaskId = task.Id, PhotoId = photo.ToString() }, Ctx()));
 
         Assert.That((await BackendConfigurationPnDbContext!.AdhocTaskPhotos.AsNoTracking().SingleAsync(p => p.Id == photo))
@@ -313,7 +330,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
         var photo = await PhotoRowAsync(task.Id, _creator);
 
-        var response = await As(_creator).Svc.RemovePhoto(
+        var response = await As(_creator).RemovePhoto(
             new RemoveTaskPhotoRequest { TaskId = task.Id, PhotoId = photo.ToString() }, Ctx());
 
         Assert.That(response.Task.Photos, Is.Empty);
@@ -326,9 +343,9 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedAsync();
 
-        await AssertStatus(StatusCode.NotFound, () => As(_creator).Svc.RemovePhoto(
+        await AssertStatus(StatusCode.NotFound, () => As(_creator).RemovePhoto(
             new RemoveTaskPhotoRequest { TaskId = task.Id, PhotoId = "987654" }, Ctx()));
-        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).Svc.RemovePhoto(
+        await AssertStatus(StatusCode.InvalidArgument, () => As(_creator).RemovePhoto(
             new RemoveTaskPhotoRequest { TaskId = task.Id, PhotoId = "abc" }, Ctx()));
     }
 
@@ -340,24 +357,24 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
 
         await AssertStatus(StatusCode.NotFound,
-            () => As(_stranger).Svc.MarkSeen(new MarkSeenRequest { TaskId = task.Id }, Ctx()));
+            () => As(_stranger).MarkSeen(new MarkSeenRequest { TaskId = task.Id }, Ctx()));
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_recipient).Svc.MarkSeen(new MarkSeenRequest { TaskId = "abc" }, Ctx()));
+            () => As(_recipient).MarkSeen(new MarkSeenRequest { TaskId = "abc" }, Ctx()));
     }
 
     // ------------------------------------------------------------------ GetCreatePolicy, ListGroups
 
     [Test]
     public async Task GetCreatePolicy_Outsider_IsPermissionDenied() =>
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).Svc.GetCreatePolicy(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).GetCreatePolicy(
             new GetCreatePolicyRequest { PropertyId = _property.ToString() }, Ctx()));
 
     [Test]
     public async Task GetCreatePolicy_LeaderAndEmployee_ReportTheirRole_NotLocked()
     {
-        var leader = await As(_leader).Svc.GetCreatePolicy(
+        var leader = await As(_leader).GetCreatePolicy(
             new GetCreatePolicyRequest { PropertyId = _property.ToString() }, Ctx());
-        var employee = await As(_stranger).Svc.GetCreatePolicy(
+        var employee = await As(_stranger).GetCreatePolicy(
             new GetCreatePolicyRequest { PropertyId = _property.ToString() }, Ctx());
 
         Assert.That((leader.IsLeader, leader.Locked, employee.IsLeader, employee.Locked),
@@ -369,7 +386,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     {
         await AdhocTestKit.EnableSubmitOnlyAsync(BackendConfigurationPnDbContext!);
 
-        var employee = await As(_stranger).Svc.GetCreatePolicy(
+        var employee = await As(_stranger).GetCreatePolicy(
             new GetCreatePolicyRequest { PropertyId = _property.ToString() }, Ctx());
 
         Assert.That((employee.Locked, employee.Reason), Is.EqualTo((true, "submit_only")));
@@ -378,17 +395,17 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     [Test]
     public async Task GetCreatePolicy_NonNumericPropertyId_IsInvalidArgument() =>
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_leader).Svc.GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "abc" }, Ctx()));
+            () => As(_leader).GetCreatePolicy(new GetCreatePolicyRequest { PropertyId = "abc" }, Ctx()));
 
     [Test]
     public async Task ListGroups_Outsider_IsPermissionDenied() =>
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).Svc.ListGroups(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).ListGroups(
             new ListGroupsRequest { PropertyId = _property.ToString() }, Ctx()));
 
     [Test]
     public async Task ListGroups_Leader_AnswersTheGroupsOfTheProperty()
     {
-        var response = await As(_leader).Svc.ListGroups(new ListGroupsRequest { PropertyId = _property.ToString() }, Ctx());
+        var response = await As(_leader).ListGroups(new ListGroupsRequest { PropertyId = _property.ToString() }, Ctx());
 
         Assert.That(response.Groups, Is.Empty);
     }
@@ -396,35 +413,35 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     [Test]
     public async Task ListGroups_NonNumericPropertyId_IsInvalidArgument() =>
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_leader).Svc.ListGroups(new ListGroupsRequest { PropertyId = "abc" }, Ctx()));
+            () => As(_leader).ListGroups(new ListGroupsRequest { PropertyId = "abc" }, Ctx()));
 
     // ------------------------------------------------------------------ reference data
 
     [Test]
     public async Task ListAreas_Outsider_IsPermissionDenied() =>
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).Svc.ListAreas(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).ListAreas(
             new ListAreasRequest { PropertyId = _property.ToString() }, Ctx()));
 
     [Test]
     public async Task ListAreas_NonNumericPropertyId_IsInvalidArgument() =>
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_leader).Svc.ListAreas(new ListAreasRequest { PropertyId = "abc" }, Ctx()));
+            () => As(_leader).ListAreas(new ListAreasRequest { PropertyId = "abc" }, Ctx()));
 
     [Test]
     public async Task ListWorkers_Outsider_IsPermissionDenied() =>
-        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).Svc.ListWorkers(
+        await AssertStatus(StatusCode.PermissionDenied, () => As(_outsider).ListWorkers(
             new ListWorkersRequest { PropertyId = _property.ToString() }, Ctx()));
 
     [Test]
     public async Task ListWorkers_NonNumericPropertyId_IsInvalidArgument() =>
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_leader).Svc.ListWorkers(new ListWorkersRequest { PropertyId = "abc" }, Ctx()));
+            () => As(_leader).ListWorkers(new ListWorkersRequest { PropertyId = "abc" }, Ctx()));
 
     [Test]
     public async Task ListProperties_Outsider_SeesNone_Leader_SeesOwn()
     {
-        var outsider = await As(_outsider).Svc.ListProperties(new ListAdhocPropertiesRequest(), Ctx());
-        var leader = await As(_leader).Svc.ListProperties(new ListAdhocPropertiesRequest(), Ctx());
+        var outsider = await As(_outsider).ListProperties(new ListAdhocPropertiesRequest(), Ctx());
+        var leader = await As(_leader).ListProperties(new ListAdhocPropertiesRequest(), Ctx());
 
         Assert.That(outsider.Properties, Is.Empty);
         Assert.That(leader.Properties.Select(p => p.Id), Is.EqualTo(new[] { _property.ToString() }));
@@ -436,7 +453,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     public async Task CreateTag_NewClientEmployee_IsPermissionDenied_AndNothingIsStored()
     {
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.CreateTag(new CreateTagRequest { Name = "Tag" }, Ctx()));
+            () => As(_stranger).CreateTag(new CreateTagRequest { Name = "Tag" }, Ctx()));
 
         Assert.That(await BackendConfigurationPnDbContext!.AdhocTags.CountAsync(), Is.Zero);
     }
@@ -444,23 +461,23 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     [Test]
     public async Task Tags_NewClientLeader_CreateRenameDelete_AndValidation()
     {
-        var created = (await As(_leader).Svc.CreateTag(new CreateTagRequest { Name = "Tag" }, Ctx())).Tag;
-        var renamed = (await As(_leader).Svc.RenameTag(new RenameTagRequest { Id = created.Id, Name = "Other" }, Ctx())).Tag;
+        var created = (await As(_leader).CreateTag(new CreateTagRequest { Name = "Tag" }, Ctx())).Tag;
+        var renamed = (await As(_leader).RenameTag(new RenameTagRequest { Id = created.Id, Name = "Other" }, Ctx())).Tag;
         Assert.That(renamed.Name, Is.EqualTo("Other"));
 
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.RenameTag(new RenameTagRequest { Id = created.Id, Name = "Hijacked" }, Ctx()));
+            () => As(_stranger).RenameTag(new RenameTagRequest { Id = created.Id, Name = "Hijacked" }, Ctx()));
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.DeleteTag(new DeleteTagRequest { Id = created.Id }, Ctx()));
+            () => As(_stranger).DeleteTag(new DeleteTagRequest { Id = created.Id }, Ctx()));
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_leader).Svc.CreateTag(new CreateTagRequest { Name = "  " }, Ctx()));
+            () => As(_leader).CreateTag(new CreateTagRequest { Name = "  " }, Ctx()));
         await AssertStatus(StatusCode.NotFound,
-            () => As(_leader).Svc.RenameTag(new RenameTagRequest { Id = "987654", Name = "x" }, Ctx()));
-        await AssertStatus(StatusCode.NotFound, () => As(_leader).Svc.DeleteTag(new DeleteTagRequest { Id = "987654" }, Ctx()));
-        await AssertStatus(StatusCode.InvalidArgument, () => As(_leader).Svc.DeleteTag(new DeleteTagRequest { Id = "abc" }, Ctx()));
+            () => As(_leader).RenameTag(new RenameTagRequest { Id = "987654", Name = "x" }, Ctx()));
+        await AssertStatus(StatusCode.NotFound, () => As(_leader).DeleteTag(new DeleteTagRequest { Id = "987654" }, Ctx()));
+        await AssertStatus(StatusCode.InvalidArgument, () => As(_leader).DeleteTag(new DeleteTagRequest { Id = "abc" }, Ctx()));
 
-        await As(_leader).Svc.DeleteTag(new DeleteTagRequest { Id = created.Id }, Ctx());
-        Assert.That((await As(_leader).Svc.ListTags(new ListTagsRequest(), Ctx())).Tags, Is.Empty);
+        await As(_leader).DeleteTag(new DeleteTagRequest { Id = created.Id }, Ctx());
+        Assert.That((await As(_leader).ListTags(new ListTagsRequest(), Ctx())).Tags, Is.Empty);
     }
 
     // ------------------------------------------------------------------ photos (stream)
@@ -497,7 +514,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var task = await SeedAsync();
 
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.UploadPhoto(new Chunks([Meta(task.Id), Bytes()]), Ctx()));
+            () => As(_stranger).UploadPhoto(new Chunks([Meta(task.Id), Bytes()]), Ctx()));
 
         Assert.That(await BackendConfigurationPnDbContext!.AdhocTaskPhotos.CountAsync(), Is.Zero);
     }
@@ -506,7 +523,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     public async Task UploadPhoto_EmptyStream_NoMeta_NoBytes_NonNumericTask_AreInvalidArgument()
     {
         var task = await SeedAsync();
-        var svc = As(_creator).Svc;
+        var svc = As(_creator);
 
         await AssertStatus(StatusCode.InvalidArgument, () => svc.UploadPhoto(new Chunks([]), Ctx()));
         await AssertStatus(StatusCode.InvalidArgument, () => svc.UploadPhoto(new Chunks([Bytes()]), Ctx()));
@@ -517,7 +534,7 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
     [Test]
     public async Task UploadPhoto_UnknownTask_IsNotFound() =>
         await AssertStatus(StatusCode.NotFound,
-            () => As(_creator).Svc.UploadPhoto(new Chunks([Meta("987654"), Bytes()]), Ctx()));
+            () => As(_creator).UploadPhoto(new Chunks([Meta("987654"), Bytes()]), Ctx()));
 
     [Test]
     public async Task GetPhoto_Stranger_IsPermissionDenied_UnknownIsNotFound_NonNumericIsInvalidArgument()
@@ -526,10 +543,10 @@ public class AdhocGrpcEndpointMatrixTests : TestBaseSetup
         var photo = await PhotoRowAsync(task.Id, _creator);
 
         await AssertStatus(StatusCode.PermissionDenied,
-            () => As(_stranger).Svc.GetPhoto(new GetPhotoRequest { PhotoId = photo.ToString() }, new Sink(), Ctx()));
+            () => As(_stranger).GetPhoto(new GetPhotoRequest { PhotoId = photo.ToString() }, new Sink(), Ctx()));
         await AssertStatus(StatusCode.NotFound,
-            () => As(_creator).Svc.GetPhoto(new GetPhotoRequest { PhotoId = "987654" }, new Sink(), Ctx()));
+            () => As(_creator).GetPhoto(new GetPhotoRequest { PhotoId = "987654" }, new Sink(), Ctx()));
         await AssertStatus(StatusCode.InvalidArgument,
-            () => As(_creator).Svc.GetPhoto(new GetPhotoRequest { PhotoId = "abc" }, new Sink(), Ctx()));
+            () => As(_creator).GetPhoto(new GetPhotoRequest { PhotoId = "abc" }, new Sink(), Ctx()));
     }
 }

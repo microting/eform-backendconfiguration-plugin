@@ -25,6 +25,8 @@ set -euo pipefail
 NS='Pn.Integration.Test.'
 
 SHARD_GROUPS=(
+  "AdhocRestEndpointMatrix"
+  "AdhocGrpcEndpointMatrix"
   "BackendConfigurationAssignmentWorker Compliance Adhoc Live Inbox"
   "Calendar TailBite."
   "BackendConfiguration Event Worker"

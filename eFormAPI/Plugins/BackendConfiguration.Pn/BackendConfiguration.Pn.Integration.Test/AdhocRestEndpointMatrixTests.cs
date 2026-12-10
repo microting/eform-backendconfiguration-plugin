@@ -67,12 +67,17 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
 
     // ------------------------------------------------------------------ fixtures
 
-    private AdhocController Rest(AdhocActor actor, Microting.eForm.Infrastructure.Data.Entities.Site? _ = null,
-        IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null)
+    private static IAdhocActorResolver ActorResolver(AdhocActor actor)
     {
-        var db = BackendConfigurationPnDbContext!;
         var actors = Substitute.For<IAdhocActorResolver>();
         actors.ResolveWebAsync().Returns(actor);
+        return actors;
+    }
+
+    private AdhocController Rest(AdhocActor actor, IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null)
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var actors = ActorResolver(actor);
         return new AdhocController(AdhocTestKit.CreateSut(db, core, photos), actors,
             Substitute.For<IBackendConfigurationLocalizationService>(), new AdhocAdminService(db),
             new AdhocKpiService(db, new AdhocAccessResolver(db)));
@@ -81,8 +86,7 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
     private AdhocFoldersController Folders(AdhocActor actor)
     {
         var db = BackendConfigurationPnDbContext!;
-        var actors = Substitute.For<IAdhocActorResolver>();
-        actors.ResolveWebAsync().Returns(actor);
+        var actors = ActorResolver(actor);
         return new AdhocFoldersController(new AdhocFolderService(db, new AdhocAccessResolver(db)), actors,
             Substitute.For<IBackendConfigurationLocalizationService>());
     }
@@ -224,15 +228,6 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
     }
 
     [Test]
-    public async Task Index_PageSizeZero_DoesNotCrash_AndAnswersAnEnvelope()
-    {
-        var result = await Rest(_leader).Index(new AdhocTaskFiltersModel { PageSize = 0, PageNumber = 0 });
-
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.Success || !string.IsNullOrEmpty(result.Message), Is.True);
-    }
-
-    [Test]
     public async Task HistoryIndex_Employee_SeesNothingOfSomeoneElsesTask()
     {
         var task = await SeedTaskAsync();
@@ -254,14 +249,6 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
 
         Assert.That(result.Success, Is.True);
         Assert.That(result.Model.Entities.Select(r => r.TaskId), Does.Contain(task.Id));
-    }
-
-    [Test]
-    public async Task HistoryIndex_PageSizeZero_AnswersAnEnvelope()
-    {
-        var result = await Rest(_leader).HistoryIndex(new AdhocHistoryFiltersModel { PageSize = 0, PageNumber = 0 });
-
-        Assert.That(result.Success || !string.IsNullOrEmpty(result.Message), Is.True);
     }
 
     // ------------------------------------------------------------------ POST {id}/copy, GET {id}
@@ -445,6 +432,9 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
 
         Assert.That(result.Success, Is.True);
         Assert.That(result.Model.AssignedWorkerIds, Is.EqualTo(new[] { _employeeSite }));
+        Assert.That(await BackendConfigurationPnDbContext!.AdhocTaskAssignments.AsNoTracking()
+            .Where(a => a.AdhocTaskId == task.Id && a.WorkflowState != "removed").Select(a => a.WorkerId).ToListAsync(),
+            Is.EqualTo(new[] { _employeeSite }));
     }
 
     [Test]
@@ -677,6 +667,9 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
         });
 
         Assert.That(result.Model.Select(a => a.Name), Is.EqualTo(new[] { "Lade", "Stald" }));
+        Assert.That(await BackendConfigurationPnDbContext!.AdhocAreas.AsNoTracking()
+            .Where(a => a.PropertyId == _property).OrderBy(a => a.Name).Select(a => a.Name).ToListAsync(),
+            Is.EqualTo(new[] { "Lade", "Stald" }));
     }
 
     [Test]
@@ -706,6 +699,8 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
         var result = await Rest(_leader).RenameArea(id, new AdhocAreaRenameModel { Name = "Stald" });
 
         Assert.That((result.Success, result.Model.Name), Is.EqualTo((true, "Stald")));
+        Assert.That((await BackendConfigurationPnDbContext!.AdhocAreas.AsNoTracking().SingleAsync(a => a.Id == id)).Name,
+            Is.EqualTo("Stald"));
     }
 
     [Test]
@@ -747,11 +742,11 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
     [Test]
     public async Task ListWorkers_Leader_ListsTheWorkersOfTheProperty()
     {
-        var core = AdhocTestKit.CoreHelperFor(await GetCore());
-
-        var result = await Rest(_leader, core: core).ListWorkers(_property);
+        var result = await Rest(_leader, core: AdhocTestKit.CoreHelperFor(await GetCore())).ListWorkers(_property);
 
         Assert.That(result.Success, Is.True);
+        Assert.That(result.Model.Select(w => w.WorkerId),
+            Is.EquivalentTo(new[] { _leaderSite, _employeeSite, _recipientSite }));
     }
 
     [Test]
@@ -837,6 +832,8 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
         var result = await Rest(_leader).CreateTag(new AdhocTagCreateModel { Name = "Tag" });
 
         Assert.That((result.Success, result.Model.Name), Is.EqualTo((true, "Tag")));
+        Assert.That(await BackendConfigurationPnDbContext!.AdhocTags.AsNoTracking().Select(t => t.Name).ToListAsync(),
+            Is.EqualTo(new[] { "Tag" }));
     }
 
     [Test]
@@ -869,6 +866,8 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
         var result = await Rest(_leader).RenameTag(id, new AdhocTagCreateModel { Name = "Other" });
 
         Assert.That((result.Success, result.Model.Name), Is.EqualTo((true, "Other")));
+        Assert.That((await BackendConfigurationPnDbContext!.AdhocTags.AsNoTracking().SingleAsync(t => t.Id == id)).Name,
+            Is.EqualTo("Other"));
     }
 
     [Test]
@@ -912,7 +911,7 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
     {
         var task = await SeedTaskAsync();
 
-        Refused(await Rest(_employee, core: AdhocTestKit.CoreHelperFor(await GetCore())).UploadPhoto(task.Id, PngFile()));
+        Refused(await Rest(_employee).UploadPhoto(task.Id, PngFile()));
 
         Assert.That(await BackendConfigurationPnDbContext!.AdhocTaskPhotos.CountAsync(), Is.Zero);
     }
@@ -1081,6 +1080,8 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
         var result = await Folders(_leader).CreateFolder(new AdhocFolderCreateModel { Name = "Vedligehold" });
 
         Assert.That((result.Success, result.Model.Name, result.Model.Depth), Is.EqualTo((true, "Vedligehold", 1)));
+        Assert.That(await BackendConfigurationPnDbContext!.AdhocFolders.AsNoTracking().Select(f => f.Name).ToListAsync(),
+            Is.EqualTo(new[] { "Vedligehold" }));
     }
 
     [Test]
@@ -1112,6 +1113,8 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
         var result = await Folders(_leader).RenameFolder(id, new AdhocFolderRenameModel { Name = "Drift" });
 
         Assert.That((result.Success, result.Model.Name), Is.EqualTo((true, "Drift")));
+        Assert.That((await BackendConfigurationPnDbContext!.AdhocFolders.AsNoTracking().SingleAsync(f => f.Id == id)).Name,
+            Is.EqualTo("Drift"));
     }
 
     [Test]
@@ -1210,7 +1213,11 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
     {
         var folder = await FolderAsync();
 
-        Refused(await Folders(_leader).MoveTasks(new AdhocTasksMoveModel { TaskIds = [987654], FolderId = folder }));
+        var task = await SeedTaskAsync();
+
+        Refused(await Folders(_leader).MoveTasks(new AdhocTasksMoveModel { TaskIds = [task.Id, 987654], FolderId = folder }));
+
+        Assert.That((await RowAsync(task.Id)).FolderId, Is.Null);
     }
 
     // ------------------------------------------------------------------ notification-prefs
