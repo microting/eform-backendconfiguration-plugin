@@ -15,9 +15,9 @@ namespace BackendConfiguration.Pn.Integration.Test;
 /// <summary>
 /// #1562 / Adhoc M6 WS-B (p0-s0-02): a phone-only worker stores the synthetic
 /// <c>&lt;digits&gt;@phone.invalid</c> address on <c>Worker.Email</c> and on the login user, and logs
-/// in with <c>UserName</c> = E.164. Caller resolution is by e-mail, so it must keep working for
-/// such a login, an ordinary e-mail login must win over a phone worker of the same person, and an
-/// unknown login must resolve to nothing (site 0). The fixture shares one database across its tests, so
+/// in with <c>UserName</c> = E.164. The resolvers match on <c>EformUser.Email</c> only; <c>UserName</c>
+/// is never used. So these tests prove that a phone-only user's synthetic e-mail resolves like any
+/// other, that an e-mail user is not captured by a phone worker, and that an unknown user gives site 0. The fixture shares one database across its tests, so
 /// every test uses its own addresses. Each test seeds a decoy worker with a LOWER id
 /// that would win under a "first worker" rule. Runs the real <see cref="GrpcSiteResolver"/> and
 /// <see cref="CallerSites"/> against the SDK database; only the current user is stubbed.
@@ -68,6 +68,9 @@ public class GrpcSiteResolverPhoneCallerTests : TestBaseSetup
     private Task<SeededWorker> SeedDecoyAsync() =>
         SeedWorkerAsync($"4587654321{Guid.NewGuid():N}@phone.invalid", "Decoy");
 
+    private static EformUser CreateUser(string userName, string email) =>
+        new() { Id = 1, UserName = userName, Email = email, IsActive = true };
+
     private async Task<GrpcSiteResolver> CreateResolverAsync(EformUser user)
     {
         var core = await GetCore();
@@ -84,15 +87,10 @@ public class GrpcSiteResolverPhoneCallerTests : TestBaseSetup
     [Test]
     public async Task PhoneOnlyWorker_E164Username_ResolvesItsSite()
     {
+        // Proves: the synthetic e-mail of a phone-only user resolves its worker's site (UserName is not used).
         var decoy = await SeedDecoyAsync();
         var phone = await SeedWorkerAsync("4512345678@phone.invalid", "Phone worker");
-        var user = new EformUser
-        {
-            Id = 1,
-            UserName = "+4512345678",
-            Email = "4512345678@phone.invalid",
-            IsActive = true,
-        };
+        var user = CreateUser("+4512345678", "4512345678@phone.invalid");
         var resolver = await CreateResolverAsync(user);
 
         Assert.That(decoy.WorkerId, Is.LessThan(phone.WorkerId), "Guard: the decoy must have the lower worker id");
@@ -107,16 +105,10 @@ public class GrpcSiteResolverPhoneCallerTests : TestBaseSetup
     public async Task EmailWins_OverPhoneWorker()
     {
         var decoy = await SeedDecoyAsync();
-        // The phone worker of the same person is seeded BEFORE the e-mail worker, so it has the lower id.
+        // The phone worker whose number is this user's UserName is seeded BEFORE the e-mail worker: lower id.
         var phone = await SeedWorkerAsync("4512345679@phone.invalid", "Phone worker");
         var emailWorker = await SeedWorkerAsync("jane.doe@example.org", "E-mail worker");
-        var user = new EformUser
-        {
-            Id = 1,
-            UserName = "jane.doe@example.org",
-            Email = "jane.doe@example.org",
-            IsActive = true,
-        };
+        var user = CreateUser("+4512345679", "jane.doe@example.org");
         var resolver = await CreateResolverAsync(user);
 
         Assert.That(decoy.WorkerId, Is.LessThan(emailWorker.WorkerId), "Guard: the decoy must have the lower worker id");
@@ -131,13 +123,7 @@ public class GrpcSiteResolverPhoneCallerTests : TestBaseSetup
     {
         await SeedDecoyAsync();
         await SeedWorkerAsync("4512345670@phone.invalid", "Phone worker");
-        var user = new EformUser
-        {
-            Id = 1,
-            UserName = "+4500000000",
-            Email = "4500000000@phone.invalid",
-            IsActive = true,
-        };
+        var user = CreateUser("+4500000000", "4500000000@phone.invalid");
         var resolver = await CreateResolverAsync(user);
 
         Assert.That(await resolver.GetSdkSiteIdAsync(), Is.EqualTo(0));
