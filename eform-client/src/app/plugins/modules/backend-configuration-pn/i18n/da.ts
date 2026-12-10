@@ -1574,6 +1574,8 @@ export const da = {
   'Worker #{{id}}': 'Medarbejder #{{id}}',
   'Error code': 'Fejlkode',
   'Timeline': 'Forløb',
+  'Show timeline': 'Vis forløb',
+  'Hide timeline': 'Skjul forløb',
   'Who gets their reminders – and on which phone. Last 14 days.': 'Hvem får deres påmindelser – og på hvilken telefon. Sidste 14 dage.',
   'Only workers with problems': 'Kun medarbejdere med problemer',
   'Nothing sent': 'Intet sendt',

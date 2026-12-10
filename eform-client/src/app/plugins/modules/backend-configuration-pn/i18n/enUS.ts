@@ -1674,6 +1674,8 @@ export const enUS= {
   'Worker #{{id}}': 'Worker #{{id}}',
   'Error code': 'Error code',
   'Timeline': 'Timeline',
+  'Show timeline': 'Show timeline',
+  'Hide timeline': 'Hide timeline',
   'Who gets their reminders – and on which phone. Last 14 days.': 'Who gets their reminders – and on which phone. Last 14 days.',
   'Only workers with problems': 'Only workers with problems',
   'Nothing sent': 'Nothing sent',

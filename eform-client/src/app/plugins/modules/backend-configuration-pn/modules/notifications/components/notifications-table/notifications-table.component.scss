@@ -195,3 +195,24 @@
     white-space: nowrap;
   }
 }
+
+// The whole row opens its timeline (mockup): pointer, hover and an "open" background while the expansion below it is
+// expanded. mtx-grid's expansion rows are separate <tr>s, so the open state is read from the next sibling.
+:host ::ng-deep tr.mat-mdc-row:not(.mtx-grid-expansion) {
+  cursor: pointer;
+
+  &:hover td {
+    background: var(--md-surface-container);
+  }
+
+  &:has(+ tr.mtx-grid-expansion.expanded) td {
+    background: var(--primary-light);
+  }
+}
+
+.nt-expand .mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  color: var(--md-on-surface-variant);
+}

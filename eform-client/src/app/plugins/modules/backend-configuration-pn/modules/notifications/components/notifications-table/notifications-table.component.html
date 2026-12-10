@@ -1,12 +1,15 @@
 <!-- Server-side paging and sorting: [pageOnFront] and [sortOnFront] are off, the page re-queries on (page)/(sortChange).
-     The expand toggle sits in the first column (showExpand); the expansion shows the row's timeline. -->
+     The chevron sits in its own first column and drives mtx-grid's expansion API (toggleExpansion/expansionRowStates):
+     mtx-grid only renders its built-in toggle when a column has no cellTemplate. Clicking the row toggles too; onRowClick
+     ignores clicks inside a button, so the chevron toggles once.
+     The expansion shows the row's timeline. -->
 <mtx-grid
   id="notificationsGrid"
   [data]="rows"
   [length]="total"
   [loading]="loading"
   [columns]="columns"
-  [cellTemplate]="{sendAtUtc: sendTpl, sentAtUtc: sentTpl, title: titleTpl, workerName: workerTpl, propertyName: propertyTpl, state: stateTpl}"
+  [cellTemplate]="{expand: expandTpl, sendAtUtc: sendTpl, sentAtUtc: sentTpl, title: titleTpl, workerName: workerTpl, propertyName: propertyTpl, state: stateTpl}"
   [pageOnFront]="false"
   [pageIndex]="pageIndex"
   [pageSize]="pageSize"
@@ -22,8 +25,21 @@
   [rowStriped]="false"
   (page)="onPage($event)"
   (sortChange)="onSort($event)"
+  (rowClick)="onRowClick($event)"
   noResultText="{{ 'No notifications found' | translate }}">
 </mtx-grid>
+
+<ng-template #expandTpl let-row let-index="index">
+  @let expanded = isExpanded(index);
+  <button mat-icon-button type="button" class="nt-expand"
+    [attr.id]="'notificationExpand-' + row.id"
+    [attr.aria-expanded]="expanded"
+    [attr.aria-controls]="expanded ? 'notificationTimeline-' + row.id : null"
+    [attr.aria-label]="(expanded ? 'Hide timeline' : 'Show timeline') | translate"
+    (click)="toggle(index)">
+    <mat-icon aria-hidden="true">{{ expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+  </button>
+</ng-template>
 
 <ng-template #sendTpl let-row>
   <span class="nt-num">{{ row.sendAtUtc | date: 'dd.MM.yyyy HH:mm' }}</span>
@@ -59,22 +75,24 @@
   }
 </ng-template>
 
-<ng-template #expansionTpl let-row>
-  <div class="nt-exp" [attr.id]="'notificationTimeline-' + row.id">
-    <h4>{{ 'Timeline' | translate }}</h4>
-    <ol class="nt-tl">
-      @for (entry of timeline(row); track $index) {
-        <li [class]="entry.tone ? 'nt-tl-' + entry.tone : ''">
-          <span class="nt-pin" aria-hidden="true"></span>
-          <div class="nt-when">{{ entry.atUtc | date: 'dd.MM.yyyy HH:mm:ss' }}</div>
-          <div class="nt-what">
-            {{ entry.label | translate: entry.params }}
-            @if (entry.code) {
-              <span class="nt-code">{{ entry.code }}</span>
-            }
-          </div>
-        </li>
-      }
-    </ol>
-  </div>
+<ng-template #expansionTpl let-row let-expanded="expanded">
+  @if (expanded) {
+    <div class="nt-exp" [attr.id]="'notificationTimeline-' + row.id">
+      <h4>{{ 'Timeline' | translate }}</h4>
+      <ol class="nt-tl">
+        @for (entry of timeline(row); track $index) {
+          <li [class]="entry.tone ? 'nt-tl-' + entry.tone : ''">
+            <span class="nt-pin" aria-hidden="true"></span>
+            <div class="nt-when">{{ entry.atUtc | date: 'dd.MM.yyyy HH:mm:ss' }}</div>
+            <div class="nt-what">
+              {{ entry.label | translate: entry.params }}
+              @if (entry.code) {
+                <span class="nt-code">{{ entry.code }}</span>
+              }
+            </div>
+          </li>
+        }
+      </ol>
+    </div>
+  }
 </ng-template>

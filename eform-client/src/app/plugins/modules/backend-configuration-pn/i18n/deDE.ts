@@ -1527,6 +1527,8 @@ export const deDE = {
   'Worker #{{id}}': 'Mitarbeiter #{{id}}',
   'Error code': 'Fehlercode',
   'Timeline': 'Verlauf',
+  'Show timeline': 'Verlauf anzeigen',
+  'Hide timeline': 'Verlauf ausblenden',
   'Who gets their reminders – and on which phone. Last 14 days.': 'Wer seine Erinnerungen bekommt – und auf welchem Telefon. Letzte 14 Tage.',
   'Only workers with problems': 'Nur Mitarbeiter mit Problemen',
   'Nothing sent': 'Nichts gesendet',
