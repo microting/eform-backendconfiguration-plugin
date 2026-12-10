@@ -25,9 +25,12 @@ public static class AdhocNotificationOutbox
 
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The push bodies hold no words, so they are the same in every language.</summary>
+    private const string TaskBody = "{title} · Adhoc";
+    private const string AdhocBody = "Adhoc";
+
     /// <summary>
-    /// The title templates of one language; {actor} and {title} are filled in by <see cref="Render"/>. The bodies
-    /// ("{title} · Adhoc", "Adhoc") hold no words and are the same in every language.
+    /// The title templates of one language; {actor} and {title} are filled in by <see cref="Render"/>.
     /// </summary>
     private sealed record PushTexts(string Assigned, string Resent, string CompletedToCreator, string NoName);
 
@@ -35,13 +38,13 @@ public static class AdhocNotificationOutbox
     /// Push titles per language: Danish (the source), English, and every SDK site language the plugin has a web locale
     /// for, keyed by the SDK code (Languages.LanguageCode). tr-TR has no plugin locale and gets English.
     /// </summary>
-    private static readonly Dictionary<string, PushTexts> TextsByLanguage = new()
+    private static readonly Dictionary<string, PushTexts> TextsByLanguage = new(StringComparer.OrdinalIgnoreCase)
     {
         [Danish] = new("{actor} har givet dig en opgave", "Opgaven er sendt igen", "{actor} har udført {title}",
             "En kollega"),
         [English] = new("{actor} gave you a task", "The task was sent again", "{actor} completed {title}",
             "A colleague"),
-        ["de-DE"] = new("{actor} hat dir eine Aufgabe zugewiesen", "Die Aufgabe wurde erneut gesendet",
+        ["de-DE"] = new("{actor} hat Ihnen eine Aufgabe zugewiesen", "Die Aufgabe wurde erneut gesendet",
             "{actor} hat {title} erledigt", "Ein Kollege"),
         ["uk-UA"] = new("{actor} доручив(ла) вам завдання", "Завдання надіслано повторно",
             "{actor} виконав(ла) {title}", "Колега"),
@@ -169,9 +172,9 @@ public static class AdhocNotificationOutbox
         var texts = TextsByLanguage[ResolveLanguage(languageCode)];
         var (title, body) = type switch
         {
-            AdhocNotificationType.Assigned => (texts.Assigned, "{title} · Adhoc"),
-            AdhocNotificationType.Resent => (texts.Resent, "{title} · Adhoc"),
-            AdhocNotificationType.CompletedToCreator => (texts.CompletedToCreator, "Adhoc"),
+            AdhocNotificationType.Assigned => (texts.Assigned, TaskBody),
+            AdhocNotificationType.Resent => (texts.Resent, TaskBody),
+            AdhocNotificationType.CompletedToCreator => (texts.CompletedToCreator, AdhocBody),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No push text for this notification type."),
         };
 

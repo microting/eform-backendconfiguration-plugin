@@ -50,20 +50,19 @@ test.describe.serial('Adhoc M6 side panel — Udsend to a group', () => {
     await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(title);
     await adhocPage.savePanel(true);
-    await expect(page.locator('.toast-success .toast-message').first()).toContainText(`"${title}" ligger i Til fordeling.`, { timeout: UI_TIMEOUT });
+    await expect(adhocPage.successToast()).toContainText(`"${title}" ligger i Til fordeling.`, { timeout: UI_TIMEOUT });
 
     await adhocPage.selectTab('toDistribute');
     await adhocPage.openTask(title);
 
     // The group is live on the property: its chip is in Tildelt > Tilføj before it is clicked.
     await adhocPage.openAssigneePicker();
-    const groupChip = page.locator('#adhocAssigneePicker [id^="adhocAssigneeGroup-"]').filter({ hasText: group });
-    await expect(groupChip).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(adhocPage.assigneeGroupChip(group)).toBeVisible({ timeout: UI_TIMEOUT });
     await adhocPage.assignGroup(group);
     await expect(adhocPage.pendingSummary()).toContainText(group, { timeout: UI_TIMEOUT });
 
     await adhocPage.dispatch();
-    await expect(page.locator('.toast-success .toast-message').first())
+    await expect(adhocPage.successToast())
       .toContainText(new RegExp(`"${title}" er fordelt til .*Teknik-${rand}`), { timeout: UI_TIMEOUT });
 
     await adhocPage.selectTab('open');

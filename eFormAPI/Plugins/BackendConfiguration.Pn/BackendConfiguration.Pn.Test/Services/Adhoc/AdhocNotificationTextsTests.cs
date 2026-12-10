@@ -86,7 +86,8 @@ public class AdhocNotificationTextsTests
         var title = AdhocNotificationOutbox.Render(AdhocNotificationType.Assigned, "", "T", "de-DE").Title;
 
         Assert.That(title, Does.Not.Contain("En kollega").And.Not.Contain("A colleague"));
-        Assert.That(title, Does.StartWith("Ein Kollege"));
+        // German speaks "Sie", like the web texts.
+        Assert.That(title, Is.EqualTo("Ein Kollege hat Ihnen eine Aufgabe zugewiesen"));
     }
 
     [Test]

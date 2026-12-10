@@ -686,9 +686,19 @@ export class BackendConfigurationAdhocPage {
     await expect(this.page.locator('#adhocAssigneeBox .adhoc-assignee').filter({ hasText: workerName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
+  /** A group chip in the open Tildelt picker. */
+  assigneeGroupChip(groupName: string): Locator {
+    return this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeGroup-"]').filter({ hasText: groupName });
+  }
+
   async assignGroup(groupName: string): Promise<void> {
     await this.openAssigneePicker();
-    await this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeGroup-"]').filter({ hasText: groupName }).click();
+    await this.assigneeGroupChip(groupName).click();
+  }
+
+  /** The newest green toast's message. */
+  successToast(): Locator {
+    return this.page.locator('.toast-success .toast-message').first();
   }
 
   pendingSummary(): Locator {
