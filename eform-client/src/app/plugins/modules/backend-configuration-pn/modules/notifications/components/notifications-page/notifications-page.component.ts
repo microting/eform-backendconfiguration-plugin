@@ -7,10 +7,11 @@ import {PageEvent} from '@angular/material/paginator';
 import {Sort} from '@angular/material/sort';
 import {MatTab, MatTabGroup} from '@angular/material/tabs';
 import {MatTooltip} from '@angular/material/tooltip';
-import {TranslatePipe} from '@ngx-translate/core';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {EMPTY, Observable, Subject, Subscription} from 'rxjs';
-import {catchError, finalize, switchMap} from 'rxjs/operators';
+import {catchError, finalize, switchMap, take} from 'rxjs/operators';
 import {CommonDictionaryModel, OperationDataResult} from 'src/app/common/models';
+import {TitleService} from 'src/app/common/services';
 import {
   NotificationLogDevicesModel,
   NotificationLogRequestModel,
@@ -28,6 +29,9 @@ import {
 import {NotificationsSummaryComponent} from '../notifications-summary/notifications-summary.component';
 import {NotificationsTableComponent} from '../notifications-table/notifications-table.component';
 import {NotificationsWorkersComponent} from '../notifications-workers/notifications-workers.component';
+
+/** The host's default browser title (TitleService's initial value); AppComponent shows it alone. */
+const DEFAULT_BROWSER_TITLE = 'eForm Backend';
 
 /**
  * "Notifikationer" (admin only), phase 1: task reminders from the outbox. Tab A lists every reminder with KPI tiles,
@@ -51,6 +55,8 @@ import {NotificationsWorkersComponent} from '../notifications-workers/notificati
 })
 export class NotificationsPageComponent implements OnInit, OnDestroy {
   private service = inject(BackendConfigurationPnNotificationLogService);
+  private titleService = inject(TitleService);
+  private translate = inject(TranslateService);
 
   status: NotificationLogStatusModel | null = null;
   summary: NotificationLogSummaryModel | null = null;
@@ -77,6 +83,9 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   ngOnInit(): void {
+    // The browser tab's title, like the host's login page; reset on leaving so the next page doesn't inherit it.
+    this.subs.add(
+      this.translate.get('Notifications').pipe(take(1)).subscribe((title) => this.titleService.setTitle(title)));
     this.load('index', this.rows$, () => this.service.index(this.request()), (m) => {
       this.rows = m.rows;
       this.total = m.total;
@@ -94,6 +103,7 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subs.unsubscribe();
+    this.titleService.setTitle(DEFAULT_BROWSER_TITLE);
   }
 
   refresh(): void {

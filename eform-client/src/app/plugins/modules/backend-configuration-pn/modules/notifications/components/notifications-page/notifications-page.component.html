@@ -39,7 +39,7 @@
       {{ 'The data covers task reminders for the last 30 days, per worker – not per device.' | translate }}
     </p>
 
-    <mat-tab-group id="notificationsTabs" [selectedIndex]="selectedTab" (selectedIndexChange)="onTabChange($event)"
+    <mat-tab-group id="notificationsTabs" class="np-tabs" [selectedIndex]="selectedTab" (selectedIndexChange)="onTabChange($event)"
                    animationDuration="0ms">
       <mat-tab [label]="'All notifications' | translate">
         <div class="np-tab">

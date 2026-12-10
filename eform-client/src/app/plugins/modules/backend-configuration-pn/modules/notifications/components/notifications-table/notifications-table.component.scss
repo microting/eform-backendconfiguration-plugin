@@ -156,3 +156,42 @@
 .nt-what {
   font-weight: 700;
 }
+
+// One scroll container for the whole grid: mtx-grid scrolls the table alone, so on a narrow screen its horizontal
+// scrollbar sat between the header and the empty state. Let the grid content scroll instead, and keep the empty
+// state in view while it does.
+:host ::ng-deep .mtx-grid-content {
+  .mat-table-container {
+    overflow: visible;
+  }
+
+  .mtx-grid-no-result {
+    position: sticky;
+    left: 0;
+  }
+}
+
+:host ::ng-deep .mat-mdc-paginator {
+  // Material's paginator buttons are "disabled interactive" (aria-disabled, not :disabled), which the workspace
+  // theme's :disabled style does not reach: with one page, first/previous/next/last looked enabled.
+  .mat-mdc-icon-button.mat-mdc-button-disabled {
+    --nt-disabled-text: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+    color: var(--nt-disabled-text);
+    border-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+    cursor: default;
+
+    &::before {
+      color: var(--nt-disabled-text);
+    }
+  }
+
+  // Narrow screens: the buttons wrap under "Page 1 of 1" instead of running off the card.
+  .mat-mdc-paginator-range-actions {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .mat-mdc-paginator-range-label {
+    white-space: nowrap;
+  }
+}
