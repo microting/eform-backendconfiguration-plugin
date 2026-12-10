@@ -20,6 +20,7 @@ describe('BackendConfigurationPnAdhocService', () => {
       postNoToast: vi.fn(),
       postFormData: vi.fn(),
       getBlobData: vi.fn(),
+      getNoToast: vi.fn(),
     };
     apiBaseServiceSpy.get.mockReturnValue(of({success: true, model: []}));
     apiBaseServiceSpy.post.mockReturnValue(of({success: true, model: {}}));
@@ -29,6 +30,7 @@ describe('BackendConfigurationPnAdhocService', () => {
     apiBaseServiceSpy.delete.mockReturnValue(of({success: true}));
     apiBaseServiceSpy.postFormData.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.getBlobData.mockReturnValue(of(new Blob([])));
+    apiBaseServiceSpy.getNoToast.mockReturnValue(of({success: true, model: {}}));
     service = new BackendConfigurationPnAdhocService(apiBaseServiceSpy);
   });
 
@@ -50,6 +52,19 @@ describe('BackendConfigurationPnAdhocService', () => {
       service.getTasks(filters).subscribe();
 
       expect(apiBaseServiceSpy.post).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.Index, filters);
+    });
+  });
+
+  describe('getKpis', () => {
+    it('sends from/to and propertyId only when set, without a toast', () => {
+      service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: 7}).subscribe();
+      expect(apiBaseServiceSpy.getNoToast).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/kpis',
+        {from: '2026-10-19', to: '2026-12-10', propertyId: 7});
+
+      service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
+      expect(apiBaseServiceSpy.getNoToast).toHaveBeenLastCalledWith('api/backend-configuration-pn/adhoc/kpis',
+        {from: '2026-10-19', to: '2026-12-10'});
+      expect(apiBaseServiceSpy.get).not.toHaveBeenCalled();
     });
   });
 

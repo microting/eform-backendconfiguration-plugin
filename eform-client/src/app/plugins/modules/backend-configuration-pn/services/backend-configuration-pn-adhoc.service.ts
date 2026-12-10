@@ -12,6 +12,8 @@ import {
   AdhocDispatchModel,
   AdhocDispatchResultModel,
   AdhocGroupModel,
+  AdhocKpiQuery,
+  AdhocKpisModel,
   AdhocPropertyModel,
   AdhocRuleModel,
   AdhocRuleUpdateModel,
@@ -43,6 +45,7 @@ export let BackendConfigurationPnAdhocMethods = {
   Tags: 'api/backend-configuration-pn/adhoc/tags',
   Photos: 'api/backend-configuration-pn/adhoc/photos',
   Rules: 'api/backend-configuration-pn/adhoc/rules',
+  Kpis: 'api/backend-configuration-pn/adhoc/kpis',
 };
 
 @Injectable({
@@ -59,6 +62,15 @@ export class BackendConfigurationPnAdhocService {
   /** Who the caller is to Adhoc: kind, name, role and reachable properties. */
   getMe(): Observable<OperationDataResult<AdhocMeModel>> {
     return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Me);
+  }
+
+  /** The KPI tiles (spec §16). No toast: the tiles show their own error line (U9). */
+  getKpis(q: AdhocKpiQuery): Observable<OperationDataResult<AdhocKpisModel>> {
+    const params: Record<string, string | number> = {from: q.from, to: q.to};
+    if (q.propertyId != null) {
+      params.propertyId = q.propertyId;
+    }
+    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocMethods.Kpis, params);
   }
 
   getTasks(model: AdhocTaskFiltersModel): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {
