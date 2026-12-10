@@ -1,5 +1,5 @@
 {
-  "about": "§10.4 edit versions: a new task is at 0, each edit bumps it, a stale expected_edit_version is FAILED_PRECONDITION edit_conflict, 0 skips the check",
+  "about": "§10.4 edit versions: a new task is at 0, each edit bumps it, a stale expected_edit_version is FAILED_PRECONDITION edit_conflict, 0 is checked like any version for web and current apps (a fresh task is at 0) and skips the check for old apps only (no client version header)",
   "steps": [
     { "rpc": "CreateTask",
       "request": { "title": "Skift filter", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d04" },
@@ -19,6 +19,10 @@
       "request": { "taskId": "${taskId}" },
       "expect": { "task.title": "Skift filter i laden", "task.editVersion": 2 } },
     { "rpc": "UpdateTask",
+      "request": { "id": "${taskId}", "title": "Skift filter igen", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "expectedEditVersion": 0 },
+      "expectError": { "code": "FAILED_PRECONDITION", "message": "edit_conflict" } },
+    { "rpc": "UpdateTask",
+      "clientVersion": null,
       "request": { "id": "${taskId}", "title": "Skift filter igen", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "expectedEditVersion": 0 },
       "expect": { "task.title": "Skift filter igen", "task.editVersion": 3 } }
   ]
