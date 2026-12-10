@@ -9,38 +9,20 @@
       <p id="adhocKpisNoScope" class="helper-text">{{ 'AdhocKpiNoScope' | translate }}</p>
     }
     @default {
-      <div id="adhocKpi-open" class="kpi-card adhoc-kpi">
-        <span class="kpi-card__label">{{ 'AdhocKpiOpen' | translate }}</span>
-        <span class="kpi-card__value">{{ count(kpis?.open) }}</span>
-        @if (chip; as c) {
-          <span id="adhocKpiStatus" class="status-chip" [class]="c.modifier">{{ c.labelKey | translate }}</span>
-        }
-      </div>
-      <div id="adhocKpi-overdue" class="kpi-card adhoc-kpi" [class.adhoc-kpi--alert]="alert(kpis?.overdueOpen)">
-        <span class="kpi-card__label">{{ 'AdhocKpiOverdue' | translate }}</span>
-        <span class="kpi-card__value">{{ count(kpis?.overdueOpen) }}</span>
-      </div>
-      <div id="adhocKpi-urgent" class="kpi-card adhoc-kpi" [class.adhoc-kpi--alert]="alert(kpis?.urgentOpen)">
-        <span class="kpi-card__label">{{ 'AdhocKpiUrgent' | translate }}</span>
-        <span class="kpi-card__value">{{ count(kpis?.urgentOpen) }}</span>
-      </div>
-      <div id="adhocKpi-done7" class="kpi-card adhoc-kpi">
-        <span class="kpi-card__label">{{ 'AdhocKpiDone7' | translate }}</span>
-        <span class="kpi-card__value">{{ count(kpis?.doneLast7Days) }}</span>
-      </div>
-      <div id="adhocKpi-onTime" class="kpi-card adhoc-kpi"
-           [class.adhoc-kpi--on-target]="onTime.percent != null && !onTime.belowTarget"
-           [class.adhoc-kpi--below-target]="onTime.percent != null && onTime.belowTarget">
+      @for (tile of view.tiles; track tile.id) {
+        <div [id]="'adhocKpi-' + tile.id" class="kpi-card adhoc-kpi" [class.adhoc-kpi--alert]="tile.alert">
+          <span class="kpi-card__label">{{ tile.labelKey | translate }}</span>
+          <span class="kpi-card__value">{{ tile.value }}</span>
+          @if (tile.id === 'open' && view.chip; as chip) {
+            <span id="adhocKpiStatus" class="status-chip" [class]="chip.modifier">{{ chip.labelKey | translate }}</span>
+          }
+        </div>
+      }
+      <div id="adhocKpi-onTime" class="kpi-card adhoc-kpi" [class]="view.accent">
         <span class="kpi-card__label">{{ 'AdhocKpiOnTime' | translate }}</span>
-        <span class="kpi-card__value">{{ onTimeValue }}</span>
-        @if (kpis) {
-          <span class="kpi-card__hint">
-            @if (onTime.percent != null) {
-              {{ 'AdhocKpiOnTimeHint' | translate: {week: onTime.isoWeek, target: target} }}
-            } @else {
-              {{ 'AdhocKpiOnTimeNone' | translate }}
-            }
-          </span>
+        <span class="kpi-card__value">{{ view.onTimeText }}</span>
+        @if (view.onTimeHint; as hint) {
+          <span class="kpi-card__hint">{{ hint.key | translate: hint.params }}</span>
         }
       </div>
     }

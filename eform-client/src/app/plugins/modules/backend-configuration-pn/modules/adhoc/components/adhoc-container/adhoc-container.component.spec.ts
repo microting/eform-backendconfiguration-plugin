@@ -6,7 +6,7 @@ import type {Mock} from 'vitest';
 // test builder; the gallery is not under test, so stub the package.
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
-import {of, Subject, throwError} from 'rxjs';
+import {EMPTY, of, Subject, throwError} from 'rxjs';
 import {HttpErrorResponse} from '@angular/common/http';
 import {NO_ERRORS_SCHEMA} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
@@ -1112,6 +1112,36 @@ describe('AdhocContainerComponent — KPI tiles (WS-U)', () => {
 
     expect(component.kpiState).toBe('loading');
     expect(component.kpis).toEqual(kpis);
+  });
+
+  it('a call that completes without an answer (the host interceptor ending a read quietly) shows the error line', () => {
+    render();
+    answerMe('leader');
+    stateStub.getKpis.mockReturnValueOnce(EMPTY);
+
+    component.updateTable();
+    detectChanges(fixture);
+
+    expect(component.kpiState).toBe('error');
+    expect(component.kpis).toBeNull();
+    expect(component.accessDenied).toBe(false);
+  });
+
+  it('a property switch never shows the old property\'s numbers while the new ones load', () => {
+    render();
+    answerMe('leader');
+    expect(component.kpis).toEqual(kpis);
+    const pending = new Subject<any>();
+    stateStub.getKpis.mockReturnValueOnce(pending);
+    stateStub.currentFilters = {...stateStub.currentFilters, propertyId: 5};
+
+    component.updateTable();
+
+    expect(component.kpiState).toBe('loading');
+    expect(component.kpis).toBeNull();
+    pending.next({success: true, model: {...kpis, open: 4}});
+    expect(component.kpis?.open).toBe(4);
+    expect(component.kpiState).toBe('ready');
   });
 
   it('success:false and HTTP 500/404 set the error state and leave the list and access alone', () => {

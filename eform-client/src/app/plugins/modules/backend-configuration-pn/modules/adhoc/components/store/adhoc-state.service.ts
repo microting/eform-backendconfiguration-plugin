@@ -279,12 +279,12 @@ export class AdhocStateService {
     );
   }
 
-  /** The tenant's calendar day now (`yyyy-MM-dd`). */
   /** The KPI tiles (WS-U U3/U4): 8 ISO weeks up to the tenant's today, scoped by the list's property filter only. */
   getKpis(): Observable<OperationDataResult<AdhocKpisModel>> {
     return this.service.getKpis({...adhocKpiRange(this.today), propertyId: this.currentFilters?.propertyId ?? null});
   }
 
+  /** The tenant's calendar day now (`yyyy-MM-dd`). */
   get today(): string {
     return adhocTodayIn(this.tenantTimeZone, this.now());
   }

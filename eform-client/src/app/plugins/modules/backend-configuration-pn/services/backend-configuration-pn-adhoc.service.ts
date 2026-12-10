@@ -1,7 +1,9 @@
+import {HttpContext} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
+import {SKIP_LOADER} from 'src/app/common/interceptors';
 import {
   AdhocAreaCreateModel,
   AdhocMeModel,
@@ -64,13 +66,18 @@ export class BackendConfigurationPnAdhocService {
     return this.apiBaseService.get(BackendConfigurationPnAdhocMethods.Me);
   }
 
-  /** The KPI tiles (spec §16). No toast: the tiles show their own error line (U9). */
+  /**
+   * The KPI tiles (spec §16). No toast: the tiles show their own error line (U9). SKIP_LOADER makes the host's
+   * HttpErrorInterceptor rethrow a failed read instead of retrying it and ending it silently (no value, no error),
+   * so the tiles always leave their loading state; a 403 still goes through its token-refresh path first.
+   */
   getKpis(q: AdhocKpiQuery): Observable<OperationDataResult<AdhocKpisModel>> {
     const params: Record<string, string | number> = {from: q.from, to: q.to};
     if (q.propertyId != null) {
       params.propertyId = q.propertyId;
     }
-    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocMethods.Kpis, params);
+    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocMethods.Kpis, params,
+      new HttpContext().set(SKIP_LOADER, true));
   }
 
   getTasks(model: AdhocTaskFiltersModel): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {

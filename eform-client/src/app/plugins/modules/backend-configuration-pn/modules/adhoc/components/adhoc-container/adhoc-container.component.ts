@@ -84,6 +84,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /** The KPI tiles (WS-U): leaders only, the server's ReadKpis rule. Null until the first answer. */
   kpis: AdhocKpisModel | null = null;
   kpiState: AdhocKpiState = 'loading';
+  /** The property the shown numbers belong to (null = all); undefined before the first load. */
+  private kpisPropertyId: number | null | undefined = undefined;
   /** Page-local selection (N10): cleared on any page, tab, filter or folder change. */
   selectedTaskIds = new Set<number>();
   /** The rows a running row drag carries (set on dragstart, read on the tree's drop). */
@@ -329,19 +331,28 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Reloads the KPI tiles with the list (U8), newest request wins. Only leaders ask: the server refuses everyone else.
-   * A 403 here means the chosen property is outside the leader's scope, so it shows the tiles' neutral state and never
-   * the page's no-access state; any other failure shows the error line. Either way the list keeps working.
+   * Reloads the KPI tiles with the list (U8). The newest request wins: an older reply must not overwrite the tiles
+   * after a quick filter change. Only leaders ask: the server refuses everyone else. A 403 here means the chosen
+   * property is outside the leader's scope, so it shows the tiles' neutral state and never the page's no-access state;
+   * any other failure, or a call that ends without an answer, shows the error line. The list is never touched.
    */
   loadKpis(): void {
     if (!this.isLeader) {
       return;
     }
+    // Another property's numbers are never shown while the new ones load; a reload of the same property keeps them.
+    const propertyId = this.adhocStateService.currentFilters?.propertyId ?? null;
+    if (propertyId !== this.kpisPropertyId) {
+      this.kpis = null;
+      this.kpisPropertyId = propertyId;
+    }
     this.kpisSub$?.unsubscribe();
     this.kpiState = 'loading';
+    let answered = false;
     this.kpisSub$ = this.adhocStateService.getKpis().subscribe({
       next: (res) => {
-        if (res && res.success && res.model) {
+        answered = true;
+        if (res?.success && res.model) {
           this.kpis = res.model;
           this.kpiState = 'ready';
         } else {
@@ -349,10 +360,15 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
         }
       },
       error: (err: unknown) => this.showKpiFailure(isAdhocAccessDenied(err) ? 'noScope' : 'error'),
+      complete: () => {
+        if (!answered) {
+          this.showKpiFailure('error');
+        }
+      },
     });
   }
 
-  /** Drops the old numbers, so the next load does not show another property's figures while it runs. */
+  /** Drops the old numbers, so the next load does not show stale figures while it runs. */
   private showKpiFailure(state: 'error' | 'noScope'): void {
     this.kpis = null;
     this.kpiState = state;

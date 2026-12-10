@@ -1,5 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {of} from 'rxjs';
+import {HttpContext} from '@angular/common/http';
+import {BACKGROUND_CHECK, SKIP_LOADER} from 'src/app/common/interceptors';
 import {
   BackendConfigurationPnAdhocMethods,
   BackendConfigurationPnAdhocService,
@@ -59,12 +61,19 @@ describe('BackendConfigurationPnAdhocService', () => {
     it('sends from/to and propertyId only when set, without a toast', () => {
       service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: 7}).subscribe();
       expect(apiBaseServiceSpy.getNoToast).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/kpis',
-        {from: '2026-10-19', to: '2026-12-10', propertyId: 7});
+        {from: '2026-10-19', to: '2026-12-10', propertyId: 7}, expect.any(HttpContext));
 
       service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
       expect(apiBaseServiceSpy.getNoToast).toHaveBeenLastCalledWith('api/backend-configuration-pn/adhoc/kpis',
-        {from: '2026-10-19', to: '2026-12-10'});
+        {from: '2026-10-19', to: '2026-12-10'}, expect.any(HttpContext));
       expect(apiBaseServiceSpy.get).not.toHaveBeenCalled();
+    });
+
+    it('marks the call SKIP_LOADER, so the error interceptor rethrows a failed read instead of ending it silently', () => {
+      service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
+      const context: HttpContext = apiBaseServiceSpy.getNoToast.mock.lastCall[2];
+      expect(context.get(SKIP_LOADER)).toBe(true);
+      expect(context.get(BACKGROUND_CHECK)).toBe(false);
     });
   });
 
