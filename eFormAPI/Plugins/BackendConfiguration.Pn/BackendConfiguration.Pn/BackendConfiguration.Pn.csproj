@@ -289,7 +289,7 @@
     <PackageReference Include="Microting.EformBackendConfigurationBase" Version="11.0.8" />
     <PackageReference Include="Microting.eFormCaseTemplateBase" Version="11.0.1" />
     <PackageReference Include="Microting.ItemsPlanningBase" Version="11.0.1" />
-    <PackageReference Include="Microting.TimePlanningBase" Version="11.0.2" />
+    <PackageReference Include="Microting.TimePlanningBase" Version="11.0.3" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
