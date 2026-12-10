@@ -670,7 +670,8 @@ export class BackendConfigurationAdhocPage {
     await expect(this.panelSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
-  private async openAssigneePicker(): Promise<void> {
+  /** Tildelt > Tilføj: opens the person/group picker unless it is open already. */
+  async openAssigneePicker(): Promise<void> {
     if (!(await this.page.locator('#adhocAssigneePicker').isVisible())) {
       await this.page.locator('#adhocAssigneeAdd').click();
       await this.page.locator('#adhocAssigneePicker').waitFor({ state: 'visible', timeout: UI_TIMEOUT });

@@ -8,8 +8,8 @@ import { UI_TIMEOUT } from '../wait-helpers';
 /**
  * Adhoc M6 side panel — Til fordeling, Gem, Tildel og udsend, Udsend igen, Mappe and the edit conflict
  * (WS-O, spec §18 Web 2-4, §13.1, §10.4). Shard zk loads no DB dump: the first test seeds a property and the worker
- * "Jane Doe…" through the UI. Worker groups have no UI seeding helper in this suite; the group parts of Tildelt and
- * the toast are covered by the panel's Angular specs.
+ * "Jane Doe…" through the UI. Udsend to a worker group is in adhoc-panel-dispatch-group.spec.ts: groups are SDK worker
+ * tags, seeded with `createTag` and `PropertyWorker.tags`.
  */
 const rand = generateRandmString(6).toLowerCase();
 const property = makeProperty('adhoc-panel', '7171717');
