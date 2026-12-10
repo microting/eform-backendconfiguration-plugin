@@ -9,6 +9,7 @@ import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {
   AdhocAreaModel,
   AdhocGroupModel,
+  AdhocKpisModel,
   AdhocMeModel,
   AdhocPropertyModel,
   AdhocTagModel,
@@ -26,6 +27,7 @@ import {
   selectAdhocPagination,
 } from '../../../../state';
 import {ADHOC_DEFAULT_TIME_ZONE, AdhocPeriodValue, adhocPeriodRange, adhocTodayIn} from '../../adhoc-period.util';
+import {adhocKpiRange} from '../../adhoc-kpi.util';
 
 /** The list's default order (spec §18), restored on every tab change. */
 const SMART_SORT = 'smart';
@@ -278,6 +280,11 @@ export class AdhocStateService {
   }
 
   /** The tenant's calendar day now (`yyyy-MM-dd`). */
+  /** The KPI tiles (WS-U U3/U4): 8 ISO weeks up to the tenant's today, scoped by the list's property filter only. */
+  getKpis(): Observable<OperationDataResult<AdhocKpisModel>> {
+    return this.service.getKpis({...adhocKpiRange(this.today), propertyId: this.currentFilters?.propertyId ?? null});
+  }
+
   get today(): string {
     return adhocTodayIn(this.tenantTimeZone, this.now());
   }

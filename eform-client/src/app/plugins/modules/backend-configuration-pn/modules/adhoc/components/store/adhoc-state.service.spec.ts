@@ -58,8 +58,33 @@ describe('AdhocStateService', () => {
       renameArea: vi.fn(),
       deleteArea: vi.fn(),
       getMe: vi.fn(),
+      getKpis: vi.fn(),
     };
     service = buildService();
+  });
+
+  describe('getKpis (WS-U)', () => {
+    it('uses the tenant today and the list property filter', () => {
+      adhocServiceSpy.getKpis.mockReturnValue(of({success: true, model: {}}));
+      service.tenantTimeZone = 'Europe/Copenhagen';
+      // 23:30 UTC on Saturday the 12th is already Sunday the 13th in Copenhagen: still ISO week 50.
+      service.now = () => new Date('2026-12-12T23:30:00Z');
+      service.currentFilters = {...adhocInitialState.filters, propertyId: 4};
+
+      service.getKpis();
+
+      expect(adhocServiceSpy.getKpis).toHaveBeenCalledWith({from: '2026-10-19', to: '2026-12-13', propertyId: 4});
+    });
+
+    it('sends no property when the list shows all properties', () => {
+      adhocServiceSpy.getKpis.mockReturnValue(of({success: true, model: {}}));
+      service.now = () => new Date('2026-12-10T10:00:00Z');
+      service.currentFilters = {...adhocInitialState.filters, propertyId: null};
+
+      service.getKpis();
+
+      expect(adhocServiceSpy.getKpis).toHaveBeenCalledWith({from: '2026-10-19', to: '2026-12-10', propertyId: null});
+    });
   });
 
   describe('getTasks (wire-model mapping)', () => {

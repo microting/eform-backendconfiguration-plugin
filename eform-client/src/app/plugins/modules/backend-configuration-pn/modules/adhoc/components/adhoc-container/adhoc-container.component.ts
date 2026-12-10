@@ -8,7 +8,7 @@ import {Subscription, forkJoin, skip} from 'rxjs';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
-import {AdhocFolderModel, AdhocFolderSummaryModel, AdhocTaskModel} from '../../../../models';
+import {AdhocFolderModel, AdhocFolderSummaryModel, AdhocKpisModel, AdhocTaskModel} from '../../../../models';
 import {AdhocListTab, selectAdhocFilters} from '../../../../state';
 import {radioKeyTarget} from '../../adhoc-display.util';
 import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
@@ -18,7 +18,7 @@ import {
 } from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.component';
 import {adhocFolderOptions} from '../../../../components/adhoc-folder-tree/adhoc-folder-tree.util';
 import {AdhocFolderDeleteModalComponent, AdhocFolderDeleteModalData} from '../adhoc-folder-delete-modal/adhoc-folder-delete-modal.component';
-import {AdhocStateService, isAdhocLeaderRole} from '../store';
+import {AdhocStateService, isAdhocAccessDenied, isAdhocLeaderRole} from '../store';
 import {AdhocPanelMode, AdhocTaskPanelComponent} from '../adhoc-task-panel/adhoc-task-panel.component';
 import {AdhocLeaveService} from '../../adhoc-leave.guard';
 import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
@@ -35,6 +35,7 @@ import {MtxSelect, MtxSelectOptionTemplate} from '@ng-matero/extensions/select';
 import {EformPaginationComponent} from 'src/app/common/modules/eform-shared/components';
 import {AdhocFiltersComponent} from '../adhoc-filters/adhoc-filters.component';
 import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
+import {AdhocKpiState, AdhocKpiTilesComponent} from '../adhoc-kpi-tiles/adhoc-kpi-tiles.component';
 
 /**
  * Top bar + Overblik data orchestration for the "Adhoc overblik" dashboard
@@ -47,7 +48,7 @@ import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
 @AutoUnsubscribe()
 @Component({
   selector: 'app-adhoc-container',
-  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent, AdhocPeriodFilterComponent, AdhocTaskPanelComponent],
+  imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent, AdhocPeriodFilterComponent, AdhocTaskPanelComponent, AdhocKpiTilesComponent],
   templateUrl: './adhoc-container.component.html',
 })
 export class AdhocContainerComponent implements OnInit, OnDestroy {
@@ -80,6 +81,9 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
    * off makes every web user "owner", so everything stays visible. False until `me` loads, and when it is refused.
    */
   isLeader = false;
+  /** The KPI tiles (WS-U): leaders only, the server's ReadKpis rule. Null until the first answer. */
+  kpis: AdhocKpisModel | null = null;
+  kpiState: AdhocKpiState = 'loading';
   /** Page-local selection (N10): cleared on any page, tab, filter or folder change. */
   selectedTaskIds = new Set<number>();
   /** The rows a running row drag carries (set on dragstart, read on the tree's drop). */
@@ -120,6 +124,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   foldersSub$: Subscription;
   folderOpSub$: Subscription;
   moveTasksSub$: Subscription;
+  kpisSub$: Subscription;
 
   /**
    * The server answered 403: with AdhocAccessEnforced on, a user without any Adhoc role (no adhoc_enable, Leder site
@@ -162,6 +167,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       next: (me) => {
         this.isLeader = isAdhocLeaderRole(me);
         this.leaveRulesUnlessLeader();
+        // The first list load ran before the role was known.
+        this.loadKpis();
       },
       error: (err: unknown) => {
         this.onAdhocError(err);
@@ -317,7 +324,38 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       // so they do not also reach RxJS's unhandled-error path.
       error: (err: unknown) => this.onAdhocError(err),
     });
+    this.loadKpis();
     return this.getTasksSub$;
+  }
+
+  /**
+   * Reloads the KPI tiles with the list (U8), newest request wins. Only leaders ask: the server refuses everyone else.
+   * A 403 here means the chosen property is outside the leader's scope, so it shows the tiles' neutral state and never
+   * the page's no-access state; any other failure shows the error line. Either way the list keeps working.
+   */
+  loadKpis(): void {
+    if (!this.isLeader) {
+      return;
+    }
+    this.kpisSub$?.unsubscribe();
+    this.kpiState = 'loading';
+    this.kpisSub$ = this.adhocStateService.getKpis().subscribe({
+      next: (res) => {
+        if (res && res.success && res.model) {
+          this.kpis = res.model;
+          this.kpiState = 'ready';
+        } else {
+          this.showKpiFailure('error');
+        }
+      },
+      error: (err: unknown) => this.showKpiFailure(isAdhocAccessDenied(err) ? 'noScope' : 'error'),
+    });
+  }
+
+  /** Drops the old numbers, so the next load does not show another property's figures while it runs. */
+  private showKpiFailure(state: 'error' | 'noScope'): void {
+    this.kpis = null;
+    this.kpiState = state;
   }
 
   onPaginationChanged(pagination: PaginationModel): void {
