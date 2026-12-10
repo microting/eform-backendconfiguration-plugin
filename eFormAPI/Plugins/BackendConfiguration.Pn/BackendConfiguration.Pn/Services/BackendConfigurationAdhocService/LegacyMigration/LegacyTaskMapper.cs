@@ -22,7 +22,9 @@ public static class LegacyTaskMapper
     /// <summary>The comment author name for the two system comments.</summary>
     public const string SystemAuthor = "Opgavestyring";
 
-    public static string ClientRequestId(Guid groupId) => "legacy:" + groupId;
+    private static string KeyPrefix(Guid groupId) => "legacy:" + groupId;
+
+    public static string ClientRequestId(Guid groupId) => KeyPrefix(groupId);
 
     public static AdhocTaskDraft Map(LegacyFamily family, LegacyLookups lookups)
     {
@@ -30,6 +32,7 @@ public static class LegacyTaskMapper
         var root = family.Root;
         var groupId = family.GroupId;
         var description = CleanDescription(leading.Description);
+        var title = TitleFrom(TitleSource(leading.Description));
         var completed = leading.CaseStatusesEnum == CaseStatusesEnum.Completed;
         var createdByWorker = leading.CreatedBySdkSiteId is > 0;
         var createdBySiteId = createdByWorker ? leading.CreatedBySdkSiteId : null;
@@ -37,14 +40,14 @@ public static class LegacyTaskMapper
 
         var task = new AdhocTaskEntity
         {
-            Title = TitleFrom(description),
+            Title = title,
             Description = description,
             Urgent = leading.Priority?.Trim() == "1",
             PropertyId = leading.PropertyWorker.PropertyId,
             Status = completed ? AdhocTaskStatus.Done : AdhocTaskStatus.InProgress,
             Completed = completed,
             CompletedAt = completed ? leading.UpdatedAt : null,
-            CompletedByKind = completed ? (completedBySite.HasValue ? AdhocActorKind.Worker : AdhocActorKind.System) : AdhocActorKind.Worker,
+            CompletedByKind = completed ? ActorKindFor(completedBySite) : AdhocActorKind.Worker,
             CompletedByWorkerId = completed ? completedBySite : null,
             CompletedByName = completed ? leading.LastUpdatedByName : null,
             CreatedAt = leading.CaseInitiated,
@@ -65,6 +68,13 @@ public static class LegacyTaskMapper
         return new AdhocTaskDraft(task, assignments, events, comments, area, family.UploadedDataIds, leading.Id,
             unresolved, family.HadDuplicateLeading);
     }
+
+    private static AdhocActorKind ActorKindFor(int? siteId) =>
+        siteId is > 0 ? AdhocActorKind.Worker : AdhocActorKind.System;
+
+    /// <summary>For the title only, a closing div ends a line: "&lt;div&gt;a&lt;/div&gt;&lt;div&gt;b&lt;/div&gt;" gives "a".</summary>
+    private static string TitleSource(string? description) =>
+        (description ?? string.Empty).Replace("</div>", "\n").Replace("<div>", "");
 
     /// <summary>The legacy description cleaned like GetTaskById does: the div markup stripped, then trimmed.</summary>
     public static string CleanDescription(string? description) =>
@@ -129,13 +139,13 @@ public static class LegacyTaskMapper
         };
         if (statusText != null)
         {
-            comments.Add(SystemComment(statusText, $"legacy:{groupId}:status"));
+            comments.Add(SystemComment(statusText, $"{KeyPrefix(groupId)}:status"));
         }
 
         var text = leading.CreatedByText?.Trim();
         if (!string.IsNullOrEmpty(text) && text != leading.CreatedByName?.Trim())
         {
-            comments.Add(SystemComment(CreatedByTextPrefix + text, $"legacy:{groupId}:createdby"));
+            comments.Add(SystemComment(CreatedByTextPrefix + text, $"{KeyPrefix(groupId)}:createdby"));
         }
 
         return comments;
@@ -179,7 +189,7 @@ public static class LegacyTaskMapper
         events.AddRange(family.OlderGenerations.Select(older => new AdhocTaskEvent
         {
             Type = AdhocEventType.Edited,
-            ActorKind = older.UpdatedBySdkSiteId is > 0 ? AdhocActorKind.Worker : AdhocActorKind.System,
+            ActorKind = ActorKindFor(older.UpdatedBySdkSiteId),
             ActorSiteId = older.UpdatedBySdkSiteId is > 0 ? older.UpdatedBySdkSiteId : null,
             ActorName = older.LastUpdatedByName,
             OccurredAt = older.UpdatedAt ?? older.CaseInitiated,
@@ -192,7 +202,7 @@ public static class LegacyTaskMapper
             events.Add(new AdhocTaskEvent
             {
                 Type = AdhocEventType.Completed,
-                ActorKind = completedBySite.HasValue ? AdhocActorKind.Worker : AdhocActorKind.System,
+                ActorKind = ActorKindFor(completedBySite),
                 ActorSiteId = completedBySite,
                 ActorName = leading.LastUpdatedByName,
                 OccurredAt = leading.UpdatedAt ?? leading.CaseInitiated,

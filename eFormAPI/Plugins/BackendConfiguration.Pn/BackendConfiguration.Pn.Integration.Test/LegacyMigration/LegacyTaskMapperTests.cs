@@ -52,7 +52,7 @@ public class LegacyTaskMapperTests
     }
 
     [TestCase("Fix the gate\nSecond line", "Fix the gate")]
-    [TestCase("<div>Fix the gate</div><div>more</div>", "Fix the gatemore")]
+    [TestCase("<div>Fix the gate</div><div>more</div>", "Fix the gate")]
     [TestCase("\n\n  Leaky tap  \nrest", "Leaky tap")]
     public void Title_IsTheFirstCleanedLine(string description, string title)
     {
@@ -85,6 +85,15 @@ public class LegacyTaskMapperTests
 
         Assert.That(t.Title, Is.EqualTo("Opgave fra Opgavestyring"));
         Assert.That(t.Description, Is.EqualTo(string.Empty));
+    }
+
+    [Test]
+    public void DivMarkup_IsOnlyALineBreakForTheTitle_TheDescriptionJustLosesTheTags()
+    {
+        var t = Map(Row(description: "<div>a</div><div>b</div>")).Task;
+
+        Assert.That(t.Title, Is.EqualTo("a"));
+        Assert.That(t.Description, Is.EqualTo("ab"));
     }
 
     [Test]

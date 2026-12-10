@@ -136,7 +136,6 @@ public class AdhocLegacyMigratorTests : TestBaseSetup
         Assert.That(task.Status, Is.EqualTo(AdhocTaskStatus.InProgress));
         Assert.That(task.PropertyId, Is.EqualTo(_propertyId));
         Assert.That(task.ClientRequestId, Is.EqualTo("legacy:" + web.GroupId));
-        Assert.That(task.CreatedAt, Is.EqualTo(web.CaseInitiated).Within(TimeSpan.FromSeconds(1)));
         Assert.That(task.CreatedByKind, Is.EqualTo(AdhocActorKind.User));
         var area = await db.AdhocAreas.AsNoTracking().SingleAsync();
         Assert.That(task.AreaId, Is.EqualTo(area.Id));
@@ -149,7 +148,9 @@ public class AdhocLegacyMigratorTests : TestBaseSetup
         var types = await db.AdhocTaskEvents.Where(e => e.AdhocTaskId == task.Id).OrderBy(e => e.Id)
             .Select(e => e.Type).ToListAsync();
         Assert.That(types, Is.EqualTo(new[] { AdhocEventType.Created, AdhocEventType.Edited }));
-        Assert.That(await db.AdhocTaskVersions.AnyAsync(), Is.True, "Versions rows follow");
+        Assert.That(await db.AdhocTaskVersions.CountAsync(v => v.AdhocTaskEntityId == task.Id), Is.EqualTo(2),
+            "Create plus the CreatedAt reset");
+        Assert.That(task.CreatedAt, Is.EqualTo(web.CaseInitiated));
 
         var photoRow = await db.AdhocTaskPhotos.AsNoTracking().SingleAsync(p => p.AdhocTaskId == task.Id);
         Assert.That(photoRow.UploadedDataId, Is.Not.EqualTo(photo.Id));
@@ -450,5 +451,197 @@ public class AdhocLegacyMigratorTests : TestBaseSetup
         {
             Assert.That(json, Does.Not.Contain(forbidden));
         }
+    }
+
+    [Test]
+    public async Task NullGroupIdFamily_IsSkippedAndListed_ThenMigratedOnceAfterTheBackfill()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var root = await LegacySeed.RowAsync(db, _pw, leading: false);
+        var leading = await LegacySeed.RowAsync(db, _pw, parent: root);
+
+        var first = await Sut().RunAsync(false, CancellationToken.None);
+
+        Assert.That(first.PendingGroupId, Is.EqualTo(1));
+        Assert.That(first.PendingGroupIdLegacyIds, Is.EqualTo(new[] { leading.Id }));
+        Assert.That(first.Migrated, Is.Zero);
+        Assert.That(await db.AdhocTasks.CountAsync(), Is.Zero);
+
+        // The plugin backfill, simulated by hand: one GroupId on every row of the family.
+        var group = Guid.NewGuid();
+        await db.WorkorderCases.Where(x => x.Id == root.Id || x.Id == leading.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.GroupId, group));
+
+        var second = await Sut().RunAsync(false, CancellationToken.None);
+        Assert.That(second.Migrated, Is.EqualTo(1));
+        Assert.That(second.PendingGroupId, Is.Zero);
+
+        var third = await Sut().RunAsync(false, CancellationToken.None);
+        Assert.That(third.Migrated, Is.Zero);
+        Assert.That(third.SkippedExisting, Is.EqualTo(1));
+        Assert.That(await db.AdhocTasks.CountAsync(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task InvalidPropertyWorker_IsSkippedAndListed()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var other = await LegacySeed.WorkerAsync(db);
+        var row = await LegacySeed.RowAsync(db, other.PropertyWorkerId, groupId: Guid.NewGuid());
+        await db.PropertyWorkers.Where(x => x.Id == other.PropertyWorkerId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
+
+        var report = await Sut().RunAsync(false, CancellationToken.None);
+
+        Assert.That(report.InvalidPropertyWorker, Is.EqualTo(1));
+        Assert.That(report.InvalidPropertyWorkerLegacyIds, Is.EqualTo(new[] { row.Id }));
+        Assert.That(await db.AdhocTasks.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task Counts_AddUpToTheFamiliesInScope()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await SeedTwoFamiliesAsync();
+        await Sut().RunAsync(false, CancellationToken.None); // two skipped on the next pass
+        await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid()); // migrated
+        await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid()); // failed below
+        await LegacySeed.RowAsync(db, _pw); // pending
+        var bad = await LegacySeed.WorkerAsync(db);
+        await LegacySeed.RowAsync(db, bad.PropertyWorkerId, groupId: Guid.NewGuid()); // invalid
+        await db.PropertyWorkers.Where(x => x.Id == bad.PropertyWorkerId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
+        var sut = Sut();
+        var writes = 0;
+        sut.AfterWrite = _ => ++writes == 2 ? throw new InvalidOperationException("boom") : Task.CompletedTask;
+
+        var r = await sut.RunAsync(false, CancellationToken.None);
+
+        Assert.That(r.InScopeOpen + r.InScopeDone, Is.EqualTo(6));
+        Assert.That(r.Migrated + r.SkippedExisting + r.Failed + r.PendingGroupId + r.InvalidPropertyWorker + r.LeftScope,
+            Is.EqualTo(6));
+        Assert.That((r.Migrated, r.SkippedExisting, r.Failed, r.PendingGroupId, r.InvalidPropertyWorker),
+            Is.EqualTo((1, 2, 1, 1, 1)));
+    }
+
+    [Test]
+    public async Task IntakeRowOfAnotherFamilyUnderTheLeadingRow_IsNotAChange()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var group = Guid.NewGuid();
+        var leading = await LegacySeed.RowAsync(db, _pw, groupId: group);
+        await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.NewTask, Guid.NewGuid(), leading, leading: false, caseId: 0);
+        var attempts = new List<int>();
+        var sut = Sut();
+        sut.BeforeWrite = (_, attempt) =>
+        {
+            attempts.Add(attempt);
+            return Task.CompletedTask;
+        };
+
+        var report = await sut.RunAsync(false, CancellationToken.None);
+
+        Assert.That(attempts, Is.EqualTo(new[] { 1 }));
+        Assert.That(report.Migrated, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task NewGenerationAppearingDuringTheRun_IsPickedUpByTheRetry()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var group = Guid.NewGuid();
+        var first = await LegacySeed.RowAsync(db, _pw, groupId: group, description: "Old text");
+        var sut = Sut();
+        sut.BeforeWrite = async (_, attempt) =>
+        {
+            if (attempt != 1)
+            {
+                return;
+            }
+
+            await using var other = CreateFreshBackendConfigurationDbContext();
+            await other.WorkorderCases.Where(x => x.Id == first.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeadingCase, false));
+            await LegacySeed.RowAsync(other, _pw, groupId: group, parent: first, description: "New text");
+        };
+
+        var report = await sut.RunAsync(false, CancellationToken.None);
+
+        Assert.That(report.Migrated, Is.EqualTo(1));
+        Assert.That((await db.AdhocTasks.AsNoTracking().SingleAsync()).Title, Is.EqualTo("New text"));
+    }
+
+    [Test]
+    public async Task FamilyThatLeftTheScopeDuringTheRun_IsCountedAndItsPhotoCopyListedAsOrphan()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var photo = await LegacyPhotoAsync();
+        var row = await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
+        await LegacySeed.ImageAsync(db, row.Id, photo.Id);
+        var sut = Sut();
+        sut.BeforeWrite = async (_, attempt) =>
+        {
+            await using var other = CreateFreshBackendConfigurationDbContext();
+            await other.WorkorderCases.Where(x => x.Id == row.Id).ExecuteUpdateAsync(s =>
+                s.SetProperty(x => x.UpdatedAt, LegacySeed.Now).SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
+        };
+
+        var report = await sut.RunAsync(false, CancellationToken.None);
+
+        Assert.That(report.LeftScope, Is.EqualTo(1));
+        Assert.That(report.Migrated, Is.Zero);
+        Assert.That(report.OrphanPhotoUploadIds, Has.Count.EqualTo(1));
+        Assert.That(await db.AdhocTasks.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task FailedFamily_ListsItsPhotoCopyAsOrphan()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var photo = await LegacyPhotoAsync();
+        var row = await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
+        await LegacySeed.ImageAsync(db, row.Id, photo.Id);
+        var sut = Sut();
+        sut.AfterWrite = _ => throw new InvalidOperationException("boom");
+
+        var report = await sut.RunAsync(false, CancellationToken.None);
+
+        Assert.That(report.Failed, Is.EqualTo(1));
+        Assert.That(report.OrphanPhotoUploadIds, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task StorageTimeout_FailsOnlyThatFamily_NotThePass()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var photo = await LegacyPhotoAsync();
+        var slow = await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
+        await LegacySeed.ImageAsync(db, slow.Id, photo.Id);
+        await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
+        var timeout = new TimeoutStorage(_storage);
+
+        var report = await new AdhocLegacyMigrator(db, _sdk, timeout, new FixedClock(LegacySeed.Now))
+            .RunAsync(false, CancellationToken.None);
+
+        Assert.That(report.State, Is.EqualTo(AdhocLegacyMigrationState.Done));
+        Assert.That(report.Failed, Is.EqualTo(1));
+        Assert.That(report.Migrated, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task CancelledToken_StopsThePass()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThatAsync(() => Sut().RunAsync(false, cts.Token), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    private sealed class TimeoutStorage(FakeAdhocPhotoStorage inner)
+        : BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.IAdhocPhotoStorage
+    {
+        public Task PutAsync(string fileName, Stream content) => inner.PutAsync(fileName, content);
+
+        public Task<Stream> GetAsync(string fileName) => throw new TaskCanceledException("request timed out");
     }
 }

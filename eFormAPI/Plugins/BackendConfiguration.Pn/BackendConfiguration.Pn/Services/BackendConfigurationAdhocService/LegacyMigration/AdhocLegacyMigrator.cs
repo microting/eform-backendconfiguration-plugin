@@ -81,13 +81,21 @@ public class AdhocLegacyMigrator(
                     report.DuplicateLeadingLegacyIds.Add(family.Leading.Id);
                 }
 
-                if (existing.Contains(family.GroupId.ToString()))
+                if (family.PendingGroupId)
+                {
+                    report.PendingGroupId++;
+                    report.PendingGroupIdLegacyIds.Add(family.Leading.Id);
+                }
+                else if (family.InvalidPropertyWorker)
+                {
+                    report.InvalidPropertyWorker++;
+                    report.InvalidPropertyWorkerLegacyIds.Add(family.Leading.Id);
+                }
+                else if (existing.Contains(family.GroupId.ToString()))
                 {
                     report.SkippedExisting++;
-                    continue;
                 }
-
-                if (dryRun)
+                else if (dryRun)
                 {
                     var draft = LegacyTaskMapper.Map(family, lookups);
                     report.Migrated++;
@@ -96,16 +104,16 @@ public class AdhocLegacyMigrator(
                     {
                         report.AreasCreated++;
                     }
-
-                    continue;
                 }
-
-                await MigrateFamilyAsync(family, lookups, report, ct);
+                else
+                {
+                    await MigrateFamilyAsync(family, lookups, report, ct);
+                }
             }
 
             report.State = AdhocLegacyMigrationState.Done;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
@@ -139,39 +147,30 @@ public class AdhocLegacyMigrator(
         return new LegacyLookups(unique, TenantZone);
     }
 
+    /// <summary>What one family's photo copies came to: the new copies, the legacy ids that failed, and those skipped for lack of S3.</summary>
+    private sealed class PhotoState
+    {
+        public Dictionary<int, CopiedPhoto> Copies { get; } = new();
+        public HashSet<int> Failed { get; } = new();
+        public HashSet<int> SkippedNoS3 { get; } = new();
+
+        public IEnumerable<int> FailedNotSkipped => Failed.Where(id => !SkippedNoS3.Contains(id));
+    }
+
+    private sealed record Written(AdhocTaskDraft Draft, bool AreaCreated);
+
     private async Task MigrateFamilyAsync(LegacyFamily first, LegacyLookups lookups, AdhocLegacyMigrationReport report,
         CancellationToken ct)
     {
         var family = first;
-        var copies = new Dictionary<int, CopiedPhoto>();
-        var failedPhotos = new HashSet<int>();
-        var skippedPhotos = new HashSet<int>();
+        var photosState = new PhotoState();
 
         try
         {
             for (var attempt = 1; ; attempt++)
             {
                 // Photos first: an orphan copy after a crash is harmless, a half-written family is not.
-                foreach (var legacyId in family.UploadedDataIds
-                             .Where(id => !copies.ContainsKey(id) && !failedPhotos.Contains(id)))
-                {
-                    if (!_photosReachable)
-                    {
-                        skippedPhotos.Add(legacyId);
-                        failedPhotos.Add(legacyId);
-                        continue;
-                    }
-
-                    var result = await _copier.CopyAsync(legacyId, ct);
-                    if (result.Photo != null)
-                    {
-                        copies[legacyId] = result.Photo;
-                    }
-                    else
-                    {
-                        failedPhotos.Add(legacyId);
-                    }
-                }
+                await CopyMissingPhotosAsync(family, photosState, ct);
 
                 if (BeforeWrite != null)
                 {
@@ -180,18 +179,18 @@ public class AdhocLegacyMigrator(
 
                 try
                 {
-                    var created = await WriteFamilyAsync(family, lookups, copies);
-                    ApplyCommitted(report, created, copies, failedPhotos, skippedPhotos, family);
+                    var written = await WriteFamilyAsync(family, lookups, photosState.Copies);
+                    ApplyCommitted(report, written, photosState, family);
                     return;
                 }
                 catch (FamilyChangedException) when (attempt < MaxAttempts)
                 {
-                    db.ChangeTracker.Clear();
-                    var fresh = (await _reader.ReadInScopeAsync(_clock.GetUtcNow().UtcDateTime, ct))
-                        .FirstOrDefault(f => f.GroupId == first.GroupId);
+                    var fresh = await ReReadFamilyAsync(first.GroupId, ct);
                     if (fresh == null)
                     {
                         // the family left the scope while we looked at it
+                        report.LeftScope++;
+                        AddOrphans(report, photosState);
                         return;
                     }
 
@@ -199,7 +198,7 @@ public class AdhocLegacyMigrator(
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
@@ -208,45 +207,83 @@ public class AdhocLegacyMigrator(
             db.ChangeTracker.Clear();
             report.Failed++;
             report.FailedFamilyLegacyIds.Add(first.Leading.Id);
-            var failedList = failedPhotos.Where(id => !skippedPhotos.Contains(id)).ToList();
-            report.PhotosFailed += failedList.Count;
-            report.FailedPhotoLegacyIds.AddRange(failedList);
+            var failed = photosState.FailedNotSkipped.ToList();
+            report.PhotosFailed += failed.Count;
+            report.FailedPhotoLegacyIds.AddRange(failed);
+            AddOrphans(report, photosState);
         }
     }
 
-    private static void ApplyCommitted(AdhocLegacyMigrationReport report, (AdhocTaskDraft Draft, bool AreaCreated) created,
-        Dictionary<int, CopiedPhoto> copies, HashSet<int> failedPhotos, HashSet<int> skippedPhotos,
+    private static void AddOrphans(AdhocLegacyMigrationReport report, PhotoState photosState) =>
+        report.OrphanPhotoUploadIds.AddRange(photosState.Copies.Values.Select(c => c.UploadedDataId));
+
+    private async Task<LegacyFamily?> ReReadFamilyAsync(Guid groupId, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var fresh = await _reader.ReadInScopeAsync(_clock.GetUtcNow().UtcDateTime, ct, groupId);
+        return fresh.FirstOrDefault(f => f.GroupId == groupId && !f.PendingGroupId && !f.InvalidPropertyWorker);
+    }
+
+    private async Task CopyMissingPhotosAsync(LegacyFamily family, PhotoState state, CancellationToken ct)
+    {
+        foreach (var legacyId in family.UploadedDataIds
+                     .Where(id => !state.Copies.ContainsKey(id) && !state.Failed.Contains(id)))
+        {
+            if (!_photosReachable)
+            {
+                state.SkippedNoS3.Add(legacyId);
+                state.Failed.Add(legacyId);
+                continue;
+            }
+
+            var result = await _copier.CopyAsync(legacyId, ct);
+            if (result.Photo != null)
+            {
+                state.Copies[legacyId] = result.Photo;
+            }
+            else
+            {
+                state.Failed.Add(legacyId);
+            }
+        }
+    }
+
+    private static void ApplyCommitted(AdhocLegacyMigrationReport report, Written written, PhotoState photosState,
         LegacyFamily family)
     {
         report.Migrated++;
-        CountDraft(report, created.Draft);
-        if (created.AreaCreated)
+        CountDraft(report, written.Draft);
+        if (written.AreaCreated)
         {
             report.AreasCreated++;
         }
 
-        var used = family.UploadedDataIds.Where(copies.ContainsKey).Count();
-        report.PhotosCopied += used;
-        report.PhotosSkippedNoS3 += family.UploadedDataIds.Count(skippedPhotos.Contains);
-        var failed = family.UploadedDataIds.Where(id => failedPhotos.Contains(id) && !skippedPhotos.Contains(id)).ToList();
+        report.PhotosCopied += family.UploadedDataIds.Count(photosState.Copies.ContainsKey);
+        report.PhotosSkippedNoS3 += family.UploadedDataIds.Count(photosState.SkippedNoS3.Contains);
+        var failed = family.UploadedDataIds.Where(id => photosState.FailedNotSkipped.Contains(id)).ToList();
         report.PhotosFailed += failed.Count;
         report.FailedPhotoLegacyIds.AddRange(failed);
     }
 
-    private async Task<(AdhocTaskDraft Draft, bool AreaCreated)> WriteFamilyAsync(LegacyFamily family,
-        LegacyLookups lookups, Dictionary<int, CopiedPhoto> copies)
+    private async Task<Written> WriteFamilyAsync(LegacyFamily family, LegacyLookups lookups,
+        Dictionary<int, CopiedPhoto> copies)
     {
         // Cancellation is honoured between families, never inside a family's transaction.
         return await AdhocWrite.InTransactionAsync(db, async () =>
         {
-            // The draft is built inside the unit of work: a re-run of it gets fresh, unsaved entities.
+            // An execution-strategy retry re-enters here: start from a clean tracker and fresh entities.
+            db.ChangeTracker.Clear();
             var draft = LegacyTaskMapper.Map(family, lookups);
 
-            // C-10: has a device answer or a web edit touched the family since it was read?
-            var current = await db.WorkorderCases.AsNoTracking().Where(x => x.Id == family.Leading.Id)
+            // C-10: has a device answer or a web edit touched the family since it was read? A child counts only when
+            // it belongs to the family (not an intake row of another family hanging under the leading row).
+            var leadingId = family.Leading.Id;
+            var current = await db.WorkorderCases.AsNoTracking().Where(x => x.Id == leadingId)
                 .Select(x => x.UpdatedAt).FirstAsync();
-            var newerChild = await db.WorkorderCases.AsNoTracking()
-                .AnyAsync(x => x.ParentWorkorderCaseId == family.Leading.Id, default);
+            var newerChild = await db.WorkorderCases.AsNoTracking().AnyAsync(x =>
+                x.ParentWorkorderCaseId == leadingId
+                && (x.GroupId == null || x.GroupId == family.GroupId)
+                && !(!x.LeadingCase && x.CaseId == 0));
             if (current != family.Leading.UpdatedAt || newerChild)
             {
                 throw new FamilyChangedException();
@@ -257,7 +294,7 @@ public class AdhocLegacyMigrator(
             {
                 var area = await db.AdhocAreas.FirstOrDefaultAsync(a =>
                     a.PropertyId == draft.Task.PropertyId && a.Name == draft.AreaName &&
-                    a.WorkflowState != Constants.WorkflowStates.Removed, default);
+                    a.WorkflowState != Constants.WorkflowStates.Removed);
                 if (area == null)
                 {
                     area = new AdhocArea { PropertyId = draft.Task.PropertyId, Name = draft.AreaName };
@@ -312,7 +349,7 @@ public class AdhocLegacyMigrator(
                 await AfterWrite(family);
             }
 
-            return (draft, areaCreated);
+            return new Written(draft, areaCreated);
         });
     }
 }

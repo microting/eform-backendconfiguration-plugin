@@ -103,7 +103,7 @@ public class LegacyTaskReaderTests : TestBaseSetup
     }
 
     [Test]
-    public async Task NullGroupId_IsGroupedLikeTheBackfillRule()
+    public async Task NullGroupId_FamiliesAreGroupedLikeTheBackfillRule_AndFlaggedPending()
     {
         var db = BackendConfigurationPnDbContext!;
         // Web chain without GroupIds: one family.
@@ -118,12 +118,48 @@ public class LegacyTaskReaderTests : TestBaseSetup
         var families = await ReadAsync();
 
         Assert.That(families.Select(f => f.Leading.Id), Is.EquivalentTo(new[] { web.Id, device.Id }));
-        Assert.That(families.Select(f => f.GroupId).Distinct().Count(), Is.EqualTo(2));
+        Assert.That(families.All(f => f.PendingGroupId && f.GroupId == Guid.Empty), Is.True);
         Assert.That(families.Single(f => f.Leading.Id == web.Id).OlderGenerations, Has.Count.EqualTo(2));
+        Assert.That(families.Single(f => f.Leading.Id == device.Id).Root.Id, Is.EqualTo(intake.Id));
+    }
 
-        var again = await ReadAsync();
-        Assert.That(again.OrderBy(f => f.Leading.Id).Select(f => f.GroupId),
-            Is.EqualTo(families.OrderBy(f => f.Leading.Id).Select(f => f.GroupId)), "the derived GroupId is stable");
+    [Test]
+    public async Task NullGroupIdChildren_UnderARowWithAGroupId_InheritItAndAreNotPending()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var group = Guid.NewGuid();
+        var root = await LegacySeed.RowAsync(db, _pw, groupId: group, leading: false);
+        var web = await LegacySeed.RowAsync(db, _pw, parent: root);
+
+        var family = (await ReadAsync()).Single();
+
+        Assert.That(family.Leading.Id, Is.EqualTo(web.Id));
+        Assert.That(family.GroupId, Is.EqualTo(group));
+        Assert.That(family.PendingGroupId, Is.False);
+    }
+
+    [Test]
+    public async Task LeadingRowWithARemovedPropertyWorker_IsFlaggedInvalid()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
+        await db.PropertyWorkers.Where(x => x.Id == _pw)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
+
+        Assert.That((await ReadAsync()).Single().InvalidPropertyWorker, Is.True);
+    }
+
+    [Test]
+    public async Task OnlyGroupId_ReadsJustThatFamily()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var wanted = Guid.NewGuid();
+        await LegacySeed.RowAsync(db, _pw, groupId: wanted);
+        await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
+
+        var families = await Sut.ReadInScopeAsync(LegacySeed.Now, CancellationToken.None, wanted);
+
+        Assert.That(families.Select(f => f.GroupId), Is.EqualTo(new[] { wanted }));
     }
 
     [Test]
