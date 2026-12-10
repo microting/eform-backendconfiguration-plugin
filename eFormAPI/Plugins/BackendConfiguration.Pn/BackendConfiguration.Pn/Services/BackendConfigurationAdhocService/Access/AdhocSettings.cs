@@ -1,3 +1,4 @@
+#nullable enable
 namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 
 using System;
@@ -36,6 +37,15 @@ public static class AdhocSettings
     /// compliance stats count the legacy tasks too. False when missing.
     /// </summary>
     public const string LegacyMigratedName = "BackendConfigurationSettings:AdhocLegacyMigrated";
+
+    /// <summary>Phase 5 trigger: "dryRun" or "run" asks the worker for a legacy migration pass; cleared on pickup.</summary>
+    public const string LegacyMigrationRequestName = "BackendConfigurationSettings:AdhocLegacyMigrationRequest";
+
+    /// <summary>Phase 5: the last migration pass's report as JSON (counts and legacy row ids only).</summary>
+    public const string LegacyMigrationReportName = "BackendConfigurationSettings:AdhocLegacyMigrationReport";
+
+    public const string LegacyMigrationDryRunRequest = "dryRun";
+    public const string LegacyMigrationRunRequest = "run";
 
     /// <summary>
     /// §9.4: the first upgraded flutter-adhoc release; installs below it count as old in the Regler tab while
@@ -96,6 +106,53 @@ public static class AdhocSettings
         return AdhocClientVersion.TryParse(first, out var firstVersion)
             ? firstVersion
             : AdhocClientVersion.FirstM6ReleaseVersion;
+    }
+
+    /// <summary>The pending request ("dryRun", "run" or anything else a script wrote); null when none.</summary>
+    public static Task<string?> ReadLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db,
+        CancellationToken ct = default) => ReadValueAsync(db, LegacyMigrationRequestName, ct);
+
+    /// <summary>The report JSON; null when none.</summary>
+    public static Task<string?> ReadLegacyMigrationReportAsync(BackendConfigurationPnDbContext db,
+        CancellationToken ct = default) => ReadValueAsync(db, LegacyMigrationReportName, ct);
+
+    public static Task WriteLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db, string value,
+        CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationRequestName, value, ct);
+
+    /// <summary>Clears the request (the row stays, with an empty value).</summary>
+    public static Task ClearLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db,
+        CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationRequestName, "", ct);
+
+    public static Task WriteLegacyMigrationReportAsync(BackendConfigurationPnDbContext db, string json,
+        CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationReportName, json, ct);
+
+    public static Task SetLegacyMigratedAsync(BackendConfigurationPnDbContext db, bool value,
+        CancellationToken ct = default) =>
+        WriteValueAsync(db, LegacyMigratedName, value ? "true" : "false", ct);
+
+    /// <summary>
+    /// Updates the setting's rows, or inserts one when none exists. The insert is one conditional statement:
+    /// PluginConfigurationValues.Name has no unique index and a duplicate name breaks the plugin settings load.
+    /// </summary>
+    private static async Task WriteValueAsync(BackendConfigurationPnDbContext db, string name, string value,
+        CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var updated = await db.Database.ExecuteSqlRawAsync(
+            @"UPDATE `PluginConfigurationValues`
+              SET `Value` = {1}, `UpdatedAt` = {2}, `Version` = `Version` + 1, `WorkflowState` = {3}
+              WHERE `Name` = {0}", new object[] { name, value, now, Constants.WorkflowStates.Created }, ct);
+        if (updated > 0)
+        {
+            return;
+        }
+
+        await db.Database.ExecuteSqlRawAsync(
+            @"INSERT INTO `PluginConfigurationValues`
+                  (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
+              SELECT {0}, {1}, {2}, {2}, 1, {3}, 1, 0 FROM DUAL
+              WHERE NOT EXISTS (SELECT 1 FROM `PluginConfigurationValues` `existing` WHERE `existing`.`Name` = {0})",
+            new object[] { name, value, now, Constants.WorkflowStates.Created }, ct);
     }
 
     private static async Task<string?> ReadValueAsync(BackendConfigurationPnDbContext db, string name,

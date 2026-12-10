@@ -454,6 +454,21 @@ public class AdhocController : Controller
     public Task<IActionResult> ResyncStatus([FromQuery] bool dryRun = true) =>
         OwnerOnlyAsync(() => _adminService.ResyncStatusAsync(dryRun), "ErrorWhileUpdatingAdhocTask");
 
+    /// <summary>Phase 5: asks the background worker for a legacy migration pass; only writes the request row.</summary>
+    [HttpPost]
+    [Route("admin/legacy-migration")]
+    public Task<IActionResult> RequestLegacyMigration([FromBody] AdhocLegacyMigrationRequestModel? model) =>
+        OwnerOnlyAsync(async () =>
+        {
+            await _adminService.RequestLegacyMigrationAsync(model?.DryRun ?? true).ConfigureAwait(false);
+            return true;
+        }, "ErrorWhileUpdatingAdhocTask");
+
+    [HttpGet]
+    [Route("admin/legacy-migration")]
+    public Task<IActionResult> LegacyMigrationStatus() =>
+        OwnerOnlyAsync(() => _adminService.LegacyMigrationStatusAsync(), "ErrorWhileUpdatingAdhocTask");
+
     /// <summary>HTTP 403 unless the caller is a tenant admin; otherwise the action's result as an OperationDataResult.</summary>
     private async Task<IActionResult> OwnerOnlyAsync<T>(Func<Task<T>> action, string errorKey)
     {
