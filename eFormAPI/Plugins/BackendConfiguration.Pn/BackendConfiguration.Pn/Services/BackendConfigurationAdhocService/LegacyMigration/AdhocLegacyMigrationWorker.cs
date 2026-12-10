@@ -273,6 +273,7 @@ public static class AdhocLegacyMigrationRegistration
     public static IServiceCollection AddAdhocLegacyMigrationWorker(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<IAdhocLegacyMigrator, CoreAdhocLegacyMigrator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AdhocLegacyMigrationWorker>());
         return services;
     }
