@@ -1,0 +1,50 @@
+[
+  { "about": "literal equal", "actual": { "task": { "title": "Skift filter" } }, "expect": { "task.title": "Skift filter" }, "pass": true },
+  { "about": "literal unequal", "actual": { "task": { "title": "Skift filter" } }, "expect": { "task.title": "Rens tagrender" }, "pass": false },
+  { "about": "number literal equal", "actual": { "task": { "editVersion": 2 } }, "expect": { "task.editVersion": 2 }, "pass": true },
+
+  { "about": "missing equals false (Dart omits defaults)", "actual": { "task": {} }, "expect": { "task.completed": false }, "pass": true },
+  { "about": "missing equals 0", "actual": { "task": {} }, "expect": { "task.editVersion": 0 }, "pass": true },
+  { "about": "missing equals empty string", "actual": {}, "expect": { "reason": "" }, "pass": true },
+  { "about": "missing equals empty array", "actual": {}, "expect": { "tasks": [] }, "pass": true },
+  { "about": "missing equals an _UNSPECIFIED enum", "actual": { "task": {} }, "expect": { "task.status": "ADHOC_STATUS_UNSPECIFIED" }, "pass": true },
+  { "about": "missing is not true", "actual": { "task": {} }, "expect": { "task.completed": true }, "pass": false },
+  { "about": "missing is not 1", "actual": { "task": {} }, "expect": { "task.editVersion": 1 }, "pass": false },
+  { "about": "missing is not a non-empty string", "actual": {}, "expect": { "reason": "x" }, "pass": false },
+  { "about": "missing parent object is missing", "actual": {}, "expect": { "task.completed": false }, "pass": true },
+
+  { "about": "explicit false equals false (C# prints defaults)", "actual": { "task": { "completed": false } }, "expect": { "task.completed": false }, "pass": true },
+  { "about": "explicit 0 equals 0", "actual": { "task": { "editVersion": 0 } }, "expect": { "task.editVersion": 0 }, "pass": true },
+  { "about": "explicit empty string equals empty string", "actual": { "reason": "" }, "expect": { "reason": "" }, "pass": true },
+  { "about": "explicit empty array equals empty array", "actual": { "tasks": [] }, "expect": { "tasks": [] }, "pass": true },
+  { "about": "explicit _UNSPECIFIED equals _UNSPECIFIED", "actual": { "task": { "status": "ADHOC_STATUS_UNSPECIFIED" } }, "expect": { "task.status": "ADHOC_STATUS_UNSPECIFIED" }, "pass": true },
+  { "about": "explicit false is not true", "actual": { "task": { "completed": false } }, "expect": { "task.completed": true }, "pass": false },
+
+  { "about": "$set true on a missing path fails", "actual": {}, "expect": { "nextCursor": { "$set": true } }, "pass": false },
+  { "about": "$set true on a value passes", "actual": { "nextCursor": "x" }, "expect": { "nextCursor": { "$set": true } }, "pass": true },
+  { "about": "$set true on a printed default fails", "actual": { "nextCursor": "" }, "expect": { "nextCursor": { "$set": true } }, "pass": false },
+  { "about": "$set false on a missing path passes", "actual": {}, "expect": { "nextCursor": { "$set": false } }, "pass": true },
+  { "about": "$set false on a printed 0 passes", "actual": { "editVersion": 0 }, "expect": { "editVersion": { "$set": false } }, "pass": true },
+  { "about": "$set false on a value fails", "actual": { "editVersion": 3 }, "expect": { "editVersion": { "$set": false } }, "pass": false },
+
+  { "about": "$contains on a missing array fails", "actual": {}, "expect": { "visibleTaskIds": { "$contains": "1" } }, "pass": false },
+  { "about": "$contains finds the element", "actual": { "visibleTaskIds": ["1", "2"] }, "expect": { "visibleTaskIds": { "$contains": "2" } }, "pass": true },
+  { "about": "$lacks on a missing array passes", "actual": {}, "expect": { "visibleTaskIds": { "$lacks": "1" } }, "pass": true },
+  { "about": "$lacks with the element present fails", "actual": { "visibleTaskIds": ["1"] }, "expect": { "visibleTaskIds": { "$lacks": "1" } }, "pass": false },
+
+  { "about": "$has passes with extra elements (delta 5 s overlap)", "actual": { "tasks": [{ "id": "7" }, { "id": "8" }, { "id": "9" }] }, "expect": { "tasks": { "$has": { "id": "8" } } }, "pass": true },
+  { "about": "$has needs one element matching every sub-path", "actual": { "tasks": [{ "id": "7", "seenByMe": false }, { "id": "8", "seenByMe": true }] }, "expect": { "tasks": { "$has": { "id": "7", "seenByMe": true } } }, "pass": false },
+  { "about": "$has applies the missing-equals-default rule to sub-paths", "actual": { "tasks": [{ "id": "7" }] }, "expect": { "tasks": { "$has": { "id": "7", "seenByMe": false } } }, "pass": true },
+  { "about": "$has on a missing array fails", "actual": {}, "expect": { "tasks": { "$has": { "id": "7" } } }, "pass": false },
+  { "about": "$hasNo passes when no element matches", "actual": { "events": [{ "type": "ADHOC_EVENT_TYPE_CREATED" }] }, "expect": { "events": { "$hasNo": { "type": "ADHOC_EVENT_TYPE_SEEN" } } }, "pass": true },
+  { "about": "$hasNo fails when an element matches", "actual": { "events": [{ "type": "ADHOC_EVENT_TYPE_SEEN" }] }, "expect": { "events": { "$hasNo": { "type": "ADHOC_EVENT_TYPE_SEEN" } } }, "pass": false },
+
+  { "about": "$len counts", "actual": { "ids": ["1", "2"] }, "expect": { "ids": { "$len": 2 } }, "pass": true },
+  { "about": "$len wrong count fails", "actual": { "ids": ["1", "2"] }, "expect": { "ids": { "$len": 1 } }, "pass": false },
+  { "about": "$len 0 on a missing array passes", "actual": {}, "expect": { "ids": { "$len": 0 } }, "pass": true },
+  { "about": "$len on a nested path", "actual": { "task": { "comments": [{ "text": "Tjekket" }] } }, "expect": { "task.comments": { "$len": 1 } }, "pass": true },
+  { "about": "$len on a nested path, wrong count", "actual": { "task": { "comments": [{ "text": "Tjekket" }, { "text": "Igen" }] } }, "expect": { "task.comments": { "$len": 1 } }, "pass": false },
+
+  { "about": "an unknown operator never passes", "actual": { "ids": [] }, "expect": { "ids": { "$empty": true } }, "pass": false },
+  { "about": "every expectation must hold", "actual": { "locked": true, "reason": "submit_only" }, "expect": { "locked": true, "reason": "other" }, "pass": false }
+]
