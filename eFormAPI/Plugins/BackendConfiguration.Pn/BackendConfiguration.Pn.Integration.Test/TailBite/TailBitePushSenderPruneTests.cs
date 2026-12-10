@@ -257,7 +257,8 @@ public class TailBitePushSenderPruneTests : TestBaseSetup
         CreateService().SendAndPruneAsync(sdkSiteId, deviceToken =>
             failures.TryGetValue(deviceToken.FcmToken, out var failure)
                 ? Task.FromException(failure)
-                : Task.CompletedTask);
+                : Task.CompletedTask,
+            logSubject: null);
 
     /// <summary>
     /// The shape of a systemic fault: every device of the site fails with the

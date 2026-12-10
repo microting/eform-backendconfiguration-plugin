@@ -894,6 +894,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             "eform-angular-case-template-plugin");
 
         _connectionString = connectionString;
+        // Push send log: one non-blocking writer shared by every sender (see NotificationSendLogging).
+        services.AddSingleton(_ => Infrastructure.Helpers.NotificationSendLogging.CreateWriter(connectionString));
         // Still pooled, same options; the (sp, o) overload only adds the live-change
         // interceptors (singletons, so safe on pooled contexts whose options are built once).
         services.AddDbContextPool<BackendConfigurationPnDbContext>((sp, o) =>

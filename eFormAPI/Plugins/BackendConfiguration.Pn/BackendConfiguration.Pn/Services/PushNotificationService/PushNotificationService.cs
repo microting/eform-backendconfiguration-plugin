@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Sentry;
 
 /// <summary>
@@ -89,13 +90,21 @@ public class PushNotificationService : IPushNotificationService
     private readonly BackendConfigurationPnDbContext _dbContext;
     private readonly ILogger<PushNotificationService> _logger;
     private readonly FirebaseApp? _firebaseApp;
+    private readonly NotificationSendLogWriter? _sendLog;
 
+    /// <param name="sendLog">
+    /// The notification send log writer (a DI singleton; never waits for a
+    /// write). Optional so a caller that builds the service by hand without one
+    /// simply logs nothing.
+    /// </param>
     public PushNotificationService(
         BackendConfigurationPnDbContext dbContext,
-        ILogger<PushNotificationService> logger)
+        ILogger<PushNotificationService> logger,
+        NotificationSendLogWriter? sendLog = null)
     {
         _dbContext = dbContext;
         _logger = logger;
+        _sendLog = sendLog;
         _firebaseApp = ResolveFirebaseApp(dbContext, logger);
     }
 
@@ -284,7 +293,8 @@ public class PushNotificationService : IPushNotificationService
         int targetSdkSiteId,
         string title,
         string body,
-        Dictionary<string, string>? data = null)
+        Dictionary<string, string>? data = null,
+        NotificationDispatchSubject? logSubject = null)
     {
         if (_firebaseApp == null)
         {
@@ -305,7 +315,8 @@ public class PushNotificationService : IPushNotificationService
             await SendAndPruneAsync(
                 targetSdkSiteId,
                 deviceToken => messaging.SendAsync(
-                    BuildMessage(deviceToken.FcmToken, title, body, data)));
+                    BuildMessage(deviceToken.FcmToken, title, body, data)),
+                logSubject);
         }
         catch (Exception ex)
         {
@@ -334,14 +345,25 @@ public class PushNotificationService : IPushNotificationService
     /// from inside that boundary, and a test must see a fault rather than a log
     /// line.
     /// </summary>
-    internal async Task SendAndPruneAsync(int targetSdkSiteId, Func<DeviceToken, Task> sendOne)
+    /// <remarks>
+    /// With a <paramref name="logSubject"/>, the whole send is recorded as ONE
+    /// dispatch in the notification send log after the prune - including a send
+    /// to a site with no devices (DeviceCount 0). The record is handed to the
+    /// writer without waiting, so the log never delays or changes a send.
+    /// </remarks>
+    internal async Task SendAndPruneAsync(
+        int targetSdkSiteId,
+        Func<DeviceToken, Task> sendOne,
+        NotificationDispatchSubject? logSubject)
     {
         var tokens = await TargetTokenQuery(targetSdkSiteId).ToListAsync();
+        var dispatch = _sendLog.BeginDispatch(logSubject, tokens.Count);
 
         if (tokens.Count == 0)
         {
             _logger.LogInformation(
                 "No eform device tokens found for SdkSiteId {SdkSiteId}", targetSdkSiteId);
+            _sendLog?.Record(dispatch);
             return;
         }
 
@@ -360,6 +382,7 @@ public class PushNotificationService : IPushNotificationService
             {
                 await sendOne(deviceToken);
                 respondedCount++;
+                dispatch?.Accepted(deviceToken);
             }
             catch (FirebaseMessagingException fex)
                 when (fex.MessagingErrorCode is MessagingErrorCode.SenderIdMismatch
@@ -370,16 +393,19 @@ public class PushNotificationService : IPushNotificationService
                 // send's outcome. See PrunePermanentFailuresAsync.
                 respondedCount++;
                 permanentFailures.Add((deviceToken, fex.MessagingErrorCode!.Value));
+                dispatch?.Failed(deviceToken, FcmErrorCodes.ToCode(fex.MessagingErrorCode));
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex,
                     "Failed to send push notification to token {TokenId} for SdkSiteId {SdkSiteId}",
                     deviceToken.Id, targetSdkSiteId);
+                dispatch?.Failed(deviceToken, FcmErrorCodes.ToCode(ex));
             }
         }
 
-        await PrunePermanentFailuresAsync(permanentFailures, respondedCount, targetSdkSiteId);
+        await PrunePermanentFailuresAsync(permanentFailures, respondedCount, targetSdkSiteId, dispatch);
+        _sendLog?.Record(dispatch);
     }
 
     /// <summary>
@@ -442,7 +468,8 @@ public class PushNotificationService : IPushNotificationService
     private async Task PrunePermanentFailuresAsync(
         IReadOnlyList<(DeviceToken Token, MessagingErrorCode Code)> permanentFailures,
         int respondedCount,
-        int targetSdkSiteId)
+        int targetSdkSiteId,
+        NotificationDispatchBuilder? dispatch)
     {
         if (permanentFailures.Count == 0)
         {
@@ -505,6 +532,9 @@ public class PushNotificationService : IPushNotificationService
                 }
 
                 await deviceToken.Delete(_dbContext);
+                // Only once the delete succeeded: a row that would not delete
+                // is still live, and the log must say so.
+                dispatch?.Pruned(deviceToken);
             }
             catch (Exception ex)
             {
