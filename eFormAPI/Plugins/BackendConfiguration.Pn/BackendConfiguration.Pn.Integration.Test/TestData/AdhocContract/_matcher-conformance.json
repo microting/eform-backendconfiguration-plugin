@@ -46,5 +46,18 @@
   { "about": "$len on a nested path, wrong count", "actual": { "task": { "comments": [{ "text": "Tjekket" }, { "text": "Igen" }] } }, "expect": { "task.comments": { "$len": 1 } }, "pass": false },
 
   { "about": "an unknown operator never passes", "actual": { "ids": [] }, "expect": { "ids": { "$empty": true } }, "pass": false },
-  { "about": "every expectation must hold", "actual": { "locked": true, "reason": "submit_only" }, "expect": { "locked": true, "reason": "other" }, "pass": false }
+  { "about": "every expectation must hold", "actual": { "locked": true, "reason": "submit_only" }, "expect": { "locked": true, "reason": "other" }, "pass": false },
+
+  { "about": "a string is not a number (\"1\" vs 1)", "actual": { "editVersion": "1" }, "expect": { "editVersion": 1 }, "pass": false },
+  { "about": "a number is not a string (1 vs \"1\")", "actual": { "id": 1 }, "expect": { "id": "1" }, "pass": false },
+  { "about": "numbers compare by value (2 vs 2.0)", "actual": { "editVersion": 2 }, "expect": { "editVersion": 2.0 }, "pass": true },
+  { "about": "numbers compare by value (2.0 vs 2)", "actual": { "editVersion": 2.0 }, "expect": { "editVersion": 2 }, "pass": true },
+  { "about": "$contains on a non-array fails", "actual": { "ids": "1" }, "expect": { "ids": { "$contains": "1" } }, "pass": false },
+  { "about": "$lacks on a non-array fails", "actual": { "ids": "1" }, "expect": { "ids": { "$lacks": "2" } }, "pass": false },
+  { "about": "$len on a non-array fails", "actual": { "ids": "ab" }, "expect": { "ids": { "$len": 2 } }, "pass": false },
+  { "about": "$has on a non-array fails", "actual": { "tasks": { "id": "7" } }, "expect": { "tasks": { "$has": { "id": "7" } } }, "pass": false },
+  { "about": "JSON null in actual is missing: equals a default", "actual": { "reason": null }, "expect": { "reason": "" }, "pass": true },
+  { "about": "JSON null in actual is missing: not a value", "actual": { "reason": null }, "expect": { "reason": "x" }, "pass": false },
+  { "about": "JSON null in actual is missing: $set false", "actual": { "reason": null }, "expect": { "reason": { "$set": false } }, "pass": true },
+  { "about": "JSON null on the path is missing", "actual": { "task": null }, "expect": { "task.completed": false }, "pass": true }
 ]
