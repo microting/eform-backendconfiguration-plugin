@@ -158,7 +158,12 @@ public class AdhocGrpcService(
         var actor = await actorResolver.ResolveGrpcAsync(context).ConfigureAwait(false);
         var taskId = ParseRequiredId(request.TaskId, "task_id");
 
-        var task = await RunAsync(() => adhocService.SetCompleted(actor, taskId, request.Completed))
+        // WS-T S4: older apps send no location (null) and complete exactly as before.
+        var position = request.Location is { } location
+            ? new AdhocPosition(location.Latitude, location.Longitude, location.AccuracyMeters,
+                location.CapturedAt?.ToDateTime())
+            : null;
+        var task = await RunAsync(() => adhocService.SetCompleted(actor, taskId, request.Completed, null, position))
             .ConfigureAwait(false);
         return await ToTaskResponseAsync(actor, task).ConfigureAwait(false);
     }

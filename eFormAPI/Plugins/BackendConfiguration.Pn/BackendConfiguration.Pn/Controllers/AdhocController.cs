@@ -36,6 +36,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Services.BackendConfigurationAdhocService;
 using Services.BackendConfigurationAdhocService.Access;
+using Services.BackendConfigurationAdhocService.Kpis;
 using Services.BackendConfigurationAdhocService.Rules;
 using Services.BackendConfigurationLocalizationService;
 
@@ -60,17 +61,20 @@ public class AdhocController : Controller
     private readonly IAdhocActorResolver _actorResolver;
     private readonly IBackendConfigurationLocalizationService _localizationService;
     private readonly IAdhocAdminService _adminService;
+    private readonly IAdhocKpiService _kpiService;
 
     public AdhocController(
         IBackendConfigurationAdhocService adhocService,
         IAdhocActorResolver actorResolver,
         IBackendConfigurationLocalizationService localizationService,
-        IAdhocAdminService adminService)
+        IAdhocAdminService adminService,
+        IAdhocKpiService kpiService)
     {
         _adhocService = adhocService;
         _actorResolver = actorResolver;
         _localizationService = localizationService;
         _adminService = adminService;
+        _kpiService = kpiService;
     }
 
     /// <summary>Who the caller is to Adhoc: kind, name, role and reachable properties (spec §17.1).</summary>
@@ -79,6 +83,38 @@ public class AdhocController : Controller
     public async Task<OperationDataResult<AdhocMeModel>> GetMe()
     {
         return await ExecuteAsync(actor => _adhocService.GetMe(actor), "ErrorWhileGettingAdhocTasks");
+    }
+
+    /// <summary>
+    /// The key figures D1-D4 (spec §16) for the caller's leader scope or one property in it; <c>from</c>/<c>to</c> are
+    /// tenant-local yyyy-MM-dd, inclusive. 403 for a caller who is no leader or asks for a property outside their scope
+    /// (the web shows a neutral state); 400 when from is after to.
+    /// </summary>
+    [HttpGet]
+    [Route("kpis")]
+    public async Task<IActionResult> GetKpis([FromQuery] DateOnly? from, [FromQuery] DateOnly? to,
+        [FromQuery] int? propertyId)
+    {
+        try
+        {
+            var actor = await _actorResolver.ResolveWebAsync().ConfigureAwait(false);
+            var kpis = await _kpiService.GetKpis(actor, from, to, propertyId).ConfigureAwait(false);
+            return Ok(new OperationDataResult<AdhocKpisModel>(true, kpis));
+        }
+        catch (AdhocTaskUnauthorizedException)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+        catch (ArgumentException e)
+        {
+            return BadRequest(new OperationResult(false, e.Message));
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            return Ok(new OperationDataResult<AdhocKpisModel>(false,
+                $"{_localizationService.GetString("ErrorWhileGettingAdhocTasks")}: {e.Message}"));
+        }
     }
 
     // -----------------------------------------------------------------

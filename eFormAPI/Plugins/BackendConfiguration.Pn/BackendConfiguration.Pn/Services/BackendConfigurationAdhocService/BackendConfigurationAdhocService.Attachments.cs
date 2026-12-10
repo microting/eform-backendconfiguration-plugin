@@ -73,7 +73,8 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The comment stamped with its author (also what the actor-bound replay lookup matches); touches the task. A
-    /// recipient's first comment starts the task (§5.2 auto-start).
+    /// recipient's first comment starts the task (§5.2 auto-start). Queues the comment push here, on the insert path
+    /// only, so a replay never notifies anyone twice.
     /// </summary>
     private async Task<AdhocTaskComment> InsertCommentAsync(AdhocAccess access, AdhocTaskFacts facts,
         AdhocTaskEntity task, string text, string? key)
@@ -92,6 +93,7 @@ public partial class BackendConfigurationAdhocService
         await comment.Create(dbContext);
         await AdhocWrite.TouchAsync(dbContext, task.Id);
         await AutoStartAsync(task, access, facts);
+        await QueueCommentAsync(access, task, comment);
         return comment;
     }
 

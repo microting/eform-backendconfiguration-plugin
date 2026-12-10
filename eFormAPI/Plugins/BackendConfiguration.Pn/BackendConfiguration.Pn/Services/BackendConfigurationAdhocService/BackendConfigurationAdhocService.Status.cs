@@ -60,7 +60,8 @@ public partial class BackendConfigurationAdhocService
     /// Stamps who completed the task (D-13): the chosen performer, else the acting worker's site for the property,
     /// else the web user. Returns the Completed event payload.
     /// </summary>
-    private async Task<object> StampCompletionAsync(AdhocTaskEntity task, AdhocAccess access, int? performerSiteId)
+    private async Task<object> StampCompletionAsync(AdhocTaskEntity task, AdhocAccess access, int? performerSiteId,
+        DateTime? capturedAtUtc = null)
     {
         var actor = access.Actor;
         if (performerSiteId.HasValue)
@@ -90,7 +91,11 @@ public partial class BackendConfigurationAdhocService
         }
 
         task.CompletedAt = DateTime.UtcNow;
-        return new { performerSiteId = task.CompletedByWorkerId, performerName = task.CompletedByName ?? "" };
+        var performerName = task.CompletedByName ?? "";
+        // capturedAt: when the app took the completion location (WS-T S4); only present with one.
+        return capturedAtUtc is { } capturedAt
+            ? new { performerSiteId = task.CompletedByWorkerId, performerName, capturedAt }
+            : new { performerSiteId = task.CompletedByWorkerId, performerName };
     }
 
     private static void ClearCompletion(AdhocTaskEntity task)

@@ -1,0 +1,11 @@
+{
+  "about": "Phase 4 (WS-T S2): quiet-hour minutes outside 0-1439 are refused with invalid_quiet_hours and change nothing",
+  "steps": [
+    { "rpc": "SetUserPrefs",
+      "request": { "appId": "adhoc", "appPrefs": { "quietHours": { "enabled": true, "startMinutes": 1440, "endMinutes": 420 } } },
+      "expectError": { "code": "INVALID_ARGUMENT", "message": "invalid_quiet_hours" } },
+    { "rpc": "GetUserPrefs",
+      "request": { "appId": "adhoc" },
+      "expect": { "appPrefs.quietHours": { "enabled": true, "startMinutes": 1260, "endMinutes": 420 } } }
+  ]
+}

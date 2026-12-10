@@ -32,6 +32,12 @@ public static class AdhocSettings
     public const string DispatchPushEnabledName = "BackendConfigurationSettings:AdhocDispatchPushEnabled";
 
     /// <summary>
+    /// Set by phase 5 once the tenant's legacy task-management tasks are migrated to Adhoc; until then the KPIs and the
+    /// compliance stats count the legacy tasks too. False when missing.
+    /// </summary>
+    public const string LegacyMigratedName = "BackendConfigurationSettings:AdhocLegacyMigrated";
+
+    /// <summary>
     /// §9.4: the first upgraded flutter-adhoc release; installs below it count as old in the Regler tab while
     /// <see cref="MinClientVersionName"/> is unset. Missing or unparsable = <see cref="AdhocClientVersion.FirstM6Release"/>.
     /// </summary>
@@ -52,6 +58,10 @@ public static class AdhocSettings
     public static Task<bool> IsWebCreateWithoutRecipientsToDistributeAsync(BackendConfigurationPnDbContext db,
         CancellationToken ct = default) =>
         ReadFlagAsync(db, WebCreateWithoutRecipientsToDistributeName, ct, whenMissing: true);
+
+    /// <summary><see cref="LegacyMigratedName"/>: false when missing, removed or unparsable.</summary>
+    public static Task<bool> IsLegacyMigratedAsync(BackendConfigurationPnDbContext db, CancellationToken ct = default) =>
+        ReadFlagAsync(db, LegacyMigratedName, ct);
 
     /// <summary><see cref="DispatchPushEnabledName"/>: false when missing, removed or unparsable.</summary>
     public static Task<bool> IsDispatchPushEnabledAsync(BackendConfigurationPnDbContext db,

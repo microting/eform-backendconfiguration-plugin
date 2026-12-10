@@ -196,6 +196,16 @@ message TaskResponse { AdhocTask task = 1; }
 message SetCompletedRequest {
   string task_id = 1;
   bool completed = 2;
+  // Where the worker completed the task; sent only when the worker switched it on.
+  // Ignored when completed = false; out-of-range values are dropped (the completion stands).
+  CompletionLocation location = 3;
+}
+
+message CompletionLocation {
+  double latitude = 1;
+  double longitude = 2;
+  double accuracy_meters = 3;
+  google.protobuf.Timestamp captured_at = 4;
 }
 
 message ArchiveRequest { string task_id = 1; }

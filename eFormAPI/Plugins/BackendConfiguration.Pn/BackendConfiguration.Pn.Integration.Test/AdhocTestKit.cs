@@ -26,13 +26,15 @@ public static class AdhocTestKit
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
         IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null,
-        TimeProvider? clock = null, IAdhocRuleEvaluator? rules = null)
+        TimeProvider? clock = null, IAdhocRuleEvaluator? rules = null,
+        BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver?
+            leaderEmails = null)
     {
         var access = new AdhocAccessResolver(db);
         tags ??= NoGroups();
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
             photos ?? new FakeAdhocPhotoStorage(), access, tags, new AdhocFolderService(db, access),
-            rules ?? new AdhocRuleEvaluator(db, tags), clock);
+            rules ?? new AdhocRuleEvaluator(db, tags), clock, leaderEmails);
     }
 
     /// <summary>
@@ -240,6 +242,16 @@ public static class AdhocTestKit
         return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos, tags, clock),
             actorResolver, new AdhocAccessResolver(db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService>.Instance);
+    }
+
+    /// <summary>The Settings gRPC service as the app signed in as SDK site <paramref name="siteId"/>.</summary>
+    public static BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService SettingsAs(
+        BackendConfigurationPnDbContext db, int siteId)
+    {
+        var resolver = Substitute.For<BackendConfiguration.Pn.Services.GrpcServices.IGrpcSiteResolver>();
+        resolver.GetSdkSiteIdAsync().Returns(siteId);
+        return new BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService(db, resolver,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService>.Instance);
     }
 }
 

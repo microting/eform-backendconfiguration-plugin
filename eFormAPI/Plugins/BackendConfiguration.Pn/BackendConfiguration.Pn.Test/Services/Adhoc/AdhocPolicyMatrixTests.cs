@@ -78,6 +78,7 @@ public class AdhocPolicyMatrixTests
             (AdhocOperation.WriteRules, true, true, false, false, false),
             (AdhocOperation.ManageLabels, true, true, false, false, false),
             (AdhocOperation.MarkSeen, true, null, true, true, null),
+            (AdhocOperation.ReadKpis, true, true, false, false, false),
         };
         string[] columns = ["Leader", "Owner", "Creator", "Recipient", "Other"];
         foreach (var row in rows)
@@ -98,7 +99,7 @@ public class AdhocPolicyMatrixTests
     public void Matrix(AdhocOperation op, string column, bool expected)
     {
         var access = Column(column);
-        var task = op == AdhocOperation.Create ? null : Task;
+        var task = op is AdhocOperation.Create or AdhocOperation.ReadKpis ? null : Task;
 
         Assert.That(AdhocPolicy.Allows(op, access, task, Property), Is.EqualTo(expected));
     }

@@ -6,6 +6,8 @@ service Settings {
   rpc RegisterPushToken(RegisterPushTokenRequest) returns (RegisterPushTokenResponse);
   rpc SetUserPrefs(SetUserPrefsRequest) returns (SetUserPrefsResponse);
   rpc ReportInstall(ReportInstallRequest) returns (ReportInstallResponse);
+  // The caller's notification preferences for one app (stored values, else the defaults).
+  rpc GetUserPrefs(GetUserPrefsRequest) returns (UserPrefs);
 }
 
 message RegisterPushTokenRequest {
@@ -23,12 +25,33 @@ message RegisterPushTokenRequest {
 }
 message RegisterPushTokenResponse {}
 
+// Fields 1-3 were plain `string`/`bool`; `optional` is wire-compatible (the server accepts
+// and ignores them). app_prefs absent = nothing is written.
 message SetUserPrefsRequest {
-  string language = 1;          // BCP-47 (e.g. "da", "en")
-  bool biometric_enabled = 2;
-  bool push_enabled = 3;
+  optional string language = 1;          // BCP-47 (e.g. "da", "en")
+  optional bool biometric_enabled = 2;
+  optional bool push_enabled = 3;
+  string app_id = 4;                     // "adhoc" | "eform"
+  AppPrefs app_prefs = 5;                // absent = unchanged
 }
 message SetUserPrefsResponse {}
+
+// Values 1-4 equal the base enum AdhocNotificationCategory.
+enum NotificationCategory {
+  NOTIFICATION_CATEGORY_UNSPECIFIED = 0;
+  NOTIFICATION_CATEGORY_TASK_ASSIGNED = 1;   // kinds assigned, resent, submittedToLeaders ("Ny opgave")
+  NOTIFICATION_CATEGORY_TASK_COMMENTED = 2;  // kind comment
+  NOTIFICATION_CATEGORY_TASK_COMPLETED = 3;  // kind completedToCreator
+  NOTIFICATION_CATEGORY_TASK_OVERDUE = 4;    // kind overdue: one reminder when a deadline passes
+}
+message NotificationCategoryPref { NotificationCategory category = 1; bool enabled = 2; }
+// Minutes after midnight, tenant wall clock, 0-1439; start == end = an empty window.
+message QuietHours { bool enabled = 1; int32 start_minutes = 2; int32 end_minutes = 3; }
+// In SetUserPrefs a field left out keeps its stored value (a category missing from the list, no quiet_hours, no
+// location_on_completion); GetUserPrefs always sets all three.
+message AppPrefs { repeated NotificationCategoryPref categories = 1; QuietHours quiet_hours = 2; optional bool location_on_completion = 3; }
+message GetUserPrefsRequest { string app_id = 1; }
+message UserPrefs { AppPrefs app_prefs = 1; }
 
 // Sent on every app start-up and login, whether or not push permission is
 // granted, so the backend knows which version of which app a worker runs.

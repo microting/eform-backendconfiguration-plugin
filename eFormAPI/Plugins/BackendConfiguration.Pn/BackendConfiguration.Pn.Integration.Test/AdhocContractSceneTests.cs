@@ -13,6 +13,7 @@ using BackendConfiguration.Pn.Services.GrpcServices;
 using Google.Protobuf;
 using Google.Protobuf.Reflection;
 using Grpc.Core;
+using Microsoft.EntityFrameworkCore;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
@@ -102,6 +103,8 @@ public class AdhocContractSceneTests : TestBaseSetup
             var step = scene.Steps[i];
             var where = $"{scene.Name} step {i} ({step.Rpc})";
             var (method, descriptor) = Rpc(step.Rpc);
+            var me = int.Parse(vars["me"], CultureInfo.InvariantCulture);
+            object service = method.DeclaringType == typeof(SettingsGrpcService) ? SettingsAs(me) : As(me);
             var request = JsonParser.Default.Parse(ContractMatcher.Interpolate(step.Request, vars).ToJsonString(),
                 descriptor);
 
@@ -109,8 +112,7 @@ public class AdhocContractSceneTests : TestBaseSetup
             RpcException? error = null;
             try
             {
-                var task = (Task)method.Invoke(As(int.Parse(vars["me"], CultureInfo.InvariantCulture)),
-                    [request, ContextFor(scene, step)])!;
+                var task = (Task)method.Invoke(service, [request, ContextFor(scene, step)])!;
                 await task;
                 var result = (IMessage)task.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(task)!;
                 response = JsonNode.Parse(Formatter.Format(result));
@@ -162,6 +164,7 @@ public class AdhocContractSceneTests : TestBaseSetup
     {
         var db = BackendConfigurationPnDbContext!;
         await AdhocTestKit.CleanAdhocAsync(db);
+        await db.UserNotificationPreferences.ExecuteDeleteAsync();
         await AdhocTestKit.SetAccessEnforcedAsync(db, false);
         await AdhocTestKit.SetWebCreateToDistributeAsync(db, false);
         await AdhocTestKit.SetSettingAsync(db, AdhocSettings.MinClientVersionName, null);
@@ -191,10 +194,15 @@ public class AdhocContractSceneTests : TestBaseSetup
         };
     }
 
-    /// <summary>The public unary method <paramref name="rpc"/> of the service and its request descriptor.</summary>
+    /// <summary>
+    /// The public unary method <paramref name="rpc"/> and its request descriptor, looked up on AdhocGrpc and then on
+    /// Settings (phase 4: GetUserPrefs/SetUserPrefs). RPC names are unique across the two services.
+    /// </summary>
     private static (MethodInfo Method, MessageDescriptor Request) Rpc(string rpc)
     {
-        var method = typeof(AdhocGrpcService).GetMethod(rpc, BindingFlags.Public | BindingFlags.Instance);
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var method = typeof(AdhocGrpcService).GetMethod(rpc, flags)
+                     ?? typeof(SettingsGrpcService).GetMethod(rpc, flags);
         var parameters = method?.GetParameters();
         if (parameters is not { Length: 2 } || parameters[1].ParameterType != typeof(ServerCallContext)
             || !typeof(IMessage).IsAssignableFrom(parameters[0].ParameterType))
@@ -213,6 +221,14 @@ public class AdhocContractSceneTests : TestBaseSetup
         var db = CreateFreshBackendConfigurationDbContext();
         _freshContexts.Add(db);
         return AdhocTestKit.GrpcAs(db, BaseDbContext, site, _core);
+    }
+
+    /// <summary>The Settings service as the app signed in as <paramref name="site"/>, on its own context.</summary>
+    private SettingsGrpcService SettingsAs(int site)
+    {
+        var db = CreateFreshBackendConfigurationDbContext();
+        _freshContexts.Add(db);
+        return AdhocTestKit.SettingsAs(db, site);
     }
 
     /// <summary><c>FailedPrecondition</c> → <c>FAILED_PRECONDITION</c>, the gRPC status name.</summary>

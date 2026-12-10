@@ -143,6 +143,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
             Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Kpis.IAdhocKpiService,
+            Services.BackendConfigurationAdhocService.Kpis.AdhocKpiService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
             Services.BackendConfigurationAdhocService.AdhocAdminService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocPhotoStorage,
@@ -152,6 +154,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
         services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
             Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
+        // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
+            Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocUserPrefsService,
+            Services.BackendConfigurationAdhocService.Notifications.AdhocUserPrefsService>();
         // Adhoc M6 (S5): the submit-only rule.
         services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleEvaluator,
             Services.BackendConfigurationAdhocService.Rules.AdhocRuleEvaluator>();

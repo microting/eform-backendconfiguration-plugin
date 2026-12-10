@@ -6,6 +6,10 @@ using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Kpis;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using System;
+using System.Reflection;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -31,14 +35,62 @@ public class AdhocControllerTests
         IBackendConfigurationAdhocService adhocService = null,
         IBackendConfigurationLocalizationService localizationService = null,
         IAdhocAdminService adminService = null,
-        AdhocActor actor = null)
+        AdhocActor actor = null,
+        IAdhocKpiService kpiService = null)
     {
         adhocService ??= Substitute.For<IBackendConfigurationAdhocService>();
         localizationService ??= Substitute.For<IBackendConfigurationLocalizationService>();
         var actorResolver = Substitute.For<IAdhocActorResolver>();
         actorResolver.ResolveWebAsync().Returns(actor ?? Actor);
         return new AdhocController(adhocService, actorResolver, localizationService,
-            adminService ?? Substitute.For<IAdhocAdminService>());
+            adminService ?? Substitute.For<IAdhocAdminService>(), kpiService ?? Substitute.For<IAdhocKpiService>());
+    }
+
+    // ---- KPIs (WS-U contract) ----
+
+    [Test]
+    public void Kpis_Route()
+    {
+        var method = typeof(AdhocController).GetMethod(nameof(AdhocController.GetKpis))!;
+        Assert.That(method.GetCustomAttribute<Microsoft.AspNetCore.Mvc.RouteAttribute>()!.Template, Is.EqualTo("kpis"));
+        Assert.That(method.GetCustomAttribute<Microsoft.AspNetCore.Mvc.HttpGetAttribute>(), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task Kpis_ForwardsTheQuery_AndWrapsTheModel()
+    {
+        var kpis = Substitute.For<IAdhocKpiService>();
+        var model = new AdhocKpisModel(1, 0, 0, 2, 1, [], "followUp");
+        kpis.GetKpis(Actor, new DateOnly(2026, 10, 19), new DateOnly(2026, 12, 10), 5).Returns(model);
+
+        var result = await CreateSut(kpiService: kpis).GetKpis(new DateOnly(2026, 10, 19), new DateOnly(2026, 12, 10), 5);
+
+        var ok = (Microsoft.AspNetCore.Mvc.OkObjectResult)result;
+        Assert.That(((OperationDataResult<AdhocKpisModel>)ok.Value!).Model, Is.SameAs(model));
+    }
+
+    [Test]
+    public async Task Kpis_NotALeader_OrOtherProperty_Is403()
+    {
+        var kpis = Substitute.For<IAdhocKpiService>();
+        kpis.GetKpis(default!, default, default, default).ReturnsForAnyArgs<Task<AdhocKpisModel>>(
+            _ => throw new AdhocTaskUnauthorizedException("no"));
+
+        var result = await CreateSut(kpiService: kpis).GetKpis(null, null, 9);
+
+        Assert.That(((Microsoft.AspNetCore.Mvc.StatusCodeResult)result).StatusCode, Is.EqualTo(403));
+    }
+
+    [Test]
+    public async Task Kpis_FromAfterTo_Is400()
+    {
+        var kpis = Substitute.For<IAdhocKpiService>();
+        kpis.GetKpis(default!, default, default, default).ReturnsForAnyArgs<Task<AdhocKpisModel>>(
+            _ => throw new ArgumentException("from must not be after to."));
+
+        var result = await CreateSut(kpiService: kpis).GetKpis(new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 1), null);
+
+        Assert.That(result, Is.InstanceOf<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>());
     }
 
     // ---- owner-only admin routes ----
