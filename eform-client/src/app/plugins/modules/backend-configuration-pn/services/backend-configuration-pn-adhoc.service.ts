@@ -73,7 +73,7 @@ export class BackendConfigurationPnAdhocService {
     return this.apiBaseService.post(BackendConfigurationPnAdhocMethods.Tasks, model);
   }
 
-  /** No toast: the drawer shows one message for a refusal (edit_conflict or another error). */
+  /** No toast: the panel shows one message for a refusal (edit_conflict or another error). */
   updateTask(id: number, model: AdhocTaskCreateModel): Observable<OperationDataResult<AdhocTaskModel>> {
     return this.apiBaseService.putNoToast(`${BackendConfigurationPnAdhocMethods.Tasks}${id}`, model);
   }

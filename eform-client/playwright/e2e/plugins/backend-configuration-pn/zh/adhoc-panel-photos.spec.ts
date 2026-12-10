@@ -42,7 +42,7 @@ test.describe.serial('Adhoc overblik — panel photos (#1565)', () => {
     await adhocPage.loginAndOpenAdhoc();
 
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(taskTitle);
 
     await adhocPage.photoUploadInput().setInputFiles(PHOTO_FIXTURE);
@@ -55,9 +55,9 @@ test.describe.serial('Adhoc overblik — panel photos (#1565)', () => {
     await expect(adhocPage.queuedPhotoThumbs()).toHaveCount(1);
 
     const uploadResponsePromise = adhocPage.waitForAdhocApi('queued upload after create', 'POST', '\\d+/photos');
-    // Awaited only after saveDrawer() below; keep an early timeout from failing the run unobserved.
+    // Awaited only after savePanel() below; keep an early timeout from failing the run unobserved.
     ignoreUnhandledRejections(uploadResponsePromise);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     const uploadResponse = await uploadResponsePromise;
     expect(uploadResponse.status()).toBe(200);
     // Failures come back as HTTP 200 with success: false.
@@ -68,7 +68,7 @@ test.describe.serial('Adhoc overblik — panel photos (#1565)', () => {
 
     await adhocPage.openTask(taskTitle);
     await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 
   test('cancelling "Slet billede?" keeps the photo; confirming removes it at once', async ({ page }) => {
@@ -87,14 +87,14 @@ test.describe.serial('Adhoc overblik — panel photos (#1565)', () => {
     await expect(adhocPage.photoThumbs()).toHaveCount(0);
     // No draft bar: a photo removal is not a draft change.
     await expect(page.locator('#adhocDraftBar')).toHaveCount(0);
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
 
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await adhocPage.selectTab('toDistribute');
     await adhocPage.openTask(taskTitle);
-    await expect(adhocPage.drawerTitleInput()).toHaveValue(taskTitle, { timeout: UI_TIMEOUT });
+    await expect(adhocPage.panelTitleInput()).toHaveValue(taskTitle, { timeout: UI_TIMEOUT });
     await expect(adhocPage.photoThumbs()).toHaveCount(0);
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 });

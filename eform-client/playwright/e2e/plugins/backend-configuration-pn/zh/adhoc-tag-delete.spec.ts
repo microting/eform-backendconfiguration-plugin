@@ -10,7 +10,7 @@ import { UI_TIMEOUT, ignoreUnhandledRejections } from '../wait-helpers';
  *
  * A safety net for TODAY's behaviour ahead of the Adhoc rebuild:
  *   - Tags created in the popup are global and immediately pickable in the
- *     drawer.
+ *     panel.
  *   - Checking a tag filters the table and shows a count badge.
  *   - The row's delete icon removes the tag at once (no confirm modal), also
  *     from every task carrying it; an active filter on that tag is dropped,
@@ -42,7 +42,7 @@ test.describe.serial('Adhoc overblik — tag delete from the filter popup (#1565
       await adhocPage.createTagInFilter(tag);
       await expect(adhocPage.tagFilterRow(tag)).toBeVisible({ timeout: UI_TIMEOUT });
     }
-    // Close the popup (toggle button) before opening the drawer.
+    // Close the popup (toggle button) before opening the panel.
     await adhocPage.tagFilterBtn().click();
     await expect(adhocPage.tagFilterPanel()).toHaveCount(0, { timeout: UI_TIMEOUT });
 

@@ -34,7 +34,7 @@ async function openListForThisRun(page: Page): Promise<BackendConfigurationAdhoc
 
 test.describe.serial('Adhoc M6 list — tabs, counts and filters', () => {
   test('seed: property, worker Jane, three tasks (two for Jane, one to distribute)', async ({ page }) => {
-    // Property + device user + three drawer saves through the UI.
+    // Property + device user + three panel saves through the UI.
     test.setTimeout(180000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.login();
@@ -51,12 +51,12 @@ test.describe.serial('Adhoc M6 list — tabs, counts and filters', () => {
     await adhocPage.goToAdhoc();
     for (const title of [janesTask, otherTask, doneTask]) {
       await adhocPage.openNewTask();
-      await adhocPage.selectDrawerProperty(property.name);
+      await adhocPage.selectPanelProperty(property.name);
       await adhocPage.fillTitle(title);
       if (title !== otherTask) {
-        await adhocPage.assignDrawerWorker(worker.surname as string);
+        await adhocPage.assignPanelWorker(worker.surname as string);
       }
-      await adhocPage.saveDrawer(true);
+      await adhocPage.savePanel(true);
     }
     await expect(adhocPage.row(doneTask)).toBeVisible({ timeout: UI_TIMEOUT });
   });

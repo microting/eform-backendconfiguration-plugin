@@ -45,13 +45,13 @@ test.describe.serial('Adhoc M6 side panel — create and footer', () => {
     await adhocPage.search(rand);
 
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(title);
-    await adhocPage.assignDrawerWorker(worker.surname as string);
+    await adhocPage.assignPanelWorker(worker.surname as string);
     await adhocPage.quickDeadline('week');
     await expect(page.locator('#adhocPanelCreate')).toContainText('Opret og udsend');
     await expect(page.locator('#adhocCreateHint')).toHaveCount(0);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     await expect(page.locator('.toast-success .toast-message').first())
       .toContainText(new RegExp(`"${title}" er fordelt til .*${worker.surname} med frist`), { timeout: UI_TIMEOUT });
     await expect(adhocPage.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
@@ -61,7 +61,7 @@ test.describe.serial('Adhoc M6 side panel — create and footer', () => {
     await adhocPage.confirmComplete();
     await expect(adhocPage.row(title)).toHaveCount(0, { timeout: UI_TIMEOUT });
     await expect(page.locator('#adhocPanelComplete')).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
     await adhocPage.selectTab('done');
     await expect(adhocPage.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
 
@@ -128,14 +128,14 @@ test.describe.serial('Adhoc M6 side panel — create and footer', () => {
     await adhocPage.loginAndOpenAdhoc();
     await adhocPage.search(rand);
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(screenTask);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     await adhocPage.selectTab('toDistribute');
 
     // Web 4: a fordel task with a pending recipient and the picker open.
     await adhocPage.openTask(screenTask);
-    await adhocPage.assignDrawerWorker(worker.surname as string);
+    await adhocPage.assignPanelWorker(worker.surname as string);
     await expect(adhocPage.pendingSummary()).toBeVisible();
     await capture('edit-1440');
 
@@ -147,9 +147,9 @@ test.describe.serial('Adhoc M6 side panel — create and footer', () => {
 
     // Web 3: Ny opgave with a recipient.
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(`Ny ${rand}`);
-    await adhocPage.assignDrawerWorker(worker.surname as string);
+    await adhocPage.assignPanelWorker(worker.surname as string);
     await capture('create-1440');
     await leaveWithoutSaving();
 

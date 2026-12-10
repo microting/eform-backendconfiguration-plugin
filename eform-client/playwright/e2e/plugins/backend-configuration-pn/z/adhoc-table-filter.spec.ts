@@ -11,7 +11,7 @@ import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page
  * `420_eform-backend-configuration-plugin.sql`), so - like every other
  * non-`a` shard - it starts from a fresh, empty database and must seed its
  * own data via the UI: two properties, one task per property (created via
- * the "Ny opgave" drawer), then filter/search/tab assertions
+ * the "Ny opgave" panel), then filter/search/tab assertions
  * against that seeded pair.
  *
  * Runs as `admin@admin.com` throughout (`LoginPage.login()` default), but
@@ -67,15 +67,15 @@ test.describe.serial('Adhoc overblik — table + toolbar filters', () => {
     await adhocPage.selectTab('toDistribute');
 
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(propA.name);
+    await adhocPage.selectPanelProperty(propA.name);
     await adhocPage.fillTitle(taskATitle);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     await expect(adhocPage.row(taskATitle)).toBeVisible({ timeout: 15000 });
 
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(propB.name);
+    await adhocPage.selectPanelProperty(propB.name);
     await adhocPage.fillTitle(taskBTitle);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     await expect(adhocPage.row(taskBTitle)).toBeVisible({ timeout: 15000 });
 
     // Both seeded tasks visible on the Til fordeling tab.

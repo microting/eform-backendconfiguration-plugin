@@ -1,5 +1,5 @@
 import { Page, Locator, Response, expect } from '@playwright/test';
-import { generateRandmString, selectValueInNgSelector, selectDateOnNewDatePicker } from '../../helper-functions';
+import { generateRandmString } from '../../helper-functions';
 import { LoginPage } from '../../Page objects/Login.page';
 import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from './wait-helpers';
 import { fillInDialog } from './dialog-helpers';
@@ -65,6 +65,10 @@ import { fillInDialog } from './dialog-helpers';
  *     (`#adhocCopyWithCommentsBtn`/`-WithoutCommentsBtn`/`-CancelBtn`),
  *     complete (`#adhocCompletePerformerSelect` - optional, no PIN field per
  *     F8's documented deviation - `#adhocCompleteConfirmBtn`/`-CancelBtn`).
+ *
+ * Every mtx-select pick goes through `pickOption`: it starts and ends with no `ng-dropdown-panel` in the DOM, so a
+ * dropdown left open (the toolbar "Tildelt" in WS-O) can neither catch the next pick nor cover a row. It opens and
+ * closes with the select's own arrow, never Escape: the panel listens for Escape and asks "Kassér ændringer?".
  */
 const ADHOC_BASE_URL = 'http://localhost:4200';
 
@@ -141,35 +145,52 @@ export class BackendConfigurationAdhocPage {
   }
 
   async selectPropertyFilter(propertyName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '#ejendom', propertyName);
+    await this.pickOption('ejendom', propertyName);
   }
 
   async selectAreaFilter(areaName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '#toolbar-omraade', areaName);
+    await this.pickOption('toolbar-omraade', areaName);
+  }
+
+  /** The toolbar area filter's option labels; opens and closes the dropdown, leaving the selection as it was. */
+  async areaFilterOptions(): Promise<string[]> {
+    await this.openDropdown('toolbar-omraade');
+    const names = await this.page.locator('ng-dropdown-panel .ng-option').allInnerTexts();
+    await this.closeOpenDropdown();
+    return names.map((n) => n.trim());
+  }
+
+  /** No dropdown open: closes an open one with its select's own arrow (never Escape - see the header). */
+  private async closeOpenDropdown(): Promise<void> {
+    const dropdowns = this.page.locator('ng-dropdown-panel');
+    if ((await dropdowns.count()) > 0) {
+      await this.page.locator('.ng-select.ng-select-opened .ng-arrow-wrapper').click({ timeout: UI_TIMEOUT });
+    }
+    await expect(dropdowns).toHaveCount(0, { timeout: UI_TIMEOUT });
+  }
+
+  /** Opens the mtx-select `#selectId` from "no dropdown open"; the one dropdown then in the DOM is its own. */
+  private async openDropdown(selectId: string): Promise<void> {
+    await this.closeOpenDropdown();
+    await this.page.locator(`#${selectId} .ng-arrow-wrapper`).click({ timeout: UI_TIMEOUT });
+    await expect(this.page.locator('ng-dropdown-panel')).toHaveCount(1, { timeout: UI_TIMEOUT });
   }
 
   /**
-   * Opens the toolbar area filter (`#toolbar-omraade`, an `mtx-select` -
-   * itself a thin wrapper around `@ng-select/ng-select`'s `NgSelectComponent`,
-   * per `MtxSelect`'s template in `@ng-matero/extensions/fesm2022/mtxSelect.mjs`),
-   * scrapes the visible option labels straight from the real ng-select
-   * dropdown markup (`ng-dropdown-panel` > `.ng-option` - verified against
-   * `@ng-select/ng-select/fesm2022/*.mjs`, and the same tokens sibling specs
-   * already assert against, e.g. `k/time-registration-dashboard-visibility.spec.ts`'s
-   * `getAvailableSiteNames()` and `y/task-list-modal-validation.spec.ts`), then
-   * closes it with Escape (that same sibling helper's close idiom) - leaving
-   * the current selection untouched, so callers don't need a `''` "clear"
-   * step that has no precedent elsewhere in this suite.
+   * Picks the option containing `value` in the mtx-select `#selectId` (typed into its search first) and ends with
+   * no dropdown open. A single select closes itself on the pick (and may leave the DOM, like the bulk bar's); a
+   * multi-select stays open, so its arrow closes it.
    */
-  async areaFilterOptions(): Promise<string[]> {
-    const filterSelect = this.page.locator('#toolbar-omraade');
-    await filterSelect.click();
-    const dropdownPanel = this.page.locator('ng-dropdown-panel');
-    await dropdownPanel.waitFor({ state: 'visible', timeout: 10000 });
-    const names = await dropdownPanel.locator('.ng-option').allInnerTexts();
-    await this.page.keyboard.press('Escape');
-    await dropdownPanel.waitFor({ state: 'hidden', timeout: 5000 });
-    return names.map((n) => n.trim());
+  private async pickOption(selectId: string, value: string): Promise<void> {
+    const multiple = (await this.page.locator(`#${selectId} .ng-select-multiple`).count()) > 0;
+    await this.openDropdown(selectId);
+    await this.page.locator(`#${selectId} input`).fill(value, { timeout: UI_TIMEOUT });
+    const dropdown = this.page.locator('ng-dropdown-panel');
+    await dropdown.locator('.ng-option').filter({ hasText: value }).first().click({ timeout: UI_TIMEOUT });
+    if (multiple) {
+      await this.page.locator(`#${selectId} .ng-arrow-wrapper`).click({ timeout: UI_TIMEOUT });
+    }
+    await expect(dropdown).toHaveCount(0, { timeout: UI_TIMEOUT });
   }
 
   async openAreaCreateModal(): Promise<void> {
@@ -217,7 +238,7 @@ export class BackendConfigurationAdhocPage {
    */
   async renameAreaInAdminModal(areaName: string, newName: string): Promise<void> {
     const renameBtn = this.areaRowInAdminModal(areaName).locator('button[id^="adhocAreaRenameBtn-"]');
-    const btnId = await renameBtn.getAttribute('id');
+    const btnId = await renameBtn.getAttribute('id', { timeout: UI_TIMEOUT });
     const areaId = btnId!.replace('adhocAreaRenameBtn-', '');
     await renameBtn.click();
     const input = this.page.locator(`#adhocAreaRenameInput-${areaId}`);
@@ -294,7 +315,7 @@ export class BackendConfigurationAdhocPage {
 
   /** Clicks a tab and waits for the list's `POST .../adhoc/index` it fires. */
   async selectTab(name: AdhocTab): Promise<void> {
-    if ((await this.tab(name).getAttribute('aria-selected')) === 'true') {
+    if ((await this.tab(name).getAttribute('aria-selected', { timeout: UI_TIMEOUT })) === 'true') {
       return;
     }
     await Promise.all([this.waitForAdhocApi(`select tab ${name}`, 'POST', 'index'), this.tab(name).click()]);
@@ -314,7 +335,7 @@ export class BackendConfigurationAdhocPage {
   async selectAssigneeFilter(name: string): Promise<void> {
     await Promise.all([
       this.waitForAdhocApi(`assignee filter ${name}`, 'POST', 'index'),
-      selectValueInNgSelector(this.page, '#adhocAssigneeFilter', name),
+      this.pickOption('adhocAssigneeFilter', name),
     ]);
   }
 
@@ -344,7 +365,7 @@ export class BackendConfigurationAdhocPage {
   }
 
   async isRuleEnabled(): Promise<boolean> {
-    return (await this.ruleToggle().getAttribute('aria-checked')) === 'true';
+    return (await this.ruleToggle().getAttribute('aria-checked', { timeout: UI_TIMEOUT })) === 'true';
   }
 
   /** Switches the rule when it differs, waiting for `PUT .../rules/submit_only` (no old installs: no dialog). */
@@ -456,7 +477,7 @@ export class BackendConfigurationAdhocPage {
   /** Selects a folder, "Alle opgaver" ('all') or "Uden mappe" ('none'); waits for the list reload. */
   async selectFolder(name: string | 'all' | 'none'): Promise<void> {
     const main = this.folderTarget(name).locator('.archive-folder-row__main');
-    if ((await main.getAttribute('aria-current')) === 'true') {
+    if ((await main.getAttribute('aria-current', { timeout: UI_TIMEOUT })) === 'true') {
       return;
     }
     await Promise.all([this.waitForAdhocApi(`select folder ${name}`, 'POST', 'index'), main.click()]);
@@ -549,7 +570,7 @@ export class BackendConfigurationAdhocPage {
   async bulkMoveTo(folderLabel: string): Promise<void> {
     await Promise.all([
       this.waitForAdhocApi('bulk move', 'POST', 'tasks/move'),
-      selectValueInNgSelector(this.page, '#adhocBulkMoveSelect', folderLabel),
+      this.pickOption('adhocBulkMoveSelect', folderLabel),
     ]);
   }
 
@@ -557,11 +578,6 @@ export class BackendConfigurationAdhocPage {
 
   panel(): Locator {
     return this.page.locator('#adhocPanel');
-  }
-
-  /** Kept for the specs written against the drawer: the panel is where the task opens now. */
-  drawerRoot(): Locator {
-    return this.panel();
   }
 
   /** Opens `taskTitle` in the panel by a row click and waits for `GET .../adhoc/{id}`. */
@@ -582,7 +598,7 @@ export class BackendConfigurationAdhocPage {
     await expect(this.panel()).toHaveAttribute('data-task-id', taskId as string, { timeout: UI_TIMEOUT });
   }
 
-  async closeDrawer(): Promise<void> {
+  async closePanel(): Promise<void> {
     await this.page.locator('#adhocPanelClose').click();
     await this.panel().waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
@@ -596,31 +612,31 @@ export class BackendConfigurationAdhocPage {
     await this.page.locator('#adhocPanelDiscardConfirm').click();
   }
 
-  async selectDrawerProperty(propertyName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '#adhocPanelProperty', propertyName);
+  async selectPanelProperty(propertyName: string): Promise<void> {
+    await this.pickOption('adhocPanelProperty', propertyName);
   }
 
-  async selectDrawerArea(areaName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '#adhocPanelArea', areaName);
+  async selectPanelArea(areaName: string): Promise<void> {
+    await this.pickOption('adhocPanelArea', areaName);
   }
 
-  drawerTitleInput(): Locator {
+  panelTitleInput(): Locator {
     return this.page.locator('#adhocPanelTitle');
   }
 
   async fillTitle(title: string): Promise<void> {
-    await this.fillInline(this.drawerTitleInput(), title);
+    await this.fillInline(this.panelTitleInput(), title);
   }
 
-  drawerDescriptionTextarea(): Locator {
+  panelDescriptionTextarea(): Locator {
     return this.page.locator('#adhocPanelDescription');
   }
 
   async fillDescription(text: string): Promise<void> {
-    await this.fillInline(this.drawerDescriptionTextarea(), text);
+    await this.fillInline(this.panelDescriptionTextarea(), text);
   }
 
-  drawerUrgentCheckbox(): Locator {
+  panelUrgentCheckbox(): Locator {
     return this.page.locator('#adhocPanelUrgent');
   }
 
@@ -629,32 +645,33 @@ export class BackendConfigurationAdhocPage {
    * its centre lands beside the box and label and toggles nothing.
    */
   async setUrgent(on: boolean): Promise<void> {
-    const input = this.drawerUrgentCheckbox().locator('input[type="checkbox"]');
+    const input = this.panelUrgentCheckbox().locator('input[type="checkbox"]');
     await input.setChecked(on, { timeout: UI_TIMEOUT });
     await expect(input).toBeChecked({ checked: on, timeout: UI_TIMEOUT });
   }
 
-  drawerTagChip(tagName: string): Locator {
+  panelTagChip(tagName: string): Locator {
     return this.panel().locator('[id^="adhocPanelTag-"]').filter({ hasText: tagName });
   }
 
   /** The tag chips that are on in the draft. */
-  drawerSelectedTagChips(): Locator {
+  panelSelectedTagChips(): Locator {
     return this.panel().locator('[id^="adhocPanelTag-"][aria-pressed="true"]');
   }
 
-  async selectDrawerTag(tagName: string): Promise<void> {
-    await this.drawerTagChip(tagName).click();
+  async selectPanelTag(tagName: string): Promise<void> {
+    await this.panelTagChip(tagName).click();
   }
 
   /** "Ny etiket" + "Tilføj": creates a global tag and selects it in the draft. */
-  async createDrawerTag(tagName: string): Promise<void> {
+  async createPanelTag(tagName: string): Promise<void> {
     await this.fillInline(this.page.locator('#adhocPanelNewTag'), tagName);
     await this.clickAndWaitForApi('create tag', 'POST', 'tags', this.page.locator('#adhocPanelNewTagBtn'));
-    await expect(this.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(this.panelSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
-  private async openAssigneePicker(): Promise<void> {
+  /** Tildelt > Tilføj: opens the person/group picker unless it is open already. */
+  async openAssigneePicker(): Promise<void> {
     if (!(await this.page.locator('#adhocAssigneePicker').isVisible())) {
       await this.page.locator('#adhocAssigneeAdd').click();
       await this.page.locator('#adhocAssigneePicker').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
@@ -662,16 +679,26 @@ export class BackendConfigurationAdhocPage {
   }
 
   /** Tildelt > Tilføj > search the person and toggle the chip (pending until Udsend / create). */
-  async assignDrawerWorker(workerName: string): Promise<void> {
+  async assignPanelWorker(workerName: string): Promise<void> {
     await this.openAssigneePicker();
     await this.fillInline(this.page.locator('#adhocAssigneeSearch'), workerName);
     await this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeWorker-"]').filter({ hasText: workerName }).click();
     await expect(this.page.locator('#adhocAssigneeBox .adhoc-assignee').filter({ hasText: workerName })).toBeVisible({ timeout: UI_TIMEOUT });
   }
 
+  /** A group chip in the open Tildelt picker. */
+  assigneeGroupChip(groupName: string): Locator {
+    return this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeGroup-"]').filter({ hasText: groupName });
+  }
+
   async assignGroup(groupName: string): Promise<void> {
     await this.openAssigneePicker();
-    await this.page.locator('#adhocAssigneePicker [id^="adhocAssigneeGroup-"]').filter({ hasText: groupName }).click();
+    await this.assigneeGroupChip(groupName).click();
+  }
+
+  /** The newest green toast's message. */
+  successToast(): Locator {
+    return this.page.locator('.toast-success .toast-message').first();
   }
 
   pendingSummary(): Locator {
@@ -685,7 +712,7 @@ export class BackendConfigurationAdhocPage {
   }
 
   /** "Sæt dato" and the month grid: `month` is 1-12; moves month by month to the date, then picks it. */
-  async pickDrawerDeadline(year: number, month: number, day: number): Promise<void> {
+  async pickPanelDeadline(year: number, month: number, day: number): Promise<void> {
     const pad = (n: number) => String(n).padStart(2, '0');
     const target = `${year}-${pad(month)}-${pad(day)}`;
     await this.page.locator('#adhocDeadlinePick').click();
@@ -708,7 +735,7 @@ export class BackendConfigurationAdhocPage {
   async moveTaskToFolderInPanel(folderLabel: string): Promise<void> {
     await Promise.all([
       this.waitForAdhocApi('move in panel', 'POST', 'tasks/move'),
-      selectValueInNgSelector(this.page, '#adhocPanelFolder', folderLabel),
+      this.pickOption('adhocPanelFolder', folderLabel),
     ]);
   }
 
@@ -878,19 +905,19 @@ export class BackendConfigurationAdhocPage {
     await confirmBtn.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await this.clickAndWaitForApi('copy adhoc task', 'POST', '\\d+/copy', confirmBtn);
     await expect(this.panel()).not.toHaveAttribute('data-task-id', sourceId as string, { timeout: UI_TIMEOUT });
-    await expect(this.drawerTitleInput()).toHaveValue(taskTitle, { timeout: UI_TIMEOUT });
+    await expect(this.panelTitleInput()).toHaveValue(taskTitle, { timeout: UI_TIMEOUT });
   }
 
   /** Creates a task on `propertyName` from "Ny opgave", ticking each of `tags` (which must already exist). */
   async createTaskWithTags(propertyName: string, title: string, tags: string[]): Promise<void> {
     await this.openNewTask();
-    await this.selectDrawerProperty(propertyName);
+    await this.selectPanelProperty(propertyName);
     await this.fillTitle(title);
     for (const tag of tags) {
-      await this.selectDrawerTag(tag);
-      await expect(this.drawerSelectedTagChips().filter({ hasText: tag })).toBeVisible({ timeout: UI_TIMEOUT });
+      await this.selectPanelTag(tag);
+      await expect(this.panelSelectedTagChips().filter({ hasText: tag })).toBeVisible({ timeout: UI_TIMEOUT });
     }
-    await this.saveDrawer(true);
+    await this.savePanel(true);
   }
 
   // ----- Tag delete in the filter popup (#1565) --------------------------------
@@ -916,13 +943,13 @@ export class BackendConfigurationAdhocPage {
   }
 
   /** Gem in the draft bar (edit mode). */
-  drawerSaveBtn(): Locator {
+  panelSaveBtn(): Locator {
     return this.page.locator('#adhocDraftSave');
   }
 
   /** Gem: `PUT .../adhoc/{id}`; the panel stays open and the draft bar goes. */
-  async saveEditedDrawer(): Promise<void> {
-    await this.clickAndWaitForApi('update adhoc task', 'PUT', '\\d+', this.drawerSaveBtn());
+  async saveEditedPanel(): Promise<void> {
+    await this.clickAndWaitForApi('update adhoc task', 'PUT', '\\d+', this.panelSaveBtn());
     await this.page.locator('#adhocDraftBar').waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
@@ -930,9 +957,9 @@ export class BackendConfigurationAdhocPage {
    * Create mode: "Opret opgave" / "Opret og udsend" (`POST .../adhoc/`), then the panel closes. Edit mode: Gem.
    * Without recipients a new web task lands in Til fordeling (WS-O O7).
    */
-  async saveDrawer(waitForCreate = false): Promise<void> {
+  async savePanel(waitForCreate = false): Promise<void> {
     if ((await this.panel().getAttribute('data-mode', { timeout: UI_TIMEOUT })) !== 'create') {
-      await this.saveEditedDrawer();
+      await this.saveEditedPanel();
       return;
     }
     const create = this.page.locator('#adhocPanelCreate');
@@ -967,7 +994,7 @@ export class BackendConfigurationAdhocPage {
   }
 
   async selectCompletePerformer(workerName: string): Promise<void> {
-    await selectValueInNgSelector(this.page, '#adhocCompletePerformerSelect', workerName);
+    await this.pickOption('adhocCompletePerformerSelect', workerName);
   }
 
   completeConfirmBtn(): Locator {

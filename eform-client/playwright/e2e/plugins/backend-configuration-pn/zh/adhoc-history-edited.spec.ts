@@ -15,9 +15,9 @@ const property = makeProperty('adhoc-hist', '6666666');
 const title = `Historik-${rand}`;
 const renamed = `Historik-rettet-${rand}`;
 
-test.describe.serial('Adhoc drawer — Historik from events (#1575)', () => {
+test.describe.serial('Adhoc panel — Historik from events (#1575)', () => {
   test('editing a task shows an Edited row in its Historik', async ({ page }) => {
-    // Property create (SDK-backed) + task create + one edit round-trip + one drawer open.
+    // Property create (SDK-backed) + task create + one edit round-trip + one panel open.
     test.setTimeout(180000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.login();
@@ -28,16 +28,16 @@ test.describe.serial('Adhoc drawer — Historik from events (#1575)', () => {
 
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(title);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     // No recipients: the new task waits in Til fordeling (WS-O O7).
     await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(title)).toBeVisible({ timeout: UI_TIMEOUT });
 
     await adhocPage.openTask(title);
     await adhocPage.fillTitle(renamed);
-    await adhocPage.saveEditedDrawer();
+    await adhocPage.saveEditedPanel();
     await expect(adhocPage.row(renamed)).toBeVisible({ timeout: UI_TIMEOUT });
 
     // Gem keeps the panel open on the saved task; its Historik already holds the new event.
@@ -45,6 +45,6 @@ test.describe.serial('Adhoc drawer — Historik from events (#1575)', () => {
     const edited = adhocPage.historyRows().and(page.locator('[data-type="Edited"]'));
     await expect(edited).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(edited).toContainText(/Redigeret af dig|Edited by you/);
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 });

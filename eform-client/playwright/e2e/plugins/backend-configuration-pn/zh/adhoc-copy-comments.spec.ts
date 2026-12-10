@@ -44,19 +44,19 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await adhocPage.openNewTask();
     // Create mode has no comment section: comments need an existing task.
     await expect(adhocPage.commentSection()).toHaveCount(0);
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(sourceTitle);
     await adhocPage.fillDescription(description);
-    await adhocPage.createDrawerTag(tagName);
-    await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
-    await adhocPage.saveDrawer(true);
+    await adhocPage.createPanelTag(tagName);
+    await expect(adhocPage.panelSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
+    await adhocPage.savePanel(true);
     // No recipients: the task (and later its copies) waits in Til fordeling (WS-O O7).
     await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(sourceTitle)).toBeVisible({ timeout: UI_TIMEOUT });
   });
 
   test('a comment added in the panel is saved at once and is there after closing unsaved', async ({ page }) => {
-    // Login + two drawer opens (each a task re-fetch) + one comment post.
+    // Login + two panel opens (each a task re-fetch) + one comment post.
     test.setTimeout(120000);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.loginAndOpenAdhoc();
@@ -69,11 +69,11 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await expect(adhocPage.commentComposer()).toHaveValue('');
 
     // Close WITHOUT saving: the comment is already stored server-side.
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
 
     await adhocPage.openTask(sourceTitle);
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 
   test('copy "with comments" opens the copy in the panel with title, description, tag and comment', async ({ page }) => {
@@ -87,13 +87,13 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
 
     // The panel is on the copy: same title and content as the source.
     await expect(adhocPage.panel()).toHaveAttribute('data-mode', 'edit', { timeout: UI_TIMEOUT });
-    await expect(adhocPage.drawerTitleInput()).toHaveValue(sourceTitle);
-    await expect(adhocPage.drawerDescriptionTextarea()).toHaveValue(description);
-    await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(adhocPage.panelTitleInput()).toHaveValue(sourceTitle);
+    await expect(adhocPage.panelDescriptionTextarea()).toHaveValue(description);
+    await expect(adhocPage.panelSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
 
     await adhocPage.fillTitle(renamedCopyTitle);
-    await adhocPage.saveEditedDrawer();
+    await adhocPage.saveEditedPanel();
 
     // Both the source and the renamed copy are listed; the copy kept the tag.
     await expect(adhocPage.row(sourceTitle)).toHaveCount(1, { timeout: UI_TIMEOUT });
@@ -101,10 +101,10 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await expect(adhocPage.columnCell(renamedCopyTitle, 'title')).toContainText(tagName);
 
     // The copied comment is stored on the copy, not just shown in the panel.
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
     await adhocPage.openTask(renamedCopyTitle);
     await expect(adhocPage.commentTexts()).toHaveText([commentText], { timeout: UI_TIMEOUT });
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 
   test('copy "without comments" leaves the comments behind, and the copy survives closing the panel unsaved', async ({ page }) => {
@@ -115,11 +115,11 @@ test.describe.serial('Adhoc overblik — comments and copy (#1565)', () => {
     await adhocPage.selectTab('toDistribute');
 
     await adhocPage.copyTask(sourceTitle, false);
-    await expect(adhocPage.drawerTitleInput()).toHaveValue(sourceTitle);
+    await expect(adhocPage.panelTitleInput()).toHaveValue(sourceTitle);
     await expect(adhocPage.commentRows()).toHaveCount(0);
 
     // Reload to read what the server now holds.
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
     await page.reload();
     await adhocPage.mainListView().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await adhocPage.selectTab('toDistribute');

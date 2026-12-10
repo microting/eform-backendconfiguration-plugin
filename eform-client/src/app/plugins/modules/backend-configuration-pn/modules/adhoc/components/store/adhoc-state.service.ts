@@ -35,13 +35,13 @@ const SMART_SORT = 'smart';
  * `TaskManagementStateService`/`PlanningsStateService`: subscribes to the
  * `adhocState` slice's selectors, composes the wire-level
  * `AdhocTaskFiltersModel` from the current UI filters + pagination, and
- * exposes the sort/page/filter/column mutators the table + filters + drawer
+ * exposes the sort/page/filter/column mutators the table + filters + panel
  * components call.
  *
  * Also owns the reference-data caches (M5/F5 deviation from the plan's F1
  * projection: `AdhocTaskModel` carries ids only - no
  * propertyName/areaName/createdByName/tag or worker names) - the table and
- * drawer resolve display names from `properties`/`tags`
+ * panel resolve display names from `properties`/`tags`
  * (loaded once, global) and `getAreasForProperty`/`getWorkersForProperty`
  * (loaded lazily per property id, cached for the container's lifetime -
  * cleared via `resetReferenceData()` when the container initializes so a
@@ -210,7 +210,7 @@ export class AdhocStateService {
   // -----------------------------------------------------------------
   // Area mutations (area-management spec 2026-07-30). Each one ACTIVELY
   // refreshes the property's cache entry: adhoc-filters and the task
-  // drawer hold one-shot-subscribed copies, so invalidate-only would
+  // panel hold one-shot-subscribed copies, so invalidate-only would
   // leave stale dropdowns (spec, Angular design).
   // -----------------------------------------------------------------
 

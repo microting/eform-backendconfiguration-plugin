@@ -46,10 +46,10 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await adhocPage.goToAdhoc();
     for (const title of [taskA, taskB, taskC]) {
       await adhocPage.openNewTask();
-      await adhocPage.selectDrawerProperty(property.name);
+      await adhocPage.selectPanelProperty(property.name);
       await adhocPage.fillTitle(title);
-      await adhocPage.assignDrawerWorker(worker.surname as string);
-      await adhocPage.saveDrawer(true);
+      await adhocPage.assignPanelWorker(worker.surname as string);
+      await adhocPage.savePanel(true);
     }
     await expect(adhocPage.row(taskC)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(adhocPage.columnCell(taskA, 'folder')).toContainText('Uden mappe');

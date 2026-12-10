@@ -18,7 +18,7 @@ import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page
  * (an occasional 500 from `create-device-user`, tolerated by closing the
  * dialog manually); the seed test below asserts the row actually landed in
  * the property-workers table before proceeding, so a failed seed fails
- * fast here rather than surfacing as an unrelated drawer assertion.
+ * fast here rather than surfacing as an unrelated panel assertion.
  */
 const BASE_URL = 'http://localhost:4200';
 const rand = generateRandmString(8).toLowerCase();
@@ -36,7 +36,7 @@ const worker: PropertyWorker = {
   properties: [property.name],
 };
 const tagName = `adhoc-tag-${rand}`;
-const taskTitle = `Adhoc-Drawer-Task-${rand}`;
+const taskTitle = `Adhoc-Panel-Task-${rand}`;
 
 async function login(page: import('@playwright/test').Page): Promise<void> {
   await page.goto(BASE_URL);
@@ -49,7 +49,7 @@ async function login(page: import('@playwright/test').Page): Promise<void> {
 const deadline = new Date();
 deadline.setDate(deadline.getDate() + 20);
 
-test.describe.serial('Adhoc overblik — new task drawer (all sections)', () => {
+test.describe.serial('Adhoc overblik — new task panel (all sections)', () => {
   test('seed: property + assigned worker + tag', async ({ page }) => {
     test.setTimeout(180000);
     await login(page);
@@ -75,21 +75,21 @@ test.describe.serial('Adhoc overblik — new task drawer (all sections)', () => 
     await adhocPage.openNewTask();
 
     // "Ejendom og opgave" (expanded by default).
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(taskTitle);
     await adhocPage.setUrgent(true);
-    await adhocPage.createDrawerTag(tagName);
-    await expect(adhocPage.drawerSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: 10000 });
+    await adhocPage.createPanelTag(tagName);
+    await expect(adhocPage.panelSelectedTagChips().filter({ hasText: tagName })).toBeVisible({ timeout: 10000 });
 
     // Tildelt: the worker is a recipient, so the task is created and sent at once (it lands in Åbne).
     // M6: no Kun tildelte/Alle control on the web (D-11 is app-only), so the #1331 toggle checks are gone.
-    await adhocPage.assignDrawerWorker(worker.name as string);
+    await adhocPage.assignPanelWorker(worker.name as string);
 
     // Udfør senest: "Sæt dato" and the week-numbered month, a month or more ahead.
-    await adhocPage.pickDrawerDeadline(deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate());
+    await adhocPage.pickPanelDeadline(deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate());
 
     await expect(page.locator('#adhocPanelCreate')).toContainText('Opret og udsend');
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
