@@ -56,11 +56,11 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(taskTitle);
     // With a recipient the task is sent at once and is open (ny); without one it would wait in Til fordeling.
-    await adhocPage.assignDrawerWorker(performer.name as string);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.assignPanelWorker(performer.name as string);
+    await adhocPage.savePanel(true);
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
@@ -86,14 +86,14 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     // The picked performer is the completer: the task the side panel loads names them (the old Historik page's
     // "Udført af" column showed the same `completedByName`). The panel's Historik rows name the signed-in actor.
     // The panel is still open on the task after Markér udført: close it, so the row click below loads it again.
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
     const taskLoaded = adhocPage.waitForAdhocApi('open the completed task', 'GET', '\\d+');
     ignoreUnhandledRejections(taskLoaded);
     await adhocPage.openTask(taskTitle);
     const viewed = await (await taskLoaded).json();
     expect(viewed?.model?.completedByName).toContain(performer.name as string);
     await expect(adhocPage.historyRows().and(page.locator('[data-type="Completed"]'))).toBeVisible({ timeout: 15000 });
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 
   test('archive from the side panel on Udførte — appears under Arkiverede', async ({ page }) => {

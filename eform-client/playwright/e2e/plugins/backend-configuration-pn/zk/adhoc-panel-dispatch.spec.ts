@@ -48,11 +48,11 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await adhocPage.search(rand);
 
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(title);
     await expect(page.locator('#adhocCreateHint')).toContainText('Uden modtagere lander opgaven i Til fordeling.');
     await expect(page.locator('#adhocPanelCreate')).toContainText('Opret opgave');
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     await expect(page.locator('.toast-success .toast-message').first()).toContainText(`"${title}" ligger i Til fordeling.`, { timeout: UI_TIMEOUT });
     await expect(page.locator('#adhocToDistributeBadge')).toHaveText('1', { timeout: UI_TIMEOUT });
 
@@ -63,7 +63,7 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     // Gem: the draft bar shows while the title differs, and the save writes an Edited event.
     await adhocPage.fillTitle(renamed);
     await expect(page.locator('#adhocDraftBar')).toContainText('Ændringer er ikke gemt');
-    await adhocPage.saveEditedDrawer();
+    await adhocPage.saveEditedPanel();
     await expect(adhocPage.historyRows().and(page.locator('[data-type="Edited"]'))).toContainText('Redigeret af dig kl.', { timeout: UI_TIMEOUT });
 
     // A deadline alone is not enough: Udsend needs a recipient (advisory hint on fordel).
@@ -72,7 +72,7 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await expect(page.locator('#adhocDispatchBtn')).toContainText('Udsend opgave');
     await expect(page.locator('#adhocDispatchHint')).toContainText('Vælg modtagere under Tildelt og en frist under Udfør senest.');
 
-    await adhocPage.assignDrawerWorker(worker.surname as string);
+    await adhocPage.assignPanelWorker(worker.surname as string);
     await expect(adhocPage.pendingSummary()).toContainText('Nye:');
     await expect(adhocPage.pendingSummary()).toContainText(worker.surname as string);
 
@@ -113,7 +113,7 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await adhocPage.openTask(renamed);
     await expect(adhocPage.commentTexts()).toHaveText([comment], { timeout: UI_TIMEOUT });
     await expect(adhocPage.historyRows().and(page.locator('[data-type="Redispatched"]'))).toContainText(/med kommentar$/);
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
 
     await adhocPage.createFolder(folder);
     await adhocPage.openTask(renamed);
@@ -138,7 +138,7 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await second.search(rand);
     await second.openTask(renamed);
     await second.fillTitle(`Skiftet af en anden ${rand}`);
-    await second.saveEditedDrawer();
+    await second.saveEditedPanel();
     await otherPage.close();
 
     const mine = `Mit forslag ${rand}`;
@@ -148,11 +148,11 @@ test.describe.serial('Adhoc M6 side panel — Udsend', () => {
     await expect(conflictToasts).toHaveCount(1, { timeout: UI_TIMEOUT });
     await expect(conflictToasts).toContainText('Opgaven er ændret af en anden. Dine ændringer er bevaret');
     // The draft survived the conflict: still my title, still unsaved.
-    await expect(first.drawerTitleInput()).toHaveValue(mine);
+    await expect(first.panelTitleInput()).toHaveValue(mine);
     await expect(page.locator('#adhocDraftBar')).toBeVisible();
 
     // Gem again goes through on the new version.
-    await first.saveEditedDrawer();
+    await first.saveEditedPanel();
     await expect(first.row(mine)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(page.locator('#adhocDraftBar')).toHaveCount(0);
   });

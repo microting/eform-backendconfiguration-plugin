@@ -157,7 +157,7 @@ export function adhocAssigneeText(row: AdhocTaskModel, workers: AdhocWorkerModel
   return row.executionRule === 1 ? everyoneLabel : '';
 }
 
-/** AdhocEventType (base enum numbers, spec §14) -> its name; also the `data-type` of a row in a task's event list (the drawer's Historik). */
+/** AdhocEventType (base enum numbers, spec §14) -> its name; also the `data-type` of a row in a task's event list (the panel's Historik). */
 export const ADHOC_EVENT_TYPE_NAMES: Record<number, string> = {
   1: 'Created',
   2: 'Submitted',

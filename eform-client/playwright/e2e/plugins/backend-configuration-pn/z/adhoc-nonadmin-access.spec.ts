@@ -45,7 +45,7 @@ const USER_PASSWORD = 'Secret_password_2026!';
 const SIDEBAR_TIMEOUT = 30000;
 const rand = generateRandmString(8).toLowerCase();
 
-// Re-uses the existing image fixture (the drawer's file input is
+// Re-uses the existing image fixture (the panel's file input is
 // `accept="image/*"`); there is no adhoc-specific fixture tree, and
 // `p/calendar-copy.spec.ts` / `w/calendar-attachments*.spec.ts` already
 // resolve this same directory from other shards.
@@ -292,9 +292,9 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
     await adhocPage.goToAdhoc();
 
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
     await adhocPage.fillTitle(taskTitle);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.savePanel(true);
     // No recipients: the task waits in Til fordeling (WS-O O7).
     await adhocPage.selectTab('toDistribute');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
@@ -320,7 +320,7 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
 
     await expect(adhocPage.photoThumbs()).toHaveCount(1, { timeout: 20000 });
     // The upload applied at once: nothing to save.
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
@@ -354,7 +354,7 @@ test.describe.serial('Adhoc overblik — non-admin access under enforcement', ()
 
     // Collect EVERY photo-endpoint response for the whole test: the
     // thumbnail's `authImage` pipe fetches the same guarded URL when the
-    // drawer opens, before the click below, so a 403 there would end the
+    // panel opens, before the click below, so a 403 there would end the
     // session before the explicit open ever happened.
     const photoStatuses: number[] = [];
     page.on('response', (r) => {
