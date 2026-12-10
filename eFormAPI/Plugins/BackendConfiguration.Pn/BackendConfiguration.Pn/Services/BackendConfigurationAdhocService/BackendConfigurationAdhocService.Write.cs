@@ -187,15 +187,17 @@ public partial class BackendConfigurationAdhocService
     /// The create's events (§14): Created, plus Dispatched with the recipients when a web create sends the task out.
     /// A locked create (J3) is Submitted, plus RuleApplied when anything was stripped. A create that sends the task to
     /// someone queues Assigned for its effective recipients (§15), keyed on the Created (app) or Dispatched (web) event;
-    /// a submission queues nothing (its push to the leaders is phase 4).
+    /// a submission queues SubmittedToLeaders (push or e-mail), keyed on the Submitted event.
     /// </summary>
     private async Task AppendCreatedAsync(AdhocAccess access, AdhocTaskEntity task, AdhocTransition transition,
         List<int> siteIds, List<int> groupIds, List<string>? stripped = null)
     {
         if (transition == AdhocTransition.CreateAppLocked)
         {
-            await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId, AdhocEventType.Submitted);
+            var submitted = await AdhocEvents.AppendAsync(dbContext, access, task.Id, task.PropertyId,
+                AdhocEventType.Submitted);
             await AppendRuleAppliedAsync(access, task, stripped ?? []);
+            await QueueSubmittedAsync(access, task, submitted);
             return;
         }
 

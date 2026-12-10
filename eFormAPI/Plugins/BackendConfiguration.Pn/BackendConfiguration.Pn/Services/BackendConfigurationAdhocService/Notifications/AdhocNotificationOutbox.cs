@@ -12,6 +12,15 @@ using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
+
+/// <summary>
+/// One recipient of a trigger: a push to <paramref name="SiteId"/>'s Adhoc app, or an e-mail to
+/// <paramref name="Email"/> (the leader's address; <paramref name="UserId"/> the matching web user, if any), sent at
+/// once or, with <paramref name="Summary"/>, held for the daily summary.
+/// </summary>
+public sealed record AdhocRecipient(int SiteId, AdhocNotificationChannel Channel, string? Email = null,
+    int? UserId = null, bool Summary = false);
 
 /// <summary>
 /// The push outbox (spec §15, decision J10): one Pending AdhocNotifications row per recipient site, written in the
@@ -22,6 +31,9 @@ public static class AdhocNotificationOutbox
 {
     public const string Danish = "da";
     public const string English = "en";
+
+    /// <summary>DeviceTokens.AppId of the Adhoc app: Adhoc pushes go only to these tokens.</summary>
+    public const string AdhocAppId = "adhoc";
 
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);
 
@@ -182,26 +194,42 @@ public static class AdhocNotificationOutbox
     public static IReadOnlyList<string> SupportedLanguages { get; } = TextsByLanguage.Keys.ToList();
 
     /// <summary>
-    /// Queues one Pending push per site in <paramref name="recipientSiteIds"/>, skipping the actor's own sites and
-    /// keys that already exist (removed rows included: the unique index covers them). A no-op while
-    /// <see cref="AdhocSettings.IsDispatchPushEnabledAsync"/> is false, so no backlog builds up while push is off.
+    /// Queues one Pending push per site in <paramref name="recipientSiteIds"/>, keyed on <paramref name="eventId"/>;
+    /// see the <see cref="AdhocRecipient"/> overload.
     /// </summary>
+    public static Task EnqueueAsync(BackendConfigurationPnDbContext db, AdhocAccess access,
+        AdhocNotificationType type, AdhocTaskEntity task, int eventId, IEnumerable<int> recipientSiteIds,
+        DateTime nowUtc, Func<IReadOnlyCollection<int>, Task<Dictionary<int, string>>>? languages = null) =>
+        EnqueueAsync(db, access, type, task, eventId.ToString(),
+            recipientSiteIds.Select(site => new AdhocRecipient(site, AdhocNotificationChannel.Push)), nowUtc,
+            languages);
+
+    /// <summary>
+    /// Queues one Pending row per recipient site, skipping the actor's own sites and keys that already exist (removed
+    /// rows included: the unique index covers them). A site listed twice keeps its first entry, so one recipient gets
+    /// either a push or an e-mail for a trigger, never both (both channels share the key). A no-op while
+    /// <see cref="AdhocSettings.IsDispatchPushEnabledAsync"/> is false, so no backlog builds up while push is off.
+    /// Push and per-event e-mail rows are due at <paramref name="nowUtc"/>, summary e-mail rows at
+    /// <paramref name="summaryAtUtc"/>.
+    /// </summary>
+    /// <param name="discriminator">The last part of the dedupe key (§15): an event id, a comment id, ….</param>
     /// <param name="languages">
     /// Looks up the SDK language codes of the recipient sites (a missing site is Danish); only called when there is
     /// something to queue, so a tenant with push off never asks the SDK.
     /// </param>
     public static async Task EnqueueAsync(BackendConfigurationPnDbContext db, AdhocAccess access,
-        AdhocNotificationType type, AdhocTaskEntity task, int eventId, IEnumerable<int> recipientSiteIds,
-        DateTime nowUtc, Func<IReadOnlyCollection<int>, Task<Dictionary<int, string>>>? languages = null)
+        AdhocNotificationType type, AdhocTaskEntity task, string discriminator, IEnumerable<AdhocRecipient> recipients,
+        DateTime nowUtc, Func<IReadOnlyCollection<int>, Task<Dictionary<int, string>>>? languages = null,
+        DateTime? summaryAtUtc = null)
     {
-        var sites = Recipients(access, recipientSiteIds);
-        if (sites.Count == 0 || !await AdhocSettings.IsDispatchPushEnabledAsync(db))
+        var bySite = Recipients(access, recipients);
+        if (bySite.Count == 0 || !await AdhocSettings.IsDispatchPushEnabledAsync(db))
         {
             return;
         }
 
-        var languageBySite = languages == null ? null : await languages(sites);
-        var keys = sites.ToDictionary(site => DedupeKey(type, task.Id, site, eventId));
+        var languageBySite = languages == null ? null : await languages(bySite.Keys.ToList());
+        var keys = bySite.Values.ToDictionary(r => DedupeKey(type, task.Id, r.SiteId, discriminator));
         var keyList = keys.Keys.ToList();
         var existing = (await db.AdhocNotifications.AsNoTracking()
                 .Where(n => keyList.Contains(n.DedupeKey))
@@ -209,30 +237,74 @@ public static class AdhocNotificationOutbox
                 .ToListAsync())
             .ToHashSet();
 
-        foreach (var (key, site) in keys.Where(k => !existing.Contains(k.Key)))
+        foreach (var (key, recipient) in keys.Where(k => !existing.Contains(k.Key)))
         {
-            var (title, body) = Render(type, access.Actor.Name, task.Title,
-                languageBySite?.GetValueOrDefault(site));
+            var language = languageBySite?.GetValueOrDefault(recipient.SiteId);
+            var summary = recipient.Channel == AdhocNotificationChannel.Email && recipient.Summary;
             await new AdhocNotification
             {
                 Type = type,
                 AdhocTaskId = task.Id,
-                RecipientSiteId = site,
-                Channel = AdhocNotificationChannel.Push,
-                PayloadJson = JsonSerializer.Serialize(new { title, body }, PayloadJson),
+                RecipientSiteId = recipient.SiteId,
+                RecipientUserId = recipient.UserId,
+                Channel = recipient.Channel,
+                PayloadJson = Payload(type, recipient, access.Actor.Name, task.Title, language),
                 Status = AdhocNotificationStatus.Pending,
                 Attempts = 0,
-                NextAttemptAt = nowUtc,
+                NextAttemptAt = summary ? summaryAtUtc ?? nowUtc : nowUtc,
                 DedupeKey = key,
             }.Create(db);
         }
     }
 
     /// <summary>
-    /// The live, distinct recipient sites minus the actor's own (J10: nobody is notified of their own action).
+    /// The row payload: push <c>{title, body}</c>; per-event e-mail <c>{mode:"event", to, title, body}</c> (title =
+    /// subject); summary e-mail <c>{mode:"summary", to, subject, line}</c>, the subject keeping {n} for the service.
     /// </summary>
-    private static List<int> Recipients(AdhocAccess access, IEnumerable<int> recipientSiteIds) =>
-        recipientSiteIds.Where(site => site > 0 && !access.IsOwnSite(site)).Distinct().Order().ToList();
+    private static string Payload(AdhocNotificationType type, AdhocRecipient recipient, string actorName,
+        string taskTitle, string? language)
+    {
+        if (recipient.Channel == AdhocNotificationChannel.Push)
+        {
+            var (title, body) = Render(type, actorName, taskTitle, language);
+            return JsonSerializer.Serialize(new { title, body }, PayloadJson);
+        }
+
+        if (recipient.Summary)
+        {
+            var (subject, line) = RenderSummaryParts(actorName, taskTitle, language);
+            return JsonSerializer.Serialize(new { mode = "summary", to = recipient.Email, subject, line }, PayloadJson);
+        }
+
+        var (mailSubject, text) = RenderSubmittedEmail(actorName, taskTitle, language);
+        return JsonSerializer.Serialize(new { mode = "event", to = recipient.Email, title = mailSubject, body = text },
+            PayloadJson);
+    }
+
+    /// <summary>The next local <see cref="UserNotificationPreferenceDefaults.DailySummaryMinutes"/> strictly after now, in UTC.</summary>
+    public static DateTime NextSummaryUtc(DateTime nowUtc, TimeZoneInfo zone)
+    {
+        var today = AdhocDeadline.Today(nowUtc, zone);
+        var at = AdhocDeadline.EffectiveUtc(today, UserNotificationPreferenceDefaults.DailySummaryMinutes, zone);
+        return at > nowUtc
+            ? at
+            : AdhocDeadline.EffectiveUtc(today.AddDays(1), UserNotificationPreferenceDefaults.DailySummaryMinutes, zone);
+    }
+
+    /// <summary>
+    /// The live recipients by site, the first entry per site, minus the actor's own sites (J10: nobody is notified of
+    /// their own action).
+    /// </summary>
+    private static Dictionary<int, AdhocRecipient> Recipients(AdhocAccess access, IEnumerable<AdhocRecipient> recipients)
+    {
+        var bySite = new Dictionary<int, AdhocRecipient>();
+        foreach (var recipient in recipients.Where(r => r.SiteId > 0 && !access.IsOwnSite(r.SiteId)).OrderBy(r => r.SiteId))
+        {
+            bySite.TryAdd(recipient.SiteId, recipient);
+        }
+
+        return bySite;
+    }
 
     /// <summary>
     /// The entry of <see cref="SupportedLanguages"/> for an SDK language code: missing or "da…" = Danish (today's
@@ -303,5 +375,9 @@ public static class AdhocNotificationOutbox
 
     /// <summary>§15: {type}:{taskId}:{recipient}:{eventId}, the recipient as "s{siteId}".</summary>
     public static string DedupeKey(AdhocNotificationType type, int taskId, int siteId, int eventId) =>
-        $"{(int)type}:{taskId}:s{siteId}:{eventId}";
+        DedupeKey(type, taskId, siteId, eventId.ToString());
+
+    /// <summary>§15: {type}:{taskId}:s{siteId}:{discriminator}.</summary>
+    public static string DedupeKey(AdhocNotificationType type, int taskId, int siteId, string discriminator) =>
+        $"{(int)type}:{taskId}:s{siteId}:{discriminator}";
 }

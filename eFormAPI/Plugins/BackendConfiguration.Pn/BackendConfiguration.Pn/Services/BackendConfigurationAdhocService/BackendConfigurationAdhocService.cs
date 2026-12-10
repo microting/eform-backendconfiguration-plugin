@@ -63,7 +63,8 @@ public partial class BackendConfigurationAdhocService(
     IWorkerTagMembershipService tagMembership,
     IAdhocFolderService folders,
     IAdhocRuleEvaluator rules,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    Notifications.IAdhocLeaderEmailResolver? leaderEmails = null)
     : IBackendConfigurationAdhocService
 {
     /// <summary>

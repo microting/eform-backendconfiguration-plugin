@@ -26,13 +26,15 @@ public static class AdhocTestKit
     /// </summary>
     public static BackendConfigurationAdhocService CreateSut(BackendConfigurationPnDbContext db,
         IEFormCoreService? core = null, IAdhocPhotoStorage? photos = null, IWorkerTagMembershipService? tags = null,
-        TimeProvider? clock = null, IAdhocRuleEvaluator? rules = null)
+        TimeProvider? clock = null, IAdhocRuleEvaluator? rules = null,
+        BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver?
+            leaderEmails = null)
     {
         var access = new AdhocAccessResolver(db);
         tags ??= NoGroups();
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
             photos ?? new FakeAdhocPhotoStorage(), access, tags, new AdhocFolderService(db, access),
-            rules ?? new AdhocRuleEvaluator(db, tags), clock);
+            rules ?? new AdhocRuleEvaluator(db, tags), clock, leaderEmails);
     }
 
     /// <summary>

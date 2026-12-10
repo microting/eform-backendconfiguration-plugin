@@ -178,4 +178,18 @@ public class AdhocNotificationTextsTests
             AdhocNotificationOutbox.Render(AdhocNotificationType.Overdue, Actor, Title, "da"));
         Assert.That(ex!.Message, Does.Contain("Overdue is rendered by the service plugin (AdhocOverdueTexts)."));
     }
+
+    // The daily summary is due at the next 07:00 in the tenant zone, strictly after now.
+    [TestCase("2026-12-10T10:00:00Z", "2026-12-11T06:00:00Z")]
+    [TestCase("2026-12-10T05:59:00Z", "2026-12-10T06:00:00Z")]
+    [TestCase("2026-12-10T06:00:00Z", "2026-12-11T06:00:00Z")]
+    [TestCase("2026-07-01T04:00:00Z", "2026-07-01T05:00:00Z")]
+    [TestCase("2026-10-24T20:00:00Z", "2026-10-25T06:00:00Z")]
+    public void NextSummaryUtc_IsTheNext0700Local(string now, string expected)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
+        var parse = (string v) => DateTime.Parse(v, null, System.Globalization.DateTimeStyles.AdjustToUniversal);
+
+        Assert.That(AdhocNotificationOutbox.NextSummaryUtc(parse(now), zone), Is.EqualTo(parse(expected)));
+    }
 }

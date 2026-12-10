@@ -152,6 +152,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
         services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
             Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
+        // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
+            Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
         // Adhoc M6 (S5): the submit-only rule.
         services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleEvaluator,
             Services.BackendConfigurationAdhocService.Rules.AdhocRuleEvaluator>();
