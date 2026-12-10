@@ -7,7 +7,7 @@ import {MatIcon} from '@angular/material/icon';
 import {MtxGrid, MtxGridColumn} from '@ng-matero/extensions/grid';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {NotificationLogRowModel} from '../../../../models';
-import {TimelineEntry, buildTimeline, stateMeta} from '../../notifications.helpers';
+import {TimelineEntry, buildTimeline, isRowToggleClick, stateMeta} from '../../notifications.helpers';
 
 /**
  * The notification rows: server-side paging and sorting (the page re-queries), a status chip with the last error code,
@@ -78,9 +78,7 @@ export class NotificationsTableComponent {
 
   /** A click anywhere on the row toggles it, unless it hit a link or control (the chevron too) or ended a selection. */
   onRowClick({event, index}: {event: MouseEvent; index: number}): void {
-    const target = event.target as Element | null;
-    const onControl = target?.closest('a, button, input, select, textarea, label, [role="button"]');
-    if (!onControl && !window.getSelection()?.toString()) {
+    if (isRowToggleClick(event)) {
       this.toggle(index);
     }
   }

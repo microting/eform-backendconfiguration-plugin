@@ -1,18 +1,35 @@
-import {describe, it, expect} from 'vitest';
-import {NotificationLogRowModel, NotificationLogWorkerModel, NotificationState} from '../../models';
+import {describe, it, expect, vi} from 'vitest';
+import {
+  NotificationDispatchKind,
+  NotificationDispatchOutcome,
+  NotificationLogRowModel,
+  NotificationLogWorkerModel,
+  NotificationState,
+} from '../../models';
 import {
   CHART,
   CHART_MIN_LABEL_PX,
+  KIND_FILTER_OPTIONS,
+  MAX_DEVICE_DOTS,
+  OUTCOME_FILTER_OPTIONS,
+  SEND_LOG_PERIOD_OPTIONS,
   buildTimeline,
   chartFontSize,
   chartLabelStep,
   chartModel,
+  deviceDots,
+  deviceIcon,
   initials,
+  isRowToggleClick,
+  silentBars,
+  kindMeta,
   niceMax,
+  outcomeMeta,
   periodStartUtc,
   stateMeta,
   statesOf,
   stripTone,
+  untriedDevices,
   workerHealth,
 } from './notifications.helpers';
 
@@ -166,5 +183,78 @@ describe('notification dashboard helpers', () => {
       expect(initials('Mette Kjær Jensen')).toBe('MK');
       expect(initials(null)).toBe('?');
     });
+  });
+});
+
+describe('send log helpers', () => {
+  const counts = (deviceCount: number, successCount: number, failureCount: number, prunedCount = 0) =>
+    ({deviceCount, successCount, failureCount, prunedCount});
+
+  it('offers 7 to 365 days, and never says "delivered"', () => {
+    expect(SEND_LOG_PERIOD_OPTIONS.map((o) => o.days)).toEqual([7, 14, 30, 90, 365]);
+    const labels = [...OUTCOME_FILTER_OPTIONS.map((o) => o.label), ...KIND_FILTER_OPTIONS.map((o) => o.label)];
+    expect(labels.join(' ')).not.toMatch(/deliver/i);
+    expect(outcomeMeta(NotificationDispatchOutcome.AllAccepted)).toMatchObject({label: 'Accepted by Firebase', tone: 'sent'});
+    expect(outcomeMeta(NotificationDispatchOutcome.Partial).tone).toBe('expired');
+    expect(outcomeMeta(NotificationDispatchOutcome.AllFailed).tone).toBe('failed');
+    expect(outcomeMeta(NotificationDispatchOutcome.NoDevices).label).toBe('No device');
+  });
+
+  it('labels every kind and keeps silent calendar pushes out of the kind filter', () => {
+    expect(kindMeta(NotificationDispatchKind.TaskReminder)).toEqual({label: 'Task reminder', icon: 'alarm', silent: false});
+    expect(kindMeta(NotificationDispatchKind.CalendarChangeSilent).silent).toBe(true);
+    expect(kindMeta(99 as NotificationDispatchKind).label).toBe('99');
+    expect(KIND_FILTER_OPTIONS.map((o) => o.kind)).not.toContain(NotificationDispatchKind.CalendarChangeSilent);
+    expect(KIND_FILTER_OPTIONS).toHaveLength(7);
+  });
+
+  it('draws one dot per device: accepted, failed, pruned, never tried', () => {
+    expect(deviceDots(counts(5, 2, 2, 1))).toEqual(['ok', 'ok', 'err', 'warn', 'none']);
+    expect(deviceDots(counts(0, 0, 0))).toEqual([]);
+    expect(deviceDots(counts(MAX_DEVICE_DOTS + 1, MAX_DEVICE_DOTS + 1, 0))).toEqual([]); // too many: counts only
+    expect(untriedDevices(counts(5, 2, 2))).toBe(1);
+    expect(untriedDevices(counts(1, 1, 1))).toBe(0);
+  });
+
+  it('picks a device icon from the model and platform', () => {
+    expect(deviceIcon('android', 'Galaxy Tab A8')).toBe('tablet_android');
+    expect(deviceIcon('ios', 'iPhone 14')).toBe('smartphone');
+    expect(deviceIcon(null, null)).toBe('devices_other');
+  });
+});
+
+describe('silentBars', () => {
+  const days = (n: number) => Array.from({length: n}, (_, i) => ({
+    day: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), dispatches: 1, accepted: 1, failed: 0,
+  }));
+
+  it('keeps one bar per day up to 90 days', () => {
+    expect(silentBars(days(90))).toHaveLength(90);
+    expect(silentBars(days(90)).every((b) => !b.week)).toBe(true);
+  });
+
+  it('sums 365 days into 53 weeks labelled by their first day', () => {
+    const bars = silentBars(days(365));
+    expect(bars).toHaveLength(53);
+    expect(bars[0]).toEqual({day: '2026-01-01', week: true, dispatches: 7, accepted: 7, failed: 0});
+    expect(bars[1].day).toBe('2026-01-08');
+    expect(bars[52].dispatches).toBe(1);
+    expect(bars.reduce((n, b) => n + b.dispatches, 0)).toBe(365);
+  });
+});
+
+describe('isRowToggleClick', () => {
+  const clickOn = (el: Element) => ({target: el} as unknown as MouseEvent);
+
+  it('toggles on a plain cell, not on a control or after a text selection', () => {
+    const td = document.createElement('td');
+    const button = document.createElement('button');
+    const icon = document.createElement('span');
+    button.appendChild(icon);
+    expect(isRowToggleClick(clickOn(td))).toBe(true);
+    expect(isRowToggleClick(clickOn(icon))).toBe(false);
+    const getSelection = vi.spyOn(window, 'getSelection').mockReturnValue({toString: () => 'x'} as Selection);
+    expect(isRowToggleClick(clickOn(td))).toBe(false);
+    getSelection.mockRestore();
   });
 });

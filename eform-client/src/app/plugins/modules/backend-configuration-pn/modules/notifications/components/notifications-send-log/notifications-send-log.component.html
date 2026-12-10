@@ -1,0 +1,230 @@
+<p class="sl-info" id="sendLogInfo">
+  <mat-icon aria-hidden="true">info</mat-icon>
+  {{ 'The send log covers every push message of the last year, per worker and device. "Accepted by Firebase" means Firebase took the message – not that it reached the phone.' | translate }}
+</p>
+
+<div class="nf-filters sl-filters">
+  <mat-form-field>
+    <mat-label>{{ 'Period' | translate }}</mat-label>
+    <mtx-select id="sendLogPeriodFilter" [items]="periods" bindValue="days" [clearable]="false" [searchable]="false"
+                [(ngModel)]="filters.periodDays" (ngModelChange)="onFiltersChanged()">
+      <ng-template ng-label-tmp ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+    </mtx-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Worker' | translate }}</mat-label>
+    <mtx-select id="sendLogWorkerFilter" [items]="workers" bindValue="id" bindLabel="name" [multiple]="true"
+                [(ngModel)]="filters.sdkSiteIds" (ngModelChange)="onFiltersChanged()"></mtx-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Type' | translate }}</mat-label>
+    <mtx-select id="sendLogKindFilter" [items]="kindOptions" bindValue="kind" [multiple]="true" [searchable]="false"
+                [(ngModel)]="filters.kinds" (ngModelChange)="onFiltersChanged()">
+      <ng-template ng-label-tmp let-item="item" let-clear="clear">
+        <ng-container *ngTemplateOutlet="chipLabel; context: {$implicit: item, clear: clear}"></ng-container>
+      </ng-template>
+      <ng-template ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+    </mtx-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Outcome' | translate }}</mat-label>
+    <mtx-select id="sendLogOutcomeFilter" [items]="outcomeOptions" bindValue="outcome" [multiple]="true"
+                [searchable]="false" [(ngModel)]="filters.outcomes" (ngModelChange)="onFiltersChanged()">
+      <ng-template ng-label-tmp let-item="item" let-clear="clear">
+        <ng-container *ngTemplateOutlet="chipLabel; context: {$implicit: item, clear: clear}"></ng-container>
+      </ng-template>
+      <ng-template ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+    </mtx-select>
+  </mat-form-field>
+</div>
+
+<!-- The label of a chosen option in the multi-selects: translated text and a clear "×". -->
+<ng-template #chipLabel let-item let-clear="clear">
+  <span class="ng-value-label">{{ item.label | translate }}</span>
+  <span class="ng-value-icon right" (click)="clear(item)" aria-hidden="true">×</span>
+</ng-template>
+
+<div class="sl-toolbar">
+  <mat-slide-toggle id="sendLogShowSilent" [checked]="showSilent" (change)="onSilentToggle($event.checked)">
+    {{ 'Show silent messages' | translate }}
+  </mat-slide-toggle>
+  <span class="sl-count" id="sendLogResultCount">{{ '{{count}} sends' | translate: {count: total} }}</span>
+</div>
+
+@if (showSilent) {
+  <section class="sl-silent" id="sendLogSilent" [attr.aria-label]="'Silent calendar pushes per day' | translate">
+    <h3>{{ 'Silent calendar pushes per day' | translate }}</h3>
+    @if (silent) {
+      @if (silent.dispatches === 0) {
+        <p class="sl-muted" id="sendLogSilentEmpty">{{ 'No silent pushes in this period' | translate }}</p>
+      } @else {
+        <p class="sl-silent-sum" id="sendLogSilentTotals">
+          {{ '{{dispatches}} silent pushes, {{accepted}} accepted by Firebase, {{failed}} failed' | translate: {dispatches: silent.dispatches, accepted: silent.accepted, failed: silent.failed} }}
+        </p>
+        <div class="sl-strip" role="list">
+          @for (bar of silentBars; track bar.day) {
+            @let date = bar.week ? ('Week of {{date}}' | translate: {date: (bar.day | date: 'dd.MM.yyyy')}) : (bar.day | date: 'dd.MM.yyyy');
+            @let label = '{{date}}: {{dispatches}} silent pushes, {{accepted}} accepted, {{failed}} failed' | translate: {date: date, dispatches: bar.dispatches, accepted: bar.accepted, failed: bar.failed};
+            <span class="sl-bar" role="listitem" [class.sl-bar--err]="bar.failed > 0" [attr.title]="label"
+                  [attr.aria-label]="label">
+              <i [style.height.%]="silentBarHeight(bar.dispatches)"></i>
+            </span>
+          }
+        </div>
+        <div class="sl-strip-axis">
+          <span>{{ silentBars[0]?.day | date: 'dd.MM' }}</span>
+          @if (silentBars[0]?.week) {
+            <span>{{ 'One bar = one week' | translate }}</span>
+          }
+          <span>{{ silentBars[silentBars.length - 1]?.day | date: 'dd.MM' }}</span>
+        </div>
+        <p class="sl-muted">{{ 'Silent pushes are counted per UTC day.' | translate }}</p>
+      }
+    }
+  </section>
+}
+
+<!-- Server-side paging and sorting (dispatchedAtUtc only). Expansion: the same pattern as the overview table (see
+     notifications-table.component.html); the device detail is fetched on first open. -->
+<mtx-grid
+  id="sendLogGrid"
+  [data]="rows"
+  [length]="total"
+  [loading]="loading"
+  [columns]="columns"
+  [cellTemplate]="{expand: expandTpl, dispatchedAtUtc: timeTpl, kind: kindTpl, title: titleTpl, workerName: workerTpl, propertyName: propertyTpl, devices: devicesTpl, outcome: outcomeTpl}"
+  [pageOnFront]="false"
+  [pageIndex]="pageIndex"
+  [pageSize]="pageSize"
+  [pageSizeOptions]="[10, 25, 50, 100]"
+  [sortOnFront]="false"
+  sortActive="dispatchedAtUtc"
+  [sortDirection]="sortDirection"
+  [sortDisableClear]="true"
+  [expandable]="true"
+  [expansionTemplate]="expansionTpl"
+  [showToolbar]="false"
+  [showColumnMenuButton]="false"
+  [rowStriped]="false"
+  (page)="onPage($event)"
+  (sortChange)="onSort($event)"
+  (rowClick)="onRowClick($event)"
+  noResultText="{{ 'No sends in this period' | translate }}">
+</mtx-grid>
+
+<ng-template #expandTpl let-row let-index="index">
+  @let expanded = isExpanded(index);
+  <button mat-icon-button type="button" class="nt-expand"
+    [attr.id]="'sendLogExpand-' + row.id"
+    [attr.aria-expanded]="expanded"
+    [attr.aria-controls]="expanded ? 'sendLogDevices-' + row.id : null"
+    [attr.aria-label]="(expanded ? 'Hide devices' : 'Show devices') | translate"
+    (click)="toggle(index)">
+    <mat-icon aria-hidden="true">{{ expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+  </button>
+</ng-template>
+
+<ng-template #timeTpl let-row>
+  <span class="nt-num">{{ row.dispatchedAtUtc | date: 'dd.MM.yyyy HH:mm' }}</span>
+</ng-template>
+
+<ng-template #kindTpl let-row>
+  <span class="sl-kind" [class.sl-kind--silent]="kindMeta(row.kind).silent">
+    <mat-icon aria-hidden="true">{{ kindMeta(row.kind).icon }}</mat-icon>{{ kindMeta(row.kind).label | translate }}
+  </span>
+</ng-template>
+
+<ng-template #titleTpl let-row>
+  @if (row.title) {
+    <div class="nt-title">{{ row.title }}</div>
+  } @else {
+    <span class="nt-muted" [attr.title]="'The log keeps no message text; reminder texts are kept 30 days.' | translate">—</span>
+  }
+</ng-template>
+
+<ng-template #workerTpl let-row>
+  {{ row.workerName ?? ('Worker #{{id}}' | translate: {id: row.sdkSiteId}) }}
+</ng-template>
+
+<ng-template #propertyTpl let-row>
+  <span class="nt-muted">{{ row.propertyName ?? '–' }}</span>
+</ng-template>
+
+<ng-template #devicesTpl let-row>
+  <span class="sl-devs" [attr.id]="'sendLogDeviceSummary-' + row.id">
+    @for (dot of deviceDots(row); track $index) {
+      <i [class]="'sl-dot sl-dot--' + dot" aria-hidden="true"></i>
+    }
+    <span class="nt-num">{{ '{{accepted}} of {{devices}}' | translate: {accepted: row.successCount, devices: row.deviceCount} }}</span>
+    @if (row.failureCount - row.prunedCount > 0) {
+      <span class="sl-devs-err">· {{ '{{count}} failed' | translate: {count: row.failureCount - row.prunedCount} }}</span>
+    }
+    @if (row.prunedCount > 0) {
+      <span class="sl-devs-warn">· {{ '{{count}} removed' | translate: {count: row.prunedCount} }}</span>
+    }
+  </span>
+</ng-template>
+
+<ng-template #outcomeTpl let-row>
+  <span [class]="'nt-chip nt-chip--' + outcomeMeta(row.outcome).tone" [attr.id]="'sendLogOutcome-' + row.id">
+    <mat-icon aria-hidden="true">{{ outcomeMeta(row.outcome).icon }}</mat-icon>{{ outcomeMeta(row.outcome).label | translate }}
+  </span>
+  @if (row.errorCode) {
+    <div class="nt-code-row"><span class="nt-code" [attr.title]="'Error code' | translate">{{ row.errorCode }}</span></div>
+  }
+</ng-template>
+
+<ng-template #expansionTpl let-row let-expanded="expanded">
+  @if (expanded) {
+    <div class="nt-exp" [attr.id]="'sendLogDevices-' + row.id">
+      <h4>{{ 'Firebase answer per device' | translate }}</h4>
+      @if (row.deviceCount === 0) {
+        <p class="sl-muted">{{ 'The worker had no device to send to.' | translate }}</p>
+      } @else {
+        @let d = detailModel(row.id);
+        @if (d) {
+          @if (row.successCount > 0) {
+            <div class="sl-dev sl-dev--ok">
+              <mat-icon aria-hidden="true">check_circle</mat-icon>
+              <b>{{ '{{count}} devices accepted by Firebase' | translate: {count: row.successCount} }}</b>
+              <span class="nt-chip nt-chip--sent">{{ 'Accepted by Firebase' | translate }}</span>
+            </div>
+          }
+          @for (f of d.failures; track f.deviceTokenId) {
+            <div class="sl-dev" [class.sl-dev--warn]="f.pruned">
+              <mat-icon aria-hidden="true">{{ deviceIcon(f.platform, f.deviceModel) }}</mat-icon>
+              <b>{{ f.deviceModel ?? f.platform ?? ('Unknown device' | translate) }}</b>
+              @if (f.pruned) {
+                <span class="nt-chip nt-chip--expired">{{ 'Invalid token removed' | translate }}</span>
+              } @else {
+                <span class="nt-chip nt-chip--failed">{{ 'Failed' | translate }}</span>
+              }
+              <div class="sl-meta">
+                {{ deviceMeta(f) }}
+                @if (f.appVersion) { · {{ 'app {{version}}' | translate: {version: f.appVersion} }} }
+                · <span class="nt-code">{{ f.errorCode }}</span>
+              </div>
+            </div>
+          }
+          @if (d.unansweredCount > 0) {
+            <div class="sl-dev sl-dev--err">
+              <mat-icon aria-hidden="true">error</mat-icon>
+              <b>{{ '{{count}} devices failed without an answer per device' | translate: {count: d.unansweredCount} }}</b>
+              @if (row.errorCode) { <span class="nt-code">{{ row.errorCode }}</span> }
+            </div>
+          }
+          @if (untriedDevices(row) > 0) {
+            <div class="sl-dev">
+              <mat-icon aria-hidden="true">more_horiz</mat-icon>
+              <b>{{ '{{count}} devices not tried' | translate: {count: untriedDevices(row)} }}</b>
+            </div>
+          }
+        } @else if (detailFailed(row.id)) {
+          <p class="sl-muted">{{ 'Could not load the devices.' | translate }}</p>
+        } @else {
+          <p class="sl-muted">{{ 'Loading' | translate }}…</p>
+        }
+      }
+    </div>
+  }
+</ng-template>

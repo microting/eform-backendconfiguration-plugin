@@ -71,7 +71,9 @@ public class NotificationLogControllerAuthorizationTests
                 .Select(h => $"{h.HttpMethods.Single()} {h.Template}"),
             Is.EquivalentTo(new[]
             {
-                "POST index", "POST summary", "GET status", "GET devices", "GET filter-options"
+                "POST index", "POST summary", "GET status", "GET devices", "GET filter-options",
+                "POST send-log/index", "POST send-log/silent-summary", "GET send-log/filter-options",
+                "GET send-log/{id:long}"
             }));
         Assert.That(typeof(NotificationLogController).GetCustomAttributes<AllowAnonymousAttribute>(), Is.Empty);
         Assert.That(Actions().SelectMany(a => a.GetCustomAttributes<AllowAnonymousAttribute>()), Is.Empty);

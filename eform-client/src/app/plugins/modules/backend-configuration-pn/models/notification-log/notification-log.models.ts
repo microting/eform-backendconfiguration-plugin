@@ -119,3 +119,100 @@ export interface NotificationLogFilterOptionsModel {
   workers: CommonDictionaryModel[];
   properties: CommonDictionaryModel[];
 }
+
+// ---------------------------------------------------------------------------------------------- send log (phase 2)
+
+/** NotificationDispatchKind in Microting.EformBackendConfigurationBase; the numbers are persisted there. */
+export enum NotificationDispatchKind {
+  TaskReminder = 1,
+  TaskReminderWithdraw = 2,
+  CalendarChangeSilent = 3,
+  TailBiteOutbreak = 4,
+  AdhocReminder = 5,
+  TailBiteDailyReminder = 6,
+  ChemicalAlert = 7,
+  ChemicalAlertSummary = 8,
+}
+
+/** Derived by the server from a send's counters; pruned devices count as failed. */
+export enum NotificationDispatchOutcome {
+  AllAccepted = 1,
+  Partial = 2,
+  AllFailed = 3,
+  NoDevices = 4,
+}
+
+export interface NotificationSendLogRequestModel {
+  fromUtc: string | null;
+  toUtc: string | null;
+  sdkSiteIds: number[];
+  kinds: NotificationDispatchKind[];
+  outcomes: NotificationDispatchOutcome[];
+  /** Only `dispatchedAtUtc`. */
+  sort: string | null;
+  isSortDsc: boolean;
+  offset: number;
+  pageSize: number;
+  timeZone: string;
+}
+
+/** One logged send to one worker's devices. The log stores no text: `title` is null once the reminder row is gone. */
+export interface NotificationSendLogRowModel {
+  id: number;
+  dispatchedAtUtc: string;
+  kind: NotificationDispatchKind;
+  appId: string;
+  sdkSiteId: number;
+  workerName: string | null;
+  propertyId: number | null;
+  propertyName: string | null;
+  plannedStartUtc: string | null;
+  taskNotificationId: number | null;
+  title: string | null;
+  deviceCount: number;
+  successCount: number;
+  failureCount: number;
+  prunedCount: number;
+  errorCode: string | null;
+  outcome: NotificationDispatchOutcome;
+}
+
+export interface NotificationSendLogListModel {
+  total: number;
+  rows: NotificationSendLogRowModel[];
+}
+
+/** A device Firebase rejected or the send pruned, as it was at send time. Never the FCM token. */
+export interface NotificationSendLogFailureModel {
+  deviceTokenId: number;
+  platform: string | null;
+  appVersion: string | null;
+  deviceModel: string | null;
+  osVersion: string | null;
+  errorCode: string;
+  pruned: boolean;
+}
+
+/** A send's device lines; the counts and the send's error code are on its row. */
+export interface NotificationSendLogDetailModel {
+  /** Failed without a device row (the whole call failed). */
+  unansweredCount: number;
+  failures: NotificationSendLogFailureModel[];
+}
+
+export interface NotificationSilentDayModel {
+  /** yyyy-MM-dd; silent pushes are counted per UTC day. */
+  day: string;
+  dispatches: number;
+  accepted: number;
+  failed: number;
+}
+
+export interface NotificationSilentSummaryModel {
+  dispatches: number;
+  devices: number;
+  accepted: number;
+  failed: number;
+  pruned: number;
+  days: NotificationSilentDayModel[];
+}

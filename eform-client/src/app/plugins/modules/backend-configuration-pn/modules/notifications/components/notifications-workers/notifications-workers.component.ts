@@ -9,6 +9,7 @@ import {
   StripTone,
   WORKER_HEALTH_META,
   WorkerHealth,
+  deviceIcon,
   initials,
   stripTone,
   workerHealth,
@@ -52,13 +53,5 @@ export class NotificationsWorkersComponent implements OnChanges {
     return this.onlyProblems ? this.cards.filter((c) => c.health !== 'ok') : this.cards;
   }
 
-  deviceIcon(platform: string | null, model: string | null): string {
-    if (/tab|ipad/i.test(model ?? '')) {
-      return 'tablet_android';
-    }
-    if (platform) {
-      return 'smartphone';
-    }
-    return 'devices_other';
-  }
+  readonly deviceIcon = deviceIcon;
 }
