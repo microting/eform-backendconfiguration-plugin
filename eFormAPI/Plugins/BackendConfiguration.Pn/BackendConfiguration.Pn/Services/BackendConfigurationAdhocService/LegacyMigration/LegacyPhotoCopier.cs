@@ -3,11 +3,14 @@
 namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LegacyMigration;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Amazon.S3;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
@@ -18,18 +21,30 @@ using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedDat
 /// </summary>
 public sealed record CopiedPhoto(int UploadedDataId, string ContentType, string FileName);
 
+/// <summary>Exactly one of <see cref="Photo"/> and <see cref="FailureReason"/> is set.</summary>
+public sealed record LegacyPhotoCopyResult(CopiedPhoto? Photo, string? FailureReason);
+
 /// <summary>
 /// Spec §6.2 / C-4: copies a legacy task photo into a NEW <c>UploadedData</c> plus a NEW storage
 /// key, so the Adhoc purge job can never delete bytes a legacy row still shows. The legacy
-/// <c>UploadedData</c> row is only read, never modified.
+/// <c>UploadedData</c> row is only read, never modified. A storage error other than "object not
+/// found" (auth, network, throttling) propagates, so the migrator fails that family and a re-run
+/// retries it.
 /// </summary>
 public sealed class LegacyPhotoCopier
 {
+    private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".png"] = "image/png",
+        [".gif"] = "image/gif",
+        [".webp"] = "image/webp",
+        [".heic"] = "image/heic",
+    };
+
     private readonly MicrotingDbContext sdkDbContext;
     private readonly IAdhocPhotoStorage photoStorage;
-
-    /// <summary>Why the last <see cref="CopyAsync"/> returned null (null after a success).</summary>
-    public string? LastFailureReason { get; private set; }
 
     public LegacyPhotoCopier(MicrotingDbContext sdkDbContext, IAdhocPhotoStorage photoStorage)
     {
@@ -38,62 +53,74 @@ public sealed class LegacyPhotoCopier
     }
 
     /// <summary>
-    /// Copies the original (<c>{id}_{checksum}{ext}</c>, falling back to <c>_700_</c>) to a new
-    /// upload. Returns null, with <paramref name="reason"/> set, when the legacy row or both
-    /// objects are missing; the caller migrates the family without the photo and reports it.
+    /// Copies the original (<c>{Id}_{Checksum}{Extension}</c>, falling back to <c>_700_</c>) to a
+    /// new upload. The result carries a failure reason, never a photo, when the legacy row, its
+    /// extension or both objects are missing, or when writing the copy fails.
     /// </summary>
-    public async Task<CopiedPhoto?> CopyAsync(int legacyUploadedDataId, CancellationToken ct = default)
-    {
-        var (copied, reason) = await TryCopyAsync(legacyUploadedDataId, ct).ConfigureAwait(false);
-        LastFailureReason = reason;
-        return copied;
-    }
-
-    private async Task<(CopiedPhoto?, string?)> TryCopyAsync(int legacyId, CancellationToken ct)
+    public async Task<LegacyPhotoCopyResult> CopyAsync(int legacyUploadedDataId, CancellationToken ct = default)
     {
         var legacy = await sdkDbContext.UploadedDatas.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == legacyId, ct).ConfigureAwait(false);
+            .FirstOrDefaultAsync(u => u.Id == legacyUploadedDataId, ct).ConfigureAwait(false);
         if (legacy == null)
         {
-            return (null, $"legacy UploadedData {legacyId} not found");
+            return Failed($"legacy UploadedData {legacyUploadedDataId} not found");
         }
 
-        var extension = (legacy.Extension ?? string.Empty).TrimStart('.').ToLowerInvariant();
-        var contentType = ContentTypeFor(extension);
-        if (contentType == null)
+        var extension = legacy.Extension ?? string.Empty;
+        if (!ContentTypes.TryGetValue(extension, out var contentType))
         {
-            return (null, $"legacy UploadedData {legacyId} has unsupported extension '{extension}'");
+            return Failed($"legacy UploadedData {legacyUploadedDataId} has unsupported extension '{extension}'");
         }
 
-        byte[]? bytes = null;
-        foreach (var key in new[]
-                 {
-                     $"{legacy.Id}_{legacy.Checksum}.{extension}",
-                     $"{legacy.Id}_700_{legacy.Checksum}.{extension}",
-                 })
+        var bytes = await TryReadOriginalAsync(legacy.Id, legacy.Checksum, extension, ct).ConfigureAwait(false);
+        if (bytes == null)
         {
-            bytes = await TryReadAsync(key, ct).ConfigureAwait(false);
-            if (bytes != null)
+            return Failed($"no stored object for legacy UploadedData {legacyUploadedDataId} (original and _700_ missing)");
+        }
+
+        try
+        {
+            var (id, fileName) = await PersistCopyAsync(bytes, extension.ToLowerInvariant()).ConfigureAwait(false);
+            return new LegacyPhotoCopyResult(new CopiedPhoto(id, contentType, fileName), null);
+        }
+        catch (Exception e)
+        {
+            return Failed($"writing the copy of legacy UploadedData {legacyUploadedDataId} failed: {e.GetType().Name}");
+        }
+    }
+
+    private static LegacyPhotoCopyResult Failed(string reason) => new(null, reason);
+
+    /// <summary>The original's bytes, else the _700_ bytes; null when neither holds any.</summary>
+    private async Task<byte[]?> TryReadOriginalAsync(int id, string? checksum, string extension, CancellationToken ct)
+    {
+        foreach (var key in new[] { $"{id}_{checksum}{extension}", $"{id}_700_{checksum}{extension}" })
+        {
+            var bytes = await TryReadAsync(key, ct).ConfigureAwait(false);
+            if (bytes is { Length: > 0 })
             {
-                break;
+                return bytes;
             }
         }
 
-        if (bytes == null || bytes.Length == 0)
-        {
-            return (null, $"no stored object for legacy UploadedData {legacyId} (original and _700_ missing)");
-        }
+        return null;
+    }
 
+    /// <summary>
+    /// Same create / fold-the-Id-into-the-key / put sequence as
+    /// <c>BackendConfigurationAdhocService.SavePhoto</c>; on failure the new row is removed and
+    /// the error rethrown. Not shared with SavePhoto: that method's body is inline with its
+    /// cleanup reporting to Sentry, and changing it is out of scope for a read-only migrator.
+    /// </summary>
+    private async Task<(int Id, string FileName)> PersistCopyAsync(byte[] bytes, string lowerExtension)
+    {
         var checksum = Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant();
-
-        // Same two-phase naming as BackendConfigurationAdhocService.SavePhoto: create to get the
-        // Id, fold it into the final key, then write the bytes.
         var uploadedData = new SdkUploadedData
         {
             Checksum = checksum,
-            FileName = $"{checksum}.{extension}",
+            FileName = $"{checksum}{lowerExtension}",
             FileLocation = "",
-            Extension = $".{extension}",
+            Extension = lowerExtension,
         };
         await uploadedData.Create(sdkDbContext).ConfigureAwait(false);
 
@@ -106,9 +133,8 @@ public sealed class LegacyPhotoCopier
             using var stream = new MemoryStream(bytes);
             await photoStorage.PutAsync(fileName, stream).ConfigureAwait(false);
         }
-        catch (Exception e)
+        catch
         {
-            // No bytes behind the new row: remove it so no orphan remains.
             try
             {
                 await uploadedData.Delete(sdkDbContext).ConfigureAwait(false);
@@ -118,12 +144,13 @@ public sealed class LegacyPhotoCopier
                 // the original failure is the one that matters
             }
 
-            return (null, $"writing the copy of legacy UploadedData {legacyId} failed: {e.GetType().Name}");
+            throw;
         }
 
-        return (new CopiedPhoto(uploadedData.Id, contentType, fileName), null);
+        return (uploadedData.Id, fileName);
     }
 
+    /// <summary>Null only for a genuine not-found; any other storage error propagates.</summary>
     private async Task<byte[]?> TryReadAsync(string key, CancellationToken ct)
     {
         try
@@ -133,22 +160,10 @@ public sealed class LegacyPhotoCopier
             await stream.CopyToAsync(ms, ct).ConfigureAwait(false);
             return ms.ToArray();
         }
-        catch (OperationCanceledException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException
+                                  || e is AmazonS3Exception { StatusCode: HttpStatusCode.NotFound })
         {
-            throw;
-        }
-        catch (Exception)
-        {
-            // Storage backends signal a missing object differently (FileNotFound, S3 errors);
-            // any failure to read this key means "try the next key".
             return null;
         }
     }
-
-    private static string? ContentTypeFor(string extension) => extension switch
-    {
-        "jpg" or "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        _ => null,
-    };
 }

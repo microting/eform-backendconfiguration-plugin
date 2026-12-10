@@ -28,8 +28,19 @@ public class FakeAdhocPhotoStorage : IAdhocPhotoStorage
     /// <summary>How many blobs were written (an idempotent replay must not write another).</summary>
     public int PutCount => _putCount;
 
+    /// <summary>When set, every <see cref="PutAsync"/> throws it (storage write failure).</summary>
+    public System.Exception? PutFailure { get; set; }
+
+    /// <summary>When set, <see cref="GetAsync"/> throws it for every key (a non-not-found error).</summary>
+    public System.Exception? GetFailure { get; set; }
+
     public Task PutAsync(string fileName, Stream content)
     {
+        if (PutFailure != null)
+        {
+            throw PutFailure;
+        }
+
         System.Threading.Interlocked.Increment(ref _putCount);
         using var ms = new MemoryStream();
         content.CopyTo(ms);
@@ -39,6 +50,11 @@ public class FakeAdhocPhotoStorage : IAdhocPhotoStorage
 
     public Task<Stream> GetAsync(string fileName)
     {
+        if (GetFailure != null)
+        {
+            throw GetFailure;
+        }
+
         if (!_blobs.TryGetValue(fileName, out var bytes))
         {
             throw new FileNotFoundException($"No fake-stored blob for '{fileName}'.", fileName);
