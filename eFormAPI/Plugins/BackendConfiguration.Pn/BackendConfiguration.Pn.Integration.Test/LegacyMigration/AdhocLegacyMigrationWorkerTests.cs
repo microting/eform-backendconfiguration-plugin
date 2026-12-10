@@ -38,11 +38,14 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
         /// <summary>What the request row held when the migrator started, to prove it was cleared first.</summary>
         public Func<Task>? OnRun { get; set; }
 
+        public Func<CancellationToken, Task>? OnRunWithToken { get; set; }
+
         public async Task<AdhocLegacyMigrationReport> RunAsync(bool dryRun, CancellationToken ct)
         {
             Interlocked.Increment(ref _calls);
             LastDryRun = dryRun;
             if (OnRun != null) await OnRun();
+            if (OnRunWithToken != null) await OnRunWithToken(ct);
             return Report();
         }
     }
@@ -288,6 +291,43 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
         _time.Advance(TimeSpan.FromMinutes(5));
         await Task.Delay(300);
         Assert.That((await ReportAsync())!.State, Is.EqualTo(AdhocLegacyMigrationState.Done), "no heartbeat after the pass");
+    }
+
+    [Test]
+    public async Task Heartbeat_AfterAnotherPodFailedTheReport_CancelsThePass_AndKeepsTheirReport()
+    {
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!, AdhocSettings.LegacyMigrationRequestName,
+            "run");
+        var cancelled = false;
+        _migrator.OnRunWithToken = async ct =>
+        {
+            // Another pod marks this pass stale.
+            await AdhocTestKit.SetSettingAsync(CreateFreshBackendConfigurationDbContext(),
+                AdhocSettings.LegacyMigrationReportName, AdhocLegacyMigrationReportJson.Serialize(
+                    new AdhocLegacyMigrationReport
+                    {
+                        State = AdhocLegacyMigrationState.Failed, StartedAt = Now.UtcDateTime,
+                        FailureReason = "stale (process ended mid-pass)",
+                    }));
+            _time.Advance(TimeSpan.FromMinutes(1));
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(20), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+                throw;
+            }
+        };
+
+        await Sut().RunOnceAsync(CancellationToken.None);
+
+        Assert.That(cancelled, Is.True, "the pass was cancelled");
+        var stored = (await ReportAsync())!;
+        Assert.That((stored.State, stored.FailureReason),
+            Is.EqualTo((AdhocLegacyMigrationState.Failed, "stale (process ended mid-pass)")));
+        Assert.That(await SettingAsync(AdhocSettings.LegacyMigratedName), Is.Null);
     }
 
     [Test]

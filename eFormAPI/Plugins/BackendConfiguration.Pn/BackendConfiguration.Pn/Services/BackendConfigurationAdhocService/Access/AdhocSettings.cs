@@ -122,6 +122,19 @@ public static class AdhocSettings
     public static Task WriteLegacyMigrationReportAsync(BackendConfigurationPnDbContext db, string json,
         CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationReportName, json, ct);
 
+    /// <summary>
+    /// Replaces the report only while it still holds <paramref name="expectedJson"/> (what this pass last wrote), so a
+    /// pass never overwrites a report another pod has since changed. False when it no longer matches.
+    /// </summary>
+    public static async Task<bool> TryReplaceLegacyMigrationReportAsync(BackendConfigurationPnDbContext db,
+        string expectedJson, string newJson, CancellationToken ct = default) =>
+        await db.Database.ExecuteSqlRawAsync(
+            @"UPDATE `PluginConfigurationValues`
+              SET `Value` = {2}, `UpdatedAt` = {3}, `Version` = `Version` + 1
+              WHERE `Name` = {0} AND `Value` = {1} AND `WorkflowState` <> {4}",
+            new object[] { LegacyMigrationReportName, expectedJson, newJson, DateTime.UtcNow,
+                Constants.WorkflowStates.Removed }, ct) == 1;
+
     public static Task MarkLegacyMigratedAsync(BackendConfigurationPnDbContext db, CancellationToken ct = default) =>
         WriteValueAsync(db, LegacyMigratedName, "true", ct);
 

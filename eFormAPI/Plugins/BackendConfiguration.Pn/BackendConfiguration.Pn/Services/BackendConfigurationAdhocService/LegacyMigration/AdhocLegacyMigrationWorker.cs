@@ -101,23 +101,30 @@ public sealed class AdhocLegacyMigrationWorker(
             };
             await PublishReportAsync(running, ct).ConfigureAwait(false);
 
+            var runningJson = AdhocLegacyMigrationReportJson.Serialize(running);
             AdhocLegacyMigrationReport report;
-            using (var heartbeatStop = new CancellationTokenSource())
+            using (var passCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                var heartbeat = HeartbeatAsync(running, heartbeatStop.Token);
+                var heartbeat = HeartbeatAsync(running, runningJson, passCts);
                 try
                 {
-                    report = await RunMigratorAsync(dryRun, startedAt, ct).ConfigureAwait(false);
+                    report = await RunMigratorAsync(dryRun, startedAt, passCts.Token).ConfigureAwait(false);
                 }
                 finally
                 {
                     // The heartbeat must be over before the final report is written, or it could overwrite it.
-                    await heartbeatStop.CancelAsync().ConfigureAwait(false);
-                    await heartbeat.ConfigureAwait(false);
+                    await passCts.CancelAsync().ConfigureAwait(false);
+                    runningJson = await heartbeat.ConfigureAwait(false);
                 }
             }
 
-            await PublishReportAsync(report, CancellationToken.None).ConfigureAwait(false);
+            if (!await TryReplaceReportAsync(runningJson, report).ConfigureAwait(false))
+            {
+                logger.LogWarning("AdhocLegacyMigrationWorker: the report was changed by another process; " +
+                                  "the final report is dropped");
+                return true;
+            }
+
             if (!dryRun && report.State == AdhocLegacyMigrationState.Done && report.Failed == 0)
             {
                 using var scope = scopeFactory.CreateScope();
@@ -154,20 +161,45 @@ public sealed class AdhocLegacyMigrationWorker(
             AdhocLegacyMigrationReportJson.Serialize(report), ct).ConfigureAwait(false);
     }
 
-    /// <summary>Rewrites the running report with a fresh HeartbeatAt every minute until <paramref name="stop"/> is cancelled.</summary>
-    private async Task HeartbeatAsync(AdhocLegacyMigrationReport running, CancellationToken stop)
+    private async Task<bool> TryReplaceReportAsync(string expectedJson, AdhocLegacyMigrationReport report)
+    {
+        using var scope = scopeFactory.CreateScope();
+        return await AdhocSettings.TryReplaceLegacyMigrationReportAsync(
+            scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>(), expectedJson,
+            AdhocLegacyMigrationReportJson.Serialize(report), CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Rewrites the running report with a fresh HeartbeatAt every minute until the pass token is cancelled. Each write
+    /// only replaces what this pass last wrote; when that no longer matches (another pod marked the pass stale) it
+    /// cancels the pass. Returns the JSON this pass last wrote.
+    /// </summary>
+    private async Task<string> HeartbeatAsync(AdhocLegacyMigrationReport running, string lastJson,
+        CancellationTokenSource pass)
     {
         try
         {
             using var timer = new PeriodicTimer(HeartbeatInterval, timeProvider);
-            while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false))
+            while (await timer.WaitForNextTickAsync(pass.Token).ConfigureAwait(false))
             {
                 try
                 {
                     running.HeartbeatAt = timeProvider.GetUtcNow().UtcDateTime;
-                    await PublishReportAsync(running, CancellationToken.None).ConfigureAwait(false);
+                    var next = AdhocLegacyMigrationReportJson.Serialize(running);
+                    using var scope = scopeFactory.CreateScope();
+                    if (!await AdhocSettings.TryReplaceLegacyMigrationReportAsync(
+                            scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>(), lastJson, next,
+                            CancellationToken.None).ConfigureAwait(false))
+                    {
+                        logger.LogWarning("AdhocLegacyMigrationWorker: the report was changed by another process; " +
+                                          "cancelling the pass");
+                        await pass.CancelAsync().ConfigureAwait(false);
+                        return lastJson;
+                    }
+
+                    lastJson = next;
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is not OperationCanceledException)
                 {
                     logger.LogWarning(e, "AdhocLegacyMigrationWorker: heartbeat write failed");
                 }
@@ -177,6 +209,8 @@ public sealed class AdhocLegacyMigrationWorker(
         {
             // the pass ended
         }
+
+        return lastJson;
     }
 
     /// <summary>A report left "running" by a process that died would make the scripts wait for ever.</summary>
