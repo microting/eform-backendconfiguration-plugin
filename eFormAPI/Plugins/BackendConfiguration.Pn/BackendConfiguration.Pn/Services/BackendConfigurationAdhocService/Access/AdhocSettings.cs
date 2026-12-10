@@ -108,7 +108,7 @@ public static class AdhocSettings
             : AdhocClientVersion.FirstM6ReleaseVersion;
     }
 
-    /// <summary>The pending request ("dryRun", "run" or anything else a script wrote); null when none.</summary>
+    /// <summary>The pending request ("dryRun", "run" or anything else a script wrote); null when none or blank.</summary>
     public static Task<string?> ReadLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db,
         CancellationToken ct = default) => ReadValueAsync(db, LegacyMigrationRequestName, ct);
 
@@ -119,16 +119,24 @@ public static class AdhocSettings
     public static Task WriteLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db, string value,
         CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationRequestName, value, ct);
 
-    /// <summary>Clears the request (the row stays, with an empty value).</summary>
-    public static Task ClearLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db,
-        CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationRequestName, "", ct);
-
     public static Task WriteLegacyMigrationReportAsync(BackendConfigurationPnDbContext db, string json,
         CancellationToken ct = default) => WriteValueAsync(db, LegacyMigrationReportName, json, ct);
 
-    public static Task SetLegacyMigratedAsync(BackendConfigurationPnDbContext db, bool value,
-        CancellationToken ct = default) =>
-        WriteValueAsync(db, LegacyMigratedName, value ? "true" : "false", ct);
+    public static Task MarkLegacyMigratedAsync(BackendConfigurationPnDbContext db, CancellationToken ct = default) =>
+        WriteValueAsync(db, LegacyMigratedName, "true", ct);
+
+    /// <summary>
+    /// Takes the request in one statement: clears it only while it still holds <paramref name="observed"/>. True for
+    /// exactly one of any number of callers (pods) racing for it; the row stays, with an empty value.
+    /// </summary>
+    public static async Task<bool> TryClaimLegacyMigrationRequestAsync(BackendConfigurationPnDbContext db,
+        string observed, CancellationToken ct = default) =>
+        await db.Database.ExecuteSqlRawAsync(
+            @"UPDATE `PluginConfigurationValues`
+              SET `Value` = '', `UpdatedAt` = {2}, `Version` = `Version` + 1
+              WHERE `Name` = {0} AND TRIM(`Value`) = {1} AND `WorkflowState` <> {3}",
+            new object[] { LegacyMigrationRequestName, observed, DateTime.UtcNow, Constants.WorkflowStates.Removed },
+            ct) == 1;
 
     /// <summary>
     /// Updates the setting's rows, or inserts one when none exists. The insert is one conditional statement:

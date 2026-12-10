@@ -1038,6 +1038,39 @@ public class AdhocRestEndpointMatrixTests : TestBaseSetup
             Is.EqualTo((true, true, true, true)));
     }
 
+    [Test]
+    public async Task LegacyMigration_NonOwner_Is403_ForPostAndGet_AndNothingIsWritten()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigrationRequestName, null);
+        foreach (var actor in new[] { _leader, _employee })
+        {
+            var sut = Rest(actor);
+            Assert.That(((StatusCodeResult)await sut.RequestLegacyMigration(
+                new AdhocLegacyMigrationRequestModel { DryRun = false })).StatusCode, Is.EqualTo(403));
+            Assert.That(((StatusCodeResult)await sut.LegacyMigrationStatus()).StatusCode, Is.EqualTo(403));
+        }
+
+        Assert.That(await db.PluginConfigurationValues.CountAsync(x => x.Name == AdhocSettings.LegacyMigrationRequestName),
+            Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task LegacyMigration_Owner_PostWritesTheRequestRow_GetReturnsTheStatus_DryRunByDefault()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigrationRequestName, null);
+        var sut = Rest(_owner);
+
+        await sut.RequestLegacyMigration(null);
+        var dry = (OperationDataResult<AdhocLegacyMigrationStatus>)((OkObjectResult)await sut.LegacyMigrationStatus()).Value!;
+        await sut.RequestLegacyMigration(new AdhocLegacyMigrationRequestModel { DryRun = false });
+        var run = (OperationDataResult<AdhocLegacyMigrationStatus>)((OkObjectResult)await sut.LegacyMigrationStatus()).Value!;
+
+        Assert.That((dry.Success, dry.Model.Request), Is.EqualTo((true, "dryRun")));
+        Assert.That(run.Model.Request, Is.EqualTo("run"));
+    }
+
     // ------------------------------------------------------------------ folders
 
     [Test]

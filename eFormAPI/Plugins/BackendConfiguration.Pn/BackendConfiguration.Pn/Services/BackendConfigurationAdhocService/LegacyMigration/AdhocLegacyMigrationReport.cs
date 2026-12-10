@@ -1,3 +1,4 @@
+#nullable enable
 namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LegacyMigration;
 
 using System;
@@ -18,6 +19,9 @@ public sealed class AdhocLegacyMigrationReport
     public DateTime StartedAt { get; set; }
     public DateTime? FinishedAt { get; set; }
     public AdhocLegacyMigrationState State { get; set; }
+
+    /// <summary>Why the pass failed (a fixed text, never data); null otherwise.</summary>
+    public string? FailureReason { get; set; }
 
     public int InScopeOpen { get; set; }
     public int InScopeDone { get; set; }

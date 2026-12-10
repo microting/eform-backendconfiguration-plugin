@@ -26,7 +26,8 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
 
     private sealed class FakeMigrator : IAdhocLegacyMigrator
     {
-        public int Calls { get; private set; }
+        private int _calls;
+        public int Calls => _calls;
         public bool? LastDryRun { get; private set; }
         public Func<AdhocLegacyMigrationReport> Report { get; set; } = () => new AdhocLegacyMigrationReport
         {
@@ -38,7 +39,7 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
 
         public async Task<AdhocLegacyMigrationReport> RunAsync(bool dryRun, CancellationToken ct)
         {
-            Calls++;
+            Interlocked.Increment(ref _calls);
             LastDryRun = dryRun;
             if (OnRun != null) await OnRun();
             return Report();
@@ -200,6 +201,56 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
 
         Assert.That(inner, Is.False);
         Assert.That(_migrator.Calls, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task TwoWorkers_RacingForOneRequest_RunTheMigratorOnce()
+    {
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!, AdhocSettings.LegacyMigrationRequestName,
+            "run");
+        _migrator.OnRun = () => Task.Delay(500);
+        // A second pod: its own provider and scope factory, so its in-process guard is not shared.
+        var services = new ServiceCollection();
+        services.AddScoped(_ => CreateFreshBackendConfigurationDbContext());
+        services.AddSingleton<IAdhocLegacyMigrator>(_migrator);
+        await using var otherPod = services.BuildServiceProvider();
+        var other = new AdhocLegacyMigrationWorker(otherPod.GetRequiredService<IServiceScopeFactory>(),
+            new FakeTimeProvider(Now), NullLogger<AdhocLegacyMigrationWorker>.Instance);
+
+        var handled = await Task.WhenAll(Sut().RunOnceAsync(CancellationToken.None),
+            other.RunOnceAsync(CancellationToken.None));
+
+        Assert.That(_migrator.Calls, Is.EqualTo(1));
+        Assert.That(handled.Count(h => h), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task StaleRunningReport_IsMarkedFailed_FreshOneIsLeftAlone()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var stale = new AdhocLegacyMigrationReport
+        {
+            State = AdhocLegacyMigrationState.Running, StartedAt = Now.UtcDateTime.AddHours(-3),
+        };
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigrationReportName,
+            AdhocLegacyMigrationReportJson.Serialize(stale));
+
+        await Sut().RunOnceAsync(CancellationToken.None);
+
+        var failed = (await ReportAsync())!;
+        Assert.That((failed.State, failed.FailureReason),
+            Is.EqualTo((AdhocLegacyMigrationState.Failed, "stale (process ended mid-pass)")));
+
+        var fresh = new AdhocLegacyMigrationReport
+        {
+            State = AdhocLegacyMigrationState.Running, StartedAt = Now.UtcDateTime.AddMinutes(-30),
+        };
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigrationReportName,
+            AdhocLegacyMigrationReportJson.Serialize(fresh));
+
+        await Sut().RunOnceAsync(CancellationToken.None);
+
+        Assert.That((await ReportAsync())!.State, Is.EqualTo(AdhocLegacyMigrationState.Running));
     }
 
     [Test]

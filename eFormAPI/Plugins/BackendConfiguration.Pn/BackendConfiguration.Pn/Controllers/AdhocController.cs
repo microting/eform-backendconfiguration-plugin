@@ -467,7 +467,7 @@ public class AdhocController : Controller
     [HttpGet]
     [Route("admin/legacy-migration")]
     public Task<IActionResult> LegacyMigrationStatus() =>
-        OwnerOnlyAsync(() => _adminService.LegacyMigrationStatusAsync(), "ErrorWhileUpdatingAdhocTask");
+        OwnerOnlyAsync(() => _adminService.LegacyMigrationStatusAsync(), "ErrorWhileGettingAdhocTasks");
 
     /// <summary>HTTP 403 unless the caller is a tenant admin; otherwise the action's result as an OperationDataResult.</summary>
     private async Task<IActionResult> OwnerOnlyAsync<T>(Func<Task<T>> action, string errorKey)

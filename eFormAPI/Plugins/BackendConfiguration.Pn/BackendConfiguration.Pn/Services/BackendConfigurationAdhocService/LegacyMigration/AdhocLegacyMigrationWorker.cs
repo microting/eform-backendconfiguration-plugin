@@ -12,9 +12,10 @@ using Microsoft.Extensions.Logging;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
 /// <summary>
-/// Spec §6.4: each minute reads the AdhocLegacyMigrationRequest row ("dryRun" or "run"), writes the report as running,
-/// clears the request, runs the migrator in a new scope and writes the final report. Runs inside the tenant's plugin
-/// so nothing depends on a request timeout. Never two passes at once: a guard in the process plus the cleared row.
+/// Spec §6.4: each minute reads the AdhocLegacyMigrationRequest row ("dryRun" or "run"), claims it, writes the report as
+/// running, runs the migrator in a new scope and writes the final report. Runs inside the tenant's plugin so nothing
+/// depends on a request timeout. Never two passes at once: the claim is one conditional UPDATE, so of several pods only
+/// one gets the request; a guard in the process covers the same pod.
 /// </summary>
 public sealed class AdhocLegacyMigrationWorker(
     IServiceScopeFactory scopeFactory,
@@ -23,26 +24,42 @@ public sealed class AdhocLegacyMigrationWorker(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(1);
 
+    /// <summary>A report still "running" after this long belongs to a process that ended mid-pass.</summary>
+    internal static readonly TimeSpan StaleRunningAfter = TimeSpan.FromHours(2);
+
+    internal const string StaleReason = "stale (process ended mid-pass)";
+    internal const string UnknownRequestReason = "unknown request value";
+    internal const string PassFailedReason = "the pass threw";
+
     private readonly SemaphoreSlim _passGuard = new(1, 1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(PollInterval, timeProvider);
-        do
+        await Task.Yield(); // never hold up the host's start
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await RunOnceAsync(stoppingToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogError(e, "AdhocLegacyMigrationWorker: poll failed");
             }
-        } while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(PollInterval, timeProvider, stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
     }
 
     /// <summary>One poll: does nothing without a request, else runs the requested pass. Returns whether a request was handled.</summary>
@@ -55,53 +72,39 @@ public sealed class AdhocLegacyMigrationWorker(
 
         try
         {
-            bool dryRun;
             var startedAt = timeProvider.GetUtcNow().UtcDateTime;
-            using (var scope = scopeFactory.CreateScope())
+            await FailStaleRunningReportAsync(startedAt, ct).ConfigureAwait(false);
+
+            var request = await TryClaimRequestAsync(ct).ConfigureAwait(false);
+            if (request == null)
             {
-                var db = scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>();
-                var request = await AdhocSettings.ReadLegacyMigrationRequestAsync(db, ct).ConfigureAwait(false);
-                if (request == null)
-                {
-                    return false;
-                }
-
-                if (request is not (AdhocSettings.LegacyMigrationDryRunRequest or AdhocSettings.LegacyMigrationRunRequest))
-                {
-                    logger.LogWarning("AdhocLegacyMigrationWorker: ignoring unknown request value");
-                    await AdhocSettings.ClearLegacyMigrationRequestAsync(db, ct).ConfigureAwait(false);
-                    await AdhocSettings.WriteLegacyMigrationReportAsync(db, AdhocLegacyMigrationReportJson.Serialize(
-                        new AdhocLegacyMigrationReport
-                        {
-                            StartedAt = startedAt,
-                            FinishedAt = startedAt,
-                            State = AdhocLegacyMigrationState.Failed,
-                        }), ct).ConfigureAwait(false);
-                    return true;
-                }
-
-                dryRun = request == AdhocSettings.LegacyMigrationDryRunRequest;
-                await AdhocSettings.WriteLegacyMigrationReportAsync(db, AdhocLegacyMigrationReportJson.Serialize(
-                    new AdhocLegacyMigrationReport
-                    {
-                        DryRun = dryRun,
-                        StartedAt = startedAt,
-                        State = AdhocLegacyMigrationState.Running,
-                    }), ct).ConfigureAwait(false);
-                await AdhocSettings.ClearLegacyMigrationRequestAsync(db, ct).ConfigureAwait(false);
+                return false;
             }
 
-            var report = await RunMigratorAsync(dryRun, startedAt, ct).ConfigureAwait(false);
-
-            using (var scope = scopeFactory.CreateScope())
+            if (request is not (AdhocSettings.LegacyMigrationDryRunRequest or AdhocSettings.LegacyMigrationRunRequest))
             {
-                var db = scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>();
-                await AdhocSettings.WriteLegacyMigrationReportAsync(db,
-                    AdhocLegacyMigrationReportJson.Serialize(report), CancellationToken.None).ConfigureAwait(false);
-                if (!dryRun && report.State == AdhocLegacyMigrationState.Done && report.Failed == 0)
-                {
-                    await AdhocSettings.SetLegacyMigratedAsync(db, true, CancellationToken.None).ConfigureAwait(false);
-                }
+                logger.LogWarning("AdhocLegacyMigrationWorker: ignoring unknown request value");
+                await PublishReportAsync(FailedReport(false, startedAt, UnknownRequestReason), CancellationToken.None)
+                    .ConfigureAwait(false);
+                return true;
+            }
+
+            var dryRun = request == AdhocSettings.LegacyMigrationDryRunRequest;
+            await PublishReportAsync(new AdhocLegacyMigrationReport
+            {
+                DryRun = dryRun,
+                StartedAt = startedAt,
+                State = AdhocLegacyMigrationState.Running,
+            }, ct).ConfigureAwait(false);
+
+            var report = await RunMigratorAsync(dryRun, startedAt, ct).ConfigureAwait(false);
+            await PublishReportAsync(report, CancellationToken.None).ConfigureAwait(false);
+            if (!dryRun && report.State == AdhocLegacyMigrationState.Done && report.Failed == 0)
+            {
+                using var scope = scopeFactory.CreateScope();
+                await AdhocSettings.MarkLegacyMigratedAsync(
+                    scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>(),
+                    CancellationToken.None).ConfigureAwait(false);
             }
 
             return true;
@@ -111,6 +114,56 @@ public sealed class AdhocLegacyMigrationWorker(
             _passGuard.Release();
         }
     }
+
+    /// <summary>The request this poll won ("dryRun", "run" or an unknown value), or null when there is none or another pod took it.</summary>
+    private async Task<string?> TryClaimRequestAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>();
+        var request = await AdhocSettings.ReadLegacyMigrationRequestAsync(db, ct).ConfigureAwait(false);
+        return request != null && await AdhocSettings.TryClaimLegacyMigrationRequestAsync(db, request, ct)
+            .ConfigureAwait(false)
+            ? request
+            : null;
+    }
+
+    private async Task PublishReportAsync(AdhocLegacyMigrationReport report, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        await AdhocSettings.WriteLegacyMigrationReportAsync(
+            scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>(),
+            AdhocLegacyMigrationReportJson.Serialize(report), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A report left "running" by a process that died would make the scripts wait for ever.</summary>
+    private async Task FailStaleRunningReportAsync(DateTime now, CancellationToken ct)
+    {
+        string? json;
+        using (var scope = scopeFactory.CreateScope())
+        {
+            json = await AdhocSettings.ReadLegacyMigrationReportAsync(
+                scope.ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>(), ct).ConfigureAwait(false);
+        }
+
+        var report = AdhocLegacyMigrationReportJson.TryDeserialize(json);
+        if (report is { State: AdhocLegacyMigrationState.Running } && now - report.StartedAt > StaleRunningAfter)
+        {
+            logger.LogWarning("AdhocLegacyMigrationWorker: a pass left running for over {Hours} h was marked failed",
+                StaleRunningAfter.TotalHours);
+            await PublishReportAsync(FailedReport(report.DryRun, report.StartedAt, StaleReason, now), ct)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private AdhocLegacyMigrationReport FailedReport(bool dryRun, DateTime startedAt, string reason,
+        DateTime? finishedAt = null) => new()
+    {
+        DryRun = dryRun,
+        StartedAt = startedAt,
+        FinishedAt = finishedAt ?? timeProvider.GetUtcNow().UtcDateTime,
+        State = AdhocLegacyMigrationState.Failed,
+        FailureReason = reason,
+    };
 
     private async Task<AdhocLegacyMigrationReport> RunMigratorAsync(bool dryRun, DateTime startedAt,
         CancellationToken ct)
@@ -130,15 +183,8 @@ public sealed class AdhocLegacyMigrationWorker(
         }
         catch (Exception e)
         {
-            logger.LogError(e, "AdhocLegacyMigrationWorker: the {Mode} pass failed",
-                dryRun ? "dry-run" : "run");
-            return new AdhocLegacyMigrationReport
-            {
-                DryRun = dryRun,
-                StartedAt = startedAt,
-                FinishedAt = timeProvider.GetUtcNow().UtcDateTime,
-                State = AdhocLegacyMigrationState.Failed,
-            };
+            logger.LogError(e, "AdhocLegacyMigrationWorker: the {Mode} pass failed", dryRun ? "dry-run" : "run");
+            return FailedReport(dryRun, startedAt, PassFailedReason);
         }
     }
 }
