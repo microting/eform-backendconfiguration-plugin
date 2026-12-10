@@ -135,6 +135,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddBackendConfigurationLiveFeed();
         // Task reminders (package 12): the planner that fills the outbox the service delivers.
         services.AddBackendConfigurationTaskReminders();
+        Services.BackendConfigurationAdhocService.LegacyMigration.AdhocLegacyMigrationRegistration
+            .AddAdhocLegacyMigrationWorker(services);
         services.AddTransient<Services.UserPropertyAccess.IBackendConfigurationUserPropertyAccess,
             Services.UserPropertyAccess.BackendConfigurationUserPropertyAccess>();
         services.AddTransient<Services.GrpcServices.IGrpcSiteResolver,

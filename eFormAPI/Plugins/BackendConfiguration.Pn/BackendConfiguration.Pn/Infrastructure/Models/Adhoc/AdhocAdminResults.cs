@@ -33,3 +33,20 @@ public sealed class AdhocStatusResyncResult
 
     public int Written { get; set; }
 }
+
+/// <summary>Body of POST adhoc/admin/legacy-migration. Dry run unless said otherwise.</summary>
+public sealed class AdhocLegacyMigrationRequestModel
+{
+    public bool DryRun { get; set; } = true;
+}
+
+/// <summary>GET adhoc/admin/legacy-migration: the pending request, the last report and the migrated flag.</summary>
+public sealed class AdhocLegacyMigrationStatus
+{
+    /// <summary>"dryRun" or "run" while a request waits for the worker; null when none.</summary>
+    public string? Request { get; set; }
+
+    public Services.BackendConfigurationAdhocService.LegacyMigration.AdhocLegacyMigrationReport? Report { get; set; }
+
+    public bool LegacyMigrated { get; set; }
+}

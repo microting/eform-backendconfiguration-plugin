@@ -218,6 +218,65 @@ public class AdhocServiceIndexTabsTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Counts_DoneAndArchived_FollowThePeriod()
+    {
+        await SeedAsync("done in", AdhocTaskStatus.Done, completedAt: new DateTime(2026, 11, 2, 10, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("done out", AdhocTaskStatus.Done, completedAt: new DateTime(2026, 11, 20, 10, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("arch in", AdhocTaskStatus.Archived, archivedAt: new DateTime(2026, 11, 3, 10, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("arch out", AdhocTaskStatus.Archived, archivedAt: new DateTime(2026, 11, 25, 10, 0, 0, DateTimeKind.Utc));
+
+        var result = await IndexAsync(new AdhocTaskFiltersModel
+        {
+            Tab = 1, CompletedFrom = new DateTime(2026, 11, 1), CompletedTo = new DateTime(2026, 11, 10),
+        });
+
+        Assert.That((result.CompletedCount, result.ArchivedCount, result.Total), Is.EqualTo((1, 1, 1)));
+    }
+
+    [Test]
+    public async Task Counts_OpenAndToDistribute_IgnoreThePeriod()
+    {
+        await SeedAsync("ny", AdhocTaskStatus.New);
+        await SeedAsync("igang", AdhocTaskStatus.InProgress);
+        await SeedAsync("fordel", AdhocTaskStatus.ToDistribute);
+
+        var result = await IndexAsync(new AdhocTaskFiltersModel
+        {
+            Tab = 0, CompletedFrom = new DateTime(2026, 11, 1), CompletedTo = new DateTime(2026, 11, 10),
+        });
+
+        Assert.That((result.OpenCount, result.ToDistributeCount), Is.EqualTo((2, 1)));
+    }
+
+    [Test]
+    public async Task Counts_OpenEndedPeriod()
+    {
+        await SeedAsync("early", AdhocTaskStatus.Done, completedAt: new DateTime(2026, 11, 2, 10, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("late", AdhocTaskStatus.Done, completedAt: new DateTime(2026, 11, 20, 10, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("arch early", AdhocTaskStatus.Archived, archivedAt: new DateTime(2026, 11, 3, 10, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("arch late", AdhocTaskStatus.Archived, archivedAt: new DateTime(2026, 11, 25, 10, 0, 0, DateTimeKind.Utc));
+
+        var fromOnly = await IndexAsync(new AdhocTaskFiltersModel { Tab = 1, CompletedFrom = new DateTime(2026, 11, 10) });
+        var toOnly = await IndexAsync(new AdhocTaskFiltersModel { Tab = 1, CompletedTo = new DateTime(2026, 11, 10) });
+
+        Assert.That(fromOnly.CompletedCount, Is.EqualTo(fromOnly.Entities.Count));
+        Assert.That((fromOnly.CompletedCount, fromOnly.ArchivedCount), Is.EqualTo((1, 1)));
+        Assert.That(toOnly.CompletedCount, Is.EqualTo(toOnly.Entities.Count));
+        Assert.That((toOnly.CompletedCount, toOnly.ArchivedCount), Is.EqualTo((1, 1)));
+    }
+
+    [Test]
+    public async Task Counts_ToDayIncludesLateEvening()
+    {
+        // 2026-11-10 22:30Z is 23:30 in Copenhagen (CET).
+        await SeedAsync("late evening", AdhocTaskStatus.Done, completedAt: new DateTime(2026, 11, 10, 22, 30, 0, DateTimeKind.Utc));
+
+        var result = await IndexAsync(new AdhocTaskFiltersModel { Tab = 1, CompletedTo = new DateTime(2026, 11, 10) });
+
+        Assert.That(result.CompletedCount, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task History_ListsArchivedNeverCompletedAtArchivedAt()
     {
         var archivedAt = new DateTime(2027, 6, 1, 9, 0, 0, DateTimeKind.Utc);

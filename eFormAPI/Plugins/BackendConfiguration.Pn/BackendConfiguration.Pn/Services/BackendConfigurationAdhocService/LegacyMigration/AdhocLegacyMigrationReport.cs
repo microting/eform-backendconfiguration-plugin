@@ -18,6 +18,9 @@ public sealed class AdhocLegacyMigrationReport
     public bool DryRun { get; set; }
     public DateTime StartedAt { get; set; }
     public DateTime? FinishedAt { get; set; }
+
+    /// <summary>Written every minute by the worker while the pass runs; a running report without a recent one is stale.</summary>
+    public DateTime? HeartbeatAt { get; set; }
     public AdhocLegacyMigrationState State { get; set; }
 
     /// <summary>Why the pass failed (a fixed text, never data); null otherwise.</summary>

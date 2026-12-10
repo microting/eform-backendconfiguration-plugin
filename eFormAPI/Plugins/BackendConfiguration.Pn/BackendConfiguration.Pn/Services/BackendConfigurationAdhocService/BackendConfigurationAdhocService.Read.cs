@@ -113,9 +113,11 @@ public partial class BackendConfigurationAdhocService
         var query = await BuildIndexCandidateQueryAsync(access, filters);
 
         // Counts reflect every filter above EXCEPT the tab, so the tab counts stay meaningful as the caller switches.
+        // The period applies to the Done and Archived counts (so each equals the rows its tab shows), never to Open or Til fordeling.
+        var zone = await TenantZoneAsync();
         var openCount = await query.CountAsync(IsOpen);
-        var completedCount = await query.CountAsync(IsDone);
-        var archivedCount = await query.CountAsync(IsArchived);
+        var completedCount = await ApplyPeriodFilter(query.Where(IsDone), IndexTabDone, filters.CompletedFrom, filters.CompletedTo, zone).CountAsync();
+        var archivedCount = await ApplyPeriodFilter(query.Where(IsArchived), IndexTabArchived, filters.CompletedFrom, filters.CompletedTo, zone).CountAsync();
         var toDistributeCount = await query.CountAsync(IsToDistribute);
 
         // Tab 0 Open (ny + igang), 1 Done, 2 Archived, 3 ToDistribute. Without a tab the legacy Status filter keeps
@@ -143,7 +145,6 @@ public partial class BackendConfigurationAdhocService
             };
         }
 
-        var zone = await TenantZoneAsync();
         query = ApplyPeriodFilter(query, tab, filters.CompletedFrom, filters.CompletedTo, zone);
 
         var total = await query.CountAsync();

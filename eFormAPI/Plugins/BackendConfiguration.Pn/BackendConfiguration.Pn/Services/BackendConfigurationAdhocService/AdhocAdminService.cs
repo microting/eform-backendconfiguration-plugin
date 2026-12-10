@@ -5,7 +5,9 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Access;
 using Infrastructure.Models.Adhoc;
+using LegacyMigration;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
@@ -70,4 +72,16 @@ public sealed class AdhocAdminService(BackendConfigurationPnDbContext dbContext)
             "UPDATE `AdhocTaskVersions` SET `Status` = CASE WHEN `Archived` = 1 THEN 5 ELSE 4 END WHERE `Status` = 2 AND (`Archived` = 1 OR `Completed` = 1);");
         return result;
     }
+
+    public Task RequestLegacyMigrationAsync(bool dryRun) =>
+        AdhocSettings.WriteLegacyMigrationRequestAsync(dbContext,
+            dryRun ? AdhocSettings.LegacyMigrationDryRunRequest : AdhocSettings.LegacyMigrationRunRequest);
+
+    public async Task<AdhocLegacyMigrationStatus> LegacyMigrationStatusAsync() => new()
+    {
+        Request = await AdhocSettings.ReadLegacyMigrationRequestAsync(dbContext),
+        Report = AdhocLegacyMigrationReportJson.TryDeserialize(
+            await AdhocSettings.ReadLegacyMigrationReportAsync(dbContext)),
+        LegacyMigrated = await AdhocSettings.IsLegacyMigratedAsync(dbContext),
+    };
 }
