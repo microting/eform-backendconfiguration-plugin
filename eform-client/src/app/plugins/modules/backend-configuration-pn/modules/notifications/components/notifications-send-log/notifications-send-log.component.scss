@@ -1,0 +1,191 @@
+// Theme tokens only (both themes, light and dark). Chips, codes, the expansion panel, the paginator and the single
+// scroll container come from the overview table's stylesheet; the filter grid from the filters' stylesheet.
+.sl-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+
+  .mat-icon {
+    flex-shrink: 0;
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.sl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+
+.sl-count,
+.sl-muted {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+.sl-muted {
+  margin: 0;
+}
+
+// Silent calendar pushes: one bar per day, the busiest day full height.
+.sl-silent {
+  border: 1px solid var(--md-outline);
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin: 0 0 16px;
+
+  h3 {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+}
+
+.sl-silent-sum {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+// At most 90 bars (longer periods are grouped into weeks), each flexible down to 0: the strip never grows wider than
+// its container, even at phone width.
+.sl-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 40px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.sl-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: var(--md-surface-container);
+
+  i {
+    display: block;
+    width: 100%;
+    background: var(--md-on-surface-variant);
+  }
+}
+
+.sl-bar--err i {
+  background: var(--md-alert);
+}
+
+// Axis labels stay at 12px however narrow the strip gets (HTML, not a scaled SVG).
+.sl-strip-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: var(--md-primary);
+  }
+}
+
+.sl-kind--silent,
+.sl-kind--silent .mat-icon {
+  color: var(--md-on-surface-variant);
+}
+
+.sl-devs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.sl-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sl-dot--ok {
+  background: var(--md-primary);
+}
+
+.sl-dot--err {
+  background: var(--md-alert);
+}
+
+.sl-dot--warn {
+  background: var(--status-afventer-bg);
+}
+
+.sl-dot--none {
+  border: 2px solid var(--md-on-surface-variant);
+}
+
+.sl-devs-err {
+  color: var(--md-alert);
+  white-space: nowrap;
+}
+
+.sl-devs-warn {
+  color: var(--text-warning-dark);
+  white-space: nowrap;
+}
+
+// "Firebase answer per device": one card per line, like the mockup.
+.sl-dev {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--md-surface);
+  border: 1px solid var(--md-outline);
+  border-radius: 6px;
+  max-width: 720px;
+
+  .mat-icon {
+    color: var(--md-on-surface-variant);
+  }
+
+  b {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+}
+
+.sl-dev--ok .mat-icon {
+  color: var(--md-primary);
+}
+
+.sl-dev--err .mat-icon {
+  color: var(--md-alert);
+}
+
+.sl-meta {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}

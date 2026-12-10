@@ -214,3 +214,180 @@ public class NotificationLogFilterOptionsModel
 
     public List<CommonDictionaryModel> Properties { get; set; } = [];
 }
+
+// ------------------------------------------------------------------------------------------------ send log (phase 2)
+
+/// <summary>
+/// How a logged send went, derived from its counters (never stored). Pruned devices count as failed.
+/// <list type="bullet">
+/// <item><see cref="AllAccepted"/>: Firebase accepted every targeted device.</item>
+/// <item><see cref="Partial"/>: some accepted, some not.</item>
+/// <item><see cref="AllFailed"/>: devices were targeted and none was accepted.</item>
+/// <item><see cref="NoDevices"/>: the worker had no usable device (DeviceCount 0).</item>
+/// </list>
+/// </summary>
+public enum NotificationDispatchOutcome
+{
+    AllAccepted = 1,
+    Partial = 2,
+    AllFailed = 3,
+    NoDevices = 4
+}
+
+/// <summary>
+/// Filter of the send log (NotificationDispatches, every logged FCM send). Times on the wire are UTC; "day" means a
+/// day in <see cref="TimeZone"/>. The range applies to DispatchedAtUtc and is capped at 366 days back (the
+/// retention). An empty list means "all".
+/// </summary>
+public class NotificationSendLogRequestModel
+{
+    /// <summary>Inclusive lower bound on DispatchedAtUtc. Defaults to local midnight 13 days ago; never earlier
+    /// than 366 days before now.</summary>
+    public DateTime? FromUtc { get; set; }
+
+    /// <summary>Exclusive upper bound on DispatchedAtUtc. Defaults to no upper bound.</summary>
+    public DateTime? ToUtc { get; set; }
+
+    public List<int> SdkSiteIds { get; set; } = [];
+
+    public List<NotificationDispatchKind> Kinds { get; set; } = [];
+
+    public List<NotificationDispatchOutcome> Outcomes { get; set; } = [];
+
+    /// <summary>Only <see cref="NotificationSendLogSortColumns.DispatchedAtUtc"/>; anything else sorts by it too.</summary>
+    public string Sort { get; set; }
+
+    public bool IsSortDsc { get; set; } = true;
+
+    public int Offset { get; set; }
+
+    /// <summary>Clamped to 1..500. Defaults to 25.</summary>
+    public int PageSize { get; set; } = 25;
+
+    /// <summary>The viewer's IANA zone (the browser's); Europe/Copenhagen when missing or unknown.</summary>
+    public string TimeZone { get; set; }
+}
+
+public static class NotificationSendLogSortColumns
+{
+    public const string DispatchedAtUtc = "dispatchedAtUtc";
+}
+
+public class NotificationSendLogListModel
+{
+    public int Total { get; set; }
+
+    public List<NotificationSendLogRowModel> Rows { get; set; } = [];
+}
+
+/// <summary>
+/// One logged send to one worker's devices. Counters and error codes only: the log stores no title or body, so
+/// <see cref="Title"/> comes from the TaskNotifications row while it still exists (30 days) and is null otherwise.
+/// </summary>
+public class NotificationSendLogRowModel
+{
+    public long Id { get; set; }
+
+    public DateTime DispatchedAtUtc { get; set; }
+
+    public NotificationDispatchKind Kind { get; set; }
+
+    /// <summary>The app (Firebase project) the send targeted, e.g. <c>eform</c>.</summary>
+    public string AppId { get; set; }
+
+    public int SdkSiteId { get; set; }
+
+    /// <summary>The SDK site's name; null when the site no longer exists.</summary>
+    public string WorkerName { get; set; }
+
+    public int? PropertyId { get; set; }
+
+    public string PropertyName { get; set; }
+
+    public DateTime? PlannedStartUtc { get; set; }
+
+    public long? TaskNotificationId { get; set; }
+
+    /// <summary>The task reminder's title; null when the send has no reminder row or it has been purged.</summary>
+    public string Title { get; set; }
+
+    public int DeviceCount { get; set; }
+
+    /// <summary>Devices Firebase accepted (not "delivered").</summary>
+    public int SuccessCount { get; set; }
+
+    public int FailureCount { get; set; }
+
+    public int PrunedCount { get; set; }
+
+    /// <summary>The send's first error code; never a token or message text.</summary>
+    public string ErrorCode { get; set; }
+
+    public NotificationDispatchOutcome Outcome { get; set; }
+}
+
+/// <summary>
+/// A send's device lines: one per failed or pruned device. The counts and the send's error code are on its
+/// <see cref="NotificationSendLogRowModel"/>.
+/// </summary>
+public class NotificationSendLogDetailModel
+{
+    /// <summary>
+    /// Failed devices without a device row: a whole call failed (timeout, missing key) and Firebase answered for no
+    /// single token. <c>FailureCount</c> minus the failed device rows, never below 0.
+    /// </summary>
+    public int UnansweredCount { get; set; }
+
+    public List<NotificationSendLogFailureModel> Failures { get; set; } = [];
+}
+
+/// <summary>A device Firebase rejected or the send pruned, as it was at send time. Never the FCM token.</summary>
+public class NotificationSendLogFailureModel
+{
+    public int DeviceTokenId { get; set; }
+
+    public string Platform { get; set; }
+
+    public string AppVersion { get; set; }
+
+    public string DeviceModel { get; set; }
+
+    public string OsVersion { get; set; }
+
+    public string ErrorCode { get; set; }
+
+    public bool Pruned { get; set; }
+}
+
+/// <summary>
+/// Silent calendar pushes over the period. They are counted per UTC day (never one row per send), so each day of
+/// <see cref="Days"/> is a UTC day, labelled with the local days of the period (they differ by the zone's offset at
+/// midnight).
+/// </summary>
+public class NotificationSilentSummaryModel
+{
+    public int Dispatches { get; set; }
+
+    public int Devices { get; set; }
+
+    public int Accepted { get; set; }
+
+    public int Failed { get; set; }
+
+    public int Pruned { get; set; }
+
+    /// <summary>One entry per day of the period, oldest first, gaps filled with zeros.</summary>
+    public List<NotificationSilentDayModel> Days { get; set; } = [];
+}
+
+public class NotificationSilentDayModel
+{
+    /// <summary><c>yyyy-MM-dd</c>.</summary>
+    public string Day { get; set; }
+
+    public int Dispatches { get; set; }
+
+    public int Accepted { get; set; }
+
+    public int Failed { get; set; }
+}

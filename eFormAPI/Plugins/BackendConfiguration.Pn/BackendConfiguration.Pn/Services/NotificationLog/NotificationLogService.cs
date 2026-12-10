@@ -41,7 +41,7 @@ namespace BackendConfiguration.Pn.Services.NotificationLog;
 /// not as failed.
 /// </para>
 /// </summary>
-public class NotificationLogService(
+public partial class NotificationLogService(
     BackendConfigurationPnDbContext dbContext,
     IEFormCoreService coreHelper,
     IBackendConfigurationLocalizationService localizationService,
@@ -447,7 +447,10 @@ public class NotificationLogService(
     }
 
     private static DateTime RangeStart(NotificationLogRequestModel request, DateTime now, TimeZoneInfo zone) =>
-        request.FromUtc is { } from
+        RangeStart(request.FromUtc, now, zone);
+
+    private static DateTime RangeStart(DateTime? fromUtc, DateTime now, TimeZoneInfo zone) =>
+        fromUtc is { } from
             ? ToUtc(from)
             : LocalMidnightUtc(LocalDate(now, zone).AddDays(-(DefaultRangeDays - 1)), zone);
 
@@ -456,18 +459,24 @@ public class NotificationLogService(
     /// <see cref="MaxSeriesDays"/> days ending at the last one.
     /// </summary>
     private static (DateOnly First, DateOnly Last) SeriesDays(NotificationLogRequestModel request, DateOnly today,
-        DateTime now, TimeZoneInfo zone)
+        DateTime now, TimeZoneInfo zone) =>
+        SeriesDays(RangeStart(request, now, zone), request.ToUtc, today, zone, MaxSeriesDays);
+
+    /// <summary>The local days from <paramref name="fromUtc"/> to <paramref name="toUtc"/> (exclusive; today when
+    /// open), at most <paramref name="maxDays"/> days ending at the last one.</summary>
+    private static (DateOnly First, DateOnly Last) SeriesDays(DateTime fromUtc, DateTime? toUtc, DateOnly today,
+        TimeZoneInfo zone, int maxDays)
     {
-        var first = LocalDate(RangeStart(request, now, zone), zone);
-        var last = request.ToUtc is { } to ? LocalDate(ToUtc(to).AddTicks(-1), zone) : today;
+        var first = LocalDate(fromUtc, zone);
+        var last = toUtc is { } to ? LocalDate(ToUtc(to).AddTicks(-1), zone) : today;
         if (last < first)
         {
             last = first;
         }
 
-        if (last.DayNumber - first.DayNumber >= MaxSeriesDays)
+        if (last.DayNumber - first.DayNumber >= maxDays)
         {
-            first = last.AddDays(-(MaxSeriesDays - 1));
+            first = last.AddDays(-(maxDays - 1));
         }
 
         return (first, last);
@@ -476,21 +485,22 @@ public class NotificationLogService(
     private static IQueryable<TaskNotification> Sorted(IQueryable<TaskNotification> query, string sort, bool desc) =>
         sort switch
         {
-            NotificationLogSortColumns.PlannedStartUtc => OrderWithId(query, n => n.PlannedStartUtc, desc),
-            NotificationLogSortColumns.SentAtUtc => OrderWithId(query, n => n.SentAtUtc, desc),
-            NotificationLogSortColumns.CreatedAtUtc => OrderWithId(query, n => n.CreatedAtUtc, desc),
-            NotificationLogSortColumns.State => OrderWithId(query, n => n.State, desc),
-            NotificationLogSortColumns.Attempts => OrderWithId(query, n => n.Attempts, desc),
-            NotificationLogSortColumns.Title => OrderWithId(query, n => n.Title, desc),
-            _ => OrderWithId(query, n => n.SendAtUtc, desc)
+            NotificationLogSortColumns.PlannedStartUtc => OrderWithId(query, n => n.PlannedStartUtc, n => n.Id, desc),
+            NotificationLogSortColumns.SentAtUtc => OrderWithId(query, n => n.SentAtUtc, n => n.Id, desc),
+            NotificationLogSortColumns.CreatedAtUtc => OrderWithId(query, n => n.CreatedAtUtc, n => n.Id, desc),
+            NotificationLogSortColumns.State => OrderWithId(query, n => n.State, n => n.Id, desc),
+            NotificationLogSortColumns.Attempts => OrderWithId(query, n => n.Attempts, n => n.Id, desc),
+            NotificationLogSortColumns.Title => OrderWithId(query, n => n.Title, n => n.Id, desc),
+            _ => OrderWithId(query, n => n.SendAtUtc, n => n.Id, desc)
         };
 
-    /// <summary>Sorts by <paramref name="key"/>, then by Id, so paging stays stable when many rows share a value.</summary>
-    private static IQueryable<TaskNotification> OrderWithId<TKey>(IQueryable<TaskNotification> query,
-        Expression<Func<TaskNotification, TKey>> key, bool desc) =>
+    /// <summary>Sorts by <paramref name="key"/>, then by <paramref name="id"/>, so paging stays stable when many rows
+    /// share a value.</summary>
+    private static IQueryable<T> OrderWithId<T, TKey>(IQueryable<T> query, Expression<Func<T, TKey>> key,
+        Expression<Func<T, long>> id, bool desc) =>
         desc
-            ? query.OrderByDescending(key).ThenByDescending(n => n.Id)
-            : query.OrderBy(key).ThenBy(n => n.Id);
+            ? query.OrderByDescending(key).ThenByDescending(id)
+            : query.OrderBy(key).ThenBy(id);
 
     private async Task<Dictionary<int, string>> WorkerNamesAsync(IEnumerable<int> siteIds,
         CancellationToken cancellationToken)

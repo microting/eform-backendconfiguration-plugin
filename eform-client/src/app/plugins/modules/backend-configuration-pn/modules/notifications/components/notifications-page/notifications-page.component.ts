@@ -1,16 +1,16 @@
 import {DatePipe} from '@angular/common';
-import {Component, OnDestroy, OnInit, inject} from '@angular/core';
+import {Component, OnDestroy, OnInit, ViewChild, inject} from '@angular/core';
 import {MatIconButton} from '@angular/material/button';
 import {MatCard, MatCardContent} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {PageEvent} from '@angular/material/paginator';
 import {Sort} from '@angular/material/sort';
-import {MatTab, MatTabGroup} from '@angular/material/tabs';
+import {MatTab, MatTabContent, MatTabGroup} from '@angular/material/tabs';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
-import {EMPTY, Observable, Subject, Subscription} from 'rxjs';
-import {catchError, finalize, switchMap, take} from 'rxjs/operators';
-import {CommonDictionaryModel, OperationDataResult} from 'src/app/common/models';
+import {Subject, Subscription} from 'rxjs';
+import {take} from 'rxjs/operators';
+import {CommonDictionaryModel} from 'src/app/common/models';
 import {TitleService} from 'src/app/common/services';
 import {
   NotificationLogDevicesModel,
@@ -21,11 +21,13 @@ import {
 } from '../../../../models';
 import {BackendConfigurationPnNotificationLogService} from '../../../../services';
 import {DEFAULT_PAGE_SIZE, browserTimeZone, periodStartUtc, statesOf} from '../../notifications.helpers';
+import {bindLoad} from '../../notifications-load';
 import {
   NotificationsFiltersComponent,
   NotificationsFilterValue,
   defaultFilterValue,
 } from '../notifications-filters/notifications-filters.component';
+import {NotificationsSendLogComponent} from '../notifications-send-log/notifications-send-log.component';
 import {NotificationsSummaryComponent} from '../notifications-summary/notifications-summary.component';
 import {NotificationsTableComponent} from '../notifications-table/notifications-table.component';
 import {NotificationsWorkersComponent} from '../notifications-workers/notifications-workers.component';
@@ -34,8 +36,9 @@ import {NotificationsWorkersComponent} from '../notifications-workers/notificati
 const DEFAULT_BROWSER_TITLE = 'eForm Backend';
 
 /**
- * "Notifikationer" (admin only), phase 1: task reminders from the outbox. Tab A lists every reminder with KPI tiles,
- * a day chart, filters and a table; tab B shows each worker's devices and a 14-day strip. The red banner appears when
+ * "Notifikationer" (admin only). Phase 1: task reminders from the outbox. Tab A lists every reminder with KPI tiles,
+ * a day chart, filters and a table; tab B shows each worker's devices and a 14-day strip. Phase 2: tab C, the send log
+ * of every push (NotificationsSendLogComponent, which loads itself). The red banner appears when
  * the Firebase key is missing: the admin is told to contact support (there is no upload here).
  *
  * Every read is its own stream behind a trigger, wired once in ngOnInit: switchMap drops the answer of a request a
@@ -46,9 +49,9 @@ const DEFAULT_BROWSER_TITLE = 'eForm Backend';
 @Component({
   selector: 'app-notifications-page',
   imports: [
-    DatePipe, MatCard, MatCardContent, MatIcon, MatIconButton, MatTabGroup, MatTab, MatTooltip, TranslatePipe,
-    NotificationsFiltersComponent, NotificationsSummaryComponent, NotificationsTableComponent,
-    NotificationsWorkersComponent,
+    DatePipe, MatCard, MatCardContent, MatIcon, MatIconButton, MatTabGroup, MatTab, MatTabContent, MatTooltip,
+    TranslatePipe, NotificationsFiltersComponent, NotificationsSendLogComponent, NotificationsSummaryComponent,
+    NotificationsTableComponent, NotificationsWorkersComponent,
   ],
   templateUrl: './notifications-page.component.html',
   styleUrls: ['./notifications-page.component.scss'],
@@ -69,6 +72,9 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
   devicesLoading = false;
   selectedTab = 0;
 
+  /** The send-log tab, once it has been opened (it loads itself). */
+  @ViewChild(NotificationsSendLogComponent) private sendLog?: NotificationsSendLogComponent;
+
   filters: NotificationsFilterValue = defaultFilterValue();
   pageIndex = 0;
   pageSize = DEFAULT_PAGE_SIZE;
@@ -86,17 +92,17 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
     // The browser tab's title, like the host's login page; reset on leaving so the next page doesn't inherit it.
     this.subs.add(
       this.translate.get('Notifications').pipe(take(1)).subscribe((title) => this.titleService.setTitle(title)));
-    this.load('index', this.rows$, () => this.service.index(this.request()), (m) => {
+    bindLoad(this.subs, 'index', this.rows$, () => this.service.index(this.request()), (m) => {
       this.rows = m.rows;
       this.total = m.total;
     }, (busy) => (this.loading = busy));
-    this.load('summary', this.summary$, () => this.service.summary(this.request()), (m) => (this.summary = m));
-    this.load('status', this.status$, () => this.service.status(), (m) => (this.status = m));
-    this.load('filter options', this.options$, () => this.service.filterOptions(), (m) => {
+    bindLoad(this.subs, 'summary', this.summary$, () => this.service.summary(this.request()), (m) => (this.summary = m));
+    bindLoad(this.subs, 'status', this.status$, () => this.service.status(), (m) => (this.status = m));
+    bindLoad(this.subs, 'filter options', this.options$, () => this.service.filterOptions(), (m) => {
       this.workers = m.workers;
       this.properties = m.properties;
     });
-    this.load('devices', this.devices$, () => this.service.devices(browserTimeZone()), (m) => (this.devices = m),
+    bindLoad(this.subs, 'devices', this.devices$, () => this.service.devices(browserTimeZone()), (m) => (this.devices = m),
       (busy) => (this.devicesLoading = busy));
     this.refresh();
   }
@@ -114,6 +120,7 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
     if (this.selectedTab === 1 || this.devices) {
       this.devices$.next();
     }
+    this.sendLog?.refresh();
   }
 
   onFiltersChanged(value: NotificationsFilterValue): void {
@@ -158,36 +165,5 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
       pageSize: this.pageSize,
       timeZone: browserTimeZone(),
     };
-  }
-
-  /**
-   * One read: each `trigger$` emission calls `call`, a newer emission cancels the older request, a refused answer
-   * keeps what the page had and is logged, and an HTTP error is logged without ending the stream.
-   */
-  private load<T>(
-    label: string,
-    trigger$: Subject<void>,
-    call: () => Observable<OperationDataResult<T>>,
-    apply: (model: T) => void,
-    busy: (busy: boolean) => void = () => undefined,
-  ): void {
-    this.subs.add(trigger$.pipe(
-      switchMap(() => {
-        busy(true);
-        return call().pipe(
-          catchError((e) => {
-            console.error(`Notification log: ${label} failed`, e);
-            return EMPTY;
-          }),
-          finalize(() => busy(false)),
-        );
-      }),
-    ).subscribe((res) => {
-      if (res.success) {
-        apply(res.model);
-      } else {
-        console.error(`Notification log: ${label} was refused`, res.message);
-      }
-    }));
   }
 }

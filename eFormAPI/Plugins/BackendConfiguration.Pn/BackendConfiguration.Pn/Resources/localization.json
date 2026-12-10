@@ -12398,5 +12398,36 @@
       "el-GR": "Error while reading the notification log",
       "is-IS": "Error while reading the notification log"
     }
+  },
+  {
+    "Key": "NotificationDispatchNotFound",
+    "LocalizedValue": {
+      "da": "Afsendelsen findes ikke i sendeloggen",
+      "de": "Der Versand ist nicht im Versandprotokoll",
+      "en-US": "The send is not in the send log",
+      "uk-UA": "The send is not in the send log",
+      "pl-PL": "The send is not in the send log",
+      "no-NO": "The send is not in the send log",
+      "sv-SE": "The send is not in the send log",
+      "es-ES": "The send is not in the send log",
+      "fr-FR": "The send is not in the send log",
+      "it-IT": "The send is not in the send log",
+      "nl-NL": "The send is not in the send log",
+      "pt-BR": "The send is not in the send log",
+      "pt-PT": "The send is not in the send log",
+      "fi-FI": "The send is not in the send log",
+      "et-ET": "The send is not in the send log",
+      "lv-LV": "The send is not in the send log",
+      "lt-LT": "The send is not in the send log",
+      "ro-RO": "The send is not in the send log",
+      "hr-HR": "The send is not in the send log",
+      "sl-SL": "The send is not in the send log",
+      "cs-CZ": "The send is not in the send log",
+      "sk-SK": "The send is not in the send log",
+      "hu-HU": "The send is not in the send log",
+      "bg-BG": "The send is not in the send log",
+      "el-GR": "The send is not in the send log",
+      "is-IS": "The send is not in the send log"
+    }
   }
 ]

@@ -1,6 +1,10 @@
 import {
+  NotificationDispatchKind,
+  NotificationDispatchOutcome,
   NotificationLogDayModel,
   NotificationLogRowModel,
+  NotificationSendLogRowModel,
+  NotificationSilentDayModel,
   NotificationLogWorkerDayModel,
   NotificationLogWorkerModel,
   NotificationState,
@@ -270,4 +274,135 @@ export function workerHealth(worker: NotificationLogWorkerModel): WorkerHealth {
 export function initials(name: string | null): string {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
   return parts.length ? parts.slice(0, 2).map((p) => p[0].toUpperCase()).join('') : '?';
+}
+
+// ---------------------------------------------------------------------------------------------- send log (phase 2)
+
+/** The send log is kept a year (the server caps any period at 366 days). */
+export const SEND_LOG_PERIOD_OPTIONS: {days: number; label: string}[] = [
+  ...PERIOD_OPTIONS,
+  {days: 90, label: 'Last 90 days'},
+  {days: 365, label: 'Last 365 days'},
+];
+
+export interface KindMeta {
+  label: string;
+  icon: string;
+  /** A push the worker never sees (a data message). */
+  silent: boolean;
+}
+
+export const KIND_META: Record<NotificationDispatchKind, KindMeta> = {
+  [NotificationDispatchKind.TaskReminder]: {label: 'Task reminder', icon: 'alarm', silent: false},
+  [NotificationDispatchKind.TaskReminderWithdraw]: {label: 'Reminder withdrawn', icon: 'undo', silent: true},
+  [NotificationDispatchKind.CalendarChangeSilent]: {label: 'Calendar change (silent)', icon: 'sync', silent: true},
+  [NotificationDispatchKind.TailBiteOutbreak]: {label: 'Tail biting', icon: 'pets', silent: false},
+  [NotificationDispatchKind.AdhocReminder]: {label: 'Adhoc reminder', icon: 'bolt', silent: false},
+  [NotificationDispatchKind.TailBiteDailyReminder]: {label: 'Tail biting, daily reminder', icon: 'pets', silent: false},
+  [NotificationDispatchKind.ChemicalAlert]: {label: 'Chemical alert', icon: 'science', silent: false},
+  [NotificationDispatchKind.ChemicalAlertSummary]: {label: 'Chemical alert summary', icon: 'science', silent: false},
+};
+
+export function kindMeta(kind: NotificationDispatchKind): KindMeta {
+  return KIND_META[kind] ?? {label: String(kind), icon: 'notifications', silent: false};
+}
+
+/** The kind filter: silent calendar pushes are never a row (they are daily counts), so they are not offered. */
+export const KIND_FILTER_OPTIONS: {kind: NotificationDispatchKind; label: string}[] = (
+  Object.keys(KIND_META).map(Number) as NotificationDispatchKind[])
+  .filter((k) => k !== NotificationDispatchKind.CalendarChangeSilent)
+  .map((kind) => ({kind, label: KIND_META[kind].label}));
+
+export const OUTCOME_META: Record<NotificationDispatchOutcome, StateMeta> = {
+  [NotificationDispatchOutcome.AllAccepted]: {label: 'Accepted by Firebase', icon: 'check', tone: 'sent'},
+  [NotificationDispatchOutcome.Partial]: {label: 'Partly failed', icon: 'warning', tone: 'expired'},
+  [NotificationDispatchOutcome.AllFailed]: {label: 'Failed', icon: 'error', tone: 'failed'},
+  [NotificationDispatchOutcome.NoDevices]: {label: 'No device', icon: 'phonelink_off', tone: 'cancelled'},
+};
+
+export function outcomeMeta(outcome: NotificationDispatchOutcome): StateMeta {
+  return OUTCOME_META[outcome] ?? {label: String(outcome), icon: 'help', tone: 'cancelled'};
+}
+
+export const OUTCOME_FILTER_OPTIONS: {outcome: NotificationDispatchOutcome; label: string}[] = [
+  NotificationDispatchOutcome.AllAccepted, NotificationDispatchOutcome.Partial, NotificationDispatchOutcome.AllFailed,
+  NotificationDispatchOutcome.NoDevices,
+].map((outcome) => ({outcome, label: OUTCOME_META[outcome].label}));
+
+export type DeviceDot = 'ok' | 'err' | 'warn' | 'none';
+
+/** More devices than this get no dots, only the counts. */
+export const MAX_DEVICE_DOTS = 8;
+
+/**
+ * One dot per targeted device: accepted, failed, pruned (invalid token removed) and never tried. Pruned devices are
+ * among the failures. Empty when there are more than MAX_DEVICE_DOTS devices.
+ */
+export function deviceDots(row: Pick<NotificationSendLogRowModel, 'deviceCount' | 'successCount' | 'failureCount' | 'prunedCount'>): DeviceDot[] {
+  if (row.deviceCount > MAX_DEVICE_DOTS) {
+    return [];
+  }
+  const pruned = Math.min(row.prunedCount, row.failureCount);
+  const failed = row.failureCount - pruned;
+  const untried = untriedDevices(row);
+  return [
+    ...Array<DeviceDot>(row.successCount).fill('ok'),
+    ...Array<DeviceDot>(failed).fill('err'),
+    ...Array<DeviceDot>(pruned).fill('warn'),
+    ...Array<DeviceDot>(untried).fill('none'),
+  ].slice(0, MAX_DEVICE_DOTS);
+}
+
+/** Devices a send targeted but never tried (neither accepted nor failed). */
+export function untriedDevices(row: Pick<NotificationSendLogRowModel, 'deviceCount' | 'successCount' | 'failureCount'>): number {
+  return Math.max(0, row.deviceCount - row.successCount - row.failureCount);
+}
+
+/** A tablet by its model name, else a phone when the platform is known. */
+export function deviceIcon(platform: string | null, model: string | null): string {
+  if (/tab|ipad/i.test(model ?? '')) {
+    return 'tablet_android';
+  }
+  if (platform) {
+    return 'smartphone';
+  }
+  return 'devices_other';
+}
+
+/**
+ * Whether a click on a table row should toggle its expansion: not when it hit a link or control (the chevron too,
+ * which toggles itself) and not when it ended a text selection.
+ */
+export function isRowToggleClick(event: MouseEvent): boolean {
+  const target = event.target as Element | null;
+  const onControl = target?.closest('a, button, input, select, textarea, label, [role="button"]');
+  return !onControl && !window.getSelection()?.toString();
+}
+
+/** Above this many days the silent strip shows one bar per week, so it always fits a phone. */
+export const SILENT_STRIP_MAX_DAY_BARS = 90;
+
+export interface SilentBar extends NotificationSilentDayModel {
+  /** The first day of the bar (yyyy-MM-dd): the day itself, or the week's start. */
+  day: string;
+  week: boolean;
+}
+
+/** One bar per day, or per 7 days (labelled by their first day) when the period is longer than 90 days. */
+export function silentBars(days: NotificationSilentDayModel[]): SilentBar[] {
+  if (days.length <= SILENT_STRIP_MAX_DAY_BARS) {
+    return days.map((d) => ({...d, week: false}));
+  }
+  const bars: SilentBar[] = [];
+  for (let i = 0; i < days.length; i += 7) {
+    const week = days.slice(i, i + 7);
+    bars.push({
+      day: week[0].day,
+      week: true,
+      dispatches: week.reduce((n, d) => n + d.dispatches, 0),
+      accepted: week.reduce((n, d) => n + d.accepted, 0),
+      failed: week.reduce((n, d) => n + d.failed, 0),
+    });
+  }
+  return bars;
 }

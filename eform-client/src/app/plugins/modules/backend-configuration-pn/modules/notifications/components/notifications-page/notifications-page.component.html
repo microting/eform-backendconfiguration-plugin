@@ -34,13 +34,16 @@
       </div>
     }
 
-    <p class="np-info" id="notificationsDataInfo">
-      <mat-icon aria-hidden="true">info</mat-icon>
-      {{ 'The data covers task reminders for the last 30 days, per worker – not per device.' | translate }}
-    </p>
+    <!-- About the reminder outbox (tabs A and B); the send log has its own line. -->
+    @if (selectedTab !== 2) {
+      <p class="np-info" id="notificationsDataInfo">
+        <mat-icon aria-hidden="true">info</mat-icon>
+        {{ 'The data covers task reminders for the last 30 days, per worker – not per device.' | translate }}
+      </p>
+    }
 
     <mat-tab-group id="notificationsTabs" class="np-tabs" [selectedIndex]="selectedTab" (selectedIndexChange)="onTabChange($event)"
-                   animationDuration="0ms">
+                   animationDuration="0ms" [preserveContent]="true">
       <mat-tab [label]="'All notifications' | translate">
         <div class="np-tab">
           <app-notifications-summary [summary]="summary"></app-notifications-summary>
@@ -57,6 +60,14 @@
         <div class="np-tab">
           <app-notifications-workers [devices]="devices" [loading]="devicesLoading"></app-notifications-workers>
         </div>
+      </mat-tab>
+      <!-- Created on first open (matTabContent) and kept (preserveContent), so it loads once and keeps its filters. -->
+      <mat-tab [label]="'Send log' | translate">
+        <ng-template matTabContent>
+          <div class="np-tab">
+            <app-notifications-send-log></app-notifications-send-log>
+          </div>
+        </ng-template>
       </mat-tab>
     </mat-tab-group>
   </mat-card-content>
