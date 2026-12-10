@@ -24,8 +24,10 @@ public sealed class AdhocLegacyMigrationWorker(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(1);
 
-    /// <summary>A report still "running" after this long belongs to a process that ended mid-pass.</summary>
-    internal static readonly TimeSpan StaleRunningAfter = TimeSpan.FromHours(2);
+    internal static readonly TimeSpan HeartbeatInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>A running report whose heartbeat (else its start) is older than this belongs to a process that ended mid-pass.</summary>
+    internal static readonly TimeSpan StaleRunningAfter = TimeSpan.FromMinutes(10);
 
     internal const string StaleReason = "stale (process ended mid-pass)";
     internal const string UnknownRequestReason = "unknown request value";
@@ -90,14 +92,31 @@ public sealed class AdhocLegacyMigrationWorker(
             }
 
             var dryRun = request == AdhocSettings.LegacyMigrationDryRunRequest;
-            await PublishReportAsync(new AdhocLegacyMigrationReport
+            var running = new AdhocLegacyMigrationReport
             {
                 DryRun = dryRun,
                 StartedAt = startedAt,
+                HeartbeatAt = startedAt,
                 State = AdhocLegacyMigrationState.Running,
-            }, ct).ConfigureAwait(false);
+            };
+            await PublishReportAsync(running, ct).ConfigureAwait(false);
 
-            var report = await RunMigratorAsync(dryRun, startedAt, ct).ConfigureAwait(false);
+            AdhocLegacyMigrationReport report;
+            using (var heartbeatStop = new CancellationTokenSource())
+            {
+                var heartbeat = HeartbeatAsync(running, heartbeatStop.Token);
+                try
+                {
+                    report = await RunMigratorAsync(dryRun, startedAt, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // The heartbeat must be over before the final report is written, or it could overwrite it.
+                    await heartbeatStop.CancelAsync().ConfigureAwait(false);
+                    await heartbeat.ConfigureAwait(false);
+                }
+            }
+
             await PublishReportAsync(report, CancellationToken.None).ConfigureAwait(false);
             if (!dryRun && report.State == AdhocLegacyMigrationState.Done && report.Failed == 0)
             {
@@ -135,6 +154,31 @@ public sealed class AdhocLegacyMigrationWorker(
             AdhocLegacyMigrationReportJson.Serialize(report), ct).ConfigureAwait(false);
     }
 
+    /// <summary>Rewrites the running report with a fresh HeartbeatAt every minute until <paramref name="stop"/> is cancelled.</summary>
+    private async Task HeartbeatAsync(AdhocLegacyMigrationReport running, CancellationToken stop)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(HeartbeatInterval, timeProvider);
+            while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false))
+            {
+                try
+                {
+                    running.HeartbeatAt = timeProvider.GetUtcNow().UtcDateTime;
+                    await PublishReportAsync(running, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception e)
+                {
+                    logger.LogWarning(e, "AdhocLegacyMigrationWorker: heartbeat write failed");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the pass ended
+        }
+    }
+
     /// <summary>A report left "running" by a process that died would make the scripts wait for ever.</summary>
     private async Task FailStaleRunningReportAsync(DateTime now, CancellationToken ct)
     {
@@ -146,10 +190,10 @@ public sealed class AdhocLegacyMigrationWorker(
         }
 
         var report = AdhocLegacyMigrationReportJson.TryDeserialize(json);
-        if (report is { State: AdhocLegacyMigrationState.Running } && now - report.StartedAt > StaleRunningAfter)
+        if (report is { State: AdhocLegacyMigrationState.Running } && now - (report.HeartbeatAt ?? report.StartedAt) > StaleRunningAfter)
         {
-            logger.LogWarning("AdhocLegacyMigrationWorker: a pass left running for over {Hours} h was marked failed",
-                StaleRunningAfter.TotalHours);
+            logger.LogWarning("AdhocLegacyMigrationWorker: a running pass with no heartbeat for over {Minutes} min was marked failed",
+                StaleRunningAfter.TotalMinutes);
             await PublishReportAsync(FailedReport(report.DryRun, report.StartedAt, StaleReason, now), ct)
                 .ConfigureAwait(false);
         }

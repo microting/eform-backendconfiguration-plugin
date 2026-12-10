@@ -21,6 +21,7 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
 
+    private FakeTimeProvider _time = null!;
     private FakeMigrator _migrator = null!;
     private ServiceProvider _provider = null!;
 
@@ -59,6 +60,7 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
             await AdhocTestKit.SetSettingAsync(db, name, null);
         }
 
+        _time = new FakeTimeProvider(Now);
         _migrator = new FakeMigrator();
         var services = new ServiceCollection();
         services.AddScoped(_ => CreateFreshBackendConfigurationDbContext());
@@ -70,7 +72,7 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
     public async Task TearDownWorker() => await _provider.DisposeAsync();
 
     private AdhocLegacyMigrationWorker Sut() =>
-        new(_provider.GetRequiredService<IServiceScopeFactory>(), new FakeTimeProvider(Now),
+        new(_provider.GetRequiredService<IServiceScopeFactory>(), _time,
             NullLogger<AdhocLegacyMigrationWorker>.Instance);
 
     private async Task<string?> SettingAsync(string name)
@@ -224,33 +226,79 @@ public class AdhocLegacyMigrationWorkerTests : TestBaseSetup
         Assert.That(handled.Count(h => h), Is.EqualTo(1));
     }
 
+    private async Task SeedRunningAsync(DateTime startedAt, DateTime? heartbeatAt) =>
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!, AdhocSettings.LegacyMigrationReportName,
+            AdhocLegacyMigrationReportJson.Serialize(new AdhocLegacyMigrationReport
+            {
+                State = AdhocLegacyMigrationState.Running, StartedAt = startedAt, HeartbeatAt = heartbeatAt,
+            }));
+
     [Test]
-    public async Task StaleRunningReport_IsMarkedFailed_FreshOneIsLeftAlone()
+    public async Task RunningReport_WithAFreshHeartbeat_IsLeftAlone_EvenWhenStartedHoursAgo()
     {
-        var db = BackendConfigurationPnDbContext!;
-        var stale = new AdhocLegacyMigrationReport
-        {
-            State = AdhocLegacyMigrationState.Running, StartedAt = Now.UtcDateTime.AddHours(-3),
-        };
-        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigrationReportName,
-            AdhocLegacyMigrationReportJson.Serialize(stale));
+        await SeedRunningAsync(Now.UtcDateTime.AddHours(-3), Now.UtcDateTime.AddMinutes(-2));
+
+        await Sut().RunOnceAsync(CancellationToken.None);
+
+        Assert.That((await ReportAsync())!.State, Is.EqualTo(AdhocLegacyMigrationState.Running));
+    }
+
+    [Test]
+    public async Task RunningReport_WithAHeartbeatOlderThanTenMinutes_IsMarkedFailed()
+    {
+        await SeedRunningAsync(Now.UtcDateTime.AddHours(-3), Now.UtcDateTime.AddMinutes(-15));
 
         await Sut().RunOnceAsync(CancellationToken.None);
 
         var failed = (await ReportAsync())!;
         Assert.That((failed.State, failed.FailureReason),
             Is.EqualTo((AdhocLegacyMigrationState.Failed, "stale (process ended mid-pass)")));
+    }
 
-        var fresh = new AdhocLegacyMigrationReport
-        {
-            State = AdhocLegacyMigrationState.Running, StartedAt = Now.UtcDateTime.AddMinutes(-30),
-        };
-        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigrationReportName,
-            AdhocLegacyMigrationReportJson.Serialize(fresh));
+    [Test]
+    public async Task RunningReport_WithoutAHeartbeat_IsJudgedByItsStart()
+    {
+        await SeedRunningAsync(Now.UtcDateTime.AddMinutes(-30), null);
 
         await Sut().RunOnceAsync(CancellationToken.None);
 
-        Assert.That((await ReportAsync())!.State, Is.EqualTo(AdhocLegacyMigrationState.Running));
+        Assert.That((await ReportAsync())!.State, Is.EqualTo(AdhocLegacyMigrationState.Failed));
+    }
+
+    [Test]
+    public async Task Heartbeat_IsWrittenWhilePassRuns_AndStopsWhenItEnds()
+    {
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!, AdhocSettings.LegacyMigrationRequestName,
+            "run");
+        DateTime? heartbeatSeen = null;
+        _migrator.OnRun = async () =>
+        {
+            _time.Advance(TimeSpan.FromMinutes(1));
+            for (var i = 0; i < 100 && heartbeatSeen == null; i++)
+            {
+                await Task.Delay(50);
+                var seen = (await ReportAsync())!.HeartbeatAt;
+                if (seen > Now.UtcDateTime) heartbeatSeen = seen;
+            }
+        };
+
+        await Sut().RunOnceAsync(CancellationToken.None);
+
+        Assert.That(heartbeatSeen, Is.EqualTo(Now.UtcDateTime.AddMinutes(1)));
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Task.Delay(300);
+        Assert.That((await ReportAsync())!.State, Is.EqualTo(AdhocLegacyMigrationState.Done), "no heartbeat after the pass");
+    }
+
+    [Test]
+    public async Task Claim_SecondCallOnTheSameRow_Loses()
+    {
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!, AdhocSettings.LegacyMigrationRequestName,
+            "run");
+        var db = BackendConfigurationPnDbContext!;
+
+        Assert.That(await AdhocSettings.TryClaimLegacyMigrationRequestAsync(db, "run"), Is.True);
+        Assert.That(await AdhocSettings.TryClaimLegacyMigrationRequestAsync(db, "run"), Is.False);
     }
 
     [Test]
