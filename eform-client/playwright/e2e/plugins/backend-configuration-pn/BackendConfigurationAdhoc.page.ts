@@ -61,6 +61,10 @@ import { fillInDialog } from './dialog-helpers';
  *     Create mode: `#adhocPanelCreate`. Leaving with unsaved work shows
  *     `#adhocPanelBlocked` ("Kassér ændringer?") with `#adhocPanelDiscardConfirm`.
  *     Photos and comments apply at once - there is no staged delete any more.
+ *   - KPI tiles (M6 WS-U, `adhoc-kpi-tiles.component.html`, leaders only): `section#adhocKpis`, tiles
+ *     `#adhocKpi-open|overdue|urgent|done7|onTime` (`.kpi-card__label`, `.kpi-card__value`, `.kpi-card__hint`), the
+ *     module status chip `#adhocKpiStatus` inside `#adhocKpi-open`, the error line `#adhocKpisUnavailable` and the
+ *     neutral line `#adhocKpisNoScope`.
  *   - Modals: copy
  *     (`#adhocCopyWithCommentsBtn`/`-WithoutCommentsBtn`/`-CancelBtn`),
  *     complete (`#adhocCompletePerformerSelect` - optional, no PIN field per
@@ -74,6 +78,7 @@ const ADHOC_BASE_URL = 'http://localhost:4200';
 
 export type AdhocTab = 'toDistribute' | 'open' | 'done' | 'archived';
 export type AdhocColumn = 'title' | 'folder' | 'property' | 'assigned' | 'deadline' | 'status';
+export type AdhocKpiKey = 'open' | 'overdue' | 'urgent' | 'done7' | 'onTime';
 
 /**
  * Seed data for one property, as `BackendConfigurationPropertiesPage.createProperty`
@@ -1015,5 +1020,42 @@ export class BackendConfigurationAdhocPage {
       ),
       this.completeConfirmBtn().click(),
     ]);
+  }
+
+  // ---- KPI tiles (WS-U) ------------------------------------------------------
+
+  kpis(): Locator {
+    return this.page.locator('#adhocKpis');
+  }
+
+  kpiTile(key: AdhocKpiKey): Locator {
+    return this.page.locator(`#adhocKpi-${key}`);
+  }
+
+  kpiValue(key: AdhocKpiKey): Locator {
+    return this.kpiTile(key).locator('.kpi-card__value');
+  }
+
+  kpiStatus(): Locator {
+    return this.page.locator('#adhocKpiStatus');
+  }
+
+  /**
+   * Answers `GET adhoc/kpis` without the server: `{success: true, model}`, `{success: false}` when `model` is null, or
+   * an empty reply with `status` when it is not 200. Install it before the page loads. The returned array collects
+   * every request URL, so a test can read the query the page sent.
+   */
+  async mockKpis(model: object | null, status = 200): Promise<string[]> {
+    const urls: string[] = [];
+    await this.page.route('**/api/backend-configuration-pn/adhoc/kpis**', async (route) => {
+      urls.push(route.request().url());
+      if (status !== 200) {
+        await route.fulfill({ status, contentType: 'application/json', body: '{}' });
+        return;
+      }
+      const body = model ? { success: true, message: '', model } : { success: false, message: 'x' };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    return urls;
   }
 }

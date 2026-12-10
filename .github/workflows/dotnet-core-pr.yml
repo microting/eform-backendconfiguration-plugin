@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl]
+        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -333,6 +333,14 @@ jobs:
       with:
         name: adhoc-panel-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-panel/
+        retention-days: 7
+        if-no-files-found: ignore
+    - name: Archive adhoc KPI screenshots
+      if: always() && matrix.test == 'zm'
+      uses: actions/upload-artifact@v4
+      with:
+        name: adhoc-kpi-screenshots
+        path: eform-angular-frontend/eform-client/playwright-results/adhoc-kpi/
         retention-days: 7
         if-no-files-found: ignore
   test-dotnet:
