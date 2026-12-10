@@ -1,0 +1,6 @@
+{
+  "about": "A task id the caller cannot see is NOT_FOUND",
+  "steps": [
+    { "rpc": "GetTask", "request": { "taskId": "999999999" }, "expectError": { "code": "NOT_FOUND" } }
+  ]
+}
