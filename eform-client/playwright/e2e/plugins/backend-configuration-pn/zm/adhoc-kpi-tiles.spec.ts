@@ -4,7 +4,7 @@ import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationAdhocPage, AdhocKpiKey, makeProperty } from '../BackendConfigurationAdhoc.page';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk } from '../archive-api-helpers';
 import { customerDatabase, runMariadbSql } from '../db-helpers';
-import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
+import { UI_TIMEOUT, settleTransitions, waitForApiResponse } from '../wait-helpers';
 
 /**
  * Adhoc M6 KPI tiles (WS-U, spec §16/§18, p4-s0-04): Åbne opgaver with the module status chip, Overskredne, Haster,
@@ -194,9 +194,9 @@ test.describe.serial('Adhoc M6 list — KPI tiles', () => {
     expect(out.trim(), 'exactly one task got the past deadline').toBe('1');
 
     await adhocPage.goToAdhoc();
-    const answered = page.waitForResponse(
+    const answered = waitForApiResponse(page, 'GET adhoc/kpis for the fresh property',
       (r) => r.url().includes(`${API}/kpis`) && new URL(r.url()).searchParams.get('propertyId') === String(propertyId),
-      { timeout: UI_TIMEOUT });
+      UI_TIMEOUT);
     await adhocPage.selectPropertyFilter(property.name);
     const res = await answered;
     expect(res.status()).toBe(200);
