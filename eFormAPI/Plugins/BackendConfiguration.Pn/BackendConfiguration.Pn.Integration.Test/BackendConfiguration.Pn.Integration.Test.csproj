@@ -35,6 +35,12 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- Shared app-server contract scenes (WS-R). flutter-adhoc vendors these files (test/contract/scenes/,
+           tool/sync_contract.sh) and its CI fails when its copy drifts from stable. -->
+      <None Update="TestData\AdhocContract\*.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
       <None Remove="SQL\420_eform-backend-configuration-plugin.sql" />
       <EmbeddedResource Include="SQL\420_eform-backend-configuration-plugin.sql">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>

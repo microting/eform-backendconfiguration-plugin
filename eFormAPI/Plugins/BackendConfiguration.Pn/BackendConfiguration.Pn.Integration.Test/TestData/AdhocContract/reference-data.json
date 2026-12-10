@@ -1,0 +1,17 @@
+{
+  "about": "§4.3 reference data the create wizard reads: properties, areas, workers and groups of the caller's property",
+  "steps": [
+    { "rpc": "ListProperties",
+      "request": {},
+      "expect": { "properties": { "$has": { "id": "${property}" } } } },
+    { "rpc": "ListAreas",
+      "request": { "propertyId": "${property}" },
+      "expect": { "areas": { "$len": 0 } } },
+    { "rpc": "ListWorkers",
+      "request": { "propertyId": "${property}" },
+      "expect": { "workers": { "$has": { "id": "${me}" } } } },
+    { "rpc": "ListGroups",
+      "request": { "propertyId": "${property}" },
+      "expect": { "groups": { "$len": 0 } } }
+  ]
+}
