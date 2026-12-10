@@ -143,6 +143,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
             Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Kpis.IAdhocKpiService,
+            Services.BackendConfigurationAdhocService.Kpis.AdhocKpiService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
             Services.BackendConfigurationAdhocService.AdhocAdminService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocPhotoStorage,

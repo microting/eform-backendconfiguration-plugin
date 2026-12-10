@@ -20,5 +20,6 @@ public enum AdhocOperation
     ReadRules,
     WriteRules,
     ManageLabels,
-    MarkSeen
+    MarkSeen,
+    ReadKpis
 }

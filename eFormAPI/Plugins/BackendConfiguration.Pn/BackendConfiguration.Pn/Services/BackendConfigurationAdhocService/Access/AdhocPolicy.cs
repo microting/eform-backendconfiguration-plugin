@@ -44,6 +44,7 @@ public static class AdhocPolicy
                 return access.HasAnyRole;
             case AdhocOperation.WriteRules:
             case AdhocOperation.ManageLabels:
+            case AdhocOperation.ReadKpis:
                 return access.IsLeaderAnywhere;
             case AdhocOperation.ManageFolders:
                 return task == null ? access.IsLeaderAnywhere : access.IsLeaderOn(task.PropertyId);
