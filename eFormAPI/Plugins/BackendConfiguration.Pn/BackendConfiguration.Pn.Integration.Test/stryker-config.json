@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-net/master/src/Stryker.Core/Stryker.Core/stryker-config.schema.json",
+  "stryker-config": {
+    "project": "BackendConfiguration.Pn.csproj",
+    "solution": "../BackendConfiguration.Pn.sln",
+    "configuration": "Release",
+    "mutate": [
+      "**/Services/BackendConfigurationAdhocService/Rules/AdhocRuleEvaluator.cs",
+      "**/Services/BackendConfigurationAdhocService/Rules/AdhocRuleService.cs",
+      "**/Services/BackendConfigurationAdhocService/BackendConfigurationAdhocService.Rules.cs"
+    ],
+    "test-case-filter": "FullyQualifiedName~AdhocRuleServiceTests|FullyQualifiedName~AdhocServiceCreatePolicyTests|FullyQualifiedName~AdhocServiceSubmitOnlyTests",
+    "concurrency": 2,
+    "reporters": ["html", "json", "dots"],
+    "thresholds": { "high": 80, "low": 60, "break": 0 }
+  }
+}

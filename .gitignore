@@ -357,3 +357,4 @@ eFormAPI/eFormAPI.Web/
 .claude
 .worktrees/
 .superpowers/
+StrykerOutput/
