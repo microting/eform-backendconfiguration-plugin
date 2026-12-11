@@ -126,7 +126,7 @@ public class LegacyTaskReader(BackendConfigurationPnDbContext db)
         var invalid = pw == null || pw.WorkflowState == Constants.WorkflowStates.Removed ||
                       !liveProperties.Contains(pw.PropertyId);
         return new LegacyFamily(p.Key.Group ?? Guid.Empty, p.Leading, root, CollectOlder(p.Leading, inFamily),
-            CollectPhotos(p, imagesByRow), p.Duplicate, p.Key.Group == null, invalid);
+            CollectPhotos(p, imagesByRow), p.Duplicate, p.Rows.Max(x => x.Id), p.Key.Group == null, invalid);
     }
 
     private static List<WorkorderCase> CollectOlder(WorkorderCase leading, Dictionary<int, WorkorderCase> inFamily)

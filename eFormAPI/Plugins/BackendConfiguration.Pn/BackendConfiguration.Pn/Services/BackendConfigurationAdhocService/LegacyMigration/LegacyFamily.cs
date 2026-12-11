@@ -14,6 +14,8 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 /// <see cref="PendingGroupId"/>: the family starts at a row without a GroupId (the plugin backfill has not run yet;
 /// <see cref="GroupId"/> is then <see cref="Guid.Empty"/>), so the migrator must leave it for a later run.
 /// <see cref="InvalidPropertyWorker"/>: the leading row's property worker or property is removed or missing.
+/// <see cref="SnapshotMaxRowId"/>: the highest row id of the family as read. A row with a higher id was added after
+/// the read (ids only grow), which is how the C-10 check tells a new row from the copies that were already there.
 /// </summary>
 public sealed record LegacyFamily(
     Guid GroupId,
@@ -22,5 +24,6 @@ public sealed record LegacyFamily(
     IReadOnlyList<WorkorderCase> OlderGenerations,
     IReadOnlyList<int> UploadedDataIds,
     bool HadDuplicateLeading,
+    int SnapshotMaxRowId,
     bool PendingGroupId = false,
     bool InvalidPropertyWorker = false);

@@ -34,7 +34,7 @@ public class LegacyTaskMapperTests
 
     private static LegacyFamily Family(WorkorderCase leading, WorkorderCase? root = null,
         IReadOnlyList<WorkorderCase>? older = null, IReadOnlyList<int>? photos = null, bool duplicate = false) =>
-        new(Group, leading, root ?? leading, older ?? [], photos ?? [], duplicate);
+        new(Group, leading, root ?? leading, older ?? [], photos ?? [], duplicate, leading.Id);
 
     private static AdhocTaskDraft Map(WorkorderCase leading, LegacyLookups? lookups = null, WorkorderCase? root = null,
         IReadOnlyList<WorkorderCase>? older = null) =>
