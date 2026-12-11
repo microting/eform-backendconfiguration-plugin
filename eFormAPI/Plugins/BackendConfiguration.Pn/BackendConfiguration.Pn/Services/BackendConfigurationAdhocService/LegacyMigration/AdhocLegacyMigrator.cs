@@ -33,7 +33,10 @@ public class AdhocLegacyMigrator(
     private readonly LegacyTaskReader _reader = new(db);
     private readonly LegacyPhotoCopier _copier = new(sdkDb, photos);
 
-    /// <summary>Test seam: runs after a family was read and before its transaction (attempt is 1-based).</summary>
+    /// <summary>
+    /// Test seam: runs after a family was read and before its transaction (attempt is 1-based). A dry run calls it
+    /// too, before its read-only check.
+    /// </summary>
     public Func<LegacyFamily, int, Task>? BeforeWrite { get; set; }
 
     /// <summary>Test seam: runs inside the transaction after the family's rows were written, before the commit.</summary>
@@ -41,7 +44,20 @@ public class AdhocLegacyMigrator(
 
     private bool _photosReachable = true;
 
+    /// <summary>
+    /// Areas that exist or that this dry run would create, so each new area is counted once. Names are compared
+    /// case-insensitively, like the run's lookup under the database collation.
+    /// </summary>
+    private HashSet<(int PropertyId, string Name)> _knownAreas = new();
+
+    private static (int, string) AreaKey(int propertyId, string name) => (propertyId, name.ToUpperInvariant());
+
     private sealed class FamilyChangedException : Exception;
+
+    private static AdhocLegacyFamilyFailure FailureOf(int legacyId, Exception ex) =>
+        ex is FamilyChangedException
+            ? new AdhocLegacyFamilyFailure(legacyId, AdhocLegacyFamilyFailure.ChangedDuringMigration)
+            : AdhocLegacyFamilyFailure.From(legacyId, ex);
 
     public async Task<AdhocLegacyMigrationReport> RunAsync(bool dryRun, CancellationToken ct)
     {
@@ -66,11 +82,11 @@ public class AdhocLegacyMigrator(
                 .ToHashSet();
             var lookups = await BuildLookupsAsync(ct);
             _photosReachable = photoStorageReachable == null || await photoStorageReachable();
-            var knownAreas = (await db.AdhocAreas.AsNoTracking()
+            _knownAreas = (await db.AdhocAreas.AsNoTracking()
                     .Where(a => a.WorkflowState != Constants.WorkflowStates.Removed)
                     .Select(a => new { a.PropertyId, a.Name })
                     .ToListAsync(ct))
-                .Select(a => (a.PropertyId, a.Name))
+                .Select(a => AreaKey(a.PropertyId, a.Name))
                 .ToHashSet();
 
             foreach (var family in families)
@@ -95,19 +111,10 @@ public class AdhocLegacyMigrator(
                 {
                     report.SkippedExisting++;
                 }
-                else if (dryRun)
-                {
-                    var draft = LegacyTaskMapper.Map(family, lookups);
-                    report.Migrated++;
-                    CountDraft(report, draft);
-                    if (draft.AreaName != null && knownAreas.Add((draft.Task.PropertyId, draft.AreaName)))
-                    {
-                        report.AreasCreated++;
-                    }
-                }
                 else
                 {
-                    await MigrateFamilyAsync(family, lookups, report, ct);
+                    // A dry run goes the same way as a run, C-10 check included, so it predicts the run's counts.
+                    await MigrateFamilyAsync(family, lookups, report, dryRun, ct);
                 }
             }
 
@@ -160,7 +167,7 @@ public class AdhocLegacyMigrator(
     private sealed record Written(AdhocTaskDraft Draft, bool AreaCreated);
 
     private async Task MigrateFamilyAsync(LegacyFamily first, LegacyLookups lookups, AdhocLegacyMigrationReport report,
-        CancellationToken ct)
+        bool dryRun, CancellationToken ct)
     {
         var family = first;
         var photosState = new PhotoState();
@@ -170,7 +177,10 @@ public class AdhocLegacyMigrator(
             for (var attempt = 1; ; attempt++)
             {
                 // Photos first: an orphan copy after a crash is harmless, a half-written family is not.
-                await CopyMissingPhotosAsync(family, photosState, ct);
+                if (!dryRun)
+                {
+                    await CopyMissingPhotosAsync(family, photosState, ct);
+                }
 
                 if (BeforeWrite != null)
                 {
@@ -179,7 +189,9 @@ public class AdhocLegacyMigrator(
 
                 try
                 {
-                    var written = await WriteFamilyAsync(family, lookups, photosState.Copies);
+                    var written = dryRun
+                        ? await CheckFamilyAsync(family, lookups)
+                        : await WriteFamilyAsync(family, lookups, photosState.Copies);
                     ApplyCommitted(report, written, photosState, family);
                     return;
                 }
@@ -202,11 +214,12 @@ public class AdhocLegacyMigrator(
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             db.ChangeTracker.Clear();
             report.Failed++;
             report.FailedFamilyLegacyIds.Add(first.Leading.Id);
+            report.FailedFamilies.Add(FailureOf(first.Leading.Id, ex));
             var failed = photosState.FailedNotSkipped.ToList();
             report.PhotosFailed += failed.Count;
             report.FailedPhotoLegacyIds.AddRange(failed);
@@ -265,6 +278,37 @@ public class AdhocLegacyMigrator(
         report.FailedPhotoLegacyIds.AddRange(failed);
     }
 
+    /// <summary>The dry run's stand-in for <see cref="WriteFamilyAsync"/>: the same C-10 check and mapping, nothing written.</summary>
+    private async Task<Written> CheckFamilyAsync(LegacyFamily family, LegacyLookups lookups)
+    {
+        var draft = LegacyTaskMapper.Map(family, lookups);
+        await ThrowIfChangedSinceReadAsync(family);
+        var areaCreated = draft.AreaName != null && _knownAreas.Add(AreaKey(draft.Task.PropertyId, draft.AreaName));
+        return new Written(draft, areaCreated);
+    }
+
+    /// <summary>
+    /// C-10: has a device answer or a web edit touched the family since it was read? Either the leading row changed,
+    /// or a row was added under it after the read. The rows that were already there when the family was read are not
+    /// a change: legacy hangs one non-leading copy per property worker (with a real CaseId) under the leading row.
+    /// An intake row (not leading, CaseId 0) under the leading row belongs to another family and is no change either.
+    /// </summary>
+    private async Task ThrowIfChangedSinceReadAsync(LegacyFamily family)
+    {
+        var leadingId = family.Leading.Id;
+        var currentUpdatedAt = await db.WorkorderCases.AsNoTracking().Where(x => x.Id == leadingId)
+            .Select(x => x.UpdatedAt).FirstAsync();
+        var newChild = await db.WorkorderCases.AsNoTracking().AnyAsync(x =>
+            x.ParentWorkorderCaseId == leadingId
+            && x.Id > family.SnapshotMaxRowId
+            && (x.GroupId == null || x.GroupId == family.GroupId)
+            && (x.LeadingCase || x.CaseId != 0));
+        if (currentUpdatedAt != family.Leading.UpdatedAt || newChild)
+        {
+            throw new FamilyChangedException();
+        }
+    }
+
     private async Task<Written> WriteFamilyAsync(LegacyFamily family, LegacyLookups lookups,
         Dictionary<int, CopiedPhoto> copies)
     {
@@ -275,19 +319,7 @@ public class AdhocLegacyMigrator(
             db.ChangeTracker.Clear();
             var draft = LegacyTaskMapper.Map(family, lookups);
 
-            // C-10: has a device answer or a web edit touched the family since it was read? A child counts only when
-            // it belongs to the family (not an intake row of another family hanging under the leading row).
-            var leadingId = family.Leading.Id;
-            var current = await db.WorkorderCases.AsNoTracking().Where(x => x.Id == leadingId)
-                .Select(x => x.UpdatedAt).FirstAsync();
-            var newerChild = await db.WorkorderCases.AsNoTracking().AnyAsync(x =>
-                x.ParentWorkorderCaseId == leadingId
-                && (x.GroupId == null || x.GroupId == family.GroupId)
-                && !(!x.LeadingCase && x.CaseId == 0));
-            if (current != family.Leading.UpdatedAt || newerChild)
-            {
-                throw new FamilyChangedException();
-            }
+            await ThrowIfChangedSinceReadAsync(family);
 
             var areaCreated = false;
             if (draft.AreaName != null)
