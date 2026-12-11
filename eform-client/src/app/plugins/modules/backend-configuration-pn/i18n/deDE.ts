@@ -1582,6 +1582,16 @@ export const deDE = {
   '{{count}} removed': '{{count}} entfernt',
   'The send log covers every push message of the last year, per worker and device. "Accepted by Firebase" means Firebase took the message – not that it reached the phone.': 'Das Versandprotokoll umfasst alle Push-Nachrichten des letzten Jahres, pro Mitarbeiter und Gerät. „Von Firebase angenommen“ heißt, dass Firebase die Nachricht angenommen hat – nicht, dass sie das Telefon erreicht hat.',
   'The log keeps no message text; reminder texts are kept 30 days.': 'Das Protokoll speichert keinen Nachrichtentext; Erinnerungstexte werden 30 Tage aufbewahrt.',
+  // Notification overview: per-device answers and send events of a reminder
+  'No device to send to': 'Kein Gerät zum Senden',
+  'Sent to {{count}} devices': 'An {{count}} Geräte gesendet',
+  'Withdraw sent to {{count}} devices': 'Rückruf an {{count}} Geräte gesendet',
+  'Accepted by Firebase on {{count}} devices': 'Von Firebase angenommen · {{count}} Geräte',
+  '{{device}}: invalid token – removed': '{{device}}: Token ungültig – entfernt',
+  '{{device}}: rejected by Firebase': '{{device}}: von Firebase abgelehnt',
+  'Not sent yet – the worker has no device with task reminders on.': 'Noch nicht gesendet – der Mitarbeiter hat kein Gerät mit aktivierten Aufgabenerinnerungen.',
+  'Not sent yet – {{count}} devices would get it now.': 'Noch nicht gesendet – {{count}} Geräte würden sie jetzt erhalten.',
+  'No per-device answer is logged for this reminder.': 'Für diese Erinnerung ist keine Antwort pro Gerät protokolliert.',
   // Adhoc M6 (WS-F…WS-P, translated in WS-Q)
   AdhocEventCreated: 'Erstellt von {{name}} {{at}}',
   AdhocEventSubmitted: 'Eingereicht von {{name}} {{at}}',

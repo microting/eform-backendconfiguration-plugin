@@ -93,55 +93,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sl-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-
-  .mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-    color: var(--md-primary);
-  }
-}
-
-.sl-kind--silent,
-.sl-kind--silent .mat-icon {
-  color: var(--md-on-surface-variant);
-}
-
-.sl-devs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.sl-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-.sl-dot--ok {
-  background: var(--md-primary);
-}
-
-.sl-dot--err {
-  background: var(--md-alert);
-}
-
-.sl-dot--warn {
-  background: var(--status-afventer-bg);
-}
-
-.sl-dot--none {
-  border: 2px solid var(--md-on-surface-variant);
-}
+// The type cell, the device dots and the device cards are shared with the overview table: see its stylesheet and
+// notification-device-answers.
 
 .sl-devs-err {
   color: var(--md-alert);
@@ -151,41 +104,4 @@
 .sl-devs-warn {
   color: var(--text-warning-dark);
   white-space: nowrap;
-}
-
-// "Firebase answer per device": one card per line, like the mockup.
-.sl-dev {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: center;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  background: var(--md-surface);
-  border: 1px solid var(--md-outline);
-  border-radius: 6px;
-  max-width: 720px;
-
-  .mat-icon {
-    color: var(--md-on-surface-variant);
-  }
-
-  b {
-    font-weight: 700;
-    overflow-wrap: anywhere;
-  }
-}
-
-.sl-dev--ok .mat-icon {
-  color: var(--md-primary);
-}
-
-.sl-dev--err .mat-icon {
-  color: var(--md-alert);
-}
-
-.sl-meta {
-  grid-column: 2 / -1;
-  font-size: 12px;
-  color: var(--md-on-surface-variant);
 }

@@ -16,7 +16,6 @@ import {
   NotificationDispatchKind,
   NotificationDispatchOutcome,
   NotificationSendLogDetailModel,
-  NotificationSendLogFailureModel,
   NotificationSendLogRequestModel,
   NotificationSendLogRowModel,
   NotificationSilentSummaryModel,
@@ -30,16 +29,15 @@ import {
   SEND_LOG_PERIOD_OPTIONS,
   browserTimeZone,
   deviceDots,
-  deviceIcon,
   kindMeta,
   outcomeMeta,
   periodStartUtc,
   isRowToggleClick,
   SilentBar,
   silentBars,
-  untriedDevices,
 } from '../../notifications.helpers';
 import {bindLoad} from '../../notifications-load';
+import {NotificationDeviceAnswersComponent} from '../notification-device-answers/notification-device-answers.component';
 
 export interface SendLogFilterValue {
   periodDays: number;
@@ -63,7 +61,7 @@ type DetailState = {status: 'loading'} | {status: 'error'} | {status: 'ready'; m
   selector: 'app-notifications-send-log',
   imports: [
     DatePipe, FormsModule, MatFormField, MatIcon, MatIconButton, MatLabel, MatSlideToggle, MtxGrid, MtxSelectModule,
-    NgTemplateOutlet, TranslatePipe,
+    NgTemplateOutlet, NotificationDeviceAnswersComponent, TranslatePipe,
   ],
   templateUrl: './notifications-send-log.component.html',
   styleUrls: [
@@ -84,8 +82,6 @@ export class NotificationsSendLogComponent implements OnInit, OnDestroy {
   readonly kindMeta = kindMeta;
   readonly outcomeMeta = outcomeMeta;
   readonly deviceDots = deviceDots;
-  readonly untriedDevices = untriedDevices;
-  readonly deviceIcon = deviceIcon;
 
   filters: SendLogFilterValue = {periodDays: DEFAULT_PERIOD_DAYS, sdkSiteIds: [], kinds: [], outcomes: []};
   workers: CommonDictionaryModel[] = [];
@@ -213,11 +209,6 @@ export class NotificationsSendLogComponent implements OnInit, OnDestroy {
 
   detailFailed(id: number): boolean {
     return this.details.get(id)?.status === 'error';
-  }
-
-  /** "android Android 14": the platform and OS version the device had at send time. */
-  deviceMeta(failure: NotificationSendLogFailureModel): string {
-    return [failure.platform, failure.osVersion].filter(Boolean).join(' ') || '–';
   }
 
   /** A silent bar's height in percent of the busiest bar (at least 2 % for a bar with any push). */

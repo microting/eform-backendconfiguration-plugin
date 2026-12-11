@@ -6,9 +6,11 @@ using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.NotificationLog;
+using BackendConfiguration.Pn.Services.TaskReminders;
 using Microsoft.EntityFrameworkCore;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
 namespace BackendConfiguration.Pn.Services.NotificationLog;
 
@@ -104,26 +106,12 @@ public partial class NotificationLogService
                     localizationService.GetString("NotificationDispatchNotFound"));
             }
 
+            var failures = (await DeviceFailuresAsync([id], cancellationToken).ConfigureAwait(false))[id].ToList();
             var detail = new NotificationSendLogDetailModel
             {
-                Failures = await dbContext.NotificationDispatchDeviceFailures.AsNoTracking()
-                    .Where(f => f.NotificationDispatchId == id)
-                    .OrderBy(f => f.Id)
-                    .Select(f => new NotificationSendLogFailureModel
-                    {
-                        DeviceTokenId = f.DeviceTokenId,
-                        Platform = f.Platform,
-                        AppVersion = f.AppVersion,
-                        DeviceModel = f.DeviceModel,
-                        OsVersion = f.OsVersion,
-                        ErrorCode = f.ErrorCode,
-                        Pruned = f.Pruned
-                    })
-                    .ToListAsync(cancellationToken).ConfigureAwait(false)
+                Failures = failures,
+                UnansweredCount = UnansweredCount(failureCount.Value, failures)
             };
-            // A device row that is only a prune (no Firebase failure first) is not one of the FailureCount.
-            var answered = detail.Failures.Count(f => !(f.Pruned && f.ErrorCode == PrunedOnlyErrorCode));
-            detail.UnansweredCount = Math.Max(0, failureCount.Value - answered);
 
             return new OperationDataResult<NotificationSendLogDetailModel>(true, detail);
         }
@@ -225,6 +213,113 @@ public partial class NotificationLogService
 
     /// <summary>The code NotificationDispatchBuilder stores for a device that was pruned without failing first.</summary>
     private const string PrunedOnlyErrorCode = "pruned";
+
+    /// <summary>The failed and pruned device lines of the given sends (snapshots, never the token), by send.</summary>
+    private async Task<ILookup<long, NotificationSendLogFailureModel>> DeviceFailuresAsync(
+        IReadOnlyCollection<long> dispatchIds, CancellationToken cancellationToken)
+    {
+        if (dispatchIds.Count == 0)
+        {
+            return Enumerable.Empty<NotificationSendLogFailureModel>().ToLookup(_ => 0L);
+        }
+
+        var rows = await dbContext.NotificationDispatchDeviceFailures.AsNoTracking()
+            .Where(f => dispatchIds.Contains(f.NotificationDispatchId))
+            .OrderBy(f => f.Id)
+            .Select(f => new
+            {
+                f.NotificationDispatchId,
+                Failure = new NotificationSendLogFailureModel
+                {
+                    DeviceTokenId = f.DeviceTokenId,
+                    Platform = f.Platform,
+                    AppVersion = f.AppVersion,
+                    DeviceModel = f.DeviceModel,
+                    OsVersion = f.OsVersion,
+                    ErrorCode = f.ErrorCode,
+                    Pruned = f.Pruned
+                }
+            })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.ToLookup(r => r.NotificationDispatchId, r => r.Failure);
+    }
+
+    /// <summary>
+    /// Failed devices without a device line (a whole call failed). A line that is only a prune (no Firebase failure
+    /// first) is not one of the <paramref name="failureCount"/>.
+    /// </summary>
+    private static int UnansweredCount(int failureCount, IEnumerable<NotificationSendLogFailureModel> failures) =>
+        Math.Max(0, failureCount - failures.Count(f => !(f.Pruned && f.ErrorCode == PrunedOnlyErrorCode)));
+
+    /// <summary>
+    /// Fills each task reminder row's logged sends (with their device lines) and, for a reminder still waiting, the
+    /// devices it would go to now. Three indexed queries for the whole page, none per row.
+    /// </summary>
+    private async Task AttachDispatchesAsync(List<NotificationLogRowModel> rows, CancellationToken cancellationToken)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var ids = rows.Select(r => (long?)r.Id).ToList();
+        var dispatches = await dbContext.NotificationDispatches.AsNoTracking()
+            .Where(d => ids.Contains(d.TaskNotificationId))
+            .OrderBy(d => d.DispatchedAtUtc).ThenBy(d => d.Id)
+            .Select(d => new
+            {
+                TaskNotificationId = d.TaskNotificationId!.Value,
+                Model = new NotificationLogDispatchModel
+                {
+                    Id = d.Id,
+                    DispatchedAtUtc = d.DispatchedAtUtc,
+                    Kind = d.Kind,
+                    DeviceCount = d.DeviceCount,
+                    SuccessCount = d.SuccessCount,
+                    FailureCount = d.FailureCount,
+                    PrunedCount = d.PrunedCount,
+                    ErrorCode = d.ErrorCode
+                }
+            })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        var failures = await DeviceFailuresAsync(dispatches.Select(d => d.Model.Id).ToList(), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var dispatch in dispatches.Select(d => d.Model))
+        {
+            dispatch.DispatchedAtUtc = AsUtc(dispatch.DispatchedAtUtc);
+            dispatch.Failures = failures[dispatch.Id].ToList();
+            dispatch.UnansweredCount = UnansweredCount(dispatch.FailureCount, dispatch.Failures);
+            dispatch.Outcome = OutcomeOf(dispatch.DeviceCount, dispatch.SuccessCount);
+        }
+
+        var byReminder = dispatches.ToLookup(d => d.TaskNotificationId, d => d.Model);
+        foreach (var row in rows)
+        {
+            row.Dispatches = byReminder[row.Id].ToList();
+        }
+
+        var waiting = rows
+            .Where(r => r.State is TaskNotificationState.Pending or TaskNotificationState.Sending
+                        && r.Dispatches.All(d => d.Kind != NotificationDispatchKind.TaskReminder))
+            .ToList();
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        // The recipients TaskReminderDeliverer would pick. The token is compared in SQL, never selected.
+        var siteIds = waiting.Select(r => r.SdkSiteId).Distinct().ToList();
+        var counts = await TaskReminderPlanner.LiveTokens(dbContext)
+            .Where(d => d.TaskReminders && siteIds.Contains(d.SdkSiteId))
+            .GroupBy(d => d.SdkSiteId)
+            .Select(g => new { SdkSiteId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SdkSiteId, x => x.Count, cancellationToken).ConfigureAwait(false);
+        foreach (var row in waiting)
+        {
+            row.TargetDeviceCount = counts.GetValueOrDefault(row.SdkSiteId);
+        }
+    }
 
     /// <summary>Accepted by every device, by some, by none, or no device to send to. Pruned devices are failures.</summary>
     internal static NotificationDispatchOutcome OutcomeOf(int deviceCount, int successCount) =>

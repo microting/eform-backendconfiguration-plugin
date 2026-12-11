@@ -1729,6 +1729,16 @@ export const enUS= {
   '{{count}} removed': '{{count}} removed',
   'The send log covers every push message of the last year, per worker and device. "Accepted by Firebase" means Firebase took the message – not that it reached the phone.': 'The send log covers every push message of the last year, per worker and device. "Accepted by Firebase" means Firebase took the message – not that it reached the phone.',
   'The log keeps no message text; reminder texts are kept 30 days.': 'The log keeps no message text; reminder texts are kept 30 days.',
+  // Notification overview: per-device answers and send events of a reminder
+  'No device to send to': 'No device to send to',
+  'Sent to {{count}} devices': 'Sent to {{count}} devices',
+  'Withdraw sent to {{count}} devices': 'Withdraw sent to {{count}} devices',
+  'Accepted by Firebase on {{count}} devices': 'Accepted by Firebase on {{count}} devices',
+  '{{device}}: invalid token – removed': '{{device}}: invalid token – removed',
+  '{{device}}: rejected by Firebase': '{{device}}: rejected by Firebase',
+  'Not sent yet – the worker has no device with task reminders on.': 'Not sent yet – the worker has no device with task reminders on.',
+  'Not sent yet – {{count}} devices would get it now.': 'Not sent yet – {{count}} devices would get it now.',
+  'No per-device answer is logged for this reminder.': 'No per-device answer is logged for this reminder.',
   // Adhoc M6 WS-O
   AdhocEventRemovedSuffix: ' (removed: {{removed}})',
   AdhocEventWithComment: ' with a comment',

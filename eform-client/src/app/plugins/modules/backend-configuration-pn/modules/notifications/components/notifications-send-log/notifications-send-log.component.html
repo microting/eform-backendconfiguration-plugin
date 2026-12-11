@@ -183,42 +183,7 @@
       } @else {
         @let d = detailModel(row.id);
         @if (d) {
-          @if (row.successCount > 0) {
-            <div class="sl-dev sl-dev--ok">
-              <mat-icon aria-hidden="true">check_circle</mat-icon>
-              <b>{{ '{{count}} devices accepted by Firebase' | translate: {count: row.successCount} }}</b>
-              <span class="nt-chip nt-chip--sent">{{ 'Accepted by Firebase' | translate }}</span>
-            </div>
-          }
-          @for (f of d.failures; track f.deviceTokenId) {
-            <div class="sl-dev" [class.sl-dev--warn]="f.pruned">
-              <mat-icon aria-hidden="true">{{ deviceIcon(f.platform, f.deviceModel) }}</mat-icon>
-              <b>{{ f.deviceModel ?? f.platform ?? ('Unknown device' | translate) }}</b>
-              @if (f.pruned) {
-                <span class="nt-chip nt-chip--expired">{{ 'Invalid token removed' | translate }}</span>
-              } @else {
-                <span class="nt-chip nt-chip--failed">{{ 'Failed' | translate }}</span>
-              }
-              <div class="sl-meta">
-                {{ deviceMeta(f) }}
-                @if (f.appVersion) { · {{ 'app {{version}}' | translate: {version: f.appVersion} }} }
-                · <span class="nt-code">{{ f.errorCode }}</span>
-              </div>
-            </div>
-          }
-          @if (d.unansweredCount > 0) {
-            <div class="sl-dev sl-dev--err">
-              <mat-icon aria-hidden="true">error</mat-icon>
-              <b>{{ '{{count}} devices failed without an answer per device' | translate: {count: d.unansweredCount} }}</b>
-              @if (row.errorCode) { <span class="nt-code">{{ row.errorCode }}</span> }
-            </div>
-          }
-          @if (untriedDevices(row) > 0) {
-            <div class="sl-dev">
-              <mat-icon aria-hidden="true">more_horiz</mat-icon>
-              <b>{{ '{{count}} devices not tried' | translate: {count: untriedDevices(row)} }}</b>
-            </div>
-          }
+          <app-notification-device-answers [send]="row" [detail]="d"></app-notification-device-answers>
         } @else if (detailFailed(row.id)) {
           <p class="sl-muted">{{ 'Could not load the devices.' | translate }}</p>
         } @else {
