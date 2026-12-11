@@ -93,7 +93,14 @@ async function expectOpenListShowsWholeName(page: Page, selectId: string): Promi
   // chance to size to it: it must fit the whole name, not just beat 190px.
   const fieldWidth = await widthOf(field, `#${selectId} form field`);
   expect(fieldWidth, `#${selectId} field is still pinned to ${OLD_FIELD_WIDTH}px`).toBeGreaterThan(OLD_FIELD_WIDTH);
-  const nameWidth = (await overflowOf(option)).scrollWidth;
+  // The rendered width of the name itself. Not the option's scrollWidth: once
+  // the name fits, that is just the option box, which spans the open list,
+  // and the list may be a few pixels wider than the field.
+  const nameWidth = await option.evaluate((el: HTMLElement) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().width;
+  });
   expect(
     fieldWidth,
     `#${selectId} field (${fieldWidth}px) is narrower than the 80-character name (${nameWidth}px)`,

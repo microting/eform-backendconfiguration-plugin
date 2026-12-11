@@ -288,6 +288,20 @@ test.describe.serial('Calendar edit-event field combinations (#891)', () => {
     await calendarPage.findEventBlock(title).waitFor({ state: 'visible', timeout: 10000 });
   }
 
+  /**
+   * Clicks the switch of a paired mat-slide-toggle and waits until it is on.
+   * Not the host's centre: the host spans the whole row, so with a short
+   * label its centre is empty space that does not toggle anything.
+   */
+  async function clickToggleSwitch(
+    page: import('@playwright/test').Page,
+    toggleId: string,
+  ): Promise<void> {
+    const switchBtn = page.locator(`#${toggleId} button[role="switch"]`);
+    await switchBtn.click({ timeout: 15000 });
+    await expect(switchBtn).toHaveAttribute('aria-checked', 'true', { timeout: 15000 });
+  }
+
   // Save the (already-open) EDIT modal. Because the event is non-recurring
   // there is NO scope modal: the PUT fires straight through. Register both the
   // PUT request waiter and the follow-up week-reload waiter BEFORE clicking
@@ -432,8 +446,7 @@ test.describe.serial('Calendar edit-event field combinations (#891)', () => {
 
     // --- Edit #1: turn compliance OFF -------------------------------------
     await calendarPage.openEditModal(title);
-    await page.locator('#calendarEventComplianceOff').click();
-    await page.waitForTimeout(300);
+    await clickToggleSwitch(page, 'calendarEventComplianceOff');
 
     const offBody = await saveEditAndCapturePut(page);
     console.log(`E16 off PUT complianceEnabled=${offBody?.complianceEnabled}, status=${offBody?.status}`);
@@ -449,8 +462,7 @@ test.describe.serial('Calendar edit-event field combinations (#891)', () => {
 
     // --- Edit #2: turn compliance back ON ---------------------------------
     await calendarPage.openEditModal(title);
-    await page.locator('#calendarEventComplianceOn').click();
-    await page.waitForTimeout(300);
+    await clickToggleSwitch(page, 'calendarEventComplianceOn');
 
     const onBody = await saveEditAndCapturePut(page);
     console.log(`E16 on PUT complianceEnabled=${onBody?.complianceEnabled}, status=${onBody?.status}`);
