@@ -1,10 +1,8 @@
-// Theme tokens only (both themes, light and dark). Chips follow the mockup's colours.
+// Theme tokens only (light and dark). Chips follow the mockup's colours.
 //
 // The outcome colours, inherited by the shared device panel too: --nt-ok (accepted, done), --nt-warn (pruned,
 // expired) and --nt-ok-icon (the green icon on the accepted chip's success surface). Each reaches 3:1 on its
-// background in every theme and mode:
-// - --status-success is #4caf50 in eForm light: 2.8:1 on white and 2.2:1 on the success surface. There the dark green
-//   --status-aktiv-bg (#1b5e20) takes over.
+// background in light and dark:
 // - --status-success is #2e7d32 in workspace dark: fine on the dark row (3.6:1) but 2.4:1 on the dark success surface,
 //   so the chip's icon follows its text there (as in compliance-overview-view).
 // - --status-afventer-bg (#f9a825) is 2.0:1 on white; --text-warning-dark is amber in both modes (#92400e light,
@@ -14,10 +12,6 @@
   --nt-ok: var(--status-success);
   --nt-ok-icon: var(--nt-ok);
   --nt-warn: var(--text-warning-dark);
-}
-
-:host-context(body.theme-eform.theme-light) {
-  --nt-ok: var(--status-aktiv-bg);
 }
 
 :host-context(body.theme-workspace.theme-dark) {
