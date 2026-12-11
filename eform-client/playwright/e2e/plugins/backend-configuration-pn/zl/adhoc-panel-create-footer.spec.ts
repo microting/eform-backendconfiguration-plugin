@@ -7,7 +7,7 @@ import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 
 /**
  * Adhoc M6 side panel — "Ny opgave" sent at once, the footer (Markér udført, Arkivér, Gendan, Slet) and "…" Kopiér
- * (WS-O, spec §18 Web 2-3), then screenshots of the panel in both themes for review (CI artifact
+ * (WS-O, spec §18 Web 2-3), then screenshots of the panel for review (CI artifact
  * adhoc-panel-screenshots). Shard zl (split from zk so each shard stays under 3 minutes) loads no DB dump: the first
  * test seeds a property and a worker through the UI.
  */
@@ -87,25 +87,16 @@ test.describe.serial('Adhoc M6 side panel — create and footer', () => {
     await expect(adhocPage.row(title)).toHaveCount(1, { timeout: UI_TIMEOUT });
   });
 
-  test('screenshots of the panel for review, in both themes (CI artifact adhoc-panel-screenshots)', async ({ page }) => {
+  test('screenshots of the panel for review (CI artifact adhoc-panel-screenshots)', async ({ page }) => {
     // Full-page captures of the real app, uploaded by the workflow's "Archive adhoc panel screenshots" step. Each view
-    // is taken in the default theme (body.theme-eform) and again with the workspace theme's body class (CSS only).
+    // is taken once, under the workspace theme.
     // One create, one archive and two page loads besides the captures.
     test.setTimeout(90000);
     const dir = 'playwright-results/adhoc-panel';
     const adhocPage = new BackendConfigurationAdhocPage(page);
     const capture = async (name: string): Promise<void> => {
       await settleTransitions(page);
-      await page.screenshot({ path: `${dir}/adhoc-panel-eform-${name}.png`, fullPage: true });
-      await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
-      try {
-        // The theme swap starts colour transitions (e.g. the chips' 0.18 s background-color) too.
-        await settleTransitions(page);
-        await page.screenshot({ path: `${dir}/adhoc-panel-workspace-${name}.png`, fullPage: true });
-      } finally {
-        // Back to the default theme even when the capture fails, so later steps see the page as the app left it.
-        await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
-      }
+      await page.screenshot({ path: `${dir}/adhoc-panel-workspace-${name}.png`, fullPage: true });
     };
     // At phone width the shell's side navigation is an overlay: close it and wait until it has left the view.
     const closeSideNav = async (): Promise<void> => {

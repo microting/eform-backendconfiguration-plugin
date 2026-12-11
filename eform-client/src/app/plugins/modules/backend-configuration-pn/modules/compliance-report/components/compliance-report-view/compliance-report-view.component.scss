@@ -304,23 +304,3 @@
     font-variant-numeric: tabular-nums lining-nums;
   }
 }
-
-// eForm Classic only. Under theme-workspace the theme already keeps every
-// pinned cell opaque the default-table way (_workspace-mat-overrides.scss:
-// header cells on the --bg header tint, body cells `inherit` from the row so
-// the row hover carries into the Handlinger column) — a flat --tp-td-bg here
-// would out-shout both.
-//
-// Under theme-eform the global rule paints the right-pinned cell with
-// `--bg !important` (scss/styles.scss, `body.theme-eform
-// td.mat-table-sticky-right`) — and `--bg` is #202122 in eform dark while the
-// table it sits in is `--tp-td-bg` #424242, so the frozen column would read as
-// a darker stripe. `!important` is required, not decorative: this selector
-// out-specifies that rule, so it wins the important cascade for this view's
-// grids only.
-:host-context(body.theme-eform) ::ng-deep .compliance-report__grid {
-  th.mat-table-sticky-right,
-  td.mat-table-sticky-right {
-    background: var(--tp-td-bg) !important;
-  }
-}

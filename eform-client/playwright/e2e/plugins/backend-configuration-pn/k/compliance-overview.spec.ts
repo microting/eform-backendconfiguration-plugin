@@ -474,7 +474,7 @@ test.describe.serial('Compliance Oversigt (#1164)', () => {
     // outlined pill. The body class is flipped client-side (the persisted
     // theme setting is never touched), as in the shell suite's #1330 test.
     await page.evaluate(() => {
-      document.body.classList.remove('theme-eform', 'theme-light', 'theme-dark');
+      document.body.classList.remove('theme-light', 'theme-dark');
       document.body.classList.add('theme-workspace', 'theme-light');
     });
     await expect(page.locator('body')).toHaveClass(/\btheme-workspace\b/, { timeout: UI_TIMEOUT });

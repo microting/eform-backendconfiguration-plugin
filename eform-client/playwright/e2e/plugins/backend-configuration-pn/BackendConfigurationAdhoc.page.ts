@@ -307,7 +307,12 @@ export class BackendConfigurationAdhocPage {
 
   async createTagInFilter(tagName: string): Promise<void> {
     await this.openTagFilterPanel();
-    await this.page.locator('#toolbar-tag-ny input').fill(tagName);
+    const input = this.page.locator('#toolbar-tag-ny input');
+    // Point at the input first: after the previous create, the new tag row's
+    // delete button can slide under the pointer, and its "Delete tag" tooltip
+    // then covers the Create button for as long as the pointer stays there.
+    await input.hover({ timeout: UI_TIMEOUT });
+    await input.fill(tagName);
     await this.page.locator('#toolbar-tag-ny button').click();
     await this.page.waitForTimeout(800);
   }

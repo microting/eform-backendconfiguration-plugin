@@ -1,6 +1,6 @@
 // Every colour here is a theme custom property emitted by
-// scss/themes/_theme-mixin.scss, so the page follows theme-eform and
-// theme-workspace (light and dark) without a single literal. The component
+// scss/themes/_theme-mixin.scss, so the page follows theme-workspace
+// (light and dark) without a single literal. The component
 // this page replaces hardcoded ten hexes and rendered wrong under
 // theme-workspace; do not reintroduce any of them.
 .compliance-page {
@@ -18,7 +18,7 @@
   // `.compliance-filters`, so the rule bought nothing.
 }
 
-// The mode switcher is the shared `.segmented` control (both themes, focus ring and
+// The mode switcher is the shared `.segmented` control (focus ring and
 // disabled state live in eform-angular-frontend's scss `_segmented.scss`). It needs
 // only to not stretch across the flex column.
 .compliance-mode-toggle {
@@ -34,8 +34,7 @@
 }
 
 // mat-card already carries the theme's surface, radius and border (see the
-// body.theme-eform .mat-mdc-card rule in scss/styles.scss and the workspace
-// equivalent), so the card needs no colours of its own.
+// body.theme-workspace .mat-mdc-card rule), so the card needs no colours of its own.
 .compliance-cases-root {
   overflow: hidden;
 

@@ -12,7 +12,7 @@ import { UI_TIMEOUT, settleTransitions, waitForApiResponse } from '../wait-helpe
  * `mockKpis`, so the numbers are fixed; one test reads the real endpoint (WS-S) for three tasks on the seeded
  * property. Runs as admin with AdhocAccessEnforced off, so
  * `GET me` answers owner and the tiles are shown. Shard zm loads no DB dump: the first test seeds one property for the
- * property filter. Screenshots in both themes go to the CI artifact adhoc-kpi-screenshots.
+ * property filter. Screenshots go to the CI artifact adhoc-kpi-screenshots.
  */
 const property = makeProperty('adhoc-kpi', '7777777');
 const rand = generateRandmString(6).toLowerCase();
@@ -216,23 +216,15 @@ test.describe.serial('Adhoc M6 list — KPI tiles', () => {
     await expect(adhocPage.kpiStatus()).toHaveText('Kræver handling', { timeout: UI_TIMEOUT });
   });
 
-  test('screenshots in both themes (CI artifact adhoc-kpi-screenshots)', async ({ page }) => {
+  test('screenshots (CI artifact adhoc-kpi-screenshots)', async ({ page }) => {
     // Full-page captures of the real app, uploaded by the workflow's "Archive adhoc KPI screenshots" step. Each view
-    // is taken in the default theme (body.theme-eform) and again with the workspace theme's body class (CSS only).
+    // is taken once, under the workspace theme.
     test.setTimeout(90000);
     const dir = 'playwright-results/adhoc-kpi';
     const adhocPage = new BackendConfigurationAdhocPage(page);
     const capture = async (name: string): Promise<void> => {
       await settleTransitions(page);
-      await page.screenshot({ path: `${dir}/adhoc-kpi-eform-${name}.png`, fullPage: true });
-      await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
-      try {
-        await settleTransitions(page);
-        await page.screenshot({ path: `${dir}/adhoc-kpi-workspace-${name}.png`, fullPage: true });
-      } finally {
-        // Back to the default theme even when the capture fails, so later steps see the page as the app left it.
-        await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
-      }
+      await page.screenshot({ path: `${dir}/adhoc-kpi-workspace-${name}.png`, fullPage: true });
     };
     // The answer each view shows; the route reads it on every request.
     let model: object = KPIS;
