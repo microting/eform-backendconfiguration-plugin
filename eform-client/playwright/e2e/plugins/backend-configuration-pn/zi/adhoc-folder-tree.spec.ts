@@ -94,21 +94,14 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
     await expect(page.locator('#adhocBulkBar')).toHaveCount(0);
   });
 
-  test('screenshots of the list for review, in both themes (CI artifact adhoc-list-screenshots)', async ({ page }) => {
+  test('screenshots of the list for review (CI artifact adhoc-list-screenshots)', async ({ page }) => {
     // Full-page captures of the real app, uploaded by the workflow's "Archive adhoc list screenshots" step. Each view
-    // is taken in the default theme (body.theme-eform) and again with the workspace theme's body class (CSS only).
+    // is taken once, under the workspace theme.
     test.setTimeout(90000);
     const dir = 'playwright-results/adhoc-list';
     const adhocPage = new BackendConfigurationAdhocPage(page);
     const capture = async (name: string): Promise<void> => {
-      await page.screenshot({ path: `${dir}/adhoc-list-eform-${name}.png`, fullPage: true });
-      await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
-      try {
-        await page.screenshot({ path: `${dir}/adhoc-list-workspace-${name}.png`, fullPage: true });
-      } finally {
-        // Back to the default theme even when the capture fails, so later steps see the page as the app left it.
-        await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
-      }
+      await page.screenshot({ path: `${dir}/adhoc-list-workspace-${name}.png`, fullPage: true });
     };
     // At phone width the shell's side navigation is an overlay: close it and wait until it has left the view.
     const closeSideNav = async (): Promise<void> => {
@@ -172,7 +165,7 @@ test.describe.serial('Adhoc M6 list — folder pane', () => {
         await closeSideNav();
       }
       await expect(page.getByText(property.name).first()).toBeVisible({ timeout: UI_TIMEOUT });
-      await page.screenshot({ path: `${dir}/other-page-eform-${name}.png`, fullPage: true });
+      await page.screenshot({ path: `${dir}/other-page-workspace-${name}.png`, fullPage: true });
     };
     await otherPage('390');
     await page.setViewportSize({ width: 1440, height: 900 });

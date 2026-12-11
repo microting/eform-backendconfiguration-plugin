@@ -318,8 +318,8 @@ test.describe.serial('Calendar complete modal — redesigned layout', () => {
         const header = el.querySelector('.eform-worker-group-label');
         // The indent lives on the row (.ng-option-child), which ng-select stamps
         // on every grouped option — not on a modifier class of our own. Styling
-        // the row is what makes the indent identical under both themes; mtx-select
-        // already pads .ng-option-child, and only theme-workspace cancels it.
+        // the row is what keeps the indent right; mtx-select already pads
+        // .ng-option-child, and theme-workspace cancels that padding.
         const option = el.querySelector('.ng-option-child .eform-worker-option-label');
         if (!header || !option) return null;
         const textLeft = (n: Element) => {

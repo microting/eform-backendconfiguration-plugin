@@ -463,7 +463,7 @@ test.describe('Compliance page shell (#1163)', () => {
     await goToCompliancePage(page);
 
     await page.evaluate(() => {
-      document.body.classList.remove('theme-eform', 'theme-light', 'theme-dark');
+      document.body.classList.remove('theme-light', 'theme-dark');
       document.body.classList.add('theme-workspace', 'theme-light');
     });
     await expect(page.locator('body')).toHaveClass(/\btheme-workspace\b/, { timeout: UI_TIMEOUT });
@@ -1123,7 +1123,7 @@ test.describe('Compliance page shell (#1163)', () => {
 
     for (const mode of ['theme-light', 'theme-dark'] as const) {
       await page.evaluate((themeMode) => {
-        document.body.classList.remove('theme-eform', 'theme-light', 'theme-dark');
+        document.body.classList.remove('theme-light', 'theme-dark');
         document.body.classList.add('theme-workspace', themeMode);
       }, mode);
       await expect(body).toHaveClass(/\btheme-workspace\b/, { timeout: UI_TIMEOUT });

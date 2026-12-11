@@ -194,22 +194,13 @@ test.describe.serial('Adhoc M6 — Regler', () => {
     await expect(page).toHaveURL(/\/adhoc-tasks\/?(\?|$)/);
   });
 
-  test('screenshots of Regler and the period filter, in both themes (CI artifact adhoc-rules-screenshots)', async ({ page }) => {
-    // Rule on with Teknik, two widths, two themes, the R-2 dialog.
+  test('screenshots of Regler and the period filter (CI artifact adhoc-rules-screenshots)', async ({ page }) => {
+    // Rule on with Teknik, two widths, the R-2 dialog.
     test.setTimeout(75000);
     const dir = 'playwright-results/adhoc-rules';
     const capture = async (name: string): Promise<void> => {
       await settleTransitions(page);
-      await page.screenshot({ path: `${dir}/adhoc-rules-eform-${name}.png`, fullPage: true });
-      await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
-      try {
-        // The theme swap starts colour transitions (e.g. the chips' 0.18 s background-color) too.
-        await settleTransitions(page);
-        await page.screenshot({ path: `${dir}/adhoc-rules-workspace-${name}.png`, fullPage: true });
-      } finally {
-        // Back to the default theme even when the capture fails, so later steps see the page as the app left it.
-        await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
-      }
+      await page.screenshot({ path: `${dir}/adhoc-rules-workspace-${name}.png`, fullPage: true });
     };
     await page.setViewportSize({ width: 1440, height: 900 });
     const adhocPage = await openRules(page);

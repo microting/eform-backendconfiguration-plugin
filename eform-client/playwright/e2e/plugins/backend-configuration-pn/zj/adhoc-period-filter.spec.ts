@@ -118,21 +118,13 @@ test.describe.serial('Adhoc M6 — Udførte/Arkiverede period filter', () => {
     await expect(adhocPage.row(recent)).toBeVisible({ timeout: UI_TIMEOUT });
   });
 
-  test('screenshots of Udførte with the period row, in both themes (CI artifact adhoc-rules-screenshots)', async ({ page }) => {
-    // Two widths, two themes, one reload.
+  test('screenshots of Udførte with the period row (CI artifact adhoc-rules-screenshots)', async ({ page }) => {
+    // Two widths, one reload.
     test.setTimeout(60000);
     const dir = 'playwright-results/adhoc-rules';
     const capture = async (name: string): Promise<void> => {
       await settleTransitions(page);
-      await page.screenshot({ path: `${dir}/adhoc-period-eform-${name}.png`, fullPage: true });
-      await page.evaluate(() => document.body.classList.replace('theme-eform', 'theme-workspace'));
-      try {
-        // The theme swap starts colour transitions (e.g. the chips' 0.18 s background-color) too.
-        await settleTransitions(page);
-        await page.screenshot({ path: `${dir}/adhoc-period-workspace-${name}.png`, fullPage: true });
-      } finally {
-        await page.evaluate(() => document.body.classList.replace('theme-workspace', 'theme-eform'));
-      }
+      await page.screenshot({ path: `${dir}/adhoc-period-workspace-${name}.png`, fullPage: true });
     };
     await page.setViewportSize({ width: 1440, height: 900 });
     const adhocPage = await login(page);

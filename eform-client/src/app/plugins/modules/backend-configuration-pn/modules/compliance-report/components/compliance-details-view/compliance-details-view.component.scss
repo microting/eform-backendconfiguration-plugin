@@ -1,32 +1,10 @@
 // Theme custom properties only — no colour literal anywhere in this file.
-// Every token used here is defined in BOTH scss/themes/_eform.scss and
-// scss/themes/_workspace.scss, in both their light and dark colour maps. The
-// calendar Compliance view this replaces hardcoded #fff / #e0e0e0 / #2e7d32 /
-// #1a73e8 and rendered wrong under theme-workspace and in dark mode.
+// Every token used here is defined in scss/themes/_workspace.scss, in both its
+// light and dark colour maps. The calendar Compliance view this replaces
+// hardcoded #fff / #e0e0e0 / #2e7d32 / #1a73e8 and rendered wrong in dark mode.
 //
-// eForm Classic paints a done row solid green and the worker chip solid
-// primary (the rules at the bottom of this file). Under theme-workspace a row
-// stays white and carries a tonal status label instead, with a light worker
-// chip and outlined tags (#5562, the workspace block below).
-//
-// Classic's pairings that carry the "done" state were picked for contrast; the
-// worker chip pairing follows the design reference (#1186):
-//   --status-aktiv-bg / --status-aktiv-fg  is #1b5e20-on-white (light) and
-//     #2e7d32-on-white (dark) in BOTH themes — 7.9:1 and 5.1:1 (computed from
-//     the token values; both clear WCAG AA).
-//   --md-primary / --md-on-primary  is the Material primary pairing. Measured
-//     ratios: white on #289694 (eform light) ≈ 3.6:1 — the platform's own
-//     primary-button pairing, but below AA for 12 px text; eform dark ≈ 9.4:1;
-//     workspace light ≈ 6.4:1; workspace dark ≈ 7.5:1. #1165 originally
-//     used the pale --md-primary-container / --md-on-surface pair for the
-//     worker chip; #1186 reverses that per the design reference (a saturated
-//     primary pill with on-primary text, exactly like the row highlight ring
-//     at .is-highlighted). Tag chips on the green done row switch to a
-//     translucent white fill/border so they read against --status-aktiv-bg:
-//     white on the 16%-white-over-green blend is ≈ 5.3:1 (light) / ≈ 3.8:1
-//     (dark) — values taken from the prototype, documented rather than changed.
-// Using --status-success for the fill instead would put white on #66BB6A in
-// eform dark (2.4:1) — a filled success surface nobody could read.
+// Under theme-workspace a row stays white and carries a tonal status label,
+// with a light worker chip and outlined tags (#5562, the workspace block below).
 
 .compliance-details {
   display: flex;
@@ -47,13 +25,13 @@
   // The frame, header-less body cells (12px 16px, 14px, vertically centred),
   // the separators and the row hover all come from the theme's native
   // data-table rules — `table.table` in _workspace-utilities.scss §8, under
-  // body.theme-workspace. Classic does not style `table.table`. Each theme's
-  // own additions (the week heading among them) are at the bottom of this file.
+  // body.theme-workspace. The log's own additions (the week heading among
+  // them) are at the bottom of this file.
   &__table {
     width: 100%;
   }
 
-  // The user agent centres a <th>; the week heading reads left in both themes.
+  // The user agent centres a <th>; the week heading reads left.
   &__week-title {
     text-align: left;
   }
@@ -146,7 +124,7 @@
     display: inline-flex;
     align-items: center;
     padding: 2px var(--spacing-sm);
-    // --radius-rounded-full (9999px in both themes) gives a true pill;
+    // --radius-rounded-full (9999px) gives a true pill;
     // --radius-full is 50% and belongs to the circle above.
     border-radius: var(--radius-rounded-full);
     background: var(--md-surface-variant);
@@ -157,8 +135,8 @@
     white-space: nowrap;
   }
 
-  // One status label per row in the workspace (see the template); Classic
-  // shows the circle instead.
+  // The one visible status label per row (see the template); the circle is
+  // hidden under theme-workspace.
   &__status-badge {
     display: inline-flex;
     align-items: center;
@@ -246,81 +224,6 @@
 // surface; the label takes the dark theme's on-surface instead.
 :host-context(body.theme-workspace.theme-dark) .compliance-details__status-badge.is-done {
   color: var(--md-on-surface);
-}
-
-// eForm Classic does not style `table.table` (Bootstrap is not loaded), so
-// without these the log would render with the user-agent table defaults: 2px
-// gaps between cells, 1px padding and no row hover.
-:host-context(body.theme-eform) {
-  .compliance-details__table {
-    border-collapse: collapse;
-    color: var(--text-primary);
-  }
-
-  // The week heading keeps its pre-table Classic look: a bold line of text
-  // over a rule, with no band behind it. The left inset keeps the old
-  // --spacing-xs offset from the row text, now that cells pad --spacing-md.
-  .compliance-details__week-title {
-    padding: var(--spacing-lg) calc(var(--spacing-md) - var(--spacing-xs)) var(--spacing-xs);
-    font-weight: var(--font-weight-bold);
-    border-bottom: 1px solid var(--border-primary);
-  }
-
-  .compliance-details__row > td {
-    padding: var(--spacing-sm) var(--spacing-md);
-  }
-
-  .compliance-details__row.is-clickable:hover > td {
-    background: var(--table-row-hover);
-  }
-
-  .compliance-details__status-badge {
-    display: none;
-  }
-
-  // The employee chip is the filled accent pill (#1186: saturated primary
-  // with on-primary text). It keeps its own fill on a completed row, which
-  // is what keeps it readable against the green.
-  .compliance-details__chip--worker {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    border-color: transparent;
-  }
-
-  .compliance-details__row.is-done {
-    // Painted on the CELLS, like the theme's hover, so it out-specifies
-    // `tbody tr:hover > td` and a done row keeps its green under the
-    // pointer. Every cell's text inherits the colour from here.
-    > td {
-      background: var(--status-aktiv-bg);
-      color: var(--status-aktiv-fg);
-    }
-
-    .compliance-details__circle {
-      border-color: var(--status-aktiv-fg);
-    }
-
-    .compliance-details__check.is-visible {
-      color: var(--status-aktiv-fg);
-    }
-
-    // Tag chips on the green row: translucent white fill and border, white
-    // text. --status-aktiv-fg is white in every theme map, so the color-mix
-    // is white at 16% / 35% alpha over the green row — theme-independent by
-    // construction (prototype compliance.css:471-481). The :not() keeps the
-    // worker chip out of this rule regardless of rule order.
-    .compliance-details__chip:not(.compliance-details__chip--worker) {
-      background: color-mix(in srgb, var(--status-aktiv-fg) 16%, transparent);
-      border-color: color-mix(in srgb, var(--status-aktiv-fg) 35%, transparent);
-      color: var(--status-aktiv-fg);
-    }
-
-    // A blue ring would disappear into the green; the prototype switches to a
-    // light ring for the same reason (compliance.css:270-272).
-    &.is-highlighted {
-      outline-color: var(--status-aktiv-fg);
-    }
-  }
 }
 
 // Rendered into the CDK overlay container, so it is NOT scoped by the
