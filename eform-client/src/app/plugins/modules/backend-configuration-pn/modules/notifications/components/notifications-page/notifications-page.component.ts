@@ -36,7 +36,8 @@ import {NotificationsWorkersComponent} from '../notifications-workers/notificati
 const DEFAULT_BROWSER_TITLE = 'eForm Backend';
 
 /**
- * "Notifikationer" (admin only). Phase 1: task reminders from the outbox. Tab A lists every reminder with KPI tiles,
+ * "Notifikationer" (admin only). Phase 1: task reminders from the outbox, with the other visible pushes from the send
+ * log next to them. Tab A lists every such notification with KPI tiles,
  * a day chart, filters and a table; tab B shows each worker's devices and a 14-day strip. Phase 2: tab C, the send log
  * of every push (NotificationsSendLogComponent, which loads itself). The red banner appears when
  * the Firebase key is missing: the admin is told to contact support (there is no upload here).
@@ -158,6 +159,7 @@ export class NotificationsPageComponent implements OnInit, OnDestroy {
       sdkSiteIds: this.filters.sdkSiteIds,
       states: statesOf(this.filters.stateKeys),
       propertyIds: this.filters.propertyIds,
+      kinds: this.filters.kinds,
       searchText: this.filters.searchText?.trim() || null,
       sort: this.sortActive,
       isSortDsc: this.sortDirection === 'desc',

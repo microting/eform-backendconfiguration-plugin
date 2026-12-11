@@ -2,14 +2,15 @@
      The chevron sits in its own first column and drives mtx-grid's expansion API (toggleExpansion/expansionRowStates):
      mtx-grid only renders its built-in toggle when a column has no cellTemplate. Clicking the row toggles too; onRowClick
      ignores clicks inside a button, so the chevron toggles once.
-     The expansion shows "Firebase answer per device" of the last logged send next to the row's timeline (one column on
-     a phone). -->
+     The expansion shows "Firebase answer per device" of the shown send next to the row's timeline (one column on a
+     phone). Rows are tracked by rowKey (kind and id): a reminder and a push can share an id. -->
 <mtx-grid
   id="notificationsGrid"
   [data]="rows"
   [length]="total"
   [loading]="loading"
   [columns]="columns"
+  [trackBy]="trackRow"
   [cellTemplate]="{expand: expandTpl, sendAtUtc: sendTpl, sentAtUtc: sentTpl, kind: kindTpl, title: titleTpl, workerName: workerTpl, propertyName: propertyTpl, state: stateTpl, devices: devicesTpl}"
   [pageOnFront]="false"
   [pageIndex]="pageIndex"
@@ -33,9 +34,9 @@
 <ng-template #expandTpl let-row let-index="index">
   @let expanded = isExpanded(index);
   <button mat-icon-button type="button" class="nt-expand"
-    [attr.id]="'notificationExpand-' + row.id"
+    [attr.id]="'notificationExpand-' + rowKey(row)"
     [attr.aria-expanded]="expanded"
-    [attr.aria-controls]="expanded ? 'notificationTimeline-' + row.id : null"
+    [attr.aria-controls]="expanded ? 'notificationTimeline-' + rowKey(row) : null"
     [attr.aria-label]="(expanded ? 'Hide timeline' : 'Show timeline') | translate"
     (click)="toggle(index)">
     <mat-icon aria-hidden="true">{{ expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
@@ -61,9 +62,14 @@
   </span>
 </ng-template>
 
+<!-- Stored text is shown as is (never through translate); built text is an i18n key with parameters. -->
 <ng-template #titleTpl let-row>
-  <div class="nt-title">{{ row.title }}</div>
-  <div class="nt-body">{{ row.body }}</div>
+  @let title = rowTitle(row);
+  @let subtitle = rowSubtitle(row);
+  <div class="nt-title">{{ title.key ? (title.key | translate: title.params) : title.text }}</div>
+  @if (subtitle) {
+    <div class="nt-body">{{ subtitle.key ? (subtitle.key | translate: subtitle.params) : subtitle.text }}</div>
+  }
 </ng-template>
 
 <ng-template #workerTpl let-row>
@@ -75,7 +81,7 @@
 </ng-template>
 
 <ng-template #stateTpl let-row>
-  <span [class]="'nt-chip nt-chip--' + stateMeta(row.state).tone" [attr.id]="'notificationState-' + row.id">
+  <span [class]="'nt-chip nt-chip--' + stateMeta(row.state).tone" [attr.id]="'notificationState-' + rowKey(row)">
     <mat-icon aria-hidden="true">{{ stateMeta(row.state).icon }}</mat-icon>{{ stateMeta(row.state).label | translate }}
   </span>
   @if (row.lastError) {
@@ -83,12 +89,12 @@
   }
 </ng-template>
 
-<!-- The last logged send's dots (green accepted, red failed, amber pruned), or one hollow dot per device a waiting
+<!-- The shown send's dots (green accepted, red failed, amber pruned), or one hollow dot per device a waiting
      reminder would go to; a dash when neither is known. -->
 <ng-template #devicesTpl let-row>
   @let devices = rowDevices(row);
   @if (devices) {
-    <span class="sl-devs" [attr.id]="'notificationDevices-' + row.id">
+    <span class="sl-devs" [attr.id]="'notificationDevices-' + rowKey(row)">
       @for (dot of devices.dots; track $index) {
         <i [class]="'sl-dot sl-dot--' + dot" aria-hidden="true"></i>
       }
@@ -101,10 +107,10 @@
 
 <ng-template #expansionTpl let-row let-expanded="expanded">
   @if (expanded) {
-    <div class="nt-exp nt-exp-grid" [attr.id]="'notificationTimeline-' + row.id">
-      <section [attr.id]="'notificationDevicePanel-' + row.id">
+    <div class="nt-exp nt-exp-grid" [attr.id]="'notificationTimeline-' + rowKey(row)">
+      <section [attr.id]="'notificationDevicePanel-' + rowKey(row)">
         <h4>{{ 'Firebase answer per device' | translate }}</h4>
-        @let send = reminderSend(row);
+        @let send = rowSend(row);
         @if (send) {
           <app-notification-device-answers [send]="send" [detail]="send"></app-notification-device-answers>
         } @else if (row.targetDeviceCount === 0) {

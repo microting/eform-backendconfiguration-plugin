@@ -75,7 +75,7 @@ describe('NotificationsPageComponent', () => {
     expect(service.index.mock.lastCall![0]).toMatchObject({offset: 100, pageSize: 50});
 
     component.onFiltersChanged({
-      periodDays: 7, sdkSiteIds: [4], stateKeys: ['failed', 'withdrawn'], propertyIds: [9], searchText: '  stald ',
+      periodDays: 7, sdkSiteIds: [4], stateKeys: ['failed', 'withdrawn'], propertyIds: [9], kinds: [], searchText: '  stald ',
     });
     expect(service.index.mock.lastCall![0]).toMatchObject({
       fromUtc: new Date(2026, 11, 3).toISOString(), sdkSiteIds: [4], propertyIds: [9], searchText: 'stald', offset: 0,
@@ -102,9 +102,9 @@ describe('NotificationsPageComponent', () => {
   it('drops a stale summary: an older filter\'s answer never overwrites a newer one', () => {
     const slow = new Subject<unknown>();
     service.summary.mockReturnValueOnce(slow);
-    component.onFiltersChanged({periodDays: 7, sdkSiteIds: [], stateKeys: [], propertyIds: [], searchText: ''});
+    component.onFiltersChanged({periodDays: 7, sdkSiteIds: [], stateKeys: [], propertyIds: [], kinds: [], searchText: ''});
     service.summary.mockReturnValueOnce(ok({sentToday: 5, days: []}));
-    component.onFiltersChanged({periodDays: 30, sdkSiteIds: [], stateKeys: [], propertyIds: [], searchText: ''});
+    component.onFiltersChanged({periodDays: 30, sdkSiteIds: [], stateKeys: [], propertyIds: [], kinds: [], searchText: ''});
     slow.next({success: true, model: {sentToday: 1, days: []}});
 
     expect(component.summary?.sentToday).toBe(5);

@@ -287,10 +287,7 @@ public partial class NotificationLogService
             .ConfigureAwait(false);
         foreach (var dispatch in dispatches.Select(d => d.Model))
         {
-            dispatch.DispatchedAtUtc = AsUtc(dispatch.DispatchedAtUtc);
-            dispatch.Failures = failures[dispatch.Id].ToList();
-            dispatch.UnansweredCount = UnansweredCount(dispatch.FailureCount, dispatch.Failures);
-            dispatch.Outcome = OutcomeOf(dispatch.DeviceCount, dispatch.SuccessCount);
+            FinishDispatch(dispatch, failures);
         }
 
         var byReminder = dispatches.ToLookup(d => d.TaskNotificationId, d => d.Model);
@@ -321,6 +318,39 @@ public partial class NotificationLogService
         }
     }
 
+    /// <summary>
+    /// Completes a logged send read from SQL: its time marked as UTC, its device lines from <paramref name="failures"/>,
+    /// the failures without a device line and its outcome.
+    /// </summary>
+    private static void FinishDispatch(NotificationLogDispatchModel send,
+        ILookup<long, NotificationSendLogFailureModel> failures)
+    {
+        send.DispatchedAtUtc = AsUtc(send.DispatchedAtUtc);
+        send.Failures = failures[send.Id].ToList();
+        send.UnansweredCount = UnansweredCount(send.FailureCount, send.Failures);
+        send.Outcome = OutcomeOf(send.DeviceCount, send.SuccessCount);
+    }
+
+    /// <summary>The sends dispatched from <paramref name="from"/> (inclusive) to <paramref name="toUtc"/> (exclusive;
+    /// open when null).</summary>
+    private static IQueryable<NotificationDispatch> DispatchedBetween(IQueryable<NotificationDispatch> query,
+        DateTime from, DateTime? toUtc)
+    {
+        query = query.Where(d => d.DispatchedAtUtc >= from);
+        if (toUtc is { } value)
+        {
+            var to = ToUtc(value);
+            query = query.Where(d => d.DispatchedAtUtc < to);
+        }
+
+        return query;
+    }
+
+    /// <summary>The sends to one of <paramref name="siteIds"/>; all when the list is empty.</summary>
+    private static IQueryable<NotificationDispatch> ToSites(IQueryable<NotificationDispatch> query,
+        List<int> siteIds) =>
+        siteIds is { Count: > 0 } ? query.Where(d => siteIds.Contains(d.SdkSiteId)) : query;
+
     /// <summary>Accepted by every device, by some, by none, or no device to send to. Pruned devices are failures.</summary>
     internal static NotificationDispatchOutcome OutcomeOf(int deviceCount, int successCount) =>
         (deviceCount, successCount) switch
@@ -344,19 +374,8 @@ public partial class NotificationLogService
     private IQueryable<NotificationDispatch> DispatchesFiltered(NotificationSendLogRequestModel request,
         DateTime now, TimeZoneInfo zone)
     {
-        var from = SendLogRangeStart(request, now, zone);
-        var query = dbContext.NotificationDispatches.AsNoTracking().Where(d => d.DispatchedAtUtc >= from);
-        if (request.ToUtc is { } toUtc)
-        {
-            var to = ToUtc(toUtc);
-            query = query.Where(d => d.DispatchedAtUtc < to);
-        }
-
-        if (request.SdkSiteIds is { Count: > 0 })
-        {
-            var siteIds = request.SdkSiteIds;
-            query = query.Where(d => siteIds.Contains(d.SdkSiteId));
-        }
+        var query = ToSites(DispatchedBetween(dbContext.NotificationDispatches.AsNoTracking(),
+            SendLogRangeStart(request, now, zone), request.ToUtc), request.SdkSiteIds);
 
         if (request.Kinds is { Count: > 0 })
         {

@@ -9,20 +9,27 @@ import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {NotificationDispatchKind, NotificationLogRowModel} from '../../../../models';
 import {
   TimelineEntry,
-  buildTimeline,
   isRowToggleClick,
   kindMeta,
-  reminderSend,
   rowDevices,
+  rowKey,
+  rowSend,
+  rowSubtitle,
+  rowTimeline,
+  rowTitle,
   stateMeta,
 } from '../../notifications.helpers';
 import {NotificationDeviceAnswersComponent} from '../notification-device-answers/notification-device-answers.component';
 
 /**
- * The notification rows: server-side paging and sorting (the page re-queries), the type, a status chip with the last
- * error code and the last send's device dots. The row expansion shows "Firebase answer per device" of the last logged
- * send next to the row's timeline (its timestamps plus every logged send). Accepted devices are only a count in the
- * send log, so they are one summary card. No "send again".
+ * The notification rows: task reminders and the other visible pushes, sorted and paged on the server (the page
+ * re-queries), with the type, the message (a push's title and subtitle are built from its subject), a status chip with
+ * the last error code and the send's device dots. The row expansion shows "Firebase answer per device" of the shown
+ * send next to the row's timeline (a reminder's timestamps plus every logged send; a push's send only). Accepted
+ * devices are only a count in the send log, so they are one summary card. No "send again".
+ *
+ * A reminder and a push can share an id, so rows are identified by rowKey (kind and id): the grid's trackBy, the DOM
+ * ids and the timeline cache.
  */
 @Component({
   selector: 'app-notifications-table',
@@ -56,11 +63,16 @@ export class NotificationsTableComponent {
 
   readonly stateMeta = stateMeta;
   readonly kindMeta = kindMeta;
-  readonly reminderSend = reminderSend;
+  readonly rowKey = rowKey;
+  readonly rowSend = rowSend;
   readonly rowDevices = rowDevices;
+  readonly rowTitle = rowTitle;
+  readonly rowSubtitle = rowSubtitle;
   readonly taskReminder = NotificationDispatchKind.TaskReminder;
-  /** Rendered once per expansion; the clock is the moment the row was opened. */
-  private timelines = new Map<number, TimelineEntry[]>();
+  /** The grid's row identity: kind and id, so a reminder and a push with the same id stay two rows. */
+  readonly trackRow = (_index: number, row: NotificationLogRowModel) => rowKey(row);
+  /** Rendered once per expansion, by rowKey; the clock is the moment the row was opened. */
+  private timelines = new Map<string, TimelineEntry[]>();
 
   columns: MtxGridColumn[] = [
     {field: 'expand', header: '', width: '56px'},
@@ -76,10 +88,11 @@ export class NotificationsTableComponent {
   ];
 
   timeline(row: NotificationLogRowModel): TimelineEntry[] {
-    let t = this.timelines.get(row.id);
+    const key = rowKey(row);
+    let t = this.timelines.get(key);
     if (!t) {
-      t = buildTimeline(row, new Date(), this.translate.instant('Unknown device'));
-      this.timelines.set(row.id, t);
+      t = rowTimeline(row, new Date(), this.translate.instant('Unknown device'));
+      this.timelines.set(key, t);
     }
     return t;
   }
