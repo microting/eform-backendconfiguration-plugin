@@ -1423,4 +1423,7 @@ export const itIT = {
   AdhocKpiStatusOk: 'In ordine',
   AdhocKpiUnavailable: 'Al momento non è possibile caricare gli indicatori chiave.',
   AdhocKpiNoScope: 'Nessun indicatore chiave per questa proprietà',
+  AdhocAsap: 'Al più presto',
+  AdhocSourceControl: 'Seguito del controllo',
+  AdhocSourceNotAvailable: 'non disponibile',
 };

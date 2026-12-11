@@ -102,5 +102,6 @@ public partial class BackendConfigurationAdhocService
             .State(date, task.DeadlineTimeMinutes, done, Clock.GetUtcNow().UtcDateTime, zone)
             .ToString()
             .ToLowerInvariant();
+        model.Asap = AdhocFollowUp.IsAsap(task);
     }
 }

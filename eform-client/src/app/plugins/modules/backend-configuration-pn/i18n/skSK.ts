@@ -1300,4 +1300,7 @@ export const skSK = {
   AdhocKpiStatusOk: 'V poriadku',
   AdhocKpiUnavailable: 'Kľúčové ukazovatele teraz nie je možné načítať.',
   AdhocKpiNoScope: 'Žiadne kľúčové ukazovatele pre túto nehnuteľnosť',
+  AdhocAsap: 'Čo najskôr',
+  AdhocSourceControl: 'Následné opatrenie z kontroly',
+  AdhocSourceNotAvailable: 'nie je k dispozícii',
 };

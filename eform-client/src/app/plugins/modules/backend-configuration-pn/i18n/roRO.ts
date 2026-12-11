@@ -1300,4 +1300,7 @@ export const roRO = {
   AdhocKpiStatusOk: 'În regulă',
   AdhocKpiUnavailable: 'Indicatorii cheie nu pot fi încărcați acum.',
   AdhocKpiNoScope: 'Niciun indicator cheie pentru această proprietate',
+  AdhocAsap: 'Cât mai curând',
+  AdhocSourceControl: 'Urmărire din inspecție',
+  AdhocSourceNotAvailable: 'indisponibil',
 };

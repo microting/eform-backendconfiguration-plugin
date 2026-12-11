@@ -1705,4 +1705,7 @@ export const deDE = {
   AdhocKpiStatusOk: 'In Ordnung',
   AdhocKpiUnavailable: 'Die Kennzahlen können gerade nicht geladen werden.',
   AdhocKpiNoScope: 'Keine Kennzahlen für diese Liegenschaft',
+  AdhocAsap: 'Schnellstmöglich',
+  AdhocSourceControl: 'Nachverfolgung aus Kontrolle',
+  AdhocSourceNotAvailable: 'nicht verfügbar',
 };

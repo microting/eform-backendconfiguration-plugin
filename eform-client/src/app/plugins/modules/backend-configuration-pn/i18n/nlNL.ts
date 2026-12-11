@@ -1423,4 +1423,7 @@ export const nlNL = {
   AdhocKpiStatusOk: 'In orde',
   AdhocKpiUnavailable: 'De kerncijfers kunnen nu niet worden geladen.',
   AdhocKpiNoScope: 'Geen kerncijfers voor dit pand',
+  AdhocAsap: 'Zo snel mogelijk',
+  AdhocSourceControl: 'Opvolging van controle',
+  AdhocSourceNotAvailable: 'niet beschikbaar',
 };

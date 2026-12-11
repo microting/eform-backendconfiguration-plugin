@@ -684,6 +684,8 @@ public class AdhocGrpcService(
             FolderId = model.FolderId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             UpdatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(model.UpdatedAt, DateTimeKind.Utc)),
             SeenByMe = seenByMe,
+            Source = (int)model.Source,
+            Asap = model.Asap,
         };
 
         if (model.DeadlineTimeMinutes.HasValue) task.DeadlineTimeMinutes = model.DeadlineTimeMinutes.Value;

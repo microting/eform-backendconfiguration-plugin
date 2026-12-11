@@ -1300,4 +1300,7 @@ export const etET = {
   AdhocKpiStatusOk: 'Korras',
   AdhocKpiUnavailable: 'Põhinäitajaid ei saa praegu laadida.',
   AdhocKpiNoScope: 'Selle kinnistu kohta põhinäitajaid pole',
+  AdhocAsap: 'Esimesel võimalusel',
+  AdhocSourceControl: 'Kontrolli järeltegevus',
+  AdhocSourceNotAvailable: 'pole saadaval',
 };

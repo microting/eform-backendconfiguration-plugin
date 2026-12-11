@@ -1423,4 +1423,7 @@ export const ukUA = {
   AdhocKpiStatusOk: 'Гаразд',
   AdhocKpiUnavailable: 'Ключові показники зараз не вдається завантажити.',
   AdhocKpiNoScope: 'Немає ключових показників для цього об’єкта',
+  AdhocAsap: 'Якнайшвидше',
+  AdhocSourceControl: 'Подальші дії після перевірки',
+  AdhocSourceNotAvailable: 'недоступно',
 };

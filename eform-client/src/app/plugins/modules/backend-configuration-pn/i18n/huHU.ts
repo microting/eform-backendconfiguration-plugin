@@ -1300,4 +1300,7 @@ export const huHU = {
   AdhocKpiStatusOk: 'Rendben',
   AdhocKpiUnavailable: 'A kulcsmutatók most nem tölthetők be.',
   AdhocKpiNoScope: 'Ehhez az ingatlanhoz nincsenek kulcsmutatók',
+  AdhocAsap: 'Mielőbb',
+  AdhocSourceControl: 'Ellenőrzés utáni teendő',
+  AdhocSourceNotAvailable: 'nem elérhető',
 };

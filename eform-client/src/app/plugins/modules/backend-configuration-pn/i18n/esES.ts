@@ -1423,4 +1423,7 @@ export const esES = {
   AdhocKpiStatusOk: 'En orden',
   AdhocKpiUnavailable: 'Los indicadores clave no se pueden cargar ahora.',
   AdhocKpiNoScope: 'No hay indicadores clave para esta propiedad',
+  AdhocAsap: 'Lo antes posible',
+  AdhocSourceControl: 'Seguimiento de inspección',
+  AdhocSourceNotAvailable: 'no disponible',
 };

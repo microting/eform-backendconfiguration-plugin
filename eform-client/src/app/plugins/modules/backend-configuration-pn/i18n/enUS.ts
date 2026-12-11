@@ -1789,4 +1789,7 @@ export const enUS= {
   'Below minimum': 'Below minimum',
   'Empty = no minimum': 'Empty = no minimum',
   'Minimum {{version}}': 'Minimum {{version}}',
+  AdhocAsap: 'ASAP',
+  AdhocSourceControl: 'Follow-up from inspection',
+  AdhocSourceNotAvailable: 'not available',
 };

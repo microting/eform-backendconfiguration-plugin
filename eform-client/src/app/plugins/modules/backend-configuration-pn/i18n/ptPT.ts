@@ -1423,4 +1423,7 @@ export const ptPT = {
   AdhocKpiStatusOk: 'Em ordem',
   AdhocKpiUnavailable: 'De momento não é possível carregar os indicadores-chave.',
   AdhocKpiNoScope: 'Nenhum indicador-chave para esta propriedade',
+  AdhocAsap: 'Logo que possível',
+  AdhocSourceControl: 'Seguimento da inspeção',
+  AdhocSourceNotAvailable: 'não disponível',
 };

@@ -130,6 +130,58 @@ public class AdhocControllerTests
         await adminService.Received(1).BackfillDeadlinesAsync(true);
     }
 
+    // ---- follow-ups from inspections (phase 6) ----
+
+    [Test]
+    public void FollowUp_Route()
+    {
+        var method = typeof(AdhocController).GetMethod(nameof(AdhocController.CreateFollowUp))!;
+        Assert.That(method.GetCustomAttribute<Microsoft.AspNetCore.Mvc.RouteAttribute>()!.Template,
+            Is.EqualTo("admin/follow-ups"));
+        Assert.That(method.GetCustomAttribute<Microsoft.AspNetCore.Mvc.HttpPostAttribute>(), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task FollowUp_RefusesANonOwner_With403()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+
+        var result = await CreateSut(adhocService).CreateFollowUp(new AdhocFollowUpCreateModel());
+
+        Assert.That(((Microsoft.AspNetCore.Mvc.StatusCodeResult)result).StatusCode, Is.EqualTo(403));
+        await adhocService.DidNotReceiveWithAnyArgs().CreateFollowUp(default!);
+    }
+
+    [Test]
+    public async Task FollowUp_ForAnOwner_WrapsTheTask()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var model = new AdhocFollowUpCreateModel { SourceRef = "inspection-1", PropertyId = 3, Title = "Fix" };
+        var task = new AdhocTaskModel { Id = 5 };
+        adhocService.CreateFollowUp(model).Returns(task);
+        var owner = AdhocActor.WebUser(1, "Owner", true, false);
+
+        var result = await CreateSut(adhocService, actor: owner).CreateFollowUp(model);
+
+        var body = (OperationDataResult<AdhocTaskModel>)((Microsoft.AspNetCore.Mvc.OkObjectResult)result).Value!;
+        Assert.That((body.Success, body.Model), Is.EqualTo((true, task)));
+    }
+
+    [Test]
+    public async Task FollowUp_InvalidInput_Is400_AndADeletedFollowUp_Is404()
+    {
+        var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
+        var owner = AdhocActor.WebUser(1, "Owner", true, false);
+        var invalid = new AdhocFollowUpCreateModel { SourceRef = "" };
+        var deleted = new AdhocFollowUpCreateModel { SourceRef = "gone" };
+        adhocService.CreateFollowUp(invalid).Returns<AdhocTaskModel>(_ => throw new ArgumentException("sourceRef"));
+        adhocService.CreateFollowUp(deleted).Returns<AdhocTaskModel>(_ => throw new AdhocTaskNotFoundException(9));
+        var sut = CreateSut(adhocService, actor: owner);
+
+        Assert.That(await sut.CreateFollowUp(invalid), Is.InstanceOf<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>());
+        Assert.That(await sut.CreateFollowUp(deleted), Is.InstanceOf<Microsoft.AspNetCore.Mvc.NotFoundResult>());
+    }
+
     // ---- tasks ----
 
     [Test]

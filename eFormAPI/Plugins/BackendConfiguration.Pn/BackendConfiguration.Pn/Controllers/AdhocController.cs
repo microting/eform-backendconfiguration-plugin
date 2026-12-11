@@ -469,8 +469,35 @@ public class AdhocController : Controller
     public Task<IActionResult> LegacyMigrationStatus() =>
         OwnerOnlyAsync(() => _adminService.LegacyMigrationStatusAsync(), "ErrorWhileGettingAdhocTasks");
 
-    /// <summary>HTTP 403 unless the caller is a tenant admin; otherwise the action's result as an OperationDataResult.</summary>
-    private async Task<IActionResult> OwnerOnlyAsync<T>(Func<Task<T>> action, string errorKey)
+    /// <summary>
+    /// Phase 6: a follow-up task from an inspection (the M6 control module). Idempotent on the SourceRef; 400 for
+    /// invalid input, 404 when the follow-up was made and deleted since.
+    /// </summary>
+    [HttpPost]
+    [Route("admin/follow-ups")]
+    public async Task<IActionResult> CreateFollowUp([FromBody] AdhocFollowUpCreateModel model)
+    {
+        try
+        {
+            return await OwnerOnlyAsync(() => _adhocService.CreateFollowUp(model), "ErrorWhileCreatingAdhocTask",
+                rethrow: e => e is ArgumentException or AdhocTaskNotFoundException).ConfigureAwait(false);
+        }
+        catch (ArgumentException e)
+        {
+            return BadRequest(new OperationResult(false, e.Message));
+        }
+        catch (AdhocTaskNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    /// <summary>
+    /// HTTP 403 unless the caller is a tenant admin; otherwise the action's result as an OperationDataResult.
+    /// Exceptions matching <paramref name="rethrow"/> go to the caller instead.
+    /// </summary>
+    private async Task<IActionResult> OwnerOnlyAsync<T>(Func<Task<T>> action, string errorKey,
+        Func<Exception, bool>? rethrow = null)
     {
         var actor = await _actorResolver.ResolveWebAsync().ConfigureAwait(false);
         if (!actor.IsTenantAdmin)
@@ -482,7 +509,7 @@ public class AdhocController : Controller
         {
             return Ok(new OperationDataResult<T>(true, await action().ConfigureAwait(false)));
         }
-        catch (Exception e)
+        catch (Exception e) when (rethrow?.Invoke(e) != true)
         {
             SentrySdk.CaptureException(e);
             return Ok(new OperationDataResult<T>(false, $"{_localizationService.GetString(errorKey)}: {e.Message}"));

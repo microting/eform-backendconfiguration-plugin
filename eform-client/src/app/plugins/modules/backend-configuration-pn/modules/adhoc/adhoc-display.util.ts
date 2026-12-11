@@ -128,12 +128,16 @@ const DEADLINE_CHIPS: Record<string, AdhocChip> = {
 
 /**
  * The "Udfør senest" cell (mockup `fristTag`) from the server's `deadlineState`: none "Ikke sat", done "Udført",
- * overdue "Overskredet dd.MM", yesterday "I går", today "I dag", future "dd.MM"; a time is appended when set.
+ * overdue "Overskredet dd.MM", yesterday "I går", today "I dag", future "dd.MM"; a time is appended when set. A
+ * Snarest task (`asap`) shows "Snarest" instead.
  */
 export function adhocDeadlineChip(row: AdhocTaskModel): AdhocChip {
   const state = row.deadlineState ?? 'none';
   if (state === 'done') {
     return {cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'};
+  }
+  if (row.asap) {
+    return {cssClass: 'badge badge-error', labelKey: 'AdhocAsap'};
   }
   const chip = DEADLINE_CHIPS[state];
   if (!chip) {

@@ -1300,4 +1300,7 @@ export const isIS = {
   AdhocKpiStatusOk: 'Í lagi',
   AdhocKpiUnavailable: 'Ekki er hægt að sækja lykiltölurnar núna.',
   AdhocKpiNoScope: 'Engar lykiltölur fyrir þessa eign',
+  AdhocAsap: 'Sem fyrst',
+  AdhocSourceControl: 'Eftirfylgni úr eftirliti',
+  AdhocSourceNotAvailable: 'ekki tiltækt',
 };

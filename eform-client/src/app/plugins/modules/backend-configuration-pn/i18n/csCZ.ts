@@ -1300,4 +1300,7 @@ export const csCZ = {
   AdhocKpiStatusOk: 'V pořádku',
   AdhocKpiUnavailable: 'Klíčové ukazatele teď nelze načíst.',
   AdhocKpiNoScope: 'Žádné klíčové ukazatele pro tuto nemovitost',
+  AdhocAsap: 'Co nejdříve',
+  AdhocSourceControl: 'Následné opatření z kontroly',
+  AdhocSourceNotAvailable: 'není k dispozici',
 };
