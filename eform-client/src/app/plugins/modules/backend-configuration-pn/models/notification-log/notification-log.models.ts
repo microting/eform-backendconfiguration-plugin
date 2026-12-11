@@ -51,6 +51,25 @@ export interface NotificationLogRowModel {
   lastError: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  /** Always TaskReminder: the outbox holds task reminders only. */
+  kind?: NotificationDispatchKind;
+  /** The reminder's logged sends (reminder, withdraw, retries), oldest first; empty when none was logged. */
+  dispatches?: NotificationLogDispatchModel[];
+  /** Devices a waiting reminder would go to now (Pending/Sending without a logged send); null otherwise. */
+  targetDeviceCount?: number | null;
+}
+
+/** One logged send of a task reminder: the send-log counters and its failed/pruned device lines. */
+export interface NotificationLogDispatchModel extends NotificationSendLogDetailModel {
+  id: number;
+  dispatchedAtUtc: string;
+  kind: NotificationDispatchKind;
+  deviceCount: number;
+  successCount: number;
+  failureCount: number;
+  prunedCount: number;
+  errorCode: string | null;
+  outcome: NotificationDispatchOutcome;
 }
 
 export interface NotificationLogListModel {

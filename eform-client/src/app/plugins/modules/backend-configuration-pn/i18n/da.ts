@@ -1629,6 +1629,16 @@ export const da = {
   '{{count}} removed': '{{count}} fjernet',
   'The send log covers every push message of the last year, per worker and device. "Accepted by Firebase" means Firebase took the message – not that it reached the phone.': 'Sendeloggen dækker alle push-beskeder det seneste år, pr. medarbejder og enhed. "Accepteret af Firebase" betyder, at Firebase har taget imod beskeden – ikke at den er nået frem til telefonen.',
   'The log keeps no message text; reminder texts are kept 30 days.': 'Loggen gemmer ingen beskedtekst; påmindelsestekster gemmes 30 dage.',
+  // Notification overview: per-device answers and send events of a reminder
+  'No device to send to': 'Ingen enhed at sende til',
+  'Sent to {{count}} devices': 'Sendt til {{count}} enheder',
+  'Withdraw sent to {{count}} devices': 'Tilbagetrækning sendt til {{count}} enheder',
+  'Accepted by Firebase on {{count}} devices': 'Accepteret af Firebase · {{count}} enheder',
+  '{{device}}: invalid token – removed': '{{device}}: token ugyldig – fjernet',
+  '{{device}}: rejected by Firebase': '{{device}}: afvist af Firebase',
+  'Not sent yet – the worker has no device with task reminders on.': 'Ikke sendt endnu – medarbejderen har ingen enhed med opgavepåmindelser slået til.',
+  'Not sent yet – {{count}} devices would get it now.': 'Ikke sendt endnu – {{count}} enheder ville få den nu.',
+  'No per-device answer is logged for this reminder.': 'Der er ikke logget svar pr. enhed for denne påmindelse.',
   // Adhoc M6 WS-O
   AdhocEventRemovedSuffix: ' (fjernet: {{removed}})',
   AdhocEventWithComment: ' med kommentar',

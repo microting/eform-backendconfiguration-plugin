@@ -1,6 +1,27 @@
 // Theme tokens only (both themes, light and dark). Chips follow the mockup's colours.
+//
+// The outcome colours, inherited by the shared device panel too: --nt-ok (accepted, done), --nt-warn (pruned,
+// expired) and --nt-ok-icon (the green icon on the accepted chip's success surface). Each reaches 3:1 on its
+// background in every theme and mode:
+// - --status-success is #4caf50 in eForm light: 2.8:1 on white and 2.2:1 on the success surface. There the dark green
+//   --status-aktiv-bg (#1b5e20) takes over.
+// - --status-success is #2e7d32 in workspace dark: fine on the dark row (3.6:1) but 2.4:1 on the dark success surface,
+//   so the chip's icon follows its text there (as in compliance-overview-view).
+// - --status-afventer-bg (#f9a825) is 2.0:1 on white; --text-warning-dark is amber in both modes (#92400e light,
+//   #fcd34d / #f9a825 dark) and at least 7:1.
 :host {
   display: block;
+  --nt-ok: var(--status-success);
+  --nt-ok-icon: var(--nt-ok);
+  --nt-warn: var(--text-warning-dark);
+}
+
+:host-context(body.theme-eform.theme-light) {
+  --nt-ok: var(--status-aktiv-bg);
+}
+
+:host-context(body.theme-workspace.theme-dark) {
+  --nt-ok-icon: currentColor;
 }
 
 .nt-num {
@@ -41,14 +62,24 @@
 }
 
 :host ::ng-deep {
+  // Mockup colours: accepted green, waiting blue, expired amber, failed red. The text keeps the theme's on-surface
+  // colour for contrast; the icon carries the tone (both tokens are defined per theme).
   .nt-chip--sent {
     background: var(--surface-success-light);
     color: var(--md-on-surface);
+
+    .mat-icon {
+      color: var(--nt-ok-icon);
+    }
   }
 
   .nt-chip--planned {
     background: var(--surface-info-light);
     color: var(--md-on-surface);
+
+    .mat-icon {
+      color: var(--md-primary);
+    }
   }
 
   .nt-chip--sending {
@@ -71,20 +102,79 @@
     background: var(--md-surface-variant);
     color: var(--md-on-surface);
   }
+
+  // Error codes and the expansion's muted line, also inside the shared device-answers panel.
+  .nt-code {
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    font-size: 12px;
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface);
+    border: 1px solid var(--md-outline);
+    padding: 1px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .nt-exp-empty {
+    margin: 0;
+    font-size: 13px;
+    color: var(--md-on-surface-variant);
+  }
 }
 
 .nt-code-row {
   margin-top: 4px;
 }
 
-.nt-code {
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  font-size: 12px;
-  background: var(--md-surface-variant);
-  color: var(--md-on-surface);
-  padding: 1px 6px;
-  border-radius: 3px;
+// The type cell and the device dots, shared with the send log (it includes this stylesheet).
+.sl-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: var(--md-primary);
+  }
+}
+
+.sl-kind--silent,
+.sl-kind--silent .mat-icon {
+  color: var(--md-on-surface-variant);
+}
+
+.sl-devs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.sl-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sl-dot--ok {
+  background: var(--nt-ok);
+}
+
+.sl-dot--err {
+  background: var(--md-alert);
+}
+
+.sl-dot--warn {
+  background: var(--nt-warn);
+}
+
+.sl-dot--none {
+  border: 2px solid var(--md-on-surface-variant);
 }
 
 .nt-exp {
@@ -95,6 +185,18 @@
     margin: 0 0 10px;
     font-size: 13px;
     font-weight: 800;
+  }
+}
+
+// The overview row's expansion (mockup): "Firebase answer per device" on the left, the timeline on the right; one
+// column on a phone.
+.nt-exp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 32px;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -123,6 +225,8 @@
   }
 }
 
+// Timeline dots: done = green, warning (pruned, expired, waiting too long) = amber, failure = red, not happened yet =
+// a thin grey outline. Colours come from the --nt-* tokens at the top of this file.
 .nt-pin {
   position: absolute;
   left: 0;
@@ -131,7 +235,7 @@
   height: 14px;
   border-radius: 50%;
   background: var(--md-surface);
-  border: 3px solid var(--md-primary);
+  border: 3px solid var(--nt-ok);
 }
 
 .nt-tl-err .nt-pin {
@@ -139,11 +243,11 @@
 }
 
 .nt-tl-warn .nt-pin {
-  border-color: var(--status-afventer-bg);
+  border-color: var(--nt-warn);
 }
 
 .nt-tl-future .nt-pin {
-  border-style: dashed;
+  border-width: 2px;
   border-color: var(--md-on-surface-variant);
 }
 

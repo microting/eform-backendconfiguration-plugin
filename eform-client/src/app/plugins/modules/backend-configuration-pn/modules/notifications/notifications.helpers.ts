@@ -2,7 +2,9 @@ import {
   NotificationDispatchKind,
   NotificationDispatchOutcome,
   NotificationLogDayModel,
+  NotificationLogDispatchModel,
   NotificationLogRowModel,
+  NotificationSendLogFailureModel,
   NotificationSendLogRowModel,
   NotificationSilentDayModel,
   NotificationLogWorkerDayModel,
@@ -53,7 +55,7 @@ export const STATE_META: Record<NotificationState, StateMeta> = {
   [NotificationState.Withdrawing]: {label: 'Being withdrawn', icon: 'undo', tone: 'withdrawn'},
   [NotificationState.Withdrawn]: {label: 'Withdrawn', icon: 'undo', tone: 'withdrawn'},
   [NotificationState.Cancelled]: {label: 'Cancelled', icon: 'block', tone: 'cancelled'},
-  [NotificationState.Expired]: {label: 'Expired', icon: 'hourglass_disabled', tone: 'expired'},
+  [NotificationState.Expired]: {label: 'Expired', icon: 'hourglass_empty', tone: 'expired'},
   [NotificationState.Failed]: {label: 'Failed', icon: 'error', tone: 'failed'},
 };
 
@@ -95,20 +97,79 @@ export interface TimelineEntry {
   code?: string | null;
 }
 
+/** The reminder's last logged send (not its withdraw): the one the device panel and the row's dots show. */
+export function reminderSend(row: NotificationLogRowModel): NotificationLogDispatchModel | null {
+  const sends = (row.dispatches ?? []).filter((d) => d.kind === NotificationDispatchKind.TaskReminder);
+  return sends.length ? sends[sends.length - 1] : null;
+}
+
 /**
- * The row's life from its own timestamps: created, due, accepted / withdrawn, how it ended, and the task's start.
- * UpdatedAtUtc is the time of the last state change, so it dates a failure, an expiry or a cancellation. Sorted by
- * time; entries still in the future are marked so.
+ * A device line's name: the model, else the platform (empty strings skipped); null when neither is known, for the
+ * caller's translated "Unknown device". The one rule for the device cards and the timeline.
  */
-export function buildTimeline(row: NotificationLogRowModel, now: Date): TimelineEntry[] {
+export function deviceName(failure: NotificationSendLogFailureModel): string | null {
+  return failure.deviceModel || failure.platform || null;
+}
+
+/** The code the send log stores for a device that was pruned without failing first (no Firebase error to show). */
+export const PRUNED_ONLY_ERROR_CODE = 'pruned';
+
+/**
+ * One logged send as timeline entries, all at its time and in this order: sent to n devices, accepted by n, then one
+ * entry per failed (red) or pruned (amber) device and the failures without a device answer. `unknownDevice` names a
+ * device without model and platform (the caller's translated "Unknown device").
+ */
+export function dispatchTimeline(send: NotificationLogDispatchModel, unknownDevice = 'Unknown device'): TimelineEntry[] {
+  const at = send.dispatchedAtUtc;
+  const withdraw = send.kind === NotificationDispatchKind.TaskReminderWithdraw;
+  if (send.deviceCount <= 0) {
+    return [{atUtc: at, label: 'No device to send to', tone: 'err', code: send.errorCode}];
+  }
+  const entries: TimelineEntry[] = [{
+    atUtc: at, label: withdraw ? 'Withdraw sent to {{count}} devices' : 'Sent to {{count}} devices',
+    params: {count: send.deviceCount}, tone: '',
+  }];
+  if (send.successCount > 0) {
+    entries.push({
+      atUtc: at, label: 'Accepted by Firebase on {{count}} devices', params: {count: send.successCount}, tone: '',
+    });
+  }
+  for (const f of send.failures) {
+    const code = f.errorCode === PRUNED_ONLY_ERROR_CODE ? null : f.errorCode;
+    const params = {device: deviceName(f) ?? unknownDevice};
+    entries.push(f.pruned
+      ? {atUtc: at, label: '{{device}}: invalid token – removed', params, tone: 'warn', code}
+      : {atUtc: at, label: '{{device}}: rejected by Firebase', params, tone: 'err', code});
+  }
+  if (send.unansweredCount > 0) {
+    entries.push({
+      atUtc: at, label: '{{count}} devices failed without an answer per device', params: {count: send.unansweredCount},
+      tone: 'err', code: send.errorCode,
+    });
+  }
+  return entries;
+}
+
+/**
+ * The row's life from its own timestamps: created, due, accepted / withdrawn, how it ended, and the task's start, plus
+ * what each logged send got from Firebase per device. UpdatedAtUtc is the time of the last state change, so it dates a
+ * failure, an expiry or a cancellation. Sorted by time; entries still in the future are marked so. When a logged send
+ * was accepted, its "Accepted by Firebase on n devices" replaces the row's own "Accepted by Firebase".
+ */
+export function buildTimeline(row: NotificationLogRowModel, now: Date, unknownDevice = 'Unknown device'): TimelineEntry[] {
   const nowMs = now.getTime();
   const future = (at: string) => Date.parse(at) > nowMs;
+  const dispatches = row.dispatches ?? [];
   const entries: TimelineEntry[] = [
     {atUtc: row.createdAtUtc, label: 'Planned', tone: ''},
     {atUtc: row.sendAtUtc, label: 'Due to be sent', tone: future(row.sendAtUtc) ? 'future' : ''},
   ];
-  if (row.sentAtUtc) {
+  const acceptedLogged = dispatches.some((d) => d.kind === NotificationDispatchKind.TaskReminder && d.successCount > 0);
+  if (row.sentAtUtc && !acceptedLogged) {
     entries.push({atUtc: row.sentAtUtc, label: 'Accepted by Firebase', tone: ''});
+  }
+  for (const send of dispatches) {
+    entries.push(...dispatchTimeline(send, unknownDevice));
   }
   if (row.withdrawnAtUtc) {
     entries.push({atUtc: row.withdrawnAtUtc, label: 'Withdrawn from the phone', tone: ''});
@@ -351,6 +412,23 @@ export function deviceDots(row: Pick<NotificationSendLogRowModel, 'deviceCount' 
     ...Array<DeviceDot>(pruned).fill('warn'),
     ...Array<DeviceDot>(untried).fill('none'),
   ].slice(0, MAX_DEVICE_DOTS);
+}
+
+/**
+ * The overview row's device dots: its last logged send's (as in the send log), or one hollow dot per device a waiting
+ * reminder would go to; no dots, only the count, above MAX_DEVICE_DOTS devices. Null when neither is known (not logged,
+ * or sent before the send log existed).
+ */
+export function rowDevices(row: NotificationLogRowModel): {dots: DeviceDot[]; count: number} | null {
+  const send = reminderSend(row);
+  if (send) {
+    return {dots: deviceDots(send), count: send.deviceCount};
+  }
+  const target = row.targetDeviceCount;
+  if (target == null) {
+    return null;
+  }
+  return {dots: target > MAX_DEVICE_DOTS ? [] : Array<DeviceDot>(target).fill('none'), count: target};
 }
 
 /** Devices a send targeted but never tried (neither accepted nor failed). */

@@ -114,6 +114,8 @@ public partial class NotificationLogService(
                 row.UpdatedAtUtc = AsUtc(row.UpdatedAtUtc);
             }
 
+            await AttachDispatchesAsync(rows, cancellationToken).ConfigureAwait(false);
+
             return new OperationDataResult<NotificationLogListModel>(true,
                 new NotificationLogListModel { Total = total, Rows = rows });
         }

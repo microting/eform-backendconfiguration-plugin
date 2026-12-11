@@ -239,6 +239,63 @@ public class NotificationSendLogServiceTests : TestBaseSetup
         Assert.That(missing.Message, Is.EqualTo("NotificationDispatchNotFound"));
     }
 
+    // ------------------------------------------------ reminder rows (overview table)
+
+    [Test]
+    public async Task Index_GivesEachReminderItsSends_WithDeviceLines_OldestFirst()
+    {
+        var reminder = await AddReminder(_siteA, "Aflæs vandmåler");
+        var other = await AddReminder(_siteA, "Another reminder", areaRulePlanningId: 2);
+        var withdraw = await AddDispatch(_siteA, NotificationDispatchKind.TaskReminderWithdraw, Today.AddHours(7), 1, 1,
+            0, taskNotificationId: reminder);
+        var send = await AddDispatch(_siteA, NotificationDispatchKind.TaskReminder, Today.AddHours(6), 3, 1, 2,
+            prunedCount: 1, errorCode: "unregistered", taskNotificationId: reminder, failures:
+            [
+                Failure(11, "unregistered", pruned: true, model: "SM-A536B"),
+            ]);
+        await AddDispatch(_siteA, NotificationDispatchKind.TailBiteOutbreak, Today.AddHours(6), 1, 1, 0);
+
+        var rows = await Index();
+
+        var row = rows.Single(r => r.Id == reminder);
+        Assert.That(row.Kind, Is.EqualTo(NotificationDispatchKind.TaskReminder));
+        Assert.That(row.Dispatches.Select(d => (d.Id, d.Kind)), Is.EqualTo(new[]
+        {
+            (send, NotificationDispatchKind.TaskReminder), (withdraw, NotificationDispatchKind.TaskReminderWithdraw)
+        }));
+        var first = row.Dispatches[0];
+        Assert.That((first.DeviceCount, first.SuccessCount, first.FailureCount, first.PrunedCount, first.ErrorCode),
+            Is.EqualTo((3, 1, 2, 1, "unregistered")));
+        Assert.That(first.Outcome, Is.EqualTo(NotificationDispatchOutcome.Partial));
+        Assert.That(first.Failures.Select(f => (f.DeviceTokenId, f.DeviceModel, f.Pruned)),
+            Is.EqualTo(new[] { (11, "SM-A536B", true) }));
+        Assert.That(first.UnansweredCount, Is.EqualTo(1), "2 failed, 1 with a device row");
+        Assert.That(first.DispatchedAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
+        Assert.That(row.TargetDeviceCount, Is.Null, "a sent reminder has no target count");
+        Assert.That(rows.Single(r => r.Id == other).Dispatches, Is.Empty, "no send logged: an empty list, no error");
+    }
+
+    [Test]
+    public async Task Index_CountsTheDevicesAWaitingReminderWouldGoTo()
+    {
+        var waiting = await AddReminder(_siteA, "Waiting", TaskNotificationState.Pending);
+        var lonely = await AddReminder(_siteB, "No device", TaskNotificationState.Pending);
+        var sent = await AddReminder(_siteA, "Sent", areaRulePlanningId: 2);
+        await AddDevice(_siteA, "a1", "token-1");
+        await AddDevice(_siteA, "a2", "token-2");
+        await AddDevice(_siteA, "a3", null);
+        await AddDevice(_siteA, "a4", "token-4", taskReminders: false);
+        await AddDevice(_siteA, "a5", "token-5", appId: "halebid");
+        await AddDevice(_siteA, "a6", "token-6", removed: true);
+
+        var rows = (await Index()).ToDictionary(r => r.Id);
+
+        Assert.That(rows[waiting].TargetDeviceCount, Is.EqualTo(2));
+        Assert.That(rows[lonely].TargetDeviceCount, Is.Zero);
+        Assert.That(rows[sent].TargetDeviceCount, Is.Null);
+        Assert.That(JsonSerializer.Serialize(rows.Values), Does.Not.Contain("token-"));
+    }
+
     // ---------------------------------------------------------------- silent
 
     [Test]
@@ -367,15 +424,42 @@ public class NotificationSendLogServiceTests : TestBaseSetup
         db.ChangeTracker.Clear();
     }
 
-    private async Task<long> AddReminder(int site, string title)
+    private async Task<List<NotificationLogRowModel>> Index()
+    {
+        var result = await _sut.Index(new NotificationLogRequestModel { FromUtc = Today.AddDays(-1) });
+        Assert.That(result.Success, Is.True, result.Message);
+        return result.Model.Rows;
+    }
+
+    private async Task AddDevice(int site, string installationId, string? fcmToken, bool taskReminders = true,
+        string appId = "eform", bool removed = false)
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var device = new DeviceToken
+        {
+            AppId = appId, InstallationId = $"{installationId}-{Guid.NewGuid():N}", SdkSiteId = site, FcmToken = fcmToken,
+            Platform = "android", DeviceModel = "Pixel 8", OsVersion = "Android 14", AppVersion = "3.18.2",
+            TaskReminders = taskReminders
+        };
+        await device.Create(db);
+        if (removed)
+        {
+            await device.Delete(db);
+        }
+
+        db.ChangeTracker.Clear();
+    }
+
+    private async Task<long> AddReminder(int site, string title, TaskNotificationState state = TaskNotificationState.Sent,
+        int areaRulePlanningId = 1)
     {
         var db = BackendConfigurationPnDbContext!;
         var reminder = new TaskNotification
         {
-            SdkSiteId = site, PropertyId = _propertyX, AreaRulePlanningId = 1, PlanDayKey = "2026-12-09",
+            SdkSiteId = site, PropertyId = _propertyX, AreaRulePlanningId = areaRulePlanningId, PlanDayKey = "2026-12-09",
             Kind = TaskNotificationKinds.TaskDue, PlannedStartUtc = Today.AddHours(7), SendAtUtc = Today.AddHours(6),
             NextAttemptAtUtc = Today.AddHours(6), Title = title, Body = "Starter kl. 07:00",
-            State = TaskNotificationState.Sent, SentAtUtc = Today.AddHours(6), CreatedAtUtc = Today.AddDays(-1),
+            State = state, SentAtUtc = state == TaskNotificationState.Sent ? Today.AddHours(6) : null, CreatedAtUtc = Today.AddDays(-1),
             UpdatedAtUtc = Today.AddHours(6)
         };
         db.TaskNotifications.Add(reminder);

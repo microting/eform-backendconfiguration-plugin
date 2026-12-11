@@ -100,6 +100,49 @@ public class NotificationLogRowModel
 
     /// <summary>Last state change; the time a row became Failed, Expired or Cancelled.</summary>
     public DateTime UpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// What the row is, for the table's type column. Today every row is a
+    /// <see cref="NotificationDispatchKind.TaskReminder"/> from the outbox; a follow-up adds rows of the other
+    /// (non-silent) kinds.
+    /// </summary>
+    public NotificationDispatchKind Kind { get; set; } = NotificationDispatchKind.TaskReminder;
+
+    /// <summary>
+    /// The logged sends of this reminder (its reminder and its withdraw, a retry each), oldest first, with their
+    /// failed and pruned devices. Empty for a reminder not sent yet, or sent before the send log existed.
+    /// </summary>
+    public List<NotificationLogDispatchModel> Dispatches { get; set; } = [];
+
+    /// <summary>
+    /// The devices the reminder would go to if it were sent now (eForm installs with task reminders on and a push
+    /// token). Only for a Pending or Sending row without a logged reminder send; null otherwise.
+    /// </summary>
+    public int? TargetDeviceCount { get; set; }
+}
+
+/// <summary>One logged send of a task reminder: the send log's counters plus its device lines.</summary>
+public class NotificationLogDispatchModel : NotificationSendLogDetailModel
+{
+    public long Id { get; set; }
+
+    public DateTime DispatchedAtUtc { get; set; }
+
+    /// <summary><see cref="NotificationDispatchKind.TaskReminder"/> or its withdraw.</summary>
+    public NotificationDispatchKind Kind { get; set; }
+
+    public int DeviceCount { get; set; }
+
+    /// <summary>Devices Firebase accepted (not "delivered").</summary>
+    public int SuccessCount { get; set; }
+
+    public int FailureCount { get; set; }
+
+    public int PrunedCount { get; set; }
+
+    public string ErrorCode { get; set; }
+
+    public NotificationDispatchOutcome Outcome { get; set; }
 }
 
 public class NotificationLogSummaryModel
