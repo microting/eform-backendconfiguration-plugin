@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: '0 4 * * 6'
   workflow_dispatch:
-  push:
-    branches: [ci/stryker-adhoc-pilot]  # TEMP pilot trigger
 
 permissions:
   contents: read
