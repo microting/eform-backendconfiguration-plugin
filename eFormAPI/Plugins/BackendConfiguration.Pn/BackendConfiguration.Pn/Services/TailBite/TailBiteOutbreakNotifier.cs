@@ -38,6 +38,8 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 
 public class TailBiteOutbreakNotifier(BackendConfigurationPnDbContext db, ITailBitePushSender push) : ITailBiteOutbreakNotifier
 {
+    internal const string OpenedTitle = "Udbrud af halebid";
+
     public async Task NotifyOpenedAsync(int propertyId, IReadOnlyList<OutbreakOutcome> outcomes)
     {
         var openedIds = outcomes.Where(o => o.Opened).Select(o => o.OutbreakId).ToList();
@@ -53,10 +55,12 @@ public class TailBiteOutbreakNotifier(BackendConfigurationPnDbContext db, ITailB
         foreach (var outbreak in opened)
         {
             var data = new Dictionary<string, string> { ["type"] = "tailbite_outbreak", ["outbreak_id"] = outbreak.Id.ToString() };
+            var body = $"{outbreak.Name}: risikovurdering mangler.";
             foreach (var site in managers)
-                await push.SendToSiteAsync(site, "Udbrud af halebid", $"{outbreak.Name}: risikovurdering mangler.", data,
+                await push.SendToSiteAsync(site, OpenedTitle, body, data,
                     new NotificationDispatchSubject(NotificationDispatchKind.TailBiteOutbreak, NotificationSender.PluginHost,
-                        DeviceAppIds.Halebid, site, PropertyId: propertyId));
+                        DeviceAppIds.Halebid, site, PropertyId: propertyId),
+                    NotificationDispatchSubjectType.TailBiteOutbreak, outbreak.Id);
         }
     }
 }

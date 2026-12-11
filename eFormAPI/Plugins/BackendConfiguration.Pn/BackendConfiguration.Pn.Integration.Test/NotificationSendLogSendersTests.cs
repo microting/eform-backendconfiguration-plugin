@@ -259,11 +259,16 @@ public class NotificationSendLogSendersTests : TestBaseSetup
         await sender.SendAndPruneAsync(site,
             device => device.Id == dead.Id ? Task.FromException(Fcm(MessagingErrorCode.Unregistered)) : Task.CompletedTask,
             new NotificationDispatchSubject(NotificationDispatchKind.TailBiteOutbreak, NotificationSender.PluginHost,
-                DeviceAppIds.Halebid, site, PropertyId: 77));
+                DeviceAppIds.Halebid, site, PropertyId: 77),
+            "Udbrud af halebid", "Sti 14: risikovurdering mangler.", NotificationDispatchSubjectType.TailBiteOutbreak, 4711);
 
         var dispatch = (await ReadDispatches(site)).Single();
         Assert.Multiple(() =>
         {
+            Assert.That(dispatch.Title, Is.EqualTo("Udbrud af halebid"));
+            Assert.That(dispatch.Body, Is.EqualTo("Sti 14: risikovurdering mangler."));
+            Assert.That(dispatch.SubjectType, Is.EqualTo(NotificationDispatchSubjectType.TailBiteOutbreak));
+            Assert.That(dispatch.SubjectId, Is.EqualTo(4711));
             Assert.That(dispatch.Kind, Is.EqualTo(NotificationDispatchKind.TailBiteOutbreak));
             Assert.That(dispatch.AppId, Is.EqualTo(DeviceAppIds.Halebid));
             Assert.That(dispatch.PropertyId, Is.EqualTo(77));
@@ -286,9 +291,18 @@ public class NotificationSendLogSendersTests : TestBaseSetup
         var subject = new NotificationDispatchSubject(NotificationDispatchKind.TailBiteOutbreak,
             NotificationSender.PluginHost, DeviceAppIds.Halebid, site, PropertyId: 5);
 
-        await sender.SendAndPruneAsync(site, _ => Task.CompletedTask, subject);
+        await sender.SendAndPruneAsync(site, _ => Task.CompletedTask, subject,
+            "Udbrud af halebid", "Sektion B: risikovurdering mangler.", NotificationDispatchSubjectType.TailBiteOutbreak, 12);
 
-        Assert.That((await ReadDispatches(site)).Single().DeviceCount, Is.Zero);
+        var empty = (await ReadDispatches(site)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(empty.DeviceCount, Is.Zero);
+            Assert.That(empty.Title, Is.EqualTo("Udbrud af halebid"), "a send without devices still records its text");
+            Assert.That(empty.Body, Is.EqualTo("Sektion B: risikovurdering mangler."));
+            Assert.That(empty.SubjectType, Is.EqualTo(NotificationDispatchSubjectType.TailBiteOutbreak));
+            Assert.That(empty.SubjectId, Is.EqualTo(12));
+        });
 
         var throwing = Substitute.For<INotificationSendLog>();
         throwing.RecordAsync(default!, default).ThrowsAsyncForAnyArgs(new InvalidOperationException("log is down"));

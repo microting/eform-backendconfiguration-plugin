@@ -33,15 +33,16 @@ public class TailBiteOutbreakNotifierTests : TailBiteTestBase
 
         await sut.NotifyOpenedAsync(PropertyId, [new OutbreakOutcome(o.Id, true), new OutbreakOutcome(999, false)]);
 
-        await push.Received(1).SendToSiteAsync(7, Arg.Any<string>(), Arg.Is<string>(b => b.Contains("Sektion 4")),
+        await push.Received(1).SendToSiteAsync(7, "Udbrud af halebid", "Sektion 4: risikovurdering mangler.",
             Arg.Is<Dictionary<string, string>>(d => d["type"] == "tailbite_outbreak" && d["outbreak_id"] == o.Id.ToString()),
             Arg.Is<NotificationDispatchSubject?>(x => x != null && x.Kind == NotificationDispatchKind.TailBiteOutbreak
                 && x.Sender == NotificationSender.PluginHost && x.AppId == "halebid" && x.SdkSiteId == 7
-                && x.PropertyId == PropertyId));
+                && x.PropertyId == PropertyId),
+            NotificationDispatchSubjectType.TailBiteOutbreak, o.Id);
         await push.Received(1).SendToSiteAsync(8, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>(),
-            Arg.Any<NotificationDispatchSubject?>());
+            Arg.Any<NotificationDispatchSubject?>(), Arg.Any<NotificationDispatchSubjectType?>(), Arg.Any<int?>());
         await push.DidNotReceive().SendToSiteAsync(9, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>(),
-            Arg.Any<NotificationDispatchSubject?>());
+            Arg.Any<NotificationDispatchSubject?>(), Arg.Any<NotificationDispatchSubjectType?>(), Arg.Any<int?>());
     }
 
     [Test]
@@ -60,11 +61,11 @@ public class TailBiteOutbreakNotifierTests : TailBiteTestBase
         await sut.NotifyOpenedAsync(PropertyId, [new OutbreakOutcome(o.Id, true)]);
 
         await push.Received(1).SendToSiteAsync(7, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>(),
-            Arg.Any<NotificationDispatchSubject?>());
+            Arg.Any<NotificationDispatchSubject?>(), Arg.Any<NotificationDispatchSubjectType?>(), Arg.Any<int?>());
         await push.Received(1).SendToSiteAsync(8, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>(),
-            Arg.Any<NotificationDispatchSubject?>());
+            Arg.Any<NotificationDispatchSubject?>(), Arg.Any<NotificationDispatchSubjectType?>(), Arg.Any<int?>());
         await push.DidNotReceive().SendToSiteAsync(10, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>(),
-            Arg.Any<NotificationDispatchSubject?>());
+            Arg.Any<NotificationDispatchSubject?>(), Arg.Any<NotificationDispatchSubjectType?>(), Arg.Any<int?>());
     }
 
     [Test]
@@ -78,6 +79,6 @@ public class TailBiteOutbreakNotifierTests : TailBiteTestBase
 
         await sut.NotifyOpenedAsync(PropertyId, [new OutbreakOutcome(o.Id, false)]);
 
-        await push.DidNotReceiveWithAnyArgs().SendToSiteAsync(default, default!, default!, default!);
+        await push.DidNotReceiveWithAnyArgs().SendToSiteAsync(default, default!, default!, default!, default, default, default);
     }
 }

@@ -39,6 +39,7 @@ using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Sentry;
 
@@ -46,11 +47,13 @@ public interface ITailBitePushSender
 {
     /// <summary>
     /// Sends to every live halebid device of the site. Never throws. With a <paramref name="logSubject"/> the send is
-    /// recorded as one dispatch in the notification send log; null records nothing, and a send skipped because push is
-    /// disabled is not recorded.
+    /// recorded as one dispatch in the notification send log, carrying the pushed <paramref name="title"/> and
+    /// <paramref name="body"/> and the entity named by <paramref name="subjectType"/> and <paramref name="subjectId"/>;
+    /// null records nothing, and a send skipped because push is disabled is not recorded.
     /// </summary>
     Task SendToSiteAsync(int targetSdkSiteId, string title, string body, Dictionary<string, string> data,
-        NotificationDispatchSubject? logSubject = null);
+        NotificationDispatchSubject? logSubject = null, NotificationDispatchSubjectType? subjectType = null,
+        int? subjectId = null);
 }
 
 /// <summary>
@@ -97,7 +100,8 @@ public class TailBitePushSender : ITailBitePushSender
                                  && !string.IsNullOrEmpty(dt.FcmToken));
 
     public async Task SendToSiteAsync(int targetSdkSiteId, string title, string body, Dictionary<string, string> data,
-        NotificationDispatchSubject? logSubject = null)
+        NotificationDispatchSubject? logSubject = null, NotificationDispatchSubjectType? subjectType = null,
+        int? subjectId = null)
     {
         var firebaseApp = GetFirebaseApp();
         if (firebaseApp == null)
@@ -117,7 +121,7 @@ public class TailBitePushSender : ITailBitePushSender
                 device => messaging.SendAsync(
                     global::BackendConfiguration.Pn.Services.PushNotificationService.PushNotificationService
                         .BuildMessage(device.FcmToken, title, body, data)),
-                logSubject);
+                logSubject, title, body, subjectType, subjectId);
         }
         catch (Exception ex)
         {
@@ -204,12 +208,17 @@ public class TailBitePushSender : ITailBitePushSender
     }
 
     // With a logSubject the whole send is recorded as ONE dispatch after the prune (DeviceCount 0 for a site without
-    // devices), handed to the writer without waiting - see PushNotificationService.SendAndPruneAsync.
+    // devices), handed to the writer without waiting - see PushNotificationService.SendAndPruneAsync. The dispatch
+    // stores the title and body exactly as handed to sendOne's message, and the entity the push is about.
     internal async Task SendAndPruneAsync(
-        int targetSdkSiteId, Func<DeviceToken, Task> sendOne, NotificationDispatchSubject? logSubject)
+        int targetSdkSiteId, Func<DeviceToken, Task> sendOne, NotificationDispatchSubject? logSubject,
+        string? title = null, string? body = null, NotificationDispatchSubjectType? subjectType = null,
+        int? subjectId = null)
     {
         var devices = await TargetTokenQuery(_dbContext.DeviceTokens, targetSdkSiteId).ToListAsync();
-        var dispatch = _sendLog.BeginDispatch(logSubject, devices.Count);
+        var dispatch = _sendLog.BeginDispatch(logSubject, devices.Count)
+            ?.WithText(title, body)
+            .WithSubject(subjectType, subjectId);
         if (devices.Count == 0)
         {
             _logger.LogInformation("No halebid devices registered for SdkSiteId {SdkSiteId}", targetSdkSiteId);
