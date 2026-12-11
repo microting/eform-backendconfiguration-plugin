@@ -1,5 +1,5 @@
 /**
- * The Adhoc M6 web keys: 109 frozen in WS-Q (#1598), + 13 KPI keys in WS-U (#1604), in enUS file order.
+ * The Adhoc M6 web keys: 109 frozen in WS-Q (#1598), + 13 KPI keys in WS-U (#1604), + 3 phase-6 follow-up keys, in enUS file order.
  *
  * Generated once: the enUS keys at stable 2151fe4a8 that are absent from enUS at 4782dc367^ (the commit
  * before the first M6 text, #1572), minus the keys added by 731a95573 (notification dashboard, not M6)
@@ -131,6 +131,10 @@ export const ADHOC_M6_KEYS: readonly string[] = [
   'AdhocKpiStatusOk',
   'AdhocKpiUnavailable',
   'AdhocKpiNoScope',
+  // Phase 6: follow-ups from inspections ("Snarest", "Opfølgning fra kontrol").
+  'AdhocAsap',
+  'AdhocSourceControl',
+  'AdhocSourceNotAvailable',
 ];
 
 /** The 24 locale files besides da and enUS that must carry every ADHOC_M6_KEYS entry. */

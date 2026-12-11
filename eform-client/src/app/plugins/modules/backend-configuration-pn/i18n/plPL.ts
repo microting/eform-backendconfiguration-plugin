@@ -1423,4 +1423,7 @@ export const plPL = {
   AdhocKpiStatusOk: 'W porządku',
   AdhocKpiUnavailable: 'Nie można teraz wczytać kluczowych wskaźników.',
   AdhocKpiNoScope: 'Brak kluczowych wskaźników dla tej nieruchomości',
+  AdhocAsap: 'Jak najszybciej',
+  AdhocSourceControl: 'Działanie po kontroli',
+  AdhocSourceNotAvailable: 'niedostępne',
 };

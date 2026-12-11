@@ -17,6 +17,8 @@ using Microting.eFormApi.BasePn.Abstractions;
 using NSubstitute;
 using NUnit.Framework;
 
+using AdhocTaskSource = Microting.EformBackendConfigurationBase.Infrastructure.Enum.AdhocTaskSource;
+
 namespace BackendConfiguration.Pn.Test.GrpcServices;
 
 /// <summary>
@@ -242,6 +244,23 @@ public class AdhocGrpcServiceMappingTests
         await adhocService.Received(1).Reassign(Site7(), 42, Arg.Is<AdhocReassignModel>(m =>
             m.SiteIds.SequenceEqual(new[] { 8, 9 }) && m.GroupIds.SequenceEqual(new[] { 55 })
             && m.ClientRequestId == "key-1"));
+    }
+
+    /// <summary>Phase 6: AdhocTask.source (39) is the AdhocTaskSource number, asap (40) the "Snarest" flag.</summary>
+    [TestCase(AdhocTaskSource.Control, true, 4)]
+    [TestCase(AdhocTaskSource.Web, false, 2)]
+    public async Task GetTask_MapsSourceAndAsap(
+        AdhocTaskSource source, bool asap, int wire)
+    {
+        var (sut, adhocService, _) = NewSut();
+        var model = SampleTask();
+        model.Source = source;
+        model.Asap = asap;
+        adhocService.GetTask(Site7(), 42).Returns(model);
+
+        var task = (await sut.GetTask(new GetTaskRequest { TaskId = "42" }, Substitute.For<ServerCallContext>())).Task;
+
+        Assert.That((task.Source, task.Asap), Is.EqualTo((wire, asap)));
     }
 
     [Test]

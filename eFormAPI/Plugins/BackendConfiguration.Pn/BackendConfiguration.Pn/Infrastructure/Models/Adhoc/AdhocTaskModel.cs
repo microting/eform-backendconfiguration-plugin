@@ -120,6 +120,8 @@ public class AdhocTaskModel
     public List<string> GroupNames { get; set; } = [];
     /// <summary>"none" | "overdue" | "yesterday" | "today" | "future" | "done".</summary>
     public string DeadlineState { get; set; } = "none";
+    /// <summary>"Snarest" (phase 6): an open control follow-up without a deadline (<c>AdhocFollowUp.IsAsap</c>).</summary>
+    public bool Asap { get; set; }
 }
 
 /// <summary>

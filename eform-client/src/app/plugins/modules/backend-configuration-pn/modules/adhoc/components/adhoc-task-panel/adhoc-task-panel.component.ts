@@ -36,6 +36,7 @@ import {
   AdhocMeModel,
   AdhocTaskModel,
   AdhocTaskPhotoModel,
+  AdhocTaskSource,
   AdhocTaskStatus,
   AdhocWorkerModel,
 } from '../../../../models';
@@ -203,6 +204,16 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   get isCreate(): boolean {
     return this.mode === 'create';
+  }
+
+  /** Phase 6: the task is a follow-up from an inspection (the source box shows). */
+  get isControlFollowUp(): boolean {
+    return !this.isCreate && this.task?.source === AdhocTaskSource.Control;
+  }
+
+  /** Phase 6: the red "Snarest" chip beside "Udfør senest". */
+  get isAsap(): boolean {
+    return !this.isCreate && !!this.task?.asap;
   }
 
   get dirty(): boolean {

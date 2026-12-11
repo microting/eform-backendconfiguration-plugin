@@ -172,6 +172,15 @@ describe('list cells', () => {
       .toEqual({cssClass: 'status-chip status-chip--neutral', suffix: '24.12'});
   });
 
+  it('deadlineChip_snarest_isRedUntilDone', () => {
+    expect(adhocDeadlineChip(row({asap: true, deadlineState: 'none'})))
+      .toEqual({cssClass: 'badge badge-error', labelKey: 'AdhocAsap'});
+    expect(adhocDeadlineChip(row({asap: true, deadlineState: 'done'})))
+      .toEqual({cssClass: 'status-chip status-chip--aktiv', labelKey: 'Finished'});
+    expect(adhocDeadlineChip(row({asap: false, deadlineState: 'none'})))
+      .toEqual({cssClass: 'helper-text', labelKey: 'Not set'});
+  });
+
   it('deadlineChip_appendsTheTime', () => {
     expect(adhocDeadlineChip(row({deadlineState: 'overdue', deadlineDate: '2026-12-05', deadlineTimeMinutes: 14 * 60 + 5})).suffix)
       .toBe('05.12 14.05');

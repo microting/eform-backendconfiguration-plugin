@@ -411,4 +411,6 @@ message AdhocTask {
   optional int32 deadline_time_minutes = 35; // minutes after midnight; unset = whole day
   google.protobuf.Timestamp updated_at = 36; // unset = not sent yet
   string completed_by_name = 37; // "" = not completed or not sent yet
+  int32 source = 39; // AdhocTaskSource: 0 unknown, 1 app, 2 web, 3 legacy, 4 control
+  bool asap = 40; // "Snarest": control follow-up without a deadline
 }

@@ -92,7 +92,8 @@ public partial class BackendConfigurationAdhocService
 
         // The SQL above is the visibility rule; the policy check per row keeps the two from drifting apart.
         var result = new List<(AdhocTaskEntity, List<int>)>(candidates.Count);
-        foreach (var task in candidates.OrderByDescending(t => t.CreatedAt))
+        // Snarest first (phase 6), then newest.
+        foreach (var task in candidates.OrderByDescending(AdhocFollowUp.IsAsap).ThenByDescending(t => t.CreatedAt))
         {
             var facts = await LoadFactsAsync(task);
             var assigned = assignmentsByTask.GetValueOrDefault(task.Id, []);
@@ -258,7 +259,7 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>
-    /// The "smart" order (spec §18). Open and ToDistribute: overdue first, then urgent, then the deadline (date, then
+    /// The "smart" order (spec §18). Open and ToDistribute: Snarest first (phase 6), then overdue, then urgent, then the deadline (date, then
     /// time, no deadline last), then newest. Done: newest completion first. Archived: newest archive first. "Today" and
     /// "now" are tenant-local and computed here, so the SQL compares plain values. A legacy row that has only the old
     /// Deadline column (before admin/backfill-deadlines ran) is overdue when that value is before today's date.
@@ -280,7 +281,8 @@ public partial class BackendConfigurationAdhocService
         var nowMinutes = (int)local.TimeOfDay.TotalMinutes;
 
         return query
-            .OrderByDescending(t =>
+            .OrderByDescending(AdhocFollowUp.IsAsapExpression)
+            .ThenByDescending(t =>
                 (t.DeadlineDate != null
                  && (t.DeadlineDate < today
                      || (t.DeadlineDate == today && t.DeadlineTimeMinutes != null && t.DeadlineTimeMinutes < nowMinutes)))

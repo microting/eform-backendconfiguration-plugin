@@ -1687,4 +1687,7 @@ export const da = {
   'Below minimum': 'Under minimum',
   'Empty = no minimum': 'Tom = intet minimum',
   'Minimum {{version}}': 'Minimum {{version}}',
+  AdhocAsap: 'Snarest',
+  AdhocSourceControl: 'Opfølgning fra kontrol',
+  AdhocSourceNotAvailable: 'ikke tilgængelig',
 };

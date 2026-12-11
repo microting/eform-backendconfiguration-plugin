@@ -1300,4 +1300,7 @@ export const lvLV = {
   AdhocKpiStatusOk: 'Kārtībā',
   AdhocKpiUnavailable: 'Galvenos rādītājus pašlaik nevar ielādēt.',
   AdhocKpiNoScope: 'Šim īpašumam nav galveno rādītāju',
+  AdhocAsap: 'Pēc iespējas ātrāk',
+  AdhocSourceControl: 'Pēcpārbaudes darbība',
+  AdhocSourceNotAvailable: 'nav pieejams',
 };

@@ -1423,4 +1423,7 @@ export const fiFI = {
   AdhocKpiStatusOk: 'Kunnossa',
   AdhocKpiUnavailable: 'Tunnuslukuja ei voi ladata juuri nyt.',
   AdhocKpiNoScope: 'Tälle kiinteistölle ei ole tunnuslukuja',
+  AdhocAsap: 'Pikaisesti',
+  AdhocSourceControl: 'Tarkastuksen jatkotoimi',
+  AdhocSourceNotAvailable: 'ei saatavilla',
 };

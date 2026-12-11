@@ -1300,4 +1300,7 @@ export const elGR = {
   AdhocKpiStatusOk: 'Εντάξει',
   AdhocKpiUnavailable: 'Οι βασικοί δείκτες δεν μπορούν να φορτωθούν αυτή τη στιγμή.',
   AdhocKpiNoScope: 'Δεν υπάρχουν βασικοί δείκτες για αυτό το ακίνητο',
+  AdhocAsap: 'Το συντομότερο',
+  AdhocSourceControl: 'Συνέχεια από έλεγχο',
+  AdhocSourceNotAvailable: 'μη διαθέσιμο',
 };

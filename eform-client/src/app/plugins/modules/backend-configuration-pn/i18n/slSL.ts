@@ -1300,4 +1300,7 @@ export const slSL = {
   AdhocKpiStatusOk: 'V redu',
   AdhocKpiUnavailable: 'Ključnih kazalnikov trenutno ni mogoče naložiti.',
   AdhocKpiNoScope: 'Za to nepremičnino ni ključnih kazalnikov',
+  AdhocAsap: 'Čim prej',
+  AdhocSourceControl: 'Nadaljnji ukrep iz pregleda',
+  AdhocSourceNotAvailable: 'ni na voljo',
 };

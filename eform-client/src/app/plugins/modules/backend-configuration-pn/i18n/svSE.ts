@@ -1423,4 +1423,7 @@ export const svSE = {
   AdhocKpiStatusOk: 'I ordning',
   AdhocKpiUnavailable: 'Nyckeltalen kan inte hämtas just nu.',
   AdhocKpiNoScope: 'Inga nyckeltal för den här fastigheten',
+  AdhocAsap: 'Snarast',
+  AdhocSourceControl: 'Uppföljning från kontroll',
+  AdhocSourceNotAvailable: 'inte tillgänglig',
 };

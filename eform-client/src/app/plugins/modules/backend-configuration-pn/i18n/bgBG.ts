@@ -1300,4 +1300,7 @@ export const bgBG = {
   AdhocKpiStatusOk: 'Наред',
   AdhocKpiUnavailable: 'Ключовите показатели не могат да бъдат заредени в момента.',
   AdhocKpiNoScope: 'Няма ключови показатели за този имот',
+  AdhocAsap: 'Възможно най-скоро',
+  AdhocSourceControl: 'Последващо действие от проверка',
+  AdhocSourceNotAvailable: 'не е налично',
 };

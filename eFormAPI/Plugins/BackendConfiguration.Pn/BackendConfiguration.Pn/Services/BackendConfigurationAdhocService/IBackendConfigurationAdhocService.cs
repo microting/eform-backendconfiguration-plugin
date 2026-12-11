@@ -58,6 +58,16 @@ public interface IBackendConfigurationAdhocService
     Task<AdhocTaskModel> CreateTask(AdhocActor actor, AdhocTaskCreateModel model);
 
     /// <summary>
+    /// Phase 6: a follow-up task from an inspection, created by the system actor "Kontrol i AppM6" with Source
+    /// Control, no recipients (Til fordeling) and no deadline ("Snarest"). Idempotent on (Control, SourceRef): a repeat
+    /// answers with the existing task; one deleted since is <see cref="AdhocTaskNotFoundException"/>. Invalid input
+    /// (empty or too long SourceRef or title, unknown or removed property, a photo that is empty or not JPEG/PNG) is
+    /// <see cref="System.ArgumentException"/>, before anything is written. The caller (the owner-only REST route)
+    /// does the authorization.
+    /// </summary>
+    Task<AdhocTaskModel> CreateFollowUp(AdhocFollowUpCreateModel model);
+
+    /// <summary>
     /// Edit (leader or creator). An old app client (no version header) that may See but not Edit is accepted and
     /// ignored, as before M6 (§11.5); a new client gets PermissionDenied.
     /// </summary>

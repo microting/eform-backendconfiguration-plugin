@@ -1300,4 +1300,7 @@ export const ltLT = {
   AdhocKpiStatusOk: 'Tvarkoje',
   AdhocKpiUnavailable: 'Pagrindinių rodiklių šiuo metu įkelti nepavyksta.',
   AdhocKpiNoScope: 'Šiam objektui pagrindinių rodiklių nėra',
+  AdhocAsap: 'Kuo greičiau',
+  AdhocSourceControl: 'Veiksmai po patikrinimo',
+  AdhocSourceNotAvailable: 'neprieinama',
 };

@@ -1300,4 +1300,7 @@ export const hrHR = {
   AdhocKpiStatusOk: 'U redu',
   AdhocKpiUnavailable: 'Ključni pokazatelji trenutačno se ne mogu učitati.',
   AdhocKpiNoScope: 'Nema ključnih pokazatelja za ovu nekretninu',
+  AdhocAsap: 'Što prije',
+  AdhocSourceControl: 'Praćenje iz kontrole',
+  AdhocSourceNotAvailable: 'nije dostupno',
 };

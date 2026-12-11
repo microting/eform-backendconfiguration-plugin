@@ -17,6 +17,15 @@ export enum AdhocTaskStatus {
   Archived = 5,
 }
 
+/** Mirrors AdhocTaskSource: where a task came from. */
+export enum AdhocTaskSource {
+  Unknown = 0,
+  App = 1,
+  Web = 2,
+  Legacy = 3,
+  Control = 4,
+}
+
 /** Mirrors AdhocActorKind: who did something. */
 export enum AdhocActorKind {
   Worker = 0,
@@ -83,7 +92,8 @@ export interface AdhocTaskModel {
   deadlineTimeMinutes?: number | null;
   folderId?: number | null;
   folderPath?: string | null;
-  source?: number;
+  source?: AdhocTaskSource;
+  /** The inspection a follow-up came from (source Control). */
   sourceRef?: string | null;
   updatedAt?: string;
   commentCount?: number;
@@ -91,6 +101,8 @@ export interface AdhocTaskModel {
   groupNames?: string[];
   /** 'none' | 'overdue' | 'yesterday' | 'today' | 'future' | 'done'. */
   deadlineState?: string;
+  /** "Snarest" (phase 6): an open follow-up from an inspection without a deadline. */
+  asap?: boolean;
 }
 
 /** One row of a task's timeline (spec §14). */

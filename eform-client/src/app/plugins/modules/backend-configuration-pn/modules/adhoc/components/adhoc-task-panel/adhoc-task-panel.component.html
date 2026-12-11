@@ -47,6 +47,13 @@
     (confirm)="onDiscard()"></app-adhoc-confirm-bar>
 
   <ng-container *ngIf="isCreate || task">
+    <!-- Opfølgning fra kontrol (phase 6): the inspection; no link until the control module exists -->
+    <div class="adhoc-panel__box" id="adhocPanelSourceBox" *ngIf="isControlFollowUp">
+      <span class="adhoc-panel__heading">{{ 'AdhocSourceControl' | translate }}</span>
+      <span id="adhocPanelSourceRef">{{ task?.sourceRef }}</span>
+      <span class="helper-text" id="adhocPanelSourceLink">{{ 'AdhocSourceNotAvailable' | translate }}</span>
+    </div>
+
     <!-- Fields, in mockup order -->
     <label class="adhoc-panel__field">
       <span class="adhoc-panel__label">{{ 'Task text' | translate }}</span>
@@ -83,7 +90,10 @@
     </div>
 
     <div class="adhoc-panel__field">
-      <span class="adhoc-panel__label">{{ 'Deadline' | translate }}</span>
+      <span class="adhoc-panel__label">
+        {{ 'Deadline' | translate }}
+        <span class="badge badge-error" id="adhocPanelAsap" *ngIf="isAsap">{{ 'AdhocAsap' | translate }}</span>
+      </span>
       <app-adhoc-deadline-picker
         [value]="draft.deadline"
         [timeZone]="timeZone"

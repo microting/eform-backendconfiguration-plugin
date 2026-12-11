@@ -136,6 +136,47 @@ public partial class BackendConfigurationAdhocService
         // §5.2: an archived task takes no photos.
         AdhocTransitions.Require(AdhocTransition.AddPhoto, task);
 
+        var uploadedData = await StorePhotoBytesAsync(bytes, extension);
+
+        var stored = await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key,
+            async () =>
+            {
+                var photo = new AdhocTaskPhoto
+                {
+                    AdhocTaskId = taskId,
+                    UploadedDataId = uploadedData.Id,
+                    ContentType = contentType,
+                    UploadedByWorkerId = access.StampSiteFor(task.PropertyId),
+                    UploadedByUserId = actor.Kind == AdhocActorKind.User ? actor.UserId : null,
+                };
+                await photo.Create(dbContext);
+                // Decision G4: the event carries the photo id, so a replay can answer with it. It also touches the task.
+                var payload = new AdhocPhotoPayload(photo.Id);
+                await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.PhotoAdded,
+                    payload, key);
+                // §5.2: a recipient's first photo starts the task (its own Started event).
+                await AutoStartAsync(task, access, facts);
+                return payload;
+            },
+            () => FindOwnUploadAsync(actor, taskId, key!),
+            // Ours is rolled back, so its UploadedData row goes too. The blob stays behind (IAdhocPhotoStorage has no
+            // delete); nothing references it.
+            () => DiscardUploadAsync(uploadedData));
+        return stored.PhotoId;
+    }
+
+    /// <summary>An UploadedData row with its bytes stored, and the SDK context that wrote it (for a later discard).</summary>
+    private sealed record StoredUpload(SdkUploadedData Data, Microting.eForm.Infrastructure.MicrotingDbContext Sdk)
+    {
+        public int Id => Data.Id;
+    }
+
+    /// <summary>
+    /// Writes the SDK UploadedData row and the bytes behind it (IAdhocPhotoStorage). A failed upload removes the row
+    /// again and rethrows.
+    /// </summary>
+    private async Task<StoredUpload> StorePhotoBytesAsync(byte[] bytes, string extension)
+    {
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var sdkDbContext = core.DbContextHelper.GetDbContext();
 
@@ -189,41 +230,20 @@ public partial class BackendConfigurationAdhocService
             throw;
         }
 
-        var stored = await AdhocIdempotency.InsertOrRecoverAsync(dbContext, key,
-            async () =>
-            {
-                var photo = new AdhocTaskPhoto
-                {
-                    AdhocTaskId = taskId,
-                    UploadedDataId = uploadedData.Id,
-                    ContentType = contentType,
-                    UploadedByWorkerId = access.StampSiteFor(task.PropertyId),
-                    UploadedByUserId = actor.Kind == AdhocActorKind.User ? actor.UserId : null,
-                };
-                await photo.Create(dbContext);
-                // Decision G4: the event carries the photo id, so a replay can answer with it. It also touches the task.
-                var payload = new AdhocPhotoPayload(photo.Id);
-                await AdhocEvents.AppendAsync(dbContext, access, taskId, task.PropertyId, AdhocEventType.PhotoAdded,
-                    payload, key);
-                // §5.2: a recipient's first photo starts the task (its own Started event).
-                await AutoStartAsync(task, access, facts);
-                return payload;
-            },
-            () => FindOwnUploadAsync(actor, taskId, key!),
-            // Ours is rolled back, so its UploadedData row goes too. The blob stays behind (IAdhocPhotoStorage has no
-            // delete); nothing references it.
-            async () =>
-            {
-                try
-                {
-                    await uploadedData.Delete(sdkDbContext).ConfigureAwait(false);
-                }
-                catch (Exception cleanupException)
-                {
-                    SentrySdk.CaptureException(cleanupException);
-                }
-            });
-        return stored.PhotoId;
+        return new StoredUpload(uploadedData, sdkDbContext);
+    }
+
+    /// <summary>Removes an UploadedData row whose AdhocTaskPhoto was never written; a failed cleanup only reports.</summary>
+    private static async Task DiscardUploadAsync(StoredUpload upload)
+    {
+        try
+        {
+            await upload.Data.Delete(upload.Sdk).ConfigureAwait(false);
+        }
+        catch (Exception cleanupException)
+        {
+            SentrySdk.CaptureException(cleanupException);
+        }
     }
 
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);

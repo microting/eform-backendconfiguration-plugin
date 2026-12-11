@@ -1422,4 +1422,7 @@ export const frFR = {
   AdhocKpiStatusOk: 'En ordre',
   AdhocKpiUnavailable: 'Les indicateurs clés ne peuvent pas être chargés pour le moment.',
   AdhocKpiNoScope: 'Aucun indicateur clé pour cette propriété',
+  AdhocAsap: 'Au plus vite',
+  AdhocSourceControl: 'Suivi de contrôle',
+  AdhocSourceNotAvailable: 'non disponible',
 };

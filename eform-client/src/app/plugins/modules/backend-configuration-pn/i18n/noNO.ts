@@ -1423,4 +1423,7 @@ export const noNO = {
   AdhocKpiStatusOk: 'I orden',
   AdhocKpiUnavailable: 'Nøkkeltallene kan ikke hentes akkurat nå.',
   AdhocKpiNoScope: 'Ingen nøkkeltall for denne eiendommen',
+  AdhocAsap: 'Snarest',
+  AdhocSourceControl: 'Oppfølging fra kontroll',
+  AdhocSourceNotAvailable: 'ikke tilgjengelig',
 };
