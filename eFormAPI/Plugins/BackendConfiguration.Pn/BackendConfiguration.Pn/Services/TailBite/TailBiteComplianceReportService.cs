@@ -62,6 +62,29 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
     private static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
     private static DateTime? Utc(DateTime? d) => d is { } v ? Utc(v) : null;
 
+    /// <summary>A location's name from <paramref name="locations"/> (id → parent and name); "#id" when unknown.</summary>
+    private static string LocationName(IReadOnlyDictionary<int, (int? ParentId, string Name)> locations, int id) =>
+        locations.TryGetValue(id, out var l) ? l.Name : $"#{id}";
+
+    /// <summary>
+    /// The location's ancestors below the root plus itself, joined with <see cref="PathSeparator"/> (ruling 5); bounded
+    /// so a broken parent chain cannot loop. <paramref name="locations"/> should hold removed locations too, so a pen
+    /// deleted since keeps its name.
+    /// </summary>
+    internal static string LocationPath(IReadOnlyDictionary<int, (int? ParentId, string Name)> locations, int locationId)
+    {
+        var path = new List<string> { LocationName(locations, locationId) };
+        var parentId = locations.TryGetValue(locationId, out var self) ? self.ParentId : null;
+        for (var hops = 0; parentId is { } id && locations.TryGetValue(id, out var parent) && hops < locations.Count; hops++)
+        {
+            if (parent.ParentId == null) break;
+            path.Add(parent.Name);
+            parentId = parent.ParentId;
+        }
+        path.Reverse();
+        return string.Join(PathSeparator, path);
+    }
+
     public async Task<TailBiteComplianceReport?> BuildAsync(ComplianceReportRequestModel request)
     {
         int site;
@@ -128,22 +151,8 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
             .Concat(actions.SelectMany(g => g).Select(a => a.ResponsibleSiteId))
             .Concat(actions.SelectMany(g => g).Where(a => a.DoneBySiteId != null).Select(a => a.DoneBySiteId!.Value)));
 
-        string LocationName(int id) => locations.TryGetValue(id, out var l) ? l.Name : $"#{id}";
-
-        // The location's ancestors below the root plus itself (ruling 5); bounded so a broken parent chain cannot loop.
-        string LocationPath(int locationId)
-        {
-            var path = new List<string> { LocationName(locationId) };
-            var parentId = locations.TryGetValue(locationId, out var self) ? self.ParentId : null;
-            for (var hops = 0; parentId is { } id && locations.TryGetValue(id, out var parent) && hops < locations.Count; hops++)
-            {
-                if (parent.ParentId == null) break;
-                path.Add(parent.Name);
-                parentId = parent.ParentId;
-            }
-            path.Reverse();
-            return string.Join(PathSeparator, path);
-        }
+        string LocationName(int id) => TailBiteComplianceReportService.LocationName(locations, id);
+        string LocationPath(int locationId) => TailBiteComplianceReportService.LocationPath(locations, locationId);
 
         var rowsByOutbreak = rows.ToLookup(x => x.OutbreakId);
         var report = outbreaks.Select(o =>

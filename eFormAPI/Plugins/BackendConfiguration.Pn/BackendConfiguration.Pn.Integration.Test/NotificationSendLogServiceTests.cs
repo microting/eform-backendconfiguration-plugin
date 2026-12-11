@@ -257,7 +257,9 @@ public class NotificationSendLogServiceTests : TestBaseSetup
 
         var rows = await Index();
 
-        var row = rows.Single(r => r.Id == reminder);
+        // The outbreak alert is a row of its own now; its id may equal a reminder's.
+        var reminderRows = rows.Where(r => r.Kind == NotificationDispatchKind.TaskReminder).ToList();
+        var row = reminderRows.Single(r => r.Id == reminder);
         Assert.That(row.Kind, Is.EqualTo(NotificationDispatchKind.TaskReminder));
         Assert.That(row.Dispatches.Select(d => (d.Id, d.Kind)), Is.EqualTo(new[]
         {
@@ -272,7 +274,8 @@ public class NotificationSendLogServiceTests : TestBaseSetup
         Assert.That(first.UnansweredCount, Is.EqualTo(1), "2 failed, 1 with a device row");
         Assert.That(first.DispatchedAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
         Assert.That(row.TargetDeviceCount, Is.Null, "a sent reminder has no target count");
-        Assert.That(rows.Single(r => r.Id == other).Dispatches, Is.Empty, "no send logged: an empty list, no error");
+        Assert.That(reminderRows.Single(r => r.Id == other).Dispatches, Is.Empty,
+            "no send logged: an empty list, no error");
     }
 
     [Test]

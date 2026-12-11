@@ -1,3 +1,4 @@
+import {formatDate} from '@angular/common';
 import {
   NotificationDispatchKind,
   NotificationDispatchOutcome,
@@ -368,6 +369,94 @@ export function kindMeta(kind: NotificationDispatchKind): KindMeta {
   return KIND_META[kind] ?? {label: String(kind), icon: 'notifications', silent: false};
 }
 
+/**
+ * The overview's row types: task reminders, and the visible sends listed next to them (NotificationLogOverviewKinds
+ * on the server). Not the silent kinds, and a reminder's own send stays on its row.
+ */
+export const OVERVIEW_KINDS: NotificationDispatchKind[] = [
+  NotificationDispatchKind.TaskReminder,
+  NotificationDispatchKind.TailBiteOutbreak,
+  NotificationDispatchKind.AdhocReminder,
+  NotificationDispatchKind.TailBiteDailyReminder,
+  NotificationDispatchKind.ChemicalAlert,
+  NotificationDispatchKind.ChemicalAlertSummary,
+];
+
+/** The overview's type filter, labelled like the send log's. */
+export const OVERVIEW_KIND_OPTIONS: {kind: NotificationDispatchKind; label: string}[] =
+  OVERVIEW_KINDS.map((kind) => ({kind, label: KIND_META[kind].label}));
+
+/** Whether an overview row is a task reminder from the outbox (a row without a kind is one). */
+export function isTaskReminderRow(row: Pick<NotificationLogRowModel, 'kind'>): boolean {
+  return (row.kind ?? NotificationDispatchKind.TaskReminder) === NotificationDispatchKind.TaskReminder;
+}
+
+/**
+ * An overview row's identity: a reminder and a send can share an id, so a send's key carries its kind. A reminder's
+ * key is its id alone, as before the sends were listed (the DOM ids keep their shape).
+ */
+export function rowKey(row: Pick<NotificationLogRowModel, 'kind' | 'id'>): string {
+  return isTaskReminderRow(row) ? String(row.id) : `${row.kind}-${row.id}`;
+}
+
+/** The send the device panel and the dots show: a reminder's last reminder send, or a send row's own send. */
+export function rowSend(row: NotificationLogRowModel): NotificationLogDispatchModel | null {
+  return isTaskReminderRow(row) ? reminderSend(row) : row.dispatches?.[0] ?? null;
+}
+
+/** A reminder's full timeline (buildTimeline); a send row's is only its send (dispatchTimeline). */
+export function rowTimeline(row: NotificationLogRowModel, now: Date, unknownDevice = 'Unknown device'): TimelineEntry[] {
+  return isTaskReminderRow(row)
+    ? buildTimeline(row, now, unknownDevice)
+    : (row.dispatches ?? []).flatMap((send) => dispatchTimeline(send, unknownDevice));
+}
+
+/** A line of the message column: stored `text` shown as is, or an i18n `key` with its parameters. */
+export interface RowText {
+  text?: string;
+  key?: string;
+  params?: Record<string, string | number>;
+}
+
+/**
+ * The message column's title: an outbreak alert names its pen ("Tail biting in Stald A › Sti 14"); every other row
+ * shows its stored title, or its kind when a send stored none. Stored text is never passed through translate.
+ */
+export function rowTitle(row: NotificationLogRowModel): RowText {
+  if (row.kind === NotificationDispatchKind.TailBiteOutbreak && row.subject?.locationPath) {
+    return {key: 'Tail biting in {{location}}', params: {location: row.subject.locationPath}};
+  }
+  return row.title ? {text: row.title} : {key: kindMeta(row.kind ?? NotificationDispatchKind.TaskReminder).label};
+}
+
+/**
+ * The message column's subtitle. An outbreak alert: who registered it and when (local time; with the date when that
+ * is not the row's day). An adhoc reminder: due today / yesterday / on its day. Otherwise, or when the subject is
+ * gone, the stored body; null when there is none.
+ */
+export function rowSubtitle(row: NotificationLogRowModel): RowText | null {
+  const subject = row.subject;
+  if (row.kind === NotificationDispatchKind.TailBiteOutbreak && subject?.registeredByName && subject.registeredAtUtc) {
+    const at = new Date(subject.registeredAtUtc);
+    const sameDay = at.toDateString() === new Date(row.sendAtUtc).toDateString();
+    return {
+      key: 'Registered by {{name}} at {{time}}',
+      params: {name: subject.registeredByName, time: formatDate(at, sameDay ? 'HH:mm' : 'dd.MM.yyyy HH:mm', 'en-US')},
+    };
+  }
+  if (row.kind === NotificationDispatchKind.AdhocReminder && subject?.planDayKey) {
+    if (subject.dueDaysAgo === 0) {
+      return {key: 'Reminder: due today'};
+    }
+    if (subject.dueDaysAgo === 1) {
+      return {key: 'Reminder: due yesterday'};
+    }
+    const [year, month, day] = subject.planDayKey.split('-');
+    return {key: 'Reminder: due {{date}}', params: {date: `${day}.${month}.${year}`}};
+  }
+  return row.body ? {text: row.body} : null;
+}
+
 /** The kind filter: silent calendar pushes are never a row (they are daily counts), so they are not offered. */
 export const KIND_FILTER_OPTIONS: {kind: NotificationDispatchKind; label: string}[] = (
   Object.keys(KIND_META).map(Number) as NotificationDispatchKind[])
@@ -415,12 +504,12 @@ export function deviceDots(row: Pick<NotificationSendLogRowModel, 'deviceCount' 
 }
 
 /**
- * The overview row's device dots: its last logged send's (as in the send log), or one hollow dot per device a waiting
- * reminder would go to; no dots, only the count, above MAX_DEVICE_DOTS devices. Null when neither is known (not logged,
- * or sent before the send log existed).
+ * The overview row's device dots: a reminder's last logged send's or a send row's own (as in the send log), or one
+ * hollow dot per device a waiting reminder would go to; no dots, only the count, above MAX_DEVICE_DOTS devices. Null
+ * when neither is known (not logged, or sent before the send log existed).
  */
 export function rowDevices(row: NotificationLogRowModel): {dots: DeviceDot[]; count: number} | null {
-  const send = reminderSend(row);
+  const send = rowSend(row);
   if (send) {
     return {dots: deviceDots(send), count: send.deviceCount};
   }

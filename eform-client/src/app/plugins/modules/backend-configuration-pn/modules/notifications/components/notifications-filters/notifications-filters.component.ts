@@ -8,7 +8,13 @@ import {TranslatePipe} from '@ngx-translate/core';
 import {Subject} from 'rxjs';
 import {debounceTime, takeUntil} from 'rxjs/operators';
 import {CommonDictionaryModel} from 'src/app/common/models';
-import {DEFAULT_PERIOD_DAYS, PERIOD_OPTIONS, STATE_FILTER_OPTIONS} from '../../notifications.helpers';
+import {NotificationDispatchKind} from '../../../../models';
+import {
+  DEFAULT_PERIOD_DAYS,
+  OVERVIEW_KIND_OPTIONS,
+  PERIOD_OPTIONS,
+  STATE_FILTER_OPTIONS,
+} from '../../notifications.helpers';
 
 /** What the filters hold; the page turns it into a request (UTC range, states). */
 export interface NotificationsFilterValue {
@@ -16,16 +22,18 @@ export interface NotificationsFilterValue {
   sdkSiteIds: number[];
   stateKeys: string[];
   propertyIds: number[];
+  /** Row types (OVERVIEW_KINDS); empty means all. */
+  kinds: NotificationDispatchKind[];
   searchText: string;
 }
 
 export function defaultFilterValue(): NotificationsFilterValue {
-  return {periodDays: DEFAULT_PERIOD_DAYS, sdkSiteIds: [], stateKeys: [], propertyIds: [], searchText: ''};
+  return {periodDays: DEFAULT_PERIOD_DAYS, sdkSiteIds: [], stateKeys: [], propertyIds: [], kinds: [], searchText: ''};
 }
 
 /**
- * Period, worker, status, property and a title search. No type filter in phase 1: every row is a task reminder.
- * The search is debounced; every other change emits at once.
+ * Period, worker, status, property, type (task reminders and the other visible pushes) and a title search. The search
+ * is debounced; every other change emits at once.
  */
 @Component({
   selector: 'app-notifications-filters',
@@ -40,6 +48,7 @@ export class NotificationsFiltersComponent implements OnInit, OnDestroy {
 
   readonly periods = PERIOD_OPTIONS;
   readonly stateOptions = STATE_FILTER_OPTIONS;
+  readonly kindOptions = OVERVIEW_KIND_OPTIONS;
   filters: NotificationsFilterValue = defaultFilterValue();
 
   private searchChanged = new Subject<void>();

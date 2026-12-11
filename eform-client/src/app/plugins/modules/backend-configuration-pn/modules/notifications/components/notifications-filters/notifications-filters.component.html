@@ -27,6 +27,17 @@
     <mtx-select id="notificationsPropertyFilter" [items]="properties" bindValue="id" bindLabel="name" [multiple]="true"
                 [(ngModel)]="filters.propertyIds" (ngModelChange)="emit()"></mtx-select>
   </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'Type' | translate }}</mat-label>
+    <mtx-select id="notificationsKindFilter" [items]="kindOptions" bindValue="kind" [multiple]="true" [searchable]="false"
+                [(ngModel)]="filters.kinds" (ngModelChange)="emit()">
+      <ng-template ng-label-tmp let-item="item" let-clear="clear">
+        <span class="ng-value-label">{{ item.label | translate }}</span>
+        <span class="ng-value-icon right" (click)="clear(item)" aria-hidden="true">×</span>
+      </ng-template>
+      <ng-template ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+    </mtx-select>
+  </mat-form-field>
   <mat-form-field class="nf-search">
     <mat-label>{{ 'Search in title' | translate }}</mat-label>
     <input matInput id="notificationsSearch" type="search" [ngModel]="filters.searchText"

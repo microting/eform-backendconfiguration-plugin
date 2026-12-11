@@ -23,7 +23,8 @@ namespace BackendConfiguration.Pn.Services.NotificationLog;
 
 /// <summary>
 /// Phase 1 of the notification dashboard: reads the TaskNotifications outbox (task reminders; rows are kept 30 days)
-/// and the eForm app's DeviceTokens. No schema of its own and no writes.
+/// and the eForm app's DeviceTokens, and lists the logged sends of the other visible kinds next to the reminders (see
+/// NotificationLogService.Overview.cs). No schema of its own and no writes.
 /// <para>
 /// Two things never leave this class: the Firebase service-account key (only whether it is set) and a device's FCM
 /// token (only whether it has one). Both are kept out of the SQL projections, not just out of the DTOs.
@@ -67,54 +68,58 @@ public partial class NotificationLogService(
         try
         {
             var zone = ResolveZone(request.TimeZone);
-            var query = InRange(Filtered(request), request, Now(), zone);
-            if (request.States is { Count: > 0 })
+            var now = Now();
+            var (reminders, dispatches) = Sources(request);
+            if (reminders != null)
             {
-                var states = request.States;
-                query = query.Where(n => states.Contains(n.State));
+                reminders = InRange(reminders, request, now, zone);
+                if (request.States is { Count: > 0 })
+                {
+                    var states = request.States;
+                    reminders = reminders.Where(n => states.Contains(n.State));
+                }
             }
 
-            var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
-            var rows = await Sorted(query, request.Sort, request.IsSortDsc)
-                .Skip(Math.Max(0, request.Offset))
-                .Take(Math.Clamp(request.PageSize, 1, MaxPageSize))
-                .Select(n => new NotificationLogRowModel
-                {
-                    Id = n.Id,
-                    Title = n.Title,
-                    Body = n.Body,
-                    SdkSiteId = n.SdkSiteId,
-                    PropertyId = n.PropertyId,
-                    PlannedStartUtc = n.PlannedStartUtc,
-                    SendAtUtc = n.SendAtUtc,
-                    SentAtUtc = n.SentAtUtc,
-                    WithdrawnAtUtc = n.WithdrawnAtUtc,
-                    State = n.State,
-                    Attempts = n.Attempts,
-                    LastError = n.LastError,
-                    CreatedAtUtc = n.CreatedAtUtc,
-                    UpdatedAtUtc = n.UpdatedAtUtc
-                })
-                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (dispatches != null)
+            {
+                dispatches = DispatchesInStates(DispatchesInRange(dispatches, request, now, zone), request.States);
+            }
 
-            var workerNames = await WorkerNamesAsync(rows.Select(r => r.SdkSiteId), cancellationToken)
+            var total = await CountAsync(reminders, _ => true, cancellationToken).ConfigureAwait(false)
+                        + await CountAsync(dispatches, _ => true, cancellationToken).ConfigureAwait(false);
+            var keys = await PageKeysAsync(reminders, dispatches, request, cancellationToken).ConfigureAwait(false);
+
+            var reminderRows = await ReminderRowsAsync(keys.Where(k => !k.IsDispatch).Select(k => k.Id).ToList(),
+                cancellationToken).ConfigureAwait(false);
+            var (dispatchRows, registrars) = await DispatchRowsAsync(
+                keys.Where(k => k.IsDispatch).Select(k => k.Id).ToList(), zone, cancellationToken).ConfigureAwait(false);
+            var all = reminderRows.Concat(dispatchRows).ToList();
+
+            var workerNames = await WorkerNamesAsync(
+                    all.Select(r => r.SdkSiteId).Concat(registrars.Select(r => r.SiteId)), cancellationToken)
                 .ConfigureAwait(false);
-            var propertyNames = await PropertyNamesAsync(rows.Select(r => r.PropertyId), cancellationToken)
+            var propertyNames = await PropertyNamesAsync(all.Select(r => r.PropertyId), cancellationToken)
                 .ConfigureAwait(false);
-            foreach (var row in rows)
+            foreach (var row in all)
             {
                 row.WorkerName = workerNames.GetValueOrDefault(row.SdkSiteId);
                 row.PropertyName = propertyNames.GetValueOrDefault(row.PropertyId);
-                // datetime(6) stores no kind; mark every time as UTC so it serialises with a Z.
-                row.PlannedStartUtc = AsUtc(row.PlannedStartUtc);
-                row.SendAtUtc = AsUtc(row.SendAtUtc);
-                row.SentAtUtc = AsUtc(row.SentAtUtc);
-                row.WithdrawnAtUtc = AsUtc(row.WithdrawnAtUtc);
-                row.CreatedAtUtc = AsUtc(row.CreatedAtUtc);
-                row.UpdatedAtUtc = AsUtc(row.UpdatedAtUtc);
             }
 
-            await AttachDispatchesAsync(rows, cancellationToken).ConfigureAwait(false);
+            // As TailBiteSiteNames.DisplayNamesAsync: the site's name, "#id" when it is unknown.
+            foreach (var (subject, siteId) in registrars)
+            {
+                subject.RegisteredByName = workerNames.GetValueOrDefault(siteId) ?? $"#{siteId}";
+            }
+
+            await AttachDispatchesAsync(reminderRows, cancellationToken).ConfigureAwait(false);
+
+            var reminderById = reminderRows.ToDictionary(r => r.Id);
+            var dispatchById = dispatchRows.ToDictionary(r => r.Id);
+            var rows = keys.Select(k => k.IsDispatch ? dispatchById.GetValueOrDefault(k.Id) : reminderById.GetValueOrDefault(k.Id))
+                // A row deleted between the two reads (the 30-day purge) is left out of the page.
+                .Where(r => r != null)
+                .ToList();
 
             return new OperationDataResult<NotificationLogListModel>(true,
                 new NotificationLogListModel { Total = total, Rows = rows });
@@ -126,7 +131,8 @@ public partial class NotificationLogService(
     }
 
     /// <summary>
-    /// KPI tiles and the day series. Uses the request's site, property and search filters; the state filter is
+    /// KPI tiles and the day series, over both sources of the table. Uses the request's site, property, type and search
+    /// filters; the state filter is
     /// ignored (the rate needs every outcome), and the time range applies to the "in range" counts and the series
     /// only - "today", "last 7 days" and "pending now" are about now, whatever range the table shows.
     /// </summary>
@@ -140,28 +146,44 @@ public partial class NotificationLogService(
             var today = LocalDate(now, zone);
             var todayStart = LocalMidnightUtc(today, zone);
             var weekStart = now.AddDays(-7);
-            var filtered = Filtered(request);
+            var (reminders, dispatches) = Sources(request);
 
+            // A logged send counts as sent when Firebase accepted any device, else as failed, at its dispatch time.
             var summary = new NotificationLogSummaryModel
             {
-                SentToday = await filtered.CountAsync(n => n.SentAtUtc >= todayStart, cancellationToken)
-                    .ConfigureAwait(false),
-                SentLast7Days = await filtered.CountAsync(n => n.SentAtUtc >= weekStart, cancellationToken)
-                    .ConfigureAwait(false),
-                FailedToday = await filtered.CountAsync(n => n.State == TaskNotificationState.Failed
-                                                             && n.SentAtUtc == null
-                                                             && n.UpdatedAtUtc >= todayStart, cancellationToken)
-                    .ConfigureAwait(false),
-                PendingNow = await filtered.CountAsync(n => n.State == TaskNotificationState.Pending
-                                                            || n.State == TaskNotificationState.Sending,
+                SentToday = await CountAsync(reminders, n => n.SentAtUtc >= todayStart, cancellationToken)
+                                .ConfigureAwait(false)
+                            + await CountAsync(dispatches, d => d.SuccessCount > 0 && d.DispatchedAtUtc >= todayStart,
+                                cancellationToken).ConfigureAwait(false),
+                SentLast7Days = await CountAsync(reminders, n => n.SentAtUtc >= weekStart, cancellationToken)
+                                    .ConfigureAwait(false)
+                                + await CountAsync(dispatches,
+                                    d => d.SuccessCount > 0 && d.DispatchedAtUtc >= weekStart, cancellationToken)
+                                    .ConfigureAwait(false),
+                FailedToday = await CountAsync(reminders, n => n.State == TaskNotificationState.Failed
+                                                               && n.SentAtUtc == null
+                                                               && n.UpdatedAtUtc >= todayStart, cancellationToken)
+                                  .ConfigureAwait(false)
+                              + await CountAsync(dispatches,
+                                  d => d.SuccessCount <= 0 && d.DispatchedAtUtc >= todayStart, cancellationToken)
+                                  .ConfigureAwait(false),
+                PendingNow = await CountAsync(reminders, n => n.State == TaskNotificationState.Pending
+                                                              || n.State == TaskNotificationState.Sending,
                         cancellationToken)
                     .ConfigureAwait(false)
             };
 
-            var buckets = (await HourBucketsAsync(InRange(filtered, request, now, zone), cancellationToken)
-                    .ConfigureAwait(false))
-                .Select(h => h.ToDay(zone))
-                .ToList();
+            var hours = reminders == null
+                ? []
+                : await HourBucketsAsync(InRange(reminders, request, now, zone), cancellationToken)
+                    .ConfigureAwait(false);
+            if (dispatches != null)
+            {
+                hours.AddRange(await DispatchHourBucketsAsync(DispatchesInRange(dispatches, request, now, zone),
+                    cancellationToken).ConfigureAwait(false));
+            }
+
+            var buckets = hours.Select(h => h.ToDay(zone)).ToList();
 
             summary.AcceptedInRange = buckets.Where(b => b.Sent).Sum(b => b.Count);
             summary.FailedInRange = buckets.Where(IsFailed).Sum(b => b.Count);
@@ -310,16 +332,29 @@ public partial class NotificationLogService(
         }
     }
 
-    /// <summary>The workers and properties that occur in the retained log, for the filter dropdowns.</summary>
+    /// <summary>
+    /// The workers and properties that occur in the retained reminders and the listed sends of the last
+    /// <see cref="OverviewOptionDays"/> days, for the filter dropdowns.
+    /// </summary>
     public async Task<OperationDataResult<NotificationLogFilterOptionsModel>> FilterOptions(
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var siteIds = await dbContext.TaskNotifications.AsNoTracking().Select(n => n.SdkSiteId).Distinct()
-                .ToListAsync(cancellationToken).ConfigureAwait(false);
-            var propertyIds = await dbContext.TaskNotifications.AsNoTracking().Select(n => n.PropertyId).Distinct()
-                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            var since = Now().AddDays(-OverviewOptionDays);
+            var kinds = NotificationLogOverviewKinds.Dispatched.ToList();
+            var sends = dbContext.NotificationDispatches.AsNoTracking()
+                .Where(d => d.DispatchedAtUtc >= since && kinds.Contains(d.Kind));
+            var siteIds = (await dbContext.TaskNotifications.AsNoTracking().Select(n => n.SdkSiteId).Distinct()
+                    .ToListAsync(cancellationToken).ConfigureAwait(false))
+                .Union(await sends.Select(d => d.SdkSiteId).Distinct()
+                    .ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ToList();
+            var propertyIds = (await dbContext.TaskNotifications.AsNoTracking().Select(n => n.PropertyId).Distinct()
+                    .ToListAsync(cancellationToken).ConfigureAwait(false))
+                .Union(await sends.Where(d => d.PropertyId != null).Select(d => d.PropertyId!.Value).Distinct()
+                    .ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ToList();
             var workerNames = await WorkerNamesAsync(siteIds, cancellationToken).ConfigureAwait(false);
             var propertyNames = await PropertyNamesAsync(propertyIds, cancellationToken).ConfigureAwait(false);
 
@@ -483,18 +518,6 @@ public partial class NotificationLogService(
 
         return (first, last);
     }
-
-    private static IQueryable<TaskNotification> Sorted(IQueryable<TaskNotification> query, string sort, bool desc) =>
-        sort switch
-        {
-            NotificationLogSortColumns.PlannedStartUtc => OrderWithId(query, n => n.PlannedStartUtc, n => n.Id, desc),
-            NotificationLogSortColumns.SentAtUtc => OrderWithId(query, n => n.SentAtUtc, n => n.Id, desc),
-            NotificationLogSortColumns.CreatedAtUtc => OrderWithId(query, n => n.CreatedAtUtc, n => n.Id, desc),
-            NotificationLogSortColumns.State => OrderWithId(query, n => n.State, n => n.Id, desc),
-            NotificationLogSortColumns.Attempts => OrderWithId(query, n => n.Attempts, n => n.Id, desc),
-            NotificationLogSortColumns.Title => OrderWithId(query, n => n.Title, n => n.Id, desc),
-            _ => OrderWithId(query, n => n.SendAtUtc, n => n.Id, desc)
-        };
 
     /// <summary>Sorts by <paramref name="key"/>, then by <paramref name="id"/>, so paging stays stable when many rows
     /// share a value.</summary>
