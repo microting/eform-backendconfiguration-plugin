@@ -1,0 +1,16 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "CalendarToggleCompleteResult",
+    "ComplianceId": "round:Tue w1",
+    "Deadline": "Tue w1",
+    "EventStart": "Tue w1 09:00:00",
+    "PropertyId": "property:Testgården",
+    "RequiresForm": true,
+    "SdkCaseId": "case:Tue w1",
+    "TemplateId": "form:Vandform",
+    "WorkerId": "site:Mads Medarbejder"
+  },
+  "Success": true
+}

@@ -1,0 +1,17 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "ComplianceExportFileModel",
+    "Content": [
+      "<BOM>Date;Property;CalendarBoard;StartTime;Task;Worker;TagsPlain;Status\r",
+      "Tue w3;Testgården;Tavle;09:00 - 10:00;Aflæs vandmåler;Mads Medarbejder;;NotDone\r",
+      "Tue w2;Testgården;Tavle;09:00 - 10:00;Aflæs vandmåler;Mads Medarbejder;;Done\r",
+      "Tue w1;Testgården;Tavle;09:00 - 10:00;Aflæs vandmåler;Mads Medarbejder;;Done\r",
+      ""
+    ],
+    "FileName": "ComplianceDetails-Testgården-All-Mon w1-Sun w4.csv",
+    "MimeType": "text/csv"
+  },
+  "Success": true
+}
