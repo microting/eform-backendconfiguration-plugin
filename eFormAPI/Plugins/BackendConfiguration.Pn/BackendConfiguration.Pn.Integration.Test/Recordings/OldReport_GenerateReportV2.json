@@ -1,0 +1,112 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": [
+    {
+      "$type": "ReportEformModel",
+      "FromDate": "Mon w1",
+      "GroupEform": [
+        {
+          "$type": "ReportEformGroupModel",
+          "CheckListId": "form:Vandform",
+          "CheckListName": "Vandform",
+          "ImageNames": [],
+          "ItemHeaders": [
+            {
+              "Key": "field:Bemærkning",
+              "Value": "Bemærkning"
+            },
+            {
+              "Key": "field:Måleraflæsning",
+              "Value": "Måleraflæsning"
+            },
+            {
+              "Key": "field:Utæt",
+              "Value": "Utæt"
+            },
+            {
+              "Key": "field:Initialer",
+              "Value": "Initialer"
+            }
+          ],
+          "Items": [
+            {
+              "$type": "ReportEformItemModel",
+              "CaseFields": [
+                {
+                  "Key": "string",
+                  "Value": "Alt i orden; \"æøå\""
+                },
+                {
+                  "Key": "number",
+                  "Value": "1234.5"
+                },
+                {
+                  "Key": "string",
+                  "Value": "checked"
+                },
+                {
+                  "Key": "string",
+                  "Value": "MM"
+                }
+              ],
+              "DoneBy": "Mads Medarbejder",
+              "EmployeeNo": "17",
+              "Id": "planningCase:Tue w1",
+              "ImagesCount": 0,
+              "ItemDescription": "<p>Ved stald 2</p>",
+              "ItemId": "planning:Aflæs vandmåler",
+              "ItemName": "Aflæs vandmåler",
+              "MicrotingSdkCaseDoneAt": "Tue w1 10:00:00",
+              "MicrotingSdkCaseId": "case:Tue w1",
+              "PostsCount": 0,
+              "PropertyName": "Testgården",
+              "ServerTime": "<now>",
+              "eFormId": "form:Vandform"
+            },
+            {
+              "$type": "ReportEformItemModel",
+              "CaseFields": [
+                {
+                  "Key": "string",
+                  "Value": null
+                },
+                {
+                  "Key": "number",
+                  "Value": ""
+                },
+                {
+                  "Key": "string",
+                  "Value": null
+                },
+                {
+                  "Key": "string",
+                  "Value": "MM"
+                }
+              ],
+              "DoneBy": "Mads Medarbejder",
+              "EmployeeNo": "17",
+              "Id": "planningCase:Tue w2",
+              "ImagesCount": 0,
+              "ItemDescription": "<p>Ved stald 2</p>",
+              "ItemId": "planning:Aflæs vandmåler",
+              "ItemName": "Aflæs vandmåler",
+              "MicrotingSdkCaseDoneAt": "Tue w2 10:00:00",
+              "MicrotingSdkCaseId": "case:Tue w2",
+              "PostsCount": 0,
+              "PropertyName": "Testgården",
+              "ServerTime": "<now>",
+              "eFormId": "form:Vandform"
+            }
+          ]
+        }
+      ],
+      "GroupTagName": "Vand",
+      "NameTagsInEndPage": [
+        "Vand"
+      ],
+      "ToDate": "Sun w4"
+    }
+  ],
+  "Success": true
+}

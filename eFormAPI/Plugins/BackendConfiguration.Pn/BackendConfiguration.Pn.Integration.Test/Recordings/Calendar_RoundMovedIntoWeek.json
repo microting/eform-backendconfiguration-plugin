@@ -1,0 +1,118 @@
+[
+  {
+    "$type": "CalendarTaskResponseModel",
+    "AssigneeIds": [
+      "site:Mads Medarbejder"
+    ],
+    "Attachments": [],
+    "BoardId": "board:Tavle",
+    "Color": null,
+    "Completed": false,
+    "ComplianceEnabled": true,
+    "ComplianceId": null,
+    "DayOfMonth": 0,
+    "DayOfWeek": 2,
+    "Deadline": null,
+    "DescriptionHtml": "Læs af og skriv tallet",
+    "DoneAt": null,
+    "DoneByName": null,
+    "Duration": 1,
+    "EformId": "form:Vandform",
+    "ExceptionId": "exception:Tue w2",
+    "Id": "task:Aflæs vandmåler",
+    "IsAllDay": false,
+    "IsFromCompliance": false,
+    "ItemPlanningTagId": "tag:Vand",
+    "NextExecutionTime": null,
+    "PlanningId": "planning:Aflæs vandmåler",
+    "PropertyId": "property:Testgården",
+    "RepeatEndMode": 2,
+    "RepeatEvery": 1,
+    "RepeatOccurrences": null,
+    "RepeatOrdinalWeek": null,
+    "RepeatType": 2,
+    "RepeatUntilDate": "Tue w3",
+    "RepeatWeekdaysCsv": "2",
+    "SdkCaseId": null,
+    "StartHour": 9,
+    "Status": true,
+    "Tags": [],
+    "TaskDate": "Wed w3",
+    "TaskIsExpired": true,
+    "TeamAssigneeIds": [],
+    "Title": "Aflæs vandmåler",
+    "Translations": [
+      {
+        "$type": "CommonTranslationsModel",
+        "Description": "Læs af og skriv tallet",
+        "Id": "translation:Aflæs vandmåler (da)",
+        "LanguageId": "language:da",
+        "Name": "Aflæs vandmåler"
+      }
+    ],
+    "UpcomingOccurrenceDates": null,
+    "WorkerNames": [
+      "Mads Medarbejder"
+    ],
+    "WorkerTagIds": [],
+    "WorkerTagNames": []
+  },
+  {
+    "$type": "CalendarTaskResponseModel",
+    "AssigneeIds": [
+      "site:Mads Medarbejder"
+    ],
+    "Attachments": [],
+    "BoardId": "board:Tavle",
+    "Color": null,
+    "Completed": false,
+    "ComplianceEnabled": true,
+    "ComplianceId": "round:Tue w3",
+    "DayOfMonth": 0,
+    "DayOfWeek": 2,
+    "Deadline": "Tue w3",
+    "DescriptionHtml": "<p>Ved stald 2</p>",
+    "DoneAt": null,
+    "DoneByName": null,
+    "Duration": 1,
+    "EformId": "form:Vandform",
+    "ExceptionId": null,
+    "Id": "task:Aflæs vandmåler",
+    "IsAllDay": false,
+    "IsFromCompliance": true,
+    "ItemPlanningTagId": "tag:Vand",
+    "NextExecutionTime": null,
+    "PlanningId": "planning:Aflæs vandmåler",
+    "PropertyId": "property:Testgården",
+    "RepeatEndMode": 2,
+    "RepeatEvery": 1,
+    "RepeatOccurrences": null,
+    "RepeatOrdinalWeek": null,
+    "RepeatType": 2,
+    "RepeatUntilDate": "Tue w3",
+    "RepeatWeekdaysCsv": "2",
+    "SdkCaseId": "case:Tue w3",
+    "StartHour": 9,
+    "Status": true,
+    "Tags": [],
+    "TaskDate": "Tue w3",
+    "TaskIsExpired": true,
+    "TeamAssigneeIds": [],
+    "Title": "Aflæs vandmåler",
+    "Translations": [
+      {
+        "$type": "CommonTranslationsModel",
+        "Description": "Læs af og skriv tallet",
+        "Id": "translation:Aflæs vandmåler (da)",
+        "LanguageId": "language:da",
+        "Name": "Aflæs vandmåler"
+      }
+    ],
+    "UpcomingOccurrenceDates": null,
+    "WorkerNames": [
+      "Mads Medarbejder"
+    ],
+    "WorkerTagIds": [],
+    "WorkerTagNames": []
+  }
+]
