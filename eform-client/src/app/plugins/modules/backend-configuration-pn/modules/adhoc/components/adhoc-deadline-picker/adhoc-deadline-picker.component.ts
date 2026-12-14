@@ -61,6 +61,15 @@ export class AdhocDeadlinePickerComponent {
     return monthGrid(this.viewYear, this.viewMonth);
   }
 
+  /** `weeks` is rebuilt on every check; tracked by date, the day buttons keep their elements (and clicks and focus). */
+  trackWeek(_: number, row: {days: {date: string}[]}): string {
+    return row.days[0].date;
+  }
+
+  trackDay(_: number, day: {date: string}): string {
+    return day.date;
+  }
+
   private get locale(): string {
     return (this.translateService.currentLang || '').startsWith('da') ? 'da-DK' : 'en-GB';
   }

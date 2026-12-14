@@ -113,6 +113,32 @@ describe('AdhocDeadlinePickerComponent', () => {
     expect(q('button[data-date="2026-11-15"]')).not.toBeNull();
   });
 
+  // A replaced button loses a click between mouse down and mouse up, and the keyboard focus.
+  it('dayButtons_surviveChangeDetection', () => {
+    render();
+    click('#adhocDeadlinePick');
+    const december = q('button[data-date="2026-12-31"]');
+    detectChanges(fixture);
+    expect(q('button[data-date="2026-12-31"]')).toBe(december);
+    click('#adhocCalNext');
+    const january = q('button[data-date="2027-01-15"]');
+    detectChanges(fixture);
+    expect(q('button[data-date="2027-01-15"]')).toBe(january);
+  });
+
+  it('sharedWeek_survivesStepIntoNewYear_andFollowsTheMonth', () => {
+    render();
+    click('#adhocDeadlinePick');
+    const day = q('button[data-date="2027-01-03"]');
+    expect(day.classList).toContain('adhoc-cal__day--outside');
+    click('#adhocCalNext');
+    expect(q('button[data-date="2027-01-03"]')).toBe(day);
+    expect(day.classList).not.toContain('adhoc-cal__day--outside');
+    expect(q('button[data-date="2026-12-31"]').classList).toContain('adhoc-cal__day--outside');
+    day.click();
+    expect(emitted).toEqual([{date: '2027-01-03', timeMinutes: null}]);
+  });
+
   it('escape_closesCalendar', () => {
     render();
     click('#adhocDeadlinePick');
