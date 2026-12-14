@@ -53,17 +53,17 @@ Decided in the conversation unless marked *(my call)*.
 | First round | The start date is the first day due, with all fields |
 | Later rounds | A field is due again by its own frequency, counted from the start date |
 | Months | 1, 3, 6 and 12 months mean the same weekday in the month as the start date, e.g. "1st Friday". If the month has no 5th, the last one |
-| Task that repeats on a fixed date | Its fields follow the same fixed date, so a 12-month field on a yearly task is always in that year's round *(my call)* |
+| Task that repeats by month or year | Whole calendar months are counted, so its fields follow the round, whatever day of the month it is on, so a 12-month field on a yearly task is always in that year's round *(my call)* |
 | Field date without a round | The field joins the next round |
 | Tasks where frequencies work | Tasks with compliance turned on, on tenants that run without cloud deploy. Others get the whole form: with compliance off a missed round is hidden, so its fields would be lost *(my call)* |
 | Missed round | Stays open and overdue on its own date, with its own fields. It can be filled in later |
 | Not filled in, or filled in late | The cycle does not move. Missed 2 Apr and done 20 Apr: next is still 2 Jul |
 | One round moved | Its fields go with it. The original date decides which fields are due |
 | Frequency changed | Applies to rounds dated after the day it was saved. Earlier rounds keep the old frequency, even if created later. Choosing another date is not possible *(my call)* |
-| "This and following" moved | The field cycle still counts from the original start date, but follows the new weekday: "1st Friday" becomes "1st Monday". If the first round is the one moved, it counts as a changed start date *(my call)* |
+| "This and following" moved | The field cycle still counts from the original start date, but follows the new weekday: "1st Friday" becomes "1st Monday". The moved round keeps its fields, also when it crosses a month or week boundary: the cycle moves along. One exception: on a task that repeats by day or week, a month field can wait for the next round, as when its date has no round. If the first round is the one moved, it counts as a changed start date *(my call)* |
 | Start date changed for the whole series | The cycle starts over: all fields are due on the new start date *(my call)* |
 | Round already created when a frequency is changed | Keeps the fields it was created with *(my call)* |
-| One round moved onto a day with another round of the same task | Refused, but only for tasks whose fields have a frequency. The database holds one round per task and day, so one set of fields would be lost *(my call)* |
+| One round moved onto a day with another round of the same task | Refused, but only for tasks whose fields have a frequency. It applies to every day the repeat rule has a round on, also if that round was moved away or deleted. The database holds one round per task and day, so one set of fields would be lost *(my call)* |
 | One round deleted, or the task paused | Fields due in that time join the next round that exists, so a 12-month check isn't skipped for a year. If that round is already created and still open, it gains them. Today's pause withdraws the open rounds for good, while dates that passed during the pause are created as overdue on resume. Both stay so |
 | Frequency "never" | The field is left out of every round, including the first *(my call)* |
 
@@ -104,9 +104,12 @@ decides separately whether to fix it for everyone.
 2. `complianceWeekSet` in `BackendConfigurationCalendarService.GetTasksForWeek` shows one round per
    week for a weekly task. A round moved into the next week may hide that week's own round.
 
-Today the catch-up works on the pattern's dates and knows nothing about moved ones. For tasks with
-frequencies, a missed round that was moved must be created on its new date. Only skipping moved dates is
-not enough, as the round could then disappear.
+**Result (14 December):** moving a round does neither by itself. Both faults appear when the moved round is
+opened before the catch-up has run: its row is then written on the day it is shown, while everything else
+looks for it on its original date.
+
+For tasks with frequencies the row therefore stores both dates: the day the round is shown on and its
+original date. Moving a round moves its row, and everything that looks for the round uses the original date.
 
 ### 1. Data
 
@@ -127,7 +130,9 @@ shows the worker too much instead of hiding a check.
   nullable). The first holds where the cycle started, the second the task's start date it was saved for.
   The cycle start applies only while the second still equals the task's start date. Otherwise the cycle
   starts on the task's start date.
-- Only "this and following" writes them (`MoveTask` and `UpdateTask` in
+- `FieldCycleShift` (nullable): how many months or weeks "this and following" has moved the rounds in total.
+- `Compliance` and its version table: `OriginalDate` (nullable), filled only for tasks with frequencies.
+- Only "this and following" writes the cycle columns (`MoveTask` and `UpdateTask` in
   `BackendConfigurationCalendarService`), because it overwrites the start date. Every other place that
   changes the start date, such as the wizard and the older area rule helper, then starts the cycle over
   without having to know about it. Tasks moved before this release count from the date they have now.
@@ -170,9 +175,9 @@ When the round's SDK case is created, and before the `Compliance` row makes it v
 - `EventDeployService.SwapCaseEformAsync` (the form on a task is changed)
 
 From the app and calendar both get the date the round is *shown* on, and one lookup in
-`CalendarOccurrenceExceptions` turns it into the original date. The catch-up knows the original date
-already, so it passes both dates. Otherwise the lookup could pick the wrong round when another round was
-moved onto that date.
+`CalendarOccurrenceExceptions` turns it into the original date. The row gets both. The
+catch-up knows the original date already, so it passes both dates. Otherwise the lookup could pick the wrong round when
+another round was moved onto that date.
 
 `PairItemWithSiteHelper.Pair` is not included. It is called when workers are added or a task is
 reactivated, creates a case with no round date and no `Compliance` row, and uses the older creation
@@ -227,7 +232,7 @@ Reports still show today's field names for old answers. That is how it works now
 0. Moving one round: tests (plugin, separate pull request). Any fix comes in step 3, for tasks with
    frequencies only
 1. SDK: columns, `CaseExcludedField`, reading; release the package
-2. Base: the two cycle columns; release the package
+2. Base: the cycle columns and the original date; release the package
 3. Plugin: which fields are due, creating rounds, saving
 4. Plugin: reports
 
@@ -268,3 +273,12 @@ SDK, test layout, and the exact SDK methods for writing and reading left-out fie
 - 2026-12-14: an open round can gain fields.
 - 2026-12-14: frequencies work only with compliance on and without cloud deploy.
 - 2026-12-14: a second column on the task, so that every way of changing the start date is handled.
+- 2026-12-14: a round's row stores its original date beside the day it is shown on, for tasks with
+  frequencies. This prevents the double rounds found in the safety net tests. Keeping the row on the original
+  date instead was considered and dropped: moved rounds would be overdue too early in emails and on the dashboard.
+- 2026-12-14: one round can't be moved onto any day of the repeat rule, even if that day's own round was moved or
+  deleted.
+- 2026-12-14: "this and following" also stores how far the rounds were moved. Otherwise a 3-month field was
+  skipped for a whole period when its round was moved back over the end of a month.
+- 2026-12-14: on tasks that repeat by month or year, a field's months are counted as whole calendar months, so
+  the field always follows the round, whatever day of the month it is on.
