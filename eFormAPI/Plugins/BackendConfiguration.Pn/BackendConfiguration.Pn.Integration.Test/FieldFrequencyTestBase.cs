@@ -48,8 +48,14 @@ using SdkFolder = Microting.eForm.Infrastructure.Data.Entities.Folder;
 /// <summary>
 /// One tenant as production has it since 2026-09-17: compliance on, skipCloudDeploy on, one
 /// property, one worker, and a task created, moved, paused, deployed and answered through the real
-/// services, resolved from a container wired like the plugin's own (EformBackendConfigurationPlugin).
-/// Every step gets a new scope and so new database contexts, as every request does.
+/// services. Every step gets a new scope and so new database contexts, as every request does.
+/// <para>
+/// The list of services in BuildServices is kept by hand: a service that the plugin registers later
+/// (EformBackendConfigurationPlugin.ConfigureServices) is NOT used here until it is added, and an optional
+/// constructor parameter for it stays null. To run every recorded test with such a service, inherit the test
+/// class and override <see cref="AddServices"/>. The inherited class gets its own database and compares with
+/// the same recordings.
+/// </para>
 /// <para>
 /// Only the edges are replaced: the signed-in user (Danish, UTC), the app's login, live-change
 /// messages, and Word/Excel. The SDK's test token gives it a fake HTTP client, so nothing here
@@ -87,7 +93,7 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
     protected int PlanningId;
     protected int HeadlineTagId;
 
-    /// <summary>The form's field ids by label: Bemærkning, Måleraflæsning, Utæt, Initialer.</summary>
+    /// <summary>The form's field ids by label: Bemærkning, Måleraflæsning, Utæt, Initialer, and the group Underskrift when it has one.</summary>
     protected Dictionary<string, int> Fields = null!;
 
     protected DateTime Tue(int week) => Day(week, DayOfWeek.Tuesday);
@@ -255,8 +261,12 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
         // test could not look at the rounds before the catch-up.
         services.AddTransient<PastOccurrenceCatchUpService>();
         services.AddTransient<EventsGrpcService>();
+        AddServices(services);
         return services.BuildServiceProvider();
     }
+
+    /// <summary>Called last, so a class that inherits the tests can add a service or replace one.</summary>
+    protected virtual void AddServices(IServiceCollection services) { }
 
     /// <summary>Runs one request: a new scope, so new contexts and an empty change tracker.</summary>
     protected async Task<TResult> RequestAsync<TService, TResult>(Func<TService, Task<TResult>> call)
@@ -272,9 +282,10 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
     /// A weekly task on Tuesdays at 09:00-10:00, created with the calendar's own CreateTask and ending on
     /// <paramref name="until"/>. Creating it makes no rounds.
     /// </summary>
-    protected async Task CreateWeeklyTaskAsync(DateTime start, DateTime until, bool withRequiredField = true)
+    protected async Task CreateWeeklyTaskAsync(
+        DateTime start, DateTime until, RequiredField requiredField = RequiredField.OnThePage)
     {
-        FormId = await _core.TemplateCreate(await _core.TemplateFromXml(FormXml(withRequiredField)));
+        FormId = await _core.TemplateCreate(await _core.TemplateFromXml(FormXml(requiredField)));
         var sdk = MicrotingDbContext!;
         var forms = await sdk.CheckLists.Where(x => x.Id == FormId || x.ParentId == FormId).ToListAsync();
         foreach (var form in forms)
@@ -521,9 +532,10 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
     }
 
     /// <summary>A task with its round of w1 (and later ones) made by the catch-up and its form opened once.</summary>
-    protected async Task<Compliance> OpenRoundWithFormAsync(int lastWeek = 1, bool withRequiredField = true)
+    protected async Task<Compliance> OpenRoundWithFormAsync(
+        int lastWeek = 1, RequiredField requiredField = RequiredField.OnThePage)
     {
-        await CreateWeeklyTaskAsync(Tue(1), Tue(lastWeek), withRequiredField);
+        await CreateWeeklyTaskAsync(Tue(1), Tue(lastWeek), requiredField);
         Assert.That(await CatchUpAsync(), Is.EqualTo(lastWeek));
         var round = await RoundAsync(Tue(1));
         // Opening a form makes its empty answer rows, so they can be named from here on.
@@ -617,9 +629,20 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
 
     // ------------------------------------------------------------------ the form
 
+    /// <summary>Where the form has its text that must be answered, "Initialer".</summary>
+    protected enum RequiredField { None, OnThePage, InAGroup }
+
     /// <summary>Text, number and checkbox, and (optionally) a text that must be answered.</summary>
-    private static string FormXml(bool withRequiredField)
+    private static string FormXml(RequiredField requiredField)
     {
+        var required = Item(4, "Text", "Initialer", true, TextParts);
+        var group = $"""
+            <DataItemGroupList><DataItemGroup type='FieldGroup'>
+              <Id>5</Id><Label>Underskrift</Label><Description><![CDATA[Hjælp til Underskrift]]></Description>
+              <DisplayOrder>5</DisplayOrder><Value>Closed</Value><Color>e8eaf6</Color>
+              <DataItemList>{required}</DataItemList>
+            </DataItemGroup></DataItemGroupList>
+            """;
         return $"""
             <?xml version='1.0' encoding='UTF-8'?>
             <Main>
@@ -632,11 +655,12 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
                 <DisplayOrder>0</DisplayOrder><ReviewEnabled>false</ReviewEnabled><ManualSync>false</ManualSync>
                 <ExtraFieldsEnabled>false</ExtraFieldsEnabled><DoneButtonDisabled>false</DoneButtonDisabled>
                 <ApprovalEnabled>false</ApprovalEnabled>
+                {(requiredField == RequiredField.InAGroup ? group : "")}
                 <DataItemList>
                   {Item(1, "Text", "Bemærkning", false, TextParts)}
                   {Item(2, "Number", "Måleraflæsning", false, "<MinValue>0</MinValue><MaxValue>99999</MaxValue><Value/><DecimalCount>2</DecimalCount><UnitName>m3</UnitName>")}
                   {Item(3, "CheckBox", "Utæt", false, "<DefaultValue>false</DefaultValue><Selected>false</Selected>")}
-                  {(withRequiredField ? Item(4, "Text", "Initialer", true, TextParts) : "")}
+                  {(requiredField == RequiredField.OnThePage ? required : "")}
                 </DataItemList>
               </Element></ElementList>
             </Main>

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using BackendConfiguration.Pn.Grpc.Events;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.GrpcServices;
+using Microsoft.EntityFrameworkCore;
 
 /// <summary>
 /// Records what rounds, the app's answers and calendar completion do TODAY, so that a frequency per
@@ -470,10 +471,33 @@ public class FieldFrequencyBaselineTests : FieldFrequencyTestBase
         await Recorder.AssertMatchesAsync(Recorder.Json(result), "ToggleComplete_RequiredField");
     }
 
+    /// <summary>
+    /// The form's only required field is inside a field group. The answer is the same as when the field is on
+    /// the page itself, so it is compared with the same recording.
+    /// </summary>
+    [Test]
+    public async Task ToggleComplete_FormWithRequiredFieldInAGroup_OpensTheForm()
+    {
+        var round = await OpenRoundWithFormAsync(requiredField: RequiredField.InAGroup);
+        var ids = Fields.Values.ToList();
+        var required = await MicrotingDbContext!.Fields.AsNoTracking()
+            .Where(x => ids.Contains(x.Id) && x.Mandatory == 1).SingleAsync();
+        Assert.That(required.Id, Is.EqualTo(Fields["Initialer"]));
+        Assert.That(required.ParentFieldId, Is.EqualTo(Fields["Underskrift"]));
+        var before = await StoredCaseAsync(round.MicrotingSdkCaseId);
+
+        var result = await RequestAsync((IBackendConfigurationCalendarService x) =>
+            x.ToggleComplete(TaskId, true, round.Id, null, null));
+
+        Assert.That((await StoredCaseAsync(round.MicrotingSdkCaseId)).ToJsonString(),
+            Is.EqualTo(before.ToJsonString()), "the case is not touched");
+        await Recorder.AssertMatchesAsync(Recorder.Json(result), "ToggleComplete_RequiredField");
+    }
+
     [Test]
     public async Task ToggleComplete_FormWithoutRequiredField_CompletesInPlace()
     {
-        var round = await OpenRoundWithFormAsync(withRequiredField: false);
+        var round = await OpenRoundWithFormAsync(requiredField: RequiredField.None);
 
         var result = await RequestAsync((IBackendConfigurationCalendarService x) =>
             x.ToggleComplete(TaskId, true, round.Id, null, null));

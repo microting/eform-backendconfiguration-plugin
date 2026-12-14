@@ -14,7 +14,7 @@ using BackendConfiguration.Pn.Services.BackendConfigurationReportService;
 /// <para>Single columns and normalisation per field type are pinned in
 /// ComplianceReportEformColumnsTests; the CSV writer in ComplianceExportWriterTests. New here is the
 /// whole result for rounds made and answered through the real services, and any coverage of
-/// GenerateReportV2.</para>
+/// GenerateReport and GenerateReportV2.</para>
 /// </summary>
 [Parallelizable(ParallelScope.Fixtures)]
 [TestFixture]
@@ -60,14 +60,26 @@ public class FieldFrequencyReportBaselineTests : FieldFrequencyTestBase
         await Recorder.AssertMatchesAsync(Recorder.Json(file), $"ComplianceReport_Csv_{viewMode}");
     }
 
+    private GenerateReportModel OldReportRequest() => new()
+    {
+        DateFrom = Day(1, DayOfWeek.Monday), DateTo = Day(4, DayOfWeek.Sunday), TagIds = [HeadlineTagId]
+    };
+
+    /// <summary>"Rapporter v1": the report/reports endpoint, and the data of its file export.</summary>
+    [Test]
+    public async Task OldReport_GenerateReport_IsIdentical()
+    {
+        var report = await RequestAsync((IBackendConfigurationReportService x) =>
+            x.GenerateReport(OldReportRequest(), isDocx: false));
+
+        await Recorder.AssertMatchesAsync(Recorder.Json(report), "OldReport_GenerateReport");
+    }
+
     [Test]
     public async Task OldReport_GenerateReportV2_IsIdentical()
     {
         var report = await RequestAsync((IBackendConfigurationReportService x) =>
-            x.GenerateReportV2(new GenerateReportModel
-            {
-                DateFrom = Day(1, DayOfWeek.Monday), DateTo = Day(4, DayOfWeek.Sunday), TagIds = [HeadlineTagId]
-            }, isDocx: false));
+            x.GenerateReportV2(OldReportRequest(), isDocx: false));
 
         await Recorder.AssertMatchesAsync(Recorder.Json(report), "OldReport_GenerateReportV2");
     }
