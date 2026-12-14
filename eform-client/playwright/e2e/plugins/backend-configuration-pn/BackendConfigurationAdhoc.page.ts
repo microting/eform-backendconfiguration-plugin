@@ -725,19 +725,23 @@ export class BackendConfigurationAdhocPage {
   async pickPanelDeadline(year: number, month: number, day: number): Promise<void> {
     const pad = (n: number) => String(n).padStart(2, '0');
     const target = `${year}-${pad(month)}-${pad(day)}`;
-    await this.page.locator('#adhocDeadlinePick').click();
+    await this.page.locator('#adhocDeadlinePick').click({ timeout: UI_TIMEOUT });
     const calendar = this.page.locator('#adhocDeadlineCalendar');
     await calendar.waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    // The third week row always lies inside the shown month.
+    const monthDay = calendar.locator('tbody tr').nth(2).locator('button[data-date]').first();
     for (let i = 0; i < 24; i++) {
-      // The third week row always lies inside the shown month.
-      const shown = ((await calendar.locator('tbody tr').nth(2).locator('button[data-date]').first()
-        .getAttribute('data-date', { timeout: UI_TIMEOUT })) ?? '').slice(0, 7);
+      const shownDate = (await monthDay.getAttribute('data-date', { timeout: UI_TIMEOUT })) ?? '';
+      const shown = shownDate.slice(0, 7);
       if (shown === target.slice(0, 7)) {
         break;
       }
-      await calendar.locator(shown < target.slice(0, 7) ? '#adhocCalNext' : '#adhocCalPrev').click();
+      await calendar.locator(shown < target.slice(0, 7) ? '#adhocCalNext' : '#adhocCalPrev').click({ timeout: UI_TIMEOUT });
+      // The host coalesces change detection into the next frame, so the old month is still in the DOM when click()
+      // returns. Reading it again would step a month too far.
+      await expect(monthDay).not.toHaveAttribute('data-date', shownDate, { timeout: UI_TIMEOUT });
     }
-    await calendar.locator(`button[data-date="${target}"]`).click();
+    await calendar.locator(`button[data-date="${target}"]`).click({ timeout: UI_TIMEOUT });
     await calendar.waitFor({ state: 'detached', timeout: UI_TIMEOUT });
   }
 
