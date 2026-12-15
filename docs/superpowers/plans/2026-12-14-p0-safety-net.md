@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Status: carried out on 14 December 2026. Kept as a record, do not run it again.** Merged: SDK pull request #5039 and service pull request #630. Open: plugin pull request #1625. The steps below are the plan as written; the code is the truth where they differ:
+> **Status: carried out on 14 December 2026. Kept as a record, do not run it again.** Merged: SDK pull request #5039, service pull request #630 and plugin pull request #1625. The steps below are the plan as written; the code is the truth where they differ:
 > - The plugin tests are in two classes, `FieldFrequencyBaselineTests` and `FieldFrequencyReportBaselineTests`, on the shared `FieldFrequencyTestBase`, whose `AddServices` lets later work run the same tests with more services. Recordings are in `Recordings/`.
 > - There are more tests than listed here, among them report v1, more ways of moving a round, and the menu seen by a user who is not an administrator.
 > - The two suspected faults: moving a round does neither by itself. Both appear when the moved round is opened, or listed by the app, on its new day first. Details are in the test comments marked SUSPECT.
