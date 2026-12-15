@@ -2,6 +2,8 @@
 using ChemicalsBase.Infrastructure;
 using eFormCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microting.eForm.Infrastructure;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -133,7 +135,17 @@ public abstract class TestBaseSetup
 
         if (bootstrapSchema)
         {
-            context.Database.EnsureCreated();
+            if (databaseName == "420_SDK")
+            {
+                // 420_SDK.sql is a full dump: start from an empty database and let Migrate() take it
+                // forward. Tables left from newer migrations would make that migration fail.
+                context.Database.EnsureDeleted();
+                context.GetService<IRelationalDatabaseCreator>().Create();
+            }
+            else
+            {
+                context.Database.EnsureCreated();
+            }
             context.Database.ExecuteSqlRaw(File.ReadAllText(Path.Combine("SQL", $"{databaseName}.sql")));
         }
 
