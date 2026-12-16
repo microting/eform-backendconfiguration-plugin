@@ -1,0 +1,137 @@
+{
+  "$type": "ListEventsResponse",
+  "events": [
+    {
+      "$type": "Event",
+      "id": "task:Aflæs vandmåler",
+      "property_id": "property:Testgården",
+      "board_id": "board:Tavle",
+      "plan_day_key": "Tue w1",
+      "planned_at": "09:00",
+      "task_text": "Aflæs vandmåler",
+      "calendar_color": "",
+      "completed": false,
+      "completed_by": "",
+      "description_html": "<p>Ved stald 2</p>",
+      "updated_at": null,
+      "comment": "",
+      "attachments": [],
+      "eform_id": "form:Vandform",
+      "fields": [
+        {
+          "$type": "FormField",
+          "id": "field:Bemærkning",
+          "label": "Bemærkning",
+          "description": "Hjælp til Bemærkning",
+          "field_type": "Text",
+          "required": false,
+          "options": [],
+          "value": "Kladde æøå"
+        },
+        {
+          "$type": "FormField",
+          "id": "field:Måleraflæsning",
+          "label": "Måleraflæsning",
+          "description": "Hjælp til Måleraflæsning",
+          "field_type": "Number",
+          "required": false,
+          "options": [],
+          "value": "0"
+        },
+        {
+          "$type": "FormField",
+          "id": "field:Utæt",
+          "label": "Utæt",
+          "description": "Hjælp til Utæt",
+          "field_type": "CheckBox",
+          "required": false,
+          "options": [],
+          "value": "False"
+        },
+        {
+          "$type": "FormField",
+          "id": "field:Initialer",
+          "label": "Initialer",
+          "description": "Hjælp til Initialer",
+          "field_type": "Text",
+          "required": true,
+          "options": [],
+          "value": ""
+        }
+      ],
+      "compliance_id": "round:Tue w1",
+      "microting_sdk_case_id": "case:Tue w1",
+      "task_is_expired": true,
+      "version": "<now>",
+      "etag": "<etag>",
+      "due_date_key": "Tue w1",
+      "due_time_local": "09:00"
+    },
+    {
+      "$type": "Event",
+      "id": "task:Aflæs vandmåler",
+      "property_id": "property:Testgården",
+      "board_id": "board:Tavle",
+      "plan_day_key": "Tue w2",
+      "planned_at": "09:00",
+      "task_text": "Aflæs vandmåler",
+      "calendar_color": "",
+      "completed": false,
+      "completed_by": "",
+      "description_html": "<p>Ved stald 2</p>",
+      "updated_at": null,
+      "comment": "",
+      "attachments": [],
+      "eform_id": "form:Vandform",
+      "fields": [
+        {
+          "$type": "FormField",
+          "id": "field:Bemærkning",
+          "label": "Bemærkning",
+          "description": "Hjælp til Bemærkning",
+          "field_type": "Text",
+          "required": false,
+          "options": [],
+          "value": "Kladde æøå"
+        },
+        {
+          "$type": "FormField",
+          "id": "field:Måleraflæsning",
+          "label": "Måleraflæsning",
+          "description": "Hjælp til Måleraflæsning",
+          "field_type": "Number",
+          "required": false,
+          "options": [],
+          "value": "0"
+        },
+        {
+          "$type": "FormField",
+          "id": "field:Utæt",
+          "label": "Utæt",
+          "description": "Hjælp til Utæt",
+          "field_type": "CheckBox",
+          "required": false,
+          "options": [],
+          "value": "False"
+        },
+        {
+          "$type": "FormField",
+          "id": "field:Initialer",
+          "label": "Initialer",
+          "description": "Hjælp til Initialer",
+          "field_type": "Text",
+          "required": true,
+          "options": [],
+          "value": ""
+        }
+      ],
+      "compliance_id": "round:Tue w2",
+      "microting_sdk_case_id": "case:Tue w2",
+      "task_is_expired": true,
+      "version": "<now>",
+      "etag": "<etag>",
+      "due_date_key": "Tue w2",
+      "due_time_local": "09:00"
+    }
+  ]
+}

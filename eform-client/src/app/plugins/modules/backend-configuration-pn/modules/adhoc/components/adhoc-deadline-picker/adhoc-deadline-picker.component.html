@@ -45,9 +45,9 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let row of weeks">
+        <tr *ngFor="let row of weeks; trackBy: trackWeek">
           <td class="adhoc-cal__week">{{ row.week }}</td>
-          <td *ngFor="let day of row.days">
+          <td *ngFor="let day of row.days; trackBy: trackDay">
             <button type="button" class="adhoc-cal__day"
                     [attr.data-date]="day.date"
                     [ngClass]="{

@@ -43,11 +43,10 @@ async function login(page: import('@playwright/test').Page): Promise<void> {
   await new LoginPage(page).login();
 }
 
-// A deadline ~20 days out — safely inside the "6+ days" (green) deadline
-// band, and outside the current month so the datepicker's year/month
-// navigation (`selectDateOnNewDatePicker`) is exercised meaningfully.
-const deadline = new Date();
-deadline.setDate(deadline.getDate() + 20);
+// The 15th of next month: always at least 15 days out, so inside the "6+ days" (green) deadline band, and never in
+// the current month, so `pickPanelDeadline` steps a month on every day this runs.
+const today = new Date();
+const deadline = new Date(today.getFullYear(), today.getMonth() + 1, 15);
 
 test.describe.serial('Adhoc overblik — new task panel (all sections)', () => {
   test('seed: property + assigned worker + tag', async ({ page }) => {
