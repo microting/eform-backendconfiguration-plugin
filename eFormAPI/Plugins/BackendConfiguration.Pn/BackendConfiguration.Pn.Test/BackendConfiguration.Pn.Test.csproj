@@ -15,7 +15,7 @@
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         <PrivateAssets>all</PrivateAssets>
       </PackageReference>
-      <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
+      <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
       <PackageReference Include="Testcontainers" Version="4.17.0" />
       <PackageReference Include="Testcontainers.MariaDb" Version="4.17.0" />
     </ItemGroup>
@@ -23,6 +23,12 @@
     <ItemGroup>
       <!-- Binding cross-repo GS1 grammar vectors: keep byte-identical with the app and chemicalbase. -->
       <None Update="TestData\gs1-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Frozen AdhocGrpc v1 contract the shipped flutter-adhoc apps were built from (#1566). Never edit. -->
+      <None Update="TestData\adhoc.v1.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Frozen Adhoc M6 contract (spec §17.2); flutter-adhoc builds from it. Never edit; add a new fixture instead. -->
+      <None Update="TestData\adhoc.m6.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Frozen Settings contract the shipped eForm and Adhoc apps were built from (#1603). Never edit. -->
+      <None Update="TestData\settings.v1.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

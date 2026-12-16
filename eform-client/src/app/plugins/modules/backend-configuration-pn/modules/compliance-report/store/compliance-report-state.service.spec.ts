@@ -1,10 +1,12 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
+import {convertToParamMap} from '@angular/router';
 import {
   addClampedMonths,
   COMPLIANCE_FILTER_DEBOUNCE_MS,
   COMPLIANCE_PAGE_SIZE,
   CompliancePeriodPreset,
   ComplianceReportStateService,
+  parseComplianceLink,
 } from './compliance-report-state.service';
 
 /**
@@ -694,6 +696,80 @@ describe('ComplianceReportStateService', () => {
 
       expect(service.reportVisible).toBe(true);
       expect(fetches.length).toBe(1);
+    });
+  });
+
+  describe('entry through a link (roadmap Q2)', () => {
+    function query(q: Record<string, string>) {
+      return convertToParamMap(q);
+    }
+
+    it('parses a known mode and a positive integer property id, and drops anything else', () => {
+      expect(parseComplianceLink(query({mode: 'report', propertyId: '12'}))).toEqual({mode: 'report', propertyId: 12});
+      expect(parseComplianceLink(query({}))).toEqual({mode: null, propertyId: null});
+      for (const bad of ['abc', '0', '-3', '1.5', '1e3', ' 7', '', '99999999999']) {
+        expect(parseComplianceLink(query({propertyId: bad})).propertyId).toBeNull();
+      }
+      for (const bad of ['Report', 'bogus', '']) {
+        expect(parseComplianceLink(query({mode: bad})).mode).toBeNull();
+      }
+    });
+
+    it('does nothing and returns false when the link carries nothing valid', () => {
+      service.setFilter({propertyId: 7});
+      settle();
+      expect(service.enterPageFromLink({mode: null, propertyId: null})).toBe(false);
+      expect(service.filters.propertyId).toBe(7);
+      expect(service.mode).toBe('overview');
+    });
+
+    it('switches mode, sets the property like the filter bar does, and fetches at once', () => {
+      service.setFilter({propertyId: 7, boardIds: [2], siteIds: [9], tagIds: [1]});
+      settle();
+      const fetches: number[] = [];
+
+      expect(service.enterPageFromLink({mode: 'report', propertyId: 12})).toBe(true);
+      service.fetchRequested$.subscribe(() => fetches.push(1));
+
+      expect(service.mode).toBe('report');
+      expect(service.filters.propertyId).toBe(12);
+      expect(service.filters.boardIds).toEqual([]);
+      expect(service.filters.siteIds).toEqual([]);
+      // Not property-scoped, so kept.
+      expect(service.filters.tagIds).toEqual([1]);
+      expect(service.reportVisible).toBe(true);
+      expect(fetches.length).toBe(1);
+    });
+
+    it('a property-only link keeps the mode; a mode-only link keeps the filters', () => {
+      service.setMode('details');
+      service.enterPageFromLink({mode: null, propertyId: 5});
+      expect(service.mode).toBe('details');
+      expect(service.filters.propertyId).toBe(5);
+
+      service.enterPageFromLink({mode: 'report', propertyId: null});
+      expect(service.mode).toBe('report');
+      expect(service.filters.propertyId).toBe(5);
+    });
+
+    it('the linked property is the user\'s own: Oversigt keeps it after a drill-down', () => {
+      service.drillIntoProperty(3);
+      service.enterPageFromLink({mode: 'report', propertyId: 3});
+      service.resetToOverview();
+      expect(service.filters.propertyId).toBe(3);
+    });
+
+    it('with an uncommitted Sæt periode it shows the placeholder and fetches nothing', () => {
+      service.requestFetch();
+      service.setFilter({periodPreset: 'custom'});
+      const fetches: number[] = [];
+
+      service.enterPageFromLink({mode: 'report', propertyId: 4});
+      service.fetchRequested$.subscribe(() => fetches.push(1));
+
+      expect(service.reportVisible).toBe(false);
+      expect(fetches.length).toBe(0);
+      expect(service.filters.propertyId).toBe(4);
     });
   });
 

@@ -72,7 +72,11 @@ public class ChemicalsMenuTests
         var group = menu.Single(i => i.E2EId == GroupE2EId);
 
         Assert.That(group.Position, Is.EqualTo(15), "Tail biting holds 14 (ruling E-02)");
-        Assert.That(menu.Where(i => i.E2EId != GroupE2EId).Select(i => i.Position), Has.All.LessThan(group.Position));
+        // Entries added after Kemi (the notification dashboard) come after it.
+        Assert.That(menu.Where(i => i.E2EId != GroupE2EId && i.E2EId != "backend-configuration-pn-notifications")
+            .Select(i => i.Position), Has.All.LessThan(group.Position));
+        Assert.That(menu.Single(i => i.E2EId == "backend-configuration-pn-notifications").Position,
+            Is.GreaterThan(group.Position));
     }
 
     [Test]
@@ -275,11 +279,13 @@ public class ChemicalsMenuTests
         Assert.That(icon, Is.EqualTo("pets"));
     }
 
+    /// <summary>A default icon names a top-level entry or a page under a group (the Halebid pages).</summary>
     [Test]
-    public void EveryDefaultIconBelongsToATopLevelEntry()
+    public void EveryDefaultIconBelongsToAMenuEntry()
     {
-        var topLevel = Menu().Select(i => i.E2EId).ToHashSet();
+        var menu = Menu();
+        var entries = menu.Select(i => i.E2EId).Concat(menu.SelectMany(i => i.ChildItems).Select(c => c.E2EId)).ToHashSet();
 
-        Assert.That(EformBackendConfigurationPlugin.DefaultMenuIcons.Keys, Is.SubsetOf(topLevel));
+        Assert.That(EformBackendConfigurationPlugin.DefaultMenuIcons.Keys, Is.SubsetOf(entries));
     }
 }

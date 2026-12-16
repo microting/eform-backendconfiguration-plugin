@@ -1,0 +1,15 @@
+{
+  "about": "§10.2 CreateTask replay: the same client_request_id answers with the same task; a full sync carries it",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Skift filter", "propertyId": "${property}", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d01" },
+      "capture": { "taskId": "task.id" },
+      "expect": { "task.title": "Skift filter", "task.propertyId": "${property}", "task.createdBy": "${me}" } },
+    { "rpc": "CreateTask",
+      "request": { "title": "Skift filter", "propertyId": "${property}", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d01" },
+      "expect": { "task.id": "${taskId}" } },
+    { "rpc": "ListTasks",
+      "request": { "cursor": "full" },
+      "expect": { "fullResync": true, "tasks": { "$has": { "id": "${taskId}" } }, "visibleTaskIds": { "$contains": "${taskId}" } } }
+  ]
+}

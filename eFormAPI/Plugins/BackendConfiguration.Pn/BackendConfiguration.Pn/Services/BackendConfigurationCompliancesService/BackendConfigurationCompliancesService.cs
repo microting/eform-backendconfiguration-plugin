@@ -26,6 +26,8 @@ SOFTWARE.
 using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Services.PastOccurrenceCatchUp;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Kpis;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.TimePlanningBase.Infrastructure.Data;
 
@@ -1242,18 +1244,28 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
         var sixMonthsCount = await complianceList.CountAsync(x => x.Deadline <= DateTime.UtcNow.AddDays(-90) && x.Deadline >= DateTime.UtcNow.AddDays(-180));
         var moreThanSixMonthsCount = await complianceList.CountAsync(x => x.Deadline < DateTime.UtcNow.AddDays(-180));
 
-        var numberOfWorkorderTasks = await _backendConfigurationPnDbContext.WorkorderCases
-            .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
-            .Where(x => x.CaseStatusesEnum != CaseStatusesEnum.NewTask)
-            .Where(x => x.LeadingCase == true)
-            .CountAsync();
+        // Ad hoc tasks: Adhoc tasks that are New, In progress or Done, plus the legacy leading WorkorderCases until the
+        // tenant is migrated (AdhocLegacyMigrated). The oldest is the earliest open task of either source.
+        var adhocTasks = _backendConfigurationPnDbContext.AdhocTasks
+            .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed);
+        var numberOfWorkorderTasks = await adhocTasks.CountAsync(x =>
+            x.Status == AdhocTaskStatus.New || x.Status == AdhocTaskStatus.InProgress || x.Status == AdhocTaskStatus.Done);
+        DateTime? oldestAdHocTask = await adhocTasks
+            .Where(x => x.Status == AdhocTaskStatus.New || x.Status == AdhocTaskStatus.InProgress)
+            .MinAsync(x => (DateTime?)x.CreatedAt);
 
-        var oldestWorkorderTask = await _backendConfigurationPnDbContext.WorkorderCases
-            .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
-            .Where(x => x.CaseStatusesEnum != CaseStatusesEnum.Completed && x.CaseStatusesEnum != CaseStatusesEnum.NewTask)
-            .Where(x => x.LeadingCase == true)
-            .OrderBy(x => x.CreatedAt)
-            .FirstOrDefaultAsync();
+        if (!await AdhocSettings.IsLegacyMigratedAsync(_backendConfigurationPnDbContext))
+        {
+            var legacy = AdhocLegacyTasks.Leading(_backendConfigurationPnDbContext);
+            numberOfWorkorderTasks += await legacy.CountAsync(x => x.CaseStatusesEnum != CaseStatusesEnum.NewTask);
+            var oldestLegacy = await legacy
+                .Where(x => x.CaseStatusesEnum != CaseStatusesEnum.Completed && x.CaseStatusesEnum != CaseStatusesEnum.NewTask)
+                .MinAsync(x => (DateTime?)x.CreatedAt);
+            if (oldestLegacy != null && (oldestAdHocTask == null || oldestLegacy < oldestAdHocTask))
+            {
+                oldestAdHocTask = oldestLegacy;
+            }
+        }
 
         var numberOfActiveAreaRulePlannings = _backendConfigurationPnDbContext.AreaRulePlannings
             .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
@@ -1302,7 +1314,7 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
             TodayCountEnvironmentInspectionTag = todayCountEnvironmentInspectionTag,
             DateOfOldestEnvironmentInspectionTagPlannedTask = oldestEnvironmentInspectionTagPlannedTask,
             NumberOfAdHocTasks = numberOfWorkorderTasks,
-            DateOfOldestAdHocTask = oldestWorkorderTask?.CreatedAt,
+            DateOfOldestAdHocTask = oldestAdHocTask,
             NumberOfPlannedEnvironmentInspectionTagTasks = numberOfPlannedEnvironmentInspectionTagTasks,
             NumberOfPlannedTasks = numberOfActiveAreaRulePlannings,
             NumberOfCompletedEnvironmentInspectionTagPlanningsLast30Days = numberOfCompletedEnvironmentInspectionTagPlanningsLast30Days,

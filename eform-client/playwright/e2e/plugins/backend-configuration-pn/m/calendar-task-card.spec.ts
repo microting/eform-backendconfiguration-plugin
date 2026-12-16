@@ -36,7 +36,7 @@ import { assigneeWorkerOptions } from '../calendar-assignee.helper';
  *
  * REALITY CHECK (drives which rows are real vs. test.fixme — mirrors the
  * conventions established in p/calendar-complete.spec.ts and
- * t/calendar-edit-fields.spec.ts E17):
+ * za/calendar-edit-fields.spec.ts E17):
  *
  *  1. An UNCOMPLETED PAST task cannot be produced through the UI:
  *     - past grid slots are inert (v/calendar-create-validation.spec.ts V03
@@ -305,7 +305,7 @@ test.describe.serial('Calendar task-card preview (task-card-preview-fields)', ()
   //   Creates a plain event (no set-tags, no attachments) with
   //   #calendarEventComplianceOff picked in the create modal
   //   (onPickOverdueHidden → status stays/becomes active,
-  //   complianceEnabled=false — see t/calendar-edit-fields.spec.ts) and
+  //   complianceEnabled=false — see za/calendar-edit-fields.spec.ts) and
   //   asserts: policy row ABSENT, toggle_on row present, style +
   //   attach_file + image rows ABSENT, repeat row still present.
   // =======================================================================
@@ -519,7 +519,7 @@ test.describe.serial('Calendar task-card preview (task-card-preview-fields)', ()
   //   starts ("CannotCreateTaskInThePast",
   //   BackendConfigurationCalendarService.CreateTask), and move/resize into
   //   the past is silently rejected server-side. Same conclusion as
-  //   t/calendar-edit-fields.spec.ts E17. The isHistorical branch
+  //   za/calendar-edit-fields.spec.ts E17. The isHistorical branch
   //   (completed || taskDate+endTime < now, mirroring the edit modal's
   //   isInPast rule) is covered at component level.
   // =======================================================================

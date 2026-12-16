@@ -135,14 +135,37 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddBackendConfigurationLiveFeed();
         // Task reminders (package 12): the planner that fills the outbox the service delivers.
         services.AddBackendConfigurationTaskReminders();
+        Services.BackendConfigurationAdhocService.LegacyMigration.AdhocLegacyMigrationRegistration
+            .AddAdhocLegacyMigrationWorker(services);
         services.AddTransient<Services.UserPropertyAccess.IBackendConfigurationUserPropertyAccess,
             Services.UserPropertyAccess.BackendConfigurationUserPropertyAccess>();
         services.AddTransient<Services.GrpcServices.IGrpcSiteResolver,
             Services.GrpcServices.GrpcSiteResolver>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IBackendConfigurationAdhocService,
             Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
+            Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Kpis.IAdhocKpiService,
+            Services.BackendConfigurationAdhocService.Kpis.AdhocKpiService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
+            Services.BackendConfigurationAdhocService.AdhocAdminService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocPhotoStorage,
             Services.BackendConfigurationAdhocService.AdhocPhotoStorage>();
+        // Adhoc M6 (S1): the caller as an actor, and its roles per property; scoped so one request resolves once.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocActorResolver,
+            Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
+            Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
+        // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
+            Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocUserPrefsService,
+            Services.BackendConfigurationAdhocService.Notifications.AdhocUserPrefsService>();
+        // Adhoc M6 (S5): the submit-only rule.
+        services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleEvaluator,
+            Services.BackendConfigurationAdhocService.Rules.AdhocRuleEvaluator>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.Rules.IAdhocRuleService,
+            Services.BackendConfigurationAdhocService.Rules.AdhocRuleService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddTransient<Services.TailBite.ITailBitePropertyLock, Services.TailBite.TailBitePropertyLock>();
         services.AddTransient<Services.TailBite.ITailBiteSnapshotLoader, Services.TailBite.TailBiteSnapshotLoader>();
@@ -157,8 +180,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.TailBite.ITailBitePushSender, Services.TailBite.TailBitePushSender>();
         services.AddTransient<Services.TailBite.ITailBiteOutbreakNotifier, Services.TailBite.TailBiteOutbreakNotifier>();
         services.AddTransient<Services.TailBite.ITailBiteWebQueryService, Services.TailBite.TailBiteWebQueryService>();
+        services.AddTransient<Services.TailBite.ITailBiteOverviewService, Services.TailBite.TailBiteOverviewService>();
         services.AddTransient<Services.TailBite.ITailBiteOutbreakPhotoService, Services.TailBite.TailBiteOutbreakPhotoService>();
         services.AddTransient<Services.TailBite.ITailBiteComplianceReportService, Services.TailBite.TailBiteComplianceReportService>();
+        services.AddTransient<Services.TailBite.ITailBiteReportsService, Services.TailBite.TailBiteReportsService>();
         // flutter-chemistry: the inventory service, its readers and the chemicalbase client.
         services.AddChemicalInventory();
         // flutter-chemistry Plan E: the digest preview and (later) the reports.
@@ -249,6 +274,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.TaskListActiveWithoutPlanningRepair.TaskListActiveWithoutPlanningRepairService>();
         services.AddTransient<Services.RemovedSiteAssignmentCleanup.IRemovedSiteAssignmentCleanupService,
             Services.RemovedSiteAssignmentCleanup.RemovedSiteAssignmentCleanupService>();
+        services.AddTransient<Services.NotificationLog.INotificationLogService,
+            Services.NotificationLog.NotificationLogService>();
         services.AddTransient<Services.CalendarOrphanComplianceRepair.ICalendarOrphanComplianceRepairService,
             Services.CalendarOrphanComplianceRepair.CalendarOrphanComplianceRepairService>();
         services.AddTransient<Services.ComplianceSiblingCaseRepair.IComplianceSiblingCaseRepairService,
@@ -869,6 +896,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             "eform-angular-case-template-plugin");
 
         _connectionString = connectionString;
+        // Push send log: one non-blocking writer shared by every sender (see NotificationSendLogging).
+        services.AddSingleton(_ => Infrastructure.Helpers.NotificationSendLogging.CreateWriter(connectionString));
         // Still pooled, same options; the (sp, o) overload only adds the live-change
         // interceptors (singletons, so safe on pooled contexts whose options are built once).
         services.AddDbContextPool<BackendConfigurationPnDbContext>((sp, o) =>
@@ -2209,23 +2238,31 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             },
             new()
             {
-                // Tail biting (halebid) web admin, sub-project 3 of spec 2026-10-04-halebid-app-design. Open to every
-                // plugin user; the tail-bite endpoints check worker/manager access per property. Same first-install
-                // menu seeding limitation as the Compliance entry above.
-                Name = "Tail biting",
-                E2EId = "backend-configuration-pn-tail-bite",
-                Link = "/plugins/backend-configuration-pn/tail-bite",
-                Type = MenuItemTypeEnum.Link,
+                // Tail biting (halebid) web admin, sub-project 3 of spec 2026-10-04-halebid-app-design: one group, one
+                // child per page (roadmap N1, no in-page tabs). The group keeps the E2EId and position of the single
+                // "Tail biting" link it replaces; PluginMenuSyncService turns an existing tenant's link row into it and
+                // adds the children. Open to every plugin user; the tail-bite endpoints check worker/manager access per
+                // property, and the web redirects a non-manager away from the manager-only pages.
+                Name = "Dropdown",
+                E2EId = TailBiteMenuE2EId,
+                Link = "",
+                Type = MenuItemTypeEnum.Dropdown,
                 Position = 14,
-                MenuTemplate = new PluginMenuTemplateModel
-                {
-                    Name = "Tail biting",
-                    E2EId = "backend-configuration-pn-tail-bite",
-                    DefaultLink = "/plugins/backend-configuration-pn/tail-bite",
-                    Permissions = [],
-                    Translations = MenuTranslations("Tail biting", "Schwanzbeißen", "Halebid", "Кусання хвостів")
-                },
-                Translations = MenuTranslations("Tail biting", "Schwanzbeißen", "Halebid", "Кусання хвостів")
+                Translations = MenuTranslations("Tail biting", "Schwanzbeißen", "Halebid", "Кусання хвостів"),
+                ChildItems =
+                [
+                    TailBiteMenuChild("overview", 0, MenuTranslations("Overview", "Überblick", "Overblik", "Огляд")),
+                    TailBiteMenuChild("outbreaks", 1, MenuTranslations("Outbreaks", "Ausbrüche", "Udbrud", "Спалахи")),
+                    TailBiteMenuChild("registrations", 2,
+                        MenuTranslations("Registrations", "Registrierungen", "Registreringer", "Реєстрації")),
+                    TailBiteMenuChild("locations", 3,
+                        MenuTranslations("Locations and QR", "Standorte und QR", "Lokationer og QR", "Локації та QR")),
+                    TailBiteMenuChild("rules", 4,
+                        MenuTranslations("Outbreak rules", "Ausbruchsregeln", "Udbrudsregler", "Правила спалахів")),
+                    TailBiteMenuChild("action-types", 5,
+                        MenuTranslations("Action types", "Maßnahmenarten", "Handlingstyper", "Типи дій")),
+                    TailBiteMenuChild("reports", 6, MenuTranslations("Reports", "Berichte", "Rapporter", "Звіти"))
+                ]
             },
             new()
             {
@@ -2257,35 +2294,36 @@ public class EformBackendConfigurationPlugin : IEformPlugin
                     ChemicalsMenuChild("history", 4,
                         MenuTranslations("History", "Verlauf", "Historik", "Історія"))
                 ]
-            }
+            },
+            // Notification dashboard, phase 1 (task reminders). Admin only: NotificationLogController is admin-only
+            // and the Angular route has IsAdminGuard; PluginMenuSyncService.ApplyAdminOnlyOnce hides the entry from
+            // non-admins by giving it the "eForm admins" security group, once. Existing tenants get it from the sync.
+            MenuLink(NotificationsMenuE2EId, NotificationsLink, 16,
+                MenuTranslations("Notifications", "Benachrichtigungen", "Notifikationer", "Сповіщення"))
         };
 
         return pluginMenu;
     }
 
-    /// <summary>E2EId of the Kemi menu group; each screen's child adds <c>-{path}</c>.</summary>
-    private const string ChemicalsMenuE2EId = "backend-configuration-pn-chemicals";
+    /// <summary>E2EId of the notification dashboard's menu link (admin only).</summary>
+    internal const string NotificationsMenuE2EId = "backend-configuration-pn-notifications";
+
+    private const string NotificationsLink = "/plugins/backend-configuration-pn/notifications";
 
     /// <summary>
-    /// Material Symbols glyph of a top-level menu entry, by E2EId. PluginMenuItemModel has no icon, so
-    /// PluginMenuSyncService.ApplyDefaultIcons writes these onto the menu rows at startup.
+    /// Menu entries only admins should see. The host shows a menu row without security groups to every user, so
+    /// PluginMenuSyncService.ApplyAdminOnlyOnce gives each of these the admin security group, once per tenant.
     /// </summary>
-    internal static readonly IReadOnlyDictionary<string, string> DefaultMenuIcons = new Dictionary<string, string>
-    {
-        // Both were seeded without a glyph, unlike their siblings: a flask for Kemi, a paw for tail biting.
-        [ChemicalsMenuE2EId] = "science",
-        ["backend-configuration-pn-tail-bite"] = "pets"
-    };
+    internal static readonly IReadOnlyList<string> AdminOnlyMenuE2EIds = [NotificationsMenuE2EId];
 
-    /// <summary>The Kemi module root; each screen's link adds <c>/{path}</c>.</summary>
-    private const string ChemicalsLink = "/plugins/backend-configuration-pn/chemicals";
+    /// <summary>Marks that <see cref="AdminOnlyMenuE2EIds"/> were made admin only; after that no menu row is touched.</summary>
+    internal const string NotificationsMenuAdminOnlyMarkerName =
+        "BackendConfigurationSettings:NotificationsMenuAdminOnlyApplied";
 
-    /// <summary>One Kemi screen: <c>/plugins/backend-configuration-pn/chemicals/{path}</c>.</summary>
-    private static PluginMenuItemModel ChemicalsMenuChild(string path, int position,
+    /// <summary>A menu link (top-level, or a page under a group) with no permissions.</summary>
+    private static PluginMenuItemModel MenuLink(string e2eId, string link, int position,
         List<PluginMenuTranslationModel> translations)
     {
-        var e2eId = $"{ChemicalsMenuE2EId}-{path}";
-        var link = $"{ChemicalsLink}/{path}";
         var englishName = translations.Single(t => t.LocaleName == LocaleNames.English).Name;
         return new PluginMenuItemModel
         {
@@ -2305,6 +2343,52 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Translations = [.. translations]
         };
     }
+
+    /// <summary>E2EId of the Kemi menu group; each screen's child adds <c>-{path}</c>.</summary>
+    private const string ChemicalsMenuE2EId = "backend-configuration-pn-chemicals";
+
+    /// <summary>E2EId of the Halebid (tail biting) menu group; each page's child adds <c>-{path}</c>.</summary>
+    private const string TailBiteMenuE2EId = "backend-configuration-pn-tail-bite";
+
+    /// <summary>
+    /// Material Symbols glyph of a menu entry, by E2EId: a group, or a page under one. PluginMenuItemModel has no icon,
+    /// so PluginMenuSyncService.ApplyDefaultIcons writes these onto the menu rows at startup.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> DefaultMenuIcons = new Dictionary<string, string>
+    {
+        // Both were seeded without a glyph, unlike their siblings: a flask for Kemi, a paw for tail biting.
+        [ChemicalsMenuE2EId] = "science",
+        [TailBiteMenuE2EId] = "pets",
+        [$"{TailBiteMenuE2EId}-overview"] = "dashboard",
+        [$"{TailBiteMenuE2EId}-outbreaks"] = "warning",
+        [$"{TailBiteMenuE2EId}-registrations"] = "list_alt",
+        [$"{TailBiteMenuE2EId}-locations"] = "qr_code_2",
+        [$"{TailBiteMenuE2EId}-rules"] = "rule",
+        [$"{TailBiteMenuE2EId}-action-types"] = "checklist_rtl",
+        [$"{TailBiteMenuE2EId}-reports"] = "bar_chart",
+        [NotificationsMenuE2EId] = "notifications"
+    };
+
+    /// <summary>The Kemi module root; each screen's link adds <c>/{path}</c>.</summary>
+    private const string ChemicalsLink = "/plugins/backend-configuration-pn/chemicals";
+
+    /// <summary>The Halebid module root; each page's link adds <c>/{path}</c>.</summary>
+    private const string TailBiteLink = "/plugins/backend-configuration-pn/tail-bite";
+
+    /// <summary>One Kemi screen: <c>/plugins/backend-configuration-pn/chemicals/{path}</c>.</summary>
+    private static PluginMenuItemModel ChemicalsMenuChild(string path, int position,
+        List<PluginMenuTranslationModel> translations) =>
+        GroupMenuChild(ChemicalsMenuE2EId, ChemicalsLink, path, position, translations);
+
+    /// <summary>One Halebid page: <c>/plugins/backend-configuration-pn/tail-bite/{path}</c>.</summary>
+    private static PluginMenuItemModel TailBiteMenuChild(string path, int position,
+        List<PluginMenuTranslationModel> translations) =>
+        GroupMenuChild(TailBiteMenuE2EId, TailBiteLink, path, position, translations);
+
+    /// <summary>One page under a group: E2EId <c>{groupE2EId}-{path}</c>, link <c>{groupLink}/{path}</c>, no permissions.</summary>
+    private static PluginMenuItemModel GroupMenuChild(string groupE2EId, string groupLink, string path, int position,
+        List<PluginMenuTranslationModel> translations) =>
+        MenuLink($"{groupE2EId}-{path}", $"{groupLink}/{path}", position, translations);
 
     private static List<PluginMenuTranslationModel> MenuTranslations(string english, string german, string danish,
         string ukrainian) =>
@@ -2450,7 +2534,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         }
 
         // Menu entries added after a tenant installed the plugin (the Kemi group and its
-        // children) reach that tenant's menu here; the host seeds MenuItems on install only.
+        // children, the Halebid group that replaces the old "Tail biting" link) reach that
+        // tenant's menu here; the host seeds MenuItems on install only.
         // Runs before the host's startup menu pass. Wrapped: a menu sync failure must not
         // stop the plugin from loading.
         try
@@ -2464,8 +2549,24 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             // Not retried: later in this boot the host adds the missing templates without
             // their menu items, and the next sync reads a template as "offered" and leaves it.
             const string consequence = "PluginMenuSync failed at startup: menu entries it would have added "
-                + "(the Kemi group) may stay hidden on this tenant and will not be retried. "
+                + "(the Kemi group, the Halebid pages) may stay hidden on this tenant and will not be retried. "
                 + "An admin can add them from Advanced -> Navigation menu.";
+            Console.WriteLine($"{consequence} {e}");
+            SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
+        }
+
+        // Its own try: hiding the notification dashboard's menu entry from non-admins must neither stop the plugin
+        // from loading nor be skipped because the Kemi/Halebid sync above failed. Runs once per tenant (marker).
+        try
+        {
+            new PluginMenuSyncService(baseDb).ApplyAdminOnlyOnce(PluginId, AdminOnlyMenuE2EIds, context,
+                NotificationsMenuAdminOnlyMarkerName);
+        }
+        catch (Exception e)
+        {
+            const string consequence = "PluginMenuSync failed to make the Notifications menu entry admin only: "
+                + "it may be visible to non-admins (the page and its API stay admin only). It is retried at the next "
+                + "startup; an admin can also set its security group in Advanced -> Navigation menu.";
             Console.WriteLine($"{consequence} {e}");
             SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
         }

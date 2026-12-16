@@ -72,5 +72,8 @@ public static class BackendConfigurationPluginSeed
         dbContext.PluginPermissions.AddRange(newPermissions);
 
         dbContext.SaveChanges();
+
+        // Adhoc "Medarbejdere sender kun opgaver ind": insert-if-missing, off, for everyone (spec §4.5, R-4).
+        Services.BackendConfigurationAdhocService.Rules.AdhocRuleService.SeedSubmitOnly(dbContext);
     }
 }

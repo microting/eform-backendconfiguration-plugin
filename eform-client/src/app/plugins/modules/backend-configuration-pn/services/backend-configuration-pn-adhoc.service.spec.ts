@@ -1,5 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {of} from 'rxjs';
+import {HttpContext} from '@angular/common/http';
+import {BACKGROUND_CHECK, SKIP_LOADER} from 'src/app/common/interceptors';
 import {
   BackendConfigurationPnAdhocMethods,
   BackendConfigurationPnAdhocService,
@@ -16,15 +18,21 @@ describe('BackendConfigurationPnAdhocService', () => {
       post: vi.fn(),
       put: vi.fn(),
       delete: vi.fn(),
+      putNoToast: vi.fn(),
+      postNoToast: vi.fn(),
       postFormData: vi.fn(),
       getBlobData: vi.fn(),
+      getNoToast: vi.fn(),
     };
     apiBaseServiceSpy.get.mockReturnValue(of({success: true, model: []}));
     apiBaseServiceSpy.post.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.put.mockReturnValue(of({success: true, model: {}}));
+    apiBaseServiceSpy.putNoToast.mockReturnValue(of({success: true, model: {}}));
+    apiBaseServiceSpy.postNoToast.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.delete.mockReturnValue(of({success: true}));
     apiBaseServiceSpy.postFormData.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.getBlobData.mockReturnValue(of(new Blob([])));
+    apiBaseServiceSpy.getNoToast.mockReturnValue(of({success: true, model: {}}));
     service = new BackendConfigurationPnAdhocService(apiBaseServiceSpy);
   });
 
@@ -49,6 +57,34 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
+  describe('getKpis', () => {
+    it('sends from/to and propertyId only when set, without a toast', () => {
+      service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: 7}).subscribe();
+      expect(apiBaseServiceSpy.getNoToast).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/kpis',
+        {from: '2026-10-19', to: '2026-12-10', propertyId: 7}, expect.any(HttpContext));
+
+      service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
+      expect(apiBaseServiceSpy.getNoToast).toHaveBeenLastCalledWith('api/backend-configuration-pn/adhoc/kpis',
+        {from: '2026-10-19', to: '2026-12-10'}, expect.any(HttpContext));
+      expect(apiBaseServiceSpy.get).not.toHaveBeenCalled();
+    });
+
+    it('marks the call SKIP_LOADER, so the error interceptor rethrows a failed read instead of ending it silently', () => {
+      service.getKpis({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
+      const context: HttpContext = apiBaseServiceSpy.getNoToast.mock.lastCall[2];
+      expect(context.get(SKIP_LOADER)).toBe(true);
+      expect(context.get(BACKGROUND_CHECK)).toBe(false);
+    });
+  });
+
+  describe('getMe', () => {
+    it('GETs adhoc/me', () => {
+      service.getMe().subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/me');
+    });
+  });
+
   describe('getTask', () => {
     it('GETs Tasks/{id}', () => {
       service.getTask(7).subscribe();
@@ -68,12 +104,12 @@ describe('BackendConfigurationPnAdhocService', () => {
   });
 
   describe('updateTask', () => {
-    it('PUTs the create model to Tasks/{id}', () => {
+    it('PUTs the create model to Tasks/{id} without a toast', () => {
       const model: any = {title: 'Fix roof v2'};
 
       service.updateTask(9, model).subscribe();
 
-      expect(apiBaseServiceSpy.put).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9`, model);
+      expect(apiBaseServiceSpy.putNoToast).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9`, model);
     });
   });
 
@@ -113,6 +149,37 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
+  describe('M6 panel (WS-O)', () => {
+    it('dispatchTask_postsBodyWithoutToast', () => {
+      const body = {
+        siteIds: [5],
+        groupIds: [2],
+        deadlineDate: '2026-12-10',
+        deadlineTimeMinutes: null,
+        comment: 'Husk stigen',
+        expectedEditVersion: 3,
+        clientRequestId: 'req-1',
+      };
+
+      service.dispatchTask(7, body).subscribe();
+
+      expect(apiBaseServiceSpy.postNoToast).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/7/dispatch', body);
+      expect(apiBaseServiceSpy.post).not.toHaveBeenCalled();
+    });
+
+    it('restoreTask_postsToRestore', () => {
+      service.restoreTask(7).subscribe();
+
+      expect(apiBaseServiceSpy.post).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/7/restore', {});
+    });
+
+    it('getGroups_sendsPropertyId', () => {
+      service.getGroups(4).subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/groups', {propertyId: 4});
+    });
+  });
+
   describe('deleteTask', () => {
     it('DELETEs Tasks/{id}', () => {
       service.deleteTask(9).subscribe();
@@ -143,13 +210,22 @@ describe('BackendConfigurationPnAdhocService', () => {
     });
   });
 
-  describe('getHistory', () => {
-    it('POSTs the history filters model to the history/index route', () => {
-      const filters: any = {dateFrom: '2026-01-01', dateTo: null, propertyId: null, areaId: null, tagIds: [], pageNumber: 1, pageSize: 25};
+  describe('rules', () => {
+    it('getRules_getsTheRulesUrl', () => {
+      service.getRules().subscribe();
 
-      service.getHistory(filters).subscribe();
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith('api/backend-configuration-pn/adhoc/rules');
+    });
 
-      expect(apiBaseServiceSpy.post).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.HistoryIndex, filters);
+    it('updateSubmitOnlyRule_putsTheBodyToSubmitOnly', () => {
+      const body = {enabled: true, appliesToAll: false, groupIds: [7, 9]};
+
+      service.updateSubmitOnlyRule(body).subscribe();
+
+      expect(apiBaseServiceSpy.put).toHaveBeenCalledTimes(1);
+      const [url, sent] = apiBaseServiceSpy.put.mock.lastCall;
+      expect(url).toBe('api/backend-configuration-pn/adhoc/rules/submit_only');
+      expect(sent).toEqual({enabled: true, appliesToAll: false, groupIds: [7, 9]});
     });
   });
 
@@ -204,6 +280,20 @@ describe('BackendConfigurationPnAdhocService', () => {
       service.getWorkers(3).subscribe();
 
       expect(apiBaseServiceSpy.get).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.Workers, {propertyId: 3});
+    });
+
+    it('sends no propertyId when called with null or nothing (workers across properties)', () => {
+      service.getWorkers(null).subscribe();
+      service.getWorkers().subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenNthCalledWith(1, BackendConfigurationPnAdhocMethods.Workers);
+      expect(apiBaseServiceSpy.get).toHaveBeenNthCalledWith(2, BackendConfigurationPnAdhocMethods.Workers);
+    });
+
+    it('getWorkers(5) sends propertyId=5', () => {
+      service.getWorkers(5).subscribe();
+
+      expect(apiBaseServiceSpy.get).toHaveBeenCalledWith(BackendConfigurationPnAdhocMethods.Workers, {propertyId: 5});
     });
   });
 
@@ -267,6 +357,14 @@ describe('BackendConfigurationPnAdhocService', () => {
       service.getPhotoBlob(17).subscribe();
 
       expect(apiBaseServiceSpy.getBlobData).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Photos}/17`);
+    });
+  });
+
+  describe('removePhoto', () => {
+    it('removePhoto calls DELETE adhoc/{id}/photos/{photoId}', () => {
+      service.removePhoto(9, 17).subscribe();
+
+      expect(apiBaseServiceSpy.delete).toHaveBeenCalledWith(`${BackendConfigurationPnAdhocMethods.Tasks}9/photos/17`);
     });
   });
 });

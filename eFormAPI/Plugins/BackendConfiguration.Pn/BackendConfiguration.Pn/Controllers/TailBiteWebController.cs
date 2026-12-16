@@ -26,6 +26,7 @@ SOFTWARE.
 
 namespace BackendConfiguration.Pn.Controllers;
 
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -87,4 +88,12 @@ public class TailBiteWebController(ITailBiteAccess access, ITailBiteWebQueryServ
     [HttpGet("outbreaks/{id:int}/registrations")]
     public Task<OperationDataResult<OutbreakRegistrations>> OutbreakRegistrations(int id)
         => Run(access, site => queries.OutbreakRegistrationsAsync(site, id));
+
+    // Manager-checked: the registrations tab. from/to are Copenhagen calendar days (yyyy-MM-dd), both included.
+    [HttpGet("properties/{propertyId:int}/registrations")]
+    public Task<OperationDataResult<RegistrationList>> Registrations(int propertyId, [FromQuery] DateTime? from, [FromQuery] DateTime? to,
+        [FromQuery] int? locationId, [FromQuery] int? siteId, [FromQuery] bool includeCancelled = false, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+        => Run(access, site => queries.RegistrationsAsync(site, propertyId,
+            new RegistrationListQuery(from, to, locationId, siteId, includeCancelled, page, pageSize)));
 }

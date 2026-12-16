@@ -1,0 +1,47 @@
+// Theme tokens only (both themes, light and dark). The chips (.nt-chip), codes (.nt-code) and the muted line
+// (.nt-exp-empty) come from the hosting table's stylesheet (:host ::ng-deep), shared with the send log.
+// The --nt-ok / --nt-warn colour tokens come from that host stylesheet too.
+:host {
+  display: block;
+}
+
+// One card per line, like the mockup.
+.sl-dev {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--md-surface);
+  border: 1px solid var(--md-outline);
+  border-radius: 6px;
+  max-width: 720px;
+
+  .mat-icon {
+    color: var(--md-on-surface-variant);
+  }
+
+  b {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+}
+
+.sl-dev--ok .mat-icon {
+  color: var(--nt-ok);
+}
+
+.sl-dev--warn .mat-icon {
+  color: var(--nt-warn);
+}
+
+.sl-dev--err .mat-icon {
+  color: var(--md-alert);
+}
+
+.sl-meta {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}

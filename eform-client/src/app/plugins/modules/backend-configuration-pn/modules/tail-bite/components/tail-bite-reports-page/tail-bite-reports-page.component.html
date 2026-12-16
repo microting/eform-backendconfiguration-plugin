@@ -1,0 +1,47 @@
+<!-- One mat-card per report; a new report adds its own card to this column. -->
+<div class="d-flex flex-column gap-12">
+  <!-- The authority report is the Halebid section of the compliance Rapport, opened for the property. -->
+  <div class="d-flex flex-row justify-content-end">
+    <a
+      *ngIf="propertyId !== null"
+      id="tailBiteAuthorityReportBtn"
+      class="btn-secondary btn-secondary--icon-left"
+      [routerLink]="complianceReportUrl"
+      [queryParams]="{mode: 'report', propertyId: propertyId}"
+    >
+      <mat-icon>description</mat-icon>
+      <span>{{ 'Authority report' | translate }}</span>
+    </a>
+  </div>
+  <mat-card class="p-3 w-100" id="tailBiteReportFactors" style="max-width: 720px">
+    <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
+      <h3 class="m-0">{{ 'What triggers outbreaks' | translate }}</h3>
+      <mat-form-field style="flex: 0 1 220px">
+        <mat-label>{{ 'Period' | translate }}</mat-label>
+        <mtx-select id="tailBiteReportFactorsMonths" [items]="periods" bindValue="months" appendTo="body" [clearable]="false"
+                    [searchable]="false" [ngModel]="months" (ngModelChange)="setMonths($event)">
+          <ng-template ng-label-tmp ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+        </mtx-select>
+      </mat-form-field>
+    </div>
+    <p class="mt-2">{{ 'Outbreaks where the risk assessment answered yes, last {{months}} months.' | translate: {months: months} }}</p>
+    <ng-container *ngIf="report">
+      <p *ngIf="report.outbreaks === 0" id="tailBiteReportFactorsEmpty" class="m-0">{{ 'No outbreaks in the period' | translate }}</p>
+      <ng-container *ngIf="report.outbreaks > 0">
+        <div *ngFor="let row of factorRows" class="py-2" [id]="'tailBiteReportFactor-' + row.key">
+          <div class="d-flex flex-row align-items-center justify-content-between mb-2">
+            <span>{{ row.label | translate }}</span>
+            <span [id]="'tailBiteReportFactorCount-' + row.key">{{ row.yes }}</span>
+          </div>
+          <mat-progress-bar mode="determinate" [value]="row.percent" [attr.aria-label]="row.label | translate"></mat-progress-bar>
+        </div>
+        <p class="mt-3 mb-0" id="tailBiteReportFactorsAssessed">
+          {{ '{{assessed}} of {{total}} outbreaks assessed' | translate: {assessed: report.assessed, total: report.outbreaks} }}
+        </p>
+      </ng-container>
+    </ng-container>
+  </mat-card>
+  <app-tail-bite-action-effect-card></app-tail-bite-action-effect-card>
+  <!-- Not tied to the selected property, so it comes last. -->
+  <app-tail-bite-compare-card></app-tail-bite-compare-card>
+</div>

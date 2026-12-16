@@ -1,0 +1,38 @@
+.nf-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.nf-search {
+  grid-column: span 2;
+}
+
+@media (max-width: 1100px) {
+  .nf-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .nf-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .nf-search {
+    grid-column: auto;
+  }
+}
+
+// The workspace theme caps mtx-select fields at 320px and pads their outline 12px, while the ng-select inside assumes
+// 16px (margin -16px): the selects were narrower than the search field when stacked, and each stuck out 4px past its
+// field (a stray horizontal scrollbar under the tab). Fill the grid cell and keep the select inside its outline.
+// Outranks the theme cap "body.theme-workspace .mat-mdc-form-field.mat-mdc-form-field-type-mtx-select { max-width: 320px }"
+.nf-filters .mat-mdc-form-field.mat-mdc-form-field-type-mtx-select {
+  max-width: none;
+}
+
+.nf-filters ::ng-deep .mat-mdc-form-field-type-mtx-select .ng-select {
+  margin-left: -12px;
+  margin-right: -12px;
+}

@@ -1,0 +1,21 @@
+{
+  "about": "§11 Reassign on a New task: an empty recipient set is INVALID_ARGUMENT, the new set replaces the old one, a replayed client_request_id answers the same, and GetTask carries a Reassigned event",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Rens afløb", "propertyId": "${property}", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d10" },
+      "capture": { "taskId": "task.id" },
+      "expect": { "task.status": "ADHOC_STATUS_NEW", "task.assignedWorkerIds": { "$len": 0 } } },
+    { "rpc": "Reassign",
+      "request": { "taskId": "${taskId}", "siteIds": [], "groupIds": [], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d11" },
+      "expectError": { "code": "INVALID_ARGUMENT" } },
+    { "rpc": "Reassign",
+      "request": { "taskId": "${taskId}", "siteIds": ["${me}"], "groupIds": [], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d12" },
+      "expect": { "task.status": "ADHOC_STATUS_NEW", "task.assignedWorkerIds": { "$contains": "${me}" } } },
+    { "rpc": "Reassign",
+      "request": { "taskId": "${taskId}", "siteIds": ["${me}"], "groupIds": [], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d12" },
+      "expect": { "task.assignedWorkerIds": { "$len": 1 } } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.assignedWorkerIds": { "$contains": "${me}" }, "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_REASSIGNED", "addedSiteIds": ["${me}"] } } } }
+  ]
+}

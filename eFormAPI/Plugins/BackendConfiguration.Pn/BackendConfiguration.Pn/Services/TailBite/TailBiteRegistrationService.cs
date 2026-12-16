@@ -98,12 +98,10 @@ public class TailBiteRegistrationService(
         }
 
         // The push must not depend on the presentation-only name lookup, so it goes first (§7.4).
-        if (notifier is not null && result.Outbreaks.Any(o => o.Opened))
-            await NotifySafelyAsync(cmd.PropertyId, result.Outbreaks); // after commit
+        await TailBiteRowEvaluation.NotifyOpenedSafelyAsync(notifier, logger, cmd.PropertyId, result.Outbreaks); // after commit
         return await WithLocationNamesAsync(result);
     }
 
-    // The registration is committed by now; a failing push must not turn the request into an error.
     // Outside the property lock: names are presentation only. A soft-deleted summing location still reports its name.
     private async Task<CreateRegistrationResult> WithLocationNamesAsync(CreateRegistrationResult result)
     {
@@ -127,19 +125,6 @@ public class TailBiteRegistrationService(
         {
             Outbreaks = result.Outbreaks.Select(o => o with { LocationName = names.GetValueOrDefault(o.OutbreakId) ?? string.Empty }).ToList()
         };
-    }
-
-    private async Task NotifySafelyAsync(int propertyId, IReadOnlyList<OutbreakOutcome> outcomes)
-    {
-        try
-        {
-            await notifier!.NotifyOpenedAsync(propertyId, outcomes);
-        }
-        catch (Exception e)
-        {
-            SentrySdk.CaptureException(e);
-            logger?.LogWarning(e, "Outbreak notification failed for property {PropertyId}", propertyId);
-        }
     }
 
     private const int MaxCountPerLocation = 10000;
@@ -193,11 +178,8 @@ public class TailBiteRegistrationService(
         foreach (var a in cmd.ActionTypeIds.Distinct())
             await new TailBiteRegistrationAction { RegistrationId = reg.Id, ActionTypeId = a }.Create(db);
 
-        var maxWindow = await ComputeMaxWindowAsync(cmd.PropertyId);
-        var snapshot = await loader.LoadAsync(cmd.PropertyId, effective - maxWindow, effective + maxWindow);
-        var decisions = OutbreakEvaluator.Evaluate(snapshot, effective, newRowIds);
-        var outcomes = await writer.ApplyAsync(cmd.PropertyId, reg.Id, decisions);
-        return (new CreateRegistrationResult(reg.Id, outcomes.Select(o => new OutbreakOutcome(o.OutbreakId, o.Opened)).ToList()), true);
+        var outcomes = await TailBiteRowEvaluation.EvaluateAsync(db, loader, writer, cmd.PropertyId, reg.Id, effective, newRowIds);
+        return (new CreateRegistrationResult(reg.Id, outcomes), true);
     }
 
     private async Task ValidateOwnershipAsync(CreateRegistrationCommand cmd)
@@ -214,15 +196,6 @@ public class TailBiteRegistrationService(
             throw new TailBiteValidationException("An action type does not belong to this property or has been deleted.");
     }
 
-    // Loaded and reduced in memory: an empty Max over a translated join is not portable across providers.
-    private async Task<TimeSpan> ComputeMaxWindowAsync(int propertyId)
-    {
-        var windows = await db.TailBiteRules.Where(r => r.WorkflowState != Constants.WorkflowStates.Removed)
-            .Join(db.TailBiteLocations.Where(l => l.PropertyId == propertyId), r => r.LocationId, l => l.Id, (r, _) => r.WindowDays)
-            .ToListAsync();
-        return TimeSpan.FromDays(Math.Max(1, windows.DefaultIfEmpty(1).Max()));
-    }
-
     // Replays a registration this caller already made. A uuid owned by another worker or property is not a replay.
     private async Task<CreateRegistrationResult?> ExistingAsync(int siteId, CreateRegistrationCommand cmd)
     {
@@ -233,7 +206,7 @@ public class TailBiteRegistrationService(
         var pairs = await (from row in db.TailBiteRegistrationLocations.AsNoTracking()
                            join link in db.TailBiteOutbreakLinks.AsNoTracking() on row.Id equals link.RegistrationLocationId
                            join o in db.TailBiteOutbreaks.AsNoTracking() on link.OutbreakId equals o.Id
-                           where row.RegistrationId == reg.Id
+                           where row.RegistrationId == reg.Id && link.WorkflowState != Constants.WorkflowStates.Removed
                            select new { o.Id, o.OpenedByRegistrationId }).ToListAsync();
         var outcomes = pairs.Select(p => new OutbreakOutcome(p.Id, p.OpenedByRegistrationId == reg.Id))
             .Distinct().OrderBy(o => o.OutbreakId).ToList();

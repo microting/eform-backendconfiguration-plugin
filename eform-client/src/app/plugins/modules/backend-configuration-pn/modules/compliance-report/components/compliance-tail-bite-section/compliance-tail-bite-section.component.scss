@@ -9,7 +9,6 @@
   flex-direction: column;
   gap: var(--spacing-md);
 
-  // display/gap repeat kpi-grid's so the tiles also lay out under theme-eform, which has no kpi-* rules.
   &__stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

@@ -9,7 +9,7 @@ import {TranslateModule} from '@ngx-translate/core';
 import {Subscription, forkJoin} from 'rxjs';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {OUTBREAK_STATUS_BADGE, OUTBREAK_STATUS_LABEL} from '../../shared/tail-bite-outbreak-status';
-import {propertyIdParam} from '../../shared/tail-bite-route';
+import {TAIL_BITE_BASE, propertyIdParam} from '../../shared/tail-bite-route';
 import {TailBiteOutbreakListRow, outbreakRows} from './tail-bite-outbreak-rows';
 
 /** Outbreaks of the property in the URL, open ones by default, newest first (the server's order). */
@@ -22,6 +22,7 @@ export class TailBiteOutbreaksPageComponent implements OnInit, OnDestroy {
   private service = inject(BackendConfigurationPnTailBiteService);
   private route = inject(ActivatedRoute);
 
+  readonly base = TAIL_BITE_BASE;
   readonly statusLabel = OUTBREAK_STATUS_LABEL;
   readonly statusBadge = OUTBREAK_STATUS_BADGE;
   readonly columns = ['title', 'openedAt', 'status', 'openActions'];

@@ -81,7 +81,29 @@
 </ng-template>
 
 <ng-template #phoneNumberTpl let-row let-i="index">
-  <div class="phoneNumber" id="phoneNumber-{{i}}">{{ row.phoneNumber }}</div>
+  <div class="contact-cell">
+    <div class="phoneNumber" id="phoneNumber-{{i}}">{{ row.phoneNumber }}</div>
+    @let phoneStatus = contactStatus(row);
+    @if (phoneStatus && row.phoneNumber) {
+      <ng-container *ngTemplateOutlet="phoneContactMarkTpl; context: {confirmed: phoneConfirmed(row, phoneStatus), id: 'phoneNumberContact-' + i}"></ng-container>
+    }
+  </div>
+</ng-template>
+
+<!-- Phone confirmed on my.microting.com: a check mark, or "Ikke bekræftet". -->
+<ng-template #phoneContactMarkTpl let-confirmed="confirmed" let-id="id">
+  @if (confirmed) {
+    <mat-icon
+      class="tag-success contact-ok-mark"
+      [id]="id"
+      data-contact="confirmed"
+      [matTooltip]="'Confirmed' | translate"
+      [attr.aria-label]="'Confirmed' | translate">check</mat-icon>
+  } @else {
+    <mat-chip [id]="id" data-contact="not-confirmed">
+      <span>{{ 'Not confirmed' | translate }}</span>
+    </mat-chip>
+  }
 </ng-template>
 
 <ng-template #languageTpl let-row let-i="index">
@@ -156,7 +178,7 @@
       </button>
       <button
         mat-menu-item
-        *ngIf="row.workerEmail"
+        *ngIf="row.hasLogin"
         id="setPasswordBtn-{{i}}"
         (click)="openSetPasswordModal(row)"
       >
@@ -191,9 +213,18 @@
       <span>{{ appStateLabel(app) | translate }}</span>
     </mat-chip>
     <div class="app-install-version" *ngIf="app?.version">{{ app.version }}</div>
-    <mat-chip class="app-install-update tag-warning" *ngIf="app?.needsUpdate">
-      <span>{{ 'Needs update' | translate }}</span>
+    <mat-chip
+      class="app-install-below-minimum tag-error"
+      *ngIf="app?.belowMinimum; else needsUpdateChip"
+      [matTooltip]="'Minimum {{version}}' | translate: {version: app.minimumVersion}"
+    >
+      <span>{{ 'Below minimum' | translate }}</span>
     </mat-chip>
+    <ng-template #needsUpdateChip>
+      <mat-chip class="app-install-update tag-warning" *ngIf="app?.needsUpdate">
+        <span>{{ 'Needs update' | translate }}</span>
+      </mat-chip>
+    </ng-template>
   </div>
 </ng-template>
 

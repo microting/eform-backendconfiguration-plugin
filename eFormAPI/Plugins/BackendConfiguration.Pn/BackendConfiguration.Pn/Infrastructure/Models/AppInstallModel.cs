@@ -24,4 +24,13 @@ public class AppInstallModel
 
     /// <summary>The reported version is lower than <see cref="LatestVersion"/>: "Skal opdateres".</summary>
     public bool NeedsUpdate { get; set; }
+
+    /// <summary>"android" / "ios" when the install reported its platform (ReportInstall); null for the legacy Unit fallback.</summary>
+    public string? Platform { get; set; }
+
+    /// <summary>The customer's minimum Compliance version for this install's platform; null when none is set or the platform is unknown.</summary>
+    public string? MinimumVersion { get; set; }
+
+    /// <summary>The reported version is lower than <see cref="MinimumVersion"/>. Compliance only.</summary>
+    public bool BelowMinimum { get; set; }
 }

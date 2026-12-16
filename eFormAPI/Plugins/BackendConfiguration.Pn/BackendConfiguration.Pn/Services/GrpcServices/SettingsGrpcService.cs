@@ -44,10 +44,11 @@ namespace BackendConfiguration.Pn.Services.GrpcServices;
 /// push senders (which skip token-less rows) cannot reach a stale token or the
 /// previous owner until the app registers again.
 ///
-/// <c>SetUserPrefs</c> is intentionally not overridden yet — the base class
-/// answers <c>Unimplemented</c>, which the mobile client tolerates.
+/// <c>GetUserPrefs</c> / <c>SetUserPrefs</c> (Adhoc M6 phase 4) read and
+/// store the caller's notification preferences per (site, app): see
+/// SettingsGrpcService.UserPrefs.cs.
 /// </summary>
-public class SettingsGrpcService(
+public partial class SettingsGrpcService(
     BackendConfigurationPnDbContext dbContext,
     IGrpcSiteResolver siteResolver,
     ILogger<SettingsGrpcService> logger,

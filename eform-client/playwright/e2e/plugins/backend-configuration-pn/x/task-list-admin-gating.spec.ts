@@ -208,7 +208,7 @@ async function setupNonAdminUser(page: Page): Promise<string> {
 
 /**
  * A WEEKLY event on Monday of next week at 09:00 (same sequence as
- * `p/calendar-edit-scope.spec.ts` createWeeklyEvent).
+ * `n/calendar-edit-scope.spec.ts` createWeeklyEvent).
  */
 async function createWeeklyEvent(page: Page, calendarPage: CalendarUiEnhancementsPage, title: string, dayOffset: number) {
   await calendarPage.openCreateModalAtSlot(dayOffset, 9);

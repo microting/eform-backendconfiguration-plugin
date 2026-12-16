@@ -15,7 +15,7 @@ export interface AdhocCopyModalData {
  * "Kopier opgave" confirmation (M5/F8) - mockup: Annuller / Nej (uden
  * kommentarer) / Ja (med kommentarer). On success the dialog closes with
  * the newly-created copy (`AdhocTaskModel`) so the caller can open it
- * straight into the edit drawer (mockup behavior: a copy always opens in
+ * straight into the edit panel (mockup behavior: a copy always opens in
  * rediger mode for the user to adjust before it's "real").
  */
 @AutoUnsubscribe()

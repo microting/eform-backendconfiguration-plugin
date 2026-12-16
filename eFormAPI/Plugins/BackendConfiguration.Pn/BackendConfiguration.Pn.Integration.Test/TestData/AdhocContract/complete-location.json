@@ -1,0 +1,23 @@
+{
+  "about": "Phase 4 (WS-T S4): SetCompleted carries an optional location; the task completes whether it is kept or dropped (dropped when out of range or when the worker's location_on_completion is off, the default); on an uncomplete it is ignored. The stored position is checked by AdhocServiceLocationTests (AdhocEvent has no location fields)",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Tjek vandkop", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d41" },
+      "capture": { "taskId": "task.id" } },
+    { "rpc": "SetCompleted",
+      "request": { "taskId": "${taskId}", "completed": true,
+        "location": { "latitude": 55.6761, "longitude": 12.5683, "accuracyMeters": 8.5, "capturedAt": "2026-12-10T09:59:00Z" } },
+      "expect": { "task.completed": true, "task.status": "ADHOC_STATUS_DONE" } },
+    { "rpc": "SetCompleted",
+      "request": { "taskId": "${taskId}", "completed": false,
+        "location": { "latitude": 55.6761, "longitude": 12.5683, "accuracyMeters": 8.5 } },
+      "expect": { "task.completed": false } },
+    { "rpc": "SetCompleted",
+      "request": { "taskId": "${taskId}", "completed": true,
+        "location": { "latitude": 91, "longitude": -181, "accuracyMeters": -1 } },
+      "expect": { "task.completed": true, "task.status": "ADHOC_STATUS_DONE" } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_COMPLETED" } } } }
+  ]
+}

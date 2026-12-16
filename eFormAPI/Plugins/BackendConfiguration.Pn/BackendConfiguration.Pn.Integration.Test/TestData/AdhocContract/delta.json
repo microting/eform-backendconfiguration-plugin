@@ -1,0 +1,24 @@
+{
+  "about": "§10.1 delta ListTasks: changed tasks (5 s overlap: only $has/$contains, never $len on tasks), visible set, tombstones, full resync for a bad cursor",
+  "steps": [
+    { "rpc": "ListTasks",
+      "request": { "cursor": "full" },
+      "capture": { "c1": "nextCursor" },
+      "expect": { "fullResync": true, "nextCursor": { "$set": true } } },
+    { "rpc": "CreateTask",
+      "request": { "title": "Tjek vandtryk", "propertyId": "${property}", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d05" },
+      "capture": { "taskId": "task.id" } },
+    { "rpc": "ListTasks",
+      "request": { "cursor": "${c1}" },
+      "capture": { "c2": "nextCursor" },
+      "expect": { "fullResync": false, "tasks": { "$has": { "id": "${taskId}" } }, "visibleTaskIds": { "$contains": "${taskId}" }, "nextCursor": { "$set": true } } },
+    { "rpc": "Delete",
+      "request": { "taskId": "${taskId}" } },
+    { "rpc": "ListTasks",
+      "request": { "cursor": "${c2}" },
+      "expect": { "fullResync": false, "removedTaskIds": { "$contains": "${taskId}" }, "visibleTaskIds": { "$lacks": "${taskId}" }, "tasks": { "$hasNo": { "id": "${taskId}" } } } },
+    { "rpc": "ListTasks",
+      "request": { "cursor": "not-a-cursor" },
+      "expect": { "fullResync": true } }
+  ]
+}

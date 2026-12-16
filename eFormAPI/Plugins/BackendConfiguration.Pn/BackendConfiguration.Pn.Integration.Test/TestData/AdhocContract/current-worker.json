@@ -1,0 +1,8 @@
+{
+  "about": "§17.2 CurrentWorker: the caller's sites, its properties and the tenant time zone",
+  "steps": [
+    { "rpc": "GetCurrentWorker",
+      "request": {},
+      "expect": { "workerId": "${me}", "siteIds": { "$contains": "${me}" }, "propertyIds": { "$contains": "${property}" }, "timeZone": { "$set": true } } }
+  ]
+}

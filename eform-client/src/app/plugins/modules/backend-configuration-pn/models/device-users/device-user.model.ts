@@ -77,4 +77,11 @@ export class DeviceUserModel {
   canSetLeder: boolean;
   /** May change worker groups (admin or Leder, D-L12). */
   canEditWorkerTags: boolean;
+  /** Out only: the worker has a tenant login, so "Set password" is offered. */
+  hasLogin: boolean;
+  /**
+   * Out only: names the login to the change-password call (the UserName of an e-mail worker, the synthetic
+   * `<digits>@phone.invalid` of a phone-only worker). Never shown.
+   */
+  loginKey: string | null;
 }

@@ -1,0 +1,69 @@
+<section class="adhoc-rules" id="adhocRules">
+  <p class="adhoc-rules__intro">{{ 'adhocRulesIntro' | translate }}</p>
+
+  <div *ngIf="loadError" class="alert alert--error" id="adhocRulesError" role="alert">
+    {{ 'Could not load the rules.' | translate }}
+  </div>
+
+  <ng-container *ngIf="rule">
+    <article class="adhoc-rule" id="adhocRuleSubmitOnly">
+      <div class="adhoc-rule__head">
+        <h3>{{ 'Employees only submit tasks' | translate }}</h3>
+        <mat-slide-toggle
+          id="adhocRuleSubmitOnlyToggle"
+          [checked]="rule.enabled"
+          [disabled]="saving"
+          [attr.aria-label]="'Employees only submit tasks' | translate"
+          (change)="onToggle($event.checked)"
+        ></mat-slide-toggle>
+      </div>
+      <p class="adhoc-rule__description">{{ 'adhocSubmitOnlyDescription' | translate }}</p>
+
+      <span class="adhoc-rule__label" id="adhocRuleScopeLabel">{{ 'Applies to' | translate }}</span>
+      <div class="chip-row" id="adhocRuleScope" role="group" aria-labelledby="adhocRuleScopeLabel" [attr.aria-busy]="saving">
+        <button
+          type="button"
+          class="chip"
+          id="adhocRuleEveryone"
+          [class.chip-selected]="rule.appliesToAll"
+          [attr.aria-pressed]="rule.appliesToAll"
+          [attr.aria-disabled]="saving"
+          (click)="onEveryone()"
+        >
+          <mat-icon *ngIf="rule.appliesToAll" aria-hidden="true">check</mat-icon>
+          <span>{{ 'All employees' | translate }}</span>
+        </button>
+        <button
+          *ngFor="let g of groupChips; trackBy: trackChip"
+          type="button"
+          class="chip"
+          id="adhocRuleGroup-{{ g.id }}"
+          [class.chip-selected]="g.selected"
+          [attr.aria-pressed]="g.selected"
+          [attr.aria-disabled]="saving"
+          (click)="onGroup(g.id)"
+        >
+          <mat-icon *ngIf="g.selected" aria-hidden="true">check</mat-icon>
+          <span>{{ g.name ?? ('Group {{id}}' | translate: {id: g.id}) }}</span>
+        </button>
+      </div>
+
+      <div class="alert alert--info adhoc-rule__meaning" id="adhocRuleMeaning">
+        <b>{{ 'What it means in the app' | translate }}</b>
+        <ul>
+          <li>{{ 'adhocSubmitOnlyMeaning1' | translate }}</li>
+          <li>{{ 'adhocSubmitOnlyMeaning2' | translate }}</li>
+          <li>{{ 'adhocSubmitOnlyMeaning3' | translate }}</li>
+        </ul>
+      </div>
+    </article>
+
+    <div class="adhoc-rules__more">
+      <span class="helper-text">{{ 'adhocMoreRulesHint' | translate }}</span>
+      <button type="button" class="btn-secondary" id="adhocNewRuleBtn" disabled>
+        <mat-icon>add</mat-icon>
+        <span>{{ 'New Adhoc rule' | translate }}</span>
+      </button>
+    </div>
+  </ng-container>
+</section>

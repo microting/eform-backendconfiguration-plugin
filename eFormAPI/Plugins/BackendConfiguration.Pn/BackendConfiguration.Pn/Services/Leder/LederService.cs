@@ -31,6 +31,12 @@ public class LederService(IUserService userService, BaseDbContext baseDbContext,
             return true;
         }
 
+        // A delegated principal (partner advisor from my.microting.com) is a leder, even in a tenant with no flagged site.
+        if (await DelegatedPrincipal.IsDelegatedPrincipalAsync(baseDbContext, userId))
+        {
+            return true;
+        }
+
         // D-L18: an active login whose live sites include a flagged one. A resigned or removed worker has no live
         // site, so its flag is inert until rehire.
         // Without known liveness, a tenant with no flagged site skips the login and SDK lookups altogether.

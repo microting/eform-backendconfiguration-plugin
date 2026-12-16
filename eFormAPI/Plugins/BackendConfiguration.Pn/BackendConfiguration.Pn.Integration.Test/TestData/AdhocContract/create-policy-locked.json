@@ -1,0 +1,22 @@
+{
+  "about": "§9 submit-only rule: the policy is locked for a non-leader, a create with recipients lands in To distribute without them, and §5.2 refuses Reassign and Complete there (only the web Dispatch leaves To distribute)",
+  "given": { "submitOnly": true },
+  "steps": [
+    { "rpc": "GetCreatePolicy",
+      "request": { "propertyId": "${property}" },
+      "expect": { "locked": true, "isLeader": false, "reason": "submit_only" } },
+    { "rpc": "CreateTask",
+      "request": { "title": "Skift pære", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d08" },
+      "capture": { "taskId": "task.id" },
+      "expect": { "task.status": "ADHOC_STATUS_TO_DISTRIBUTE", "task.assignedWorkerIds": { "$len": 0 } } },
+    { "rpc": "Reassign",
+      "request": { "taskId": "${taskId}", "siteIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d09" },
+      "expectError": { "code": "FAILED_PRECONDITION", "message": "invalid_transition" } },
+    { "rpc": "SetCompleted",
+      "request": { "taskId": "${taskId}", "completed": true },
+      "expectError": { "code": "FAILED_PRECONDITION", "message": "invalid_transition" } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.status": "ADHOC_STATUS_TO_DISTRIBUTE", "task.completed": false, "task.assignedWorkerIds": { "$len": 0 } } }
+  ]
+}

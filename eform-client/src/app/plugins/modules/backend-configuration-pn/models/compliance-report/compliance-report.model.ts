@@ -331,7 +331,7 @@ export interface ComplianceReportCaseModel {
    * recursively and turns every ISO-datetime string into a `Date` — it cannot
    * tell an opaque bag from a DTO, so it descends in here too, and an answer
    * stored as a full timestamp arrives as a `Date` (same reality as e.g.
-   * `AdhocTaskHistoryRowModel.completedAt`). Read a cell ONLY through
+   * `AdhocTaskModel.completedAt`). Read a cell ONLY through
    * `complianceAnswerText` (which narrows both shapes to display text) and,
    * for a `CheckBox` column, `complianceAnswerIsChecked` (#1276).
    */

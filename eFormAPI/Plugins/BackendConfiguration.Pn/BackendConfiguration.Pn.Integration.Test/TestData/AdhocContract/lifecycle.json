@@ -1,0 +1,36 @@
+{
+  "about": "§5.2 status and §17.2 events: complete, uncomplete, archive, reopen; GetTask carries one event per change",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Fej gangen", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d06" },
+      "capture": { "taskId": "task.id" },
+      "expect": { "task.status": "ADHOC_STATUS_NEW", "task.completed": false } },
+    { "rpc": "SetCompleted",
+      "request": { "taskId": "${taskId}", "completed": true },
+      "expect": { "task.completed": true, "task.status": "ADHOC_STATUS_DONE", "task.completedBy": "${me}" } },
+    { "rpc": "SetCompleted",
+      "request": { "taskId": "${taskId}", "completed": false },
+      "expect": { "task.completed": false } },
+    { "rpc": "Archive",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.archived": true, "task.status": "ADHOC_STATUS_ARCHIVED" } },
+    { "rpc": "Reopen",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.archived": false } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": {
+        "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_COMPLETED" } },
+        "task.id": "${taskId}"
+      } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_UNCOMPLETED" } } } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_ARCHIVED" } } } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_RESTORED" } } } }
+  ]
+}

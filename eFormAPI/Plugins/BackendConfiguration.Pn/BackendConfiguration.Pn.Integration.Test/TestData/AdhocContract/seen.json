@@ -1,0 +1,14 @@
+{
+  "about": "§13.4 MarkSeen is idempotent; the creator opening its own task logs Seen (WS-K ruling)",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Smør hængsler", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d07" },
+      "capture": { "taskId": "task.id" },
+      "expect": { "task.seenByMe": false } },
+    { "rpc": "MarkSeen", "request": { "taskId": "${taskId}" } },
+    { "rpc": "MarkSeen", "request": { "taskId": "${taskId}" } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.seenByMe": true, "task.events": { "$has": { "type": "ADHOC_EVENT_TYPE_SEEN" } } } }
+  ]
+}

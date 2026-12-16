@@ -62,6 +62,29 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
     private static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
     private static DateTime? Utc(DateTime? d) => d is { } v ? Utc(v) : null;
 
+    /// <summary>A location's name from <paramref name="locations"/> (id → parent and name); "#id" when unknown.</summary>
+    private static string LocationName(IReadOnlyDictionary<int, (int? ParentId, string Name)> locations, int id) =>
+        locations.TryGetValue(id, out var l) ? l.Name : $"#{id}";
+
+    /// <summary>
+    /// The location's ancestors below the root plus itself, joined with <see cref="PathSeparator"/> (ruling 5); bounded
+    /// so a broken parent chain cannot loop. <paramref name="locations"/> should hold removed locations too, so a pen
+    /// deleted since keeps its name.
+    /// </summary>
+    internal static string LocationPath(IReadOnlyDictionary<int, (int? ParentId, string Name)> locations, int locationId)
+    {
+        var path = new List<string> { LocationName(locations, locationId) };
+        var parentId = locations.TryGetValue(locationId, out var self) ? self.ParentId : null;
+        for (var hops = 0; parentId is { } id && locations.TryGetValue(id, out var parent) && hops < locations.Count; hops++)
+        {
+            if (parent.ParentId == null) break;
+            path.Add(parent.Name);
+            parentId = parent.ParentId;
+        }
+        path.Reverse();
+        return string.Join(PathSeparator, path);
+    }
+
     public async Task<TailBiteComplianceReport?> BuildAsync(ComplianceReportRequestModel request)
     {
         int site;
@@ -69,7 +92,7 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         try { site = await access.RequireCallerSiteAsync(); }
         catch (Exception e) when (e is TailBiteForbiddenException or RpcException) { return null; }
 
-        var propertyIds = await ManagedEnabledPropertiesAsync(site, request.PropertyId);
+        var propertyIds = await TailBiteManagedProperties.EnabledAsync(db, site, request.PropertyId);
         if (propertyIds.Count == 0) return null;
 
         var start = ComplianceFutureTaskGuard.UtcFromCopenhagen(request.DateFrom.Date);
@@ -85,7 +108,9 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         if (outbreaks.Count == 0) return new TailBiteComplianceReport([], new TailBiteReportTotals(0, 0, 0, 0, 0, 0));
         var outbreakIds = outbreaks.Select(o => o.Id).ToList();
 
-        // Cancelled registrations stay linked for the audit trail but are neither listed nor counted.
+        // Cancelled registrations stay linked for the audit trail but are neither listed nor counted. Imported rows
+        // (CountUnknown) are listed with their registration but not counted, so this filter is deliberately not Counted():
+        // the sums below apply IsCounted (TailBiteCounting).
         var rows = await TailBiteOutbreakRows.Of(db, outbreakIds)
             .Where(x => x.Registration.CancelledAt == null)
             .OrderBy(x => x.Registration.EffectiveAt).ThenBy(x => x.Registration.Id).ThenBy(x => x.Row.Id)
@@ -126,22 +151,8 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
             .Concat(actions.SelectMany(g => g).Select(a => a.ResponsibleSiteId))
             .Concat(actions.SelectMany(g => g).Where(a => a.DoneBySiteId != null).Select(a => a.DoneBySiteId!.Value)));
 
-        string LocationName(int id) => locations.TryGetValue(id, out var l) ? l.Name : $"#{id}";
-
-        // The location's ancestors below the root plus itself (ruling 5); bounded so a broken parent chain cannot loop.
-        string LocationPath(int locationId)
-        {
-            var path = new List<string> { LocationName(locationId) };
-            var parentId = locations.TryGetValue(locationId, out var self) ? self.ParentId : null;
-            for (var hops = 0; parentId is { } id && locations.TryGetValue(id, out var parent) && hops < locations.Count; hops++)
-            {
-                if (parent.ParentId == null) break;
-                path.Add(parent.Name);
-                parentId = parent.ParentId;
-            }
-            path.Reverse();
-            return string.Join(PathSeparator, path);
-        }
+        string LocationName(int id) => TailBiteComplianceReportService.LocationName(locations, id);
+        string LocationPath(int locationId) => TailBiteComplianceReportService.LocationPath(locations, locationId);
 
         var rowsByOutbreak = rows.ToLookup(x => x.OutbreakId);
         var report = outbreaks.Select(o =>
@@ -150,9 +161,10 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
             var outbreakRegistrations = rowsByOutbreak[o.Id].GroupBy(x => x.Registration.Id).Select(g =>
             {
                 var reg = g.First().Registration;
+                var counted = g.Where(x => x.IsCounted()).ToList();
                 return new TailBiteReportRegistration(reg.Id, Utc(reg.EffectiveAt),
                     string.Join(ListSeparator, g.Select(x => LocationName(x.Row.LocationId)).Distinct()),
-                    g.Sum(x => x.Row.MinorCount), g.Sum(x => x.Row.SevereCount),
+                    counted.Sum(x => x.Row.MinorCount), counted.Sum(x => x.Row.SevereCount),
                     string.Join(ListSeparator, actionTypeNames[reg.Id]), names[reg.SiteId], photos[reg.Id].ToList());
             }).ToList();
             var assessment = assessments.GetValueOrDefault(o.Id);
@@ -173,13 +185,4 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         return new TailBiteComplianceReport(report, totals);
     }
 
-    // PropertyId (or every property when null) ∩ tail biting enabled ∩ the caller a tail-bite manager there — one query;
-    // the manager test is TailBiteAccess.IsManagerAsync's (an active PropertyWorker row with TailBiteManager).
-    private Task<List<int>> ManagedEnabledPropertiesAsync(int site, int? propertyId) =>
-        db.TailBiteProperties.AsNoTracking()
-            .Where(t => t.Enabled && (propertyId == null || t.PropertyId == propertyId))
-            .Where(t => db.PropertyWorkers.Any(pw => pw.PropertyId == t.PropertyId && pw.WorkerId == site
-                                                     && pw.TailBiteManager && pw.WorkflowState != Removed))
-            .Select(t => t.PropertyId).Distinct().OrderBy(id => id)
-            .ToListAsync();
 }

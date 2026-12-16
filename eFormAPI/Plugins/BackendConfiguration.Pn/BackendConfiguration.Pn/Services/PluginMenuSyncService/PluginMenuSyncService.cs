@@ -28,6 +28,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Application.NavigationMenu
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Menu;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Permissions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
 /// <summary>
 /// Adds this plugin's new menu entries to an existing tenant (flutter-chemistry Plan E
@@ -44,6 +45,10 @@ using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Permission
 /// group whose children were all deleted is not recreated for a later child either.
 /// Nothing is written to PluginConfigurationValues (Plan D: a duplicate marker row there
 /// takes the plugin down).</para>
+///
+/// <para>A group may replace a link with the same E2EId (the Halebid group replaced the single "Tail biting" link):
+/// the tenant's link row is turned into the group in place, keeping its place, icon and security groups, and the new
+/// children get the link's security groups. If the admin deleted that link, the group is not added.</para>
 ///
 /// <para>A plugin without any template is a fresh install, which the host's full loader
 /// owns later in the same boot, so the sync leaves it alone.</para>
@@ -127,7 +132,9 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
                 continue;
             }
 
-            var groupWasOffered = links.Count > missing.Count;
+            // A group whose own E2EId has a template was a link once (the old "Tail biting" entry): the tenant had
+            // it, so the group counts as offered.
+            var groupWasOffered = links.Count > missing.Count || offered.Contains(item.E2EId);
             added.AddRange(InTransaction(() => AddChildren(item, missing, plugin.Id, groupWasOffered)));
         }
 
@@ -138,12 +145,13 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     }
 
     /// <summary>
-    /// Gives each top-level menu entry in <paramref name="icons"/> (E2EId to Material Symbols glyph) its icon, and
-    /// returns how many rows it changed. PluginMenuItemModel carries no icon, so the host seeds every plugin entry
-    /// without one. Only a row whose IconName was never set (null) gets the glyph: an icon an admin picked in the menu
-    /// editor stays, and so does a row the editor saved without one. Only root rows: the editor copies a group's
-    /// E2EId onto its children. Runs at every startup after <see cref="Run"/>; on a fresh install the host adds the
-    /// rows later in that boot, so they get their icon at the next startup.
+    /// Gives each menu entry in <paramref name="icons"/> (E2EId to Material Symbols glyph) its icon, and returns how
+    /// many rows it changed. PluginMenuItemModel carries no icon, so the host seeds every plugin entry without one.
+    /// Only a row whose IconName was never set (null) gets the glyph: an icon an admin picked in the menu editor stays,
+    /// and so does a row the editor saved without one. A child that carries its parent's E2EId is skipped: the editor
+    /// copies a group's E2EId onto its children, and the group's glyph is not theirs. Runs at every startup after
+    /// <see cref="Run"/>; on a fresh install the host adds the rows later in that boot, so they get their icon at the
+    /// next startup.
     /// </summary>
     public int ApplyDefaultIcons(string pluginId, IReadOnlyDictionary<string, string> icons)
     {
@@ -156,8 +164,18 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
         var changed = 0;
         foreach (var (e2eId, icon) in icons)
         {
+            // Selected first, then updated by id: MySQL refuses an UPDATE that reads its own table in a subquery.
+            var ids = dbContext.MenuItems
+                .Where(x => x.E2EId == e2eId && x.IconName == null && (x.ParentId == null || x.Parent.E2EId != e2eId))
+                .Select(x => x.Id)
+                .ToList();
+            if (ids.Count == 0)
+            {
+                continue;
+            }
+
             var rows = dbContext.MenuItems
-                .Where(x => x.E2EId == e2eId && x.ParentId == null && x.IconName == null)
+                .Where(x => ids.Contains(x.Id) && x.IconName == null)
                 .ExecuteUpdate(s => s.SetProperty(x => x.IconName, icon));
             if (rows > 0)
             {
@@ -169,6 +187,85 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
 
         return changed;
     }
+
+    /// <summary>Name of the host's built-in admin security group.</summary>
+    internal const string AdminSecurityGroupName = "eForm admins";
+
+    /// <summary>
+    /// Hides the menu entries in <paramref name="e2eIds"/> from non-admins ONCE per tenant, and returns how many rows it
+    /// changed. The host shows a menu row that has no security group to every user, and skips the filter for admins;
+    /// so each row of these entries that has no security group gets the <see cref="AdminSecurityGroupName"/> group.
+    /// <para>
+    /// Once means: <paramref name="markerName"/> in the plugin's PluginConfigurationValues records that it ran, and while
+    /// it is there no menu row is touched again - an admin who later clears or changes the security groups in the menu
+    /// editor keeps that choice. The marker is written after the groups are applied (rows that already had a group
+    /// count as handled), and also when the tenant has no admin security group, so there are no endless retries. It is
+    /// NOT written while the entries have no menu row yet: on a fresh install the host adds the rows later in the same
+    /// boot, so the next startup applies the group.
+    /// </para>
+    /// </summary>
+    public int ApplyAdminOnlyOnce(string pluginId, IReadOnlyList<string> e2eIds, BackendConfigurationPnDbContext pluginDb,
+        string markerName)
+    {
+        var plugin = dbContext.EformPlugins.AsNoTracking().FirstOrDefault(x => x.PluginId == pluginId);
+        if (plugin is not { Status: EnabledStatus } || e2eIds.Count == 0
+            || pluginDb.PluginConfigurationValues.AsNoTracking().Any(x => x.Name == markerName))
+        {
+            return 0;
+        }
+
+        var adminGroupId = dbContext.SecurityGroups.AsNoTracking()
+            .Where(x => x.Name == AdminSecurityGroupName)
+            .OrderBy(x => x.Id)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefault();
+        if (adminGroupId == null)
+        {
+            Console.WriteLine($"PluginMenuSync: no \"{AdminSecurityGroupName}\" security group; {string.Join(", ", e2eIds)} stay visible to every plugin user (not retried)");
+            WriteMarker(pluginDb, markerName);
+            return 0;
+        }
+
+        var wanted = e2eIds.ToList();
+        var rows = dbContext.MenuItems.AsNoTracking()
+            .Where(x => wanted.Contains(x.E2EId))
+            .Select(x => new { x.Id, x.E2EId, HasGroup = dbContext.MenuItemSecurityGroups.Any(g => g.MenuItemId == x.Id) })
+            .ToList();
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        var open = rows.Where(x => !x.HasGroup).ToList();
+        if (open.Count > 0)
+        {
+            dbContext.MenuItemSecurityGroups.AddRange(open.Select(x =>
+                new MenuItemSecurityGroup { MenuItemId = x.Id, SecurityGroupId = adminGroupId.Value }));
+            dbContext.SaveChanges();
+            open.ForEach(x => Console.WriteLine($"PluginMenuSync made menu item {x.E2EId} admin only"));
+        }
+
+        WriteMarker(pluginDb, markerName);
+        return open.Count;
+    }
+
+    /// <summary>
+    /// Inserts the marker row unless one exists, in one statement: PluginConfigurationValues.Name has no unique index,
+    /// and a duplicate name makes BasePn's PluginConfigurationProvider throw at load (same pattern as
+    /// CalendarConfigurationBackfillService).
+    /// </summary>
+    private static void WriteMarker(BackendConfigurationPnDbContext pluginDb, string markerName) =>
+        pluginDb.Database.ExecuteSqlRaw(
+            @"INSERT INTO `PluginConfigurationValues`
+                  (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`,
+                   `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
+              SELECT {0}, 'true', {1}, {1}, 1, {2}, 1, 0 FROM DUAL
+              WHERE NOT EXISTS (
+                  SELECT 1 FROM `PluginConfigurationValues` `existing`
+                  WHERE `existing`.`Name` = {0})",
+            markerName,
+            DateTime.UtcNow,
+            Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Created);
 
     private List<string> AddChildren(PluginMenuItemModel group, List<PluginMenuItemModel> children, int pluginRowId,
         bool groupWasOffered)
@@ -188,6 +285,17 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
             .Select(x => (int?)x.Id)
             .FirstOrDefault();
         var written = new List<string>();
+        var inheritedSecurityGroups = new List<int>();
+        if (groupId == null && ConvertFormerLink(group, pluginRowId) is { } former)
+        {
+            // The tenant still has the link this group replaces: it becomes the group, and its pages are visible to
+            // whoever saw the link.
+            groupId = former;
+            inheritedSecurityGroups = dbContext.MenuItemSecurityGroups.Where(x => x.MenuItemId == former)
+                .Select(x => x.SecurityGroupId).ToList();
+            written.Add(group.E2EId);
+        }
+
         if (groupId == null)
         {
             if (groupWasOffered)
@@ -216,7 +324,14 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
         foreach (var child in children)
         {
             MakeRoomAt(groupId.Value, child.Position);
-            AddLink(child, pluginRowId, groupId, child.Position);
+            var childId = AddLink(child, pluginRowId, groupId, child.Position);
+            if (inheritedSecurityGroups.Count > 0)
+            {
+                dbContext.MenuItemSecurityGroups.AddRange(inheritedSecurityGroups.Select(securityGroupId =>
+                    new MenuItemSecurityGroup { MenuItemId = childId, SecurityGroupId = securityGroupId }));
+                dbContext.SaveChanges();
+            }
+
             written.Add(child.E2EId);
         }
 
@@ -241,9 +356,35 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     private bool TemplateExists(string e2eId, int pluginRowId) =>
         dbContext.MenuTemplates.Any(x => x.E2EId == e2eId && x.EformPluginId == pluginRowId);
 
-    private void AddLink(PluginMenuItemModel item, int pluginRowId, int? parentId, int position)
+    /// <summary>
+    /// Turns the plugin's own link row that <paramref name="group"/> replaces (same E2EId, its template that E2EId) into
+    /// the Dropdown row, in place: same id, parent, position, icon, names and security groups. Returns its id, or null
+    /// when the tenant has no such row. A row an admin made (no template of this plugin) is never touched.
+    /// </summary>
+    private int? ConvertFormerLink(PluginMenuItemModel group, int pluginRowId)
     {
-        dbContext.MenuItems.Add(new MenuItem
+        var former = dbContext.MenuItems
+            .Where(x => x.E2EId == group.E2EId && x.Type == MenuItemTypeEnum.Link
+                        && x.MenuTemplate.E2EId == group.E2EId && x.MenuTemplate.EformPluginId == pluginRowId)
+            .OrderBy(x => x.Id)
+            .FirstOrDefault();
+        if (former == null)
+        {
+            return null;
+        }
+
+        // The template stays: it is the "offered" marker, and the menu editor keeps offering it.
+        former.Type = MenuItemTypeEnum.Dropdown;
+        former.Name = "Dropdown";
+        former.Link = group.Link;
+        former.MenuTemplateId = null;
+        dbContext.SaveChanges();
+        return former.Id;
+    }
+
+    private int AddLink(PluginMenuItemModel item, int pluginRowId, int? parentId, int position)
+    {
+        var row = new MenuItem
         {
             Name = item.Name,
             E2EId = item.E2EId,
@@ -253,8 +394,10 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
             ParentId = parentId,
             MenuTemplate = AddTemplate(item.MenuTemplate, pluginRowId),
             Translations = item.Translations.Select(ToItemTranslation).ToList()
-        });
+        };
+        dbContext.MenuItems.Add(row);
         dbContext.SaveChanges();
+        return row.Id;
     }
 
     private MenuTemplate AddTemplate(PluginMenuTemplateModel model, int pluginRowId)

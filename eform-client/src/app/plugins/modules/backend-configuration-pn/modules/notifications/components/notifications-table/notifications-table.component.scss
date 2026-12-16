@@ -1,0 +1,316 @@
+// Theme tokens only (light and dark). Chips follow the mockup's colours.
+//
+// The outcome colours, inherited by the shared device panel too: --nt-ok (accepted, done), --nt-warn (pruned,
+// expired) and --nt-ok-icon (the green icon on the accepted chip's success surface). Each reaches 3:1 on its
+// background in light and dark:
+// - --status-success is #2e7d32 in workspace dark: fine on the dark row (3.6:1) but 2.4:1 on the dark success surface,
+//   so the chip's icon follows its text there (as in compliance-overview-view).
+// - --status-afventer-bg (#f9a825) is 2.0:1 on white; --text-warning-dark is amber in both modes (#92400e light,
+//   #fcd34d / #f9a825 dark) and at least 7:1.
+:host {
+  display: block;
+  --nt-ok: var(--status-success);
+  --nt-ok-icon: var(--nt-ok);
+  --nt-warn: var(--text-warning-dark);
+}
+
+:host-context(body.theme-workspace.theme-dark) {
+  --nt-ok-icon: currentColor;
+}
+
+.nt-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nt-muted {
+  color: var(--md-on-surface-variant);
+  font-size: 13px;
+}
+
+.nt-title {
+  font-weight: 700;
+}
+
+.nt-body {
+  color: var(--md-on-surface-variant);
+  font-size: 13px;
+  max-width: 36ch;
+}
+
+:host ::ng-deep .nt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+
+  .mat-icon {
+    font-size: 15px;
+    width: 15px;
+    height: 15px;
+  }
+}
+
+:host ::ng-deep {
+  // Mockup colours: accepted green, waiting blue, expired amber, failed red. The text keeps the theme's on-surface
+  // colour for contrast; the icon carries the tone (both tokens are defined per theme).
+  .nt-chip--sent {
+    background: var(--surface-success-light);
+    color: var(--md-on-surface);
+
+    .mat-icon {
+      color: var(--nt-ok-icon);
+    }
+  }
+
+  .nt-chip--planned {
+    background: var(--surface-info-light);
+    color: var(--md-on-surface);
+
+    .mat-icon {
+      color: var(--md-primary);
+    }
+  }
+
+  .nt-chip--sending {
+    background: var(--md-primary-container);
+    color: var(--md-on-surface);
+  }
+
+  .nt-chip--failed {
+    background: var(--md-alert);
+    color: var(--md-on-primary);
+  }
+
+  .nt-chip--expired {
+    background: var(--surface-warning-light);
+    color: var(--text-warning-dark);
+  }
+
+  .nt-chip--withdrawn,
+  .nt-chip--cancelled {
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface);
+  }
+
+  // Error codes and the expansion's muted line, also inside the shared device-answers panel.
+  .nt-code {
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    font-size: 12px;
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface);
+    border: 1px solid var(--md-outline);
+    padding: 1px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .nt-exp-empty {
+    margin: 0;
+    font-size: 13px;
+    color: var(--md-on-surface-variant);
+  }
+}
+
+.nt-code-row {
+  margin-top: 4px;
+}
+
+// The type cell and the device dots, shared with the send log (it includes this stylesheet).
+.sl-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: var(--md-primary);
+  }
+}
+
+.sl-kind--silent,
+.sl-kind--silent .mat-icon {
+  color: var(--md-on-surface-variant);
+}
+
+.sl-devs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.sl-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sl-dot--ok {
+  background: var(--nt-ok);
+}
+
+.sl-dot--err {
+  background: var(--md-alert);
+}
+
+.sl-dot--warn {
+  background: var(--nt-warn);
+}
+
+.sl-dot--none {
+  border: 2px solid var(--md-on-surface-variant);
+}
+
+.nt-exp {
+  padding: 16px 20px;
+  background: var(--md-surface-container);
+
+  h4 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+}
+
+// The overview row's expansion (mockup): "Firebase answer per device" on the left, the timeline on the right; one
+// column on a phone.
+.nt-exp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 32px;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.nt-tl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    position: relative;
+    padding: 0 0 14px 26px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 6px;
+      top: 14px;
+      bottom: -2px;
+      width: 2px;
+      background: var(--md-outline);
+    }
+
+    &:last-child::before {
+      display: none;
+    }
+  }
+}
+
+// Timeline dots: done = green, warning (pruned, expired, waiting too long) = amber, failure = red, not happened yet =
+// a thin grey outline. Colours come from the --nt-* tokens at the top of this file.
+.nt-pin {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--md-surface);
+  border: 3px solid var(--nt-ok);
+}
+
+.nt-tl-err .nt-pin {
+  border-color: var(--md-alert);
+}
+
+.nt-tl-warn .nt-pin {
+  border-color: var(--nt-warn);
+}
+
+.nt-tl-future .nt-pin {
+  border-width: 2px;
+  border-color: var(--md-on-surface-variant);
+}
+
+.nt-when {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-what {
+  font-weight: 700;
+}
+
+// One scroll container for the whole grid: mtx-grid scrolls the table alone, so on a narrow screen its horizontal
+// scrollbar sat between the header and the empty state. Let the grid content scroll instead, and keep the empty
+// state in view while it does.
+:host ::ng-deep .mtx-grid-content {
+  .mat-table-container {
+    overflow: visible;
+  }
+
+  .mtx-grid-no-result {
+    position: sticky;
+    left: 0;
+  }
+}
+
+:host ::ng-deep .mat-mdc-paginator {
+  // Material's paginator buttons are "disabled interactive" (aria-disabled, not :disabled), which the workspace
+  // theme's :disabled style does not reach: with one page, first/previous/next/last looked enabled.
+  .mat-mdc-icon-button.mat-mdc-button-disabled {
+    --nt-disabled-text: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+    color: var(--nt-disabled-text);
+    border-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+    cursor: default;
+
+    &::before {
+      color: var(--nt-disabled-text);
+    }
+  }
+
+  // Narrow screens: the buttons wrap under "Page 1 of 1" instead of running off the card.
+  .mat-mdc-paginator-range-actions {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .mat-mdc-paginator-range-label {
+    white-space: nowrap;
+  }
+}
+
+// The whole row opens its timeline (mockup): pointer, hover and an "open" background while the expansion below it is
+// expanded. mtx-grid's expansion rows are separate <tr>s, so the open state is read from the next sibling.
+:host ::ng-deep tr.mat-mdc-row:not(.mtx-grid-expansion) {
+  cursor: pointer;
+
+  &:hover td {
+    background: var(--md-surface-container);
+  }
+
+  &:has(+ tr.mtx-grid-expansion.expanded) td {
+    background: var(--primary-light);
+  }
+}
+
+.nt-expand .mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  color: var(--md-on-surface-variant);
+}

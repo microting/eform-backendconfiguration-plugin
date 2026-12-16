@@ -1,0 +1,17 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "ComplianceExportFileModel",
+    "Content": [
+      "<BOM>SubReport;CaseId;Property;DoneBy;CompletedDate;Area;Images;Bemærkning;Måleraflæsning;Utæt;Initialer\r",
+      ";case:Tue w1;Testgården;Mads Medarbejder;Tue w1;Aflæs vandmåler;;\"Alt i orden; \"\"æøå\"\"\";1234.5;x;MM\r",
+      ";case:Tue w2;Testgården;Mads Medarbejder;Tue w2;Aflæs vandmåler;;;;;MM\r",
+      ";case:Tue w3;Testgården;;;Aflæs vandmåler;;;;;\r",
+      ""
+    ],
+    "FileName": "ComplianceReport-Testgården-All-Mon w1-Sun w4.csv",
+    "MimeType": "text/csv"
+  },
+  "Success": true
+}

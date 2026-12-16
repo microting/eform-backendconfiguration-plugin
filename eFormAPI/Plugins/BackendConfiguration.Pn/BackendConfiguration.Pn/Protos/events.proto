@@ -118,6 +118,11 @@ message GetServerInfoResponse {
   // "request_id", "get_event", "event_version". Clients must test for the
   // capability, not compare contract_version.
   repeated string capabilities = 2;
+  // Lowest Compliance app version (major.minor.patch) this customer accepts
+  // on Android / iOS. Empty = no minimum. Only meaningful when capabilities
+  // contains "app_version_policy".
+  string min_app_version_android = 3;
+  string min_app_version_ios = 4;
 }
 
 // contract_version 1. Identifies one occurrence on the wire.

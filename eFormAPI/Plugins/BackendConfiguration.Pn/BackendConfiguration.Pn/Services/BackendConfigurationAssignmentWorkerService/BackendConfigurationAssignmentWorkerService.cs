@@ -24,11 +24,14 @@ SOFTWARE.
 
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models;
+using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.Leder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers.PluginDbOptions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.eFormCaseTemplateBase.Infrastructure.Data;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
@@ -67,7 +70,9 @@ public class BackendConfigurationAssignmentWorkerService(
     // #1384 — optional so the fixtures that build this by hand keep working.
     Services.TaskTranslation.ITaskTranslationFiller taskTranslationFiller = null,
     // Live-update hints (package 10); optional for the same reason.
-    Services.LiveChanges.ILiveChanges liveChanges = null)
+    Services.LiveChanges.ILiveChanges liveChanges = null,
+    // The customer's minimum Compliance version per platform; optional like the two above.
+    IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null)
     : IBackendConfigurationAssignmentWorkerService
 {
     // How long the workers list waits for Microting's unit versions; a slower refresh
@@ -562,6 +567,18 @@ public class BackendConfigurationAssignmentWorkerService(
                 })
                 .ToListAsync().ConfigureAwait(false);
 
+            // The stored address, before the blanking below: the login read-back and the app versions resolve by it (a
+            // phone-only worker stores its login's synthetic address), never by phone.
+            var storedEmailBySiteId = deviceUsers.GroupBy(x => x.SiteId)
+                .ToDictionary(g => g.Key, g => g.First().WorkerEmail);
+
+            // A worker without an address lists "" - never the phone-only synthetic address (spec D.19).
+            foreach (var deviceUser in deviceUsers.Where(x =>
+                         string.IsNullOrEmpty(x.WorkerEmail) || PhoneOnlyLogin.IsSynthetic(x.WorkerEmail)))
+            {
+                deviceUser.WorkerEmail = "";
+            }
+
             var timeRegistrationEnabledSites =await
                 timePlanningDbContext.AssignedSites.Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).ToListAsync().ConfigureAwait(false);
 
@@ -583,10 +600,11 @@ public class BackendConfigurationAssignmentWorkerService(
                 .GroupBy(x => (int)x.SiteId!)
                 .ToDictionary(g => g.Key, g => g.First());
 
-            var appUsersByEmail = await LoadAppUsersByEmail(deviceUsers).ConfigureAwait(false);
+            var appUsersByEmail = await LoadAppUsersByEmail(storedEmailBySiteId.Values).ConfigureAwait(false);
             var chemistrySiteIds = await LoadChemistryAccess(siteIds).ConfigureAwait(false);
             var halebidSiteIds = await LoadHalebidAccess(siteIds).ConfigureAwait(false);
             var installReports = await LoadInstallReports(siteIds).ConfigureAwait(false);
+            var settings = appSettings?.Value;
 
             // Leder read-back: the flag of each row's own site, one query per list.
             var canSetLeder = userService.IsAdmin();
@@ -692,7 +710,8 @@ public class BackendConfigurationAssignmentWorkerService(
                                                                   && workerTagIds.Contains(wt.TagId)))
                     .CountAsync().ConfigureAwait(false);
 
-                await ReadBackLoginAsync(deviceUserModel, adminRoleLoginIds).ConfigureAwait(false);
+                await ReadBackLoginAsync(deviceUserModel, storedEmailBySiteId.GetValueOrDefault(deviceUserModel.SiteId),
+                    adminRoleLoginIds).ConfigureAwait(false);
 
                 // deviceUserModel.IsBackendUser = deviceUserModel.IsLocked;
 
@@ -709,9 +728,10 @@ public class BackendConfigurationAssignmentWorkerService(
                 deviceUserModel.WorkOrderCases = workOrderCases;
                 deviceUserModel.HasWorkOrdersAssigned = workOrderCases.Count > 0;
 
-                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail, deviceUserModel.WorkerEmail),
+                FillAppInstalls(deviceUserModel, unit, FindAppUser(appUsersByEmail,
+                        storedEmailBySiteId.GetValueOrDefault(deviceUserModel.SiteId)),
                     appId => installReports.GetValueOrDefault((deviceUserModel.SiteId, appId)),
-                    chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId));
+                    chemistrySiteIds.Contains(deviceUserModel.SiteId), halebidSiteIds.Contains(deviceUserModel.SiteId), settings);
             }
 
             if (requestModel.PropertyIds != null)
@@ -776,18 +796,26 @@ public class BackendConfigurationAssignmentWorkerService(
     /// query per row, as before; the admin-role set is loaded once per page by the caller. Without a listed address or a
     /// resolved login these stay false. IsLeader is the site's flag and is set by the caller.
     /// </summary>
-    private async Task ReadBackLoginAsync(DeviceUserModel deviceUserModel, HashSet<int> adminRoleLoginIds)
+    /// <param name="storedEmail">The worker's stored address before the list blanks it (a phone-only worker stores its
+    /// login's synthetic address). The login is resolved by it only - never by phone, which could be another worker's
+    /// login - so "Set password" (HasLogin/LoginKey) always targets this worker's own login.</param>
+    private async Task ReadBackLoginAsync(DeviceUserModel deviceUserModel, string? storedEmail,
+        HashSet<int> adminRoleLoginIds)
     {
-        if (!LederSaveRules.IsListedLoginAddress(deviceUserModel.WorkerEmail))
+        // Read-only lookup: IUserService.GetByUsernameAsync renames and saves a login it finds only by e-mail, so a list
+        // load would mutate logins (and let a non-admin rename a Leder's username).
+        var user = await BackendConfigurationAssignmentWorkerServiceHelper
+            .FindLoginByStoredAddressAsync(userManager, storedEmail).ConfigureAwait(false);
+        if (user == null)
         {
             return;
         }
 
-        // Read-only lookup: IUserService.GetByUsernameAsync renames and saves a login it finds only by e-mail, so a list
-        // load would mutate logins (and let a non-admin rename a Leder's username).
-        var user = await BackendConfigurationAssignmentWorkerServiceHelper
-            .FindLoginByStoredAddressAsync(userManager, deviceUserModel.WorkerEmail).ConfigureAwait(false);
-        if (user == null)
+        deviceUserModel.HasLogin = true;
+        deviceUserModel.LoginKey = PhoneOnlyLogin.IsSynthetic(user.Email) ? user.Email : user.UserName;
+
+        // A placeholder address lists no login: only "Set password" is read back for it, as on stable.
+        if (!LederSaveRules.IsListedLoginAddress(storedEmail))
         {
             return;
         }
@@ -825,10 +853,9 @@ public class BackendConfigurationAssignmentWorkerService(
     /// <c>IUserService.GetByUsernameAsync</c> matches: UserName first, then Email,
     /// case-insensitively like the MySQL collation.
     /// </summary>
-    private async Task<AppUserLookup> LoadAppUsersByEmail(List<DeviceUserModel> deviceUsers)
+    private async Task<AppUserLookup> LoadAppUsersByEmail(IEnumerable<string?> storedEmails)
     {
-        var emails = deviceUsers
-            .Select(x => x.WorkerEmail)
+        var emails = storedEmails
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct()
             .ToList();
@@ -911,7 +938,7 @@ public class BackendConfigurationAssignmentWorkerService(
 
     /// <summary>The newest install report (ReportInstall, #1335) of one app on one worker.</summary>
     private sealed record InstallReport(string Version, string Model, string Manufacturer, string OsVersion,
-        DateTime? LastSeenAt);
+        DateTime? LastSeenAt, string Platform);
 
     /// <summary>
     /// The apps that report through ReportInstall, by the app_id they send. Time and Archive
@@ -931,7 +958,7 @@ public class BackendConfigurationAssignmentWorkerService(
                         && ReportingAppIds.Contains(t.AppId)
                         && t.WorkflowState != Constants.WorkflowStates.Removed
                         && !string.IsNullOrEmpty(t.AppVersion))
-            .Select(t => new { t.SdkSiteId, t.AppId, t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt })
+            .Select(t => new { t.SdkSiteId, t.AppId, t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt, t.Platform })
             .ToListAsync().ConfigureAwait(false);
 
         return rows
@@ -941,7 +968,7 @@ public class BackendConfigurationAssignmentWorkerService(
                 g =>
                 {
                     var t = g.MaxBy(x => x.LastSeenAt)!;
-                    return new InstallReport(t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt);
+                    return new InstallReport(t.AppVersion, t.DeviceModel, t.DeviceManufacturer, t.OsVersion, t.LastSeenAt, t.Platform);
                 });
     }
 
@@ -951,7 +978,22 @@ public class BackendConfigurationAssignmentWorkerService(
         Version = NullIfBlank(report?.Version),
         Model = NullIfBlank(report?.Model),
         Manufacturer = NullIfBlank(report?.Manufacturer),
-        OsVersion = NullIfBlank(report?.OsVersion)
+        OsVersion = NullIfBlank(report?.OsVersion),
+        Platform = NormalizePlatform(report?.Platform)
+    };
+
+    private static string NormalizePlatform(string platform) => platform?.Trim().ToLowerInvariant() switch
+    {
+        "android" => "android",
+        "ios" => "ios",
+        _ => null
+    };
+
+    private static string MinimumFor(string platform, BackendConfigurationBaseSettings settings) => platform switch
+    {
+        "android" => NullIfBlank(settings?.MinAppVersionAndroid)?.Trim(),
+        "ios" => NullIfBlank(settings?.MinAppVersionIos)?.Trim(),
+        _ => null
     };
 
     private static AppInstallModel FromUnit(Microting.eForm.Infrastructure.Data.Entities.Unit unit) => new()
@@ -969,7 +1011,8 @@ public class BackendConfigurationAssignmentWorkerService(
     /// </summary>
     private static void FillAppInstalls(DeviceUserModel deviceUserModel,
         Microting.eForm.Infrastructure.Data.Entities.Unit unit, AppUserVersions appUser,
-        Func<string, InstallReport> reportFor, bool chemistryAccess, bool halebidAccess)
+        Func<string, InstallReport> reportFor, bool chemistryAccess, bool halebidAccess,
+        BackendConfigurationBaseSettings settings)
     {
         // Compliance has no per-worker switch: every device user can use it, through the
         // email login (active EformUser + non-resigned Worker, see GrpcSiteResolver) or,
@@ -982,6 +1025,10 @@ public class BackendConfigurationAssignmentWorkerService(
                              || complianceReport.LastSeenAt >= unit.UpdatedAt);
         var complianceInstall = reportWins ? FromReport(true, complianceReport) : FromUnit(unit);
         deviceUserModel.ComplianceApp = WithLatest(complianceInstall, AppLatestVersions.Compliance);
+        // Only an install that reported its platform can be judged; the legacy Unit row has none.
+        deviceUserModel.ComplianceApp.MinimumVersion = MinimumFor(complianceInstall.Platform, settings);
+        deviceUserModel.ComplianceApp.BelowMinimum =
+            AppLatestVersions.IsOutdated(complianceInstall.Version, deviceUserModel.ComplianceApp.MinimumVersion);
 
         deviceUserModel.AdHocApp = WithLatest(
             FromReport(deviceUserModel.TaskManagementEnabled == true, reportFor(DeviceAppIds.Adhoc)), AppLatestVersions.Adhoc);

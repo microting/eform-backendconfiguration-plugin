@@ -1075,7 +1075,7 @@ export class CalendarContainerComponent implements OnInit, OnDestroy {
     // current week lands on today ("dags dato") rather than Monday — the
     // user expects to see the current day, not the start of the week.
     // Schedule keeps Monday even on the current week (locked by e2e H3
-    // in r/calendar-ui-enhancements.spec.ts; the current-week day case
+    // in zb/calendar-ui-enhancements-toolbar.spec.ts; the current-week day case
     // is locked by H5).
     if (viewMode !== 'week' && viewMode !== 'month' && this.viewMode === 'week') {
       const monday = this.getMondayOfWeek(new Date(this.currentDate));

@@ -163,3 +163,13 @@ export async function holdApiGetRequests(
     },
   };
 }
+
+/**
+ * Waits for the running CSS transitions to end, before a screenshot. Chips transition their background-color for
+ * 0.18 s but switch their text colour at once, so a capture right after a click (or a theme swap) shows white text
+ * on the old grey background.
+ */
+export async function settleTransitions(page: Page): Promise<void> {
+  await page.evaluate(() => Promise.allSettled(
+    document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+}

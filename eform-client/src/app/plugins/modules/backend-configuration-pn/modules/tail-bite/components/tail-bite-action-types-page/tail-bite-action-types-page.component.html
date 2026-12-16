@@ -1,6 +1,5 @@
 <mat-card class="p-3 w-100" style="max-width: 720px">
-  <h3 class="m-0">{{ 'Action types' | translate }}</h3>
-  <p class="mt-2">{{ 'The actions workers can tick when they register bites.' | translate }}</p>
+  <p class="mt-0">{{ 'The actions workers can tick when they register bites.' | translate }}</p>
   <div *ngFor="let a of actionTypes" class="d-flex flex-row align-items-center justify-content-between py-2"
        [id]="'tailBiteActionTypeRow-' + a.id">
     <span>{{ a.name }}</span>

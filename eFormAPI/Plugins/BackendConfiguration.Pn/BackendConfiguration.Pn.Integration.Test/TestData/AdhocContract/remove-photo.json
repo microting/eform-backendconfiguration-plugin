@@ -1,0 +1,14 @@
+{
+  "about": "§10.3 RemovePhoto: a photo id the task does not have is NOT_FOUND (an upload+remove needs the streaming UploadPhoto, out of the scenes' scope)",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Udskift lampe", "propertyId": "${property}", "assignedWorkerIds": ["${me}"], "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d13" },
+      "capture": { "taskId": "task.id" } },
+    { "rpc": "RemovePhoto",
+      "request": { "taskId": "${taskId}", "photoId": "999999999" },
+      "expectError": { "code": "NOT_FOUND" } },
+    { "rpc": "RemovePhoto",
+      "request": { "taskId": "999999999", "photoId": "999999999" },
+      "expectError": { "code": "NOT_FOUND" } }
+  ]
+}

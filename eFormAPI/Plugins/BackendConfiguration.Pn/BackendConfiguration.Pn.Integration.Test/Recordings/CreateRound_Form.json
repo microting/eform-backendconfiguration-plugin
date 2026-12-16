@@ -1,0 +1,286 @@
+{
+  "$type": "ReplyElement",
+  "CaseType": "",
+  "CheckListFolderName": null,
+  "Color": null,
+  "Custom": "",
+  "DisplayOrder": 0,
+  "DocxExportEnabled": false,
+  "DoneAt": "<no time>",
+  "DoneById": 0,
+  "DownloadEntities": false,
+  "ElementList": [
+    {
+      "$type": "CheckListValue",
+      "ApprovalEnabled": false,
+      "DataItemGroupList": [],
+      "DataItemList": [
+        {
+          "$type": "Field",
+          "Color": "e8eaf6",
+          "Description": {
+            "$type": "CDataValue",
+            "CDataWrapper": [
+              "<![CDATA[Hjælp til Bemærkning]]>"
+            ],
+            "InderValue": "Hjælp til Bemærkning"
+          },
+          "DisplayOrder": 0,
+          "Dummy": false,
+          "EntityGroupId": null,
+          "FieldType": "Text",
+          "FieldValue": null,
+          "FieldValues": [
+            {
+              "$type": "FieldValue",
+              "Accuracy": null,
+              "Altitude": null,
+              "Color": "e8eaf6",
+              "Date": null,
+              "DateOfDoing": "<no time>",
+              "Description": {
+                "$type": "CDataValue",
+                "CDataWrapper": [
+                  "<![CDATA[]]>"
+                ],
+                "InderValue": null
+              },
+              "DisplayOrder": 1,
+              "Dummy": false,
+              "FieldId": "field:Bemærkning",
+              "FieldType": "Text",
+              "Heading": null,
+              "Id": "answer:Bemærkning in Tue w1",
+              "KeyValuePairList": null,
+              "Label": null,
+              "Latitude": null,
+              "Longitude": null,
+              "Mandatory": false,
+              "MicrotingUuid": null,
+              "OriginalId": "1",
+              "ReadOnly": false,
+              "UploadedData": null,
+              "UploadedDataObj": null,
+              "Value": null,
+              "ValueReadable": null
+            }
+          ],
+          "Id": "field:Bemærkning",
+          "KeyValuePairList": null,
+          "Label": "Bemærkning",
+          "Mandatory": false,
+          "OriginalId": null,
+          "ReadOnly": false
+        },
+        {
+          "$type": "Field",
+          "Color": "e8eaf6",
+          "Description": {
+            "$type": "CDataValue",
+            "CDataWrapper": [
+              "<![CDATA[Hjælp til Måleraflæsning]]>"
+            ],
+            "InderValue": "Hjælp til Måleraflæsning"
+          },
+          "DisplayOrder": 0,
+          "Dummy": false,
+          "EntityGroupId": null,
+          "FieldType": "Number",
+          "FieldValue": "0",
+          "FieldValues": [
+            {
+              "$type": "FieldValue",
+              "Accuracy": null,
+              "Altitude": null,
+              "Color": "e8eaf6",
+              "Date": null,
+              "DateOfDoing": "<no time>",
+              "Description": {
+                "$type": "CDataValue",
+                "CDataWrapper": [
+                  "<![CDATA[]]>"
+                ],
+                "InderValue": null
+              },
+              "DisplayOrder": 2,
+              "Dummy": false,
+              "FieldId": "field:Måleraflæsning",
+              "FieldType": "Number",
+              "Heading": null,
+              "Id": "answer:Måleraflæsning in Tue w1",
+              "KeyValuePairList": null,
+              "Label": null,
+              "Latitude": null,
+              "Longitude": null,
+              "Mandatory": false,
+              "MicrotingUuid": null,
+              "OriginalId": "2",
+              "ReadOnly": false,
+              "UploadedData": null,
+              "UploadedDataObj": null,
+              "Value": "",
+              "ValueReadable": ""
+            }
+          ],
+          "Id": "field:Måleraflæsning",
+          "KeyValuePairList": null,
+          "Label": "Måleraflæsning",
+          "Mandatory": false,
+          "OriginalId": null,
+          "ReadOnly": false
+        },
+        {
+          "$type": "Field",
+          "Color": "e8eaf6",
+          "Description": {
+            "$type": "CDataValue",
+            "CDataWrapper": [
+              "<![CDATA[Hjælp til Utæt]]>"
+            ],
+            "InderValue": "Hjælp til Utæt"
+          },
+          "DisplayOrder": 0,
+          "Dummy": false,
+          "EntityGroupId": null,
+          "FieldType": "CheckBox",
+          "FieldValue": "False",
+          "FieldValues": [
+            {
+              "$type": "FieldValue",
+              "Accuracy": null,
+              "Altitude": null,
+              "Color": "e8eaf6",
+              "Date": null,
+              "DateOfDoing": "<no time>",
+              "Description": {
+                "$type": "CDataValue",
+                "CDataWrapper": [
+                  "<![CDATA[]]>"
+                ],
+                "InderValue": null
+              },
+              "DisplayOrder": 3,
+              "Dummy": false,
+              "FieldId": "field:Utæt",
+              "FieldType": "CheckBox",
+              "Heading": null,
+              "Id": "answer:Utæt in Tue w1",
+              "KeyValuePairList": null,
+              "Label": null,
+              "Latitude": null,
+              "Longitude": null,
+              "Mandatory": false,
+              "MicrotingUuid": null,
+              "OriginalId": "3",
+              "ReadOnly": false,
+              "UploadedData": null,
+              "UploadedDataObj": null,
+              "Value": null,
+              "ValueReadable": null
+            }
+          ],
+          "Id": "field:Utæt",
+          "KeyValuePairList": null,
+          "Label": "Utæt",
+          "Mandatory": false,
+          "OriginalId": null,
+          "ReadOnly": false
+        },
+        {
+          "$type": "Field",
+          "Color": "e8eaf6",
+          "Description": {
+            "$type": "CDataValue",
+            "CDataWrapper": [
+              "<![CDATA[Hjælp til Initialer]]>"
+            ],
+            "InderValue": "Hjælp til Initialer"
+          },
+          "DisplayOrder": 0,
+          "Dummy": false,
+          "EntityGroupId": null,
+          "FieldType": "Text",
+          "FieldValue": null,
+          "FieldValues": [
+            {
+              "$type": "FieldValue",
+              "Accuracy": null,
+              "Altitude": null,
+              "Color": "e8eaf6",
+              "Date": null,
+              "DateOfDoing": "<no time>",
+              "Description": {
+                "$type": "CDataValue",
+                "CDataWrapper": [
+                  "<![CDATA[]]>"
+                ],
+                "InderValue": null
+              },
+              "DisplayOrder": 4,
+              "Dummy": false,
+              "FieldId": "field:Initialer",
+              "FieldType": "Text",
+              "Heading": null,
+              "Id": "answer:Initialer in Tue w1",
+              "KeyValuePairList": null,
+              "Label": null,
+              "Latitude": null,
+              "Longitude": null,
+              "Mandatory": true,
+              "MicrotingUuid": null,
+              "OriginalId": "4",
+              "ReadOnly": false,
+              "UploadedData": null,
+              "UploadedDataObj": null,
+              "Value": null,
+              "ValueReadable": null
+            }
+          ],
+          "Id": "field:Initialer",
+          "KeyValuePairList": null,
+          "Label": "Initialer",
+          "Mandatory": true,
+          "OriginalId": null,
+          "ReadOnly": false
+        }
+      ],
+      "Description": {
+        "$type": "CDataValue",
+        "CDataWrapper": [
+          "<![CDATA[Udfyldes ved måleren]]>"
+        ],
+        "InderValue": "Udfyldes ved måleren"
+      },
+      "DisplayOrder": 0,
+      "DoneButtonEnabled": true,
+      "ExtraComments": [],
+      "ExtraFieldsEnabled": false,
+      "ExtraPictures": [],
+      "ExtraRecordings": [],
+      "Id": "form:Vandform, page 1",
+      "Label": "Vandform",
+      "OriginalId": "1",
+      "PinkBarText": null,
+      "QuickSyncEnabled": false,
+      "ReviewEnabled": false,
+      "Status": "not_checked"
+    }
+  ],
+  "EnableQuickSync": false,
+  "EndDate": "<no time>",
+  "EndDateString": "<no time>",
+  "FastNavigation": false,
+  "Id": "form:Vandform",
+  "JasperExportEnabled": false,
+  "Label": "Vandform",
+  "Language": null,
+  "ManualSync": false,
+  "MicrotingUId": null,
+  "MultiApproval": false,
+  "OriginalId": null,
+  "Repeated": 1,
+  "SiteMicrotingUuid": "cloudSite:Mads Medarbejder",
+  "StartDate": "<no time>",
+  "StartDateString": "<no time>",
+  "UnitId": 0
+}

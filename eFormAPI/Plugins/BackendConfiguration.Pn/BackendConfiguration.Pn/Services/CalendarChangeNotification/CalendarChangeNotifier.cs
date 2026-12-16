@@ -6,9 +6,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Services.PushNotificationService;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 
 /// <summary>
 /// Turns a <see cref="CalendarChangeBatch"/> into silent FCM wake-ups for the
@@ -196,10 +199,18 @@ public class CalendarChangeNotifier(
     /// The empty title and body are the payload contract, not a placeholder:
     /// they are what make <c>PushNotificationService</c> omit the Notification
     /// block and send a data-only, content-available wake-up.
+    ///
+    /// The log subject makes the send log count it: a silent kind, so it only
+    /// adds to the site's daily count and writes no dispatch row of its own.
     /// </summary>
     private static Task SendSilentAsync(
         IPushNotificationService push, int siteId, Dictionary<string, string> data)
     {
-        return push.SendToSiteAsync(siteId, string.Empty, string.Empty, data);
+        return push.SendToSiteAsync(siteId, string.Empty, string.Empty, data,
+            new NotificationDispatchSubject(
+                NotificationDispatchKind.CalendarChangeSilent,
+                NotificationSender.PluginHost,
+                DeviceAppIds.Eform,
+                siteId));
     }
 }

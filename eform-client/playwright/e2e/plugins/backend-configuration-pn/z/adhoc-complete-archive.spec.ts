@@ -1,19 +1,19 @@
 import { test, expect } from '@playwright/test';
-import { fillInDialog } from '../dialog-helpers';
 import { LoginPage } from '../../../Page objects/Login.page';
 import { generateRandmString } from '../../../helper-functions';
 import { BackendConfigurationPropertiesPage } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
 import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page';
+import { ignoreUnhandledRejections } from '../wait-helpers';
 
 /**
  * Adhoc overblik — complete / archive / delete lifecycle suite (M5/T1,
  * flow 3): complete via the "Udfør opgave" modal (with a selected
- * performer) → switch the status filter to "Løste" and assert the task
- * moved + "Udført af" is populated → archive it from the Historik tab's row
- * menu (the table's own row menu never offers Archive - only Historik does,
- * per `adhoc-history.component.html`) → assert it under "Arkiverede" →
- * delete it from the table's row menu → assert it's gone everywhere.
+ * performer) → the task moves to "Udførte" and the task itself names the
+ * performer as its completer → archive it from the side panel's footer on
+ * "Udførte" (M6: no row menu; Historik is gone) → assert it under
+ * "Arkiverede" → delete it from the side panel's footer → assert it's gone
+ * everywhere.
  */
 const BASE_URL = 'http://localhost:4200';
 const rand = generateRandmString(8).toLowerCase();
@@ -56,68 +56,73 @@ test.describe.serial('Adhoc overblik — complete, archive, delete lifecycle', (
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
-    await fillInDialog(page, adhocPage.drawerTitleInput(), taskTitle);
-    await adhocPage.saveDrawer(true);
+    await adhocPage.selectPanelProperty(property.name);
+    await adhocPage.fillTitle(taskTitle);
+    // With a recipient the task is sent at once and is open (ny); without one it would wait in Til fordeling.
+    await adhocPage.assignPanelWorker(performer.name as string);
+    await adhocPage.savePanel(true);
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
   });
 
-  test('complete with a selected performer — moves off Åben, appears under Løste with Udført af', async ({ page }) => {
+  test('complete with a selected performer — moves off Åbne, appears under Udførte, the task names the performer', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
 
     await expect(adhocPage.row(taskTitle)).toBeVisible();
-    await adhocPage.completeButtonInRow(taskTitle).click();
+    await adhocPage.completeTask(taskTitle);
 
-    await expect(adhocPage.completeConfirmBtn()).toBeVisible({ timeout: 10000 });
     await adhocPage.selectCompletePerformer(performer.name as string);
     await adhocPage.confirmComplete();
 
-    // Still on the default "Åben" filter — the now-completed task must be gone.
+    // Still on the default "Åbne" tab — the now-completed task must be gone.
     await expect(adhocPage.row(taskTitle)).toHaveCount(0, { timeout: 15000 });
 
-    await adhocPage.selectStatusFilter('Løste');
+    await adhocPage.selectTab('done');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
-    await expect(adhocPage.statusChip(taskTitle)).toContainText('Løste');
-    // "Udført af" (completedByName) only renders once status !== 'open'.
-    await expect(adhocPage.columnCell(taskTitle, 'completedByName')).toContainText(performer.name as string);
+    await expect(adhocPage.statusChip(taskTitle)).toContainText('Udført');
+
+    // The picked performer is the completer: the task the side panel loads names them (the old Historik page's
+    // "Udført af" column showed the same `completedByName`). The panel's Historik rows name the signed-in actor.
+    // The panel is still open on the task after Markér udført: close it, so the row click below loads it again.
+    await adhocPage.closePanel();
+    const taskLoaded = adhocPage.waitForAdhocApi('open the completed task', 'GET', '\\d+');
+    ignoreUnhandledRejections(taskLoaded);
+    await adhocPage.openTask(taskTitle);
+    const viewed = await (await taskLoaded).json();
+    expect(viewed?.model?.completedByName).toContain(performer.name as string);
+    await expect(adhocPage.historyRows().and(page.locator('[data-type="Completed"]'))).toBeVisible({ timeout: 15000 });
+    await adhocPage.closePanel();
   });
 
-  test('archive from the Historik row menu — appears under Arkiverede', async ({ page }) => {
+  test('archive from the side panel on Udførte — appears under Arkiverede', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
-    await adhocPage.goToHistory();
+    await adhocPage.selectTab('done');
 
-    await expect(adhocPage.historyRow(taskTitle)).toBeVisible({ timeout: 15000 });
-    await adhocPage.archiveFromHistory(taskTitle);
-    // History re-fetches its task table after archiving (the row stays,
-    // now with an "Arkiveret" status chip) — no assertion on the Historik
-    // row itself here, only on the Overblik "Arkiverede" status view below,
-    // which is this suite's actual contract.
-
-    await adhocPage.goToOverview();
-    await adhocPage.selectStatusFilter('Arkiverede');
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
-    await expect(adhocPage.statusChip(taskTitle)).toContainText('Arkiverede');
+    await adhocPage.archiveTask(taskTitle);
+    // The list reloads after the archive: the task leaves Udførte.
+    await expect(adhocPage.row(taskTitle)).toHaveCount(0, { timeout: 15000 });
+
+    await adhocPage.selectTab('archived');
+    await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
+    await expect(adhocPage.statusChip(taskTitle)).toContainText('Arkiveret');
   });
 
-  test('delete via the table row menu — gone everywhere', async ({ page }) => {
+  test('delete from the side panel — gone everywhere', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
     await adhocPage.goToAdhoc();
-    await adhocPage.selectStatusFilter('Arkiverede');
+    await adhocPage.selectTab('archived');
 
     await expect(adhocPage.row(taskTitle)).toBeVisible({ timeout: 15000 });
-    await adhocPage.openRowMenu(taskTitle);
-    await adhocPage.deleteMenuItem().click();
-
-    await expect(adhocPage.deleteConfirmBtn()).toBeVisible({ timeout: 10000 });
-    await adhocPage.confirmDelete();
+    // Slet in the panel footer, then the inline C8 bar ("Slet opgaven? Den kan ikke gendannes. …").
+    await adhocPage.deleteTask(taskTitle);
 
     await expect(adhocPage.row(taskTitle)).toHaveCount(0, { timeout: 15000 });
   });

@@ -25,9 +25,9 @@
     padding: 6px 10px 6px 14px;
     border: none;
     border-radius: 18px;
-    // --md-surface-variant is defined by both themes, light and dark
-    // (scss/themes/_eform.scss and _workspace.scss), so the pill tracks the
-    // active theme instead of falling back to a hardcoded grey.
+    // --md-surface-variant is defined by theme-workspace, light and dark
+    // (scss/themes/_workspace.scss), so the pill tracks the
+    // active mode instead of falling back to a hardcoded grey.
     background: var(--md-surface-variant, #f1f3f4);
     color: inherit;
     font-family: inherit;
@@ -112,10 +112,6 @@
 // button's and that span's colour and font-weight to --md-on-surface / 400
 // from a selector carrying `body.theme-workspace`, so a single panel class
 // does not reach it — the doubled panel class buys the class count that does.
-// Under `theme-eform`, styles.scss:1364-1371 sets the same span `!important`,
-// so there the row is distinguished by the tinted background alone; that is
-// how every other menu item renders in that theme, and escalating to
-// `!important` here only to win a colour is not worth the next collision.
 ::ng-deep .calendar-property-menu.mat-mdc-menu-panel.mat-mdc-menu-panel {
   // Material caps a menu at 280px, which wraps or cuts long property names;
   // let the list grow to the widest name, as the property pill does, within
@@ -168,11 +164,6 @@
   // needs the `.mat-mdc-menu-content button` chain to out-count
   // `body.theme-workspace .mat-mdc-menu-panel .mat-mdc-menu-content
   // button.mat-mdc-menu-item` (_workspace-mat-overrides.scss:1183-1196).
-  // Under theme-eform it still loses: styles.scss:1364-1371 sets that span's
-  // colour and `font-weight: 600` `!important`, so there these read as ordinary
-  // menu rows — as does `.board-name`, which the sidebar rendered at 400. Same
-  // call as `.property-item.active` below: matching the theme's own menu
-  // typography is not worth an `!important` war with the core stylesheet.
   .mat-mdc-menu-content button.board-bulk-action,
   .mat-mdc-menu-content button.board-bulk-action .mat-mdc-menu-item-text,
   .mat-mdc-menu-content button.board-create-action,
@@ -300,25 +291,21 @@
 // #1210: the row `⋮` submenu (Rediger / Dupliker / Slet) deliberately carries
 // NO panel styling of its own. It is an ordinary row-action menu, and
 // styles.scss already dresses `.mat-mdc-menu-panel .mat-mdc-menu-content`
-// button rows — `.btn-delete-menu` included — for every other table in the
+// button rows for every other table in the
 // app. The 352px panel override this file used to carry went with the inline
 // rename popover: it existed to fit the eight-swatch colour picker, which now
 // lives in the create/edit dialog.
 //
 // The one exception is the danger colour on "Slet". `.btn-delete-menu` in
 // scss/styles.scss:1339 paints it, but that rule's ancestor chain starts at
-// `body.theme-eform` — so under `theme-workspace` the destructive action
-// rendered as plain body text, indistinguishable from Rediger and Dupliker.
-// Repeating it here, scoped to this panel, puts it in both themes.
+// `body.theme-eform`, which is never set now — so on its own the destructive
+// action would render as plain body text, indistinguishable from Rediger and
+// Dupliker. Declaring it here, scoped to this panel, is what colours it.
 // `--error` is defined on `body` in styles.scss (light) and `.theme-dark`
-// (dark), independently of which theme class is on, so one declaration covers
-// all four combinations. `!important` answers theme-workspace's own
-// `.mat-mdc-menu-panel .mat-mdc-menu-content button.mat-mdc-menu-item .mat-icon
+// (dark), so one declaration covers light and dark. `!important` answers
+// theme-workspace's own `.mat-mdc-menu-panel .mat-mdc-menu-content button.mat-mdc-menu-item .mat-icon
 // { color: var(--md-on-surface-variant) }` (_workspace-mat-overrides.scss:1205),
-// which out-specifies anything a panel-scoped selector can reach; it is also
-// exactly what the theme-eform rule does with the same custom property, so the
-// two never disagree on a value. theme-eform's `:hover` inversion to
-// `--btn-delete-text` is one class more specific than this and still wins.
+// which out-specifies anything a panel-scoped selector can reach.
 ::ng-deep .board-actions-menu.mat-mdc-menu-panel {
   .board-action-delete,
   .board-action-delete span,
@@ -346,9 +333,7 @@
   // colour has to reach BOTH the button and Material's inner label span, and
   // the `.mat-mdc-menu-content button` chain is what out-counts
   // `body.theme-workspace .mat-mdc-menu-panel .mat-mdc-menu-content
-  // button.mat-mdc-menu-item`. Under theme-eform styles.scss:1364-1371 still
-  // wins on the span with `!important`; that is the same trade-off the
-  // calendars panel already accepts rather than starting an `!important` war.
+  // button.mat-mdc-menu-item`.
   .mat-mdc-menu-content button.assignee-reset-action,
   .mat-mdc-menu-content button.assignee-reset-action .mat-mdc-menu-item-text {
     color: var(--md-primary, #0b57d0);
@@ -404,10 +389,9 @@
 
   // Same 18px box as the calendars panel, but filled from --md-primary instead
   // of a per-row colour: a team or a worker has no colour of its own, and a
-  // grey-on-grey tick is the one thing that has to stay legible in all four
-  // theme/mode combinations. Both custom properties are defined by theme-eform
-  // and theme-workspace in light and dark alike, so one declaration covers all
-  // four.
+  // grey-on-grey tick is the one thing that has to stay legible in
+  // light and dark. Both custom properties are defined by theme-workspace in
+  // light and dark alike, so one declaration covers both.
   .assignee-checkbox {
     width: 18px;
     height: 18px;

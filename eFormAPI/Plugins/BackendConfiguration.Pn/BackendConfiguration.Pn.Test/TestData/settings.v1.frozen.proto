@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package microting.settings.v1;
+
+service Settings {
+  rpc RegisterPushToken(RegisterPushTokenRequest) returns (RegisterPushTokenResponse);
+  rpc SetUserPrefs(SetUserPrefsRequest) returns (SetUserPrefsResponse);
+  rpc ReportInstall(ReportInstallRequest) returns (ReportInstallResponse);
+}
+
+message RegisterPushTokenRequest {
+  string fcm_token = 1;
+  string platform = 2;          // "android" | "ios"
+  string app_id = 3;            // "eform" | "adhoc" - which app minted the token
+  string installation_id = 4;   // stable per-install UUID; identity of the row
+  // Task reminders (capability "task_notifications"): true = this install shows them, false =
+  // it does not. Absent (every older app) = the stored choice is kept; a new row starts false.
+  optional bool task_reminders = 5;
+  // App-icon badge (capability "task_badge"): true = this install shows the count of open tasks
+  // (overdue + today) on the app icon, so task reminders may carry it; false = it does not.
+  // Absent (every older app) = the stored choice is kept; a new row starts false.
+  optional bool app_badge = 6;
+}
+message RegisterPushTokenResponse {}
+
+message SetUserPrefsRequest {
+  string language = 1;          // BCP-47 (e.g. "da", "en")
+  bool biometric_enabled = 2;
+  bool push_enabled = 3;
+}
+message SetUserPrefsResponse {}
+
+// Sent on every app start-up and login, whether or not push permission is
+// granted, so the backend knows which version of which app a worker runs.
+message ReportInstallRequest {
+  string app_id = 1;              // "eform" | "adhoc" | "chemistry" | "halebid"
+  string installation_id = 2;     // the same per-install UUID RegisterPushToken sends
+  string platform = 3;            // "android" | "ios"
+  string app_version = 4;         // e.g. "4.1.23" (VERSION in version/version.properties)
+  string app_build = 5;           // build number, e.g. "40123"
+  string device_model = 6;
+  string device_manufacturer = 7;
+  string os_version = 8;
+}
+message ReportInstallResponse {}

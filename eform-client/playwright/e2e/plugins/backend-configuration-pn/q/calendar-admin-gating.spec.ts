@@ -16,7 +16,7 @@ import { UI_TIMEOUT } from '../wait-helpers';
  * What survives is the inverse invariant, and it is the one worth pinning:
  * a NON-ADMIN is offered exactly the same four view modes as an admin —
  * ['Dag', 'Uge', 'Måned', 'Tidsplan'] — no more, no fewer. The ADMIN half of
- * that pair is `q/calendar-month-view.spec.ts` MV1, which asserts the same
+ * that pair is `t/calendar-month-view.spec.ts` MV1, which asserts the same
  * four for admin@admin.com and costs no extra seeding; this file is the only
  * place the list is checked as a non-admin, so it is what would catch a
  * re-introduced `isAdmin` branch that HIDES an option (MV1 only catches one

@@ -16,11 +16,13 @@ namespace BackendConfiguration.Pn.Integration.Test.TailBite;
 public class TailBiteOutbreakServiceTests : TailBiteTestBase
 {
     private static readonly FactorAnswers AllNo = new(false, false, false, false, false, false);
+    private const string WrongPen = "Registreret på forkert sti";
 
     private TailBiteOutbreakService Sut()
     {
         var db = BackendConfigurationPnDbContext!;
-        return new TailBiteOutbreakService(db, new TailBitePropertyLock(db), NewAccess(), Clock, CoreHelper());
+        return new TailBiteOutbreakService(db, new TailBitePropertyLock(db), NewAccess(), Clock, CoreHelper(),
+            new TailBiteSnapshotLoader(db), new TailBiteDecisionWriter(db));
     }
 
     private DateTime Now => Clock.GetUtcNow().UtcDateTime;
@@ -69,6 +71,20 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         o.ClosedAt = Now;
         await o.Update(BackendConfigurationPnDbContext);
         BackendConfigurationPnDbContext.ChangeTracker.Clear();
+    }
+
+    // One registration by site 7 on Sti 309, its row linked to the outbreak.
+    private async Task<TailBiteRegistration> LinkedRegistrationAsync(int outbreakId, DateTime effectiveAt, int minor, int severe)
+    {
+        var (reg, rowIds) = await SeedRegistrationAsync(effectiveAt, false, (Pen309Id, minor, severe));
+        await new TailBiteOutbreakLink { OutbreakId = outbreakId, RegistrationLocationId = rowIds.Single() }.Create(BackendConfigurationPnDbContext!);
+        return reg;
+    }
+
+    private TailBiteOutbreak ReloadOutbreak(int outbreakId)
+    {
+        BackendConfigurationPnDbContext!.ChangeTracker.Clear();
+        return BackendConfigurationPnDbContext.TailBiteOutbreaks.Single(o => o.Id == outbreakId);
     }
 
     [Test]
@@ -189,7 +205,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         var id = await SetUpManagerWithOutbreakAsync();
         var (db1, db2) = (CreateFreshBackendConfigurationDbContext(), CreateFreshBackendConfigurationDbContext());
         TailBiteOutbreakService Fresh(BackendConfigurationPnDbContext db)
-            => new(db, new TailBitePropertyLock(db), NewAccess(db), Clock, CoreHelper());
+            => new(db, new TailBitePropertyLock(db), NewAccess(db), Clock, CoreHelper(), new TailBiteSnapshotLoader(db), new TailBiteDecisionWriter(db));
         var answers = AllNo with { Climate = true };
         await Task.WhenAll(
             Fresh(db1).SaveAssessmentAsync(7, id, answers, [new ActionInput(TailBiteFactor.Climate, "Tjek ventil", 7, Now.AddDays(1))]),
@@ -265,6 +281,115 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         await SeedTreeAsync(); await SeedWorkerAsync(7, manager: true);
         var reg = await NewRegistrationAsync(PropertyId + 1000);
         await Assert.ThrowsAsync<TailBiteForbiddenException>(() => Sut().CancelRegistrationAsync(7, reg.Id, "Forkert"));
+    }
+
+    // ---------- cancelling re-evaluates the open outbreaks behind the registration (default rule: 5 bitten or 1 severe in 7 days) ----------
+
+    [Test]
+    public async Task CancelRegistration_OnlyRegistrationBehindOutbreak_ClosesItByTheCanceller()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var reg = await LinkedRegistrationAsync(id, Now, 3, 1);
+        Clock.Advance(TimeSpan.FromHours(2));
+        await Sut().CancelRegistrationAsync(7, reg.Id, WrongPen);
+        var o = ReloadOutbreak(id);
+        Assert.That(o.ClosedAt, Is.EqualTo(Now));
+        Assert.That(o.ClosedBySiteId, Is.EqualTo(7));
+        // The closing moment is the cancel's own, so the closure is traceable to that cancelled registration and its reason.
+        Assert.That(BackendConfigurationPnDbContext!.TailBiteRegistrations.Single(r => r.Id == reg.Id).CancelledAt, Is.EqualTo(o.ClosedAt));
+    }
+
+    [Test]
+    public async Task CancelRegistration_RestStillMeetTheRule_OutbreakStaysOpen()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var cancelled = await LinkedRegistrationAsync(id, Now, 2, 0);
+        await LinkedRegistrationAsync(id, Now, 1, 1); // 1 severe on its own still fires the rule
+        await Sut().CancelRegistrationAsync(7, cancelled.Id, WrongPen);
+        var o = ReloadOutbreak(id);
+        Assert.That(o.ClosedAt, Is.Null);
+        Assert.That(o.ClosedBySiteId, Is.Null);
+    }
+
+    [Test]
+    public async Task CancelRegistration_RestNoLongerMeetTheRule_ClosesEvenWithOpenFollowUp()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7, manager: true); await SeedWorkerAsync(8);
+        var sut = Sut();
+        var (id, _) = await AssessedWithActionAsync(sut); // an open follow-up does not hold the outbreak open
+        var cancelled = await LinkedRegistrationAsync(id, Now, 2, 1);
+        await LinkedRegistrationAsync(id, Now, 3, 0); // 3 bitten, 0 severe: below the rule
+        await sut.CancelRegistrationAsync(7, cancelled.Id, WrongPen);
+        var o = ReloadOutbreak(id);
+        Assert.That(o.ClosedAt, Is.EqualTo(Now));
+        Assert.That(o.ClosedBySiteId, Is.EqualTo(7));
+    }
+
+    [Test]
+    public async Task CancelRegistration_RestMeetTheThresholdOnlyOverMoreThanTheWindow_Closes()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var cancelled = await LinkedRegistrationAsync(id, Now, 0, 1);
+        await LinkedRegistrationAsync(id, Now.AddDays(-8), 3, 0);
+        await LinkedRegistrationAsync(id, Now, 3, 0); // 6 bitten in all, but never 5 within 7 days
+        await Sut().CancelRegistrationAsync(7, cancelled.Id, WrongPen);
+        Assert.That(ReloadOutbreak(id).ClosedAt, Is.EqualTo(Now));
+    }
+
+    [Test]
+    public async Task CancelRegistration_UsesTheRuleVersionThatOpenedTheOutbreak()
+    {
+        var id = await SetUpManagerWithOutbreakAsync(); // opened by rule version 1: 5 bitten or 1 severe
+        var cancelled = await LinkedRegistrationAsync(id, Now, 0, 1);
+        await LinkedRegistrationAsync(id, Now, 3, 0);
+        var rule = await BackendConfigurationPnDbContext!.TailBiteRules.SingleAsync(r => r.Id == RuleId);
+        rule.MinBittenPigs = 2; // version 2 would still fire on the 3 bitten left
+        await rule.Update(BackendConfigurationPnDbContext);
+        await Sut().CancelRegistrationAsync(7, cancelled.Id, WrongPen);
+        Assert.That(ReloadOutbreak(id).ClosedAt, Is.EqualTo(Now));
+    }
+
+    [Test]
+    public async Task CancelRegistration_RowsInTwoOutbreaks_ClosesBoth()
+    {
+        var inStableA = await SetUpManagerWithOutbreakAsync();
+        var inStableB = await OpenOutbreakAsync(StableBId);
+        var (reg, rowIds) = await SeedRegistrationAsync(Now, false, (Pen309Id, 3, 1), (Pen501Id, 0, 1));
+        await new TailBiteOutbreakLink { OutbreakId = inStableA, RegistrationLocationId = rowIds[0] }.Create(BackendConfigurationPnDbContext!);
+        await new TailBiteOutbreakLink { OutbreakId = inStableB, RegistrationLocationId = rowIds[1] }.Create(BackendConfigurationPnDbContext!);
+        await Sut().CancelRegistrationAsync(7, reg.Id, WrongPen);
+        Assert.That(ReloadOutbreak(inStableA).ClosedAt, Is.EqualTo(Now));
+        Assert.That(ReloadOutbreak(inStableB).ClosedAt, Is.EqualTo(Now));
+    }
+
+    [Test]
+    public async Task CancelRegistration_AlreadyClosedOutbreak_IsUntouched()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var reg = await LinkedRegistrationAsync(id, Now, 3, 1);
+        await CloseDirectlyAsync(id);
+        var closedAt = ReloadOutbreak(id).ClosedAt;
+        Clock.Advance(TimeSpan.FromHours(2));
+        await Sut().CancelRegistrationAsync(7, reg.Id, WrongPen);
+        var o = ReloadOutbreak(id);
+        Assert.That(o.ClosedAt, Is.EqualTo(closedAt));
+        Assert.That(o.ClosedBySiteId, Is.Null);
+    }
+
+    [Test]
+    public async Task CancelRegistration_SecondCancel_LeavesTheClosureAsItWas()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var reg = await LinkedRegistrationAsync(id, Now, 3, 1);
+        var sut = Sut();
+        await sut.CancelRegistrationAsync(7, reg.Id, "Første årsag");
+        var closedAt = ReloadOutbreak(id).ClosedAt;
+        Assert.That(closedAt, Is.Not.Null); // the first cancel closed it
+        Clock.Advance(TimeSpan.FromHours(2));
+        await sut.CancelRegistrationAsync(7, reg.Id, "Anden årsag");
+        var o = ReloadOutbreak(id);
+        Assert.That(o.ClosedAt, Is.EqualTo(closedAt));
+        Assert.That(o.ClosedBySiteId, Is.EqualTo(7));
     }
 
     [Test]
@@ -410,6 +535,49 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
     }
 
     [Test]
+    public async Task OpenCount_CountsOpenOutbreaks_AndThoseWithoutAnAssessment()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7, manager: true);
+        var sut = Sut();
+        await OpenOutbreakAsync(StableAId); // open, not assessed
+        var assessed = await OpenOutbreakAsync(StableBId);
+        await sut.SaveAssessmentAsync(7, assessed, AllNo, []); // open, assessed
+        var withRemovedAssessment = await OpenOutbreakAsync(SectionId);
+        var dropped = new TailBiteRiskAssessment { OutbreakId = withRemovedAssessment, AssessedBySiteId = 7, AssessedAt = Now };
+        await dropped.Create(BackendConfigurationPnDbContext!);
+        await dropped.Delete(BackendConfigurationPnDbContext!); // open, its only assessment removed: not assessed
+        await CloseDirectlyAsync(await OpenOutbreakAsync(Pen310Id)); // closed
+        var cancelledAway = await OpenOutbreakAsync(Pen501Id);
+        var reg = await LinkedRegistrationAsync(cancelledAway, Now, 3, 1);
+        await sut.CancelRegistrationAsync(7, reg.Id, WrongPen); // closed by cancelling its only registration
+        Assert.That(ReloadOutbreak(cancelledAway).ClosedAt, Is.Not.Null); // precondition
+        var removed = ReloadOutbreak(await OpenOutbreakAsync(RootId));
+        await removed.Delete(BackendConfigurationPnDbContext!); // removed
+        var (otherPropertyId, _) = await SeedOtherManagedPropertyWithOutbreakAsync(7); // another property's open outbreak
+
+        Assert.That(await sut.OpenCountAsync(7, PropertyId), Is.EqualTo(new OpenOutbreakCount(3, 2)));
+        Assert.That(await sut.OpenCountAsync(7, otherPropertyId), Is.EqualTo(new OpenOutbreakCount(1, 1)));
+    }
+
+    [Test]
+    public async Task OpenCount_NoOutbreaks_IsZero()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7, manager: true);
+        Assert.That(await Sut().OpenCountAsync(7, PropertyId), Is.EqualTo(new OpenOutbreakCount(0, 0)));
+    }
+
+    [Test]
+    public async Task OpenCount_NonManagerForeignAndMissingProperty_RefusedAlike()
+    {
+        await SeedTreeAsync(); await SeedWorkerAsync(7); await OpenOutbreakAsync(); await NewForeignOutbreakAsync();
+        var sut = Sut();
+        await AssertRefused(() => sut.OpenCountAsync(7, PropertyId));
+        await AssertRefusedAlike(
+            () => sut.OpenCountAsync(7, int.MaxValue),
+            () => sut.OpenCountAsync(7, PropertyId + 1000));
+    }
+
+    [Test]
     public async Task ListAndGet_SumBittenAndSeverePigs_OverNonCancelledLinkedRows()
     {
         var id = await SetUpManagerWithOutbreakAsync();
@@ -419,6 +587,34 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         foreach (var rowId in live.Concat(cancelled))
             await new TailBiteOutbreakLink { OutbreakId = id, RegistrationLocationId = rowId }.Create(BackendConfigurationPnDbContext!);
         BackendConfigurationPnDbContext!.ChangeTracker.Clear();
+
+        var summary = (await Sut().ListAsync(7, PropertyId, openOnly: true)).Single();
+        Assert.That((summary.BittenPigs, summary.SeverePigs), Is.EqualTo((6, 1)));
+        var detail = await Sut().GetAsync(7, id);
+        Assert.That((detail.Summary.BittenPigs, detail.Summary.SeverePigs), Is.EqualTo((6, 1)));
+    }
+
+    // D4: imported old rows (CountUnknown) are never counted; neither are cancelled or removed registrations and removed rows.
+    [Test]
+    public async Task ListAndGet_PigCounts_LeaveOutImportedCancelledAndRemovedRows()
+    {
+        var id = await SetUpManagerWithOutbreakAsync();
+        var (_, liveRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 2, 1), (Pen310Id, 3, 0));
+        // (RegistrationId, LocationId) is unique: the imported row needs its own registration.
+        var (importedReg, _) = await SeedRegistrationAsync(Now, false);
+        var imported = new TailBiteRegistrationLocation { RegistrationId = importedReg.Id, LocationId = Pen309Id,
+            MinorCount = 4, SevereCount = 2, CountUnknown = true };
+        await imported.Create(Db);
+        var (_, cancelledRows) = await SeedRegistrationAsync(Now, true, (Pen309Id, 5, 5));
+        var (removedReg, removedRegRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 7, 7));
+        await removedReg.Delete(Db); // registration removed: its rows never count
+        var (_, removedRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 8, 8));
+        var removedRow = await Db.TailBiteRegistrationLocations.SingleAsync(r => r.Id == removedRows[0]);
+        await removedRow.Delete(Db); // row removed: never counts
+        var linked = liveRows.Append(imported.Id).Concat(cancelledRows).Concat(removedRegRows).Concat(removedRows);
+        foreach (var rowId in linked)
+            await new TailBiteOutbreakLink { OutbreakId = id, RegistrationLocationId = rowId }.Create(Db);
+        Db.ChangeTracker.Clear();
 
         var summary = (await Sut().ListAsync(7, PropertyId, openOnly: true)).Single();
         Assert.That((summary.BittenPigs, summary.SeverePigs), Is.EqualTo((6, 1)));
@@ -475,6 +671,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         await AssertRefused(() => sut.GetAsync(7, pausedId));
         await AssertRefused(() => sut.GetForActionAsync(7, actionId));
         await AssertRefused(() => sut.ListAsync(7, PropertyId, openOnly: true));
+        await AssertRefused(() => sut.OpenCountAsync(7, PropertyId));
         await AssertRefused(() => sut.ListWorkerSitesAsync(7, PropertyId));
         await AssertRefused(() => sut.SaveAssessmentAsync(7, pausedId, AllNo with { Climate = true }, []));
         await AssertRefused(() => sut.SetActionDoneAsync(7, actionId, true));
@@ -485,6 +682,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         await AssertRefused(() => sut.CancelRegistrationAsync(7, registration.Id, "Forkert"));
         Assert.That((await sut.GetAsync(7, otherOutbreakId)).Summary.Id, Is.EqualTo(otherOutbreakId));
         Assert.That(await sut.ListAsync(7, otherPropertyId, openOnly: true), Has.Count.EqualTo(1));
+        Assert.That((await sut.OpenCountAsync(7, otherPropertyId)).Open, Is.EqualTo(1));
 
         await SetEnabledAsync(true);
 

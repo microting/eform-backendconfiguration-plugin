@@ -57,9 +57,11 @@ public class TailBiteSnapshotLoader(BackendConfigurationPnDbContext db) : ITailB
                            where o.PropertyId == propertyId && o.ClosedAt != null && o.WorkflowState != Constants.WorkflowStates.Removed
                                  && link.WorkflowState != Constants.WorkflowStates.Removed
                            select link.RegistrationLocationId;
+        // The counting rule of TailBiteCounting, except that cancelled rows are loaded and flagged for the evaluator.
         var rows = await (from row in db.TailBiteRegistrationLocations
                           join reg in db.TailBiteRegistrations on row.RegistrationId equals reg.Id
                           where reg.PropertyId == propertyId && reg.EffectiveAt > @from && reg.EffectiveAt <= to
+                                && reg.WorkflowState != Constants.WorkflowStates.Removed
                                 && row.WorkflowState != Constants.WorkflowStates.Removed && !row.CountUnknown
                           select new EvalRow(row.Id, row.LocationId, reg.EffectiveAt, row.MinorCount, row.SevereCount,
                               reg.CancelledAt != null,

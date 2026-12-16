@@ -6,6 +6,8 @@ using BackendConfiguration.Pn.Services.CalendarChangeNotification;
 using BackendConfiguration.Pn.Services.PushNotificationService;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using NSubstitute;
 using NUnit.Framework;
 
@@ -85,6 +87,25 @@ public class CalendarChangeNotifierTests
                 Assert.That(push.Data["event_id"], Is.EqualTo("5"));
             }
         });
+    }
+
+    /// <summary>
+    /// Every calendar-change push names itself to the notification send log as
+    /// the silent calendar kind for that worker's site, so it lands in the
+    /// site's daily count rather than as a dispatch row.
+    /// </summary>
+    [Test]
+    public async Task Dispatch_PassesTheSilentCalendarLogSubject()
+    {
+        var push = Substitute.For<IPushNotificationService>();
+        var (notifier, _) = BuildNotifier(push);
+
+        await notifier.DispatchAsync(new[] { new CalendarChangePair(10, 5) });
+
+        await push.Received(1).SendToSiteAsync(10, string.Empty, string.Empty,
+            Arg.Any<Dictionary<string, string>>(),
+            new NotificationDispatchSubject(NotificationDispatchKind.CalendarChangeSilent,
+                NotificationSender.PluginHost, "eform", 10));
     }
 
     /// <summary>
@@ -252,7 +273,7 @@ public class CalendarChangeNotifierTests
     {
         var push = Substitute.For<IPushNotificationService>();
         push.SendToSiteAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<string>(),
-                Arg.Any<Dictionary<string, string>>())
+                Arg.Any<Dictionary<string, string>>(), Arg.Any<NotificationDispatchSubject>())
             .Returns(_ => Task.FromException(new InvalidOperationException("firebase is down")));
         var (notifier, _) = BuildNotifier(push);
 

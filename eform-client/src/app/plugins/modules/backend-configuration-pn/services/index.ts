@@ -1,4 +1,5 @@
 export * from './backend-configuration-pn-adhoc.service';
+export * from './backend-configuration-pn-adhoc-folders.service';
 export * from './backend-configuration-pn-areas.service';
 export * from './backend-configuration-pn-cases.service';
 export * from './backend-configuration-pn-files.service';
@@ -23,3 +24,6 @@ export * from './backend-configuration-pn-tail-bite.service';
 export * from './backend-configuration-pn-chemicals.service';
 export * from './archive-account-disabled.handler';
 export * from './backend-configuration-pn-archive-folders.service';
+export * from './backend-configuration-pn-contact-verification.service';
+export * from './backend-configuration-pn-notification-log.service';
+export * from './app-version-policy.service';

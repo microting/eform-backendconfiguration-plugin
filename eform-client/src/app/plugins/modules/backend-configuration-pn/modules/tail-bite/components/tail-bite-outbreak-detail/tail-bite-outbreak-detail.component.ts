@@ -9,11 +9,12 @@ import {MatTableModule} from '@angular/material/table';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {ActivatedRoute, Router, RouterModule} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
-import {Subscription, catchError, finalize, forkJoin, map, of, switchMap, tap} from 'rxjs';
+import {Subscription, catchError, combineLatest, distinctUntilChanged, finalize, forkJoin, map, of, switchMap, tap} from 'rxjs';
 import {dialogConfigHelper} from 'src/app/common/helpers';
 import {TailBiteAssignableWorker, TailBiteOccupancy, TailBiteOutbreakDetail, TailBiteRuleVersion} from '../../../../models';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {openConfirm, whenRefused} from '../../shared/tail-bite-confirm';
+import {TailBiteOpenCountService} from '../../shared/tail-bite-open-count';
 import {OUTBREAK_STATUS_BADGE, OUTBREAK_STATUS_LABEL} from '../../shared/tail-bite-outbreak-status';
 import {TailBitePhotoBlobs} from '../../shared/tail-bite-photo-blobs';
 import {TAIL_BITE_BASE} from '../../shared/tail-bite-route';
@@ -75,7 +76,9 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
   private dialog = inject(MatDialog);
   private overlay = inject(Overlay);
   private translate = inject(TranslateService);
+  private openCount = inject(TailBiteOpenCountService);
 
+  readonly base = TAIL_BITE_BASE;
   readonly statusLabel = OUTBREAK_STATUS_LABEL;
   readonly statusBadge = OUTBREAK_STATUS_BADGE;
   readonly columns = ['effectiveAt', 'location', 'minor', 'severe', 'actions', 'siteName', 'photos', 'cancel'];
@@ -102,10 +105,16 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
   private sub?: Subscription;
 
   ngOnInit(): void {
-    this.sub = this.route.paramMap.subscribe((params) => {
-      const id = Number(params.get('id'));
-      this.outbreakId = Number.isInteger(id) && id > 0 ? id : null;
-      this.propertyId = Number(params.get('propertyId'));
+    // The outbreak is the path's :id, its property the ?propertyId= (both change together on a redirect).
+    this.sub = combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
+      map(([params, query]) => {
+        const id = Number(params.get('id'));
+        return {outbreakId: Number.isInteger(id) && id > 0 ? id : null, propertyId: Number(query.get('propertyId'))};
+      }),
+      distinctUntilChanged((a, b) => a.outbreakId === b.outbreakId && a.propertyId === b.propertyId),
+    ).subscribe(({outbreakId, propertyId}) => {
+      this.outbreakId = outbreakId;
+      this.propertyId = propertyId;
       this.clearPage();
       this.load();
     });
@@ -160,7 +169,7 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
           if (propertyId !== this.propertyId) {
             // The URL names another property: move to the outbreak's own; the route change reloads.
             this.redirected = true;
-            this.router.navigate([TAIL_BITE_BASE, propertyId, 'outbreaks', id], {replaceUrl: true});
+            this.router.navigate([TAIL_BITE_BASE, 'outbreaks', id], {queryParams: {propertyId}, replaceUrl: true});
             return of(null);
           }
           return forkJoin({
@@ -246,7 +255,18 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
         }),
         finalize(() => (this.busy = false)),
       );
-    }).subscribe({next: () => this.load(), error: () => undefined});
+    }).subscribe({next: () => this.reloadAfterChange(), error: () => undefined});
+  }
+
+  /** The assessment form emits `saved` only after the server accepted it. */
+  assessmentSaved(): void {
+    this.reloadAfterChange();
+  }
+
+  /** After an accepted close, assessment save or cancel: reloads the page and the shell's open-outbreaks badge. */
+  private reloadAfterChange(): void {
+    this.load();
+    this.openCount.refresh();
   }
 
   /** Opens the viewer on a photo; previous/next walk the whole gallery. */
@@ -276,6 +296,6 @@ export class TailBiteOutbreakDetailComponent implements OnInit, OnDestroy {
     askText(this.dialog, this.overlay, {title: this.translate.instant('Cancel registration'), label: 'Reason', maxLength: 1000},
       (reason) => this.service.cancelRegistration(row.registrationId, reason).pipe(whenRefused(() => this.load())))
       .pipe(finalize(() => (this.busy = false)))
-      .subscribe(() => this.load());
+      .subscribe(() => this.reloadAfterChange());
   }
 }

@@ -1,0 +1,37 @@
+<mat-card class="p-3 w-100" id="tailBiteReportActions" style="max-width: 720px">
+  <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
+    <h3 class="m-0">{{ 'Which actions work' | translate }}</h3>
+    <mat-form-field style="flex: 0 1 220px">
+      <mat-label>{{ 'Period' | translate }}</mat-label>
+      <mtx-select id="tailBiteReportActionsMonths" [items]="periods" bindValue="months" appendTo="body" [clearable]="false"
+                  [searchable]="false" [ngModel]="months" (ngModelChange)="setMonths($event)">
+        <ng-template ng-label-tmp ng-option-tmp let-item="item">{{ item.label | translate }}</ng-template>
+      </mtx-select>
+    </mat-form-field>
+  </div>
+  <p class="mt-2">{{ 'Days from the registration with the action to the next bite in the same pen (median). Shows a link, not a cause.' | translate }}</p>
+  <ng-container *ngIf="report">
+    <p *ngIf="report.actions.length === 0" id="tailBiteReportActionsEmpty" class="m-0">{{ 'No actions registered in the period' | translate }}</p>
+    <table *ngIf="report.actions.length > 0" class="w-100" id="tailBiteReportActionsTable">
+      <thead>
+        <tr>
+          <th scope="col" class="py-2">{{ 'Action' | translate }}</th>
+          <th scope="col" class="py-2">{{ 'Used' | translate }}</th>
+          <th scope="col" class="py-2">{{ 'Median days' | translate }}</th>
+          <th scope="col" class="py-2">{{ 'No new bites' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let a of report.actions" [id]="'tailBiteReportAction-' + a.actionTypeId">
+          <td class="py-2">
+            {{ a.name }}
+            <span *ngIf="a.deleted" class="badge badge-neutral ms-1">{{ 'Deleted' | translate }}</span>
+          </td>
+          <td class="py-2" [id]="'tailBiteReportActionUsed-' + a.actionTypeId">{{ a.used }}</td>
+          <td class="py-2" [id]="'tailBiteReportActionMedian-' + a.actionTypeId">{{ a.medianDays === null ? '–' : (a.medianDays | number: '1.0-1') }}</td>
+          <td class="py-2" [id]="'tailBiteReportActionNoNewBites-' + a.actionTypeId">{{ a.noNewBites }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </ng-container>
+</mat-card>

@@ -149,8 +149,8 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
                           select new { pw.PropertyId, p.Name, pw.TailBiteManager }).ToListAsync();
         // A worker can have more than one PropertyWorker row for a property; manager if any row says so.
         return rows.GroupBy(r => r.PropertyId)
-            .Select(g => (g.Key, g.First().Name, g.Any(r => r.TailBiteManager)))
-            .OrderBy(x => x.Name).ToList();
+            .Select(g => (PropertyId: g.Key, Name: g.First().Name ?? "", IsManager: g.Any(r => r.TailBiteManager)))
+            .OrderBy(x => x.Name).ThenBy(x => x.PropertyId).ToList();
     }
 
     // ---------- tree ----------

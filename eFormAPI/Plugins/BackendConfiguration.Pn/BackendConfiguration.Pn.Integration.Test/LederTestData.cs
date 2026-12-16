@@ -70,6 +70,31 @@ public static class LederTestData
         return account;
     }
 
+    /// <summary>
+    /// A delegated principal as the eForm host signs it in: "eForm users", a synthetic e-mail in delegated.invalid and,
+    /// when <paramref name="provider"/> is set, a UserLogins row with that provider. No row models a login that only
+    /// looks like a delegate.
+    /// </summary>
+    public static async Task<EformUser> DelegateAsync(BaseDbContext baseDb, UserManager<EformUser> userManager,
+        string? provider, bool active = true)
+    {
+        var login = await LoginAsync(baseDb, userManager, "eForm users");
+        var email = $"delegated-{Guid.NewGuid():N}@delegated.invalid";
+        await baseDb.Users.Where(u => u.Id == login.Id).ExecuteUpdateAsync(x => x
+            .SetProperty(u => u.Email, email).SetProperty(u => u.UserName, email)
+            .SetProperty(u => u.NormalizedEmail, email.ToUpperInvariant())
+            .SetProperty(u => u.NormalizedUserName, email.ToUpperInvariant())
+            .SetProperty(u => u.IsActive, active));
+        if (provider != null)
+        {
+            baseDb.UserLogins.Add(new IdentityUserLogin<int>
+                { LoginProvider = provider, ProviderKey = Guid.NewGuid().ToString("N"), UserId = login.Id });
+            await baseDb.SaveChangesAsync();
+        }
+
+        return login;
+    }
+
     /// <summary>A caller: id, JWT admin flag, and the first-user id (0 = none known).</summary>
     public static IUserService Caller(int userId, bool isAdmin = false, int firstUserId = 0)
     {

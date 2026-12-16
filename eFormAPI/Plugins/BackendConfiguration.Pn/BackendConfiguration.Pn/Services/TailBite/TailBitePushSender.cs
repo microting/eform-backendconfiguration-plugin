@@ -39,11 +39,21 @@ using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Sentry;
 
 public interface ITailBitePushSender
 {
-    Task SendToSiteAsync(int targetSdkSiteId, string title, string body, Dictionary<string, string> data);
+    /// <summary>
+    /// Sends to every live halebid device of the site. Never throws. With a <paramref name="logSubject"/> the send is
+    /// recorded as one dispatch in the notification send log, carrying the pushed <paramref name="title"/> and
+    /// <paramref name="body"/> and the entity named by <paramref name="subjectType"/> and <paramref name="subjectId"/>;
+    /// null records nothing, and a send skipped because push is disabled is not recorded.
+    /// </summary>
+    Task SendToSiteAsync(int targetSdkSiteId, string title, string body, Dictionary<string, string> data,
+        NotificationDispatchSubject? logSubject = null, NotificationDispatchSubjectType? subjectType = null,
+        int? subjectId = null);
 }
 
 /// <summary>
@@ -66,14 +76,18 @@ public class TailBitePushSender : ITailBitePushSender
 
     private readonly BackendConfigurationPnDbContext _dbContext;
     private readonly ILogger<TailBitePushSender> _logger;
+    private readonly NotificationSendLogWriter? _sendLog;
     private readonly object _resolveLock = new();
     private bool _resolved;
     private FirebaseApp? _firebaseApp;
 
-    public TailBitePushSender(BackendConfigurationPnDbContext dbContext, ILogger<TailBitePushSender> logger)
+    // sendLog: the send log writer (a DI singleton, never waits for a write); optional so a hand-built sender logs nothing.
+    public TailBitePushSender(
+        BackendConfigurationPnDbContext dbContext, ILogger<TailBitePushSender> logger, NotificationSendLogWriter? sendLog = null)
     {
         _dbContext = dbContext;
         _logger = logger;
+        _sendLog = sendLog;
     }
 
     // INVARIANT (as in PushNotificationService): always carries the AppId equality predicate, the leading column of
@@ -85,7 +99,9 @@ public class TailBitePushSender : ITailBitePushSender
                                  && dt.WorkflowState == Constants.WorkflowStates.Created
                                  && !string.IsNullOrEmpty(dt.FcmToken));
 
-    public async Task SendToSiteAsync(int targetSdkSiteId, string title, string body, Dictionary<string, string> data)
+    public async Task SendToSiteAsync(int targetSdkSiteId, string title, string body, Dictionary<string, string> data,
+        NotificationDispatchSubject? logSubject = null, NotificationDispatchSubjectType? subjectType = null,
+        int? subjectId = null)
     {
         var firebaseApp = GetFirebaseApp();
         if (firebaseApp == null)
@@ -104,7 +120,8 @@ public class TailBitePushSender : ITailBitePushSender
                 targetSdkSiteId,
                 device => messaging.SendAsync(
                     global::BackendConfiguration.Pn.Services.PushNotificationService.PushNotificationService
-                        .BuildMessage(device.FcmToken, title, body, data)));
+                        .BuildMessage(device.FcmToken, title, body, data)),
+                logSubject, title, body, subjectType, subjectId);
         }
         catch (Exception ex)
         {
@@ -190,12 +207,22 @@ public class TailBitePushSender : ITailBitePushSender
         }
     }
 
-    internal async Task SendAndPruneAsync(int targetSdkSiteId, Func<DeviceToken, Task> sendOne)
+    // With a logSubject the whole send is recorded as ONE dispatch after the prune (DeviceCount 0 for a site without
+    // devices), handed to the writer without waiting - see PushNotificationService.SendAndPruneAsync. The dispatch
+    // stores the title and body exactly as handed to sendOne's message, and the entity the push is about.
+    internal async Task SendAndPruneAsync(
+        int targetSdkSiteId, Func<DeviceToken, Task> sendOne, NotificationDispatchSubject? logSubject,
+        string? title = null, string? body = null, NotificationDispatchSubjectType? subjectType = null,
+        int? subjectId = null)
     {
         var devices = await TargetTokenQuery(_dbContext.DeviceTokens, targetSdkSiteId).ToListAsync();
+        var dispatch = _sendLog.BeginDispatch(logSubject, devices.Count)
+            ?.WithText(title, body)
+            .WithSubject(subjectType, subjectId);
         if (devices.Count == 0)
         {
             _logger.LogInformation("No halebid devices registered for SdkSiteId {SdkSiteId}", targetSdkSiteId);
+            _sendLog?.Record(dispatch);
             return;
         }
 
@@ -207,6 +234,7 @@ public class TailBitePushSender : ITailBitePushSender
             {
                 await sendOne(device);
                 respondedCount++;
+                dispatch?.Accepted(device);
             }
             catch (FirebaseMessagingException fex)
                 when (fex.MessagingErrorCode is MessagingErrorCode.SenderIdMismatch
@@ -215,22 +243,26 @@ public class TailBitePushSender : ITailBitePushSender
             {
                 respondedCount++;
                 permanentFailures.Add((device, fex.MessagingErrorCode!.Value));
+                dispatch?.Failed(device, FcmErrorCodes.ToCode(fex.MessagingErrorCode));
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to send halebid push notification to device {DeviceId} for SdkSiteId {SdkSiteId}",
                     device.Id, targetSdkSiteId);
+                dispatch?.Failed(device, FcmErrorCodes.ToCode(ex));
             }
         }
 
-        await PrunePermanentFailuresAsync(permanentFailures, respondedCount, targetSdkSiteId);
+        await PrunePermanentFailuresAsync(permanentFailures, respondedCount, targetSdkSiteId, dispatch);
+        _sendLog?.Record(dispatch);
     }
 
     private static bool CanBeSystemic(MessagingErrorCode code) =>
         code is MessagingErrorCode.SenderIdMismatch or MessagingErrorCode.InvalidArgument;
 
     private async Task PrunePermanentFailuresAsync(
-        IReadOnlyList<(DeviceToken Device, MessagingErrorCode Code)> permanentFailures, int respondedCount, int targetSdkSiteId)
+        IReadOnlyList<(DeviceToken Device, MessagingErrorCode Code)> permanentFailures, int respondedCount, int targetSdkSiteId,
+        NotificationDispatchBuilder? dispatch)
     {
         if (permanentFailures.Count == 0)
         {
@@ -277,6 +309,8 @@ public class TailBitePushSender : ITailBitePushSender
                 }
 
                 await device.Delete(_dbContext);
+                // Only once the delete succeeded: a device that would not delete is still live.
+                dispatch?.Pruned(device);
             }
             catch (Exception ex)
             {

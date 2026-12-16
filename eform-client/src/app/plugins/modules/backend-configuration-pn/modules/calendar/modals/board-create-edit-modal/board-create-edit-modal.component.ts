@@ -53,10 +53,10 @@ export interface BoardCreateEditModalData {
     }
     /* The duplicate-name message (see the template for why it is not a
        <mat-error>). --text-error is theme-mixin-defined, so it is red under
-       theme-eform and theme-workspace alike, light and dark. No negative
-       margin to claw back the subscript row: both themes already collapse an
-       empty subscript wrapper to display:none (styles.scss:1283 /
-       _workspace-mat-overrides.scss:384), and with no <mat-error> left inside
+       theme-workspace, light and dark. No negative
+       margin to claw back the subscript row: theme-workspace already collapses
+       an empty subscript wrapper to display:none
+       (_workspace-mat-overrides.scss:384), and with no <mat-error> left inside
        the field it is always empty, so the message already sits directly
        under the input. */
     .field-error {

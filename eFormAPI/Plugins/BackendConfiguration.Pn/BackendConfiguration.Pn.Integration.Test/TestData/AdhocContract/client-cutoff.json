@@ -1,0 +1,11 @@
+{
+  "about": "§10.5 dated client cutoff: after it, no version header or a build below the minimum is FAILED_PRECONDITION client_unsupported",
+  "given": { "clientCutoff": { "minClientVersion": "2.0.0", "passed": true } },
+  "steps": [
+    { "rpc": "ListTasks", "clientVersion": null, "request": {},
+      "expectError": { "code": "FAILED_PRECONDITION", "message": "client_unsupported" } },
+    { "rpc": "ListTasks", "clientVersion": "1.9.0+1", "request": {},
+      "expectError": { "code": "FAILED_PRECONDITION", "message": "client_unsupported" } },
+    { "rpc": "ListTasks", "clientVersion": "2.0.0+1", "request": {} }
+  ]
+}

@@ -32,7 +32,6 @@
                 formControlName="workerEmail"
                 type="email"
                 id="workerEmail"
-                required
                 tabindex="3"
                 [readonly]="leaderLoginLocked">
               <button
@@ -48,11 +47,29 @@
               <mat-error *ngIf="form.get('workerEmail').hasError('invalidEmail')">
                 {{ 'Invalid email address' | translate }}
               </mat-error>
-              <mat-error *ngIf="form.get('workerEmail').hasError('required')">
-                {{ 'Required' | translate }}
-              </mat-error>
+              @if (contactStatus && emailConfirmed) {
+                <mat-icon matSuffix class="tag-success contact-ok-mark" id="workerEmailConfirmedMark" [attr.aria-label]="'Confirmed' | translate">check</mat-icon>
+              }
               <mat-hint *ngIf="leaderLoginLocked" id="leaderLoginHint">{{ "Only an administrator can change a leader's login" | translate }}</mat-hint>
             </mat-form-field>
+            @if (form.hasError('emailOrPhoneRequired') && (form.get('workerEmail').touched || form.get('phoneNumber').touched)) {
+              <div class="text-danger" role="alert" id="emailOrPhoneRequired">{{ 'Enter e-mail or phone number' | translate }}</div>
+            }
+            @if (contactStatus && fieldValue('workerEmail')) {
+              <app-worker-contact-verification
+                channel="email"
+                [contactKey]="contactKey"
+                [target]="fieldValue('workerEmail')"
+                [targetValid]="!!form.get('workerEmail')?.valid"
+                [confirmed]="emailConfirmed"
+                [needsSave]="emailNeedsSave"
+                [pending]="emailPending"
+                (confirmedTarget)="onEmailConfirmed($event)">
+              </app-worker-contact-verification>
+            } @else if (contactNotLinked && savedEmail) {
+              <app-worker-contact-verification channel="email" [contactKey]="contactKey" [notLinked]="true">
+              </app-worker-contact-verification>
+            }
             <mat-form-field>
               <mat-label>{{ 'Employee no' | translate }}</mat-label>
               <input
@@ -104,7 +121,24 @@
                 name="phoneNumber"
                 id="phoneNumber"
                 tabindex="4">
+              @if (contactStatus && phoneConfirmed) {
+                <mat-icon matSuffix class="tag-success contact-ok-mark" id="phoneNumberConfirmedMark" [attr.aria-label]="'Confirmed' | translate">check</mat-icon>
+              }
             </mat-form-field>
+            @if (contactStatus) {
+              <app-worker-contact-verification
+                channel="sms"
+                [contactKey]="contactKey"
+                [target]="fieldValue('phoneNumber')"
+                [targetValid]="!!form.get('phoneNumber')?.valid"
+                [confirmed]="phoneConfirmed"
+                [pending]="smsPending"
+                (confirmedTarget)="onPhoneConfirmed($event)">
+              </app-worker-contact-verification>
+            } @else if (contactNotLinked && !savedEmail) {
+              <app-worker-contact-verification channel="sms" [contactKey]="contactKey" [notLinked]="true">
+              </app-worker-contact-verification>
+            }
             <mat-form-field>
               <mat-label>{{ 'PIN code' | translate }}</mat-label>
               <input

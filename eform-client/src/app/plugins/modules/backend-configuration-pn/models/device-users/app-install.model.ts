@@ -13,4 +13,10 @@ export interface AppInstallModel {
   latestVersion?: string | null;
   /** The reported version is lower than `latestVersion`: "Skal opdateres". */
   needsUpdate?: boolean;
+  /** "android" | "ios" when the install reported its platform; null otherwise. */
+  platform?: string | null;
+  /** The customer's minimum for this install's platform; null when none is set. */
+  minimumVersion?: string | null;
+  /** The reported version is lower than `minimumVersion`: "Under minimum". */
+  belowMinimum?: boolean;
 }

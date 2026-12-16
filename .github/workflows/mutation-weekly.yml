@@ -1,0 +1,66 @@
+name: Mutation tests (Stryker.NET pilot)
+
+# Report-only mutation testing of the Adhoc submit-only rule and create-policy
+# code. Never runs on pull requests: every mutant re-runs MariaDB-backed
+# integration tests. Scope and thresholds live in
+# eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/stryker-config.json.
+on:
+  schedule:
+    - cron: '0 4 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stryker-adhoc-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Setup .NET Core
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+    - name: Install Stryker.NET
+      run: dotnet tool install --global dotnet-stryker --version 5.2.0
+    # The integration tests start their own MariaDB through Testcontainers, so
+    # no database service is declared here (same as test-dotnet-integration).
+    - name: Run Stryker.NET
+      working-directory: eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test
+      # break=0 in the config: the score never fails the job, only a harness error does.
+      run: dotnet stryker --config-file stryker-config.json
+    - name: Mutation score summary
+      if: always()
+      run: |
+        python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+        import glob, json, collections
+        files = sorted(glob.glob('eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/StrykerOutput/*/reports/mutation-report.json'))
+        if not files:
+            print('No Stryker report was produced.'); raise SystemExit
+        report = json.load(open(files[-1]))
+        total = collections.Counter(); print('## Stryker.NET: Adhoc rules\n')
+        print('| File | Score | Killed | Timeout | Survived | NoCoverage |\n|---|---|---|---|---|---|')
+        def score(c):
+            det = c['Killed'] + c['Timeout']; den = det + c['Survived'] + c['NoCoverage']
+            return f'{100 * det / den:.1f}%' if den else 'n/a'
+        for path, f in sorted(report['files'].items()):
+            c = collections.Counter(m['status'] for m in f['mutants']); total += c
+            print(f"| {path.split('/')[-1]} | {score(c)} | {c['Killed']} | {c['Timeout']} | {c['Survived']} | {c['NoCoverage']} |")
+        print(f"| **Total** | **{score(total)}** | {total['Killed']} | {total['Timeout']} | {total['Survived']} | {total['NoCoverage']} |")
+        print('\n### Surviving mutants\n')
+        for path, f in sorted(report['files'].items()):
+            for m in f['mutants']:
+                if m['status'] in ('Survived', 'NoCoverage'):
+                    print(f"- {path.split('/')[-1]}:{m['location']['start']['line']} {m['mutatorName']} ({m['status']}) -> `{(m.get('replacement') or '').strip()[:80]}`")
+        PY
+    - name: Upload Stryker report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: stryker-report
+        path: eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/StrykerOutput/
+        retention-days: 90
+        if-no-files-found: warn

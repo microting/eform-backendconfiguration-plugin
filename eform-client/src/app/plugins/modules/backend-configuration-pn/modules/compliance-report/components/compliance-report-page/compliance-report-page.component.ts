@@ -1,5 +1,6 @@
 import {Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren} from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
+import {ActivatedRoute} from '@angular/router';
 import {TranslateService, TranslatePipe} from '@ngx-translate/core';
 import {Store} from '@ngrx/store';
 import {Observable, Subject} from 'rxjs';
@@ -13,7 +14,7 @@ import {
   CompliancePdfPreviewDialogComponent,
   CompliancePdfPreviewDialogData,
 } from '../compliance-pdf-preview-dialog/compliance-pdf-preview-dialog.component';
-import {ComplianceMode, ComplianceReportStateService} from '../../store';
+import {ComplianceMode, ComplianceReportStateService, parseComplianceLink} from '../../store';
 import {NgIf, NgFor, NgSwitch, NgSwitchCase, AsyncPipe} from '@angular/common';
 import {MatButton} from '@angular/material/button';
 import {MatProgressSpinner} from '@angular/material/progress-spinner';
@@ -71,6 +72,7 @@ export class ComplianceReportPageComponent implements OnInit, OnDestroy {
     private dialog: MatDialog,
     private translate: TranslateService,
     private store: Store,
+    private route: ActivatedRoute,
   ) {
     this.isAdmin$ = this.store.select(selectAuthIsAdmin);
   }
@@ -103,7 +105,10 @@ export class ComplianceReportPageComponent implements OnInit, OnDestroy {
       .subscribe((user) => {
         this.state.restoreSavedPeriod((user as {id?: number} | null | undefined)?.id);
       });
-    this.state.enterPage();
+    // A link (?mode=&propertyId=) replaces the normal entry.
+    if (!this.state.enterPageFromLink(parseComplianceLink(this.route.snapshot.queryParamMap))) {
+      this.state.enterPage();
+    }
   }
 
   ngOnDestroy(): void {

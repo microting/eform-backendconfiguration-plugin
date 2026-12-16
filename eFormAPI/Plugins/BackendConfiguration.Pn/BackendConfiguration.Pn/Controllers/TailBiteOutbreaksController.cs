@@ -47,6 +47,10 @@ public class TailBiteOutbreaksController(ITailBiteAccess access, ITailBiteOutbre
     public Task<OperationDataResult<IReadOnlyList<OutbreakSummary>>> List(int propertyId, [FromQuery] bool openOnly = true)
         => Run(access, site => outbreaks.ListAsync(site, propertyId, openOnly));
 
+    [HttpGet("properties/{propertyId:int}/outbreaks/open-count")]
+    public Task<OperationDataResult<OpenOutbreakCount>> OpenCount(int propertyId)
+        => Run(access, site => outbreaks.OpenCountAsync(site, propertyId));
+
     [HttpGet("outbreaks/{id:int}")]
     public Task<OperationDataResult<OutbreakDetail>> Get(int id) => Run(access, site => outbreaks.GetAsync(site, id));
 

@@ -1042,6 +1042,100 @@ public class BackendConfigurationCompliancesServiceStatsTest : TestBaseSetup
         await BackendConfigurationPnDbContext.SaveChangesAsync();
     }
 
+    // ---- Adhoc tasks next to the legacy ones (Adhoc M6 phase 4) ----
+
+    /// <summary>The per-test database reset does not cover the Adhoc tables or this flag: leave none behind.</summary>
+    [TearDown]
+    public async Task CleanAdhocTasks()
+    {
+        await AdhocTestKit.CleanAdhocAsync(BackendConfigurationPnDbContext!);
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!,
+            Services.BackendConfigurationAdhocService.Access.AdhocSettings.LegacyMigratedName, null);
+    }
+
+    /// <summary>The service over an empty Adhoc table, with the "Miljøtilsyn" tag Stats() needs and the migrated flag.</summary>
+    private async Task<BackendConfigurationCompliancesService> AdhocStatsSutAsync(bool migrated)
+    {
+        await AdhocTestKit.CleanAdhocAsync(BackendConfigurationPnDbContext!);
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!,
+            Services.BackendConfigurationAdhocService.Access.AdhocSettings.LegacyMigratedName, migrated ? "true" : null);
+        await ItemsPlanningPnDbContext!.PlanningTags.AddAsync(new PlanningTag
+        {
+            Name = "Miljøtilsyn", WorkflowState = Constants.WorkflowStates.Created, CreatedByUserId = 1, UpdatedByUserId = 1
+        });
+        await ItemsPlanningPnDbContext.SaveChangesAsync();
+        return new BackendConfigurationCompliancesService(ItemsPlanningPnDbContext, BackendConfigurationPnDbContext!,
+            Substitute.For<IUserService>(), new BackendConfigurationLocalizationService(),
+            new EFormCoreService(MicrotingDbContext!.Database.GetConnectionString()!), TimePlanningPnDbContext!);
+    }
+
+    private async Task CreateAdhocTask(AdhocTaskStatus status, DateTime createdAt)
+    {
+        var property = await AdhocTestKit.CreatePropertyAsync(BackendConfigurationPnDbContext!);
+        var task = new AdhocTaskEntity
+        {
+            Title = "Skift filter", Description = "", PropertyId = property.Id, Status = status,
+            CreatedByUserId = 1, UpdatedByUserId = 1,
+        };
+        await task.Create(BackendConfigurationPnDbContext!);
+        await BackendConfigurationPnDbContext!.AdhocTasks.Where(t => t.Id == task.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(t => t.CreatedAt, createdAt));
+    }
+
+    private async Task CreateEveryAdhocStatus(DateTime now)
+    {
+        await CreateAdhocTask(AdhocTaskStatus.New, now.AddDays(-4));
+        await CreateAdhocTask(AdhocTaskStatus.InProgress, now.AddDays(-6));
+        await CreateAdhocTask(AdhocTaskStatus.Done, now.AddDays(-40));
+        await CreateAdhocTask(AdhocTaskStatus.ToDistribute, now.AddDays(-50));
+        await CreateAdhocTask(AdhocTaskStatus.Archived, now.AddDays(-60));
+    }
+
+    [Test]
+    public async Task NumberOfAdHocTasks_CountsBoth_UntilMigrated()
+    {
+        var now = DateTime.UtcNow;
+        var sut = await AdhocStatsSutAsync(migrated: false);
+        await CreateWorkorderCase(CaseStatusesEnum.Ongoing, true, now.AddDays(-5));
+        await CreateWorkorderCase(CaseStatusesEnum.Completed, true, now.AddDays(-3));
+        await CreateEveryAdhocStatus(now);
+
+        var result = await sut.Stats();
+
+        // 2 legacy + Adhoc New, InProgress, Done (ToDistribute and Archived do not count).
+        Assert.That(result.Model.NumberOfAdHocTasks, Is.EqualTo(5));
+    }
+
+    [Test]
+    public async Task NumberOfAdHocTasks_AdhocOnly_WhenMigrated()
+    {
+        var now = DateTime.UtcNow;
+        var sut = await AdhocStatsSutAsync(migrated: true);
+        await CreateWorkorderCase(CaseStatusesEnum.Ongoing, true, now.AddDays(-5));
+        await CreateEveryAdhocStatus(now);
+
+        var result = await sut.Stats();
+
+        Assert.That(result.Model.NumberOfAdHocTasks, Is.EqualTo(3));
+        Assert.That(result.Model.DateOfOldestAdHocTask!.Value.Date, Is.EqualTo(now.AddDays(-6).Date),
+            "the oldest open Adhoc task (Done and ToDistribute are not open)");
+    }
+
+    [Test]
+    public async Task DateOfOldestAdHocTask_TakesTheOlderSource()
+    {
+        var now = DateTime.UtcNow;
+        var sut = await AdhocStatsSutAsync(migrated: false);
+        await CreateWorkorderCase(CaseStatusesEnum.Ongoing, true, now.AddDays(-5));
+        await CreateEveryAdhocStatus(now);
+
+        Assert.That((await sut.Stats()).Model.DateOfOldestAdHocTask!.Value.Date, Is.EqualTo(now.AddDays(-6).Date));
+
+        await CreateWorkorderCase(CaseStatusesEnum.Awaiting, true, now.AddDays(-9));
+
+        Assert.That((await sut.Stats()).Model.DateOfOldestAdHocTask!.Value.Date, Is.EqualTo(now.AddDays(-9).Date));
+    }
+
     private async Task CreateWorkorderCase(CaseStatusesEnum status, bool leadingCase, DateTime createdAt, int? itemPlanningTagId = null)
     {
         // Create Property first (required by PropertyWorker)

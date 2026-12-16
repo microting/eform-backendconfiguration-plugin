@@ -60,11 +60,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
 
     private BackendConfigurationAdhocService CreateSut()
     {
-        return new BackendConfigurationAdhocService(
-            BackendConfigurationPnDbContext!,
-            new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!),
-            Substitute.For<IEFormCoreService>(),
-            new FakeAdhocPhotoStorage());
+        return AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!);
     }
 
     private async Task<Property> CreatePropertyAsync(string? name = null)
@@ -103,7 +99,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var result = await sut.CreateAreas(0, property.Id, ["  Lade  ", "Stald"], isAdmin: true);
+        var result = await sut.CreateAreas(AdhocTestKit.Owner(), property.Id, ["  Lade  ", "Stald"]);
 
         Assert.That(result.Select(a => a.Name), Is.EquivalentTo(new[] { "Lade", "Stald" }));
         var stored = await BackendConfigurationPnDbContext!.AdhocAreas.ToListAsync();
@@ -120,7 +116,9 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         var result = await sut.CreateAreas(
-            0, property.Id, ["", "  ", "lade", "Stald", "STALD", "Mark"], isAdmin: true);
+            AdhocTestKit.Owner(),
+            property.Id,
+            ["", "  ", "lade", "Stald", "STALD", "Mark"]);
 
         Assert.That(result.Select(a => a.Name), Is.EquivalentTo(new[] { "Lade", "Stald", "Mark" }));
         Assert.That(await BackendConfigurationPnDbContext!.AdhocAreas.CountAsync(), Is.EqualTo(3));
@@ -132,8 +130,8 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        await sut.CreateAreas(0, property.Id, ["Lade", "Stald"], isAdmin: true);
-        var second = await sut.CreateAreas(0, property.Id, ["Lade", "Stald"], isAdmin: true);
+        await sut.CreateAreas(AdhocTestKit.Owner(), property.Id, ["Lade", "Stald"]);
+        var second = await sut.CreateAreas(AdhocTestKit.Owner(), property.Id, ["Lade", "Stald"]);
 
         Assert.That(second, Has.Count.EqualTo(2));
         Assert.That(await BackendConfigurationPnDbContext!.AdhocAreas.CountAsync(), Is.EqualTo(2));
@@ -148,7 +146,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         await removed.Delete(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var result = await sut.CreateAreas(0, property.Id, ["Lade"], isAdmin: true);
+        var result = await sut.CreateAreas(AdhocTestKit.Owner(), property.Id, ["Lade"]);
 
         Assert.That(result.Single().Name, Is.EqualTo("Lade"));
         Assert.That(result.Single().Id, Is.Not.EqualTo(removed.Id));
@@ -160,7 +158,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.CreateAreas(0, 999999, ["Lade"], isAdmin: true));
+            await sut.CreateAreas(AdhocTestKit.Owner(), 999999, ["Lade"]));
     }
 
     // --- RenameArea ---
@@ -173,7 +171,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         await area.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var result = await sut.RenameArea(0, area.Id, "  Maskinhal  ", isAdmin: true);
+        var result = await sut.RenameArea(AdhocTestKit.Owner(), area.Id, "  Maskinhal  ");
 
         Assert.That(result.Name, Is.EqualTo("Maskinhal"));
         var reloaded = await BackendConfigurationPnDbContext!.AdhocAreas.SingleAsync(a => a.Id == area.Id);
@@ -191,7 +189,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.RenameArea(0, area.Id, "stald", isAdmin: true));
+            await sut.RenameArea(AdhocTestKit.Owner(), area.Id, "stald"));
     }
 
     [Test]
@@ -205,7 +203,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         await otherArea.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        var result = await sut.RenameArea(0, area.Id, "Stald", isAdmin: true);
+        var result = await sut.RenameArea(AdhocTestKit.Owner(), area.Id, "Stald");
 
         Assert.That(result.Name, Is.EqualTo("Stald"));
     }
@@ -220,9 +218,9 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.RenameArea(0, removed.Id, "Ny", isAdmin: true));
+            await sut.RenameArea(AdhocTestKit.Owner(), removed.Id, "Ny"));
         await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.RenameArea(0, 999999, "Ny", isAdmin: true));
+            await sut.RenameArea(AdhocTestKit.Owner(), 999999, "Ny"));
     }
 
     [Test]
@@ -234,7 +232,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await sut.RenameArea(0, area.Id, "   ", isAdmin: true));
+            await sut.RenameArea(AdhocTestKit.Owner(), area.Id, "   "));
     }
 
     // --- DeleteArea ---
@@ -248,11 +246,11 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         await area.Create(BackendConfigurationPnDbContext!);
         var sut = CreateSut();
 
-        await sut.DeleteArea(0, area.Id, isAdmin: true);
+        await sut.DeleteArea(AdhocTestKit.Owner(), area.Id);
 
         var reloaded = await BackendConfigurationPnDbContext!.AdhocAreas.SingleAsync(a => a.Id == area.Id);
         Assert.That(reloaded.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed));
-        Assert.That(await sut.ListAreas(1, property.Id), Is.Empty);
+        Assert.That(await sut.ListAreas(AdhocTestKit.Worker(1), property.Id), Is.Empty);
 
         // Soft delete must leave a version-history trail (same idiom as
         // Microting.EformBackendConfigurationBase.Tests/AdhocAreaUTest.cs's
@@ -285,7 +283,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         await BackendConfigurationPnDbContext.SaveChangesAsync();
         var sut = CreateSut();
 
-        await sut.DeleteArea(0, area.Id, isAdmin: true);
+        await sut.DeleteArea(AdhocTestKit.Owner(), area.Id);
 
         var task = await BackendConfigurationPnDbContext.AdhocTasks.SingleAsync();
         Assert.That(task.AreaId, Is.EqualTo(area.Id));
@@ -298,7 +296,7 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.DeleteArea(0, 999999, isAdmin: true));
+            await sut.DeleteArea(AdhocTestKit.Owner(), 999999));
     }
 
     // --- Access guard (all three mutations share RequirePropertyAccessAsync) ---
@@ -309,9 +307,9 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         var property = await CreatePropertyAsync();
         var sut = CreateSut();
 
-        var created = await sut.CreateAreas(0, property.Id, ["Lade"], isAdmin: true);
-        var renamed = await sut.RenameArea(0, created.Single().Id, "Stald", isAdmin: true);
-        await sut.DeleteArea(0, renamed.Id, isAdmin: true);
+        var created = await sut.CreateAreas(AdhocTestKit.Owner(), property.Id, ["Lade"]);
+        var renamed = await sut.RenameArea(AdhocTestKit.Owner(), created.Single().Id, "Stald");
+        await sut.DeleteArea(AdhocTestKit.Owner(), renamed.Id);
 
         Assert.That(await BackendConfigurationPnDbContext!.AdhocAreas
             .CountAsync(a => a.WorkflowState != Constants.WorkflowStates.Removed), Is.EqualTo(0));
@@ -333,16 +331,16 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         // CreateAreas already names the propertyId explicitly - nothing to
         // enumerate - so it keeps the plain unauthorized signal.
         await Assert.ThrowsAsync<AdhocTaskUnauthorizedException>(async () =>
-            await sut.CreateAreas(0, property.Id, ["Stald"]));
+            await sut.CreateAreas(AdhocTestKit.Worker(0), property.Id, ["Stald"]));
 
         // RenameArea/DeleteArea are id-only mutations: enumeration hardening
         // means access denial on a real-but-inaccessible area id surfaces as
         // "not found", same as a genuinely unknown id (see
         // AreaMutations_DeniedAccessAndMissingArea_AreIndistinguishable).
         await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.RenameArea(0, area.Id, "Stald"));
+            await sut.RenameArea(AdhocTestKit.Worker(0), area.Id, "Stald"));
         await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.DeleteArea(0, area.Id));
+            await sut.DeleteArea(AdhocTestKit.Worker(0), area.Id));
     }
 
     [Test]
@@ -358,15 +356,15 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         // throw the exact same exception type, so the response can't be used
         // to tell "exists but denied" apart from "doesn't exist".
         var deniedRename = await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.RenameArea(0, area.Id, "Stald"));
+            await sut.RenameArea(AdhocTestKit.Worker(0), area.Id, "Stald"));
         var missingRename = await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.RenameArea(0, 999999, "Stald"));
+            await sut.RenameArea(AdhocTestKit.Worker(0), 999999, "Stald"));
         Assert.That(deniedRename!.GetType(), Is.EqualTo(missingRename!.GetType()));
 
         var deniedDelete = await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.DeleteArea(0, area.Id));
+            await sut.DeleteArea(AdhocTestKit.Worker(0), area.Id));
         var missingDelete = await Assert.ThrowsAsync<AdhocAreaNotFoundException>(async () =>
-            await sut.DeleteArea(0, 999999));
+            await sut.DeleteArea(AdhocTestKit.Worker(0), 999999));
         Assert.That(deniedDelete!.GetType(), Is.EqualTo(missingDelete!.GetType()));
     }
 
@@ -377,9 +375,9 @@ public class AdhocServiceAreaCrudTests : TestBaseSetup
         await GrantPropertyAccessAsync(property.Id, 7);
         var sut = CreateSut();
 
-        var created = await sut.CreateAreas(7, property.Id, ["Lade"]);
-        var renamed = await sut.RenameArea(7, created.Single().Id, "Stald");
-        await sut.DeleteArea(7, renamed.Id);
+        var created = await sut.CreateAreas(AdhocTestKit.Worker(7), property.Id, ["Lade"]);
+        var renamed = await sut.RenameArea(AdhocTestKit.Worker(7), created.Single().Id, "Stald");
+        await sut.DeleteArea(AdhocTestKit.Worker(7), renamed.Id);
 
         Assert.That(await BackendConfigurationPnDbContext!.AdhocAreas
             .CountAsync(a => a.WorkflowState != Constants.WorkflowStates.Removed), Is.EqualTo(0));

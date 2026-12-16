@@ -1,5 +1,8 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h2 style="margin: 0">{{ pageTitle | translate }}</h2>
+  <h2 class="d-flex align-items-center gap-8" style="margin: 0">
+    <mat-icon aria-hidden="true">bolt</mat-icon>
+    <span>{{ pageTitle | translate }}</span>
+  </h2>
   <!--
     Filters render inline in this sub-header row via the plugin's
     `.filters-inline` display:contents convention (see
@@ -7,26 +10,7 @@
     "Ny opgave" button to the row's right edge.
   -->
   <div class="d-flex flex-row flex-wrap align-items-end gap-12">
-    <!--
-      Overblik/Historik (#1331). The checked toggle is derived from the route
-      (`viewMode`), so browser back/forward moves it too; `(change)` navigates,
-      which also covers the group's keyboard selection (arrows/Enter/Space do
-      not fire a DOM click, so a routerLink on the toggle would miss them).
-    -->
-    <mat-button-toggle-group
-      class="adhoc-view-toggle"
-      [value]="viewMode"
-      [attr.aria-label]="'View mode' | translate"
-      (change)="onViewModeChange($event.value)"
-    >
-      <mat-button-toggle id="backend-configuration-pn-adhoc-view-list" value="list">
-        {{ 'Overview' | translate }}
-      </mat-button-toggle>
-      <mat-button-toggle id="backend-configuration-pn-adhoc-view-history" value="history">
-        {{ 'History' | translate }}
-      </mat-button-toggle>
-    </mat-button-toggle-group>
-    <app-adhoc-filters *ngIf="!isHistoryView" [counts]="counts"></app-adhoc-filters>
+    <app-adhoc-filters *ngIf="!isRulesView && !accessDenied"></app-adhoc-filters>
     <!-- Refresh (#1379, same as the task list's #taskListRefreshBtn): reloads
          the active view with its current filters; disabled while in flight. -->
     <button
@@ -42,6 +26,7 @@
       <mat-icon>refresh</mat-icon>
     </button>
     <button
+      *ngIf="!accessDenied"
       class="btn-primary btn-primary--icon-left"
       id="backend-configuration-pn-adhoc-new-task"
       (click)="openCreateTask()"
@@ -50,23 +35,148 @@
       <span>{{ 'New task' | translate }}</span>
     </button>
   </div>
+
+  <!-- The list's tabs (spec §18 Web 1) and Regler (Web 6, right-aligned): workspace .tabs; one tab stop, arrow
+       keys move between them. On Regler none of the list tabs is active. -->
+  <div
+    *ngIf="!accessDenied"
+    class="tabs adhoc-tabs"
+    role="tablist"
+    id="adhocTabs"
+    [attr.aria-label]="'Tasks' | translate"
+  >
+    <button
+      #tabOption
+      *ngFor="let t of tabs; let i = index"
+      type="button"
+      role="tab"
+      class="tab"
+      id="adhocTab-{{ t.tab }}"
+      aria-controls="adhocTabPanel"
+      [class.tab--active]="selectedTab === t.tab"
+      [attr.aria-selected]="selectedTab === t.tab"
+      [attr.tabindex]="selectedTab === t.tab ? 0 : -1"
+      (click)="onTabSelect(t.tab)"
+      (keydown)="onTabKeydown($event, i)"
+    >
+      <mat-icon *ngIf="t.icon" aria-hidden="true">{{ t.icon }}</mat-icon>
+      <ng-container *ngIf="t.tab === 'toDistribute'; else countedTab">
+        <span>{{ t.labelKey | translate }}</span>
+        <span *ngIf="counts.toDistribute > 0" class="badge badge-error" id="adhocToDistributeBadge">{{ counts.toDistribute }}</span>
+      </ng-container>
+      <ng-template #countedTab>
+        <span>{{ t.labelKey | translate }} (<span class="adhoc-tab-count">{{ tabCount(t.tab) }}</span>)</span>
+      </ng-template>
+    </button>
+    <button
+      #tabOption
+      *ngIf="isLeader"
+      type="button"
+      role="tab"
+      class="tab adhoc-tab--end"
+      id="adhocTab-rules"
+      aria-controls="adhocRules"
+      [class.tab--active]="isRulesView"
+      [attr.aria-selected]="isRulesView"
+      [attr.tabindex]="isRulesView ? 0 : -1"
+      (click)="onRulesTab()"
+      (keydown)="onTabKeydown($event, rulesTabIndex)"
+    >
+      <mat-icon aria-hidden="true">rule</mat-icon>
+      <span>{{ 'Rules' | translate }}</span>
+    </button>
+  </div>
 </mat-card>
 
-<div *ngIf="!isHistoryView" id="main-list-view">
-  <app-adhoc-table
-    [tasks]="tasks"
-    [status]="status"
-    (updateTable)="updateTable()"
-    (viewTask)="onViewTask($event)"
-    (editTask)="onEditTask($event)"
-    (copyTask)="onCopyTask($event)"
-    (deleteTask)="onDeleteTask($event)"
-    (completeTask)="onCompleteTask($event)"
-  ></app-adhoc-table>
-  <eform-pagination
-    [pagination]="pagination"
-    (paginationChanged)="onPaginationChanged($event)"
-  ></eform-pagination>
+<!-- Udførte and Arkiverede: the period row (spec §18 Web 5) between the filters and the list. -->
+<app-adhoc-period-filter
+  *ngIf="showPeriod && !accessDenied"
+  [value]="adhocStateService.currentFilters"
+  [today]="today"
+  [archived]="activeTab === 'archived'"
+  (valueChange)="onPeriodChange($event)"
+></app-adhoc-period-filter>
+
+<mat-card *ngIf="accessDenied" id="adhoc-no-access" class="p-3 text-center">
+  {{ 'No access to Adhoc' | translate }}
+</mat-card>
+
+<!-- Web 1 + Web 7: the 345 px folder pane beside the list. The tree host is display:contents, so its
+     nav.archive-rail and div.adhoc-center are the grid items (as the Archive workspace). -->
+<div *ngIf="!isRulesView && !accessDenied" id="main-list-view" class="adhoc-workspace" [class.adhoc-workspace--panel-open]="!!panel">
+  <app-adhoc-folder-tree
+    [folders]="folders"
+    [allCount]="summary.allOpenCount"
+    [noFolderCount]="summary.noFolderOpenCount"
+    [selection]="folderSelection"
+    [canManage]="isLeader"
+    [taskDragCount]="draggedTaskIds.length"
+    (selectionChange)="onFolderSelection($event)"
+    (createFolder)="onCreateFolder($event)"
+    (renameFolder)="onRenameFolder($event)"
+    (deleteFolder)="onDeleteFolder($event)"
+    (moveFolder)="onMoveFolder($event)"
+    (tasksDropped)="onTasksDropped($event)"
+  ></app-adhoc-folder-tree>
+
+  <div class="adhoc-center" id="adhocTabPanel" role="tabpanel" [attr.aria-labelledby]="'adhocTab-' + activeTab">
+    <app-adhoc-kpi-tiles *ngIf="isLeader" [kpis]="kpis" [state]="kpiState"></app-adhoc-kpi-tiles>
+    <div class="archive-selbar" id="adhocBulkBar" *ngIf="isLeader && selectedTaskIds.size">
+      <strong>{{ '{{count}} selected' | translate: {count: selectedTaskIds.size} }}</strong>
+      <span class="helper-text">{{ 'Drag them into a folder, or' | translate }}</span>
+      <mtx-select
+        id="adhocBulkMoveSelect"
+        class="adhoc-bulk-move"
+        [items]="bulkMoveItems"
+        bindLabel="label"
+        bindValue="id"
+        [clearable]="false"
+        [searchable]="true"
+        [placeholder]="('Move to folder' | translate) + ' …'"
+        [ngModel]="bulkMoveValue"
+        (ngModelChange)="onBulkMove($event)"
+      >
+        <ng-template ng-option-tmp let-item="item">
+          <span [style.padding-left.px]="item.depth > 1 ? (item.depth - 1) * 16 : 0">{{ item.label }}</span>
+        </ng-template>
+      </mtx-select>
+      <button mat-icon-button type="button" id="adhocClearSelectionBtn" [attr.aria-label]="'Clear selection' | translate" (click)="clearSelection()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <app-adhoc-table
+      [tasks]="tasks"
+      [canManage]="isLeader"
+      [selectedIds]="selectedTaskIds"
+      [activeTaskId]="panel?.taskId ?? null"
+      (selectionChange)="onSelectionChange($event)"
+      (rowDragStart)="onRowDragStart($event)"
+      (rowDragEnd)="onRowDragEnd()"
+      (folderLinkClick)="onFolderLinkClick($event)"
+      (updateTable)="updateTable()"
+      (viewTask)="onViewTask($event)"
+    ></app-adhoc-table>
+    <eform-pagination
+      [pagination]="pagination"
+      (paginationChanged)="onPaginationChanged($event)"
+    ></eform-pagination>
+  </div>
+
+  <app-adhoc-task-panel
+    *ngIf="panel"
+    [mode]="panel.mode"
+    [taskId]="panel.taskId"
+    [folders]="folders"
+    [defaultFolderId]="folderSelection.folderId"
+    (closed)="onPanelClosed()"
+    (changed)="onPanelChanged()"
+    (openTask)="openPanel($event)"
+  ></app-adhoc-task-panel>
 </div>
 
-<router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
+<!-- Regler's outlet, only for leaders: an employee who opens …/rules never sees it before `me` answers and the
+     container sends them to the list. Kept mounted while the no-access state shows, only hidden. -->
+<div *ngIf="isLeader" [hidden]="accessDenied">
+  <router-outlet (activate)="onOutletActivate($event)" (deactivate)="onOutletDeactivate()"></router-outlet>
+</div>

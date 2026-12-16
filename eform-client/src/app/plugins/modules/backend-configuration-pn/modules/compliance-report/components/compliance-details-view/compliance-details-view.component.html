@@ -92,15 +92,15 @@
           <td class="compliance-details__board">{{ row.boardName || emptyCell }}</td>
 
           <!--
-            Two renderings of the same status, one per theme; the stylesheet
-            shows exactly one (display: none also takes the other out of the
-            accessibility tree).
+            Two renderings of the same status; under theme-workspace the
+            stylesheet shows only the tonal label (display: none also takes
+            the circle out of the accessibility tree).
 
-            eForm Classic: a circle that fills with a check when done.
-            `role="img"` plus the aria-label is the accessible name the
-            component being replaced never had.
+            Circle: fills with a check when done. `role="img"` plus the
+            aria-label is the accessible name the component being replaced
+            never had.
 
-            Workspace: a tonal label, "✓ Udført" on a done row and "Overskredet"
+            Tonal label: "✓ Udført" on a done row and "Overskredet"
             on an open row dated before today. Every other row (open today or
             later, planned) leaves it empty.
           -->

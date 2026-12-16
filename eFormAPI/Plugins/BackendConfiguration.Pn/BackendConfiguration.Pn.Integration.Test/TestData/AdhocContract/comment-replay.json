@@ -1,0 +1,17 @@
+{
+  "about": "§10.2 AddComment replay: the same client_request_id adds the comment once",
+  "steps": [
+    { "rpc": "CreateTask",
+      "request": { "title": "Rens tagrender", "propertyId": "${property}", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d02" },
+      "capture": { "taskId": "task.id" } },
+    { "rpc": "AddComment",
+      "request": { "taskId": "${taskId}", "text": "Tjekket i dag", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d03" },
+      "expect": { "task.comments": { "$has": { "text": "Tjekket i dag", "authorId": "${me}" } } } },
+    { "rpc": "AddComment",
+      "request": { "taskId": "${taskId}", "text": "Tjekket i dag", "clientRequestId": "0b6c5d8e-1f2a-4c3b-9d4e-5f6a7b8c9d03" },
+      "expect": { "task.comments": { "$len": 1 } } },
+    { "rpc": "GetTask",
+      "request": { "taskId": "${taskId}" },
+      "expect": { "task.comments": { "$len": 1 } } }
+  ]
+}

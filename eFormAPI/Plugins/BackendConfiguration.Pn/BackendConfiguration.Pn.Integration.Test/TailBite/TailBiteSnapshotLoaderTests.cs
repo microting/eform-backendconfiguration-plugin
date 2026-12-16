@@ -37,6 +37,20 @@ public class TailBiteSnapshotLoaderTests : TailBiteTestBase
     }
 
     [Test]
+    public async Task LoadAsync_ExcludesRemovedRegistrations()
+    {
+        await SeedTreeAsync();
+        var t = Clock.GetUtcNow().UtcDateTime;
+        var (_, kept) = await SeedRegistrationAsync(t.AddDays(-1), false, (Pen309Id, 1, 0));
+        var (removed, _) = await SeedRegistrationAsync(t.AddDays(-1), false, (Pen310Id, 3, 0));
+        await removed.Delete(Db);
+
+        var snap = await new TailBiteSnapshotLoader(Db).LoadAsync(PropertyId, t.AddDays(-7), t);
+
+        Assert.That(snap.Rows.Select(r => r.RowId), Is.EqualTo(new[] { kept[0] }));
+    }
+
+    [Test]
     public async Task LoadTreeAsync_ReturnsNoRows()
     {
         await SeedTreeAsync();

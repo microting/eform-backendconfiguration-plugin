@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from 'vitest';
 import {Route} from '@angular/router';
-import {AuthGuard, PermissionGuard} from 'src/app/common/guards';
+import {AuthGuard, IsAdminGuard, PermissionGuard} from 'src/app/common/guards';
 
 // The plugin components barrel re-exports BackendConfigurationCaseModule, which pulls in the host's
 // eform-cases components (element-picture -> ng-gallery). ng-gallery's partially compiled bundle throws
@@ -188,6 +188,23 @@ describe('BackendConfigurationPnRouting', () => {
 
     it('is guarded by AuthGuard only', () => {
       expect(findRoute(routes, 'tail-bite').canActivate).toEqual([AuthGuard]);
+    });
+  });
+
+  describe('notifications route', () => {
+    // Notification dashboard, phase 1: every worker's reminders and devices, so admin only. The API
+    // (NotificationLogController) is admin-only as well; this guard only keeps non-admins off a page that
+    // would show them nothing but refusals.
+    it('is a lazy direct child of the plugin root route', () => {
+      const rootRoute = findRoute(routes, '');
+      const route = (rootRoute.children ?? []).filter((r) => r.path === 'notifications');
+
+      expect(route.length).toBe(1);
+      expect(route[0].loadChildren).toBeDefined();
+    });
+
+    it('is guarded by IsAdminGuard', () => {
+      expect(findRoute(routes, 'notifications').canActivate).toEqual([IsAdminGuard]);
     });
   });
 });

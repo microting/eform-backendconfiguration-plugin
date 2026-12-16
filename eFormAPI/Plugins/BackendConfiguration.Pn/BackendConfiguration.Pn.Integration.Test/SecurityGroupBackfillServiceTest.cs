@@ -139,6 +139,24 @@ public class SecurityGroupBackfillServiceTest : TestBaseSetup
             "a backfilled login must land in the same permissionless group the save paths give it");
     }
 
+    // A phone-only worker stores its login's synthetic address; the sweep never makes an e-mail-shaped login for it.
+    [Test]
+    public async Task SecurityGroupBackfillService_SkipsPhoneOnlySyntheticAddresses()
+    {
+        var core = await GetCore();
+        await using var sdkDbContext = core.DbContextHelper.GetDbContext();
+        var synthetic = $"45{Random.Shared.Next(20_000_000, 20_999_999)}@phone.invalid";
+        await SeedSdkWorkerAsync(sdkDbContext, synthetic);
+        var laterEmail = $"{Guid.NewGuid():N}@example.test";
+        await SeedSdkWorkerAsync(sdkDbContext, laterEmail);
+
+        var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext!);
+        await BuildSut(userManager, core).RunIfNeededAsync();
+
+        Assert.That(await BaseDbContext!.Users.AnyAsync(x => x.Email == synthetic || x.UserName == synthetic), Is.False);
+        Assert.That(await BaseDbContext.Users.AnyAsync(x => x.Email == laterEmail), Is.True);
+    }
+
     // A worker stored with an invisible character in its address (e.g. U+200E from
     // copy-paste) gets a login for the visible address; one whose address is only
     // invisible characters gets none, and the sweep still reaches the workers after it.

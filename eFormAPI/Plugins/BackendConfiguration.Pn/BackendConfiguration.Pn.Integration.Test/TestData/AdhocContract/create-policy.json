@@ -1,0 +1,8 @@
+{
+  "about": "§9 GetCreatePolicy without the submit-only rule: not locked",
+  "steps": [
+    { "rpc": "GetCreatePolicy",
+      "request": { "propertyId": "${property}" },
+      "expect": { "locked": false, "reason": "" } }
+  ]
+}

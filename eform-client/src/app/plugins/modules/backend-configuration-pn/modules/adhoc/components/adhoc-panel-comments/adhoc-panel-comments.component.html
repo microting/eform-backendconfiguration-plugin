@@ -1,0 +1,30 @@
+<div class="adhoc-panel__box" id="adhocPanelCommentsBox">
+  <div class="adhoc-panel__heading">{{ 'Comments' | translate }}</div>
+  <div id="adhocPanelComments" class="adhoc-comments">
+    <div class="adhoc-comment" *ngFor="let comment of comments">
+      <div class="adhoc-comment__head">{{ header(comment) }}</div>
+      <div class="adhoc-comment__text">{{ comment.text }}</div>
+    </div>
+  </div>
+  <div class="adhoc-comment-input" *ngIf="canComment">
+    <textarea
+      id="adhocPanelCommentInput"
+      class="adhoc-panel__textarea"
+      rows="2"
+      [(ngModel)]="text"
+      [placeholder]="'Write a comment…' | translate"
+      [attr.aria-label]="'Write a comment…' | translate"
+      (keydown)="onKeydown($event)"></textarea>
+    <button
+      mat-icon-button
+      type="button"
+      id="adhocPanelCommentSend"
+      class="adhoc-comment-send"
+      [attr.aria-label]="'Send comment' | translate"
+      [attr.title]="'Send comment' | translate"
+      [disabled]="sending || !text.trim()"
+      (click)="onSend()">
+      <mat-icon>send</mat-icon>
+    </button>
+  </div>
+</div>

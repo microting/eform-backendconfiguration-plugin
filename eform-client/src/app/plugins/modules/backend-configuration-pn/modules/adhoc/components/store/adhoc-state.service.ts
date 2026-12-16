@@ -1,66 +1,91 @@
+import {HttpErrorResponse} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {Observable, of} from 'rxjs';
-import {map, switchMap, tap} from 'rxjs/operators';
+import {catchError, map, shareReplay, switchMap, tap} from 'rxjs/operators';
 import {updateTableSort} from 'src/app/common/helpers';
 import {CommonPaginationState, OperationDataResult, PaginationModel} from 'src/app/common/models';
 import {BackendConfigurationPnAdhocService} from '../../../../services';
 import {
   AdhocAreaModel,
+  AdhocGroupModel,
+  AdhocKpisModel,
+  AdhocMeModel,
   AdhocPropertyModel,
   AdhocTagModel,
   AdhocTaskFiltersModel,
   AdhocTaskIndexResultModel,
-  AdhocTaskStatusFilter,
   AdhocWorkerModel,
 } from '../../../../models';
 import {
+  ADHOC_TAB_TO_WIRE,
   AdhocFiltrationModel,
+  AdhocListTab,
   adhocUpdateFilters,
-  adhocUpdateHiddenColumns,
   adhocUpdatePagination,
   selectAdhocFilters,
-  selectAdhocHiddenColumns,
   selectAdhocPagination,
 } from '../../../../state';
+import {ADHOC_DEFAULT_TIME_ZONE, AdhocPeriodValue, adhocPeriodRange, adhocTodayIn} from '../../adhoc-period.util';
+import {adhocKpiRange} from '../../adhoc-kpi.util';
 
-const STATUS_TO_WIRE: Record<AdhocFiltrationModel['status'], AdhocTaskStatusFilter> = {
-  open: AdhocTaskStatusFilter.Open,
-  completed: AdhocTaskStatusFilter.Completed,
-  archived: AdhocTaskStatusFilter.Archived,
-};
+/** The list's default order (spec §18), restored on every tab change. */
+const SMART_SORT = 'smart';
 
 /**
  * State facade for the "Adhoc overblik" dashboard (M5/F5) - per
  * `TaskManagementStateService`/`PlanningsStateService`: subscribes to the
  * `adhocState` slice's selectors, composes the wire-level
  * `AdhocTaskFiltersModel` from the current UI filters + pagination, and
- * exposes the sort/page/filter/column mutators the table + filters + drawer
+ * exposes the sort/page/filter/column mutators the table + filters + panel
  * components call.
  *
  * Also owns the reference-data caches (M5/F5 deviation from the plan's F1
  * projection: `AdhocTaskModel` carries ids only - no
  * propertyName/areaName/createdByName/tag or worker names) - the table and
- * drawer resolve display names from `properties`/`tags`
+ * panel resolve display names from `properties`/`tags`
  * (loaded once, global) and `getAreasForProperty`/`getWorkersForProperty`
  * (loaded lazily per property id, cached for the container's lifetime -
  * cleared via `resetReferenceData()` when the container initializes so a
  * fresh dashboard visit never serves stale data from an earlier session).
  */
+/**
+ * True for the 403 AdhocAccessFilter answers when AdhocAccessEnforced is on and the user has no Adhoc role. Every
+ * Adhoc request gets it, so any of them may be the first to report it.
+ */
+export function isAdhocAccessDenied(err: unknown): boolean {
+  return err instanceof HttpErrorResponse && err.status === 403;
+}
+
+/**
+ * The roles that may switch the Adhoc rules and manage folders (server `IsLeaderAnywhere`: Leader, WebAdhoc, Owner).
+ * With AdhocAccessEnforced off every web user is "owner". False while `me` is unknown or refused.
+ */
+export function isAdhocLeaderRole(me: AdhocMeModel | null | undefined): boolean {
+  return !!me && (me.role === 'owner' || me.role === 'adhoc' || me.role === 'leader');
+}
+
 @Injectable({providedIn: 'root'})
 export class AdhocStateService {
   private selectAdhocFilters$ = this.store.select(selectAdhocFilters);
   private selectAdhocPagination$ = this.store.select(selectAdhocPagination);
-  private selectAdhocHiddenColumns$ = this.store.select(selectAdhocHiddenColumns);
 
   currentFilters: AdhocFiltrationModel;
   currentPagination: CommonPaginationState;
-  currentHiddenColumns: string[] = [];
 
   properties: AdhocPropertyModel[] = [];
   tags: AdhocTagModel[] = [];
+  /** Set by whichever Adhoc request first gets the 403 (see isAdhocAccessDenied); the container shows the empty state. */
+  accessDenied = false;
+  /** The tenant's IANA zone from `me` (spec §8): the period filter's "today" is the tenant's day, not the browser's. */
+  tenantTimeZone = ADHOC_DEFAULT_TIME_ZONE;
+  /** The clock "today" is read from; replaceable in tests. */
+  now: () => Date = () => new Date();
   private areasByProperty = new Map<number, AdhocAreaModel[]>();
   private workersByProperty = new Map<number, AdhocWorkerModel[]>();
+  private groupsByProperty = new Map<number, AdhocGroupModel[]>();
+  private allWorkers$: Observable<AdhocWorkerModel[]> | null = null;
+  private me$: Observable<AdhocMeModel | null> | null = null;
 
   constructor(
     private store: Store,
@@ -68,18 +93,43 @@ export class AdhocStateService {
   ) {
     this.selectAdhocFilters$.subscribe((x) => (this.currentFilters = x));
     this.selectAdhocPagination$.subscribe((x) => (this.currentPagination = x));
-    this.selectAdhocHiddenColumns$.subscribe((x) => (this.currentHiddenColumns = x));
   }
 
   // -----------------------------------------------------------------
   // Reference data (properties/tags global, areas/workers per property)
   // -----------------------------------------------------------------
 
+  /** A 403 from any Adhoc request shows the page's no-access state; true when `err` was that 403. */
+  markAccessDenied(err: unknown): boolean {
+    const denied = isAdhocAccessDenied(err);
+    if (denied) {
+      this.accessDenied = true;
+    }
+    return denied;
+  }
+
   resetReferenceData(): void {
+    this.accessDenied = false;
+    this.tenantTimeZone = ADHOC_DEFAULT_TIME_ZONE;
     this.properties = [];
     this.tags = [];
     this.areasByProperty.clear();
     this.workersByProperty.clear();
+    this.groupsByProperty.clear();
+    this.allWorkers$ = null;
+    this.me$ = null;
+  }
+
+  /** GET adhoc/me, fetched once and shared (the task's event list needs the viewer, the period filter the tenant zone). Null when refused. */
+  getMe(): Observable<AdhocMeModel | null> {
+    if (!this.me$) {
+      this.me$ = this.service.getMe().pipe(
+        map((res) => (res && res.success && res.model) || null),
+        tap((me) => (this.tenantTimeZone = me?.timeZone || ADHOC_DEFAULT_TIME_ZONE)),
+        shareReplay(1)
+      );
+    }
+    return this.me$;
   }
 
   loadProperties(): Observable<AdhocPropertyModel[]> {
@@ -118,6 +168,31 @@ export class AdhocStateService {
     );
   }
 
+  /** Worker groups of the property, cached like the workers; [] on a failure (not cached, so a retry can work). */
+  getGroupsForProperty(propertyId: number): Observable<AdhocGroupModel[]> {
+    const cached = this.groupsByProperty.get(propertyId);
+    if (cached) {
+      return of(cached);
+    }
+    return this.service.getGroups(propertyId).pipe(
+      map((res) => (res && res.success && res.model) || null),
+      tap((model) => model && this.groupsByProperty.set(propertyId, model)),
+      map((model) => model || []),
+      catchError(() => of([] as AdhocGroupModel[]))
+    );
+  }
+
+  /** Workers of every property the caller can see (the list's "Tildelt" filter); fetched once until reset. */
+  getAllWorkers(): Observable<AdhocWorkerModel[]> {
+    if (!this.allWorkers$) {
+      this.allWorkers$ = this.service.getWorkers(null).pipe(
+        map((res) => (res && res.success && res.model) || []),
+        shareReplay(1)
+      );
+    }
+    return this.allWorkers$;
+  }
+
   /** Synchronous read of whatever `getAreasForProperty` has already cached (empty until loaded). */
   getCachedAreas(propertyId: number | null | undefined): AdhocAreaModel[] {
     if (propertyId == null) {
@@ -137,7 +212,7 @@ export class AdhocStateService {
   // -----------------------------------------------------------------
   // Area mutations (area-management spec 2026-07-30). Each one ACTIVELY
   // refreshes the property's cache entry: adhoc-filters and the task
-  // drawer hold one-shot-subscribed copies, so invalidate-only would
+  // panel hold one-shot-subscribed copies, so invalidate-only would
   // leave stale dropdowns (spec, Angular design).
   // -----------------------------------------------------------------
 
@@ -191,7 +266,7 @@ export class AdhocStateService {
         // Propagate the fetched total into the pagination slice - the
         // container binds `[pagination]` (including `total`) straight into
         // eform-pagination, so without this dispatch `[length]` stays 0 and
-        // pages past 1 are unreachable (mirrors Historik's local `total`).
+        // pages past 1 are unreachable .
         if (res && res.success && res.model) {
           this.store.dispatch(
             adhocUpdatePagination({
@@ -204,15 +279,38 @@ export class AdhocStateService {
     );
   }
 
+  /** The KPI tiles (WS-U U3/U4): 8 ISO weeks up to the tenant's today, scoped by the list's property filter only. */
+  getKpis(): Observable<OperationDataResult<AdhocKpisModel>> {
+    return this.service.getKpis({...adhocKpiRange(this.today), propertyId: this.currentFilters?.propertyId ?? null});
+  }
+
+  /** The tenant's calendar day now (`yyyy-MM-dd`). */
+  get today(): string {
+    return adhocTodayIn(this.tenantTimeZone, this.now());
+  }
+
   private buildFiltersModel(): AdhocTaskFiltersModel {
     const f = this.currentFilters;
     const p = this.currentPagination;
+    // The period applies to Udførte and Arkiverede only; the server ignores it elsewhere, so send null there.
+    const range = f.tab === 'done' || f.tab === 'archived'
+      ? adhocPeriodRange({period: f.period, periodFrom: f.periodFrom, periodTo: f.periodTo}, this.today)
+      : null;
     return {
       propertyId: f.propertyId,
       areaId: f.areaId,
-      status: STATUS_TO_WIRE[f.status],
+      // The tabs replace the legacy status filter: always send `tab`, never `status`.
+      status: null,
+      tab: ADHOC_TAB_TO_WIRE[f.tab],
+      folderId: f.folderId,
+      includeSubfolders: true,
+      noFolder: f.noFolder,
+      assigneeSiteId: f.assigneeSiteId,
+      assigneeGroupId: f.assigneeGroupId,
       tagIds: [...f.tagIds],
       tagsMatchAll: f.tagLogic === 'and',
+      completedFrom: range?.from ?? null,
+      completedTo: range?.to ?? null,
       searchText: f.search || null,
       pageNumber: p.pageIndex + 1,
       pageSize: p.pageSize,
@@ -262,7 +360,27 @@ export class AdhocStateService {
     );
   }
 
-  updateHiddenColumns(columns: string[]): void {
-    this.store.dispatch(adhocUpdateHiddenColumns([...columns]));
+  /** Switches tab; the order goes back to the smart sort and the list to page 1. */
+  selectTab(tab: AdhocListTab): void {
+    this.store.dispatch(adhocUpdateFilters({...this.currentFilters, tab}));
+    this.store.dispatch(
+      adhocUpdatePagination({
+        ...this.currentPagination,
+        sort: SMART_SORT,
+        isSortDsc: false,
+        pageIndex: 0,
+        offset: 0,
+      })
+    );
+  }
+
+  /** Udførte/Arkiverede period chips and dates; like every filter change, back to page 1. */
+  selectPeriod(value: AdhocPeriodValue): void {
+    this.updateFilters({period: value.period, periodFrom: value.periodFrom, periodTo: value.periodTo});
+  }
+
+  /** Folder pane selection: a folder (with its subfolders), "Uden mappe", or neither = "Alle opgaver". */
+  selectFolder(sel: {folderId: number | null; noFolder: boolean}): void {
+    this.updateFilters({folderId: sel.noFolder ? null : sel.folderId, noFolder: sel.noFolder});
   }
 }

@@ -10,7 +10,13 @@ import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {ReplaySubject, Subscription} from 'rxjs';
 import {CommonDictionaryModel, LanguagesModel} from 'src/app/common/models';
 import {PropertyAssignmentWorkerModel, DeviceUserModel} from '../../../../models';
-import {BackendConfigurationPnPropertiesService} from '../../../../services';
+import {
+  BackendConfigurationPnContactVerificationService,
+  BackendConfigurationPnPropertiesService,
+  ContactUserStatusModel,
+} from '../../../../services';
+import {WorkerContactVerificationComponent} from '../worker-contact-verification/worker-contact-verification.component';
+import {contactKey, normalizeContactKey, sameEmail, samePhone} from '../worker-contact-verification/contact-message';
 import {
   isLeaderLoginLocked,
   leaderToSend,
@@ -22,7 +28,7 @@ import {MAT_DIALOG_DATA, MatDialog, MatDialogRef, MatDialogTitle, MatDialogConte
 import {MtxGridColumn, MtxGrid} from '@ng-matero/extensions/grid';
 import {MtxSelect, MtxSelectLabelTemplate, MtxSelectOptionTemplate, MtxSelectHeaderTemplate} from '@ng-matero/extensions/select';
 import {TranslateService, TranslatePipe} from '@ngx-translate/core';
-import {debounceTime, filter, first, startWith, switchMap, tap} from 'rxjs/operators';
+import {debounceTime, filter, first, startWith, switchMap, take, tap} from 'rxjs/operators';
 import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
 import {TimePlanningPnSettingsService, TimePlanningPnPayRuleSetsService} from 'src/app/plugins/modules/time-planning-pn/services';
 import {AbstractControl, FormBuilder, FormControl, FormGroup, ValidationErrors, ValidatorFn, Validators, ReactiveFormsModule} from '@angular/forms';
@@ -53,10 +59,17 @@ export function cleanWorkerEmail(email: string | null | undefined): string {
   return (email ?? '').replace(INVISIBLE_CHARACTERS, '').trim();
 }
 
+/** A worker needs an e-mail or a phone (or both): without an e-mail the phone is the login. */
+export const emailOrPhoneRequired: ValidatorFn = (group: AbstractControl): ValidationErrors | null => {
+  const email = (group.get('workerEmail')?.value ?? '').trim();
+  const phone = (group.get('phoneNumber')?.value ?? '').trim();
+  return email || phone ? null : {emailOrPhoneRequired: true};
+};
+
 @AutoUnsubscribe()
 @Component({
     selector: 'app-property-worker-create-edit-modal',
-    imports: [NgIf, NgFor, AsyncPipe, ReactiveFormsModule, TranslatePipe, MatIcon, MatIconButton, MatButton, MatFormField, MatLabel, MatError, MatHint, MatSuffix, MatInput, MtxSelect, MtxSelectLabelTemplate, MtxSelectOptionTemplate, MtxGrid, MatTooltip, MatDialogTitle, MatDialogContent, MatDialogActions, MatDatepicker, MatDatepickerInput, MatDatepickerToggle, MatCheckbox, MatSlideToggle, MatRadioGroup, MatRadioButton, MatTabGroup, MatTab, NgxMaterialTimepickerModule, MtxSelectHeaderTemplate],
+    imports: [NgIf, NgFor, AsyncPipe, ReactiveFormsModule, TranslatePipe, MatIcon, MatIconButton, MatButton, MatFormField, MatLabel, MatError, MatHint, MatSuffix, MatInput, MtxSelect, MtxSelectLabelTemplate, MtxSelectOptionTemplate, MtxGrid, MatTooltip, MatDialogTitle, MatDialogContent, MatDialogActions, MatDatepicker, MatDatepickerInput, MatDatepickerToggle, MatCheckbox, MatSlideToggle, MatRadioGroup, MatRadioButton, MatTabGroup, MatTab, NgxMaterialTimepickerModule, MtxSelectHeaderTemplate, WorkerContactVerificationComponent],
     templateUrl: './property-worker-create-edit-modal.component.html',
     styleUrls: ['./property-worker-create-edit-modal.component.scss'],
 })
@@ -75,6 +88,7 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
   private timePlanningPnSettingsService = inject(TimePlanningPnSettingsService);
   private dialog = inject(MatDialog);
   private payRuleSetsService = inject(TimePlanningPnPayRuleSetsService);
+  private contactVerificationService = inject(BackendConfigurationPnContactVerificationService);
   private model = inject<{
     deviceUser: DeviceUserModel,
     assignments: PropertyAssignmentWorkerModel[],
@@ -125,6 +139,85 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     return this.shouldShowGenerateEmailButton() && !this.leaderLoginLocked;
   }
   availablePayRuleSets: PayRuleSetSimpleModel[] = [];
+
+  /**
+   * Phone / e-mail confirmation (edit, admins, a worker with a my.microting.com account).
+   * `savedEmail` is the e-mail the dialog opened with, not an unsaved edit. `contactKey` names the worker
+   * to the host: the saved e-mail, or for a phone-only worker the saved number.
+   */
+  savedEmail = '';
+  contactKey = '';
+  /** Null: no confirmation block (create, non-admin, Local mode, no central account, no answer). */
+  contactStatus: ContactUserStatusModel | null = null;
+  /** The worker has a login but no my.microting.com link: a hint in place of the buttons. */
+  contactNotLinked = false;
+  /**
+   * The portal holds an open code for the value in the field ("Send igen" and the code field at once). Only
+   * when the field's value is the portal's: a code for another number or address is no use here.
+   */
+  smsPending = false;
+  emailPending = false;
+  /** The field values that are confirmed; editing a field away from its value clears the mark. */
+  private confirmedPhone: string | null = null;
+  private confirmedEmail: string | null = null;
+
+  get phoneConfirmed(): boolean {
+    return this.confirmedPhone !== null && this.fieldValue('phoneNumber') === this.confirmedPhone;
+  }
+
+  get emailConfirmed(): boolean {
+    return this.confirmedEmail !== null && sameEmail(this.fieldValue('workerEmail'), this.confirmedEmail);
+  }
+
+  /** The portal confirms only the account's own address, which is the saved one. */
+  get emailNeedsSave(): boolean {
+    return !sameEmail(this.fieldValue('workerEmail'), this.savedEmail);
+  }
+
+  fieldValue(name: 'phoneNumber' | 'workerEmail'): string {
+    return (this.form?.get(name)?.value ?? '').trim();
+  }
+
+  onPhoneConfirmed(target: string): void {
+    this.confirmedPhone = target;
+  }
+
+  onEmailConfirmed(target: string): void {
+    this.confirmedEmail = target;
+  }
+
+  private loadContactStatus(): void {
+    if (!this.edit || !this.contactKey) {
+      return;
+    }
+    this.selectAuthIsAdmin$.pipe(
+      take(1),
+      filter(isAdmin => !!isAdmin),
+      switchMap(() => this.contactVerificationService.getStatus([this.contactKey])),
+    ).subscribe({
+      next: rows => {
+        const key = normalizeContactKey(this.contactKey);
+        const row = rows.find(r => normalizeContactKey(r.key) === key);
+        if (row?.notLinked) {
+          this.contactNotLinked = true;
+          return;
+        }
+        if (!row?.available) {
+          return;
+        }
+        const phone = this.fieldValue('phoneNumber');
+        this.confirmedPhone = row.phoneConfirmed && samePhone(phone, row.phone) ? phone : null;
+        // A phone-only worker has no e-mail to confirm.
+        const emailIsPortals = !!this.savedEmail && sameEmail(this.savedEmail, row.email);
+        this.confirmedEmail = row.emailConfirmed && this.savedEmail ? this.savedEmail : null;
+        this.smsPending = row.smsPending && samePhone(phone, row.phone);
+        this.emailPending = row.emailPending && emailIsPortals;
+        this.contactStatus = row;
+      },
+      // No answer: no confirmation block; the rest of the dialog works as before.
+      error: () => this.contactStatus = null,
+    });
+  }
   @Output() userUpdated: EventEmitter<void> = new EventEmitter<void>();
   tableHeaders: MtxGridColumn[] = [
     {
@@ -229,13 +322,15 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     this.alreadyUsedEmails = [...this.model.alreadyUsedEmails];
     this.storedRow = {...this.selectedDeviceUser, tags: [...(this.selectedDeviceUser.tags ?? [])]};
     this.leaderControl.setValue(this.storedRow.isLeader === true, {emitEvent: false});
+    this.savedEmail = cleanWorkerEmail(this.selectedDeviceUser.workerEmail);
+    this.contactKey = contactKey(this.savedEmail, this.selectedDeviceUser.phoneNumber);
 
     this.form = this.fb.group({
       userFirstName: [this.selectedDeviceUser.userFirstName || '', Validators.required],
       userLastName: [this.selectedDeviceUser.userLastName || '', Validators.required],
+      // Not required on its own: emailOrPhoneRequired below wants an e-mail or a phone.
       workerEmail: [cleanWorkerEmail(this.selectedDeviceUser.workerEmail), [
-        Validators.required,
-        (control) => validator.isEmail(control.value) ? null : {invalidEmail: true}
+        (control) => !control.value || validator.isEmail(control.value) ? null : {invalidEmail: true}
       ]],
       phoneNumber: [this.selectedDeviceUser.phoneNumber || '', [
         (control) => {
@@ -303,7 +398,7 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
       isManager: false,
       managingTagIds: [],
       payRuleSetId: [null as number | null],
-    });
+    }, {validators: emailOrPhoneRequired});
 
     // Build autoBreakSettings form group
     const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -446,6 +541,8 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     });
 
     this.updateFormControlDisabledStates();
+
+    this.loadContactStatus();
 
     // Flip formReady only after languages load AND the form's status has
     // settled at a non-PENDING value for 200ms — meaning every init-time
@@ -796,11 +893,9 @@ export class PropertyWorkerCreateEditModalComponent implements OnInit, OnDestroy
     const webAccessEnabled = this.form.get('webAccessEnabled')?.value;
     const archiveEnabled = this.form.get('archiveEnabled')?.value;
 
-    if (enableMobileAccess || webAccessEnabled || archiveEnabled) {
-      emailControl?.setValidators([Validators.required, Validators.email, this.validEmailValidator()]);
-    } else {
-      emailControl?.setValidators([Validators.required, this.validEmailValidator()]);
-    }
+    // No Validators.required: an empty e-mail with a phone is a phone-only worker (emailOrPhoneRequired).
+    const accessOn = enableMobileAccess || webAccessEnabled || archiveEnabled;
+    emailControl?.setValidators([...(accessOn ? [Validators.email] : []), this.validEmailValidator()]);
 
     emailControl?.updateValueAndValidity();
   }

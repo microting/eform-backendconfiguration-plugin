@@ -1,0 +1,53 @@
+<mat-card class="p-3 w-100" id="tailBiteReportCompare">
+  <div class="d-flex flex-row flex-wrap align-items-center justify-content-between gap-12">
+    <h3 class="m-0">{{ 'Compare properties' | translate }}</h3>
+    <mat-form-field style="flex: 0 1 220px">
+      <mat-label>{{ 'Period' | translate }}</mat-label>
+      <mtx-select id="tailBiteReportCompareWeeks" [items]="periods" bindValue="weeks" appendTo="body" [clearable]="false"
+                  [searchable]="false" [ngModel]="weeks" (ngModelChange)="setWeeks($event)">
+        <ng-template ng-label-tmp ng-option-tmp let-item="item">{{ 'Last {{weeks}} weeks' | translate: {weeks: item.weeks} }}</ng-template>
+      </mtx-select>
+    </mat-form-field>
+  </div>
+  <p class="mt-2">
+    {{ 'Last {{weeks}} weeks, every property you manage. Per 100 pigs is shown only where there is a pig count for the whole period.' | translate: {weeks: weeks} }}
+  </p>
+  <ng-container *ngIf="report">
+    <p *ngIf="report.properties.length === 0" id="tailBiteReportCompareEmpty" class="m-0">{{ 'No properties to compare' | translate }}</p>
+    <div *ngIf="report.properties.length > 0" class="overflow-auto">
+      <table mat-table [dataSource]="report.properties" id="tailBiteReportCompareTable" class="w-100">
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Property' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.name }}</td>
+        </ng-container>
+        <ng-container matColumnDef="bitten">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Bitten pigs' | translate }}</th>
+          <td mat-cell *matCellDef="let row" [id]="'tailBiteReportCompareBitten-' + row.propertyId">{{ row.bitten }}</td>
+        </ng-container>
+        <ng-container matColumnDef="severe">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Severe bites' | translate }}</th>
+          <td mat-cell *matCellDef="let row" [id]="'tailBiteReportCompareSevere-' + row.propertyId">{{ row.severe }}</td>
+        </ng-container>
+        <ng-container matColumnDef="shareSevere">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Share severe' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.shareSevere === null ? '–' : (row.shareSevere | percent: '1.0-0') }}</td>
+        </ng-container>
+        <ng-container matColumnDef="per100PerWeek">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Per 100 pigs per week' | translate }}</th>
+          <td mat-cell *matCellDef="let row" [id]="'tailBiteReportComparePer100-' + row.propertyId">{{
+            row.per100Missing ? ('Missing pig count' | translate) : (row.per100PerWeek | number: '1.1-1') }}</td>
+        </ng-container>
+        <ng-container matColumnDef="outbreaks">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Outbreaks' | translate }}</th>
+          <td mat-cell *matCellDef="let row" [id]="'tailBiteReportCompareOutbreaks-' + row.propertyId">{{ row.outbreaks }}</td>
+        </ng-container>
+        <ng-container matColumnDef="medianDaysToClose">
+          <th mat-header-cell *matHeaderCellDef>{{ 'Median days to close' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.medianDaysToClose === null ? '–' : (row.medianDaysToClose | number: '1.0-1') }}</td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns" [id]="'tailBiteReportCompare-' + row.propertyId"></tr>
+      </table>
+    </div>
+  </ng-container>
+</mat-card>

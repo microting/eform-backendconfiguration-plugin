@@ -1,0 +1,69 @@
+<div class="nw-hdr">
+  <p class="nw-sub">{{ 'Who gets their reminders – and on which phone. Last 14 days.' | translate }}</p>
+  <mat-slide-toggle id="notificationsOnlyProblems" [(ngModel)]="onlyProblems">
+    {{ 'Only workers with problems' | translate }}
+  </mat-slide-toggle>
+</div>
+
+<div class="nw-legend">
+  <span><i class="nw-sw nw-ok"></i>{{ 'Accepted by Firebase' | translate }}</span>
+  <span><i class="nw-sw nw-err"></i>{{ 'Failed' | translate }}</span>
+  <span><i class="nw-sw nw-warn"></i>{{ 'Waiting or expired' | translate }}</span>
+  <span><i class="nw-sw nw-none"></i>{{ 'Nothing sent' | translate }}</span>
+  <span>{{ 'One bar = one day, oldest to the left' | translate }}</span>
+</div>
+
+@if (!loading && visibleCards.length === 0) {
+  <p id="notificationsWorkersEmpty" class="nw-muted">{{ 'No workers with reminders or devices' | translate }}</p>
+}
+
+<div class="nw-grid">
+  @for (card of visibleCards; track card.worker.sdkSiteId) {
+    <div class="nw-card" [attr.id]="'notificationsWorker-' + card.worker.sdkSiteId">
+      <div class="nw-card-h">
+        <div class="nw-av" aria-hidden="true">{{ card.initials }}</div>
+        <div class="nw-name">{{ card.worker.workerName ?? ('Worker #{{id}}' | translate: {id: card.worker.sdkSiteId}) }}</div>
+        <span [class]="'nw-chip nw-chip--' + healthMeta[card.health].tone">{{ healthMeta[card.health].label | translate }}</span>
+      </div>
+
+      @for (device of card.worker.devices; track $index) {
+        <div class="nw-dev">
+          <mat-icon aria-hidden="true">{{ deviceIcon(device.platform, device.deviceModel) }}</mat-icon>
+          <b>{{ device.deviceModel ?? device.platform ?? ('Unknown device' | translate) }}</b>
+          <span class="nw-tags">
+            @if (!device.hasPushToken) {
+              <span class="nw-chip nw-chip--failed">{{ 'No push permission' | translate }}</span>
+            } @else if (!device.taskReminders) {
+              <span class="nw-chip nw-chip--expired">{{ 'Old app: no reminders' | translate }}</span>
+            } @else {
+              <span class="nw-chip nw-chip--sent">{{ 'Reminders on' | translate }}</span>
+            }
+          </span>
+          <div class="nw-meta">
+            {{ device.osVersion ?? '' }}
+            @if (device.appVersion) { · {{ 'app {{version}}' | translate: {version: device.appVersion} }} }
+            @if (device.lastSeenAt) { · {{ 'last seen {{date}}' | translate: {date: (device.lastSeenAt | date: 'dd.MM.yyyy HH:mm')} }} }
+            @if (device.appBadge) { · {{ 'App badge on' | translate }} }
+          </div>
+        </div>
+      } @empty {
+        <div class="nw-dev">
+          <mat-icon aria-hidden="true">phonelink_off</mat-icon>
+          <b>{{ 'No registered device' | translate }}</b>
+          <span></span>
+          <div class="nw-meta">{{ 'The worker has not logged in to the eForm app and gets no reminders.' | translate }}</div>
+        </div>
+      }
+
+      <div class="nw-strip-row">
+        <div class="nw-strip" role="list" [attr.aria-label]="'Reminders per day, last 14 days' | translate">
+          @for (day of card.worker.days; track day.day; let i = $index) {
+            <span role="listitem" [class]="'nw-cell nw-' + card.tones[i]"
+                  [attr.title]="'{{date}}: {{sent}} accepted, {{failed}} failed, {{expired}} expired, {{pending}} waiting' | translate: {date: (day.day | date: 'dd.MM'), sent: day.sent, failed: day.failed, expired: day.expired, pending: day.pending}"
+                  [attr.aria-label]="'{{date}}: {{sent}} accepted, {{failed}} failed, {{expired}} expired, {{pending}} waiting' | translate: {date: (day.day | date: 'dd.MM'), sent: day.sent, failed: day.failed, expired: day.expired, pending: day.pending}"></span>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

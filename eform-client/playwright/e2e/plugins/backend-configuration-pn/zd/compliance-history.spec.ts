@@ -56,7 +56,7 @@ import {
  * compared with the UI. Dates are Copenhagen dates (`todayCopenhagen`), as the
  * server's.
  *
- * Its own shard, so no other spec shares the fixture's property (see the
+ * No other spec shares the fixture's property (it seeds its own; see the
  * throttle note in the fixture). Runs in CI only (CLAUDE.md).
  */
 

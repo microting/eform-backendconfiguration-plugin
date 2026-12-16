@@ -9,7 +9,7 @@ import { BackendConfigurationAdhocPage } from '../BackendConfigurationAdhoc.page
  *
  * Shard z runs without the shard-a DB dump, so it starts from a fresh
  * database and seeds its own data via the UI: one property, then creates
- * areas via the toolbar buttons, verifies they appear in filters and drawer,
+ * areas via the toolbar buttons, verifies they appear in filters and the panel,
  * renames one, deletes one, and confirms all state changes persist across
  * modals and filters.
  *
@@ -59,7 +59,7 @@ test.describe.serial('Adhoc area management — create, filter, rename, delete',
     await expect(manageBtn).toBeEnabled();
   });
 
-  test('create two areas and verify in filter and drawer', async ({ page }) => {
+  test('create two areas and verify in filter and panel', async ({ page }) => {
     test.setTimeout(120000);
     await login(page);
     const adhocPage = new BackendConfigurationAdhocPage(page);
@@ -70,21 +70,21 @@ test.describe.serial('Adhoc area management — create, filter, rename, delete',
     await adhocPage.createAreas(areaNames);
 
     // Verify both areas appear in the toolbar area filter
-    // (selectAreaFilter uses selectValueInNgSelector which opens the dropdown and verifies the option exists)
+    // (selectAreaFilter opens the dropdown and fails when the option is missing)
     for (const areaName of areaNames) {
       await adhocPage.selectAreaFilter(areaName);
     }
 
-    // Verify both areas appear in the task drawer's area dropdown
+    // Verify both areas appear in the task panel's area dropdown
     await adhocPage.openNewTask();
-    await adhocPage.selectDrawerProperty(property.name);
+    await adhocPage.selectPanelProperty(property.name);
 
-    // Both area names should be selectable in the drawer's area dropdown
+    // Both area names should be selectable in the panel's area dropdown
     for (const areaName of areaNames) {
-      await adhocPage.selectDrawerArea(areaName);
+      await adhocPage.selectPanelArea(areaName);
     }
 
-    await adhocPage.closeDrawer();
+    await adhocPage.closePanel();
   });
 
   test('deduplicate when re-creating with duplicate + new name', async ({ page }) => {
@@ -143,8 +143,8 @@ test.describe.serial('Adhoc area management — create, filter, rename, delete',
     // Verify the new name appears in the filter
     await adhocPage.selectAreaFilter(newName);
 
-    // Verify the filter's real option list (ng-select's `ng-dropdown-panel`
-    // > `.ng-option`, scraped by areaFilterOptions()) has the renamed area
+    // Verify the filter's real option list (the dropdown's `.ng-option`s,
+    // scraped by areaFilterOptions()) has the renamed area
     // and no longer the old name. The reload after the modal closes is
     // async (afterClosed -> loadAreas -> HTTP -> cache -> component), so
     // poll rather than scrape once.

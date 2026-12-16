@@ -1,6 +1,6 @@
 import {describe, it, expect} from 'vitest';
 import {parseJSON} from 'date-fns';
-import {dateOnlyToLocal, isOverdue, occupancyValidFrom, openedDay, parseServerUtc, serverDay, toDateOnly, toUtcMidnightIso} from './tail-bite-dates';
+import {copenhagenDateTime, dateOnlyToLocal, isOverdue, occupancyValidFrom, openedDay, parseServerUtc, serverDay, toDateOnly, toUtcMidnightIso} from './tail-bite-dates';
 
 // What the host app's DateInterceptor hands the code for a server value: date-fns parseJSON, offset-less read as UTC.
 const intercepted = (value: string) => parseJSON(value);
@@ -90,5 +90,11 @@ describe('tail-bite dates', () => {
     expect(openedDay('2026-09-30T23:30:00Z')).toBe('2026-09-30');
     expect(openedDay(intercepted('2026-10-01T00:30:00'))).toBe('2026-10-01');
     expect(openedDay(null)).toBeNull();
+  });
+
+  it('shows an instant on the Copenhagen clock, summer and winter time, whatever the browser zone', () => {
+    expect(copenhagenDateTime(new Date('2026-09-29T22:00:00Z'))).toBe('30.09.2026 00:00');
+    expect(copenhagenDateTime(new Date('2026-12-01T23:30:00Z'))).toBe('02.12.2026 00:30');
+    expect(copenhagenDateTime(null)).toBe('');
   });
 });

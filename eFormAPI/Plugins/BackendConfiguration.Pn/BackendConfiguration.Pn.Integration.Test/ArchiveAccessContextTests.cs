@@ -107,6 +107,28 @@ public class ArchiveAccessContextTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Context_ActiveDelegatedPrincipal_CanManage_AndIsNotDisabled()
+    {
+        using var userManager = IdentityTestUtils.CreateRealUserManager(BaseDbContext);
+        await IdentityTestUtils.ReserveEformUserId1Async(BaseDbContext);
+        var login = await LederTestData.DelegateAsync(BaseDbContext, userManager,
+            DelegatedPrincipal.DelegatedLoginProvider);
+        var coreHelper = LederTestData.CoreHelper(_core);
+        var userService = LederTestData.Caller(login.Id);
+        userService.GetCurrentUserAsync().Returns(Task.FromResult(
+            new EformUser { Id = login.Id, Email = $"delegated-{Guid.NewGuid():N}@delegated.invalid", IsActive = true }));
+        var service = new ArchiveAccessService(BackendConfigurationPnDbContext!, userService, coreHelper,
+            new WorkerTagMembershipService(coreHelper, BackendConfigurationPnDbContext),
+            new LederService(userService, BaseDbContext, BackendConfigurationPnDbContext!, coreHelper),
+            TestContextLogger<ArchiveAccessService>.Instance);
+
+        var ctx = await service.GetContextAsync();
+
+        Assert.That(ctx.IsDisabled, Is.False);
+        Assert.That(ctx.CanManage, Is.True);
+    }
+
+    [Test]
     public async Task Context_NormalUser_CannotManage()
     {
         var ctx = await Service(Email()).GetContextAsync();

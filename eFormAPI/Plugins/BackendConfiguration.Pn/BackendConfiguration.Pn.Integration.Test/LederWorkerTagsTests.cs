@@ -118,4 +118,20 @@ public class LederWorkerTagsTests : LederWorkerTestBase
 
         Assert.That(result.Success, Is.True, result.Message);
     }
+
+    [Test]
+    public async Task UpdateDeviceUser_DelegatedPrincipal_ChangesTags()
+    {
+        var drift = await SdkTagAsync("Drift");
+        var w = await CreateWorkerAsync();
+        var delegateLogin = await LederTestData.DelegateAsync(BaseDbContext, UserManager,
+            DelegatedPrincipal.DelegatedLoginProvider);
+        var isLeder = await RealLeder(ServiceCaller(delegateLogin.Id, isAdmin: false)).IsLederOrAdminAsync();
+
+        var result = await UpdateAsync(w, new LederCaller(false, isLeder, delegateLogin.Id), tags: [drift]);
+
+        Assert.That(isLeder, Is.True);
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(await StoredTagIdsAsync(w), Is.EqualTo(new[] { drift }));
+    }
 }

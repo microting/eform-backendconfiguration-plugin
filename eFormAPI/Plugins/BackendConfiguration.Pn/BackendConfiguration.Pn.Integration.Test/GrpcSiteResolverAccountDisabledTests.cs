@@ -1,6 +1,8 @@
 using System;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using Microsoft.AspNetCore.Http;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using eFormCore;
 using Grpc.Core;
@@ -209,7 +211,11 @@ public class GrpcSiteResolverAccountDisabledTests : TestBaseSetup
         var seeded = await SeedWorkerAsync();
         var resolver = await CreateResolverAsync(seeded.Email, isActive: false);
         var adhocService = Substitute.For<IBackendConfigurationAdhocService>();
-        var sut = new AdhocGrpcService(adhocService, resolver, TestContextLogger<AdhocGrpcService>.Instance);
+        var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), Substitute.For<IEFormCoreService>(),
+            resolver, BaseDbContext, Substitute.For<IHttpContextAccessor>(), TestContextLogger<AdhocActorResolver>.Instance,
+            BackendConfigurationPnDbContext!);
+        var sut = new AdhocGrpcService(adhocService, actorResolver,
+            new AdhocAccessResolver(BackendConfigurationPnDbContext!), TestContextLogger<AdhocGrpcService>.Instance);
 
         AssertAccountDisabled(await Assert.ThrowsAsync<RpcException>(() =>
             sut.GetCurrentWorker(new AdhocGrpc.GetCurrentWorkerRequest(), Substitute.For<ServerCallContext>())));
