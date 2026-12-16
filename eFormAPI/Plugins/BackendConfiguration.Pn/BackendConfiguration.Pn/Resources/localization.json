@@ -5921,6 +5921,37 @@
     }
   },
   {
+    "Key": "AnotherRoundOfThisTaskIsAlreadyOnThatDay",
+    "LocalizedValue": {
+      "en-US": "Another round of this task is already on that day",
+      "da": "En anden runde af denne opgave ligger allerede på den dag",
+      "de": "Eine andere Runde dieser Aufgabe liegt bereits an diesem Tag",
+      "uk-UA": "Another round of this task is already on that day",
+      "pl-PL": "Another round of this task is already on that day",
+      "no-NO": "Another round of this task is already on that day",
+      "sv-SE": "Another round of this task is already on that day",
+      "es-ES": "Another round of this task is already on that day",
+      "fr-FR": "Another round of this task is already on that day",
+      "it-IT": "Another round of this task is already on that day",
+      "nl-NL": "Another round of this task is already on that day",
+      "pt-BR": "Another round of this task is already on that day",
+      "pt-PT": "Another round of this task is already on that day",
+      "fi-FI": "Another round of this task is already on that day",
+      "et-ET": "Another round of this task is already on that day",
+      "lv-LV": "Another round of this task is already on that day",
+      "lt-LT": "Another round of this task is already on that day",
+      "ro-RO": "Another round of this task is already on that day",
+      "hr-HR": "Another round of this task is already on that day",
+      "sl-SL": "Another round of this task is already on that day",
+      "cs-CZ": "Another round of this task is already on that day",
+      "sk-SK": "Another round of this task is already on that day",
+      "hu-HU": "Another round of this task is already on that day",
+      "bg-BG": "Another round of this task is already on that day",
+      "el-GR": "Another round of this task is already on that day",
+      "is-IS": "Another round of this task is already on that day"
+    }
+  },
+  {
     "Key": "CannotMoveFutureTaskToPast",
     "LocalizedValue": {
       "en-US": "Cannot move a future task into the past",

@@ -764,7 +764,8 @@ public class BackendConfigurationComplianceReportService(
             CalendarOccurrenceException exception = null;
             if (arp != null && exceptionsByArpAndDate.TryGetValue(arp.Id, out var perDate))
             {
-                perDate.TryGetValue(candidate.Deadline.Date, out exception);
+                // Keyed on the round's original date (field frequency); for other rows its Deadline.
+                perDate.TryGetValue((candidate.OriginalDate ?? candidate.Deadline).Date, out exception);
             }
 
             // A deleted occurrence is never returned, for ANY status.
@@ -935,6 +936,7 @@ public class BackendConfigurationComplianceReportService(
                 PlanningId = x.PlanningId,
                 PropertyId = x.PropertyId,
                 Deadline = x.Deadline,
+                OriginalDate = x.OriginalDate,
                 MicrotingSdkCaseId = x.MicrotingSdkCaseId,
                 WorkflowState = x.WorkflowState
             })
@@ -1231,10 +1233,15 @@ public class BackendConfigurationComplianceReportService(
         var materialisedDates = (await backendConfigurationPnDbContext.Compliances
                 .Where(x => planningIds.Contains(x.PlanningId))
                 .Where(x => (x.Deadline >= from && x.Deadline < windowEnd)
-                            || outsideOriginalDates.Contains(x.Deadline.Date))
-                .Select(x => new { x.PlanningId, x.Deadline })
+                            || outsideOriginalDates.Contains(x.Deadline.Date)
+                            // A row of a task with field frequencies also stands for its original date.
+                            || (x.OriginalDate >= from && x.OriginalDate < windowEnd)
+                            || (x.OriginalDate != null && outsideOriginalDates.Contains(x.OriginalDate.Value.Date)))
+                .Select(x => new { x.PlanningId, x.Deadline, x.OriginalDate })
                 .ToListAsync())
-            .Select(x => (x.PlanningId, x.Deadline.Date))
+            .SelectMany(x => x.OriginalDate is { } originalDate
+                ? new[] { (x.PlanningId, x.Deadline.Date), (x.PlanningId, originalDate.Date) }
+                : new[] { (x.PlanningId, x.Deadline.Date) })
             .ToHashSet();
 
         var periodRangeByPlanningId = new Dictionary<int, (DateTime Start, DateTime End)>();
@@ -1259,7 +1266,7 @@ public class BackendConfigurationComplianceReportService(
                     .Where(x => keyedPlanningIds.Contains(x.PlanningId))
                     .Where(x => x.MicrotingSdkCaseId > 0)
                     .Where(x => x.Deadline >= rangeStart && x.Deadline < rangeEnd)
-                    .Select(x => new { x.PlanningId, x.Deadline, x.MicrotingSdkCaseId, x.WorkflowState })
+                    .Select(x => new { x.PlanningId, x.Deadline, x.OriginalDate, x.MicrotingSdkCaseId, x.WorkflowState })
                     .ToListAsync())
                 // Each series only cares about its OWN periods.
                 .Where(x => x.Deadline >= periodRangeByPlanningId[x.PlanningId].Start
@@ -1285,7 +1292,9 @@ public class BackendConfigurationComplianceReportService(
             foreach (var c in periodRows.Where(x => completedCaseIds.Contains(x.MicrotingSdkCaseId)))
             {
                 var (arp, planning) = seriesByPlanningId[c.PlanningId];
-                var key = CalendarService.CompletedPeriodKey(planning.RepeatType, arp.RepeatWeekdaysCsv, c.Deadline);
+                // A row counts in the period of its round's original date (field frequency).
+                var key = CalendarService.CompletedPeriodKey(planning.RepeatType, arp.RepeatWeekdaysCsv,
+                    c.OriginalDate ?? c.Deadline);
                 if (key != null) completedPeriods.Add($"{c.PlanningId}:{key}");
             }
         }
@@ -2590,6 +2599,8 @@ public class BackendConfigurationComplianceReportService(
         public int PlanningId { get; set; }
         public int PropertyId { get; set; }
         public DateTime Deadline { get; set; }
+        /// <summary>The round's original date, for a task with field frequencies; null for every other row.</summary>
+        public DateTime? OriginalDate { get; set; }
         public int MicrotingSdkCaseId { get; set; }
         public string WorkflowState { get; set; }
         /// <summary>

@@ -396,8 +396,10 @@ public class FieldFrequencyDeployTests : FieldFrequencyTestBase
         Assert.That(await CatchUpAsync(), Is.EqualTo(1));
         var completed = await CompleteInAppAsync(await RoundAsync(Tue(2)), ("Initialer", "MM"));
         Assert.That(completed.Event.Completed, Is.True);
-        await SetFrequencyAsync(Meter, FieldFrequencyUnit.Week, 2);
+        // Moved before the field gets a frequency: a completed round of a task with frequencies
+        // cannot be moved (CannotMoveCompletedTask), so the move happens while the task has none.
         await MoveOneRoundAsync(Tue(2), FriWeek2, today: WedWeek2);
+        await SetFrequencyAsync(Meter, FieldFrequencyUnit.Week, 2);
         var before = (await AllRowsAsync()).Single();
         Assert.That(before.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed));
         var versions = await VersionsAsync(before.Id);
