@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfigurationLocalizationService;
 using BackendConfigurationTaskWizardService;
 using Infrastructure.Helpers;
@@ -57,7 +58,10 @@ public class BackendConfigurationCalendarService(
     // purpose: an optional one would make the assignee filter's tag expansion opt-in, so
     // a fixture that simply forgot the argument would get a green test asserting nothing.
     // The compiler catches the omission instead.
-    IWorkerTagMembershipService workerTagMembershipService)
+    IWorkerTagMembershipService workerTagMembershipService,
+    // Optional so fixtures that build this class directly need not supply it; DI always does.
+    // Null (fixtures only) leaves frequencies out: every round gets the whole form.
+    IRoundFieldsService roundFieldsService = null)
     : IBackendConfigurationCalendarService
 {
     /// <summary>
@@ -4790,7 +4794,11 @@ public class BackendConfigurationCalendarService(
             var eventStart = deadlineDayUtc.AddHours(startHourWhole).AddMinutes(startMinuteWhole);
             var eventStartIso = eventStart.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
-            var hasMandatory = await HasMandatoryFields(sdkCore, sdkCase.CheckListId.Value)
+            // A required field left out of this round does not need the form.
+            var excludedFieldIds = roundFieldsService == null
+                ? LeftOutFields.None
+                : await LeftOutFields.ReadAsync(sdkCore, sdkCase.Id, logger).ConfigureAwait(false);
+            var hasMandatory = await HasMandatoryFields(sdkCore, sdkCase.CheckListId.Value, excludedFieldIds)
                 .ConfigureAwait(false);
 
             if (hasMandatory)
@@ -5117,8 +5125,11 @@ public class BackendConfigurationCalendarService(
     /// <see cref="FieldContainer"/> so grouped/container-nested fields are inspected too.
     /// Used by <see cref="ToggleComplete"/> to decide whether the calendar can complete
     /// the case in place or must hand the user off to the form route.
+    /// A field in <paramref name="excludedFieldIds"/>, or in a group that is, is left out of
+    /// the round and is not asked; an empty set gives the template's own answer.
     /// </summary>
-    private async Task<bool> HasMandatoryFields(eFormCore.Core core, int checkListId)
+    private async Task<bool> HasMandatoryFields(eFormCore.Core core, int checkListId,
+        IReadOnlySet<int> excludedFieldIds)
     {
         var sdkDbContext = core.DbContextHelper.GetDbContext();
         var language = await sdkDbContext.Languages.FirstAsync().ConfigureAwait(false);
@@ -5130,7 +5141,7 @@ public class BackendConfigurationCalendarService(
         {
             if (element is DataElement dataElement)
             {
-                if (AnyMandatoryDataItem(dataElement.DataItemList)) return true;
+                if (AnyMandatoryDataItem(dataElement.DataItemList, excludedFieldIds)) return true;
 
                 // DataItemGroup in this SDK doesn't nest further groups
                 // (it has only DataItemList; groups-inside-groups isn't
@@ -5140,7 +5151,8 @@ public class BackendConfigurationCalendarService(
                 {
                     foreach (var group in dataElement.DataItemGroupList)
                     {
-                        if (AnyMandatoryDataItem(group?.DataItemList)) return true;
+                        if (group == null || IsExcludedGroup(group.Id, excludedFieldIds)) continue;
+                        if (AnyMandatoryDataItem(group.DataItemList, excludedFieldIds)) return true;
                     }
                 }
             }
@@ -5149,20 +5161,24 @@ public class BackendConfigurationCalendarService(
         return false;
     }
 
-    private static bool AnyMandatoryDataItem(List<DataItem> items)
+    private static bool IsExcludedGroup(string groupId, IReadOnlySet<int> excludedFieldIds) =>
+        int.TryParse(groupId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+        && excludedFieldIds.Contains(id);
+
+    private static bool AnyMandatoryDataItem(List<DataItem> items, IReadOnlySet<int> excludedFieldIds)
     {
         if (items == null) return false;
 
         foreach (var item in items)
         {
-            if (item == null) continue;
+            if (item == null || excludedFieldIds.Contains(item.Id)) continue;
 
             // Containers (FieldContainer / group-as-container) hold nested items; recurse
             // before checking Mandatory so a container itself with Mandatory=false doesn't
             // mask a mandatory child.
             if (item is FieldContainer container)
             {
-                if (AnyMandatoryDataItem(container.DataItemList)) return true;
+                if (AnyMandatoryDataItem(container.DataItemList, excludedFieldIds)) return true;
                 continue;
             }
 
