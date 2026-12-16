@@ -6,6 +6,7 @@ import {
 } from '../../../models';
 import {
   buildComplianceReportSections,
+  COMPLIANCE_NOT_IN_THIS_ROUND,
   complianceAnswerIsChecked,
   complianceAnswerText,
   complianceHeadlineLabel,
@@ -153,6 +154,15 @@ describe('complianceAnswerText — field types (#1276)', () => {
     expect(complianceAnswerText(row, 'f3', 'CheckBox')).toBe(COMPLIANCE_EMPTY_CELL);
     expect(complianceAnswerText(caseModel({cells: {f1: null as any}}), 'f1', 'CheckBox')).toBe(COMPLIANCE_EMPTY_CELL);
     expect(complianceAnswerText(caseModel({cells: {f1: ''}}), 'f1', 'CheckBox')).toBe(COMPLIANCE_EMPTY_CELL);
+  });
+
+  it('shows the text instead of an unticked box for a field that was not due', () => {
+    const row = caseModel({cells: {f1: COMPLIANCE_NOT_IN_THIS_ROUND}});
+
+    expect(complianceAnswerText(row, 'f1', 'CheckBox')).toBe(COMPLIANCE_NOT_IN_THIS_ROUND);
+    expect(complianceAnswerIsChecked(row, 'f1', 'CheckBox')).toBe(false);
+    // Any other column type shows it as the text it is.
+    expect(complianceAnswerText(row, 'f1', 'Number')).toBe(COMPLIANCE_NOT_IN_THIS_ROUND);
   });
 
   it('renders a CheckBox token that is neither state as the en dash, like the export', () => {
