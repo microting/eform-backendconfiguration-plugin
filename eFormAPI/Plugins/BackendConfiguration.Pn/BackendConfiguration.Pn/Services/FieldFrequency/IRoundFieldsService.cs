@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
@@ -48,4 +49,21 @@ public interface IRoundFieldsService
     /// </summary>
     Task<Compliance?> FindRow(AreaRulePlanning arp, int eformId, DateTime originalDate,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// <see cref="FindRow"/> for many original dates at once, for the passes that go through a whole series: the
+    /// rows, the moves and the cases are read once. Same rule as <see cref="FindRow"/>; a date without a row is
+    /// not in the result. The rows are for reading: they need not be tracked.
+    /// </summary>
+    internal async Task<IReadOnlyDictionary<DateTime, Compliance>> FindRows(AreaRulePlanning arp, int eformId,
+        IReadOnlyCollection<DateTime> originalDates, CancellationToken ct = default)
+    {
+        var rows = new Dictionary<DateTime, Compliance>();
+        foreach (var date in originalDates.Select(d => d.Date).Distinct())
+        {
+            if (await FindRow(arp, eformId, date, ct).ConfigureAwait(false) is { } row) rows[date] = row;
+        }
+
+        return rows;
+    }
 }

@@ -41,12 +41,22 @@ public interface IEventDeployService
     /// the SDK write path bubble through the existing duplicate-key tolerant
     /// path in <c>EnsureComplianceRowAsync</c>; everything else throws so the
     /// caller can surface it.
+    ///
+    /// For a task whose form has fields with a frequency (see
+    /// <c>IRoundFieldsService.UsesFrequencies</c>), <paramref name="deadline"/>
+    /// is the day the round is shown on and <paramref name="originalDate"/> the
+    /// date the task's pattern gives it; when null it is looked up from the
+    /// round's move. The round is found by its original date, its row gets
+    /// both dates, and its case leaves out the fields that are not due.
+    /// Returns <c>null</c> when another round's row is on the day shown.
+    /// Other tasks ignore <paramref name="originalDate"/>.
     /// </summary>
     Task<EnsureComplianceResult?> EnsureComplianceForOccurrenceAsync(
         AreaRulePlanning areaRulePlanning,
         DateTime deadline,
         int sdkSiteId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        DateTime? originalDate = null);
 
     /// <summary>
     /// Propagates an eForm change to every already-deployed occurrence of an

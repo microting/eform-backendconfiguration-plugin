@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Services.CalendarAssignmentReconciliation;
 using BackendConfiguration.Pn.Services.EventDeployService;
+using BackendConfiguration.Pn.Services.FieldFrequency;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
@@ -78,7 +79,8 @@ public class CalendarPastSeriesBackfillService(
     IEFormCoreService coreHelper,
     IEventDeployService eventDeployService,
     ICalendarAssignmentResolver assignmentResolver,
-    ILogger<CalendarPastSeriesBackfillService> logger)
+    ILogger<CalendarPastSeriesBackfillService> logger,
+    IRoundFieldsService? roundFieldsService = null)
     : ICalendarPastSeriesBackfillService
 {
     /// <summary>
@@ -187,20 +189,35 @@ public class CalendarPastSeriesBackfillService(
         var alreadyPresent = 0;
         var failed = 0;
 
+        // Null for a task without frequencies: every occurrence is deployed on its own date, as ever.
+        var pastRounds = await PastRoundsForFrequenciesAsync(arp, planning, plan, today, ct).ConfigureAwait(false);
+
         // Synchronous and UNCAPPED by product decision: a daily rule re-anchored
         // six months back is ~180 occurrences x sites. Each pair is independently
         // try/catch'd so one bad site cannot abort the rest, and every pair is
         // idempotent, so a partial run can simply be repeated.
         foreach (var occurrence in plan.PastOccurrences)
         {
+            // For a task with frequencies the round is deployed on the day it is shown on, as the round of the
+            // pattern's date; a round left out of pastRounds is not deployed at all.
+            PastRound? round = null;
+            if (pastRounds != null && !pastRounds.TryGetValue(occurrence.Date, out round))
+            {
+                continue;
+            }
+
             foreach (var sdkSiteId in plan.SiteIds)
             {
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var ensured = await eventDeployService
-                        .EnsureComplianceForOccurrenceAsync(arp, occurrence, sdkSiteId, ct)
-                        .ConfigureAwait(false);
+                    var ensured = round == null
+                        ? await eventDeployService
+                            .EnsureComplianceForOccurrenceAsync(arp, occurrence, sdkSiteId, ct)
+                            .ConfigureAwait(false)
+                        : await eventDeployService
+                            .EnsureComplianceForOccurrenceAsync(arp, round.Shown, sdkSiteId, ct, round.OriginalDate)
+                            .ConfigureAwait(false);
 
                     if (ensured == null)
                     {
@@ -242,6 +259,46 @@ public class CalendarPastSeriesBackfillService(
             plan.PastOccurrences.Count, created, alreadyPresent, failed, nextExecutionTime,
             ComplianceSkipped: false);
     }
+
+    /// <summary>
+    /// For a task whose form has fields with a frequency: the past rounds to deploy, by pattern date, each with the
+    /// day it is shown on, read once for the series. Left out, as by the catch-up: a round moved to today or later,
+    /// which the app or the calendar creates on its day. A completed round is refused by the deploy itself; a
+    /// withdrawn one is redeployed, as for any task. Null for any other task, and when the frequencies cannot be
+    /// read (logged).
+    /// </summary>
+    private async Task<Dictionary<DateTime, PastRound>?> PastRoundsForFrequenciesAsync(
+        AreaRulePlanning arp, ItemsPlanning planning, PastSeriesBackfillPlan plan, DateTime today,
+        CancellationToken ct)
+    {
+        if (!UsesRoundFields(arp))
+        {
+            return null;
+        }
+
+        try
+        {
+            // The eForm EventDeployService.EnsureComplianceForOccurrenceAsync deploys for this ARP.
+            var eformId = FrequencyRounds.EformIdOf(arp, planning);
+            if (eformId <= 0 || !await roundFieldsService!.UsesFrequencies(arp, eformId, ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            var rounds = await FrequencyRounds.PastRoundsAsync(roundFieldsService, backendConfigurationPnDbContext,
+                arp, eformId, plan.PastOccurrences, ct).ConfigureAwait(false);
+            return rounds.Where(x => x.Shown < today).ToDictionary(x => x.OriginalDate);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(e,
+                "Past-series backfill could not read the field frequencies of AreaRulePlanning {ArpId}; it is backfilled as a task without frequencies",
+                arp.Id);
+            return null;
+        }
+    }
+
+    private bool UsesRoundFields(AreaRulePlanning arp) => roundFieldsService != null && arp.ComplianceEnabled;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Planning
