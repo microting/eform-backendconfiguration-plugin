@@ -185,6 +185,31 @@ public class RoundFieldsService(
                 .ConfigureAwait(false);
     }
 
+    /// <summary>FindRow's rule for every date at once: the rows, moves and cases are read once. Untracked.</summary>
+    async Task<IReadOnlyDictionary<DateTime, Compliance>> IRoundFieldsService.FindRows(AreaRulePlanning arp,
+        int eformId, IReadOnlyCollection<DateTime> originalDates, CancellationToken ct)
+    {
+        var wanted = originalDates.Select(x => x.Date).ToHashSet();
+        var rows = await RowsAsync(arp, ct).ConfigureAwait(false);
+        List<IGrouping<DateTime, Compliance>> matching;
+        Dictionary<int, CaseInfo> cases;
+        if (await NeedsOriginalDatesAsync(arp, eformId, rows, ct).ConfigureAwait(false))
+        {
+            cases = await CasesAsync(rows, ct).ConfigureAwait(false);
+            var moves = Moves(await ExceptionsAsync(arp, ct).ConfigureAwait(false));
+            matching = RowsWithOriginalDates(rows, moves, cases).Where(x => wanted.Contains(x.OriginalDate))
+                .GroupBy(x => x.OriginalDate, x => x.Row).ToList();
+        }
+        else
+        {
+            matching = rows.Where(x => wanted.Contains(x.Deadline.Date)).GroupBy(x => x.Deadline.Date).ToList();
+            cases = await CasesAsync(matching.Where(g => g.Skip(1).Any()).SelectMany(g => g), ct)
+                .ConfigureAwait(false);
+        }
+
+        return matching.ToDictionary(g => g.Key, g => PickBest(g, cases)!);
+    }
+
     // ------------------------------------------------------------------ reading the history
 
     /// <summary>
