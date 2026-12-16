@@ -73,6 +73,12 @@ internal sealed class ComplianceReportEformProjector(
     public const string CheckBoxUnchecked = "unchecked";
 
     /// <summary>
+    /// The cell text of a field the round leaves out (the SDK's left-out fields of the case). It is
+    /// shown as text in every column type, a checkbox column included.
+    /// </summary>
+    public const string NotInThisRound = "Ikke i denne runde";
+
+    /// <summary>
     /// Field types that get NEITHER a column NOR a cell.
     ///
     /// <para>
@@ -323,6 +329,7 @@ internal sealed class ComplianceReportEformProjector(
         if (caseIds.Count == 0) return projection;
 
         await LoadAnswers(schema, caseIds, projection);
+        await MarkLeftOutFields(schema, caseIds, projection);
         await LoadImages(schema, caseIds, projection);
 
         return projection;
@@ -383,6 +390,30 @@ internal sealed class ComplianceReportEformProjector(
             }
 
             cells[CellKey(answer.FieldId)] = rendered;
+        }
+    }
+
+    /// <summary>
+    /// A field the case leaves out gets the text <see cref="NotInThisRound"/> as its cell, whatever
+    /// the column's type and whatever answer it may hold. One read for all the template's cases.
+    /// </summary>
+    private async Task MarkLeftOutFields(TemplateSchema schema, List<int> caseIds, TemplateProjection projection)
+    {
+        if (schema.FieldTypeById.Count == 0) return;
+
+        var leftOut = await core.CaseExcludedFieldsRead(caseIds);
+        foreach (var (caseId, fieldIds) in leftOut)
+        {
+            foreach (var fieldId in fieldIds.Where(schema.FieldTypeById.ContainsKey))
+            {
+                if (!projection.CellsByCaseId.TryGetValue(caseId, out var cells))
+                {
+                    cells = new Dictionary<string, string>();
+                    projection.CellsByCaseId[caseId] = cells;
+                }
+
+                cells[CellKey(fieldId)] = NotInThisRound;
+            }
         }
     }
 
