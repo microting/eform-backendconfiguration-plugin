@@ -29,11 +29,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.Report;
+using BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.ExcelService;
 using BackendConfiguration.Pn.Services.WordService;
+using eFormCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microting.eForm.Dto;
 using Microting.eForm.Helpers;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eForm.Infrastructure.Data.Entities;
@@ -139,6 +142,8 @@ public class BackendConfigurationReportService(
                 })
                 .ToList();
 
+
+            var leftOutFields = await ReadLeftOutFields(core, groupedCases.Select(x => x.cases));
 
             var result = new List<OldReportEformModel>();
             // Exclude field types: None, Picture, Audio, Movie, Signature, Show PDF, FieldGroup, SaveButton
@@ -396,6 +401,8 @@ public class BackendConfigurationReportService(
                             foreach (var fieldDto in fields)
                             {
                                 var caseField = caseFields.FirstOrDefault(x => x.FieldId == fieldDto.Id);
+                                if (TryAddLeftOut(item, leftOutFields, fieldDto, caseField)) continue;
+
                                 if (caseField != null)
                                 {
                                     switch (fieldDto.FieldType)
@@ -550,6 +557,41 @@ public class BackendConfigurationReportService(
         }
     }
 
+    /// <summary>
+    /// The fields left out of each case, read once for the whole report. Empty without asking the SDK
+    /// when the report has no case.
+    /// </summary>
+    private static async Task<Dictionary<int, HashSet<int>>> ReadLeftOutFields(Core core,
+        IEnumerable<IEnumerable<PlanningCase>> cases)
+    {
+        var caseIds = cases.SelectMany(x => x).Select(x => x.MicrotingSdkCaseId).Distinct().ToList();
+        return caseIds.Count == 0 ? new Dictionary<int, HashSet<int>>() : await core.CaseExcludedFieldsRead(caseIds);
+    }
+
+    /// <summary>
+    /// Gives the item the cell "not in this round" for a field its case leaves out and returns true. A
+    /// field that gets no cell when answered keeps that, so no column shifts.
+    /// </summary>
+    private static bool TryAddLeftOut(ReportEformItemModel item, Dictionary<int, HashSet<int>> leftOutFields,
+        FieldDto fieldDto, FieldValue caseField)
+    {
+        if (!leftOutFields.TryGetValue(item.MicrotingSdkCaseId, out var fieldIds)
+            || !fieldIds.Contains(fieldDto.Id)
+            || (caseField != null && GetsNoCellWhenAnswered(fieldDto.FieldType)))
+        {
+            return false;
+        }
+
+        item.CaseFields.Add(new KeyValuePair<string, string>("string", ComplianceReportEformProjector.NotInThisRound));
+        return true;
+    }
+
+    // Exactly the types of the arm that adds no cell in the switch of the field loops (Audio, Movie and
+    // ShowPdf are not in it: they reach `default` and get a cell).
+    private static bool GetsNoCellWhenAnswered(string fieldType) =>
+        fieldType is Constants.FieldTypes.Picture or Constants.FieldTypes.SaveButton
+            or Constants.FieldTypes.Signature or Constants.FieldTypes.None or Constants.FieldTypes.FieldGroup;
+
     public async Task<OperationDataResult<List<ReportEformModel>>> GenerateReportV2(GenerateReportModel model,
         bool isDocx)
     {
@@ -641,6 +683,8 @@ public class BackendConfigurationReportService(
                                     eFormId, cases
                                 })
                     });
+            var leftOutFields = await ReadLeftOutFields(core,
+                groupedPlanningCases.SelectMany(x => x.casesGroupedByEfromId).Select(x => x.cases));
             foreach (var groupedPlanningCase in groupedPlanningCases.Where(x => x.planningTag != null))
             {
 
@@ -857,6 +901,8 @@ public class BackendConfigurationReportService(
                             foreach (var fieldDto in fields)
                             {
                                 var caseField = caseFields.FirstOrDefault(x => x.FieldId == fieldDto.Id);
+                                if (TryAddLeftOut(item, leftOutFields, fieldDto, caseField)) continue;
+
                                 if (caseField != null)
                                 {
                                     switch (fieldDto.FieldType)

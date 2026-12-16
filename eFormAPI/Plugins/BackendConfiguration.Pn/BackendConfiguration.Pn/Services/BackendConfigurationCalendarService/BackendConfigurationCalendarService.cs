@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfigurationLocalizationService;
 using BackendConfigurationTaskWizardService;
 using Infrastructure.Helpers;
@@ -35,7 +36,7 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
 
-public class BackendConfigurationCalendarService(
+public partial class BackendConfigurationCalendarService(
     IBackendConfigurationLocalizationService localizationService,
     IUserService userService,
     BackendConfigurationPnDbContext backendConfigurationPnDbContext,
@@ -57,7 +58,10 @@ public class BackendConfigurationCalendarService(
     // purpose: an optional one would make the assignee filter's tag expansion opt-in, so
     // a fixture that simply forgot the argument would get a green test asserting nothing.
     // The compiler catches the omission instead.
-    IWorkerTagMembershipService workerTagMembershipService)
+    IWorkerTagMembershipService workerTagMembershipService,
+    // Optional so fixtures that build this class directly need not supply it; DI always does.
+    // Null (fixtures only) leaves frequencies out: every round gets the whole form.
+    IRoundFieldsService roundFieldsService = null)
     : IBackendConfigurationCalendarService
 {
     /// <summary>
@@ -172,6 +176,24 @@ public class BackendConfigurationCalendarService(
                 .OrderBy(x => x.Id)
                 .FirstOrDefaultAsync();
             var defaultBoardId = defaultBoard?.Id;
+
+            // 1. Query AreaRulePlannings (future/active and inactive tasks).
+            // Inactive (Status=false) plannings are included so the calendar can
+            // render them dimmed; the frontend keys the dim style off Status.
+            var areaRulePlannings = await backendConfigurationPnDbContext.AreaRulePlannings
+                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                .Where(x => x.PropertyId == requestModel.PropertyId)
+                .Include(x => x.AreaRule)
+                    .ThenInclude(x => x.AreaRuleTranslations)
+                .Include(x => x.PlanningSites)
+                .Include(x => x.AreaRulePlanningTags)
+                .Include(x => x.AreaRulePlanningFiles)
+                    .ThenInclude(f => f.GoogleOAuthToken)
+                .ToListAsync();
+
+            // Rows of tasks with frequencies are matched to their round by original date. For every other row
+            // the round date is OriginalDate ?? Deadline, so its Deadline.
+            var weekRounds = await LoadWeekRoundsAsync(areaRulePlannings);
 
             // Pre-load compliance dates to avoid duplicates between occurrence expansion and compliances.
             //
@@ -441,7 +463,7 @@ public class BackendConfigurationCalendarService(
 
                 nonActionableByPlanningDate = compliancesInWeekAll
                     .Where(c => !compliancesInWeekIds.Contains(c.Id) && !removedCompletedIds.Contains(c.Id))
-                    .GroupBy(c => (c.PlanningId, c.Deadline.Date))
+                    .GroupBy(c => (c.PlanningId, weekRounds.RoundDateOf(c)))
                     // GroupBy + first-wins guards against the (unlikely) case of multiple
                     // non-actionable compliance rows sharing a (planning, day) tuple.
                     .ToDictionary(g => g.Key, g =>
@@ -486,9 +508,13 @@ public class BackendConfigurationCalendarService(
                 .Where(c => c.WorkflowState == Constants.WorkflowStates.Removed
                             || c.MicrotingSdkCaseId > 0)
                 .ToList();
+            // A round with a row shown in another week is not shown in this one.
+            var roundsShownElsewhere = weekRounds.ShownOutside(weekStart, weekEnd).ToList();
             var complianceDateSet = new HashSet<string>(
                 dedupCompliances
-                    .Select(c => $"{c.PlanningId}:{c.Deadline.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"));
+                    .Select(c => (c.PlanningId, RoundDate: weekRounds.RoundDateOf(c)))
+                    .Concat(roundsShownElsewhere)
+                    .Select(c => $"{c.PlanningId}:{c.RoundDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"));
 
             // #1375 — the same rows bucketed by Monday-aligned week. A single-weekday
             // weekly rule has one occurrence per week, so a compliance row of that
@@ -500,21 +526,10 @@ public class BackendConfigurationCalendarService(
             // are the one kind CompletedPeriodKey gives a "W:" key.
             var complianceWeekSet = new HashSet<string>(
                 dedupCompliances
-                    .Select(c => $"{c.PlanningId}:{CompletedPeriodKey(Microting.ItemsPlanningBase.Infrastructure.Enums.RepeatType.Week, null, c.Deadline)}"));
+                    .Select(c => (c.PlanningId, RoundDate: weekRounds.RoundDateOf(c)))
+                    .Concat(roundsShownElsewhere)
+                    .Select(c => $"{c.PlanningId}:{CompletedPeriodKey(Microting.ItemsPlanningBase.Infrastructure.Enums.RepeatType.Week, null, c.RoundDate)}"));
 
-            // 1. Query AreaRulePlannings (future/active and inactive tasks).
-            // Inactive (Status=false) plannings are included so the calendar can
-            // render them dimmed; the frontend keys the dim style off Status.
-            var areaRulePlannings = await backendConfigurationPnDbContext.AreaRulePlannings
-                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
-                .Where(x => x.PropertyId == requestModel.PropertyId)
-                .Include(x => x.AreaRule)
-                    .ThenInclude(x => x.AreaRuleTranslations)
-                .Include(x => x.PlanningSites)
-                .Include(x => x.AreaRulePlanningTags)
-                .Include(x => x.AreaRulePlanningFiles)
-                    .ThenInclude(f => f.GoogleOAuthToken)
-                .ToListAsync();
 
             // Batch-load plannings to avoid N+1 queries.
             // Soft-deleted plannings are INCLUDED so the calendar can still
@@ -560,7 +575,7 @@ public class BackendConfigurationCalendarService(
                     .Where(x => x.MicrotingSdkCaseId > 0)
                     .Where(x => planningIds.Contains(x.PlanningId))
                     .Where(x => x.Deadline >= periodWindowStart && x.Deadline <= periodWindowEnd)
-                    .Select(x => new { x.PlanningId, x.Deadline, x.MicrotingSdkCaseId, x.WorkflowState })
+                    .Select(x => new { x.Id, x.PlanningId, x.Deadline, x.OriginalDate, x.MicrotingSdkCaseId, x.WorkflowState })
                     .ToListAsync();
                 var periodCaseIds = periodCompliances.Select(x => x.MicrotingSdkCaseId).Distinct().ToList();
                 if (periodCaseIds.Count > 0)
@@ -593,7 +608,8 @@ public class BackendConfigurationCalendarService(
                     {
                         if (!completedCaseIds.Contains(c.MicrotingSdkCaseId)) continue;
                         if (!repeatInfoByPlanningId.TryGetValue(c.PlanningId, out var info)) continue;
-                        var key = CompletedPeriodKey(info.RepeatType, info.Csv, c.Deadline);
+                        var key = CompletedPeriodKey(info.RepeatType, info.Csv,
+                            weekRounds.RoundDateOf(c.Id, c.OriginalDate, c.Deadline));
                         if (key != null) completedPeriodSet.Add($"{c.PlanningId}:{key}");
                     }
                 }
@@ -1037,6 +1053,11 @@ public class BackendConfigurationCalendarService(
                 if (arp == null) continue;
                 if (!planningsDict.TryGetValue(arp.ItemPlanningId, out var movedPlanning)) continue;
                 if (completedMovedInKeys.Contains((arp.ItemPlanningId, movedIn.OriginalDate.Date))) continue;
+                // A moved round with a row is shown once, as that row (only rows of tasks with frequencies
+                // are keyed by an original date outside the week).
+                if (complianceDateSet.Contains(
+                        $"{arp.ItemPlanningId}:{movedIn.OriginalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"))
+                    continue;
 
                 calConfigsDict.TryGetValue(arp.Id, out var movedCalConfig);
                 var isAllDay = ComputeIsAllDay(arp, movedCalConfig);
@@ -1302,7 +1323,7 @@ public class BackendConfigurationCalendarService(
                 if (arp != null
                     && exceptionsByArp.TryGetValue(arp.Id, out var complianceArpExceptions))
                 {
-                    complianceArpExceptions.TryGetValue(compliance.Deadline.Date, out complianceException);
+                    complianceArpExceptions.TryGetValue(weekRounds.RoundDateOf(compliance), out complianceException);
                 }
 
                 // Soft-deleted occurrence: hide it.
@@ -2488,6 +2509,12 @@ public class BackendConfigurationCalendarService(
                 // already-deployed occurrences. Idempotent; no-op if removed/inactive.
                 // Only the "all" scope reaches here — this/thisAndFollowing return earlier.
                 translationsIncomplete |= await reconciliationService.ReconcileEventAsync(updateModel.Id);
+
+                if (dateChanged)
+                {
+                    // A new start date starts the field cycle over: all fields are due on it.
+                    await RecalculateOpenRoundsSafelyAsync(arp);
+                }
             }
 
             // Update or create CalendarConfiguration for calendar-specific fields
@@ -2540,10 +2567,24 @@ public class BackendConfigurationCalendarService(
     // ExceptionSites; eForm/tags/status/compliance/repeat stay series-level.
     private async Task<OperationResult> UpdateTaskThisOccurrence(CalendarTaskUpdateRequestModel updateModel)
     {
-        var originalDate = DateTime.Parse(updateModel.OriginalDate, CultureInfo.InvariantCulture,
+        var shownDate = DateTime.Parse(updateModel.OriginalDate, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
         var newDate = updateModel.StartDate.Date;
         var title = updateModel.Translates?.FirstOrDefault()?.Name;
+
+        // The client sends the day the round is shown on; its exception is keyed on the round's original date.
+        // A new day for a round of a task with frequencies is checked before anything is written.
+        var rounds = await LoadRoundsAsync(updateModel.Id);
+        var originalDate = await OriginalDateAsync(rounds, shownDate);
+        if (rounds != null && newDate != shownDate)
+        {
+            var roundPlanning = await itemsPlanningPnDbContext.Plannings.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == rounds.Arp.ItemPlanningId);
+            if (await IsDayOfAnotherRoundAsync(rounds, roundPlanning, originalDate, newDate))
+            {
+                return AnotherRoundIsOnThatDay();
+            }
+        }
 
         var exception = await backendConfigurationPnDbContext.CalendarOccurrenceExceptions
             .Where(x => x.AreaRulePlanningId == updateModel.Id)
@@ -2585,6 +2626,12 @@ public class BackendConfigurationCalendarService(
             exception.Color = updateModel.Color;
             exception.UpdatedByUserId = userService.UserId;
             await exception.Update(backendConfigurationPnDbContext);
+        }
+
+        if (rounds != null)
+        {
+            // One round, one row: the row is shown on the day the round is.
+            await MoveRowOfRoundAsync(rounds, originalDate, newDate);
         }
 
         // Replace the per-occurrence assignee set with the edited Sites so
@@ -2718,7 +2765,7 @@ public class BackendConfigurationCalendarService(
     // from the updated series. Mirrors the MoveTask thisAndFollowing handler.
     private async Task<OperationResult> UpdateTaskThisAndFollowing(CalendarTaskUpdateRequestModel updateModel)
     {
-        var originalDate = DateTime.Parse(updateModel.OriginalDate, CultureInfo.InvariantCulture,
+        var shownDate = DateTime.Parse(updateModel.OriginalDate, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
 
         var arp = await backendConfigurationPnDbContext.AreaRulePlannings
@@ -2738,6 +2785,69 @@ public class BackendConfigurationCalendarService(
         var planning = await itemsPlanningPnDbContext.Plannings
             .FirstOrDefaultAsync(x => x.Id == arp.ItemPlanningId
                 && x.WorkflowState != Constants.WorkflowStates.Removed);
+
+        // The cut-off is the round's original date.
+        var rounds = await RoundsOfAsync(arp);
+        var originalDate = await OriginalDateAsync(rounds, shownDate);
+
+        // Distinguish a pure field edit from a date move. When the new start
+        // date equals the edited occurrence's date, the user only changed
+        // fields (title/time/colour) — keep the series anchor where it is so we
+        // don't drag the whole series onto the clicked occurrence (#885). When
+        // the date actually changed, a "this and following" edit re-anchors the
+        // series forward to the new date (exactly like a thisAndFollowing drag):
+        // the rule from that date on follows the new weekday/ordinal, while past
+        // occurrences stay pinned by the backfill anchors created below. Without
+        // this re-anchor the iterator keeps generating from the old anchor and
+        // the moved occurrence snaps to a stale weekday (#927).
+        var newAnchor = DateTime.SpecifyKind(updateModel.StartDate, DateTimeKind.Utc).Date;
+        // The date is the one the dialog showed: a moved round's, not its original one.
+        var dateChanged = newAnchor != shownDate;
+        // #1289 — same rule as the "all" branch: a moved Nth-weekday anchor
+        // re-derives its ordinal from the new date on the server.
+        if (dateChanged && updateModel.RepeatOrdinalWeek.HasValue)
+        {
+            updateModel.RepeatOrdinalWeek = OrdinalWeekOf(newAnchor);
+        }
+        // #1294 — the date stays but the dialog changes the Nth-weekday pattern
+        // (weekday or week). The rule below is rewritten for the whole ARP, so
+        // without a split every past month would render the new day next to its
+        // old, still-open row — the double tile #1294 is about. Split like a date
+        // change, but anchored on the NEW pattern date in the edited occurrence's
+        // month (not on the clicked tile, which sits on the OLD weekday): the
+        // anchor then satisfies its own rule, so the renderer, the relocation below
+        // and the scheduler all put that month — and every later one — on the new
+        // day. The past stays pinned by the anchors created below.
+        var newRuleDayOfWeek = NthWeekdayRuleDayOfWeek(updateModel.RepeatWeekdaysCsv, updateModel.StartDate,
+            anchorMoved: false, storedDayOfWeek: arp.RepeatOrdinalWeek.HasValue ? arp.DayOfWeek : null);
+        var patternOnlyChange = !dateChanged && NthWeekdayPatternChanged(
+            arp.RepeatOrdinalWeek, arp.DayOfWeek, updateModel.RepeatOrdinalWeek, newRuleDayOfWeek);
+        if (patternOnlyChange)
+        {
+            newAnchor = await PatternAnchorForSplitAsync(arp.ItemPlanningId, originalDate,
+                updateModel.RepeatOrdinalWeek!.Value, newRuleDayOfWeek);
+        }
+
+        // A round of a task with frequencies is refused, before anything is written, when another round's row is
+        // on the day the series now starts. Its own row is found while its move still says where it is.
+        Compliance roundRow = null;
+        var roundRowRead = false;
+        if (rounds != null && (dateChanged || patternOnlyChange))
+        {
+            if (newAnchor != originalDate
+                && await IsDayOfAnotherRoundAsync(rounds, planning, originalDate, newAnchor, onlyRows: true))
+            {
+                return AnotherRoundIsOnThatDay();
+            }
+
+            (roundRowRead, roundRow) = await TryFindRowAsync(rounds, originalDate);
+            if (roundRow != null && (roundRow.WorkflowState == Constants.WorkflowStates.Removed
+                                     || await IsRoundCompletedAsync(arp, rounds, originalDate)))
+            {
+                roundRow = null;
+            }
+        }
+
         var calConfig = await backendConfigurationPnDbContext.CalendarConfigurations
             .Where(x => x.AreaRulePlanningId == updateModel.Id)
             .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
@@ -2770,10 +2880,10 @@ public class BackendConfigurationCalendarService(
             var compliancePastDates = new HashSet<DateTime>(
                 await backendConfigurationPnDbContext.Compliances
                     .Where(x => x.PlanningId == planning.Id)
-                    .Where(x => x.Deadline < originalDate)
+                    .Where(x => (x.OriginalDate ?? x.Deadline) < originalDate)
                     .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed
                                 || x.MicrotingSdkCaseId > 0)
-                    .Select(x => x.Deadline.Date)
+                    .Select(x => (x.OriginalDate ?? x.Deadline).Date)
                     .ToListAsync());
 
             foreach (var occDate in EnumerateOccurrences(planning, planning.StartDate.Date, originalDate,
@@ -2800,44 +2910,13 @@ public class BackendConfigurationCalendarService(
             }
         }
 
-        // Distinguish a pure field edit from a date move. When the new start
-        // date equals the edited occurrence's date, the user only changed
-        // fields (title/time/colour) — keep the series anchor where it is so we
-        // don't drag the whole series onto the clicked occurrence (#885). When
-        // the date actually changed, a "this and following" edit re-anchors the
-        // series forward to the new date (exactly like a thisAndFollowing drag):
-        // the rule from that date on follows the new weekday/ordinal, while past
-        // occurrences stay pinned by the backfill anchors created above. Without
-        // this re-anchor the iterator keeps generating from the old anchor and
-        // the moved occurrence snaps to a stale weekday (#927).
-        var newAnchor = DateTime.SpecifyKind(updateModel.StartDate, DateTimeKind.Utc).Date;
-        var dateChanged = newAnchor != originalDate;
-        // #1289 — same rule as the "all" branch: a moved Nth-weekday anchor
-        // re-derives its ordinal from the new date on the server.
-        if (dateChanged && updateModel.RepeatOrdinalWeek.HasValue)
-        {
-            updateModel.RepeatOrdinalWeek = OrdinalWeekOf(newAnchor);
-        }
-        // #1294 — the date stays but the dialog changes the Nth-weekday pattern
-        // (weekday or week). The rule below is rewritten for the whole ARP, so
-        // without a split every past month would render the new day next to its
-        // old, still-open row — the double tile #1294 is about. Split like a date
-        // change, but anchored on the NEW pattern date in the edited occurrence's
-        // month (not on the clicked tile, which sits on the OLD weekday): the
-        // anchor then satisfies its own rule, so the renderer, the relocation below
-        // and the scheduler all put that month — and every later one — on the new
-        // day. The past stays pinned by the anchors created above.
-        var newRuleDayOfWeek = NthWeekdayRuleDayOfWeek(updateModel.RepeatWeekdaysCsv, updateModel.StartDate,
-            anchorMoved: false, storedDayOfWeek: arp.RepeatOrdinalWeek.HasValue ? arp.DayOfWeek : null);
-        var patternOnlyChange = !dateChanged && NthWeekdayPatternChanged(
-            arp.RepeatOrdinalWeek, arp.DayOfWeek, updateModel.RepeatOrdinalWeek, newRuleDayOfWeek);
-        if (patternOnlyChange)
-        {
-            newAnchor = await PatternAnchorForSplitAsync(arp.ItemPlanningId, originalDate,
-                updateModel.RepeatOrdinalWeek!.Value, newRuleDayOfWeek);
-        }
         if (dateChanged || patternOnlyChange)
         {
+            if (rounds != null && planning != null)
+            {
+                SaveFieldCycle(arp, planning, originalDate, newAnchor);
+            }
+
             arp.StartDate = newAnchor;
             arp.UpdatedByUserId = userService.UserId;
             await arp.Update(backendConfigurationPnDbContext);
@@ -2987,7 +3066,15 @@ public class BackendConfigurationCalendarService(
         // planning row, which the backfill above only needs for description), so
         // a deployed Compliance still relocates even if its Planning is missing
         // — matching MoveTask, which gates only on the move having happened.
-        if (dateChanged)
+        if (roundRowRead)
+        {
+            // The round's open row is on the new start date, which is its date in the new pattern.
+            if (roundRow != null)
+            {
+                await ReanchorRowAsync(roundRow, newAnchor, newAnchor, keepTimeOfDay: false);
+            }
+        }
+        else if (dateChanged)
         {
             var windowStart = originalDate.AddDays(-1);
             var windowEnd = originalDate.AddDays(2);
@@ -3023,6 +3110,11 @@ public class BackendConfigurationCalendarService(
                 compliance.UpdatedByUserId = userService.UserId;
                 await compliance.Update(backendConfigurationPnDbContext);
             }
+        }
+
+        if (rounds != null && (dateChanged || patternOnlyChange))
+        {
+            await RecalculateOpenRoundsSafelyAsync(arp);
         }
 
         return new OperationResult(true,
@@ -3148,6 +3240,9 @@ public class BackendConfigurationCalendarService(
             {
                 var originalDate = DateTime.Parse(deleteModel.OriginalDate, CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
+                // The client sends the day shown; the round is its original date.
+                var rounds = await LoadRoundsAsync(deleteModel.Id);
+                originalDate = await OriginalDateAsync(rounds, originalDate);
 
                 var exceptions = await backendConfigurationPnDbContext.CalendarOccurrenceExceptions
                     .Where(x => x.AreaRulePlanningId == deleteModel.Id)
@@ -3182,6 +3277,12 @@ public class BackendConfigurationCalendarService(
                     await exception.Create(backendConfigurationPnDbContext);
                 }
 
+                if (rounds != null)
+                {
+                    // The deleted round's fields join the next open round.
+                    await RecalculateOpenRoundsSafelyAsync(rounds.Arp);
+                }
+
                 return new OperationResult(true,
                     localizationService.GetString("CalendarTaskDeletedSuccessfully"));
             }
@@ -3207,6 +3308,10 @@ public class BackendConfigurationCalendarService(
                     return new OperationResult(false,
                         localizationService.GetString("AreaRulePlanningNotFound"));
                 }
+
+                // The cut-off is the round's original date, so an earlier round moved past it stays.
+                var rounds = await RoundsOfAsync(arp);
+                originalDate = await OriginalDateAsync(rounds, originalDate);
 
                 if (originalDate <= arp.StartDate)
                 {
@@ -3257,7 +3362,7 @@ public class BackendConfigurationCalendarService(
                 var originalDateMidnight = DateTime.SpecifyKind(originalDate.Date, DateTimeKind.Unspecified);
                 var deployedToRetract = await backendConfigurationPnDbContext.Compliances
                     .Where(c => c.PlanningId == arp.ItemPlanningId
-                                && c.Deadline >= originalDateMidnight
+                                && (c.OriginalDate ?? c.Deadline) >= originalDateMidnight
                                 && c.MicrotingSdkCaseId > 0
                                 && c.WorkflowState != Constants.WorkflowStates.Removed)
                     .ToListAsync();
@@ -3303,7 +3408,7 @@ public class BackendConfigurationCalendarService(
                     if (includeCompleted && isCompleted)
                     {
                         var occurrenceDate = DateTime.SpecifyKind(
-                            compliance.Deadline.Date, DateTimeKind.Utc);
+                            (compliance.OriginalDate ?? compliance.Deadline).Date, DateTimeKind.Utc);
                         // ANY WorkflowState: the purge above soft-deletes the
                         // other overrides from originalDate on, and the unique
                         // (AreaRulePlanningId, OriginalDate) index covers removed
@@ -3368,6 +3473,12 @@ public class BackendConfigurationCalendarService(
 
                     await compliance.Delete(backendConfigurationPnDbContext);
                 }
+                }
+
+                if (rounds != null)
+                {
+                    // As after any delete, the open rounds are worked out again.
+                    await RecalculateOpenRoundsSafelyAsync(arp);
                 }
 
                 return new OperationResult(true,
@@ -3500,8 +3611,8 @@ public class BackendConfigurationCalendarService(
         var deployed = (await backendConfigurationPnDbContext.Compliances
                 .Where(x => x.PlanningId == planningId.Value
                             && x.MicrotingSdkCaseId > 0
-                            && x.Deadline >= from && x.Deadline < to)
-                .Select(x => new { x.Deadline, x.MicrotingSdkCaseId })
+                            && (x.OriginalDate ?? x.Deadline) >= from && (x.OriginalDate ?? x.Deadline) < to)
+                .Select(x => new { Deadline = x.OriginalDate ?? x.Deadline, x.MicrotingSdkCaseId })
                 .ToListAsync())
             .Where(x => markerDates.Contains(x.Deadline.Date))
             .ToList();
@@ -3645,7 +3756,7 @@ public class BackendConfigurationCalendarService(
         if (fromDate.HasValue)
         {
             var from = fromDate.Value.Date;
-            query = query.Where(c => c.Deadline >= from);
+            query = query.Where(c => (c.OriginalDate ?? c.Deadline) >= from);
         }
         var rows = await query.ToListAsync();
         if (rows.Count == 0) return;
@@ -3715,17 +3826,20 @@ public class BackendConfigurationCalendarService(
         {
             // Completed occurrences are immutable — never relocate (R2).
             if (completedCaseIds.Contains(row.MicrotingSdkCaseId)) continue;
-            var newDate = NewPatternDateForPeriodOf(planning, arp, row.Deadline);
+            // The row's round: its original date when it has one (field frequency), else its Deadline.
+            var roundDate = row.OriginalDate ?? row.Deadline;
+            var newDate = NewPatternDateForPeriodOf(planning, arp, roundDate);
             if (newDate == null) continue;                          // kind has no single per-period anchor
             var target = newDate.Value.Date;
-            if (target == row.Deadline.Date) continue;              // already aligned — no-op
+            if (target == roundDate.Date) continue;                 // already aligned — no-op
 
             string leftInPlaceBecause = null;
             if (occupied.Contains(target))
             {
                 leftInPlaceBecause = "another compliance of the planning already holds the target date";
             }
-            else if (overrideDates.Contains(row.Deadline.Date) || overrideDates.Contains(target))
+            else if (overrideDates.Contains(row.Deadline.Date) || overrideDates.Contains(roundDate.Date)
+                     || overrideDates.Contains(target))
             {
                 leftInPlaceBecause = "a live occurrence override sits on the old or the target date";
             }
@@ -3757,6 +3871,10 @@ public class BackendConfigurationCalendarService(
             // Keep the row's time of day (the repair's convention); deadlines are
             // normally midnight, so this is the date move it always was.
             row.Deadline = DateTime.SpecifyKind(target, row.Deadline.Kind).Add(row.Deadline.TimeOfDay);
+            if (row.OriginalDate != null)
+            {
+                row.OriginalDate = DateTime.SpecifyKind(target, row.OriginalDate.Value.Kind);
+            }
             row.UpdatedByUserId = userService.UserId;
             await row.Update(backendConfigurationPnDbContext);
         }
@@ -3996,6 +4114,17 @@ public class BackendConfigurationCalendarService(
                     localizationService.GetString("AreaRulePlanningNotFound"));
             }
 
+            // The client sends the day the round is shown on; the round is found by its original date. For other
+            // tasks the two are the same.
+            var rounds = await RoundsOfAsync(arp);
+            DateTime? roundDate = null;
+            if (!string.IsNullOrEmpty(moveModel.OriginalDate))
+            {
+                roundDate = await OriginalDateAsync(rounds, DateTime.Parse(moveModel.OriginalDate,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date);
+            }
+
             // Defence-in-depth move guards. The frontend already prevents
             // both cases (drag handle hidden on completed tasks, drop
             // rejected when a future task is dropped before now), but a
@@ -4006,7 +4135,7 @@ public class BackendConfigurationCalendarService(
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
 
-                if (await IsTaskOccurrenceCompleted(arp.ItemPlanningId, origDate))
+                if (await IsRoundCompletedAsync(arp, rounds, roundDate!.Value))
                 {
                     return new OperationResult(false,
                         localizationService.GetString("CannotMoveCompletedTask"));
@@ -4028,10 +4157,21 @@ public class BackendConfigurationCalendarService(
 
             var scope = moveModel.Scope ?? "all";
 
+            if (rounds != null && scope != "all" && roundDate.HasValue)
+            {
+                // Checked before anything is written.
+                var refusePlanning = await itemsPlanningPnDbContext.Plannings.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.Id == arp.ItemPlanningId);
+                if (await IsDayOfAnotherRoundAsync(rounds, refusePlanning, roundDate.Value, newDate,
+                        onlyRows: scope == "thisAndFollowing"))
+                {
+                    return AnotherRoundIsOnThatDay();
+                }
+            }
+
             if (scope == "this" && !string.IsNullOrEmpty(moveModel.OriginalDate))
             {
-                var originalDate = DateTime.Parse(moveModel.OriginalDate, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
+                var originalDate = roundDate!.Value;
 
                 // The frontend sends the DISPLAYED date as OriginalDate. Prefer
                 // an exception keyed on that natural date; otherwise (if a prior
@@ -4085,11 +4225,16 @@ public class BackendConfigurationCalendarService(
                     };
                     await exception.Create(backendConfigurationPnDbContext);
                 }
+
+                if (rounds != null)
+                {
+                    // One round, one row: the row is shown on the day the round is.
+                    await MoveRowOfRoundAsync(rounds, originalDate, newDate);
+                }
             }
             else if (scope == "thisAndFollowing" && !string.IsNullOrEmpty(moveModel.OriginalDate))
             {
-                var originalDate = DateTime.Parse(moveModel.OriginalDate, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
+                var originalDate = roundDate!.Value;
 
                 // Anchor every PAST occurrence with an exception holding the
                 // OLD calConfig values BEFORE we shift planning.StartDate
@@ -4126,10 +4271,10 @@ public class BackendConfigurationCalendarService(
                     var compliancePastDates = new HashSet<DateTime>(
                         await backendConfigurationPnDbContext.Compliances
                             .Where(x => x.PlanningId == oldPlanning.Id)
-                            .Where(x => x.Deadline < originalDate)
+                            .Where(x => (x.OriginalDate ?? x.Deadline) < originalDate)
                             .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed
                                         || x.MicrotingSdkCaseId > 0)
-                            .Select(x => x.Deadline.Date)
+                            .Select(x => (x.OriginalDate ?? x.Deadline).Date)
                             .ToListAsync());
 
                     foreach (var occDate in EnumerateOccurrences(oldPlanning, oldPlanning.StartDate.Date, originalDate, arp.RepeatWeekdaysCsv, arp.RepeatOrdinalWeek, arp.DayOfWeek))
@@ -4155,6 +4300,11 @@ public class BackendConfigurationCalendarService(
                     logger.LogWarning(
                         "MoveTask thisAndFollowing backfill skipped: planning {ItemPlanningId} for AreaRulePlanning {ArpId} not found",
                         arp.ItemPlanningId, moveModel.Id);
+                }
+
+                if (rounds != null && oldPlanning != null)
+                {
+                    SaveFieldCycle(arp, oldPlanning, originalDate, newDate);
                 }
 
                 arp.StartDate = newDate;
@@ -4337,7 +4487,20 @@ public class BackendConfigurationCalendarService(
             // other dates (incl. completed history) stay pinned. A 3-day window
             // + in-memory .Date match avoids DateTime.Kind drift (mirrors
             // IsTaskOccurrenceCompleted).
-            if (scope != "this" && !string.IsNullOrEmpty(moveModel.OriginalDate))
+            var roundRowMoved = false;
+            if (scope != "this" && rounds != null && roundDate.HasValue)
+            {
+                // The moved round's row: found by its original date, and on the new date in the new pattern.
+                // The guard above refused a completed round. A row that cannot be read is moved as before.
+                var (read, row) = await TryFindRowAsync(rounds, roundDate.Value);
+                roundRowMoved = read;
+                if (row != null && row.WorkflowState != Constants.WorkflowStates.Removed)
+                {
+                    await ReanchorRowAsync(row, newDate, newDate, keepTimeOfDay: false);
+                }
+            }
+
+            if (!roundRowMoved && scope != "this" && !string.IsNullOrEmpty(moveModel.OriginalDate))
             {
                 var origComplianceDate = DateTime.Parse(moveModel.OriginalDate,
                     CultureInfo.InvariantCulture,
@@ -4384,6 +4547,12 @@ public class BackendConfigurationCalendarService(
                 }
             }
 
+            if (rounds != null && scope != "this")
+            {
+                // The series moved or started over: open rounds may now miss a field.
+                await RecalculateOpenRoundsSafelyAsync(arp);
+            }
+
             return new OperationResult(true,
                 localizationService.GetString("CalendarTaskMovedSuccessfully"));
         }
@@ -4416,12 +4585,22 @@ public class BackendConfigurationCalendarService(
                     localizationService.GetString("AreaRulePlanningNotFound"));
             }
 
+            // The client sends the day shown; the round is found by its original date.
+            var rounds = await RoundsOfAsync(arp);
+            if (rounds != null && !string.IsNullOrEmpty(resizeModel.OriginalDate))
+            {
+                resizeModel.OriginalDate = (await OriginalDateAsync(rounds, DateTime.Parse(resizeModel.OriginalDate,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date))
+                    .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+
             if (!string.IsNullOrEmpty(resizeModel.OriginalDate))
             {
                 var origDate = DateTime.Parse(resizeModel.OriginalDate,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
-                if (await IsTaskOccurrenceCompleted(arp.ItemPlanningId, origDate))
+                if (await IsRoundCompletedAsync(arp, rounds, origDate))
                 {
                     return new OperationResult(false,
                         localizationService.GetString("CannotMoveCompletedTask"));
@@ -4781,16 +4960,21 @@ public class BackendConfigurationCalendarService(
             var complianceException = await backendConfigurationPnDbContext.CalendarOccurrenceExceptions
                 .Where(x => x.AreaRulePlanningId == arp.Id)
                 .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
-                .Where(x => x.OriginalDate.Date == compliance.Deadline.Date)
+                .Where(x => x.OriginalDate.Date == (compliance.OriginalDate ?? compliance.Deadline).Date)
                 .FirstOrDefaultAsync();
             var effectiveStartHour = complianceException?.StartHour ?? calConfig?.StartHour ?? 9.0;
             var startHourWhole = (int)Math.Floor(effectiveStartHour);
             var startMinuteWhole = (int)Math.Round((effectiveStartHour - startHourWhole) * 60);
-            var deadlineDayUtc = DateTime.SpecifyKind(compliance.Deadline.Date, DateTimeKind.Utc);
+            var deadlineDayUtc = DateTime.SpecifyKind(
+                await ShownDayOfRowAsync(arp, compliance, complianceException), DateTimeKind.Utc);
             var eventStart = deadlineDayUtc.AddHours(startHourWhole).AddMinutes(startMinuteWhole);
             var eventStartIso = eventStart.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
-            var hasMandatory = await HasMandatoryFields(sdkCore, sdkCase.CheckListId.Value)
+            // A required field left out of this round does not need the form.
+            var excludedFieldIds = roundFieldsService == null
+                ? LeftOutFields.None
+                : await LeftOutFields.ReadAsync(sdkCore, sdkCase.Id, logger).ConfigureAwait(false);
+            var hasMandatory = await HasMandatoryFields(sdkCore, sdkCase.CheckListId.Value, excludedFieldIds)
                 .ConfigureAwait(false);
 
             if (hasMandatory)
@@ -5070,12 +5254,13 @@ public class BackendConfigurationCalendarService(
             var complianceException = await backendConfigurationPnDbContext.CalendarOccurrenceExceptions
                 .Where(x => x.AreaRulePlanningId == arp.Id)
                 .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
-                .Where(x => x.OriginalDate.Date == compliance.Deadline.Date)
+                .Where(x => x.OriginalDate.Date == (compliance.OriginalDate ?? compliance.Deadline).Date)
                 .FirstOrDefaultAsync();
             var effectiveStartHour = complianceException?.StartHour ?? calConfig?.StartHour ?? 9.0;
             var startHourWhole = (int)Math.Floor(effectiveStartHour);
             var startMinuteWhole = (int)Math.Round((effectiveStartHour - startHourWhole) * 60);
-            var deadlineDayUtc = DateTime.SpecifyKind(compliance.Deadline.Date, DateTimeKind.Utc);
+            var deadlineDayUtc = DateTime.SpecifyKind(
+                await ShownDayOfRowAsync(arp, compliance, complianceException), DateTimeKind.Utc);
             var eventStart = deadlineDayUtc.AddHours(startHourWhole).AddMinutes(startMinuteWhole);
 
             // #1300, second check: the resolved occurrence's own date as the compliance
@@ -5117,8 +5302,11 @@ public class BackendConfigurationCalendarService(
     /// <see cref="FieldContainer"/> so grouped/container-nested fields are inspected too.
     /// Used by <see cref="ToggleComplete"/> to decide whether the calendar can complete
     /// the case in place or must hand the user off to the form route.
+    /// A field in <paramref name="excludedFieldIds"/>, or in a group that is, is left out of
+    /// the round and is not asked; an empty set gives the template's own answer.
     /// </summary>
-    private async Task<bool> HasMandatoryFields(eFormCore.Core core, int checkListId)
+    private async Task<bool> HasMandatoryFields(eFormCore.Core core, int checkListId,
+        IReadOnlySet<int> excludedFieldIds)
     {
         var sdkDbContext = core.DbContextHelper.GetDbContext();
         var language = await sdkDbContext.Languages.FirstAsync().ConfigureAwait(false);
@@ -5130,7 +5318,7 @@ public class BackendConfigurationCalendarService(
         {
             if (element is DataElement dataElement)
             {
-                if (AnyMandatoryDataItem(dataElement.DataItemList)) return true;
+                if (AnyMandatoryDataItem(dataElement.DataItemList, excludedFieldIds)) return true;
 
                 // DataItemGroup in this SDK doesn't nest further groups
                 // (it has only DataItemList; groups-inside-groups isn't
@@ -5140,7 +5328,8 @@ public class BackendConfigurationCalendarService(
                 {
                     foreach (var group in dataElement.DataItemGroupList)
                     {
-                        if (AnyMandatoryDataItem(group?.DataItemList)) return true;
+                        if (group == null || IsExcludedGroup(group.Id, excludedFieldIds)) continue;
+                        if (AnyMandatoryDataItem(group.DataItemList, excludedFieldIds)) return true;
                     }
                 }
             }
@@ -5149,20 +5338,24 @@ public class BackendConfigurationCalendarService(
         return false;
     }
 
-    private static bool AnyMandatoryDataItem(List<DataItem> items)
+    private static bool IsExcludedGroup(string groupId, IReadOnlySet<int> excludedFieldIds) =>
+        int.TryParse(groupId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+        && excludedFieldIds.Contains(id);
+
+    private static bool AnyMandatoryDataItem(List<DataItem> items, IReadOnlySet<int> excludedFieldIds)
     {
         if (items == null) return false;
 
         foreach (var item in items)
         {
-            if (item == null) continue;
+            if (item == null || excludedFieldIds.Contains(item.Id)) continue;
 
             // Containers (FieldContainer / group-as-container) hold nested items; recurse
             // before checking Mandatory so a container itself with Mandatory=false doesn't
             // mask a mandatory child.
             if (item is FieldContainer container)
             {
-                if (AnyMandatoryDataItem(container.DataItemList)) return true;
+                if (AnyMandatoryDataItem(container.DataItemList, excludedFieldIds)) return true;
                 continue;
             }
 
@@ -7388,7 +7581,8 @@ public class BackendConfigurationCalendarService(
                 // Honour scope=this moves and deletes, mirroring GetTasksForWeek lines 805-823.
                 occExceptionsByArpId.TryGetValue(arp.Id, out var arpExceptions);
                 CalendarOccurrenceException? occException = null;
-                arpExceptions?.TryGetValue(compliance.Deadline.Date, out occException);
+                // The round's exception is keyed on its original date (field frequency); else its Deadline.
+                arpExceptions?.TryGetValue((compliance.OriginalDate ?? compliance.Deadline).Date, out occException);
 
                 // Skip single-occurrence-deleted events, mirroring GetTasksForWeek line 813.
                 if (occException?.IsDeleted == true)
