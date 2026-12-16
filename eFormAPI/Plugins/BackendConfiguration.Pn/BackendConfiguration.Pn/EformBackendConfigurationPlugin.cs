@@ -190,6 +190,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddChemicalReporting();
         services.AddTransient<Services.EventDeployService.IEventDeployService,
             Services.EventDeployService.EventDeployService>();
+        // Field frequency: which earlier rounds count and which fields a round leaves out.
+        services.AddTransient<Services.FieldFrequency.IRoundFieldsService,
+            Services.FieldFrequency.RoundFieldsService>();
         // Transient, like the sibling DbContext-backed services here; see
         // PushNotificationService for why the credential is read per instance.
         services.AddTransient<Services.PushNotificationService.IPushNotificationService,
