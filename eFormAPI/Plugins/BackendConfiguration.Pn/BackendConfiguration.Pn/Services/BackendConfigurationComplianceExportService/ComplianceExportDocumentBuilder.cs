@@ -599,6 +599,7 @@ public static class ComplianceExportDocumentBuilder
     /// </summary>
     private static ComplianceExportCell AnswerCell(ComplianceExportCellType type, string value) => type switch
     {
+        _ when value == ComplianceReportEformProjector.NotInThisRound => ComplianceExportCell.FromText(value),
         ComplianceExportCellType.CheckBox => ComplianceExportCell.FromCheckBox(value switch
         {
             ComplianceReportEformProjector.CheckBoxChecked => true,

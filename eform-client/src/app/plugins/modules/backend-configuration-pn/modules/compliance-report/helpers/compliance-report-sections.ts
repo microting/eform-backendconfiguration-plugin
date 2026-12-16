@@ -31,6 +31,13 @@ const COMPLIANCE_FIELD_TYPE_DATE = 'Date';
 const COMPLIANCE_CHECKBOX_CHECKED = 'checked';
 const COMPLIANCE_CHECKBOX_UNCHECKED = 'unchecked';
 
+/**
+ * The text of a cell for a field the round leaves out. The backend
+ * (`ComplianceReportEformProjector.NotInThisRound`) puts it in the cell, in
+ * every column type; a CheckBox column shows it instead of an unticked box.
+ */
+export const COMPLIANCE_NOT_IN_THIS_ROUND = 'Ikke i denne runde';
+
 /** A `Date` field's stored value: `yyyy-MM-dd`, not reformatted server-side. */
 const COMPLIANCE_ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -282,6 +289,9 @@ export function complianceAnswerText(
     return COMPLIANCE_EMPTY_CELL;
   }
   if (fieldType === COMPLIANCE_FIELD_TYPE_CHECKBOX) {
+    if (value === COMPLIANCE_NOT_IN_THIS_ROUND) {
+      return COMPLIANCE_NOT_IN_THIS_ROUND;
+    }
     return value === COMPLIANCE_CHECKBOX_CHECKED || value === COMPLIANCE_CHECKBOX_UNCHECKED
       ? ''
       : COMPLIANCE_EMPTY_CELL;

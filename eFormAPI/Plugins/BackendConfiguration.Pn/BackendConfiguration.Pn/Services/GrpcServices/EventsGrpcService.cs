@@ -15,6 +15,7 @@ using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.BackendConfigurationPropertiesService;
 using BackendConfiguration.Pn.Services.EventDeployService;
+using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.LiveChanges;
 using BackendConfiguration.Pn.Services.PastOccurrenceCatchUp;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
@@ -124,7 +125,10 @@ public partial class EventsGrpcService(
     // Live-update hints for the SDK-only writes (package 10); optional for the same reason.
     ILiveChanges liveChanges = null,
     // Per-customer minimum app versions for GetServerInfo; optional for the same reason.
-    IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null)
+    IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null,
+    // Optional so fixtures that build this class directly need not supply it; DI always does.
+    // Null (fixtures only) leaves frequencies out: every round gets the whole form.
+    IRoundFieldsService? roundFieldsService = null)
     : Events.EventsBase
 {
     public override async Task<ListPropertiesResponse> ListProperties(
@@ -270,7 +274,7 @@ public partial class EventsGrpcService(
         var deliverable = new List<CalendarTaskResponseModel>(result.Model.Count);
         foreach (var task in result.Model)
         {
-            if (task.EformId is > 0 && !fieldsByTaskId.ContainsKey(task.Id))
+            if (task.EformId is > 0 && !fieldsByTaskId.Has(task))
             {
                 logger.LogDebug(
                     "EventsGrpcService.ListEvents dropped task {TaskId} (planning {PlanningId}): eForm field structure not yet loaded; will retry on next sync",
@@ -285,7 +289,8 @@ public partial class EventsGrpcService(
         {
             if (!IsOnWorkerList(task)) continue;
 
-            envelopeByTaskId.TryGetValue(task.Id, out var envelope);
+            // A round without a case yet has no answers: not the first round's comment either.
+            var envelope = fieldsByTaskId.IsPlannedRound(task) ? null : envelopeByTaskId.GetValueOrDefault(task.Id);
 
             var comment = envelope?.EventComment?.Text ?? string.Empty;
 
@@ -317,7 +322,7 @@ public partial class EventsGrpcService(
                 // updated_at: Timestamp default (zero) — no source field in CalendarTaskResponseModel.
             };
 
-            if (fieldsByTaskId.TryGetValue(task.Id, out var fields))
+            if (fieldsByTaskId.TryGet(task, out var fields))
             {
                 evt.Fields.AddRange(fields);
             }
@@ -389,7 +394,8 @@ public partial class EventsGrpcService(
         var decorated = new List<(Event, CalendarTaskResponseModel)>(result.Model.Count);
         foreach (var task in result.Model)
         {
-            envelopeByTaskId.TryGetValue(task.Id, out var envelope);
+            // A round without a case yet has no answers: not the first round's comment either.
+            var envelope = fieldsByTaskId.IsPlannedRound(task) ? null : envelopeByTaskId.GetValueOrDefault(task.Id);
             var comment = envelope?.EventComment?.Text ?? string.Empty;
 
             var evt = new Event
@@ -417,7 +423,7 @@ public partial class EventsGrpcService(
                 TaskIsExpired = task.TaskIsExpired
             };
 
-            if (fieldsByTaskId.TryGetValue(task.Id, out var fields))
+            if (fieldsByTaskId.TryGet(task, out var fields))
             {
                 evt.Fields.AddRange(fields);
             }
@@ -507,7 +513,7 @@ public partial class EventsGrpcService(
     /// list — Flutter's inline renderer doesn't currently distinguish
     /// nesting depth.
     /// </summary>
-    private async Task<Dictionary<int, List<FormField>>> LoadFieldsByTaskIdAsync(
+    private async Task<TaskFields> LoadFieldsByTaskIdAsync(
         IReadOnlyCollection<CalendarTaskResponseModel> tasks,
         bool failOnReadError = false)
     {
@@ -516,7 +522,7 @@ public partial class EventsGrpcService(
             .GroupBy(t => t.Id)
             .ToDictionary(g => g.Key, g => g.First().SdkCaseId!.Value);
 
-        var result = new Dictionary<int, List<FormField>>(taskIdToCaseId.Count);
+        var result = new TaskFields();
         if (taskIdToCaseId.Count == 0)
         {
             return result;
@@ -533,53 +539,265 @@ public partial class EventsGrpcService(
               ?? await sdkDbContext.Languages.FirstAsync().ConfigureAwait(false)
             : await sdkDbContext.Languages.FirstAsync().ConfigureAwait(false);
 
+        // A task with frequencies reads every round's own case: its rounds can have
+        // different fields, and each has its own answers. Every other task keeps
+        // today's answer, the first round's case for all its rounds.
+        var withFrequencies = await TasksWithFrequenciesAsync(tasks, sdkDbContext).ConfigureAwait(false);
+        result.PerRoundTaskIds.UnionWith(withFrequencies.Keys);
+
         foreach (var (taskId, caseId) in taskIdToCaseId)
         {
-            try
-            {
-                var theCase = await core.CaseRead(caseId, language).ConfigureAwait(false);
-                if (theCase?.ElementList == null)
-                {
-                    if (failOnReadError
-                        && await CaseRowExistsOrUnavailableAsync(sdkDbContext, caseId).ConfigureAwait(false))
-                    {
-                        // contract_version 1, GetEvent only. Core.CaseRead
-                        // swallows its own exceptions and returns null, so
-                        // "the case exists but could not be read" is a read
-                        // FAILURE, not the create->deploy window (no case
-                        // row yet), which keeps answering not-found.
-                        throw new RpcException(new Status(StatusCode.Unavailable,
-                            "The event's form could not be read right now; retry."));
-                    }
+            if (result.PerRoundTaskIds.Contains(taskId)) continue;
+            var fields = await ReadCaseFieldsAsync(core, sdkDbContext, language, taskId, caseId, failOnReadError)
+                .ConfigureAwait(false);
+            if (fields != null) result.ByTaskId[taskId] = fields;
+        }
 
-                    continue;
-                }
+        foreach (var round in tasks
+                     .Where(t => t.SdkCaseId is > 0 && result.PerRoundTaskIds.Contains(t.Id))
+                     .DistinctBy(t => t.SdkCaseId))
+        {
+            var caseId = round.SdkCaseId!.Value;
+            var fields = await ReadCaseFieldsAsync(core, sdkDbContext, language, round.Id, caseId, failOnReadError)
+                .ConfigureAwait(false);
+            if (fields != null) result.ByCaseId[caseId] = fields;
+        }
 
-                var fields = new List<FormField>();
-                foreach (var element in theCase.ElementList)
-                {
-                    CollectFieldsFromElement(element, fields);
-                }
-                result[taskId] = fields;
-            }
-            catch (Exception ex) when (ex is not RpcException)
-            {
-                logger.LogWarning(ex,
-                    "EventsGrpcService.LoadFieldsByTaskIdAsync: failed to load FormField for task {TaskId} (SdkCaseId={CaseId})",
-                    taskId, caseId);
-                if (failOnReadError)
-                {
-                    // contract_version 1, GetEvent only: a failed read is not
-                    // an incomplete template; the client must retry rather
-                    // than conclude the occurrence is gone.
-                    throw new RpcException(new Status(StatusCode.Unavailable,
-                        "The event's form could not be read right now; retry."));
-                }
-            }
+        foreach (var round in tasks.Where(t => t.SdkCaseId is not > 0 && result.PerRoundTaskIds.Contains(t.Id)))
+        {
+            var fields = await PlannedRoundFieldsAsync(round, tasks, result, withFrequencies[round.Id], sdkDbContext)
+                .ConfigureAwait(false);
+            if (fields != null) result.ByPlannedRound[(round.Id, round.TaskDate ?? string.Empty)] = fields;
         }
 
         return result;
     }
+
+    /// <summary>
+    /// The fields a round without a case yet WILL have, for a task with
+    /// frequencies: the field structure of a round of the same task and form
+    /// that has a case, without any answer, and without the fields the round
+    /// leaves out on its original date. A case's form lacks the fields its own
+    /// round left out, so only a round that left out nothing this round needs
+    /// can serve. Null (the row is not listed) when the list has no such round,
+    /// or the left-out fields can't be worked out.
+    /// </summary>
+    private async Task<List<FormField>?> PlannedRoundFieldsAsync(CalendarTaskResponseModel round,
+        IReadOnlyCollection<CalendarTaskResponseModel> tasks, TaskFields loaded, AreaRulePlanning arp,
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext)
+    {
+        var casedRounds = tasks
+            .Where(t => t.Id == round.Id && t.EformId == round.EformId && t.SdkCaseId is > 0
+                        && loaded.ByCaseId.GetValueOrDefault(t.SdkCaseId!.Value) != null)
+            .Select(t => t.SdkCaseId!.Value)
+            .Distinct()
+            .ToList();
+        if (casedRounds.Count == 0 || round.EformId is not > 0
+            || !DateTime.TryParseExact(round.TaskDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var shownOn))
+        {
+            return null;
+        }
+
+        HashSet<int> leftOut;
+        ILookup<int, int> leftOutOfCases;
+        try
+        {
+            var eformId = round.EformId.Value;
+            var originalDate = await roundFieldsService!.ToOriginalDate(arp, eformId, shownOn).ConfigureAwait(false);
+            leftOut = (await roundFieldsService.GetExcludedFieldIds(arp, eformId, originalDate)
+                .ConfigureAwait(false)).ToHashSet();
+            if (leftOut.Count > 0)
+            {
+                // A left-out group leaves its fields out, as the SDK does for a case.
+                var groupIds = leftOut.ToList();
+                leftOut.UnionWith(await sdkDbContext.Fields.AsNoTracking()
+                    .Where(x => x.ParentFieldId != null && groupIds.Contains((int)x.ParentFieldId))
+                    .Select(x => x.Id).ToListAsync().ConfigureAwait(false));
+            }
+
+            leftOutOfCases = (await sdkDbContext.CaseExcludedFields.AsNoTracking()
+                    .Where(x => casedRounds.Contains(x.CaseId))
+                    .Select(x => new { x.CaseId, x.FieldId })
+                    .ToListAsync().ConfigureAwait(false))
+                .ToLookup(x => x.CaseId, x => x.FieldId);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e,
+                "EventsGrpcService: could not work out the fields of task {TaskId} on {Day}; the round is not listed",
+                round.Id, round.TaskDate);
+            return null;
+        }
+        var templateCaseId = casedRounds.FirstOrDefault(caseId => leftOutOfCases[caseId].All(leftOut.Contains));
+        if (templateCaseId == 0)
+        {
+            logger.LogInformation(
+                "EventsGrpcService: no round of task {TaskId} in the list has every field the round on {Day} needs; the round is not listed",
+                round.Id, round.TaskDate);
+            return null;
+        }
+
+        return loaded.ByCaseId[templateCaseId]!.Where(f => !leftOut.Contains(f.Id)).Select(f =>
+        {
+            var empty = f.Clone();
+            empty.Value = string.Empty;
+            return empty;
+        }).ToList();
+    }
+
+    /// <summary>
+    /// The fields of one case, as <c>Core.CaseRead</c> gives them: a field left
+    /// out of the case is not in it, not even with a default value. Null when the
+    /// case has no form (yet).
+    /// </summary>
+    private async Task<List<FormField>?> ReadCaseFieldsAsync(eFormCore.Core core,
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
+        Microting.eForm.Infrastructure.Data.Entities.Language language, int taskId, int caseId,
+        bool failOnReadError)
+    {
+        try
+        {
+            var theCase = await core.CaseRead(caseId, language).ConfigureAwait(false);
+            if (theCase?.ElementList == null)
+            {
+                if (failOnReadError
+                    && await CaseRowExistsOrUnavailableAsync(sdkDbContext, caseId).ConfigureAwait(false))
+                {
+                    // contract_version 1, GetEvent only. Core.CaseRead
+                    // swallows its own exceptions and returns null, so
+                    // "the case exists but could not be read" is a read
+                    // FAILURE, not the create->deploy window (no case
+                    // row yet), which keeps answering not-found.
+                    throw new RpcException(new Status(StatusCode.Unavailable,
+                        "The event's form could not be read right now; retry."));
+                }
+
+                return null;
+            }
+
+            var fields = new List<FormField>();
+            foreach (var element in theCase.ElementList)
+            {
+                CollectFieldsFromElement(element, fields);
+            }
+
+            return fields;
+        }
+        catch (Exception ex) when (ex is not RpcException)
+        {
+            logger.LogWarning(ex,
+                "EventsGrpcService.LoadFieldsByTaskIdAsync: failed to load FormField for task {TaskId} (SdkCaseId={CaseId})",
+                taskId, caseId);
+            if (failOnReadError)
+            {
+                // contract_version 1, GetEvent only: a failed read is not
+                // an incomplete template; the client must retry rather
+                // than conclude the occurrence is gone.
+                throw new RpcException(new Status(StatusCode.Unavailable,
+                    "The event's form could not be read right now; retry."));
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The tasks of the list that use frequencies, with their AreaRulePlanning.
+    /// One query for the whole list first: when no form in it has a field with a
+    /// frequency, no task is asked.
+    /// </summary>
+    private async Task<Dictionary<int, AreaRulePlanning>> TasksWithFrequenciesAsync(
+        IReadOnlyCollection<CalendarTaskResponseModel> tasks,
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext)
+    {
+        var result = new Dictionary<int, AreaRulePlanning>();
+        if (roundFieldsService == null) return result;
+        var withForm = tasks.Where(t => t.SdkCaseId is > 0 && t.EformId is > 0).DistinctBy(t => t.Id).ToList();
+        var eformIds = withForm.Select(t => t.EformId!.Value).Distinct().ToList();
+        if (eformIds.Count == 0) return result;
+        try
+        {
+            var anyFrequency = await sdkDbContext.Fields.AsNoTracking()
+                .AnyAsync(x => x.FrequencyUnit != null && x.WorkflowState != Constants.WorkflowStates.Removed
+                               && (eformIds.Contains((int)x.CheckListId!)
+                                   || eformIds.Contains((int)x.CheckList.ParentId!)
+                                   || eformIds.Contains((int)x.CheckList.Parent.ParentId!)))
+                .ConfigureAwait(false);
+            if (!anyFrequency) return result;
+
+            var eformIdByTaskId = withForm.ToDictionary(t => t.Id, t => t.EformId!.Value);
+            var taskIds = eformIdByTaskId.Keys.ToList();
+            var arps = await dbContext.AreaRulePlannings.AsNoTracking()
+                .Where(x => taskIds.Contains(x.Id)).ToListAsync().ConfigureAwait(false);
+            foreach (var arp in arps)
+            {
+                if (await roundFieldsService.UsesFrequencies(arp, eformIdByTaskId[arp.Id]).ConfigureAwait(false))
+                {
+                    result[arp.Id] = arp;
+                }
+            }
+
+            return result;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The list must not fail because of frequencies: every task is listed as before this feature.
+            logger.LogWarning(ex,
+                "EventsGrpcService.ListEvents: could not read which tasks use field frequencies; listing every task with its first round's case");
+            return new Dictionary<int, AreaRulePlanning>();
+        }
+    }
+
+    /// <summary>
+    /// The fields to send per calendar row. A task without frequencies has one
+    /// list for all its rounds (its first round's case); a task with frequencies
+    /// has one per round, by the round's SDK case, and one per round without a
+    /// case yet (<see cref="PlannedRoundFieldsAsync"/>), by task and day.
+    /// </summary>
+    private sealed class TaskFields
+    {
+        public Dictionary<int, List<FormField>> ByTaskId { get; } = new();
+        public Dictionary<int, List<FormField>> ByCaseId { get; } = new();
+        public Dictionary<(int TaskId, string Day), List<FormField>> ByPlannedRound { get; } = new();
+        public HashSet<int> PerRoundTaskIds { get; } = [];
+
+        public bool Has(CalendarTaskResponseModel task) => TryGet(task, out _);
+
+        /// <summary>A round of a task with frequencies that has no case yet: it has no answers, no comment either.</summary>
+        public bool IsPlannedRound(CalendarTaskResponseModel task) =>
+            task.SdkCaseId is not > 0 && PerRoundTaskIds.Contains(task.Id);
+
+        public bool TryGet(CalendarTaskResponseModel task, out List<FormField> fields)
+        {
+            if (IsPlannedRound(task))
+            {
+                return ByPlannedRound.TryGetValue((task.Id, task.TaskDate ?? string.Empty), out fields!);
+            }
+
+            if (PerRoundTaskIds.Contains(task.Id))
+            {
+                return ByCaseId.TryGetValue(task.SdkCaseId!.Value, out fields!);
+            }
+
+            return ByTaskId.TryGetValue(task.Id, out fields!);
+        }
+    }
+
+    /// <summary>
+    /// The fields left out of the case's round: they have no value row and take
+    /// no value. Empty without the round-fields service, and when the read fails.
+    /// </summary>
+    private Task<IReadOnlySet<int>> LeftOutFieldIdsAsync(eFormCore.Core core, int caseId) =>
+        roundFieldsService == null
+            ? Task.FromResult(LeftOutFields.None)
+            : LeftOutFields.ReadAsync(core, caseId, logger);
+
+    private void LogIgnoredValue(string operation, int caseId, int fieldId) =>
+        // Never the value: it can be anything the worker typed.
+        logger.LogInformation(
+            "EventsGrpcService.{Operation}: ignored a value for case {CaseId} field {FieldId}; the field is not in this round",
+            operation, caseId, fieldId);
 
     /// <summary>
     /// Walks a <see cref="SdkElement"/> tree and appends every
@@ -1166,7 +1384,7 @@ public partial class EventsGrpcService(
         var deliverable = new List<CalendarTaskResponseModel>(rows.Count);
         foreach (var task in rows)
         {
-            if (task.EformId is > 0 && !fieldsByTaskId.ContainsKey(task.Id))
+            if (task.EformId is > 0 && !fieldsByTaskId.Has(task))
             {
                 logger.LogDebug(
                     "EventsGrpcService.LoadEventsAsync dropped task {TaskId} (planning {PlanningId}): eForm field structure not yet loaded; will retry on next sync",
@@ -1181,7 +1399,8 @@ public partial class EventsGrpcService(
         {
             if (!IsOnWorkerList(task)) continue;
 
-            envelopeByTaskId.TryGetValue(task.Id, out var envelope);
+            // A round without a case yet has no answers: not the first round's comment either.
+            var envelope = fieldsByTaskId.IsPlannedRound(task) ? null : envelopeByTaskId.GetValueOrDefault(task.Id);
             var comment = envelope?.EventComment?.Text ?? string.Empty;
 
             var evt = new Event
@@ -1205,7 +1424,7 @@ public partial class EventsGrpcService(
                 TaskIsExpired = task.TaskIsExpired
             };
 
-            if (fieldsByTaskId.TryGetValue(task.Id, out var fields))
+            if (fieldsByTaskId.TryGet(task, out var fields))
             {
                 evt.Fields.AddRange(fields);
             }
@@ -1616,6 +1835,10 @@ public partial class EventsGrpcService(
 
         if (foundCase != null)
         {
+            // Fields left out of this round take no value: not the empty
+            // value below, nor one the app sends. Read once for the request.
+            var leftOut = await LeftOutFieldIdsAsync(core, foundCase.Id).ConfigureAwait(false);
+
             // Parity harness s3 (empty-complete) fix: mirror the angular
             // GET-then-PUT round-trip's writeback for NULL Number /
             // NumberStepper FieldValues. The chain is:
@@ -1695,13 +1918,14 @@ public partial class EventsGrpcService(
                                    && caseChecklistIds.Contains((int)f.CheckListId)),
                       fv => fv.FieldId,
                       f => f.Id,
-                      (fv, f) => fv.Id)
+                      (fv, f) => new { fv.Id, fv.FieldId })
                 .ToListAsync()
                 .ConfigureAwait(false);
+            emptyFillTargets.RemoveAll(x => x.FieldId is { } fieldId && leftOut.Contains(fieldId));
             if (emptyFillTargets.Count > 0)
             {
                 var emptyPairs = emptyFillTargets
-                    .Select(id => $"{id}|")
+                    .Select(x => $"{x.Id}|")
                     .ToList();
                 var languageForBatch = await sdkDbContext.Languages
                     .FirstAsync()
@@ -1818,6 +2042,12 @@ public partial class EventsGrpcService(
                         // Skip — same convention as SetFieldValue's input
                         // validation. We don't fail the whole bundle on one
                         // bad entry; the client may have queued a stale row.
+                        continue;
+                    }
+
+                    if (leftOut.Contains(fvw.FieldId))
+                    {
+                        LogIgnoredValue(nameof(CompleteEvent), foundCase.Id, fvw.FieldId);
                         continue;
                     }
 
@@ -2117,7 +2347,7 @@ public partial class EventsGrpcService(
                 MicrotingSdkCaseId = refreshedTask.SdkCaseId ?? 0
             };
 
-            if (fieldsByTaskId.TryGetValue(refreshedTask.Id, out var fields))
+            if (fieldsByTaskId.TryGet(refreshedTask, out var fields))
             {
                 evt.Fields.AddRange(fields);
             }
@@ -2650,7 +2880,7 @@ public partial class EventsGrpcService(
                 MicrotingSdkCaseId = refreshedTask.SdkCaseId ?? 0
             };
 
-            if (fieldsByTaskId.TryGetValue(refreshedTask.Id, out var fields))
+            if (fieldsByTaskId.TryGet(refreshedTask, out var fields))
             {
                 evt.Fields.AddRange(fields);
             }
@@ -3372,8 +3602,17 @@ public partial class EventsGrpcService(
                 // We keep this write IN ADDITION to the existing Cases.Custom
                 // envelope update below, so the mobile read path (which reads
                 // from Cases.Custom) is not regressed; both writes coexist.
+                // A picture field left out of this round takes no photo: one
+                // sent to it is stored without a field, and the legacy pick
+                // skips it.
+                var leftOut = await LeftOutFieldIdsAsync(core, foundCase.Id).ConfigureAwait(false);
                 int resolvedFieldId;
-                if (meta.FieldId > 0)
+                if (meta.FieldId > 0 && leftOut.Contains(meta.FieldId))
+                {
+                    LogIgnoredValue(nameof(UploadPhoto), foundCase.Id, meta.FieldId);
+                    resolvedFieldId = 0;
+                }
+                else if (meta.FieldId > 0)
                 {
                     resolvedFieldId = await ValidateClientPictureFieldIdAsync(
                             sdkDbContext, meta.FieldId, foundCase.CheckListId)
@@ -3387,7 +3626,7 @@ public partial class EventsGrpcService(
                 }
                 else
                 {
-                    resolvedFieldId = await FindPictureFieldIdAsync(sdkDbContext, foundCase.CheckListId)
+                    resolvedFieldId = await FindPictureFieldIdAsync(sdkDbContext, foundCase.CheckListId, leftOut)
                         .ConfigureAwait(false);
                 }
                 var pictureField = resolvedFieldId > 0
@@ -3929,6 +4168,16 @@ public partial class EventsGrpcService(
         }
 
         var caseId = compliance.MicrotingSdkCaseId;
+
+        // A field left out of this round has no value row: the write succeeds
+        // without writing, before the check below would answer "not found".
+        if ((await LeftOutFieldIdsAsync(core, caseId).ConfigureAwait(false)).Contains(request.FieldId))
+        {
+            return await IgnoreLeftOutFieldValueAsync(request, requestId, compliance, arp.PropertyId, eventId,
+                    sdkSiteId, sdkDbContext, context.CancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var language = await sdkDbContext.Languages.FirstAsync().ConfigureAwait(false);
 
         // Resolve the FieldValue row PK from the (caseId, eFormFieldId) pair.
@@ -4065,6 +4314,38 @@ public partial class EventsGrpcService(
     }
 
     /// <summary>
+    /// SetFieldValue for a field left out of the round: nothing is written and
+    /// the answer is the one a write would get. A request id is still recorded,
+    /// so a repeat is answered from it, also after the round was completed.
+    /// </summary>
+    private async Task<SetFieldValueResponse> IgnoreLeftOutFieldValueAsync(SetFieldValueRequest request,
+        string requestId, Compliance compliance, int propertyId, int eventId, int sdkSiteId,
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext, CancellationToken ct)
+    {
+        var caseId = compliance.MicrotingSdkCaseId;
+        LogIgnoredValue(nameof(SetFieldValue), caseId, request.FieldId);
+        if (requestId.Length == 0)
+        {
+            var dayKey = (compliance.Deadline != default ? compliance.Deadline : DateTime.UtcNow)
+                .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var (evt, _) = await BuildSetFieldValueEchoAsync(propertyId, eventId, dayKey, sdkSiteId, ct)
+                .ConfigureAwait(false);
+            return new SetFieldValueResponse { Event = evt };
+        }
+
+        var replayed = await WithOccurrenceLockAsync(compliance.Id, async () =>
+        {
+            var envelope = await ReadEnvelopeFreshAsync(sdkDbContext, caseId).ConfigureAwait(false);
+            if (FindAppliedRequest(envelope, requestId, OpSetFieldValue) != null) return true;
+            await RecordAppliedRequestAsync(sdkDbContext, caseId, requestId, OpSetFieldValue, string.Empty)
+                .ConfigureAwait(false);
+            return false;
+        }).ConfigureAwait(false);
+        return await BuildSetFieldValueContractReplyAsync(compliance, propertyId, eventId, sdkSiteId, replayed, ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// The Event SetFieldValue answers with: the day re-read through the
     /// calendar with envelope comment, fields and attachments, or a
     /// synthesised minimal Event when the task fell out of the window.
@@ -4120,7 +4401,7 @@ public partial class EventsGrpcService(
             // Reload fields — CaseUpdateFieldValues has committed by now, so
             // this read returns the just-written value.
             var fieldsByTaskId = await LoadFieldsByTaskIdAsync(refreshed.Model!).ConfigureAwait(false);
-            if (fieldsByTaskId.TryGetValue(refreshedTask.Id, out var fields))
+            if (fieldsByTaskId.TryGet(refreshedTask, out var fields))
             {
                 evt.Fields.AddRange(fields);
             }
@@ -4500,8 +4781,8 @@ public partial class EventsGrpcService(
 
     /// <summary>
     /// BFS-walk the CheckList descendant tree rooted at <paramref name="rootCheckListId"/>
-    /// and return the Id of the first <c>FieldType.Picture</c> field found.
-    /// Returns 0 when none exists.
+    /// and return the Id of the first <c>FieldType.Picture</c> field found that
+    /// is not in <paramref name="leftOutFieldIds"/>. Returns 0 when none exists.
     ///
     /// Mirrors the harness picker
     /// (<c>s_photo_upload_delete._findPictureFieldId</c>) so the field bound by
@@ -4510,13 +4791,15 @@ public partial class EventsGrpcService(
     /// </summary>
     private static async Task<int> FindPictureFieldIdAsync(
         Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
-        int? rootCheckListId)
+        int? rootCheckListId,
+        IReadOnlySet<int> leftOutFieldIds)
     {
         if (rootCheckListId == null || rootCheckListId.Value <= 0)
         {
             return 0;
         }
 
+        var leftOut = leftOutFieldIds.ToList();
         var pictureFieldTypeId = await sdkDbContext.FieldTypes
             .Where(ft => ft.Type == Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Picture)
             .Select(ft => (int?)ft.Id)
@@ -4539,6 +4822,7 @@ public partial class EventsGrpcService(
             var fieldId = await sdkDbContext.Fields
                 .Where(f => f.CheckListId == clId
                             && f.FieldTypeId == pictureFieldTypeId.Value
+                            && !leftOut.Contains(f.Id)
                             && (f.WorkflowState == null
                                 || f.WorkflowState != Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed))
                 .OrderBy(f => f.DisplayIndex)

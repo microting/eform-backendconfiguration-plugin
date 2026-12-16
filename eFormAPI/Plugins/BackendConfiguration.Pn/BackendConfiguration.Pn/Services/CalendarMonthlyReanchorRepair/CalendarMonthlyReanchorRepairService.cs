@@ -936,6 +936,11 @@ public class CalendarMonthlyReanchorRepairService(
                         () =>
                         {
                             compliance.Deadline = move.NewDeadline;
+                            // A row moved to a new date in the pattern keeps OriginalDate in step.
+                            if (compliance.OriginalDate != null)
+                            {
+                                compliance.OriginalDate = move.NewDeadline.Date;
+                            }
                             return compliance.Update(dbContext);
                         }).ConfigureAwait(false);
                     if (outcome == WriteOutcome.Written)

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
 using BackendConfiguration.Pn.Services.LiveChanges;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
+using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,7 +66,8 @@ public class EventDeployService(
     IEFormCoreService coreHelper,
     IServiceProvider serviceProvider,
     ILogger<EventDeployService> logger,
-    IWorkerTagMembershipService? workerTagMembershipService = null) : IEventDeployService
+    IWorkerTagMembershipService? workerTagMembershipService = null,
+    IRoundFieldsService? roundFieldsService = null) : IEventDeployService
 {
     /// <summary>
     /// The owner of the team-membership rule (#1256). Worker-tag membership on the deploy
@@ -446,6 +448,26 @@ public class EventDeployService(
                     continue;
                 }
 
+                // A task with frequencies finds the round by its original date: its row may be on another day
+                // (made before the task had frequencies), and another round's row may be on this one.
+                // The round's row is moved to this day only once its case is created (DeployForRotationAsync).
+                var round = await FindFrequencyRoundAsync(
+                        areaRulePlanning, eformId, rotationDate, null, sdkSiteId, sdkDbContext, cancellationToken)
+                    .ConfigureAwait(false);
+                switch (round.Outcome)
+                {
+                    case RoundOutcome.DayTaken or RoundOutcome.RoundCompleted:
+                        continue;
+                    case RoundOutcome.AlreadyDeployed:
+                        await MoveRowToShownDayAsync(round.Round!, rotationDate, cancellationToken)
+                            .ConfigureAwait(false);
+                        continue;
+                    // A withdrawn round, as the guard above does for a removed row on this day: the app's window
+                    // never redeploys it. The on-demand path revives it, as it does for any task.
+                    case RoundOutcome.Deploy when round.Round!.Row?.WorkflowState == Constants.WorkflowStates.Removed:
+                        continue;
+                }
+
                 // 3-8. PlanningCase + PlanningCaseSite + SDK Case + Compliance.
                 //      Extracted so the on-demand calendar materialisation path
                 //      (EnsureComplianceForOccurrenceAsync) reuses byte-for-byte
@@ -460,7 +482,8 @@ public class EventDeployService(
                         sdkDbContext,
                         sdkSite,
                         language,
-                        cancellationToken)
+                        cancellationToken,
+                        round.Round)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -509,7 +532,8 @@ public class EventDeployService(
         SdkDbContext sdkDbContext,
         SdkSite sdkSite,
         SdkLanguage language,
-        CancellationToken ct)
+        CancellationToken ct,
+        FrequencyRound? round = null)
     {
         // 0. Defense-in-depth site-assignment guard (#932 / #1377). This is the
         //    single source of truth for every PlanningCaseSite write, so it is
@@ -634,6 +658,23 @@ public class EventDeployService(
         {
             planningCaseSite.MicrotingSdkCaseId = (int)caseId;
             await planningCaseSite.Update(itemsPlanningPnDbContext).ConfigureAwait(false);
+
+            if (round != null)
+            {
+                // Only now that the round really has a case: its row moves to the day shown, so the Compliance
+                // row below is that row. When the day was taken meanwhile, the round is not created, as when
+                // the SDK refuses the case.
+                if (!await MoveRowToShownDayAsync(round, rotationDate, ct).ConfigureAwait(false))
+                {
+                    await TakeBackCaseOfRoundAsync(planningCase, planningCaseSite, sdkCore, sdkDbContext, ct)
+                        .ConfigureAwait(false);
+                    return (0, 0, eformId);
+                }
+
+                // Before the Compliance row makes the round visible: leave out the fields that are not due.
+                await ApplyRoundFieldsAsync(areaRulePlanning, eformId, (int)caseId, round, sdkCore, sdkDbContext, ct)
+                    .ConfigureAwait(false);
+            }
         }
 
         // 8. Compliance row. Mirrors EformParsedByServerHandler.cs:170-182.
@@ -644,7 +685,8 @@ public class EventDeployService(
                 planningCaseSite,
                 eformId,
                 sdkDbContext,
-                ct)
+                ct,
+                round?.OriginalDate)
             .ConfigureAwait(false);
 
         return (
@@ -950,7 +992,8 @@ public class EventDeployService(
         AreaRulePlanning areaRulePlanning,
         DateTime deadline,
         int sdkSiteId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DateTime? originalDate = null)
     {
         if (areaRulePlanning == null)
         {
@@ -966,11 +1009,50 @@ public class EventDeployService(
         using var deployLockHandle = await AcquireDeployLockAsync(
             areaRulePlanning.ItemPlanningId, sdkSiteId, cancellationToken).ConfigureAwait(false);
 
+        // A task with frequencies finds the round by its original date instead of the guard below: the round's
+        // row may be on another day (made before the task had frequencies), and another round's row may be on
+        // this one. The planning and the core it reads are kept for the deploy below.
+        var round = RoundLookup.NoFrequencies;
+        Planning? planning = null;
+        SdkCore? sdkCore = null;
+        if (UsesRoundFields(areaRulePlanning))
+        {
+            if (FrequencyRounds.EformIdOf(areaRulePlanning, null) <= 0)
+            {
+                planning = await LivePlanningAsync(areaRulePlanning.ItemPlanningId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            sdkCore = await coreHelper.GetCore().ConfigureAwait(false);
+            await using var lookupContext = sdkCore.DbContextHelper.GetDbContext();
+            round = await FindFrequencyRoundAsync(areaRulePlanning,
+                    FrequencyRounds.EformIdOf(areaRulePlanning, planning), deadlineDate, originalDate, sdkSiteId,
+                    lookupContext, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        switch (round.Outcome)
+        {
+            // Nothing is written for the round, as the app's window does.
+            case RoundOutcome.DayTaken or RoundOutcome.RoundCompleted:
+                return null;
+            case RoundOutcome.AlreadyDeployed:
+                await MoveRowToShownDayAsync(round.Round!, deadlineDate, cancellationToken).ConfigureAwait(false);
+                return new EnsureComplianceResult
+                {
+                    Created = false,
+                    ComplianceId = round.Round!.Row!.Id,
+                    SdkCaseId = round.Round.Row.MicrotingSdkCaseId,
+                    TemplateId = round.Round.Row.MicrotingSdkeFormId
+                };
+        }
+
         // Site-aware idempotence: only treat this occurrence as already
         // materialised for THIS site if a non-removed compliance row exists
         // whose backing SDK case belongs to sdkSiteId. A row for a *different*
         // site must NOT short-circuit deployment of this site (retroactive
-        // worker-tag add path).
+        // worker-tag add path). Not for a task with frequencies: the lookup
+        // above has answered that by the round's original date.
         var candidateComplianceRows = await dbContext.Compliances
             .AsNoTracking()
             .Where(c =>
@@ -981,7 +1063,7 @@ public class EventDeployService(
             .Select(c => new { c.Id, c.MicrotingSdkCaseId, c.MicrotingSdkeFormId })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (candidateComplianceRows.Count > 0)
+        if (round.Outcome == RoundOutcome.NoFrequencies && candidateComplianceRows.Count > 0)
         {
             var candidateCaseIds = candidateComplianceRows.Select(x => x.MicrotingSdkCaseId).ToList();
             var sdkCoreForGuard = await coreHelper.GetCore().ConfigureAwait(false);
@@ -1007,11 +1089,7 @@ public class EventDeployService(
             }
         }
 
-        var planning = await itemsPlanningPnDbContext.Plannings
-            .FirstOrDefaultAsync(p =>
-                    p.Id == areaRulePlanning.ItemPlanningId
-                    && p.WorkflowState != Constants.WorkflowStates.Removed,
-                cancellationToken)
+        planning ??= await LivePlanningAsync(areaRulePlanning.ItemPlanningId, cancellationToken)
             .ConfigureAwait(false);
         if (planning == null)
         {
@@ -1021,7 +1099,7 @@ public class EventDeployService(
             return null;
         }
 
-        var sdkCore = await coreHelper.GetCore().ConfigureAwait(false);
+        sdkCore ??= await coreHelper.GetCore().ConfigureAwait(false);
         await using var sdkDbContext = sdkCore.DbContextHelper.GetDbContext();
 
         var sdkSite = await sdkDbContext.Sites
@@ -1050,9 +1128,7 @@ public class EventDeployService(
         // arp.AreaRule.EformId) — when AreaRule is loaded prefer that,
         // otherwise fall back to planning.RelatedEFormId. Both are set from
         // the same upstream value at task-wizard creation.
-        var eformId = areaRulePlanning.AreaRule?.EformId is { } eid && eid > 0
-            ? eid
-            : planning.RelatedEFormId;
+        var eformId = FrequencyRounds.EformIdOf(areaRulePlanning, planning);
 
         if (eformId <= 0)
         {
@@ -1062,6 +1138,7 @@ public class EventDeployService(
             return null;
         }
 
+        // A round with frequencies gets its row moved to this day inside, once its case is created.
         var (complianceId, sdkCaseId, templateId) = await DeployForRotationAsync(
                 areaRulePlanning,
                 planning,
@@ -1072,7 +1149,8 @@ public class EventDeployService(
                 sdkDbContext,
                 sdkSite,
                 language,
-                cancellationToken)
+                cancellationToken,
+                round.Round)
             .ConfigureAwait(false);
 
         return new EnsureComplianceResult
@@ -1373,6 +1451,7 @@ public class EventDeployService(
                             areaRulePlanning,
                             planning,
                             rotationDate,
+                            compliance,
                             sdkCase,
                             occurrenceCaseSites,
                             planningCaseSites,
@@ -1547,6 +1626,7 @@ public class EventDeployService(
                         areaRulePlanning,
                         planning,
                         nominalRotationDate,
+                        null,
                         sdkCase,
                         unreachableCaseSites,
                         planningCaseSites,
@@ -1891,10 +1971,15 @@ public class EventDeployService(
     /// Compliance row would otherwise be invisible and the shared parent
     /// PlanningCase would be flipped onto an eForm that sibling never used.
     /// </param>
+    /// <param name="compliance">
+    /// The occurrence's Compliance row, or null for a case the
+    /// Compliance-independent sweep reached: its round is unknown.
+    /// </param>
     private async Task<CaseSwapResult> SwapCaseEformAsync(
         AreaRulePlanning areaRulePlanning,
         Planning planning,
         DateTime rotationDate,
+        Compliance? compliance,
         SdkCase sdkCase,
         List<PlanningCaseSite> planningCaseSites,
         List<PlanningCaseSite> allPlanningCaseSites,
@@ -2050,6 +2135,10 @@ public class EventDeployService(
             return CaseSwapResult.Failed();
         }
 
+        await ApplyRoundFieldsToSwappedCaseAsync(
+                areaRulePlanning, newEformId, newCaseId.Value, compliance, sdkCore, sdkDbContext, cancellationToken)
+            .ConfigureAwait(false);
+
         // Re-point the plugin-side rows IN PLACE onto the new case.
         foreach (var planningCaseSite in planningCaseSites
                      .Where(x => x.MicrotingSdkCaseId == sdkCase.Id)
@@ -2202,7 +2291,8 @@ public class EventDeployService(
         PlanningCaseSite planningCaseSite,
         int eformId,
         SdkDbContext sdkDbContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTime? originalDate = null)
     {
         // Defect B in #935 — refuse to write a Compliance row when the
         // PlanningCaseSite has no SDK case linkage (MicrotingSdkCaseId == 0).
@@ -2241,6 +2331,10 @@ public class EventDeployService(
             PlanningId = planning.Id,
             AreaId = areaRulePlanning.AreaId,
             Deadline = new DateTime(rotationDate.Year, rotationDate.Month, rotationDate.Day, 0, 0, 0),
+            // Only for a task with frequencies; null for every other task, as before.
+            OriginalDate = originalDate is { } original
+                ? new DateTime(original.Year, original.Month, original.Day, 0, 0, 0)
+                : null,
             StartDate = startDate,
             MicrotingSdkeFormId = eformId,
             MicrotingSdkCaseId = planningCaseSite.MicrotingSdkCaseId,
@@ -2304,6 +2398,7 @@ public class EventDeployService(
                     // would be a real race winner; let them keep it).
                     existing.MicrotingSdkCaseId = planningCaseSite.MicrotingSdkCaseId;
                     existing.MicrotingSdkeFormId = eformId;
+                    existing.OriginalDate = compliance.OriginalDate ?? existing.OriginalDate;
                     await existing.Update(dbContext).ConfigureAwait(false);
                 }
 
@@ -2442,6 +2537,7 @@ public class EventDeployService(
                 tracked.MicrotingSdkeFormId = rejectedInsert.MicrotingSdkeFormId;
                 tracked.MicrotingSdkCaseId = rejectedInsert.MicrotingSdkCaseId;
                 tracked.PlanningCaseSiteId = rejectedInsert.PlanningCaseSiteId;
+                tracked.OriginalDate = rejectedInsert.OriginalDate ?? tracked.OriginalDate;
                 tracked.CheckListSiteId = 0;
                 tracked.MovedToExpiredFolder = false;
                 await tracked.Update(dbContext).ConfigureAwait(false);
@@ -2530,6 +2626,379 @@ public class EventDeployService(
         logger.LogInformation(
             "EventDeployService: retracted SDK case {PreviousSdkCaseId}, superseded by case {SdkCaseId} when its compliance was revived",
             previousSdkCaseId, currentSdkCaseId);
+    }
+
+    // ------------------------------------------------------------------ field frequency
+    //
+    // Only for a task whose form has fields with a frequency (IRoundFieldsService.UsesFrequencies): compliance
+    // on, skipCloudDeploy on. Every other task, and every call without the service, takes the code above
+    // unchanged. A failure to work out the round is logged and the round is deployed as for any other task.
+
+    /// <summary>A round of a task with frequencies: the date its pattern gives it, and its row if it has one.</summary>
+    private sealed record FrequencyRound(DateTime OriginalDate, Compliance? Row);
+
+    private enum RoundOutcome
+    {
+        /// <summary>The task has no frequencies, or they could not be read: deploy as for any task.</summary>
+        NoFrequencies,
+
+        /// <summary>Another round's row is on the day shown; nothing may be created.</summary>
+        DayTaken,
+
+        /// <summary>
+        /// The round's row is removed and its case completed. It is never written and never gets a new case, on
+        /// any path. A withdrawn row (removed, its case not completed) is <see cref="Deploy"/>: it is redeployed
+        /// as for a task without frequencies, with the round's dates and fields.
+        /// </summary>
+        RoundCompleted,
+
+        /// <summary>The round's live row already has a live case of this site.</summary>
+        AlreadyDeployed,
+
+        /// <summary>Deploy a case for this site, for <see cref="RoundLookup.Round"/>.</summary>
+        Deploy
+    }
+
+    private readonly record struct RoundLookup(RoundOutcome Outcome, FrequencyRound? Round)
+    {
+        public static readonly RoundLookup NoFrequencies = new(RoundOutcome.NoFrequencies, null);
+    }
+
+    /// <summary>The one check every path makes before it asks the round fields service anything.</summary>
+    private bool UsesRoundFields(AreaRulePlanning areaRulePlanning) =>
+        roundFieldsService != null && areaRulePlanning.ComplianceEnabled;
+
+    /// <summary>The planning, tracked, as EnsureComplianceForOccurrenceAsync has always read it.</summary>
+    private Task<Planning?> LivePlanningAsync(int planningId, CancellationToken ct) =>
+        itemsPlanningPnDbContext.Plannings
+            .FirstOrDefaultAsync(p => p.Id == planningId && p.WorkflowState != Constants.WorkflowStates.Removed, ct);
+
+    /// <summary>
+    /// The round shown on <paramref name="shownDate"/>: its original date (<paramref name="originalDate"/>, or
+    /// the one its move gives) and its row in any state, found by that date. The database holds one row per task
+    /// and Deadline, so when another round's row has the day shown as its Deadline nothing may be created there;
+    /// that is logged as an error.
+    /// </summary>
+    private async Task<RoundLookup> FindFrequencyRoundAsync(
+        AreaRulePlanning areaRulePlanning,
+        int eformId,
+        DateTime shownDate,
+        DateTime? originalDate,
+        int sdkSiteId,
+        SdkDbContext sdkDbContext,
+        CancellationToken ct)
+    {
+        if (!UsesRoundFields(areaRulePlanning) || eformId <= 0)
+        {
+            return RoundLookup.NoFrequencies;
+        }
+
+        var shown = shownDate.Date;
+        DateTime original;
+        Compliance? row;
+        try
+        {
+            if (!await roundFieldsService!.UsesFrequencies(areaRulePlanning, eformId, ct).ConfigureAwait(false))
+            {
+                return RoundLookup.NoFrequencies;
+            }
+
+            original = (originalDate
+                        ?? await roundFieldsService.ToOriginalDate(areaRulePlanning, eformId, shown, ct)
+                            .ConfigureAwait(false)).Date;
+            row = await roundFieldsService.FindRow(areaRulePlanning, eformId, original, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex,
+                "EventDeployService: could not find the round of AreaRulePlanning {ArpId} shown on {ShownDate}; it is deployed as for a task without frequencies",
+                areaRulePlanning.Id, shown.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            return RoundLookup.NoFrequencies;
+        }
+
+        var round = new FrequencyRound(original, row);
+        // Completed as RoundFieldsService ranks a row: removed, with a completed case.
+        if (row is { WorkflowState: Constants.WorkflowStates.Removed, MicrotingSdkCaseId: > 0 }
+            && await sdkDbContext.Cases.AsNoTracking()
+                .AnyAsync(c => c.Id == row.MicrotingSdkCaseId && c.Status == CompletedStatus, ct)
+                .ConfigureAwait(false))
+        {
+            return new RoundLookup(RoundOutcome.RoundCompleted, round);
+        }
+
+        var rowId = row?.Id ?? 0;
+        var dayTaken = await dbContext.Compliances
+            .AsNoTracking()
+            .AnyAsync(c => c.PlanningId == areaRulePlanning.ItemPlanningId
+                           && c.Deadline.Date == shown
+                           && c.Id != rowId, ct)
+            .ConfigureAwait(false);
+        if (dayTaken)
+        {
+            logger.LogError(
+                "EventDeployService: {ShownDate} of planning {PlanningId} already has the row of another round; the round of {OriginalDate} is not created there",
+                shown.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), areaRulePlanning.ItemPlanningId,
+                original.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            return new RoundLookup(RoundOutcome.DayTaken, round);
+        }
+
+        var alreadyDeployed = row is { MicrotingSdkCaseId: > 0 }
+                              && await sdkDbContext.Cases
+                                  .AsNoTracking()
+                                  .AnyAsync(c => c.Id == row.MicrotingSdkCaseId
+                                                 && c.SiteId == sdkSiteId
+                                                 && c.WorkflowState != Constants.WorkflowStates.Removed, ct)
+                                  .ConfigureAwait(false);
+        return new RoundLookup(alreadyDeployed ? RoundOutcome.AlreadyDeployed : RoundOutcome.Deploy, round);
+    }
+
+    /// <summary>
+    /// One round, one row: the round's live row gets the day shown as Deadline and the original date, also a row
+    /// made before the task had frequencies. The caller has checked that no other row has that Deadline; false
+    /// when one got it meanwhile (logged).
+    /// </summary>
+    private Task<bool> MoveRowToShownDayAsync(FrequencyRound round, DateTime shownDate, CancellationToken ct) =>
+        round.Row == null
+            ? Task.FromResult(true)
+            : FrequencyRounds.SetRoundDatesAsync(dbContext, round.Row.Id, round.OriginalDate, shownDate, logger, ct);
+
+    /// <summary>
+    /// The round could not be created after its case was: the case is taken back and its PlanningCaseSite and
+    /// PlanningCase are retracted as the assignment reconciliation retracts a site, so no worker gets a task
+    /// without a row and nothing of the deploy stays live.
+    /// </summary>
+    private async Task TakeBackCaseOfRoundAsync(
+        PlanningCase planningCase,
+        PlanningCaseSite planningCaseSite,
+        SdkCore sdkCore,
+        SdkDbContext sdkDbContext,
+        CancellationToken ct)
+    {
+        var caseId = planningCaseSite.MicrotingSdkCaseId;
+        try
+        {
+            var sdkCase = await sdkDbContext.Cases.FirstAsync(c => c.Id == caseId, ct).ConfigureAwait(false);
+            await RetractSdkCaseAsync(sdkCore, sdkDbContext, sdkCase, ct).ConfigureAwait(false);
+            await planningCaseSite.Delete(itemsPlanningPnDbContext).ConfigureAwait(false);
+            planningCase.WorkflowState = Constants.WorkflowStates.Retracted;
+            await planningCase.Update(itemsPlanningPnDbContext).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "EventDeployService: could not take back case {CaseId} of a round that was not created",
+                caseId);
+        }
+    }
+
+    /// <summary>
+    /// Leaves out of a new case the fields its round does not have. When the round already has another worker's
+    /// case on the same eForm, the new case gets the same left-out fields, so both workers get the same form even
+    /// if a frequency changed in between; otherwise they are worked out. Never fails the create: on an error the
+    /// case keeps the whole form.
+    /// </summary>
+    private async Task ApplyRoundFieldsAsync(
+        AreaRulePlanning areaRulePlanning,
+        int eformId,
+        int sdkCaseId,
+        FrequencyRound round,
+        SdkCore sdkCore,
+        SdkDbContext sdkDbContext,
+        CancellationToken ct)
+    {
+        var copied = await CopyLeftOutFieldsOfOtherWorkerAsync(eformId, sdkCaseId, round, sdkCore, sdkDbContext, ct)
+            .ConfigureAwait(false);
+        if (copied == null)
+        {
+            try
+            {
+                // Logs and keeps the whole form on any error; the catch is for a service that does not.
+                await roundFieldsService!.ApplyToCase(areaRulePlanning, eformId, sdkCaseId, round.OriginalDate, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogError(ex,
+                    "EventDeployService: could not leave out the fields not due of case {CaseId}; it keeps the whole form",
+                    sdkCaseId);
+                return;
+            }
+        }
+
+        await WarnWhenNoFieldIsDueAsync(areaRulePlanning, eformId, sdkCaseId, round, copied, sdkCore, sdkDbContext,
+            ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Copies the left-out fields of the round's own case (the one its row points at) when it is another live
+    /// case on the same eForm. Returns what was copied, or null when there is nothing to copy or it failed.
+    /// </summary>
+    private async Task<HashSet<int>?> CopyLeftOutFieldsOfOtherWorkerAsync(
+        int eformId,
+        int sdkCaseId,
+        FrequencyRound round,
+        SdkCore sdkCore,
+        SdkDbContext sdkDbContext,
+        CancellationToken ct)
+    {
+        var otherCaseId = round.Row?.MicrotingSdkCaseId ?? 0;
+        if (otherCaseId <= 0 || otherCaseId == sdkCaseId)
+        {
+            return null;
+        }
+
+        HashSet<int> leftOut;
+        try
+        {
+            var sameForm = await sdkDbContext.Cases
+                .AsNoTracking()
+                .AnyAsync(c => c.Id == otherCaseId
+                               && c.CheckListId == eformId
+                               && c.WorkflowState != Constants.WorkflowStates.Removed, ct)
+                .ConfigureAwait(false);
+            if (!sameForm)
+            {
+                return null;
+            }
+
+            leftOut = (await sdkCore.CaseExcludedFieldsRead([otherCaseId]).ConfigureAwait(false))
+                .GetValueOrDefault(otherCaseId) ?? [];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex,
+                "EventDeployService: could not read the left-out fields of case {OtherCaseId}; case {CaseId} gets its fields worked out",
+                otherCaseId, sdkCaseId);
+            return null;
+        }
+
+        if (leftOut.Count == 0)
+        {
+            return leftOut;
+        }
+
+        try
+        {
+            await sdkCore.CaseExcludeFields(sdkCaseId, leftOut.ToList()).ConfigureAwait(false);
+            return leftOut;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex,
+                "EventDeployService: could not copy the left-out fields of case {OtherCaseId} to case {CaseId}; its fields are worked out",
+                otherCaseId, sdkCaseId);
+            try
+            {
+                // A write that failed halfway must not leave part of the form out.
+                await sdkCore.CaseExcludeFields(sdkCaseId, []).ConfigureAwait(false);
+            }
+            catch (Exception resetError)
+            {
+                logger.LogError(resetError, "EventDeployService: could not give case {CaseId} back its whole form",
+                    sdkCaseId);
+            }
+
+            if (ex is OperationCanceledException && ct.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>A round can be created with every field left out; it is created all the same, with a warning.</summary>
+    private async Task WarnWhenNoFieldIsDueAsync(
+        AreaRulePlanning areaRulePlanning,
+        int eformId,
+        int sdkCaseId,
+        FrequencyRound round,
+        HashSet<int>? leftOut,
+        SdkCore sdkCore,
+        SdkDbContext sdkDbContext,
+        CancellationToken ct)
+    {
+        try
+        {
+            leftOut ??= (await sdkCore.CaseExcludedFieldsRead([sdkCaseId]).ConfigureAwait(false))
+                .GetValueOrDefault(sdkCaseId);
+            if (leftOut is not { Count: > 0 })
+            {
+                return;
+            }
+
+            var formFieldIds = await sdkDbContext.Fields
+                .AsNoTracking()
+                .Where(f => f.WorkflowState != Constants.WorkflowStates.Removed
+                            && (f.CheckListId == eformId || f.CheckList.ParentId == eformId
+                                || f.CheckList.Parent.ParentId == eformId))
+                .Select(f => f.Id)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            if (formFieldIds.All(leftOut.Contains))
+            {
+                logger.LogWarning(
+                    "EventDeployService: the round of {OriginalDate} of AreaRulePlanning {ArpId} has no field due; case {CaseId} is created without fields",
+                    round.OriginalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), areaRulePlanning.Id,
+                    sdkCaseId);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "EventDeployService: could not check whether case {CaseId} has a field due",
+                sdkCaseId);
+        }
+    }
+
+    /// <summary>
+    /// The eForm swap's replacement case. A case with a Compliance row belongs to that row's round and gets its
+    /// fields; a case without one (reached by the Compliance-independent sweep) has no known round and keeps the
+    /// whole form.
+    /// </summary>
+    private async Task ApplyRoundFieldsToSwappedCaseAsync(
+        AreaRulePlanning areaRulePlanning,
+        int newEformId,
+        int newSdkCaseId,
+        Compliance? compliance,
+        SdkCore sdkCore,
+        SdkDbContext sdkDbContext,
+        CancellationToken ct)
+    {
+        if (!UsesRoundFields(areaRulePlanning))
+        {
+            return;
+        }
+
+        FrequencyRound round;
+        try
+        {
+            if (!await roundFieldsService!.UsesFrequencies(areaRulePlanning, newEformId, ct).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            if (compliance == null)
+            {
+                logger.LogInformation(
+                    "EventDeployService.RepairEformForOpenOccurrencesAsync: case {CaseId} of planning {PlanningId} has no compliance row, so its round is unknown; it gets the whole form {NewEformId}",
+                    newSdkCaseId, areaRulePlanning.ItemPlanningId, newEformId);
+                return;
+            }
+
+            var original = compliance.OriginalDate
+                           ?? await roundFieldsService.ToOriginalDate(areaRulePlanning, newEformId,
+                               compliance.Deadline.Date, ct).ConfigureAwait(false);
+            round = new FrequencyRound(original.Date, compliance);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex,
+                "EventDeployService.RepairEformForOpenOccurrencesAsync: could not find the round of case {CaseId}; it gets the whole form {NewEformId}",
+                newSdkCaseId, newEformId);
+            return;
+        }
+
+        await ApplyRoundFieldsAsync(areaRulePlanning, newEformId, newSdkCaseId, round, sdkCore, sdkDbContext, ct)
+            .ConfigureAwait(false);
     }
 
     private static List<int> ParseBoardIds(IReadOnlyCollection<string> boardIds)
