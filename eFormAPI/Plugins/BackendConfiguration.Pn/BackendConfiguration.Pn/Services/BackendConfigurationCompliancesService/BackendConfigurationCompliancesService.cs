@@ -25,6 +25,7 @@ SOFTWARE.
 
 using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
+using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.PastOccurrenceCatchUp;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Kpis;
@@ -64,6 +65,7 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
     private readonly ItemsPlanningPnDbContext _itemsPlanningPnDbContext;
     private readonly TimePlanningPnDbContext _timePlanningPnDbContext;
     private readonly IPastOccurrenceCatchUpService? _pastOccurrenceCatchUpService;
+    private readonly IRoundFieldsService? _roundFieldsService;
 
     public BackendConfigurationCompliancesService(
         ItemsPlanningPnDbContext itemsPlanningPnDbContext,
@@ -73,7 +75,9 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
         IEFormCoreService coreHelper,
         TimePlanningPnDbContext timePlanningPnDbContext,
         // Optional so fixtures that build this class directly need not supply it; DI always does.
-        IPastOccurrenceCatchUpService? pastOccurrenceCatchUpService = null
+        IPastOccurrenceCatchUpService? pastOccurrenceCatchUpService = null,
+        // Null when no field has a frequency: every round gets the whole form, as today.
+        IRoundFieldsService? roundFieldsService = null
     )
     {
         _itemsPlanningPnDbContext = itemsPlanningPnDbContext;
@@ -83,6 +87,7 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
         _coreHelper = coreHelper;
         _timePlanningPnDbContext = timePlanningPnDbContext;
         _pastOccurrenceCatchUpService = pastOccurrenceCatchUpService;
+        _roundFieldsService = roundFieldsService;
     }
 
     /// <summary>
@@ -106,6 +111,8 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
         Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities.Compliance compliance)
     {
         var deadlineDate = compliance.Deadline.Date;
+        // The round's exception is keyed on its original date.
+        var roundDate = (compliance.OriginalDate ?? compliance.Deadline).Date;
         var arpId = await _backendConfigurationPnDbContext.AreaRulePlannings
             .AsNoTracking()
             .Where(x => x.ItemPlanningId == compliance.PlanningId
@@ -118,12 +125,12 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
             return deadlineDate;
         }
 
-        var nextDay = deadlineDate.AddDays(1);
+        var nextDay = roundDate.AddDays(1);
         var newDate = await _backendConfigurationPnDbContext.CalendarOccurrenceExceptions
             .AsNoTracking()
             .Where(x => x.AreaRulePlanningId == arpId.Value
                         && x.WorkflowState != Constants.WorkflowStates.Removed
-                        && x.OriginalDate >= deadlineDate
+                        && x.OriginalDate >= roundDate
                         && x.OriginalDate < nextDay)
             .OrderBy(x => x.Id)
             .Select(x => x.NewDate)
@@ -1051,6 +1058,8 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
                 }
 
                 await compliance.Delete(_backendConfigurationPnDbContext).ConfigureAwait(false);
+                // The withdrawn round's fields join the next open round.
+                await RecalculateOpenRoundsOfPlanningAsync(compliance.PlanningId).ConfigureAwait(false);
                 return new OperationResult(true, _localizationService.GetString("TaskDeletedSuccessful"));
             }
 
@@ -1072,7 +1081,9 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
                     _localizationService.GetString("ComplianceLogCannotBeDeleted"));
             }
 
-            var occurrenceDate = DateTime.SpecifyKind(compliance.Deadline.Date, DateTimeKind.Utc);
+            // The round's original date (field frequency); for other tasks its Deadline.
+            var occurrenceDate = DateTime.SpecifyKind((compliance.OriginalDate ?? compliance.Deadline).Date,
+                DateTimeKind.Utc);
             var nextDay = occurrenceDate.AddDays(1);
             // ANY WorkflowState: the unique index (AreaRulePlanningId, OriginalDate) covers
             // soft-removed rows too, so a removed row must be revived, never duplicated.
@@ -1178,6 +1189,12 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
                 });
             }
 
+            // The deleted round's fields join the next open round.
+            await _roundFieldsService.RecalculateOpenRoundsSafely(_backendConfigurationPnDbContext, arp,
+                e => Log.LogException(
+                    $"BackendConfigurationCompliancesService.Delete: could not work out the open rounds' fields again for task {arp.Id}: {e.Message}"))
+                .ConfigureAwait(false);
+
             return new OperationResult(true, _localizationService.GetString("TaskDeletedSuccessful"));
         }
         catch (Exception ex)
@@ -1185,6 +1202,32 @@ public class BackendConfigurationCompliancesService : IBackendConfigurationCompl
             Log.LogException(ex.Message);
             Log.LogException(ex.StackTrace);
             return new OperationResult(false, _localizationService.GetString("ComplianceLogCannotBeDeleted"));
+        }
+    }
+
+    /// <summary>
+    /// The open rounds' fields worked out again for the planning's task (the lowest-Id live one, as the report
+    /// pins it). Never stops the delete: an error is logged.
+    /// </summary>
+    private async Task RecalculateOpenRoundsOfPlanningAsync(int planningId)
+    {
+        if (_roundFieldsService == null) return;
+        try
+        {
+            var arp = await _backendConfigurationPnDbContext.AreaRulePlannings.AsNoTracking()
+                .Where(x => x.ItemPlanningId == planningId && x.WorkflowState != Constants.WorkflowStates.Removed)
+                .OrderBy(x => x.Id)
+                .FirstOrDefaultAsync().ConfigureAwait(false);
+            if (arp == null) return;
+            await _roundFieldsService.RecalculateOpenRoundsSafely(_backendConfigurationPnDbContext, arp,
+                    e => Log.LogException(
+                        $"BackendConfigurationCompliancesService.Delete: could not work out the open rounds' fields again for task {arp.Id}: {e.Message}"))
+                .ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.LogException(
+                $"BackendConfigurationCompliancesService.Delete: could not find the task of planning {planningId} to work out its open rounds' fields again: {e.Message}");
         }
     }
 

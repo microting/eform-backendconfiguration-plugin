@@ -5,6 +5,7 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationTaskWizardService
 using BackendConfigurationLocalizationService;
 using CalendarOccurrenceRetraction;
 using EventDeployService;
+using FieldFrequency;
 using Infrastructure;
 using Infrastructure.Enums;
 using Infrastructure.Helpers;
@@ -44,6 +45,7 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
     // #1384 — fills the assignees' missing languages before a save. Optional so the
     // fixtures that build the wizard by hand keep working; null means no translation.
     private readonly ITaskTranslationFiller _taskTranslationFiller;
+    private readonly IRoundFieldsService _roundFieldsService;
 
     public BackendConfigurationTaskWizardService(
         IBackendConfigurationLocalizationService localizationService,
@@ -54,7 +56,9 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
         IEventDeployService eventDeployService,
         ICalendarOccurrenceRetractionService occurrenceRetractionService,
         ILogger<BackendConfigurationTaskWizardService> logger,
-        ITaskTranslationFiller taskTranslationFiller = null)
+        ITaskTranslationFiller taskTranslationFiller = null,
+        // Null when no field has a frequency: every round gets the whole form, as today.
+        IRoundFieldsService roundFieldsService = null)
     {
         _localizationService = localizationService;
         _userService = userService;
@@ -65,6 +69,7 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
         _occurrenceRetractionService = occurrenceRetractionService;
         _logger = logger;
         _taskTranslationFiller = taskTranslationFiller;
+        _roundFieldsService = roundFieldsService;
     }
 
 
@@ -950,6 +955,7 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
 
             // update area rule plannings and area rule with translations
             var oldStatus = areaRulePlanning.Status;
+            var oldStartDate = areaRulePlanning.StartDate;
             if (hasResolvedFolder)
             {
                 areaRulePlanning.FolderId = updateModel.FolderId!.Value;
@@ -1449,6 +1455,17 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
                         areaRulePlanning,
                         oldEformId ?? 0,
                         updateModel.EformId)
+                    .ConfigureAwait(false);
+            }
+
+            // Resumed, or a new start date (which starts the field cycle over): the open rounds are worked out
+            // again, so a round gains the fields of rounds that were not done.
+            if (areaRulePlanning.Status && (!oldStatus || oldStartDate?.Date != areaRulePlanning.StartDate?.Date))
+            {
+                await _roundFieldsService.RecalculateOpenRoundsSafely(_backendConfigurationPnDbContext,
+                        areaRulePlanning,
+                        e => _logger.LogError(e, "Could not work out the open rounds' fields again for task {TaskId}",
+                            areaRulePlanning.Id))
                     .ConfigureAwait(false);
             }
 

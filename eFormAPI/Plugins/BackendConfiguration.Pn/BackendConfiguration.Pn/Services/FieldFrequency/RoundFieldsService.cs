@@ -280,6 +280,17 @@ public class RoundFieldsService(
         }).ToList();
     }
 
+    /// <summary>
+    /// <see cref="FindRow"/>'s rule for all rows of one task at once: each row's original date, by row id.
+    /// <paramref name="exceptions"/> are the task's live exceptions; <paramref name="caseStatuses"/> the status of
+    /// the cases the rows point at (a missing case counts as not completed).
+    /// </summary>
+    internal static Dictionary<int, DateTime> OriginalDatesOf(List<Compliance> rows,
+        IEnumerable<CalendarOccurrenceException> exceptions, IReadOnlyDictionary<int, int?> caseStatuses) =>
+        RowsWithOriginalDates(rows, Moves(exceptions),
+                caseStatuses.ToDictionary(x => x.Key, x => new CaseInfo(x.Value, null)))
+            .ToDictionary(x => x.Row.Id, x => x.OriginalDate);
+
     private async Task<Dictionary<int, CaseInfo>> CasesAsync(IEnumerable<Compliance> rows, CancellationToken ct)
     {
         var caseIds = rows.Select(x => x.MicrotingSdkCaseId).Where(x => x > 0).Distinct().ToList();

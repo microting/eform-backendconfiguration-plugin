@@ -244,7 +244,8 @@ public class CalendarOccurrenceRetractionService(
             // Midnight of fromDate, so the whole of that day is included without
             // needing Deadline.Date on the server side.
             var from = fromDate.Value.Date;
-            query = query.Where(x => x.Deadline >= from);
+            // The cut-off is the round's original date (field frequency); for other rows its Deadline.
+            query = query.Where(x => (x.OriginalDate ?? x.Deadline) >= from);
         }
 
         var rows = await query.ToListAsync(ct).ConfigureAwait(false);
