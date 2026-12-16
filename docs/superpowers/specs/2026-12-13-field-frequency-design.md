@@ -113,7 +113,7 @@ original date. Moving a round moves its row, and everything that looks for the r
 
 ### 1. Data
 
-**eform-sdk** (`/home/rene/Documents/workspace/microting/eform-sdk`, migration there):
+**eform-sdk** (the migration lives in that repository):
 
 - `Field` and `FieldVersion`: `FrequencyUnit` (nullable: Week, Month, Never) and `FrequencyEvery`
   (nullable int). Null unit = always. The columns must be on `FieldVersion` with the same names,

@@ -13,7 +13,7 @@
 
 **Tech Stack:** .NET 11, NUnit, NSubstitute, Testcontainers (MariaDB), Playwright.
 
-**Spec:** `/home/rene/Documents/workspace/microting/eform-backendconfiguration-plugin-field-frequency/docs/superpowers/specs/2026-12-13-field-frequency-design.md`. Kanban card: #5606.
+**Spec:** `docs/superpowers/specs/2026-12-13-field-frequency-design.md`. Kanban card: #5606.
 
 ## Global Constraints
 
@@ -34,9 +34,9 @@
 
 ## Worktrees
 
-- `SDK` = `/home/rene/Documents/workspace/microting/eform-sdk-safety-net`, branch `test/record-form-reading`, from origin/master
-- `PLUGIN` = `/home/rene/Documents/workspace/microting/eform-backendconfiguration-plugin-safety-net`, branch `test/compliance-safety-net`, from origin/stable
-- `SERVICE` = `/home/rene/Documents/workspace/microting/eform-service-backendconfiguration-plugin-safety-net`, branch `test/compliance-safety-net`, from origin/stable
+- `SDK` = sibling repository `eform-sdk-safety-net`, branch `test/record-form-reading`, from origin/master
+- `PLUGIN` = sibling repository `eform-backendconfiguration-plugin-safety-net`, branch `test/compliance-safety-net`, from origin/stable
+- `SERVICE` = sibling repository `eform-service-backendconfiguration-plugin-safety-net`, branch `test/compliance-safety-net`, from origin/stable
 
 ---
 

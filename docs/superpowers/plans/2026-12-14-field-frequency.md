@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 11, EF Core on MariaDB/MySQL, NUnit, NSubstitute, Testcontainers, Angular/Jest for report cells, gRPC to the Flutter app.
 
-**Spec:** `/home/rene/Documents/workspace/microting/eform-backendconfiguration-plugin-field-frequency/docs/superpowers/specs/2026-12-13-field-frequency-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-13-field-frequency-design.md`
 
 ## Global Constraints
 
@@ -38,9 +38,9 @@
 
 ## Paths
 
-- `SDK` = `/home/rene/Documents/workspace/microting/eform-sdk` (new worktree from origin/master)
-- `BASE` = `/home/rene/Documents/workspace/microting/eform-backendconfiguration-base` (new worktree from origin/master)
-- `PN` = `/home/rene/Documents/workspace/microting/eform-backendconfiguration-plugin-field-frequency/eFormAPI/Plugins/BackendConfiguration.Pn`
+- `SDK` = sibling repository `eform-sdk` (new worktree from origin/master)
+- `BASE` = sibling repository `eform-backendconfiguration-base` (new worktree from origin/master)
+- `PN` = `eFormAPI/Plugins/BackendConfiguration.Pn`
 - `SVC` = `PN/BackendConfiguration.Pn/Services`, `INT` = `PN/BackendConfiguration.Pn.Integration.Test`, `UNIT` = `PN/BackendConfiguration.Pn.Test`
 
 Run plugin tests with `dotnet test <project> --filter "FullyQualifiedName~<TestClass>"`. **The baseline run** is `--filter "FullyQualifiedName~FieldFrequency"` on `INT`: it covers the tests recorded in P0, the inherited classes from Task 6 and this plan's own classes.
@@ -407,7 +407,7 @@ it('still shows a box for checked and unchecked')
 
 - [ ] **Step 1: Run all unit and integration tests in the plugin.** Expected: PASS. Compare the number of existing tests with stable: none removed or edited.
 - [ ] **Step 2: Background service.** Repository `eform-service-backendconfiguration-plugin`, own worktree, branch `feat/field-frequency` and pull request: use the new packages. Its tests, with those recorded in P0, pass unedited. Add tests that its emails and reminders are the same for a task with left-out fields, and that a round moved to a coming day is not in the overdue part of the Monday email.
-- [ ] **Step 3: App.** Repository `/home/rene/AndroidStudio/flutter-eform`: tests only, with a recorded form without the left-out fields, including an answer given offline. The app itself is not changed.
+- [ ] **Step 3: App.** Repository `flutter-eform`: tests only, with a recorded form without the left-out fields, including an answer given offline. The app itself is not changed.
 - [ ] **Step 4: Try it with the app version in the stores against a local server.** One round with and one without the monthly fields, one filled in late, and one task without frequencies.
 - [ ] **Step 5: Hosts.** List every host that opens forms and its SDK version, starting with `eform-angular-frontend` and `eform-debian-service`. The plugin runs inside the host, so check which SDK version is loaded there: with an older one the new `Core` methods don't exist, and every task could fail, not only those with frequencies. If a host needs the new version, that is its own pull request, deployed before the plugin.
 - [ ] **Step 6: Report to the user** what was run, with counts and the list of hosts, and ask before releasing. Order: SDK, base, hosts, background service plugin, this plugin. No field may get a frequency until all of them run the new version.
