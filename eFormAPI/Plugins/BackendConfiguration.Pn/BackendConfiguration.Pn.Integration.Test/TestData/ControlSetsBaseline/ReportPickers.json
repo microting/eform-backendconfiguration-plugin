@@ -1,0 +1,231 @@
+{
+  "EformColumns": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "ComplianceReportHeadlineGroupModel",
+        "HeadlineName": "Vand",
+        "HeadlineTagId": "HeadlineTagId#1",
+        "TagsCaption": "",
+        "Templates": [
+          {
+            "$type": "ComplianceReportTemplateTableModel",
+            "Cases": [
+              {
+                "$type": "ComplianceReportCaseModel",
+                "AreaRulePlanningId": "AreaRulePlanningId#1",
+                "Cells": {
+                  "f:field#1": "Alt i orden",
+                  "f:field#2": "12.5",
+                  "f:field#3": "MM"
+                },
+                "CheckListId": "CheckListId#1",
+                "Completed": true,
+                "CompletedBySiteId": "CompletedBySiteId#1",
+                "ComplianceId": "ComplianceId#1",
+                "DoneAt": "Tue w1 10:00:00",
+                "Images": [],
+                "ImagesCount": 0,
+                "IsOnDemand": false,
+                "PropertyId": "PropertyId#1",
+                "PropertyName": "Testgården",
+                "SdkCaseId": "SdkCaseId#1",
+                "Tags": [],
+                "TaskDate": "Tue w1",
+                "TeamAssigneeIds": [],
+                "Title": "Aflæs vandmåler",
+                "WorkerNames": [
+                  "Mads Medarbejder"
+                ],
+                "WorkerSiteIds": [
+                  "WorkerSiteIds#1"
+                ]
+              },
+              {
+                "$type": "ComplianceReportCaseModel",
+                "AreaRulePlanningId": "AreaRulePlanningId#1",
+                "Cells": {},
+                "CheckListId": "CheckListId#1",
+                "Completed": false,
+                "CompletedBySiteId": null,
+                "ComplianceId": "ComplianceId#2",
+                "DoneAt": null,
+                "Images": [],
+                "ImagesCount": 0,
+                "IsOnDemand": false,
+                "PropertyId": "PropertyId#1",
+                "PropertyName": "Testgården",
+                "SdkCaseId": "SdkCaseId#2",
+                "Tags": [],
+                "TaskDate": "Tue w2",
+                "TeamAssigneeIds": [],
+                "Title": "Aflæs vandmåler",
+                "WorkerNames": [],
+                "WorkerSiteIds": [
+                  "WorkerSiteIds#1"
+                ]
+              },
+              {
+                "$type": "ComplianceReportCaseModel",
+                "AreaRulePlanningId": "AreaRulePlanningId#1",
+                "Cells": {},
+                "CheckListId": "CheckListId#1",
+                "Completed": false,
+                "CompletedBySiteId": null,
+                "ComplianceId": "ComplianceId#3",
+                "DoneAt": null,
+                "Images": [],
+                "ImagesCount": 0,
+                "IsOnDemand": false,
+                "PropertyId": "PropertyId#1",
+                "PropertyName": "Testgården",
+                "SdkCaseId": "SdkCaseId#3",
+                "Tags": [],
+                "TaskDate": "Tue w3",
+                "TeamAssigneeIds": [],
+                "Title": "Aflæs vandmåler",
+                "WorkerNames": [],
+                "WorkerSiteIds": [
+                  "WorkerSiteIds#1"
+                ]
+              }
+            ],
+            "CheckListId": "CheckListId#1",
+            "CheckListName": "Vandform",
+            "Columns": [
+              {
+                "$type": "ComplianceReportColumnModel",
+                "FieldId": "FieldId#1",
+                "FieldType": "Text",
+                "Key": "f:field#1",
+                "Label": "Bemærkning"
+              },
+              {
+                "$type": "ComplianceReportColumnModel",
+                "FieldId": "FieldId#2",
+                "FieldType": "Number",
+                "Key": "f:field#2",
+                "Label": "Måleraflæsning"
+              },
+              {
+                "$type": "ComplianceReportColumnModel",
+                "FieldId": "FieldId#3",
+                "FieldType": "CheckBox",
+                "Key": "f:field#4",
+                "Label": "Utæt"
+              },
+              {
+                "$type": "ComplianceReportColumnModel",
+                "FieldId": "FieldId#4",
+                "FieldType": "Text",
+                "Key": "f:field#3",
+                "Label": "Initialer"
+              }
+            ],
+            "SchemaUnavailable": false
+          }
+        ]
+      }
+    ],
+    "Success": true
+  },
+  "GenerateReport": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "OldReportEformModel",
+        "CheckListId": "CheckListId#1",
+        "CheckListName": "Vandform",
+        "DescriptionBlocks": [],
+        "FromDate": "Mon w1",
+        "ImageNames": [],
+        "ItemHeaders": [
+          {
+            "Key": "ItemHeadersKey#1",
+            "Value": "Bemærkning"
+          },
+          {
+            "Key": "ItemHeadersKey#2",
+            "Value": "Måleraflæsning"
+          },
+          {
+            "Key": "ItemHeadersKey#3",
+            "Value": "Utæt"
+          },
+          {
+            "Key": "ItemHeadersKey#4",
+            "Value": "Initialer"
+          }
+        ],
+        "Items": [
+          {
+            "$type": "ReportEformItemModel",
+            "CaseFields": [
+              {
+                "Key": "string",
+                "Value": "Alt i orden"
+              },
+              {
+                "Key": "number",
+                "Value": "12.5"
+              },
+              {
+                "Key": "string",
+                "Value": null
+              },
+              {
+                "Key": "string",
+                "Value": "MM"
+              }
+            ],
+            "DoneBy": "Mads Medarbejder",
+            "EmployeeNo": null,
+            "Id": "ReportEformItemModel#1",
+            "ImagesCount": 0,
+            "ItemDescription": "<p>Ved stald 2</p>",
+            "ItemId": "ItemId#1",
+            "ItemName": "Aflæs vandmåler",
+            "MicrotingSdkCaseDoneAt": "Tue w1 10:00:00",
+            "MicrotingSdkCaseId": "MicrotingSdkCaseId#1",
+            "PostsCount": 0,
+            "PropertyName": "Testgården",
+            "ServerTime": "<now>",
+            "eFormId": "eFormId#1"
+          }
+        ],
+        "NameTagsInEndPage": [],
+        "Posts": [],
+        "TableName": "Vandform",
+        "TextHeaders": {
+          "$type": "ReportEformTextHeaderModel",
+          "Header1": "Vandform",
+          "Header2": null,
+          "Header3": null,
+          "Header4": null,
+          "Header5": null
+        },
+        "ToDate": "Sun w4"
+      },
+      {
+        "$type": "OldReportEformModel",
+        "CheckListId": 0,
+        "CheckListName": null,
+        "DescriptionBlocks": [],
+        "FromDate": null,
+        "ImageNames": [],
+        "ItemHeaders": [],
+        "Items": [],
+        "NameTagsInEndPage": [
+          "Vand"
+        ],
+        "Posts": [],
+        "TableName": null,
+        "TextHeaders": null,
+        "ToDate": null
+      }
+    ],
+    "Success": true
+  }
+}
