@@ -9,6 +9,7 @@ import {
 } from './components';
 import { BackendConfigurationPnClaims } from './enums';
 import { BackendConfigurationPnLayoutComponent } from './layouts';
+import { complianceModuleGuard } from './modules/compliance-module/compliance-module.guard';
 
 export const routes: Routes = [
   {
@@ -252,6 +253,17 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./modules/notifications/notifications.module').then(
             (m) => m.NotificationsModule
+          ),
+      },
+      {
+        // Compliance module (new): admin only, and only while the module is on for this tenant. Off, the guard
+        // sends the user to the start page; the API answers 404 too (ComplianceModuleFilter) and the menu entry is
+        // listed only while it is on.
+        path: 'compliance-module',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadChildren: () =>
+          import('./modules/compliance-module/compliance-module.routing').then(
+            (m) => m.routes
           ),
       },
       {

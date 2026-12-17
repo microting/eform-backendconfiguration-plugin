@@ -8,6 +8,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.0" />
       <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
       <PackageReference Include="NSubstitute" Version="6.2.0" />
       <PackageReference Include="NUnit" Version="5.0.0" />
@@ -29,6 +30,8 @@
       <None Update="TestData\adhoc.m6.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
       <!-- Frozen Settings contract the shipped eForm and Adhoc apps were built from (#1603). Never edit. -->
       <None Update="TestData\settings.v1.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
+      <!-- The plugin's navigation menu as it was before the compliance module; with the module off it must not change. -->
+      <None Update="TestData\NavigationMenu_Stable.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

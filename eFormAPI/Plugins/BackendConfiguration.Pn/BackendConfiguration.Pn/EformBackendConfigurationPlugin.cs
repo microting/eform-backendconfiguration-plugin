@@ -102,6 +102,7 @@ using Services.AreaRulePlanningTagPurgeService;
 using Services.SecurityGroupBackfillService;
 using Services.Leder;
 using Services.PluginMenuSyncService;
+using Services.ComplianceModule;
 using Services.LiveChanges;
 using Services.LiveFeed;
 using Services.TaskReminders;
@@ -114,7 +115,10 @@ using System.Reflection;
 public class EformBackendConfigurationPlugin : IEformPlugin
 {
     public string Name => "Microting Backend Configuration Plugin";
-    public string PluginId => "eform-backend-configuration-plugin";
+    /// <summary>This plugin's PluginId (EformPlugins.PluginId).</summary>
+    internal const string Id = "eform-backend-configuration-plugin";
+
+    public string PluginId => Id;
     public string PluginPath => PluginAssembly().Location;
     public string PluginBaseUrl => "backend-configuration-pn";
     private string _connectionString;
@@ -291,6 +295,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.LegacyChemicalCleanupService.ILegacyChemicalSdkOperations,
             Services.LegacyChemicalCleanupService.LegacyChemicalSdkOperations>();
         services.AddTransient<Services.LegacyChemicalCleanupService.LegacyChemicalCleanupService>();
+        services.AddTransient<IComplianceModuleSwitchService, ComplianceModuleSwitchService>();
+        services.AddScoped<Controllers.ComplianceModuleFilter>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
@@ -1088,7 +1094,51 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         });
     }
 
+    /// <summary>
+    /// The plugin's menu. The compliance module's entry is listed only while the module is on for this tenant, read
+    /// through <paramref name="serviceProvider"/>; no provider, or any failure to read the switch, counts as off. With
+    /// it off the list is the one every tenant had before the module, so neither the startup menu sync nor the
+    /// host's template pass adds a row.
+    /// </summary>
     public List<PluginMenuItemModel> GetNavigationMenu(IServiceProvider serviceProvider)
+    {
+        if (serviceProvider == null)
+        {
+            return BuildNavigationMenu(false);
+        }
+
+        IServiceScope scope = null;
+        try
+        {
+            return BuildNavigationMenu(IsComplianceModuleOn(() =>
+                (scope = serviceProvider.CreateScope()).ServiceProvider.GetRequiredService<BackendConfigurationPnDbContext>()));
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Reads the compliance module switch through the context <paramref name="context"/> returns, with a safe
+    /// default: any exception (resolving the context included) counts as off, because a menu that fails to build
+    /// would take the whole plugin menu down.
+    /// </summary>
+    internal static bool IsComplianceModuleOn(Func<BackendConfigurationPnDbContext> context)
+    {
+        try
+        {
+            return ComplianceModuleSwitch.IsEnabledAsync(context()).GetAwaiter().GetResult();
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"Reading the compliance module switch failed; it counts as off: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>The plugin's menu, with the compliance module's entry appended last when <paramref name="complianceModuleOn"/>.</summary>
+    internal List<PluginMenuItemModel> BuildNavigationMenu(bool complianceModuleOn)
     {
         var pluginMenu = new List<PluginMenuItemModel>
         {
@@ -2305,8 +2355,25 @@ public class EformBackendConfigurationPlugin : IEformPlugin
                 MenuTranslations("Notifications", "Benachrichtigungen", "Notifikationer", "Сповіщення"))
         };
 
+        if (complianceModuleOn)
+        {
+            pluginMenu.Add(ComplianceModuleMenuEntry());
+        }
+
         return pluginMenu;
     }
+
+    /// <summary>E2EId of the compliance module's menu link (admin only, listed only while the module is on).</summary>
+    internal const string ComplianceModuleMenuE2EId = "backend-configuration-pn-compliance-module";
+
+    /// <summary>
+    /// The compliance module's menu link, last in the root menu. Admin only: the switch-on request creates its row
+    /// with the "eForm admins" security group (PluginMenuSyncService.EnsureAdminOnlyLink), the controllers are admin
+    /// only and the Angular route has IsAdminGuard. The existing "Compliance" entry (compliance-report) is another one.
+    /// </summary>
+    internal static PluginMenuItemModel ComplianceModuleMenuEntry() =>
+        MenuLink(ComplianceModuleMenuE2EId, "/plugins/backend-configuration-pn/compliance-module/templates", 17,
+            MenuTranslations("Compliance (new)", "Compliance (neu)", "Compliance (ny)", "Відповідність (нова)"));
 
     /// <summary>E2EId of the notification dashboard's menu link (admin only).</summary>
     internal const string NotificationsMenuE2EId = "backend-configuration-pn-notifications";
@@ -2536,6 +2603,25 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             }
         }
 
+        // The compliance module's entry never goes through Run below, which writes a row without a security group:
+        // while the module is on it is added here, with the admin group, when its template is missing (a switch-off
+        // that removed the entry but failed to write the flag). Its own try, before Run, so a failure here neither
+        // stops the plugin nor the sync of the other entries. A failed flag read counts as off.
+        if (IsComplianceModuleOn(() => context))
+        {
+            try
+            {
+                EnsureComplianceModuleEntry(baseDb);
+            }
+            catch (Exception e)
+            {
+                const string consequence = "The compliance module is on, but adding its admin-only menu entry at "
+                    + "startup failed; it is retried at the next startup (turning the module on again also adds it).";
+                Console.WriteLine($"{consequence} {e}");
+                SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
+            }
+        }
+
         // Menu entries added after a tenant installed the plugin (the Kemi group and its
         // children, the Halebid group that replaces the old "Tail biting" link) reach that
         // tenant's menu here; the host seeds MenuItems on install only.
@@ -2544,7 +2630,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         try
         {
             var menuSync = new PluginMenuSyncService(baseDb);
-            menuSync.Run(PluginId, GetNavigationMenu(null));
+            menuSync.Run(PluginId, BuildNavigationMenu(false));
             menuSync.ApplyDefaultIcons(PluginId, DefaultMenuIcons);
         }
         catch (Exception e)
@@ -2573,6 +2659,28 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Console.WriteLine($"{consequence} {e}");
             SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
         }
+    }
+
+    /// <summary>
+    /// Adds the compliance module's admin-only entry when the plugin is installed and enabled, has its menu (not a
+    /// fresh install, which the host's loader owns) and has no template for the entry. An existing template means the
+    /// entry was offered: an admin who deleted the item in the menu editor keeps it deleted, as PluginMenuSyncService.Run.
+    /// </summary>
+    private static void EnsureComplianceModuleEntry(BaseDbContext baseDb)
+    {
+        const int enabledStatus = 2; // eFormAPI.Web.Hosting.Enums.PluginStatus.Enabled (host enum)
+        var pluginRowId = baseDb.EformPlugins.AsNoTracking()
+            .Where(x => x.PluginId == Id && x.Status == enabledStatus)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefault();
+        if (pluginRowId == null
+            || !baseDb.MenuTemplates.Any(x => x.EformPluginId == pluginRowId)
+            || baseDb.MenuTemplates.Any(x => x.EformPluginId == pluginRowId && x.E2EId == ComplianceModuleMenuE2EId))
+        {
+            return;
+        }
+
+        new PluginMenuSyncService(baseDb).EnsureAdminOnlyLink(pluginRowId.Value, ComplianceModuleMenuEntry());
     }
 
     public PluginPermissionsManager GetPermissionsManager(string connectionString)
