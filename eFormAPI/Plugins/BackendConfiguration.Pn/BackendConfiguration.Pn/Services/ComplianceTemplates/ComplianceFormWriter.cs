@@ -44,6 +44,9 @@ public sealed class ComplianceFormWriter : IComplianceFormWriter
         };
         await page.Create(sdkDb).ConfigureAwait(false);
 
+        var tagId = await ComplianceTemplateTag.EnsureAsync(sdkDb, ct).ConfigureAwait(false);
+        await new Tagging { TagId = tagId, CheckListId = parent.Id }.Create(sdkDb).ConfigureAwait(false);
+
         foreach (var text in spec.Texts)
         {
             foreach (var checkListId in new[] { parent.Id, page.Id })

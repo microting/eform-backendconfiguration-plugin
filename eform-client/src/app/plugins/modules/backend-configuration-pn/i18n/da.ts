@@ -1781,4 +1781,8 @@ export const da = {
   'Compliance module: not checked': 'ikke afkrydset',
   'Compliance module: retired': 'udgået',
   'Compliance module: then': 'så',
+  EformDiagnosticsCase: 'eForm i sagen',
+  EformDiagnosticsTask: 'Opgave',
+  EformDiagnosticsPlanning: 'Planlægning',
+  EformDiagnosticsRepair: 'Ret eForm',
 };

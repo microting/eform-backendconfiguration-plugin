@@ -60,6 +60,18 @@ public class TaskWizardController : Controller
         return await _backendConfigurationTaskWizardService.UpdateTask(updateModel);
     }
 
+    /// <summary>
+    /// Moves a task's Planning and open cases onto the task's own eForm (AreaRule.EformId).
+    /// First user only: it rewrites scheduler state and re-points deployed cases.
+    /// </summary>
+    [HttpPost]
+    [Route("{id:int}/repair-eform")]
+    [FirstUserOnly]
+    public async Task<OperationResult> RepairEformMismatch(int id)
+    {
+        return await _backendConfigurationTaskWizardService.RepairEformMismatch(id);
+    }
+
     [HttpDelete]
     [Route("{id:int}")]
     public async Task<OperationResult> DeleteTask(int id)

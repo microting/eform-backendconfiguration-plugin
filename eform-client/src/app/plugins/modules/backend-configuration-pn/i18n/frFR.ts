@@ -1425,4 +1425,8 @@ export const frFR = {
   AdhocAsap: 'Au plus vite',
   AdhocSourceControl: 'Suivi de contrôle',
   AdhocSourceNotAvailable: 'non disponible',
+  EformDiagnosticsCase: 'eForm du cas',
+  EformDiagnosticsTask: 'Tâche',
+  EformDiagnosticsPlanning: 'Planification',
+  EformDiagnosticsRepair: 'Corriger l\'eForm',
 };

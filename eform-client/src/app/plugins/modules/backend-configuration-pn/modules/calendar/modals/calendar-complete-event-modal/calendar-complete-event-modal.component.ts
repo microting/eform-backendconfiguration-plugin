@@ -1,6 +1,9 @@
 import {
-  Component, Inject, OnInit, QueryList, ViewChildren, inject,
+  Component, DestroyRef, Inject, OnInit, QueryList, ViewChildren, inject,
 } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {Store} from '@ngrx/store';
+import {selectCurrentUserIsFirstUser} from 'src/app/state';
 import {MAT_DATE_FORMATS} from '@angular/material/core';
 import {MAT_DIALOG_DATA, MatDialogRef, MatDialogTitle, MatDialogContent, MatDialogActions} from '@angular/material/dialog';
 import {CALENDAR_MAT_DATE_FORMATS} from '../../calendar-date-formats';
@@ -15,6 +18,7 @@ import {
   BackendConfigurationPnCompliancesService,
   BackendConfigurationPnCalendarService,
   BackendConfigurationPnPropertiesService,
+  BackendConfigurationPnTaskWizardService,
 } from '../../../../services';
 import {CalendarPrepareCompleteResult} from '../../../../models';
 import {endOfDay, isAfter, parseISO} from 'date-fns';
@@ -104,6 +108,9 @@ export class CalendarCompleteEventModalComponent implements OnInit {
   private casesService = inject(BackendConfigurationPnCasesService);
   private propertiesService = inject(BackendConfigurationPnPropertiesService);
   private eFormService = inject(EFormService);
+  private taskWizardService = inject(BackendConfigurationPnTaskWizardService);
+  private store = inject(Store);
+  private destroyRef = inject(DestroyRef);
 
   @ViewChildren(CaseEditElementComponent)
   editElements: QueryList<CaseEditElementComponent>;
@@ -124,12 +131,18 @@ export class CalendarCompleteEventModalComponent implements OnInit {
   maxDate = new Date();
   loading = true;
   isSaving = false;
+  /** Only the tenant's first user sees the eForm diagnostic line and may repair a mismatch. */
+  isFirstUser = false;
+  isRepairingEform = false;
   /** Edit mode: the done date the case was loaded with, to tell whether it was changed. */
   private loadedDoneAt: Date | null = null;
 
   constructor(@Inject(MAT_DIALOG_DATA) public data: CalendarCompleteEventModalData) {}
 
   ngOnInit() {
+    this.store.select(selectCurrentUserIsFirstUser)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(isFirstUser => this.isFirstUser = !!isFirstUser);
     // Edit mode keeps the log's completer: set before the workers arrive, so the
     // pre-select below (which never overrides a choice) leaves it alone.
     const edit = this.data.edit;
@@ -149,6 +162,10 @@ export class CalendarCompleteEventModalComponent implements OnInit {
       this.loadTemplateInfo();
       return;
     }
+    this.prepareAndLoad();
+  }
+
+  private prepareAndLoad() {
     this.calendarService
       .prepareComplete(this.data.taskId, this.data.complianceId, this.data.occurrenceDate, this.data.source)
       .subscribe({
@@ -160,6 +177,44 @@ export class CalendarCompleteEventModalComponent implements OnInit {
         },
         error: () => this.dialogRef.close({saved: false}),
       });
+  }
+
+  /**
+   * The diagnostic line is shown once prepare has answered, never in edit mode (a completed
+   * log keeps the eForm it was filled in on).
+   */
+  get showEformDiagnostics(): boolean {
+    return this.isFirstUser && !this.data.edit && !!this.prepared;
+  }
+
+  /**
+   * A task keeps its eForm on the AreaRule (what the task shows) and on the items-planning
+   * Planning (what the scheduler creates new cases from). Tasks edited before #1114 kept the
+   * Planning on the old eForm, so their cases open here on a removed checklist.
+   */
+  get eformMismatch(): boolean {
+    const p = this.prepared;
+    if (!p) { return false; }
+    return p.templateId !== p.taskEformId || p.planningEformId !== p.taskEformId;
+  }
+
+  /**
+   * Moves the task's Planning and open cases onto the task's eForm, then prepares the
+   * occurrence again so the dialog renders the case on the right eForm. The server's
+   * message is shown as a toast by ApiBaseService.
+   */
+  repairEform() {
+    if (this.isRepairingEform) { return; }
+    this.isRepairingEform = true;
+    this.taskWizardService.repairEformMismatch(this.data.taskId).subscribe({
+      next: op => {
+        this.isRepairingEform = false;
+        if (!op?.success) { return; }
+        this.loading = true;
+        this.prepareAndLoad();
+      },
+      error: () => { this.isRepairingEform = false; },
+    });
   }
 
   // Preselect: the event's single assigned worker when there is exactly one,

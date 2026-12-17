@@ -1303,4 +1303,8 @@ export const bgBG = {
   AdhocAsap: 'Възможно най-скоро',
   AdhocSourceControl: 'Последващо действие от проверка',
   AdhocSourceNotAvailable: 'не е налично',
+  EformDiagnosticsCase: 'eForm в случая',
+  EformDiagnosticsTask: 'Задача',
+  EformDiagnosticsPlanning: 'Планиране',
+  EformDiagnosticsRepair: 'Поправи eForm',
 };

@@ -1303,4 +1303,8 @@ export const hrHR = {
   AdhocAsap: 'Što prije',
   AdhocSourceControl: 'Praćenje iz kontrole',
   AdhocSourceNotAvailable: 'nije dostupno',
+  EformDiagnosticsCase: 'eForm u slučaju',
+  EformDiagnosticsTask: 'Zadatak',
+  EformDiagnosticsPlanning: 'Planiranje',
+  EformDiagnosticsRepair: 'Ispravi eForm',
 };

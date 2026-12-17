@@ -1303,4 +1303,8 @@ export const elGR = {
   AdhocAsap: 'Το συντομότερο',
   AdhocSourceControl: 'Συνέχεια από έλεγχο',
   AdhocSourceNotAvailable: 'μη διαθέσιμο',
+  EformDiagnosticsCase: 'eForm στην υπόθεση',
+  EformDiagnosticsTask: 'Εργασία',
+  EformDiagnosticsPlanning: 'Προγραμματισμός',
+  EformDiagnosticsRepair: 'Διόρθωση eForm',
 };

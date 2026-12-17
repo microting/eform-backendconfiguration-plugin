@@ -1303,4 +1303,8 @@ export const isIS = {
   AdhocAsap: 'Sem fyrst',
   AdhocSourceControl: 'Eftirfylgni úr eftirliti',
   AdhocSourceNotAvailable: 'ekki tiltækt',
+  EformDiagnosticsCase: 'eForm í málinu',
+  EformDiagnosticsTask: 'Verkefni',
+  EformDiagnosticsPlanning: 'Áætlun',
+  EformDiagnosticsRepair: 'Laga eForm',
 };

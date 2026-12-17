@@ -1426,4 +1426,8 @@ export const fiFI = {
   AdhocAsap: 'Pikaisesti',
   AdhocSourceControl: 'Tarkastuksen jatkotoimi',
   AdhocSourceNotAvailable: 'ei saatavilla',
+  EformDiagnosticsCase: 'Tapauksen eForm',
+  EformDiagnosticsTask: 'Tehtävä',
+  EformDiagnosticsPlanning: 'Suunnittelu',
+  EformDiagnosticsRepair: 'Korjaa eForm',
 };

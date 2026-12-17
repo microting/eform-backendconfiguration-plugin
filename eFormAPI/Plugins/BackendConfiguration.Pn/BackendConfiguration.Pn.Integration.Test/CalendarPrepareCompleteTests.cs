@@ -709,4 +709,56 @@ public class CalendarPrepareCompleteTests : TestBaseSetup
 
         Assert.That(result.Success, Is.EqualTo(expectResolved), result.Message);
     }
+    // ------------------------------------------------------------------
+    // eForm mismatch diagnostics — the complete modal shows the first user
+    // which eForm the case, the task (AreaRule) and the scheduler (Planning)
+    // each use, so a task whose Planning was left on an old checklist is
+    // visible before it generates another wrong case.
+    // ------------------------------------------------------------------
+    [Test]
+    public async Task PrepareComplete_ReportsTheCaseTaskAndPlanningEformIds()
+    {
+        var deadline = DateTime.UtcNow.Date.AddDays(5);
+        var core = await GetCore();
+        var taskTemplateId = await core.TemplateCreate(await core.TemplateFromXml(CommentTemplateXml));
+        var s = await SeedGraphAsync("eform-diag", 5170, deadline.AddDays(-14), useRealEventDeployService: false,
+            areaRuleEformIdOverride: taskTemplateId);
+        var planningEformId = taskTemplateId + 1000;
+        s.Planning.RelatedEFormId = planningEformId;
+        await ItemsPlanningPnDbContext!.SaveChangesAsync();
+        var (compliance, _) = await SeedComplianceAsync(s, deadline);
+
+        var result = await s.Service.PrepareComplete(s.Arp.Id, compliance.Id, Iso(deadline));
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Model!.TemplateId, Is.EqualTo(s.TemplateId));
+            Assert.That(result.Model.CaseEformName, Is.EqualTo("CommentMain"));
+            Assert.That(result.Model.TaskEformId, Is.EqualTo(taskTemplateId));
+            Assert.That(result.Model.PlanningEformId, Is.EqualTo(planningEformId));
+        });
+    }
+
+    [Test]
+    public async Task PrepareComplete_CaseOnARemovedEform_StillReportsItsName()
+    {
+        var deadline = DateTime.UtcNow.Date.AddDays(5);
+        var s = await SeedGraphAsync("eform-diag-removed", 5171, deadline.AddDays(-14), useRealEventDeployService: false);
+        var (compliance, _) = await SeedComplianceAsync(s, deadline);
+        await MicrotingDbContext!.CheckListTranslations
+            .Where(x => x.CheckListId == s.TemplateId)
+            .ExecuteUpdateAsync(x => x.SetProperty(t => t.WorkflowState, Constants.WorkflowStates.Removed));
+
+        var result = await s.Service.PrepareComplete(s.Arp.Id, compliance.Id, Iso(deadline));
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Model!.CaseEformName, Is.EqualTo("CommentMain"),
+                "the eForm the case is on may itself be removed - that is the case worth diagnosing");
+            Assert.That(result.Model.TaskEformId, Is.EqualTo(s.TemplateId));
+            Assert.That(result.Model.PlanningEformId, Is.EqualTo(s.TemplateId));
+        });
+    }
 }

@@ -1883,4 +1883,8 @@ export const enUS= {
   'Compliance module: not checked': 'not checked',
   'Compliance module: retired': 'retired',
   'Compliance module: then': 'then',
+  EformDiagnosticsCase: 'eForm in the case',
+  EformDiagnosticsTask: 'Task',
+  EformDiagnosticsPlanning: 'Planning',
+  EformDiagnosticsRepair: 'Fix eForm',
 };

@@ -1799,4 +1799,8 @@ export const deDE = {
   'Compliance module: not checked': 'nicht angekreuzt',
   'Compliance module: retired': 'ausgemustert',
   'Compliance module: then': 'dann',
+  EformDiagnosticsCase: 'eForm im Fall',
+  EformDiagnosticsTask: 'Aufgabe',
+  EformDiagnosticsPlanning: 'Planung',
+  EformDiagnosticsRepair: 'eForm korrigieren',
 };
