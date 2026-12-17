@@ -1,0 +1,127 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": [
+    {
+      "$type": "CalendarTaskResponseModel",
+      "AssigneeIds": [
+        "AssigneeIds#1"
+      ],
+      "Attachments": [],
+      "BoardId": "BoardId#1",
+      "Color": null,
+      "Completed": false,
+      "ComplianceEnabled": true,
+      "ComplianceId": null,
+      "DayOfMonth": "start day",
+      "DayOfWeek": "start weekday +5",
+      "Deadline": null,
+      "DescriptionHtml": "Hvert år",
+      "DoneAt": null,
+      "DoneByName": null,
+      "Duration": 1,
+      "EformId": "EformId#1",
+      "ExceptionId": null,
+      "Id": "CalendarTaskResponseModel#1",
+      "IsAllDay": false,
+      "IsFromCompliance": false,
+      "ItemPlanningTagId": "ItemPlanningTagId#1",
+      "NextExecutionTime": null,
+      "PlanningId": "PlanningId#1",
+      "PropertyId": "PropertyId#1",
+      "RepeatEndMode": null,
+      "RepeatEvery": 1,
+      "RepeatOccurrences": null,
+      "RepeatOrdinalWeek": null,
+      "RepeatType": 4,
+      "RepeatUntilDate": null,
+      "RepeatWeekdaysCsv": null,
+      "SdkCaseId": null,
+      "StartHour": 9,
+      "Status": false,
+      "Tags": [],
+      "TaskDate": "Tue w1",
+      "TaskIsExpired": false,
+      "TeamAssigneeIds": [],
+      "Title": "Årlig syn",
+      "Translations": [
+        {
+          "$type": "CommonTranslationsModel",
+          "Description": "Hvert år",
+          "Id": "CommonTranslationsModel#1",
+          "LanguageId": "LanguageId#1",
+          "Name": "Årlig syn"
+        }
+      ],
+      "UpcomingOccurrenceDates": [
+        "first: start day",
+        "+12m same day",
+        "+12m same day"
+      ],
+      "WorkerNames": [
+        "Mads Medarbejder"
+      ],
+      "WorkerTagIds": [],
+      "WorkerTagNames": []
+    },
+    {
+      "$type": "CalendarTaskResponseModel",
+      "AssigneeIds": [],
+      "Attachments": [],
+      "BoardId": null,
+      "Color": null,
+      "Completed": false,
+      "ComplianceEnabled": false,
+      "ComplianceId": null,
+      "DayOfMonth": "start day",
+      "DayOfWeek": "start weekday",
+      "Deadline": null,
+      "DescriptionHtml": null,
+      "DoneAt": null,
+      "DoneByName": null,
+      "Duration": 1,
+      "EformId": "EformId#1",
+      "ExceptionId": null,
+      "Id": "CalendarTaskResponseModel#2",
+      "IsAllDay": false,
+      "IsFromCompliance": false,
+      "ItemPlanningTagId": null,
+      "NextExecutionTime": null,
+      "PlanningId": "PlanningId#2",
+      "PropertyId": "PropertyId#1",
+      "RepeatEndMode": null,
+      "RepeatEvery": 3,
+      "RepeatOccurrences": null,
+      "RepeatOrdinalWeek": null,
+      "RepeatType": 3,
+      "RepeatUntilDate": null,
+      "RepeatWeekdaysCsv": null,
+      "SdkCaseId": null,
+      "StartHour": 9,
+      "Status": false,
+      "Tags": [],
+      "TaskDate": "slurry start",
+      "TaskIsExpired": false,
+      "TeamAssigneeIds": [],
+      "Title": "Gylletank 1",
+      "Translations": [
+        {
+          "$type": "CommonTranslationsModel",
+          "Description": null,
+          "Id": "CommonTranslationsModel#2",
+          "LanguageId": "LanguageId#1",
+          "Name": "Gylletank 1"
+        }
+      ],
+      "UpcomingOccurrenceDates": [
+        "first: start day",
+        "+3m same day",
+        "+3m same day"
+      ],
+      "WorkerNames": [],
+      "WorkerTagIds": [],
+      "WorkerTagNames": []
+    }
+  ],
+  "Success": true
+}

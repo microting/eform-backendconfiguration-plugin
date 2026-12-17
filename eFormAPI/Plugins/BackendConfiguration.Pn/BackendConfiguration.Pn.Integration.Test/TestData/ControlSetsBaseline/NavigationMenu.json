@@ -1,0 +1,764 @@
+[
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-properties",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/properties",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/properties",
+      "E2EId": "backend-configuration-pn-properties",
+      "Name": "Properties",
+      "Permissions": []
+    },
+    "Name": "Properties",
+    "Position": 9,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Properties"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Eigenschaften"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Ejendomme"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Властивості"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-property-workers",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/property-workers",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/property-workers",
+      "E2EId": "backend-configuration-pn-property-workers",
+      "Name": "Workers",
+      "Permissions": []
+    },
+    "Name": "Workers",
+    "Position": 8,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Workers"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Mitarbeiter"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Medarbejdere"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Працівники"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-task-management",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/task-management",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-management",
+      "E2EId": "backend-configuration-pn-task-management",
+      "Name": "Task management",
+      "Permissions": []
+    },
+    "Name": "Task management",
+    "Position": 5,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Ad-hoc-tasks"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Ad-hoc-Aufgaben"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Forefaldende opgaver"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Адміністративні завдання"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-reportsv2",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/reportsv2",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/reportsv2",
+      "E2EId": "backend-configuration-pn-reportsv2",
+      "Name": "Reports",
+      "Permissions": []
+    },
+    "Name": "Reports",
+    "Position": 1,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Reports"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Berichte"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Rapporter"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Звіти"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-documents",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/documents",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/documents",
+      "E2EId": "backend-configuration-pn-documents",
+      "Name": "Documents",
+      "Permissions": []
+    },
+    "Name": "Documents",
+    "Position": 7,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Word-documents"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Word-dokumente"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Word-dokumenter"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Word-документи"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-files",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/files",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/files",
+      "E2EId": "backend-configuration-pn-files",
+      "Name": "PDF-archive",
+      "Permissions": []
+    },
+    "Name": "PDF-archive",
+    "Position": 6,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "PDF-archive"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "PDF-arkiv"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "PDF-arkiv"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "PDF-архів"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-task-tracker",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/task-tracker",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-tracker",
+      "E2EId": "backend-configuration-pn-task-tracker",
+      "Name": "Active planned tasks",
+      "Permissions": []
+    },
+    "Name": "Active planned tasks",
+    "Position": 4,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Task tracker"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Aufgabenverfolgung"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Aktive planlagte opgaver"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Відстежувач завдань"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-task-wizard",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/task-wizard",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-wizard",
+      "E2EId": "backend-configuration-pn-task-wizard",
+      "Name": "All planned tasks",
+      "Permissions": []
+    },
+    "Name": "All planned tasks",
+    "Position": 2,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "All planned tasks"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Alle geplanten Aufgaben"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Alle planlagte opgaver"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Всі заплановані завдання"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-calendar-task-list",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/calendar-task-list",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/calendar-task-list",
+      "E2EId": "backend-configuration-pn-calendar-task-list",
+      "Name": "Tasks and actions",
+      "Permissions": []
+    },
+    "Name": "Tasks and actions",
+    "Position": 3,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Tasks and actions"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Aufgaben und Aktionen"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Opgaver og handlinger"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Завдання та дії"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-statistics",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/statistics",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/statistics",
+      "E2EId": "backend-configuration-pn-statistics",
+      "Name": "Dashboard",
+      "Permissions": []
+    },
+    "Name": "Dashboard",
+    "Position": 0,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Dashboard"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Ûberblick"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Overblik"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Дашборд"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-google-drive-accounts",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/google-drive-accounts",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/google-drive-accounts",
+      "E2EId": "backend-configuration-pn-google-drive-accounts",
+      "Name": "Connected Google Drive accounts",
+      "Permissions": []
+    },
+    "Name": "Connected Google Drive accounts",
+    "Position": 10,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Connected Google Drive accounts"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Verbundene Google Drive-Konten"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Tilsluttede Google Drive-konti"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Підключені облікові записи Google Drive"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-task-list",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/task-list",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-list",
+      "E2EId": "backend-configuration-pn-task-list",
+      "Name": "Task list",
+      "Permissions": []
+    },
+    "Name": "Task list",
+    "Position": 11,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Task list"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Aufgabenliste"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Opgaveliste"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Список завдань"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-reports",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/reports",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/reports",
+      "E2EId": "backend-configuration-pn-reports",
+      "Name": "Reports v1",
+      "Permissions": []
+    },
+    "Name": "Reports v1",
+    "Position": 9,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Reports v1"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Berichte v1"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Rapporter v1"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Звіти v1"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-adhoc",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/adhoc-tasks",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/adhoc-tasks",
+      "E2EId": "backend-configuration-pn-adhoc",
+      "Name": "Adhoc overview",
+      "Permissions": []
+    },
+    "Name": "Adhoc overview",
+    "Position": 12,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Adhoc overview"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Adhoc-Übersicht"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Adhoc overblik"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Огляд спеціальних завдань"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-compliance-report",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/compliance-report",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/compliance-report",
+      "E2EId": "backend-configuration-pn-compliance-report",
+      "Name": "Compliance",
+      "Permissions": []
+    },
+    "Name": "Compliance",
+    "Position": 13,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Compliance"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Überwachung"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Compliance"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Відповідність"
+      }
+    ],
+    "Type": "Link"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-tail-bite",
+    "IsInternalLink": false,
+    "Link": "",
+    "MenuTemplate": null,
+    "Name": "Dropdown",
+    "Position": 14,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Tail biting"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Schwanzbeißen"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Halebid"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Кусання хвостів"
+      }
+    ],
+    "Type": "Dropdown"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-chemicals",
+    "IsInternalLink": false,
+    "Link": "",
+    "MenuTemplate": null,
+    "Name": "Dropdown",
+    "Position": 15,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Chemicals"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Chemikalien"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Kemi"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Хімікати"
+      }
+    ],
+    "Type": "Dropdown"
+  },
+  {
+    "$type": "PluginMenuItemModel",
+    "BadgeUrl": null,
+    "E2EId": "backend-configuration-pn-notifications",
+    "IsInternalLink": false,
+    "Link": "/plugins/backend-configuration-pn/notifications",
+    "MenuTemplate": {
+      "$type": "PluginMenuTemplateModel",
+      "DefaultLink": "/plugins/backend-configuration-pn/notifications",
+      "E2EId": "backend-configuration-pn-notifications",
+      "Name": "Notifications",
+      "Permissions": []
+    },
+    "Name": "Notifications",
+    "Position": 16,
+    "Translations": [
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "English",
+        "LocaleName": "en-US",
+        "Name": "Notifications"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "German",
+        "LocaleName": "de-DE",
+        "Name": "Benachrichtigungen"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Danish",
+        "LocaleName": "da",
+        "Name": "Notifikationer"
+      },
+      {
+        "$type": "PluginMenuTranslationModel",
+        "Language": "Ukrainian",
+        "LocaleName": "uk-UA",
+        "Name": "Сповіщення"
+      }
+    ],
+    "Type": "Link"
+  }
+]

@@ -1,0 +1,25 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "Paged`1",
+    "Entities": [
+      {
+        "$type": "CompliancesModel",
+        "CaseId": "CaseId#1",
+        "ComplianceDeadline": "Tue w1",
+        "ComplianceTypeId": null,
+        "ControlArea": "00. Logbøger",
+        "CreatedAt": "<now>",
+        "Deadline": "Tue w1",
+        "EformId": "EformId#1",
+        "Id": "CompliancesModel#1",
+        "ItemName": "Månedlig kontrol",
+        "PlanningId": "PlanningId#1",
+        "Responsible": []
+      }
+    ],
+    "Total": 0
+  },
+  "Success": true
+}

@@ -1,0 +1,209 @@
+{
+  "slurry week": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  },
+  "week 1": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": true,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#1",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": "Tue w1",
+        "DescriptionHtml": "<p>Ved stald 2</p>",
+        "DoneAt": "Tue w1 10:00:00",
+        "DoneByName": "Mads Medarbejder",
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w3",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": "SdkCaseId#1",
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w1",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 2": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#2",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": "Tue w2",
+        "DescriptionHtml": "<p>Ved stald 2</p>",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w3",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": "SdkCaseId#2",
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w2",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 3": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#3",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": "Tue w3",
+        "DescriptionHtml": "<p>Ved stald 2</p>",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w3",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": "SdkCaseId#3",
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w3",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 4": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  }
+}
