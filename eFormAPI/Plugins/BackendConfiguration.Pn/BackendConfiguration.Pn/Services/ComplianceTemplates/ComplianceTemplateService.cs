@@ -493,7 +493,8 @@ public sealed class ComplianceTemplateService(
         }
     }
 
-    private static async Task WriteFormTextAsync(MicrotingDbContext sdk, int formId, int pageId,
+    /// <summary>The template's text in one language, on the form and on its page; written only when it differs.</summary>
+    internal static async Task WriteFormTextAsync(MicrotingDbContext sdk, int formId, int pageId,
         ComplianceTextModel text, CancellationToken ct)
     {
         foreach (var checkListId in new[] { formId, pageId })
@@ -577,9 +578,12 @@ public sealed class ComplianceTemplateService(
         await formWriter.ReplaceRulesAsync(dbContext, fieldId, [], ct).ConfigureAwait(false);
     }
 
+    private Task MarkEditedAsync(int templateId, ControlTextKind kind, int subjectId, int languageId,
+        CancellationToken ct) => MarkEditedAsync(dbContext, templateId, kind, subjectId, languageId, ct);
+
     /// <summary>A live marker for the text; a removed one is revived (the marker is unique in any state).</summary>
-    private async Task MarkEditedAsync(int templateId, ControlTextKind kind, int subjectId, int languageId,
-        CancellationToken ct)
+    internal static async Task MarkEditedAsync(BackendConfigurationPnDbContext dbContext, int templateId,
+        ControlTextKind kind, int subjectId, int languageId, CancellationToken ct)
     {
         var marker = await dbContext.ControlTranslationEdits
             .FirstOrDefaultAsync(x => x.ControlTemplateId == templateId && x.LanguageId == languageId &&
