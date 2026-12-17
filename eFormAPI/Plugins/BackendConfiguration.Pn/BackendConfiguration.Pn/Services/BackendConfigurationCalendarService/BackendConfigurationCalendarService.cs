@@ -5693,7 +5693,7 @@ public partial class BackendConfigurationCalendarService(
     /// within the same Monday-aligned week. Multi-day rules have no single weekday and are
     /// left alone; so is a planning without a next run. Call after StartDate is final.
     /// </summary>
-    private void SnapWeeklyNextExecutionToRule(
+    internal void SnapWeeklyNextExecutionToRule(
         Microting.ItemsPlanningBase.Infrastructure.Data.Entities.Planning planning, AreaRulePlanning arp)
     {
         if (planning.RepeatType != Microting.ItemsPlanningBase.Infrastructure.Enums.RepeatType.Week
@@ -5762,7 +5762,7 @@ public partial class BackendConfigurationCalendarService(
     /// Must run AFTER <c>arp.RepeatWeekdaysCsv</c> and <c>arp.RepeatOrdinalWeek</c> have
     /// been assigned from the request — it reads both from <paramref name="arp"/>.
     /// </summary>
-    private static bool ApplyRuleWeekday(AreaRulePlanning arp, int repeatType,
+    internal static bool ApplyRuleWeekday(AreaRulePlanning arp, int repeatType,
         DateTime startDate, bool anchorMoved, int? storedDayOfWeek)
     {
         if (arp.RepeatOrdinalWeek.HasValue)
@@ -6867,7 +6867,7 @@ public partial class BackendConfigurationCalendarService(
         return true;
     }
 
-    private async Task<int?> ResolveOrCreateLogbøgerFolderAsync(int propertyId)
+    internal async Task<int?> ResolveOrCreateLogbøgerFolderAsync(int propertyId)
     {
         // 1) Folder already linked to this property? Use it.
         var existingFolder = await backendConfigurationPnDbContext.ProperyAreaFolders
