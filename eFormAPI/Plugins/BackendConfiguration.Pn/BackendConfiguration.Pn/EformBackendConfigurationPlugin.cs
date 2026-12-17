@@ -301,6 +301,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceTemplates.IComplianceFormWriter, Services.ComplianceTemplates.ComplianceFormWriter>();
         services.AddTransient<Services.ComplianceTemplates.IComplianceFolderService, Services.ComplianceTemplates.ComplianceFolderService>();
         services.AddTransient<Services.ComplianceTemplates.IComplianceTemplateService, Services.ComplianceTemplates.ComplianceTemplateService>();
+        services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.ComplianceTagActivationStep>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

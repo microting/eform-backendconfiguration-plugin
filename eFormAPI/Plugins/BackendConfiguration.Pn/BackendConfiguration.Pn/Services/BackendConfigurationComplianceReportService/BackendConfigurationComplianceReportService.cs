@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceReport;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.PastOccurrenceCatchUp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -1677,6 +1678,15 @@ public class BackendConfigurationComplianceReportService(
                     "BackendConfigurationComplianceReportService.EformColumns: {Dropped} of {Total} matching rows "
                     + "have no answered template (no SDK case, or the case has no CheckListId) and form no group.",
                     withoutTemplate, candidateSet.MatchedRows.Count);
+            }
+
+            // Compliance template forms are in none of the plugin's form lists (ControlTemplateCheckLists). A tenant
+            // without templates reads an empty set and keeps every row.
+            var templateForms = await ControlTemplateCheckLists.ReadAsync(backendConfigurationPnDbContext,
+                CancellationToken.None);
+            if (templateForms.Count > 0)
+            {
+                withTemplate = withTemplate.Where(r => !templateForms.Contains(r.SdkCase.CheckListId.Value)).ToList();
             }
 
             // #1301 (product decision 2026-09-18): a task without a report headline
