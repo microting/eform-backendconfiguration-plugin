@@ -178,7 +178,7 @@ public sealed class ComplianceTemplateService(
             throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateNameInvalid);
         }
 
-        await RequireTenantFolderAsync(model.FolderId, ct).ConfigureAwait(false);
+        await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var danishId = await DanishIdAsync(sdk, ct).ConfigureAwait(false);
 
@@ -222,7 +222,7 @@ public sealed class ComplianceTemplateService(
 
         if (model.FolderId != row.ControlFolderId)
         {
-            await RequireTenantFolderAsync(model.FolderId, ct).ConfigureAwait(false);
+            await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
         }
 
         var stored = await LoadAsync(sdk, row, ct).ConfigureAwait(false);
@@ -342,7 +342,7 @@ public sealed class ComplianceTemplateService(
         CancellationToken ct = default)
     {
         var source = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
-        await RequireTenantFolderAsync(model.FolderId, ct).ConfigureAwait(false);
+        await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var stored = await LoadAsync(sdk, source, ct).ConfigureAwait(false);
 
@@ -446,16 +446,6 @@ public sealed class ComplianceTemplateService(
             .FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed && x.CheckListId != 0, ct)
             .ConfigureAwait(false)
         ?? throw ComplianceRequestException.NotFound(ComplianceTemplateErrors.TemplateNotFound);
-
-    /// <summary>No folder, or a live tenant folder: a template of a tenant never lies in a locked folder.</summary>
-    private async Task RequireTenantFolderAsync(int? folderId, CancellationToken ct)
-    {
-        if (folderId is { } id &&
-            (await ComplianceFolderService.LiveFolderAsync(dbContext, id, ct).ConfigureAwait(false)).IsLocked)
-        {
-            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.FolderLocked);
-        }
-    }
 
     private static string NewKey() => Guid.NewGuid().ToString("N");
 
