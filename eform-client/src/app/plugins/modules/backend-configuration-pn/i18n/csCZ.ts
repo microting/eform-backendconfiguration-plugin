@@ -1303,4 +1303,8 @@ export const csCZ = {
   AdhocAsap: 'Co nejdříve',
   AdhocSourceControl: 'Následné opatření z kontroly',
   AdhocSourceNotAvailable: 'není k dispozici',
+  EformDiagnosticsCase: 'eForm v případu',
+  EformDiagnosticsTask: 'Úkol',
+  EformDiagnosticsPlanning: 'Plánování',
+  EformDiagnosticsRepair: 'Opravit eForm',
 };

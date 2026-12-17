@@ -1303,4 +1303,8 @@ export const huHU = {
   AdhocAsap: 'Mielőbb',
   AdhocSourceControl: 'Ellenőrzés utáni teendő',
   AdhocSourceNotAvailable: 'nem elérhető',
+  EformDiagnosticsCase: 'eForm az esetben',
+  EformDiagnosticsTask: 'Feladat',
+  EformDiagnosticsPlanning: 'Tervezés',
+  EformDiagnosticsRepair: 'eForm javítása',
 };

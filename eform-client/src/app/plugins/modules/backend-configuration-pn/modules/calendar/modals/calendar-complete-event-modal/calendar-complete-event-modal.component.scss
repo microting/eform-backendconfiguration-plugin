@@ -40,6 +40,25 @@
     color: var(--md-on-surface-variant);
   }
 
+  // First-user eForm diagnostic line under the title: muted while the ids agree,
+  // the theme's warning surface when they do not.
+  &__eform-diagnostics {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: var(--md-on-surface-variant);
+
+    &--mismatch {
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: var(--text-warning-dark);
+      background: var(--surface-warning-light);
+    }
+  }
+
 }
 
 // The global theme caps every mtx-select form field at 320px; the worker picker

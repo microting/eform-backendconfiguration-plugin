@@ -1426,4 +1426,8 @@ export const itIT = {
   AdhocAsap: 'Al più presto',
   AdhocSourceControl: 'Seguito del controllo',
   AdhocSourceNotAvailable: 'non disponibile',
+  EformDiagnosticsCase: 'eForm nel caso',
+  EformDiagnosticsTask: 'Attività',
+  EformDiagnosticsPlanning: 'Pianificazione',
+  EformDiagnosticsRepair: 'Correggi eForm',
 };

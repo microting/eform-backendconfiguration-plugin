@@ -1426,4 +1426,8 @@ export const ukUA = {
   AdhocAsap: 'Якнайшвидше',
   AdhocSourceControl: 'Подальші дії після перевірки',
   AdhocSourceNotAvailable: 'недоступно',
+  EformDiagnosticsCase: 'eForm у справі',
+  EformDiagnosticsTask: 'Завдання',
+  EformDiagnosticsPlanning: 'Планування',
+  EformDiagnosticsRepair: 'Виправити eForm',
 };

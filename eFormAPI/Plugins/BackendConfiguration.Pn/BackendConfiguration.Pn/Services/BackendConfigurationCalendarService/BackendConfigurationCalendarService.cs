@@ -5274,6 +5274,24 @@ public partial class BackendConfigurationCalendarService(
                     localizationService.GetString("FutureTaskCannotBeCompleted"));
             }
 
+            // eForm-mismatch diagnostics for the complete modal: the case's eForm (may be a
+            // removed one, which is exactly the case worth showing), the task's, and the
+            // scheduler's. Translations of a removed eForm are allowed on purpose.
+            var userLanguageId = (await userService.GetCurrentUserLanguage())?.Id;
+            var caseEformName = await sdkDbContext.CheckListTranslations
+                .AsNoTracking()
+                .Where(x => x.CheckListId == sdkCase.CheckListId)
+                .OrderBy(x => x.LanguageId == userLanguageId ? 0 : 1)
+                .ThenBy(x => x.WorkflowState == Constants.WorkflowStates.Removed ? 1 : 0)
+                .ThenBy(x => x.Id)
+                .Select(x => x.Text)
+                .FirstOrDefaultAsync();
+            var planningEformId = await itemsPlanningPnDbContext.Plannings
+                .AsNoTracking()
+                .Where(x => x.Id == arp.ItemPlanningId)
+                .Select(x => (int?)x.RelatedEFormId)
+                .FirstOrDefaultAsync();
+
             return new OperationDataResult<CalendarPrepareCompleteResult>(true,
                 new CalendarPrepareCompleteResult
                 {
@@ -5284,7 +5302,10 @@ public partial class BackendConfigurationCalendarService(
                     AssignedSiteId = sdkCase.SiteId,
                     Deadline = DateTime.SpecifyKind(compliance.Deadline, DateTimeKind.Utc)
                         .ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
-                    EventStart = eventStart.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)
+                    EventStart = eventStart.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                    CaseEformName = caseEformName,
+                    TaskEformId = arp.AreaRule?.EformId,
+                    PlanningEformId = planningEformId
                 });
         }
         catch (Exception e)

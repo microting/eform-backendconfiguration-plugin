@@ -1705,4 +1705,8 @@ export const da = {
   AdhocAsap: 'Snarest',
   AdhocSourceControl: 'Opfølgning fra kontrol',
   AdhocSourceNotAvailable: 'ikke tilgængelig',
+  EformDiagnosticsCase: 'eForm i sagen',
+  EformDiagnosticsTask: 'Opgave',
+  EformDiagnosticsPlanning: 'Planlægning',
+  EformDiagnosticsRepair: 'Ret eForm',
 };

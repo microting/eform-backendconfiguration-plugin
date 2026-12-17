@@ -1807,4 +1807,8 @@ export const enUS= {
   AdhocAsap: 'ASAP',
   AdhocSourceControl: 'Follow-up from inspection',
   AdhocSourceNotAvailable: 'not available',
+  EformDiagnosticsCase: 'eForm in the case',
+  EformDiagnosticsTask: 'Task',
+  EformDiagnosticsPlanning: 'Planning',
+  EformDiagnosticsRepair: 'Fix eForm',
 };

@@ -12,4 +12,10 @@ public class CalendarPrepareCompleteResult
     public string Deadline { get; set; }
     /// <summary>ISO 8601 UTC event start (Deadline day + effective StartHour).</summary>
     public string EventStart { get; set; }
+    /// <summary>Name of the eForm the case is on (<see cref="TemplateId"/>); may be a removed eForm.</summary>
+    public string CaseEformName { get; set; }
+    /// <summary>The task's eForm, <c>AreaRule.EformId</c>: what the wizard, task list and Compliance rows show.</summary>
+    public int? TaskEformId { get; set; }
+    /// <summary>The items-planning <c>Planning.RelatedEFormId</c>: what the scheduler creates new cases from.</summary>
+    public int? PlanningEformId { get; set; }
 }

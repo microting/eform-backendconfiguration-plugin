@@ -1303,4 +1303,8 @@ export const etET = {
   AdhocAsap: 'Esimesel võimalusel',
   AdhocSourceControl: 'Kontrolli järeltegevus',
   AdhocSourceNotAvailable: 'pole saadaval',
+  EformDiagnosticsCase: 'eForm juhtumis',
+  EformDiagnosticsTask: 'Ülesanne',
+  EformDiagnosticsPlanning: 'Planeerimine',
+  EformDiagnosticsRepair: 'Paranda eForm',
 };
