@@ -77,6 +77,29 @@ public class NewTableGuardTests : TestBaseSetup
     [TestCase("SELECT 1 FROM `ControlFolders`", Outsider, false)]
     [TestCase("SELECT 1 FROM `MyControlSets`", Outsider, false)]
     [TestCase("SELECT 1 FROM `Compliances`", Outsider, false)]
+    // Schema DDL from migrations is not tenant access; reads and writes still are, also inside a batch.
+    [TestCase("CREATE TABLE `ControlSets` (`Id` int NOT NULL)", Outsider, false)]
+    [TestCase("  -- migration\n CREATE UNIQUE INDEX `IX_ControlTaskLinks_A` ON `ControlTaskLinks` (`A`)", Outsider, false)]
+    [TestCase("ALTER TABLE `ControlSets` ADD `X` int NULL", Outsider, false)]
+    [TestCase("DROP TABLE `ControlSets`", Outsider, false)]
+    [TestCase("INSERT INTO `__EFMigrationsHistory` (`MigrationId`) VALUES ('20261217_AddControlSetsTables')", Outsider, false)]
+    [TestCase("CREATE TABLE `ControlSets` (`Id` int NOT NULL);\nCREATE INDEX `IX_A` ON `ControlSets` (`Id`);", Outsider, false)]
+    [TestCase("SELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("CREATE TABLE `ControlSets` (`Id` int NOT NULL); SELECT * FROM `ControlSets`;", Outsider, true)]
+    [TestCase("CREATE TABLE `Other` (`Id` int); INSERT INTO `ControlSets` (`Id`) VALUES (1);", Outsider, true)]
+    // Bypass attempts: only plain DDL and history bookkeeping are exempt.
+    [TestCase("CREATE TABLE `x` AS SELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("CREATE TABLE `x` SELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("INSERT INTO `x` SELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("/*!50000 SELECT * FROM `ControlSets` */", Outsider, true)]
+    [TestCase("/* c */ SELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("# c\nSELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("--c\nSELECT * FROM `ControlSets`", Outsider, true)]
+    [TestCase("SELECT * FROM `ControlSets` WHERE 1 IN (SELECT 1 FROM `__EFMigrationsHistory`)", Outsider, true)]
+    [TestCase("SELECT * FROM `ControlSets` -- __EFMigrationsHistory", Outsider, true)]
+    [TestCase("create table `ControlSets` (`Id` int NOT NULL)", Outsider, false)]
+    [TestCase("DROP INDEX `IX_ControlSets_SourceKey` ON `ControlSets`", Outsider, false)]
+    [TestCase("SELECT `MigrationId` FROM `__EFMigrationsHistory` ORDER BY `MigrationId`", Outsider, false)]
     public void IsOffence_FollowsTheRules(string sql, string testClass, bool expected) =>
         Assert.That(NewTableGuard.IsOffence(sql, testClass), Is.EqualTo(expected));
 }
