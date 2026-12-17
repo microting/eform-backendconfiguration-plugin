@@ -14,7 +14,7 @@ namespace BackendConfiguration.Pn.Services.ComplianceTemplates;
 /// </summary>
 internal static class ComplianceTemplatePreviewMapper
 {
-    internal static List<CompliancePreviewFieldModel> Map(ReplyElement templateRead,
+    internal static List<CompliancePreviewFieldModel> Map(CoreElement templateRead,
         IReadOnlyDictionary<int, SdkField> sdkFieldsById)
     {
         var items = new List<DataItem>();
