@@ -26,11 +26,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.Report;
 using BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.ExcelService;
 using BackendConfiguration.Pn.Services.WordService;
 using eFormCore;
@@ -112,6 +114,8 @@ public class BackendConfigurationReportService(
                         .AsNoTracking();
                 }
             }
+
+            planningCasesQuery = await WithoutTemplateFormsAsync(planningCasesQuery);
 
             var groupedCaseCheckListIds = planningCasesQuery.GroupBy(x => x.MicrotingSdkeFormId)
                 .Select(x => x.Key)
@@ -558,6 +562,19 @@ public class BackendConfigurationReportService(
     }
 
     /// <summary>
+    /// Leaves out the cases of compliance template forms (<see cref="ControlTemplateCheckLists"/>). A tenant without
+    /// templates gets its query back unchanged.
+    /// </summary>
+    private async Task<IQueryable<PlanningCase>> WithoutTemplateFormsAsync(IQueryable<PlanningCase> query)
+    {
+        var templateForms = await ControlTemplateCheckLists.ReadAsync(backendConfigurationPnDbContext,
+            CancellationToken.None);
+        return templateForms.Count == 0
+            ? query
+            : query.Where(x => !templateForms.Contains(x.MicrotingSdkeFormId));
+    }
+
+    /// <summary>
     /// The fields left out of each case, read once for the whole report. Empty without asking the SDK
     /// when the report has no case.
     /// </summary>
@@ -639,6 +656,8 @@ public class BackendConfigurationReportService(
                         .AsNoTracking();
                 }
             }
+
+            planningCasesQuery = await WithoutTemplateFormsAsync(planningCasesQuery);
 
             var planningTagsForGroup = await itemsPlanningPnDbContext.PlanningTags
                 .ToListAsync();

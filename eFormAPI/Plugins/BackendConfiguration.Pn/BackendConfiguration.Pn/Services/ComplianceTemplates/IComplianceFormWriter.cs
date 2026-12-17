@@ -18,7 +18,9 @@ public interface IComplianceFormWriter
 {
     /// <summary>
     /// Creates the form: a parent CheckList with one child page, both hidden (out of "Mine eForms"); locked forms
-    /// are also locked and not editable. Each text is written to the parent and to the page. Returns the parent id.
+    /// are also locked and not editable. Each text is written to the parent and to the page. The parent is tagged
+    /// "Compliance (ny)" (<see cref="ComplianceTemplateTag"/>; the tag is created or revived when needed). Returns
+    /// the parent id.
     /// </summary>
     Task<int> CreateFormAsync(MicrotingDbContext sdkDb, ComplianceFormSpec spec, bool locked, CancellationToken ct);
 
