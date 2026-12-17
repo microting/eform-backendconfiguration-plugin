@@ -308,6 +308,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.ComplianceTemplates.LockedTemplates.ILockedTemplateSource, Services.ComplianceTemplates.LockedTemplates.EmbeddedLockedTemplateSource>();
         services.AddTransient<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>();
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.LockedTemplates.LockedTemplateActivationStep>();
+        // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service
+        // itself, for its save path without the live-control check).
+        services.AddTransient<Services.ComplianceTemplates.ComplianceTemplateService>();
+        services.AddTransient<Services.ComplianceControlSets.IComplianceControlSetService, Services.ComplianceControlSets.ComplianceControlSetService>();
+        services.AddTransient<Services.ComplianceControlSets.IComplianceTemplateDraftService, Services.ComplianceControlSets.ComplianceTemplateDraftService>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

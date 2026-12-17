@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
+using BackendConfiguration.Pn.Services.ComplianceControlSets;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -194,14 +195,37 @@ public sealed class ComplianceTemplateService(
         return new OperationDataResult<int>(true, row.Id);
     }
 
+    /// <remarks>
+    /// A template behind a live control (a link that is not closed) is not saved: 409, and the editor saves a draft
+    /// instead (<see cref="ComplianceControlSets.IComplianceTemplateDraftService"/>), so workers never see half an edit.
+    /// </remarks>
     public async Task<OperationResult> UpdateAsync(int id, ComplianceTemplateModel model, CancellationToken ct = default)
     {
-        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
-        if (row.IsLocked)
+        var row = await UnlockedTemplateAsync(id, ct).ConfigureAwait(false);
+        if (await ControlTemplateUsage.HasLiveLinkAsync(dbContext, row.Id, ct).ConfigureAwait(false))
         {
-            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked);
+            throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateHasLiveLink);
         }
 
+        return await SaveAsync(row, model, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Part 2's save path without the live-control check: publishing a draft writes the template's form whatever
+    /// controls use it.
+    /// </summary>
+    internal async Task<OperationResult> SaveFormAsync(int id, ComplianceTemplateModel model, CancellationToken ct) =>
+        await SaveAsync(await UnlockedTemplateAsync(id, ct).ConfigureAwait(false), model, ct).ConfigureAwait(false);
+
+    private async Task<ControlTemplate> UnlockedTemplateAsync(int id, CancellationToken ct)
+    {
+        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
+        return row.IsLocked ? throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked) : row;
+    }
+
+    private async Task<OperationResult> SaveAsync(ControlTemplate row, ComplianceTemplateModel model,
+        CancellationToken ct)
+    {
         if (model.Type != row.Type && model.Type != ControlTemplateType.ScheduledControl)
         {
             throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateTypeNotCreatable);
@@ -409,10 +433,11 @@ public sealed class ComplianceTemplateService(
 
     public async Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default)
     {
-        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
-        if (row.IsLocked)
+        var row = await UnlockedTemplateAsync(id, ct).ConfigureAwait(false);
+        if (await ControlTemplateUsage.IsInSetAsync(dbContext, row.Id, ct).ConfigureAwait(false) ||
+            await ControlTemplateUsage.HasLiveLinkAsync(dbContext, row.Id, ct).ConfigureAwait(false))
         {
-            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked);
+            throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateInUse);
         }
 
         await row.Delete(dbContext).ConfigureAwait(false);
