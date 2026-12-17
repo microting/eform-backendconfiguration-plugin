@@ -1426,4 +1426,8 @@ export const plPL = {
   AdhocAsap: 'Jak najszybciej',
   AdhocSourceControl: 'Działanie po kontroli',
   AdhocSourceNotAvailable: 'niedostępne',
+  EformDiagnosticsCase: 'eForm w sprawie',
+  EformDiagnosticsTask: 'Zadanie',
+  EformDiagnosticsPlanning: 'Planowanie',
+  EformDiagnosticsRepair: 'Napraw eForm',
 };

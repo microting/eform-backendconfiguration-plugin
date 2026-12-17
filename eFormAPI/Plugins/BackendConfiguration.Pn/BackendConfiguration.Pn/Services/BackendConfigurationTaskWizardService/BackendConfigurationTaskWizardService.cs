@@ -46,6 +46,7 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
     // fixtures that build the wizard by hand keep working; null means no translation.
     private readonly ITaskTranslationFiller _taskTranslationFiller;
     private readonly IRoundFieldsService _roundFieldsService;
+    private const int CompletedStatus = 100;
 
     public BackendConfigurationTaskWizardService(
         IBackendConfigurationLocalizationService localizationService,
@@ -1563,6 +1564,146 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
             return new OperationResult(false,
                 _localizationService.GetString("ErrorWhileUpdatingTask"));
         }
+    }
+
+
+    /// <inheritdoc />
+    public async Task<OperationResult> RepairEformMismatch(int areaRulePlanningId)
+    {
+        try
+        {
+            var areaRulePlanning = await _backendConfigurationPnDbContext.AreaRulePlannings
+                .Include(x => x.AreaRule)
+                .FirstOrDefaultAsync(x => x.Id == areaRulePlanningId
+                                          && x.WorkflowState != Constants.WorkflowStates.Removed)
+                .ConfigureAwait(false);
+            if (areaRulePlanning?.AreaRule == null)
+            {
+                return new OperationResult(false, _localizationService.GetString("TaskNotFound"));
+            }
+
+            // The task's own eForm is the source of truth: it is what the wizard, the task list
+            // and the Compliance rows show. Refuse to move anything onto an eForm that cannot be
+            // deployed (the repair pass would otherwise retract cases it cannot recreate).
+            var targetEformId = areaRulePlanning.AreaRule.EformId ?? 0;
+            var core = await _coreHelper.GetCore().ConfigureAwait(false);
+            await using var sdkDbContext = core.DbContextHelper.GetDbContext();
+            var targetIsUsable = targetEformId > 0 && await sdkDbContext.CheckLists
+                .AsNoTracking()
+                .AnyAsync(x => x.Id == targetEformId
+                               && (x.ParentId == null || x.ParentId == 0)
+                               && x.WorkflowState != Constants.WorkflowStates.Removed)
+                .ConfigureAwait(false);
+            if (!targetIsUsable)
+            {
+                return new OperationResult(false,
+                    _localizationService.GetString("EformMismatchTaskEformUnusable"));
+            }
+
+            int? oldEformId = null;
+            var planningId = areaRulePlanning.ItemPlanningId;
+            if (planningId > 0)
+            {
+                var planning = await _itemsPlanningPnDbContext.Plannings
+                    .FirstOrDefaultAsync(x => x.Id == planningId
+                                              && x.WorkflowState != Constants.WorkflowStates.Removed)
+                    .ConfigureAwait(false);
+                if (planning != null && planning.RelatedEFormId != targetEformId)
+                {
+                    oldEformId = planning.RelatedEFormId;
+                    planning.RelatedEFormId = targetEformId;
+                    planning.RelatedEFormName = await sdkDbContext.CheckListTranslations
+                        .AsNoTracking()
+                        .Where(x => x.CheckListId == targetEformId
+                                    && x.WorkflowState != Constants.WorkflowStates.Removed)
+                        .Select(x => x.Text)
+                        .FirstOrDefaultAsync()
+                        .ConfigureAwait(false);
+                    planning.UpdatedByUserId = _userService.UserId;
+                    await planning.Update(_itemsPlanningPnDbContext).ConfigureAwait(false);
+                }
+            }
+
+            // Same rule as UpdateTask: never repair an inactive task. Its leftover
+            // PlanningCaseSites would be revived by the repair sweep as brand-new live cases.
+            if (!areaRulePlanning.Status)
+            {
+                return new OperationResult(true, _localizationService.GetString(
+                    oldEformId.HasValue ? "EformMismatchPlanningSynced" : "EformMismatchNothingToRepair"));
+            }
+
+            // The Planning already matched: the old id can only be read off a case that is still
+            // open and on another eForm. Retired overdue cases count (their Compliance row is
+            // live and the compliance dialog renders the case's CheckListId).
+            oldEformId ??= await FindOpenCaseEformNotOnAsync(planningId, targetEformId, sdkDbContext)
+                .ConfigureAwait(false);
+            if (!oldEformId.HasValue)
+            {
+                return new OperationResult(true,
+                    _localizationService.GetString("EformMismatchNothingToRepair"));
+            }
+
+            await _eventDeployService.RepairEformForOpenOccurrencesAsync(
+                    areaRulePlanning, oldEformId.Value, targetEformId)
+                .ConfigureAwait(false);
+
+            return new OperationResult(true, _localizationService.GetString("EformMismatchRepaired"));
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            _logger.LogError(e, e.Message);
+            _logger.LogTrace(e.StackTrace);
+            return new OperationResult(false,
+                _localizationService.GetString("ErrorWhileUpdatingTask"));
+        }
+    }
+
+    /// <summary>
+    /// The CheckListId of any open (not completed, not done) SDK case of the planning that is not
+    /// on <paramref name="targetEformId"/>, or null. Cases are reached through the planning's live
+    /// Compliance rows (any case state, so retired overdue entries count) and its live
+    /// PlanningCaseSites (live cases only).
+    /// </summary>
+    private async Task<int?> FindOpenCaseEformNotOnAsync(int planningId, int targetEformId,
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext)
+    {
+        if (planningId <= 0)
+        {
+            return null;
+        }
+
+        var complianceCaseIds = await _backendConfigurationPnDbContext.Compliances
+            .AsNoTracking()
+            .Where(x => x.PlanningId == planningId
+                        && x.WorkflowState != Constants.WorkflowStates.Removed
+                        && x.MicrotingSdkCaseId > 0)
+            .Select(x => x.MicrotingSdkCaseId)
+            .ToListAsync()
+            .ConfigureAwait(false);
+        var planningCaseSiteCaseIds = await _itemsPlanningPnDbContext.PlanningCaseSites
+            .AsNoTracking()
+            .Where(x => x.PlanningId == planningId
+                        && x.MicrotingSdkCaseId > 0
+                        && x.WorkflowState != Constants.WorkflowStates.Removed
+                        && x.WorkflowState != Constants.WorkflowStates.Retracted)
+            .Select(x => x.MicrotingSdkCaseId)
+            .ToListAsync()
+            .ConfigureAwait(false);
+
+        return await sdkDbContext.Cases
+            .AsNoTracking()
+            .Where(c => complianceCaseIds.Contains(c.Id)
+                        || (planningCaseSiteCaseIds.Contains(c.Id)
+                            && c.WorkflowState != Constants.WorkflowStates.Removed
+                            && c.WorkflowState != Constants.WorkflowStates.Retracted))
+            .Where(c => c.CheckListId != null
+                        && c.CheckListId != targetEformId
+                        && c.Status != CompletedStatus
+                        && c.DoneAt == null)
+            .Select(c => c.CheckListId)
+            .FirstOrDefaultAsync()
+            .ConfigureAwait(false);
     }
 
 

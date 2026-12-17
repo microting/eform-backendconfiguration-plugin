@@ -1303,4 +1303,8 @@ export const skSK = {
   AdhocAsap: 'Čo najskôr',
   AdhocSourceControl: 'Následné opatrenie z kontroly',
   AdhocSourceNotAvailable: 'nie je k dispozícii',
+  EformDiagnosticsCase: 'eForm v prípade',
+  EformDiagnosticsTask: 'Úloha',
+  EformDiagnosticsPlanning: 'Plánovanie',
+  EformDiagnosticsRepair: 'Opraviť eForm',
 };

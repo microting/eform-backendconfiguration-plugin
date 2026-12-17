@@ -1426,4 +1426,8 @@ export const ptPT = {
   AdhocAsap: 'Logo que possível',
   AdhocSourceControl: 'Seguimento da inspeção',
   AdhocSourceNotAvailable: 'não disponível',
+  EformDiagnosticsCase: 'eForm no caso',
+  EformDiagnosticsTask: 'Tarefa',
+  EformDiagnosticsPlanning: 'Planeamento',
+  EformDiagnosticsRepair: 'Corrigir eForm',
 };

@@ -1426,4 +1426,8 @@ export const noNO = {
   AdhocAsap: 'Snarest',
   AdhocSourceControl: 'Oppfølging fra kontroll',
   AdhocSourceNotAvailable: 'ikke tilgjengelig',
+  EformDiagnosticsCase: 'eForm i saken',
+  EformDiagnosticsTask: 'Oppgave',
+  EformDiagnosticsPlanning: 'Planlegging',
+  EformDiagnosticsRepair: 'Rett eForm',
 };

@@ -1426,4 +1426,8 @@ export const svSE = {
   AdhocAsap: 'Snarast',
   AdhocSourceControl: 'Uppföljning från kontroll',
   AdhocSourceNotAvailable: 'inte tillgänglig',
+  EformDiagnosticsCase: 'eForm i ärendet',
+  EformDiagnosticsTask: 'Uppgift',
+  EformDiagnosticsPlanning: 'Planering',
+  EformDiagnosticsRepair: 'Rätta eForm',
 };

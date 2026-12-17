@@ -1502,4 +1502,8 @@ export const ukUA = {
   'Compliance module: not checked': 'не позначено',
   'Compliance module: retired': 'вилучено',
   'Compliance module: then': 'тоді',
+  EformDiagnosticsCase: 'eForm у справі',
+  EformDiagnosticsTask: 'Завдання',
+  EformDiagnosticsPlanning: 'Планування',
+  EformDiagnosticsRepair: 'Виправити eForm',
 };

@@ -1,6 +1,31 @@
 <h2 mat-dialog-title>{{ (data.taskTitle || '').trim() || ('Complete task' | translate) }}</h2>
 
 <mat-dialog-content class="calendar-complete-event-modal__content">
+  <!--
+    First user only: which eForm the case, the task (AreaRule) and the scheduler (Planning) use.
+    A mismatch means the task generates cases on another eForm than it shows (pre-#1114 edits).
+  -->
+  <p
+    *ngIf="showEformDiagnostics"
+    id="completeEformDiagnostics"
+    class="calendar-complete-event-modal__eform-diagnostics"
+    [class.calendar-complete-event-modal__eform-diagnostics--mismatch]="eformMismatch"
+  >
+    <span>
+      {{ 'EformDiagnosticsCase' | translate }}: {{ prepared.templateId }} {{ prepared.caseEformName }}
+      · {{ 'EformDiagnosticsTask' | translate }}: {{ prepared.taskEformId }}
+      · {{ 'EformDiagnosticsPlanning' | translate }}: {{ prepared.planningEformId }}
+    </span>
+    <button
+      *ngIf="eformMismatch"
+      class="btn-quiet"
+      (click)="repairEform()"
+      [disabled]="isRepairingEform"
+      id="completeRepairEformBtn"
+    >
+      {{ 'EformDiagnosticsRepair' | translate }}
+    </button>
+  </p>
   <div class="calendar-complete-event-modal__layout">
     <div class="calendar-complete-event-modal__main">
       <div class="eform-field">

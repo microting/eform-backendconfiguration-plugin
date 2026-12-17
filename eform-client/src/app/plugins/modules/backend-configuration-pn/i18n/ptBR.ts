@@ -1426,4 +1426,8 @@ export const ptBR = {
   AdhocAsap: 'O quanto antes',
   AdhocSourceControl: 'Acompanhamento da inspeção',
   AdhocSourceNotAvailable: 'não disponível',
+  EformDiagnosticsCase: 'eForm no caso',
+  EformDiagnosticsTask: 'Tarefa',
+  EformDiagnosticsPlanning: 'Planejamento',
+  EformDiagnosticsRepair: 'Corrigir eForm',
 };

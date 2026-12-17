@@ -1303,4 +1303,8 @@ export const ltLT = {
   AdhocAsap: 'Kuo greičiau',
   AdhocSourceControl: 'Veiksmai po patikrinimo',
   AdhocSourceNotAvailable: 'neprieinama',
+  EformDiagnosticsCase: 'eForm byloje',
+  EformDiagnosticsTask: 'Užduotis',
+  EformDiagnosticsPlanning: 'Planavimas',
+  EformDiagnosticsRepair: 'Taisyti eForm',
 };
