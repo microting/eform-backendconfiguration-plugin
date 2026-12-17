@@ -297,6 +297,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.LegacyChemicalCleanupService.LegacyChemicalCleanupService>();
         services.AddTransient<IComplianceModuleSwitchService, ComplianceModuleSwitchService>();
         services.AddScoped<Controllers.ComplianceModuleFilter>();
+        services.AddScoped<Services.ComplianceTemplates.ITemplateTranslationFiller, Services.ComplianceTemplates.TemplateTranslationFiller>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
