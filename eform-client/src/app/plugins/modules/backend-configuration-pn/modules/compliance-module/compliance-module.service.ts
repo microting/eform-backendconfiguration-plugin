@@ -1,0 +1,19 @@
+import {Injectable, inject} from '@angular/core';
+import {Observable} from 'rxjs';
+import {OperationDataResult} from 'src/app/common/models';
+import {ApiBaseService} from 'src/app/common/services';
+
+export const ComplianceModuleMethods = {
+  Status: 'api/backend-configuration-pn/compliance-module/status',
+};
+
+/** The compliance module's per-tenant switch (admin only). */
+@Injectable({providedIn: 'root'})
+export class ComplianceModuleService {
+  private apiBaseService = inject(ApiBaseService);
+
+  /** No toast: the route guard reads it, and a failure only means "off". */
+  getStatus(): Observable<OperationDataResult<{enabled: boolean}>> {
+    return this.apiBaseService.getNoToast(ComplianceModuleMethods.Status);
+  }
+}

@@ -1,0 +1,130 @@
+@if (model) {
+  <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+    <div class="d-flex flex-row flex-wrap align-items-end gap-12">
+      <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+        <a class="helper-text" id="complianceEditorBack" [href]="templatesUrl" (click)="$event.preventDefault(); cancel()">
+          {{ 'Compliance module: Templates' | translate }}
+        </a>
+        <span class="helper-text">›</span>
+        <span id="complianceEditorTitle">{{ danishName }}</span>
+      </h2>
+      <div class="field ml-auto">
+        <label for="complianceEditorLanguage">{{ 'Compliance module: Language' | translate }}</label>
+        <select id="complianceEditorLanguage" [ngModel]="selectedLanguageId" (ngModelChange)="onLanguageChange($event)">
+          @for (language of languages; track language.id) {
+            <option [ngValue]="language.id">{{ language.name }}</option>
+          }
+        </select>
+      </div>
+      <button type="button" class="btn-cancel" id="complianceEditorCancelBtn" (click)="cancel()">
+        {{ 'Cancel' | translate }}
+      </button>
+      @if (readOnly) {
+        <button type="button" class="btn-primary" id="complianceEditorCopyBtn" (click)="copyToOwn()">
+          {{ 'Compliance module: Copy to own' | translate }}
+        </button>
+      } @else {
+        <button type="button" class="btn-primary" id="complianceEditorSaveBtn" [disabled]="saving" (click)="save()">
+          {{ 'Save' | translate }}
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  @if (readOnly) {
+    <div class="alert alert--info mb-3" role="status" id="complianceEditorLocked">
+      {{ 'Compliance module: Microting template, cannot be edited' | translate }}
+    </div>
+  }
+  @if (error) {
+    <div class="alert alert--error mb-3" role="alert" id="complianceEditorError">{{ error | translate }}</div>
+  }
+  @for (message of validationErrors; track message) {
+    <div class="alert alert--error mb-3" role="alert">{{ message | translate }}</div>
+  }
+
+  <div class="d-flex flex-wrap align-items-start gap-24">
+    <mat-card class="d-flex flex-column gap-12 p-3 flex-grow-1" id="complianceEditorTemplate" style="min-width: 0; flex-basis: 480px;">
+      <span class="card-title">{{ 'Compliance module: Template' | translate }}</span>
+      <div class="d-flex flex-wrap align-items-end gap-12">
+        <div class="field flex-grow-1">
+          <label for="complianceEditorName">{{ 'Name' | translate }}</label>
+          <input type="text" id="complianceEditorName" maxlength="250" [disabled]="readOnly" [(ngModel)]="text.name">
+        </div>
+        <div class="field">
+          <label for="complianceEditorType">{{ 'Type' | translate }}</label>
+          <select id="complianceEditorType" [disabled]="readOnly" [(ngModel)]="model.type">
+            @for (option of typeOptions; track option.type) {
+              <option [ngValue]="option.type" [disabled]="!typeSelectable(option.type)">{{ option.label | translate }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="complianceEditorFolder">{{ 'Folder' | translate }}</label>
+          <select id="complianceEditorFolder" [disabled]="readOnly" [(ngModel)]="model.folderId">
+            <option [ngValue]="null">{{ 'No folder' | translate }}</option>
+            @for (row of folderRows; track row.folder.id) {
+              <option [ngValue]="row.folder.id" [disabled]="!folderSelectable(row)">{{ folderIndent(row) }}{{ row.folder.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="complianceEditorDescription">{{ 'Description' | translate }}</label>
+        <textarea id="complianceEditorDescription" rows="2" [disabled]="readOnly" [(ngModel)]="text.description"></textarea>
+      </div>
+
+      <ul class="list" id="complianceEditorFields" cdkDropList [cdkDropListDisabled]="readOnly"
+          (cdkDropListDropped)="onFieldDrop($event)">
+        @for (field of model.fields; track field; let i = $index) {
+          <li class="d-flex flex-column gap-12" cdkDrag [attr.data-field-index]="i" [id]="'complianceEditorField-' + i">
+            <div class="d-flex align-items-center gap-12">
+              @if (!readOnly) {
+                <mat-icon cdkDragHandle aria-hidden="true" style="cursor: grab">drag_indicator</mat-icon>
+              }
+              <button type="button" class="adhoc-link-btn flex-grow-1" [id]="'complianceEditorFieldToggle-' + i"
+                      [attr.aria-expanded]="expandedIndex === i" (click)="toggleField(i)">
+                <span>{{ fieldLabel(field) || ('Compliance module: New field' | translate) }}</span>
+              </button>
+              <span class="helper-text">{{ fieldTypeLabel(field) | translate }}</span>
+              <span class="helper-text">{{ frequencyLabel(field) | translate }}</span>
+              @if (field.retired) {
+                <span class="badge badge-neutral">{{ 'Compliance module: retired' | translate }}</span>
+              }
+            </div>
+            @if (expandedIndex === i) {
+              <app-compliance-field-editor
+                [field]="field"
+                [languageId]="selectedLanguageId"
+                [fallbackLanguageId]="danishLanguageId"
+                [readOnly]="readOnly"
+                [idPrefix]="'complianceField-' + i"
+                (remove)="removeField(i)"
+              ></app-compliance-field-editor>
+            }
+          </li>
+        }
+      </ul>
+      @if (!readOnly) {
+        <div>
+          <button type="button" class="btn-quiet" id="complianceEditorAddField" (click)="addField()">
+            {{ 'Compliance module: + Field' | translate }}
+          </button>
+        </div>
+      }
+    </mat-card>
+
+    <mat-card class="d-flex flex-column gap-12 p-3" id="complianceEditorPreview">
+      <span class="card-title">{{ 'Compliance module: How it looks in the app' | translate }}</span>
+      <app-compliance-template-preview [fields]="preview"></app-compliance-template-preview>
+    </mat-card>
+  </div>
+} @else if (error) {
+  <h2 class="d-flex align-items-center gap-12 mb-3" style="margin: 0">
+    <a class="helper-text" id="complianceEditorBack" [href]="templatesUrl" (click)="$event.preventDefault(); cancel()">
+      {{ 'Compliance module: Templates' | translate }}
+    </a>
+    <span class="helper-text">›</span>
+  </h2>
+  <div class="alert alert--error" role="alert" id="complianceEditorError">{{ error | translate }}</div>
+}

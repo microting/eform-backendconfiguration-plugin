@@ -1,0 +1,5 @@
+{
+  "vandsystem/drikkenipler": "CheckBox",
+  "vandsystem/vandmaaler": "Number",
+  "vandsystem/utaetheder": "CheckBox"
+}

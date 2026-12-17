@@ -1,0 +1,186 @@
+/**
+ * TypeScript mirrors of the compliance template API (Infrastructure/Models/ComplianceTemplates/*.cs), camelCase as
+ * the host serialises them. Enums travel as their numbers.
+ */
+
+/** Microting.EformBackendConfigurationBase ControlTemplateType. Only ScheduledControl can be created in part 2. */
+export enum ControlTemplateType {
+  ScheduledControl = 1,
+  Logbook = 2,
+  BoardTask = 3,
+}
+
+/** Microting.eForm FieldFrequencyUnit ("Vis feltet"). */
+export enum FieldFrequencyUnit {
+  Week = 1,
+  Month = 2,
+  Never = 3,
+}
+
+/** Microting.EformBackendConfigurationBase FieldRuleCondition. */
+export enum FieldRuleCondition {
+  Equals = 1,
+  NotEquals = 2,
+  BelowMin = 3,
+  AboveMax = 4,
+  OutsideLimits = 5,
+}
+
+/** Microting.EformBackendConfigurationBase FieldRuleAction. */
+export enum FieldRuleAction {
+  RequirePhoto = 1,
+  RequireComment = 2,
+  CreateFollowUp = 3,
+  SendReminder = 4,
+}
+
+/** The CheckBox answers a condition can test (ComplianceTemplateValidator.CheckBoxChecked/Unchecked). */
+export const CHECKBOX_CHECKED = 'checked';
+export const CHECKBOX_UNCHECKED = 'unchecked';
+
+// ---------------------------------------------------------------- folders
+
+export interface ComplianceFolderModel {
+  id: number;
+  name: string;
+  parentId: number | null;
+  sortOrder: number;
+  isLocked: boolean;
+  /** Live templates in this folder and in every folder below it. */
+  templateCount: number;
+  children: ComplianceFolderModel[];
+}
+
+export interface ComplianceFolderCreateModel {
+  name: string;
+  parentId: number | null;
+}
+
+export interface ComplianceFolderUpdateModel {
+  name: string;
+  parentId: number | null;
+  sortOrder: number;
+}
+
+// ---------------------------------------------------------------- list
+
+/** The list's filters; each one left empty does not filter. */
+export interface ComplianceTemplateListRequest {
+  folderId?: number | null;
+  type?: ControlTemplateType | null;
+  search?: string | null;
+}
+
+export interface ComplianceTemplateListItemModel {
+  id: number;
+  type: ControlTemplateType;
+  /** The Danish name. */
+  name: string;
+  /** The Danish labels of the first two fields, in form order. */
+  firstFieldLabels: string[];
+  folderId: number | null;
+  folderName: string | null;
+  fieldCount: number;
+  isLocked: boolean;
+}
+
+export interface ComplianceTemplateCreateModel {
+  name: string;
+  type: ControlTemplateType;
+  folderId: number | null;
+}
+
+export interface ComplianceTemplateCopyModel {
+  folderId: number | null;
+}
+
+// ---------------------------------------------------------------- editor
+
+/** A field without fieldId is new; a stored field missing from fields is removed on save. */
+export interface ComplianceTemplateModel {
+  id: number;
+  type: ControlTemplateType;
+  folderId: number | null;
+  isLocked: boolean;
+  sourceVersion: number | null;
+  texts: ComplianceTextModel[];
+  fields: ComplianceFieldModel[];
+}
+
+export interface ComplianceTextModel {
+  languageId: number;
+  name: string | null;
+  description: string | null;
+}
+
+export interface ComplianceFieldModel {
+  fieldId: number | null;
+  /** Given by the server. */
+  fieldKey: string | null;
+  /** One of the eight SDK field type names the app renders. */
+  fieldType: string;
+  required: boolean;
+  displayIndex: number;
+  texts: ComplianceFieldTextModel[];
+  options: ComplianceOptionModel[];
+  /** Number only. */
+  unitName: string | null;
+  /** Number only: an invariant number ("2.5"). */
+  minValue: string | null;
+  /** Number only: an invariant number ("2.5"). */
+  maxValue: string | null;
+  /** Number only. */
+  decimalCount: number | null;
+  /** "Vis feltet": null is always. */
+  frequencyUnit: FieldFrequencyUnit | null;
+  frequencyEvery: number | null;
+  /** Dropped by a later version of a locked template ("udgået"); read only. */
+  retired: boolean;
+  rules: ComplianceFieldRuleModel[];
+}
+
+export interface ComplianceFieldTextModel {
+  languageId: number;
+  label: string | null;
+  description: string | null;
+}
+
+export interface ComplianceOptionModel {
+  fieldOptionId: number | null;
+  /** Unique within the field; given by the server when empty. */
+  key: string | null;
+  texts: ComplianceOptionTextModel[];
+}
+
+export interface ComplianceOptionTextModel {
+  languageId: number;
+  text: string | null;
+}
+
+/** "If the answer ... then ...". Stored only in part 2. */
+export interface ComplianceFieldRuleModel {
+  condition: FieldRuleCondition;
+  /** An option key (checked/unchecked for a CheckBox) for Equals and NotEquals; else empty. */
+  conditionValue: string | null;
+  action: FieldRuleAction;
+  /** Days (1 to 365) for CreateFollowUp and SendReminder; else empty. */
+  actionValue: string | null;
+}
+
+// ---------------------------------------------------------------- preview
+
+/** One field of the saved form as the app draws it, plus the unit, limits and decimals of the template's field. */
+export interface CompliancePreviewFieldModel {
+  id: number;
+  label: string;
+  description: string;
+  fieldType: string;
+  required: boolean;
+  options: string[];
+  unitName: string | null;
+  minValue: string | null;
+  maxValue: string | null;
+  decimalCount: number | null;
+  /** The label with the unit in brackets when the field has a unit. */
+  displayLabel: string;
+}
