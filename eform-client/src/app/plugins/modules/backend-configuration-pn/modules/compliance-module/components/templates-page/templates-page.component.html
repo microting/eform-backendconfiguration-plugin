@@ -1,0 +1,138 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="complianceTemplatesTitle">{{ 'Compliance module: Templates' | translate }}</span>
+    </h2>
+    <button type="button" class="btn-primary ml-auto" id="complianceNewTemplateBtn" (click)="startCreate()">
+      {{ 'Compliance module: + New checklist' | translate }}
+    </button>
+  </div>
+
+  @if (creating) {
+    <div class="d-flex flex-wrap align-items-end gap-12" id="complianceNewTemplateBar">
+      <div class="field flex-grow-1">
+        <label for="complianceNewTemplateName">{{ 'Name' | translate }}</label>
+        <input type="text" id="complianceNewTemplateName" maxlength="250" [(ngModel)]="newName"
+               (keydown.enter)="submitCreate()" (keydown.escape)="cancelCreate()">
+      </div>
+      <button type="button" class="btn-cancel" id="complianceNewTemplateCancelBtn" (click)="cancelCreate()">
+        {{ 'Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="complianceNewTemplateSaveBtn" [disabled]="!newName.trim()"
+              (click)="submitCreate()">
+        {{ 'Save' | translate }}
+      </button>
+    </div>
+  }
+
+  <div class="d-flex flex-wrap align-items-end gap-12">
+    <div class="chip-row" role="group" id="complianceTypeChips" [attr.aria-label]="'Type' | translate">
+      @for (chip of typeChips; track chip.type) {
+        <button type="button" class="chip" [class.chip-selected]="selectedType === chip.type"
+                [id]="'complianceTypeChip-' + (chip.type ?? 'all')"
+                [attr.aria-pressed]="selectedType === chip.type" (click)="onTypeChip(chip.type)">
+          {{ chip.label | translate }}
+        </button>
+      }
+    </div>
+    <div class="field ml-auto">
+      <label for="complianceTemplateSearch">{{ 'Search' | translate }}</label>
+      <input type="search" id="complianceTemplateSearch" [ngModel]="search" (ngModelChange)="onSearchChange($event)">
+    </div>
+  </div>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceTemplatesError">{{ error | translate }}</div>
+}
+
+<div class="adhoc-workspace" id="complianceTemplatesWorkspace">
+  <app-compliance-folder-tree
+    [folders]="folders"
+    [allCount]="allCount"
+    [selectedFolderId]="selectedFolderId"
+    (selectedFolderIdChange)="onFolderSelected($event)"
+    (createFolder)="onCreateFolder($event)"
+  ></app-compliance-folder-tree>
+
+  <div class="adhoc-center">
+    @if (deleting) {
+      <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert" id="complianceDeleteConfirm">
+        <span>{{ 'Compliance module: Delete the template {{name}}?' | translate: {name: deleting.name} }}</span>
+        <button type="button" class="btn-cancel ml-auto" id="complianceDeleteCancelBtn" (click)="deleting = null">
+          {{ 'Cancel' | translate }}
+        </button>
+        <button type="button" class="btn-delete" id="complianceDeleteConfirmBtn" (click)="confirmDelete()">
+          {{ 'Delete' | translate }}
+        </button>
+      </div>
+    }
+
+    <div class="table-scroll">
+      <table class="table" id="complianceTemplatesTable">
+        <thead>
+          <tr>
+            <th>{{ 'Type' | translate }}</th>
+            <th>{{ 'Compliance module: Template' | translate }}</th>
+            <th>{{ 'Folder' | translate }}</th>
+            <th>{{ 'Compliance module: Fields' | translate }}</th>
+            <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of templates; track row.id; let i = $index) {
+            <tr [attr.data-template-id]="row.id">
+              <td>{{ typeLabels[row.type] | translate }}</td>
+              <td>
+                <div><b>{{ row.name }}</b></div>
+                @if (firstFields(row)) {
+                  <div class="helper-text">{{ firstFields(row) }}</div>
+                }
+              </td>
+              <td>
+                <span class="d-flex align-items-center gap-4">
+                  {{ row.folderName ?? '' }}
+                  @if (row.isLocked) {
+                    <mat-icon class="archive-lock" [id]="'complianceTemplateLocked-' + i"
+                              [matTooltip]="'Compliance module: Microting template, cannot be edited' | translate"
+                              [attr.aria-label]="'Compliance module: Microting template, cannot be edited' | translate">lock</mat-icon>
+                  }
+                </span>
+              </td>
+              <td>{{ row.fieldCount }}</td>
+              <td class="actions-cell">
+                <div [id]="'action-items-' + i">
+                  <button mat-icon-button type="button" [id]="'actionMenu' + i" [matMenuTriggerFor]="rowMenu"
+                          [matTooltip]="'Actions' | translate" [attr.aria-label]="'Actions' | translate">
+                    <mat-icon>more_vert</mat-icon>
+                  </button>
+                  <mat-menu #rowMenu="matMenu">
+                    <button mat-menu-item [id]="'complianceTemplateEdit-' + i" (click)="edit(row)">
+                      <mat-icon fontSet="material-symbols-outlined">edit_square</mat-icon>
+                      <span>{{ 'Compliance module: Edit' | translate }}</span>
+                    </button>
+                    <button mat-menu-item [id]="'complianceTemplateCopy-' + i" (click)="copy(row)">
+                      <mat-icon fontSet="material-symbols-outlined">content_copy</mat-icon>
+                      <span>{{ 'Compliance module: Copy to own' | translate }}</span>
+                    </button>
+                    @if (!row.isLocked) {
+                      <button mat-menu-item [id]="'complianceTemplateDelete-' + i" (click)="askDelete(row)">
+                        <mat-icon color="warn" fontSet="material-symbols-outlined">delete</mat-icon>
+                        <span>{{ 'Delete' | translate }}</span>
+                      </button>
+                    }
+                  </mat-menu>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="helper-text" id="complianceNoTemplates">{{ 'Compliance module: No templates' | translate }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
