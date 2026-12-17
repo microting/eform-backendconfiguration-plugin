@@ -1,0 +1,61 @@
+{
+  "key": "vandsystem",
+  "version": 1,
+  "folderPath": [
+    { "key": "miljoetilsyn", "name": "Miljøtilsyn" },
+    { "key": "kontrolplan", "name": "Kontrolplan" }
+  ],
+  "type": "ScheduledControl",
+  "da": { "name": "Vandsystem", "description": null },
+  "en": null,
+  "fields": [
+    {
+      "key": "drikkenipler",
+      "fieldType": "CheckBox",
+      "required": false,
+      "da": { "label": "Drikkenipler virker", "description": null },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "vandmaaler",
+      "fieldType": "Number",
+      "required": true,
+      "da": { "label": "Vandmåler aflæst", "description": null },
+      "en": null,
+      "options": [],
+      "unitName": "m³",
+      "minValue": "0",
+      "maxValue": "300",
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 1,
+      "rules": [
+        { "condition": "AboveMax", "conditionValue": null, "action": "RequireComment", "actionValue": null },
+        { "condition": "AboveMax", "conditionValue": null, "action": "CreateFollowUp", "actionValue": "3" }
+      ]
+    },
+    {
+      "key": "utaetheder",
+      "fieldType": "CheckBox",
+      "required": false,
+      "da": { "label": "Ingen utætheder", "description": null },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

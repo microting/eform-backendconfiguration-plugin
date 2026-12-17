@@ -1,0 +1,49 @@
+#nullable enable
+namespace BackendConfiguration.Pn.Controllers;
+
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using Sentry;
+using Services.BackendConfigurationLocalizationService;
+using Services.ComplianceTemplates;
+
+/// <summary>
+/// How the compliance-module controllers answer: a <see cref="ComplianceRequestException"/> is an answer (its HTTP
+/// status and the localized reasons), anything else goes to Sentry and answers a generic failure.
+/// </summary>
+internal static class ComplianceModuleResponses
+{
+    internal static async Task<TResult> RunAsync<TResult>(ControllerBase controller,
+        IBackendConfigurationLocalizationService localization, Func<Task<TResult>> action,
+        Func<string, TResult> failure)
+    {
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        catch (ComplianceRequestException e)
+        {
+            SetStatus(controller, e.StatusCode);
+            return failure(string.Join(" ", e.ErrorKeys.Select(localization.GetString)));
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            return failure(localization.GetString(ComplianceTemplateErrors.UnexpectedError));
+        }
+    }
+
+    /// <summary>A missing or unreadable JSON body binds to null (no [ApiController]): 400.</summary>
+    internal static TBody Required<TBody>(TBody? body) where TBody : class =>
+        body ?? throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.RequestBodyRequired);
+
+    private static void SetStatus(ControllerBase controller, int statusCode)
+    {
+        if (controller.HttpContext != null)
+        {
+            controller.Response.StatusCode = statusCode;
+        }
+    }
+}

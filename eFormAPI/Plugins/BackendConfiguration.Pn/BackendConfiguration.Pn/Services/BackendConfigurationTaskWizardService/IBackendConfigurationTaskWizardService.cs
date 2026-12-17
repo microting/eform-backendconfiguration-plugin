@@ -34,6 +34,15 @@ public interface IBackendConfigurationTaskWizardService
     Task<OperationResult> DeleteTask(int id);
 
     /// <summary>
+    /// Heals a task whose <c>Planning.RelatedEFormId</c> or open cases were left on an older eForm
+    /// than <c>AreaRule.EformId</c> (tasks edited before #1114). Sets the Planning to the task's
+    /// eForm and, for an ACTIVE task only, re-points the open, unanswered occurrences through
+    /// <c>IEventDeployService.RepairEformForOpenOccurrencesAsync</c>. Completed or answered cases
+    /// keep their eForm. Refused when the task's eForm is missing or removed.
+    /// </summary>
+    Task<OperationResult> RepairEformMismatch(int areaRulePlanningId);
+
+    /// <summary>
     /// Same DB soft-deletes as <see cref="DeleteTask"/>, but retracts the SDK
     /// cases fire-and-forget so the call returns immediately even when
     /// core.CaseDelete blocks (dev has no eform-core consumer). Used by the

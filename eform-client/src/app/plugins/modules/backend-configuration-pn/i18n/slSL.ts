@@ -1303,4 +1303,8 @@ export const slSL = {
   AdhocAsap: 'Čim prej',
   AdhocSourceControl: 'Nadaljnji ukrep iz pregleda',
   AdhocSourceNotAvailable: 'ni na voljo',
+  EformDiagnosticsCase: 'eForm v primeru',
+  EformDiagnosticsTask: 'Naloga',
+  EformDiagnosticsPlanning: 'Načrtovanje',
+  EformDiagnosticsRepair: 'Popravi eForm',
 };

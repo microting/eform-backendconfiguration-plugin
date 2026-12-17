@@ -1,0 +1,1750 @@
+[
+  {
+    "E2EId": "backend-configuration-pn-properties",
+    "Link": "/plugins/backend-configuration-pn/properties",
+    "Name": "Properties",
+    "Type": 1,
+    "Position": 9,
+    "MenuTemplate": {
+      "Name": "Properties",
+      "DefaultLink": "/plugins/backend-configuration-pn/properties",
+      "E2EId": "backend-configuration-pn-properties",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Properties",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Eigenschaften",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Ejendomme",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Властивості",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Properties",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Eigenschaften",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Ejendomme",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Властивості",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-property-workers",
+    "Link": "/plugins/backend-configuration-pn/property-workers",
+    "Name": "Workers",
+    "Type": 1,
+    "Position": 8,
+    "MenuTemplate": {
+      "Name": "Workers",
+      "DefaultLink": "/plugins/backend-configuration-pn/property-workers",
+      "E2EId": "backend-configuration-pn-property-workers",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Workers",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Mitarbeiter",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Medarbejdere",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Працівники",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Workers",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Mitarbeiter",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Medarbejdere",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Працівники",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-task-management",
+    "Link": "/plugins/backend-configuration-pn/task-management",
+    "Name": "Task management",
+    "Type": 1,
+    "Position": 5,
+    "MenuTemplate": {
+      "Name": "Task management",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-management",
+      "E2EId": "backend-configuration-pn-task-management",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Ad-hoc-tasks",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Ad-hoc-Aufgaben",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Ad-hoc-opgaver",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Адміністративні завдання",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Ad-hoc-tasks",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Ad-hoc-Aufgaben",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Forefaldende opgaver",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Адміністративні завдання",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-reportsv2",
+    "Link": "/plugins/backend-configuration-pn/reportsv2",
+    "Name": "Reports",
+    "Type": 1,
+    "Position": 1,
+    "MenuTemplate": {
+      "Name": "Reports",
+      "DefaultLink": "/plugins/backend-configuration-pn/reportsv2",
+      "E2EId": "backend-configuration-pn-reportsv2",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Reports",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Berichte",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Rapporter",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Звіти",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Reports",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Berichte",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Rapporter",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Звіти",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-documents",
+    "Link": "/plugins/backend-configuration-pn/documents",
+    "Name": "Documents",
+    "Type": 1,
+    "Position": 7,
+    "MenuTemplate": {
+      "Name": "Documents",
+      "DefaultLink": "/plugins/backend-configuration-pn/documents",
+      "E2EId": "backend-configuration-pn-documents",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Word-documents",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Word-dokumente",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Word-dokumenter",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Word-документи",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Word-documents",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Word-dokumente",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Word-dokumenter",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Word-документи",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-files",
+    "Link": "/plugins/backend-configuration-pn/files",
+    "Name": "PDF-archive",
+    "Type": 1,
+    "Position": 6,
+    "MenuTemplate": {
+      "Name": "PDF-archive",
+      "DefaultLink": "/plugins/backend-configuration-pn/files",
+      "E2EId": "backend-configuration-pn-files",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "PDF-archive",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "PDF-arkiv",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "PDF-arkiv",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "PDF-архів",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "PDF-archive",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "PDF-arkiv",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "PDF-arkiv",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "PDF-архів",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-task-tracker",
+    "Link": "/plugins/backend-configuration-pn/task-tracker",
+    "Name": "Active planned tasks",
+    "Type": 1,
+    "Position": 4,
+    "MenuTemplate": {
+      "Name": "Active planned tasks",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-tracker",
+      "E2EId": "backend-configuration-pn-task-tracker",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Active planned tasks",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Aktive geplante Aufgaben",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Aktive planlagte opgaver",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Активні заплановані завдання",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Task tracker",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Aufgabenverfolgung",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Aktive planlagte opgaver",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Відстежувач завдань",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-task-wizard",
+    "Link": "/plugins/backend-configuration-pn/task-wizard",
+    "Name": "All planned tasks",
+    "Type": 1,
+    "Position": 2,
+    "MenuTemplate": {
+      "Name": "All planned tasks",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-wizard",
+      "E2EId": "backend-configuration-pn-task-wizard",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "All planned tasks",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Alle geplanten Aufgaben",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Alle planlagte opgaver",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Всі заплановані завдання",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "All planned tasks",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Alle geplanten Aufgaben",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Alle planlagte opgaver",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Всі заплановані завдання",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-calendar-task-list",
+    "Link": "/plugins/backend-configuration-pn/calendar-task-list",
+    "Name": "Tasks and actions",
+    "Type": 1,
+    "Position": 3,
+    "MenuTemplate": {
+      "Name": "Tasks and actions",
+      "DefaultLink": "/plugins/backend-configuration-pn/calendar-task-list",
+      "E2EId": "backend-configuration-pn-calendar-task-list",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Tasks and actions",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Aufgaben und Aktionen",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Opgaver og handlinger",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Завдання та дії",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Tasks and actions",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Aufgaben und Aktionen",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Opgaver og handlinger",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Завдання та дії",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-statistics",
+    "Link": "/plugins/backend-configuration-pn/statistics",
+    "Name": "Dashboard",
+    "Type": 1,
+    "Position": 0,
+    "MenuTemplate": {
+      "Name": "Dashboard",
+      "DefaultLink": "/plugins/backend-configuration-pn/statistics",
+      "E2EId": "backend-configuration-pn-statistics",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Dashboard",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Ûberblick",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Overblik",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Дашборд",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Dashboard",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Ûberblick",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Overblik",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Дашборд",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-google-drive-accounts",
+    "Link": "/plugins/backend-configuration-pn/google-drive-accounts",
+    "Name": "Connected Google Drive accounts",
+    "Type": 1,
+    "Position": 10,
+    "MenuTemplate": {
+      "Name": "Connected Google Drive accounts",
+      "DefaultLink": "/plugins/backend-configuration-pn/google-drive-accounts",
+      "E2EId": "backend-configuration-pn-google-drive-accounts",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Connected Google Drive accounts",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Verbundene Google Drive-Konten",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Tilsluttede Google Drive-konti",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Підключені облікові записи Google Drive",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Connected Google Drive accounts",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Verbundene Google Drive-Konten",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Tilsluttede Google Drive-konti",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Підключені облікові записи Google Drive",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-task-list",
+    "Link": "/plugins/backend-configuration-pn/task-list",
+    "Name": "Task list",
+    "Type": 1,
+    "Position": 11,
+    "MenuTemplate": {
+      "Name": "Task list",
+      "DefaultLink": "/plugins/backend-configuration-pn/task-list",
+      "E2EId": "backend-configuration-pn-task-list",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Task list",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Aufgabenliste",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Opgaveliste",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Список завдань",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Task list",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Aufgabenliste",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Opgaveliste",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Список завдань",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-reports",
+    "Link": "/plugins/backend-configuration-pn/reports",
+    "Name": "Reports v1",
+    "Type": 1,
+    "Position": 9,
+    "MenuTemplate": {
+      "Name": "Reports v1",
+      "DefaultLink": "/plugins/backend-configuration-pn/reports",
+      "E2EId": "backend-configuration-pn-reports",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Reports v1",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Berichte v1",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Rapporter v1",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Звіти v1",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Reports v1",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Berichte v1",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Rapporter v1",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Звіти v1",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-adhoc",
+    "Link": "/plugins/backend-configuration-pn/adhoc-tasks",
+    "Name": "Adhoc overview",
+    "Type": 1,
+    "Position": 12,
+    "MenuTemplate": {
+      "Name": "Adhoc overview",
+      "DefaultLink": "/plugins/backend-configuration-pn/adhoc-tasks",
+      "E2EId": "backend-configuration-pn-adhoc",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Adhoc overview",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Adhoc-Übersicht",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Adhoc overblik",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Огляд спеціальних завдань",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Adhoc overview",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Adhoc-Übersicht",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Adhoc overblik",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Огляд спеціальних завдань",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-compliance-report",
+    "Link": "/plugins/backend-configuration-pn/compliance-report",
+    "Name": "Compliance",
+    "Type": 1,
+    "Position": 13,
+    "MenuTemplate": {
+      "Name": "Compliance",
+      "DefaultLink": "/plugins/backend-configuration-pn/compliance-report",
+      "E2EId": "backend-configuration-pn-compliance-report",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Compliance",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Überwachung",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Compliance",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Відповідність",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Compliance",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Überwachung",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Compliance",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Відповідність",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  },
+  {
+    "E2EId": "backend-configuration-pn-tail-bite",
+    "Link": "",
+    "Name": "Dropdown",
+    "Type": 3,
+    "Position": 14,
+    "MenuTemplate": null,
+    "Translations": [
+      {
+        "Name": "Tail biting",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Schwanzbeißen",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Halebid",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Кусання хвостів",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": [
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-overview",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/overview",
+        "Name": "Overview",
+        "Type": 1,
+        "Position": 0,
+        "MenuTemplate": {
+          "Name": "Overview",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/overview",
+          "E2EId": "backend-configuration-pn-tail-bite-overview",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Overview",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Überblick",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Overblik",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Огляд",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Overview",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Überblick",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Overblik",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Огляд",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-outbreaks",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/outbreaks",
+        "Name": "Outbreaks",
+        "Type": 1,
+        "Position": 1,
+        "MenuTemplate": {
+          "Name": "Outbreaks",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/outbreaks",
+          "E2EId": "backend-configuration-pn-tail-bite-outbreaks",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Outbreaks",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Ausbrüche",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Udbrud",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Спалахи",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Outbreaks",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Ausbrüche",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Udbrud",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Спалахи",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-registrations",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/registrations",
+        "Name": "Registrations",
+        "Type": 1,
+        "Position": 2,
+        "MenuTemplate": {
+          "Name": "Registrations",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/registrations",
+          "E2EId": "backend-configuration-pn-tail-bite-registrations",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Registrations",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Registrierungen",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Registreringer",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Реєстрації",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Registrations",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Registrierungen",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Registreringer",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Реєстрації",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-locations",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/locations",
+        "Name": "Locations and QR",
+        "Type": 1,
+        "Position": 3,
+        "MenuTemplate": {
+          "Name": "Locations and QR",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/locations",
+          "E2EId": "backend-configuration-pn-tail-bite-locations",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Locations and QR",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Standorte und QR",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Lokationer og QR",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Локації та QR",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Locations and QR",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Standorte und QR",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Lokationer og QR",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Локації та QR",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-rules",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/rules",
+        "Name": "Outbreak rules",
+        "Type": 1,
+        "Position": 4,
+        "MenuTemplate": {
+          "Name": "Outbreak rules",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/rules",
+          "E2EId": "backend-configuration-pn-tail-bite-rules",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Outbreak rules",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Ausbruchsregeln",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Udbrudsregler",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Правила спалахів",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Outbreak rules",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Ausbruchsregeln",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Udbrudsregler",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Правила спалахів",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-action-types",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/action-types",
+        "Name": "Action types",
+        "Type": 1,
+        "Position": 5,
+        "MenuTemplate": {
+          "Name": "Action types",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/action-types",
+          "E2EId": "backend-configuration-pn-tail-bite-action-types",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Action types",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Maßnahmenarten",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Handlingstyper",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Типи дій",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Action types",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Maßnahmenarten",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Handlingstyper",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Типи дій",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-tail-bite-reports",
+        "Link": "/plugins/backend-configuration-pn/tail-bite/reports",
+        "Name": "Reports",
+        "Type": 1,
+        "Position": 6,
+        "MenuTemplate": {
+          "Name": "Reports",
+          "DefaultLink": "/plugins/backend-configuration-pn/tail-bite/reports",
+          "E2EId": "backend-configuration-pn-tail-bite-reports",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Reports",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Berichte",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Rapporter",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Звіти",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Reports",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Berichte",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Rapporter",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Звіти",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      }
+    ]
+  },
+  {
+    "E2EId": "backend-configuration-pn-chemicals",
+    "Link": "",
+    "Name": "Dropdown",
+    "Type": 3,
+    "Position": 15,
+    "MenuTemplate": null,
+    "Translations": [
+      {
+        "Name": "Chemicals",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Chemikalien",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Kemi",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Хімікати",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": [
+      {
+        "E2EId": "backend-configuration-pn-chemicals-inventory",
+        "Link": "/plugins/backend-configuration-pn/chemicals/inventory",
+        "Name": "Inventory",
+        "Type": 1,
+        "Position": 0,
+        "MenuTemplate": {
+          "Name": "Inventory",
+          "DefaultLink": "/plugins/backend-configuration-pn/chemicals/inventory",
+          "E2EId": "backend-configuration-pn-chemicals-inventory",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Inventory",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Bestand",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Beholdning",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Запаси",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Inventory",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Bestand",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Beholdning",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Запаси",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-chemicals-locations",
+        "Link": "/plugins/backend-configuration-pn/chemicals/locations",
+        "Name": "Locations",
+        "Type": 1,
+        "Position": 1,
+        "MenuTemplate": {
+          "Name": "Locations",
+          "DefaultLink": "/plugins/backend-configuration-pn/chemicals/locations",
+          "E2EId": "backend-configuration-pn-chemicals-locations",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Locations",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Standorte",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Lokationer",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Локації",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Locations",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Standorte",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Lokationer",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Локації",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-chemicals-permissions",
+        "Link": "/plugins/backend-configuration-pn/chemicals/permissions",
+        "Name": "Permissions",
+        "Type": 1,
+        "Position": 2,
+        "MenuTemplate": {
+          "Name": "Permissions",
+          "DefaultLink": "/plugins/backend-configuration-pn/chemicals/permissions",
+          "E2EId": "backend-configuration-pn-chemicals-permissions",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Permissions",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Berechtigungen",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Rettigheder",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Дозволи",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Permissions",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Berechtigungen",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Rettigheder",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Дозволи",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-chemicals-settings",
+        "Link": "/plugins/backend-configuration-pn/chemicals/settings",
+        "Name": "Settings",
+        "Type": 1,
+        "Position": 3,
+        "MenuTemplate": {
+          "Name": "Settings",
+          "DefaultLink": "/plugins/backend-configuration-pn/chemicals/settings",
+          "E2EId": "backend-configuration-pn-chemicals-settings",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "Settings",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Einstellungen",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Indstillinger",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Налаштування",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "Settings",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Einstellungen",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Indstillinger",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Налаштування",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      },
+      {
+        "E2EId": "backend-configuration-pn-chemicals-history",
+        "Link": "/plugins/backend-configuration-pn/chemicals/history",
+        "Name": "History",
+        "Type": 1,
+        "Position": 4,
+        "MenuTemplate": {
+          "Name": "History",
+          "DefaultLink": "/plugins/backend-configuration-pn/chemicals/history",
+          "E2EId": "backend-configuration-pn-chemicals-history",
+          "Permissions": [],
+          "Translations": [
+            {
+              "Name": "History",
+              "LocaleName": "en-US",
+              "Language": "English"
+            },
+            {
+              "Name": "Verlauf",
+              "LocaleName": "de-DE",
+              "Language": "German"
+            },
+            {
+              "Name": "Historik",
+              "LocaleName": "da",
+              "Language": "Danish"
+            },
+            {
+              "Name": "Історія",
+              "LocaleName": "uk-UA",
+              "Language": "Ukrainian"
+            }
+          ]
+        },
+        "Translations": [
+          {
+            "Name": "History",
+            "LocaleName": "en-US",
+            "Language": "English"
+          },
+          {
+            "Name": "Verlauf",
+            "LocaleName": "de-DE",
+            "Language": "German"
+          },
+          {
+            "Name": "Historik",
+            "LocaleName": "da",
+            "Language": "Danish"
+          },
+          {
+            "Name": "Історія",
+            "LocaleName": "uk-UA",
+            "Language": "Ukrainian"
+          }
+        ],
+        "IsInternalLink": false,
+        "BadgeUrl": null,
+        "ChildItems": []
+      }
+    ]
+  },
+  {
+    "E2EId": "backend-configuration-pn-notifications",
+    "Link": "/plugins/backend-configuration-pn/notifications",
+    "Name": "Notifications",
+    "Type": 1,
+    "Position": 16,
+    "MenuTemplate": {
+      "Name": "Notifications",
+      "DefaultLink": "/plugins/backend-configuration-pn/notifications",
+      "E2EId": "backend-configuration-pn-notifications",
+      "Permissions": [],
+      "Translations": [
+        {
+          "Name": "Notifications",
+          "LocaleName": "en-US",
+          "Language": "English"
+        },
+        {
+          "Name": "Benachrichtigungen",
+          "LocaleName": "de-DE",
+          "Language": "German"
+        },
+        {
+          "Name": "Notifikationer",
+          "LocaleName": "da",
+          "Language": "Danish"
+        },
+        {
+          "Name": "Сповіщення",
+          "LocaleName": "uk-UA",
+          "Language": "Ukrainian"
+        }
+      ]
+    },
+    "Translations": [
+      {
+        "Name": "Notifications",
+        "LocaleName": "en-US",
+        "Language": "English"
+      },
+      {
+        "Name": "Benachrichtigungen",
+        "LocaleName": "de-DE",
+        "Language": "German"
+      },
+      {
+        "Name": "Notifikationer",
+        "LocaleName": "da",
+        "Language": "Danish"
+      },
+      {
+        "Name": "Сповіщення",
+        "LocaleName": "uk-UA",
+        "Language": "Ukrainian"
+      }
+    ],
+    "IsInternalLink": false,
+    "BadgeUrl": null,
+    "ChildItems": []
+  }
+]

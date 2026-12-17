@@ -1303,4 +1303,8 @@ export const lvLV = {
   AdhocAsap: 'Pēc iespējas ātrāk',
   AdhocSourceControl: 'Pēcpārbaudes darbība',
   AdhocSourceNotAvailable: 'nav pieejams',
+  EformDiagnosticsCase: 'eForm lietā',
+  EformDiagnosticsTask: 'Uzdevums',
+  EformDiagnosticsPlanning: 'Plānošana',
+  EformDiagnosticsRepair: 'Labot eForm',
 };

@@ -10,8 +10,10 @@ import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {By} from '@angular/platform-browser';
 import {NgFor, NgIf} from '@angular/common';
 import {TranslateModule, TranslatePipe} from '@ngx-translate/core';
-import {of} from 'rxjs';
+import {BehaviorSubject, of} from 'rxjs';
+import {Store} from '@ngrx/store';
 import {EFormService} from 'src/app/common/services';
+import {selectCurrentUserIsFirstUser} from 'src/app/state';
 import {
   CalendarCompleteEventModalComponent,
   CalendarCompleteEventModalData,
@@ -21,6 +23,7 @@ import {
   BackendConfigurationPnCompliancesService,
   BackendConfigurationPnCalendarService,
   BackendConfigurationPnPropertiesService,
+  BackendConfigurationPnTaskWizardService,
 } from '../../../../services';
 
 /**
@@ -62,9 +65,18 @@ describe('CalendarCompleteEventModalComponent', () => {
   const compliancesService = {getCase: vi.fn(), updateCaseFromCalendar: vi.fn()};
   const eFormService = {getSingle: vi.fn()};
   const casesService = {updateCase: vi.fn()};
+  const taskWizardService = {repairEformMismatch: vi.fn()};
+  const isFirstUser$ = new BehaviorSubject<boolean>(false);
+  const store = {
+    select: vi.fn().mockImplementation((selector) => {
+      if (selector === selectCurrentUserIsFirstUser) { return isFirstUser$; }
+      throw new Error('the modal only reads selectCurrentUserIsFirstUser');
+    }),
+  };
 
   async function setup(data: Partial<CalendarCompleteEventModalData> = {}, assignedSiteId: number | null = null) {
     vi.clearAllMocks();
+    isFirstUser$.next(false);
     propertiesService.getLinkedSites.mockReturnValue(of({success: true, model: WORKERS}));
     // Stop the chain right after the worker list loads: this suite is about
     // grouping and gating, not the case-loading pipeline. With an assignedSiteId,
@@ -87,6 +99,8 @@ describe('CalendarCompleteEventModalComponent', () => {
         {provide: BackendConfigurationPnCompliancesService, useValue: compliancesService},
         {provide: EFormService, useValue: eFormService},
         {provide: BackendConfigurationPnCasesService, useValue: casesService},
+        {provide: BackendConfigurationPnTaskWizardService, useValue: taskWizardService},
+        {provide: Store, useValue: store},
         {
           provide: MAT_DIALOG_DATA,
           useValue: {
@@ -399,6 +413,102 @@ describe('CalendarCompleteEventModalComponent', () => {
       component.replyElement.doneAt = tomorrow;
 
       expect(component.canSave).toBe(false);
+    });
+  });
+  /**
+   * The eForm-mismatch diagnostic line. A task stores its eForm on the AreaRule (what the task
+   * shows) and on the items-planning Planning (what the scheduler creates new cases from); tasks
+   * edited before #1114 kept the Planning on the old eForm, so the case opened here can be on a
+   * removed checklist. The first user sees all three ids and can repair a mismatch in place.
+   */
+  describe('eForm diagnostic line', () => {
+    const matching = {
+      sdkCaseId: 10, templateId: 178, propertyId: 5, complianceId: 30, assignedSiteId: null,
+      deadline: '2026-08-19T00:00:00.000Z', eventStart: '2026-08-19T09:00:00.000Z',
+      caseEformName: 'Kontrol', taskEformId: 178, planningEformId: 178,
+    };
+    const mismatched = {...matching, templateId: 102, caseEformName: 'Gammel kontrol', planningEformId: 102};
+
+    async function setupPrepared(model: any, firstUser: boolean) {
+      await setup();
+      // setup()'s own ngOnInit ran against a failing prepare, which closes the dialog.
+      dialogRef.close.mockClear();
+      isFirstUser$.next(firstUser);
+      calendarService.prepareComplete.mockReturnValue(of({success: true, model}));
+      eFormService.getSingle.mockReturnValue(of({success: true, model: {id: model.templateId}}));
+      compliancesService.getCase.mockReturnValue(
+        of({success: true, model: {id: model.sdkCaseId, label: 'L', elementList: []}}));
+      component.ngOnInit();
+      fixture.detectChanges();
+    }
+
+    const line = () => fixture.debugElement.query(By.css('#completeEformDiagnostics'));
+    const repairButton = () => fixture.debugElement.query(By.css('#completeRepairEformBtn'));
+
+    it('is hidden for a user who is not the first user', async () => {
+      await setupPrepared(mismatched, false);
+
+      expect(line()).toBeNull();
+      expect(repairButton()).toBeNull();
+    });
+
+    it('is a muted line without a warning when the case, task and planning agree', async () => {
+      await setupPrepared(matching, true);
+
+      const el: HTMLElement = line().nativeElement;
+      expect(el.textContent).toContain('178');
+      expect(el.textContent).toContain('Kontrol');
+      expect(el.classList).toContain('calendar-complete-event-modal__eform-diagnostics');
+      expect(el.classList).not.toContain('calendar-complete-event-modal__eform-diagnostics--mismatch');
+      expect(component.eformMismatch).toBe(false);
+      expect(repairButton()).toBeNull();
+    });
+
+    it('shows a warning and the repair button when the ids differ', async () => {
+      await setupPrepared(mismatched, true);
+
+      const el: HTMLElement = line().nativeElement;
+      expect(component.eformMismatch).toBe(true);
+      expect(el.classList).toContain('calendar-complete-event-modal__eform-diagnostics--mismatch');
+      expect(el.textContent).toContain('102');
+      expect(el.textContent).toContain('Gammel kontrol');
+      expect(el.textContent).toContain('178');
+      expect(repairButton()).not.toBeNull();
+    });
+
+    it('repairs through the task-wizard service and reloads the dialog on the right eForm', async () => {
+      await setupPrepared(mismatched, true);
+      taskWizardService.repairEformMismatch.mockReturnValue(of({success: true, message: 'repaired'}));
+      calendarService.prepareComplete.mockClear();
+      eFormService.getSingle.mockClear();
+      compliancesService.getCase.mockClear();
+      calendarService.prepareComplete.mockReturnValue(of({success: true, model: {...matching, sdkCaseId: 11}}));
+      eFormService.getSingle.mockReturnValue(of({success: true, model: {id: 178}}));
+      compliancesService.getCase.mockReturnValue(of({success: true, model: {id: 11, label: 'L', elementList: []}}));
+
+      repairButton().nativeElement.click();
+      fixture.detectChanges();
+
+      expect(taskWizardService.repairEformMismatch).toHaveBeenCalledWith(1);
+      expect(calendarService.prepareComplete).toHaveBeenCalledWith(1, null, '2026-08-19', undefined);
+      expect(eFormService.getSingle).toHaveBeenCalledWith(178);
+      expect(compliancesService.getCase).toHaveBeenCalledWith(11, 178);
+      expect(component.prepared?.templateId).toBe(178);
+      expect(component.eformMismatch).toBe(false);
+      expect(repairButton()).toBeNull();
+      expect(dialogRef.close).not.toHaveBeenCalled();
+    });
+
+    it('keeps the dialog as it was when the repair fails', async () => {
+      await setupPrepared(mismatched, true);
+      taskWizardService.repairEformMismatch.mockReturnValue(of({success: false, message: 'nope'}));
+      calendarService.prepareComplete.mockClear();
+
+      repairButton().nativeElement.click();
+
+      expect(calendarService.prepareComplete).not.toHaveBeenCalled();
+      expect(component.prepared?.templateId).toBe(102);
+      expect(component.isRepairingEform).toBe(false);
     });
   });
 });

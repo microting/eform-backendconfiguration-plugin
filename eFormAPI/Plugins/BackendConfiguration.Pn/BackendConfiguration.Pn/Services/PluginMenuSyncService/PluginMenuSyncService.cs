@@ -250,6 +250,88 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     }
 
     /// <summary>
+    /// Makes sure the root link <paramref name="entry"/> is in the menu, visible to <paramref name="securityGroupName"/>
+    /// only. When no menu item has the entry's E2EId, the item and its MenuItemSecurityGroup row are created in one
+    /// transaction, at the end of the root menu, so the row never exists without its group (not even until the next
+    /// restart). A MenuTemplate the tenant already has for it is reused: the template is the "offered once" marker, so
+    /// <see cref="Run"/> would skip the entry, and it can be left over from a half-done removal or the host's
+    /// startup template pass. An existing item is left as it is. Throws when the security group is missing; nothing
+    /// is written then.
+    /// </summary>
+    /// <param name="pluginId">The plugin's EformPlugins row id (the templates' EformPluginId).</param>
+    public void EnsureAdminOnlyLink(int pluginId, PluginMenuItemModel entry, string securityGroupName = AdminSecurityGroupName)
+    {
+        if (entry.Type != MenuItemTypeEnum.Link)
+        {
+            throw new ArgumentException("Only a link can be made admin only", nameof(entry));
+        }
+
+        InTransaction(() =>
+        {
+            if (dbContext.MenuItems.Any(x => x.E2EId == entry.E2EId))
+            {
+                return [];
+            }
+
+            var groupId = dbContext.SecurityGroups
+                              .Where(x => x.Name == securityGroupName)
+                              .OrderBy(x => x.Id)
+                              .Select(x => (int?)x.Id)
+                              .FirstOrDefault()
+                          ?? throw new InvalidOperationException($"No \"{securityGroupName}\" security group");
+            var template = dbContext.MenuTemplates
+                               .Where(x => x.E2EId == entry.MenuTemplate.E2EId && x.EformPluginId == pluginId)
+                               .OrderBy(x => x.Id)
+                               .FirstOrDefault()
+                           ?? AddTemplate(entry.MenuTemplate, pluginId);
+            var item = new MenuItem
+            {
+                Name = entry.Name,
+                E2EId = entry.E2EId,
+                Link = entry.Link,
+                Type = MenuItemTypeEnum.Link,
+                Position = NextRootPosition(),
+                MenuTemplate = template,
+                Translations = entry.Translations.Select(ToItemTranslation).ToList()
+            };
+            item.MenuItemSecurityGroups.Add(new MenuItemSecurityGroup { SecurityGroupId = groupId });
+            dbContext.MenuItems.Add(item);
+            dbContext.SaveChanges();
+            return [entry.E2EId];
+        }).ForEach(e2eId => Console.WriteLine($"PluginMenuSync added admin-only menu item {e2eId}"));
+    }
+
+    /// <summary>
+    /// Deletes every menu item with <paramref name="e2eId"/> and every MenuTemplate with it, with their translations,
+    /// security-group and permission rows, in one transaction. Without the template the host's menu editor no longer
+    /// offers the entry. Nothing to delete is not an error.
+    /// </summary>
+    public void RemoveLink(string e2eId)
+    {
+        InTransaction(() =>
+        {
+            var templateIds = dbContext.MenuTemplates.Where(x => x.E2EId == e2eId).Select(x => x.Id).ToList();
+            // Also an item made from the template that carries another E2EId.
+            var itemIds = dbContext.MenuItems
+                .Where(x => x.E2EId == e2eId || (x.MenuTemplateId != null && templateIds.Contains(x.MenuTemplateId.Value)))
+                .Select(x => x.Id)
+                .ToList();
+            if (itemIds.Count == 0 && templateIds.Count == 0)
+            {
+                return [];
+            }
+
+            dbContext.MenuItemSecurityGroups.Where(x => itemIds.Contains(x.MenuItemId)).ExecuteDelete();
+            dbContext.MenuItemTranslations.Where(x => itemIds.Contains(x.MenuItemId)).ExecuteDelete();
+            dbContext.MenuItems.Where(x => itemIds.Contains(x.Id)).ExecuteDelete();
+            dbContext.MenuTemplateTranslations.Where(x => templateIds.Contains(x.MenuTemplateId)).ExecuteDelete();
+            dbContext.MenuTemplatePermissions.Where(x => templateIds.Contains(x.MenuTemplateId)).ExecuteDelete();
+            dbContext.MenuTemplates.Where(x => templateIds.Contains(x.Id)).ExecuteDelete();
+            return [e2eId];
+        }).ForEach(id => Console.WriteLine($"PluginMenuSync removed menu entry {id}"));
+    }
+
+    /// <summary>
     /// Inserts the marker row unless one exists, in one statement: PluginConfigurationValues.Name has no unique index,
     /// and a duplicate name makes BasePn's PluginConfigurationProvider throw at load (same pattern as
     /// CalendarConfigurationBackfillService).
