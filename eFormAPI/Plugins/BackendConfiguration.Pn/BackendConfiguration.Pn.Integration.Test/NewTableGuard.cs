@@ -8,7 +8,10 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 /// This fixture has no namespace, so NUnit runs it once around the whole assembly. It listens to every command
 /// Entity Framework sends and records those that name a part 3 table, unless the test that sent it belongs to part 3
 /// itself (namespace <c>BackendConfiguration.Pn.Integration.Test.ControlSets</c>), to part 2's switch-on tests (by
-/// name prefix), or the command carries the tag <c>control-cleanup-probe</c>. At the end of the run it fails with
+/// name prefix), or the command carries the tag <c>control-cleanup-probe</c>. Schema DDL from migrations (CREATE or
+/// DROP TABLE, CREATE or DROP INDEX, ALTER TABLE without a SELECT, and plain statements on <c>__EFMigrationsHistory</c> that name no part 3 table) is not tenant access,
+/// because every upgrading tenant runs the same migrations; a command is exempt only if EVERY statement in it is such
+/// DDL, so a batch that also reads or writes a part 3 table is still reported. At the end of the run it fails with
 /// the offending tests and statements. It touches no existing test and no base class.
 /// </summary>
 [SetUpFixture]
@@ -29,6 +32,21 @@ public sealed class NewTableGuard
         + "|ControlRolloutRuns|ControlRolloutRunVersions|ControlTaskLinks|ControlTaskLinkVersions"
         + "|ControlTemplateDrafts|ControlTemplateDraftVersions|ControlOwnPointForms|ControlOwnPointFormVersions)"
         + "(?![A-Za-z0-9_])", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex SchemaDdl = new(
+        @"^(CREATE\s+(UNIQUE\s+)?(TABLE|INDEX)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX))(?![A-Za-z0-9_])",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex HistoryStatement = new(
+        @"^(INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+`?__EFMigrationsHistory`?(?![A-Za-z0-9_])"
+        + @"|^SELECT\b[^;]*?\bFROM\s+`?__EFMigrationsHistory`?(?![A-Za-z0-9_])",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+
+    private static readonly Regex SelectKeyword = new(
+        @"\bSELECT\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex LeadingNoise = new(
+        @"^(\s+|--(?=\s|$)[^\n]*(\n|$)|#[^\n]*(\n|$)|/\*(?!!).*?\*/)+", RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly ConcurrentQueue<Offence> Found = new();
     private static readonly AsyncLocal<string?> ClassOverride = new();
@@ -81,11 +99,23 @@ public sealed class NewTableGuard
     {
         if (!NewTable.IsMatch(commandText)) return false;
         if (commandText.Contains(CleanupProbeTag, StringComparison.Ordinal)) return false;
+        if (commandText.Split(';').All(IsSchemaStatement)) return false;
         testClass ??= "";
         var lastDot = testClass.LastIndexOf('.');
         var ns = lastDot < 0 ? "" : testClass[..lastDot];
         var name = testClass[(lastDot + 1)..];
         return ns != PartThreeNamespace && !PartTwoPrefixes.Any(x => name.StartsWith(x, StringComparison.Ordinal));
+    }
+
+    /// <summary>A statement that is empty, migration-history bookkeeping, or schema DDL. A ';' inside a string only splits it into more fragments, which can only make the guard stricter.</summary>
+    private static bool IsSchemaStatement(string statement)
+    {
+        var body = LeadingNoise.Replace(statement, "").TrimEnd();
+        if (body.Length == 0) return true;
+        // MySQL executable comments (/*!...*/) are not stripped above, so they can never hide a statement here.
+        if (HistoryStatement.IsMatch(body)) return !NewTable.IsMatch(body);
+        // CREATE TABLE ... [AS] SELECT reads a table, so a SELECT anywhere makes it more than schema DDL.
+        return SchemaDdl.IsMatch(body) && !SelectKeyword.IsMatch(body);
     }
 
     private static void Observe(string commandText)
