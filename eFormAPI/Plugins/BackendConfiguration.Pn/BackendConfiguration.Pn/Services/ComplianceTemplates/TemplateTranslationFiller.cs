@@ -81,6 +81,7 @@ public class TemplateTranslationFiller(IServiceProvider serviceProvider, ILogger
             _hasOverride ? _translatorOverride : ResolveTranslator(), logger);
         var translated = 0;
         var fellBack = 0;
+        var untranslated = 0;
 
         // Decides one text of one target language: whether to write, and what.
         async Task<(bool Write, string? Value)> Decide(ControlTextKind kind, int subjectId, Target target,
@@ -107,6 +108,11 @@ public class TemplateTranslationFiller(IServiceProvider serviceProvider, ILogger
             {
                 translated++;
                 return (true, result);
+            }
+
+            if (translator.Available)
+            {
+                untranslated++;
             }
 
             if (rowExists)
@@ -271,7 +277,7 @@ public class TemplateTranslationFiller(IServiceProvider serviceProvider, ILogger
             }
         }
 
-        return new TemplateTranslationResult(translated, fellBack, translator.Stopped);
+        return new TemplateTranslationResult(translated, fellBack, translator.Stopped) { Untranslated = untranslated };
     }
 
     /// <summary>

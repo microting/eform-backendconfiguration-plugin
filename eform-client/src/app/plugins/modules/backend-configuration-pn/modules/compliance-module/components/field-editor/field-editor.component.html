@@ -1,0 +1,112 @@
+<div class="d-flex flex-column gap-12" [id]="idPrefix">
+  @if (field.retired) {
+    <div>
+      <span class="badge badge-neutral" [id]="idPrefix + 'Retired'">{{ 'Compliance module: retired' | translate }}</span>
+    </div>
+  }
+
+  <div class="d-flex flex-wrap align-items-end gap-12">
+    <div class="field">
+      <label [for]="idPrefix + 'Type'">{{ 'Compliance module: Field type' | translate }}</label>
+      <select [id]="idPrefix + 'Type'" [disabled]="typeLocked"
+              [ngModel]="field.fieldType" (ngModelChange)="onTypeChange($event)">
+        @for (type of fieldTypes; track type) {
+          <option [ngValue]="type">{{ fieldTypeLabels[type] | translate }}</option>
+        }
+      </select>
+    </div>
+    <div class="field flex-grow-1">
+      <label [for]="idPrefix + 'Label'">{{ 'Compliance module: Text' | translate }}</label>
+      <input type="text" [id]="idPrefix + 'Label'" maxlength="250" [disabled]="locked" [(ngModel)]="text().label">
+    </div>
+    <mat-checkbox [id]="idPrefix + 'Required'" [disabled]="locked" [(ngModel)]="field.required">
+      {{ 'Required' | translate }}
+    </mat-checkbox>
+    @if (!locked) {
+      <button mat-icon-button type="button" [id]="idPrefix + 'Remove'"
+              [matTooltip]="'Compliance module: Remove the field' | translate"
+              [attr.aria-label]="'Compliance module: Remove the field' | translate" (click)="remove.emit()">
+        <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
+      </button>
+    }
+  </div>
+
+  <div class="field">
+    <label [for]="idPrefix + 'Description'">{{ 'Description' | translate }}</label>
+    <textarea [id]="idPrefix + 'Description'" rows="2" [disabled]="locked" [(ngModel)]="text().description"></textarea>
+  </div>
+
+  @if (hasOptions) {
+    <div class="d-flex flex-column gap-12" [id]="idPrefix + 'Options'">
+      <span class="card-title">{{ 'Compliance module: Options' | translate }}</span>
+      @for (option of field.options; track option; let i = $index) {
+        <div class="d-flex align-items-center gap-12">
+          <div class="field flex-grow-1">
+            <input type="text" [id]="idPrefix + 'Option-' + i" maxlength="250" [disabled]="locked"
+                   [attr.aria-label]="'Compliance module: Option' | translate" [(ngModel)]="optionTextOf(option).text">
+          </div>
+          @if (!locked) {
+            <button mat-icon-button type="button" [id]="idPrefix + 'OptionRemove-' + i"
+                    [matTooltip]="'Compliance module: Remove the option' | translate"
+                    [attr.aria-label]="'Compliance module: Remove the option' | translate" (click)="removeOption(i)">
+              <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
+            </button>
+          }
+        </div>
+      }
+      @if (!locked) {
+        <div>
+          <button type="button" class="btn-quiet" [id]="idPrefix + 'OptionAdd'" (click)="addOption()">
+            {{ 'Compliance module: + Option' | translate }}
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (isNumber) {
+    <div class="d-flex flex-wrap align-items-end gap-12" [id]="idPrefix + 'Number'">
+      <div class="field">
+        <label [for]="idPrefix + 'Unit'">{{ 'Compliance module: Unit' | translate }}</label>
+        <input type="text" [id]="idPrefix + 'Unit'" maxlength="50" [disabled]="locked" [(ngModel)]="field.unitName">
+      </div>
+      <div class="field">
+        <label [for]="idPrefix + 'Min'">{{ 'Compliance module: Min' | translate }}</label>
+        <input type="text" inputmode="decimal" [id]="idPrefix + 'Min'" [disabled]="locked" [(ngModel)]="field.minValue">
+      </div>
+      <div class="field">
+        <label [for]="idPrefix + 'Max'">{{ 'Compliance module: Max' | translate }}</label>
+        <input type="text" inputmode="decimal" [id]="idPrefix + 'Max'" [disabled]="locked" [(ngModel)]="field.maxValue">
+      </div>
+      <div class="field">
+        <label [for]="idPrefix + 'Decimals'">{{ 'Compliance module: Decimals' | translate }}</label>
+        <input type="number" min="0" step="1" [id]="idPrefix + 'Decimals'" [disabled]="locked"
+               [(ngModel)]="field.decimalCount">
+      </div>
+    </div>
+  }
+
+  <div class="field">
+    <label [for]="idPrefix + 'Frequency'">{{ 'Compliance module: Show the field' | translate }}</label>
+    <select [id]="idPrefix + 'Frequency'" [disabled]="locked"
+            [ngModel]="frequencyIndex" (ngModelChange)="onFrequencyChange($event)">
+      @for (option of frequencyOptions; track $index; let i = $index) {
+        <option [ngValue]="i">{{ option.label | translate }}</option>
+      }
+    </select>
+  </div>
+
+  @if (hasConditions) {
+    <app-compliance-field-rules
+      [rules]="field.rules"
+      [fieldType]="field.fieldType"
+      [options]="answers"
+      [readOnly]="locked"
+      [idPrefix]="idPrefix + 'Rule'"
+    ></app-compliance-field-rules>
+  }
+
+  @for (error of errors; track error) {
+    <div class="alert alert--error" role="alert">{{ error | translate }}</div>
+  }
+</div>

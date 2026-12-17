@@ -1,0 +1,58 @@
+@if (conditions.length) {
+  <div class="d-flex flex-column gap-12" [id]="idPrefix + 's'">
+    <span class="card-title">{{ 'Compliance module: Conditions' | translate }}</span>
+    @for (rule of rules; track rule; let i = $index) {
+      <div class="d-flex flex-wrap align-items-end gap-12" [id]="idPrefix + '-' + i">
+        <div class="field">
+          <label [for]="idPrefix + 'Condition-' + i">{{ 'Compliance module: If the answer' | translate }}</label>
+          <select [id]="idPrefix + 'Condition-' + i" [disabled]="readOnly"
+                  [ngModel]="rule.condition" (ngModelChange)="onConditionChange(rule, $event)">
+            @for (c of conditions; track c.condition) {
+              <option [ngValue]="c.condition">{{ c.label | translate }}</option>
+            }
+          </select>
+        </div>
+        @if (testsAnswer(rule)) {
+          <div class="field">
+            <label [for]="idPrefix + 'Answer-' + i">{{ 'Compliance module: Answer' | translate }}</label>
+            <select [id]="idPrefix + 'Answer-' + i" [disabled]="readOnly" [(ngModel)]="rule.conditionValue">
+              @for (a of answers; track a.key) {
+                <option [ngValue]="a.key">{{ fieldType === 'CheckBox' ? (a.label | translate) : a.label }}</option>
+              }
+            </select>
+          </div>
+        }
+        <div class="field">
+          <label [for]="idPrefix + 'Action-' + i">{{ 'Compliance module: then' | translate }}</label>
+          <select [id]="idPrefix + 'Action-' + i" [disabled]="readOnly"
+                  [ngModel]="rule.action" (ngModelChange)="onActionChange(rule, $event)">
+            @for (a of actions; track a.action) {
+              <option [ngValue]="a.action">{{ a.label | translate }}</option>
+            }
+          </select>
+        </div>
+        @if (takesDays(rule)) {
+          <div class="field">
+            <label [for]="idPrefix + 'Days-' + i">{{ 'Compliance module: Days (1 to 365)' | translate }}</label>
+            <input type="number" [id]="idPrefix + 'Days-' + i" [min]="minDays" [max]="maxDays" step="1"
+                   [disabled]="readOnly" [ngModel]="rule.actionValue" (ngModelChange)="onDaysChange(rule, $event)">
+          </div>
+        }
+        @if (!readOnly) {
+          <button mat-icon-button type="button" [id]="idPrefix + 'Remove-' + i"
+                  [matTooltip]="'Compliance module: Remove the condition' | translate"
+                  [attr.aria-label]="'Compliance module: Remove the condition' | translate" (click)="remove(i)">
+            <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
+          </button>
+        }
+      </div>
+    }
+    @if (!readOnly) {
+      <div>
+        <button type="button" class="btn-quiet" [id]="idPrefix + 'Add'" (click)="add()">
+          {{ 'Compliance module: + Condition' | translate }}
+        </button>
+      </div>
+    }
+  </div>
+}

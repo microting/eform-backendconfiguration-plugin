@@ -302,6 +302,12 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<IComplianceModuleSwitchService, ComplianceModuleSwitchService>();
         services.AddScoped<Controllers.ComplianceModuleFilter>();
         services.AddScoped<Services.ComplianceTemplates.ITemplateTranslationFiller, Services.ComplianceTemplates.TemplateTranslationFiller>();
+        services.AddTransient<Services.ComplianceTemplates.IComplianceFormWriter, Services.ComplianceTemplates.ComplianceFormWriter>();
+        services.AddTransient<Services.ComplianceTemplates.IComplianceFolderService, Services.ComplianceTemplates.ComplianceFolderService>();
+        services.AddTransient<Services.ComplianceTemplates.IComplianceTemplateService, Services.ComplianceTemplates.ComplianceTemplateService>();
+        services.AddSingleton<Services.ComplianceTemplates.LockedTemplates.ILockedTemplateSource, Services.ComplianceTemplates.LockedTemplates.EmbeddedLockedTemplateSource>();
+        services.AddTransient<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>();
+        services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.LockedTemplates.LockedTemplateActivationStep>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
@@ -1059,6 +1065,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             SentrySdk.CaptureException(e);
         }
 
+        // Microting's locked compliance templates, published or brought up to the shipped version. With the module off
+        // (every tenant but the pilot) this is one flag read and nothing else. Wrapped: a failure must not stop the
+        // plugin from loading; the next boot, or the next switch-on, finishes the work.
+        PublishLockedTemplatesAtStartup(scope.ServiceProvider);
+
         // One-off removal of the legacy eForm chemical flow's folders, cases and
         // entity lists (flutter-chemistry spec §12). In the background: every
         // CaseDelete/EntityGroupDelete is a cloud round-trip, and startup must not
@@ -1097,6 +1108,25 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             endpoints.MapGrpcService<Services.GrpcServices.TailBiteGrpcService>();
             endpoints.MapBackendConfigurationLiveHub();
         });
+    }
+
+    /// <summary>The startup step of <see cref="Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher"/>.</summary>
+    internal static void PublishLockedTemplatesAtStartup(IServiceProvider services)
+    {
+        try
+        {
+            var result = services.GetRequiredService<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>()
+                .PublishAsync().GetAwaiter().GetResult();
+            if (result.Created + result.Updated + result.Revived > 0)
+            {
+                Console.WriteLine($"LockedTemplatePublisher: {result}");
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"LockedTemplatePublisher failed at startup: {e}");
+            SentrySdk.CaptureException(e);
+        }
     }
 
     /// <summary>

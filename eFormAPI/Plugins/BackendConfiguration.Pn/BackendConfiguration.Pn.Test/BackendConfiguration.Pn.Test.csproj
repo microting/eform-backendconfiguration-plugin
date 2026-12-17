@@ -32,6 +32,8 @@
       <None Update="TestData\settings.v1.frozen.proto" CopyToOutputDirectory="PreserveNewest" />
       <!-- The plugin's navigation menu as it was before the compliance module; with the module off it must not change. -->
       <None Update="TestData\NavigationMenu_Stable.json" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Every field key a locked template ever shipped, with its type. Append only: a key never changes type. -->
+      <None Update="TestData\LockedTemplateFieldTypes.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>
