@@ -299,6 +299,7 @@
     <ItemGroup>
       <EmbeddedResource Include="Resources\localization.json" />
       <EmbeddedResource Include="Resources\ComplianceTemplates\*.json" />
+      <EmbeddedResource Include="Resources\ComplianceSets\*.json" />
     </ItemGroup>
 
     <ItemGroup>

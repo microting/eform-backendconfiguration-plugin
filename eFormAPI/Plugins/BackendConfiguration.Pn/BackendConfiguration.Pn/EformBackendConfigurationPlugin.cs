@@ -308,6 +308,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.ComplianceTemplates.LockedTemplates.ILockedTemplateSource, Services.ComplianceTemplates.LockedTemplates.EmbeddedLockedTemplateSource>();
         services.AddTransient<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>();
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.LockedTemplates.LockedTemplateActivationStep>();
+        services.AddSingleton<Services.ComplianceControlSets.LockedSets.ILockedSetSource, Services.ComplianceControlSets.LockedSets.EmbeddedLockedSetSource>();
+        services.AddTransient<Services.ComplianceControlSets.LockedSets.LockedSetPublisher>();
+        services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceControlSets.LockedSets.LockedSetActivationStep>();
         // Shared places per property (p3s2).
         services.AddTransient<Services.ComplianceLocations.IComplianceLocationService, Services.ComplianceLocations.ComplianceLocationService>();
         // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service
@@ -1077,6 +1080,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // plugin from loading; the next boot, or the next switch-on, finishes the work.
         PublishLockedTemplatesAtStartup(scope.ServiceProvider);
 
+        // Microting's locked control sets, after the templates they name. Off: one flag read. Wrapped like the step above.
+        PublishLockedSetsAtStartup(scope.ServiceProvider);
+
         // One-off removal of the legacy eForm chemical flow's folders, cases and
         // entity lists (flutter-chemistry spec §12). In the background: every
         // CaseDelete/EntityGroupDelete is a cloud round-trip, and startup must not
@@ -1132,6 +1138,25 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         catch (Exception e)
         {
             Console.WriteLine($"LockedTemplatePublisher failed at startup: {e}");
+            SentrySdk.CaptureException(e);
+        }
+    }
+
+    /// <summary>The startup step of <see cref="Services.ComplianceControlSets.LockedSets.LockedSetPublisher"/>.</summary>
+    internal static void PublishLockedSetsAtStartup(IServiceProvider services)
+    {
+        try
+        {
+            var result = services.GetRequiredService<Services.ComplianceControlSets.LockedSets.LockedSetPublisher>()
+                .PublishAsync().GetAwaiter().GetResult();
+            if (result.Created + result.Updated > 0 || result.MissingTemplateKeys.Count > 0)
+            {
+                Console.WriteLine($"LockedSetPublisher: {result}");
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"LockedSetPublisher failed at startup: {e}");
             SentrySdk.CaptureException(e);
         }
     }
