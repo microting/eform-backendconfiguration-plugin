@@ -133,6 +133,49 @@ public class ComplianceFolderServiceTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Create_UnderLockedFolder_Answers409_NothingWritten()
+    {
+        var locked = await FolderAsync("Miljøtilsyn", locked: true);
+        var before = await BackendConfigurationPnDbContext!.ControlFolders.CountAsync();
+
+        Assert.That(await StatusOfAsync(() =>
+                Sut().CreateAsync(new ComplianceFolderCreateModel { Name = "Egen", ParentId = locked.Id })),
+            Is.EqualTo(409));
+
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await db.ControlFolders.CountAsync(), Is.EqualTo(before));
+        Assert.That(await db.ControlFolderVersions.CountAsync(x => x.Name == "Egen"), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task Move_IntoLockedFolder_Answers409_NothingWritten()
+    {
+        var locked = await FolderAsync("Miljøtilsyn", locked: true);
+        var own = await FolderAsync("Egne");
+
+        Assert.That(await StatusOfAsync(() => Sut().UpdateAsync(own.Id,
+            new ComplianceFolderUpdateModel { Name = "Egne", ParentId = locked.Id, SortOrder = own.SortOrder })),
+            Is.EqualTo(409));
+
+        var stored = await ReadAsync(own.Id);
+        Assert.That((stored.ParentId, stored.Version), Is.EqualTo(((int?)null, 1)), "nothing written");
+
+        // A folder that already lies there (e.g. from before this check) can still be renamed in place: the check
+        // applies only when the parent changes.
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.ControlFolders.Where(x => x.Id == own.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(f => f.ParentId, (int?)locked.Id));
+        }
+
+        BackendConfigurationPnDbContext!.ChangeTracker.Clear(); // the service's context tracks the folder as created
+
+        await Sut().UpdateAsync(own.Id,
+            new ComplianceFolderUpdateModel { Name = "Egne 2", ParentId = locked.Id, SortOrder = own.SortOrder });
+        Assert.That((await ReadAsync(own.Id)).Name, Is.EqualTo("Egne 2"));
+    }
+
+    [Test]
     public async Task Update_RenamesAndMoves_ButNotUnderItself()
     {
         var top = await FolderAsync("Egne");

@@ -67,10 +67,7 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
         CancellationToken ct = default)
     {
         var name = ValidName(model.Name);
-        if (model.ParentId is { } parentId)
-        {
-            await LiveFolderAsync(parentId, ct).ConfigureAwait(false);
-        }
+        await RequireUnlockedFolderAsync(dbContext, model.ParentId, ct).ConfigureAwait(false);
 
         var last = await dbContext.ControlFolders
             .Where(x => x.ParentId == model.ParentId && x.WorkflowState != Removed)
@@ -92,7 +89,7 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
         var name = ValidName(model.Name);
         if (model.ParentId != folder.ParentId && model.ParentId is { } parentId)
         {
-            await LiveFolderAsync(parentId, ct).ConfigureAwait(false);
+            await RequireUnlockedFolderAsync(dbContext, parentId, ct).ConfigureAwait(false);
             if (await IsSelfOrBelowAsync(parentId, folder.Id, ct).ConfigureAwait(false))
             {
                 throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.FolderParentInvalid);
@@ -136,6 +133,19 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
         ?? throw ComplianceRequestException.NotFound(ComplianceTemplateErrors.FolderNotFound);
 
     private Task<ControlFolder> LiveFolderAsync(int id, CancellationToken ct) => LiveFolderAsync(dbContext, id, ct);
+
+    /// <summary>
+    /// No folder, or a live tenant folder (else 404): a locked folder is Microting's, so nothing of a tenant, folder
+    /// or template, is placed in it (409).
+    /// </summary>
+    internal static async Task RequireUnlockedFolderAsync(BackendConfigurationPnDbContext db, int? folderId,
+        CancellationToken ct)
+    {
+        if (folderId is { } id && (await LiveFolderAsync(db, id, ct).ConfigureAwait(false)).IsLocked)
+        {
+            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.FolderLocked);
+        }
+    }
 
     /// <summary>Whether <paramref name="candidateId"/> is <paramref name="folderId"/> or one of its descendants.</summary>
     private async Task<bool> IsSelfOrBelowAsync(int candidateId, int folderId, CancellationToken ct)
