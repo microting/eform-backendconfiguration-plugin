@@ -23,13 +23,16 @@ public interface IComplianceTemplateService
     /// <summary>A new, empty tenant template; only <c>ScheduledControl</c> in part 2. Returns its id.</summary>
     Task<OperationDataResult<int>> CreateAsync(ComplianceTemplateCreateModel model, CancellationToken ct = default);
 
-    /// <summary>Saves the editor model, then translates the Danish texts that changed.</summary>
+    /// <summary>
+    /// Saves the editor model, then translates the Danish texts that changed. A template behind a live control: 409
+    /// ("gem som kladde"), nothing written.
+    /// </summary>
     Task<OperationResult> UpdateAsync(int id, ComplianceTemplateModel model, CancellationToken ct = default);
 
     /// <summary>An editable copy (new form, fresh field keys) in a tenant folder or none. Returns its id.</summary>
     Task<OperationDataResult<int>> CopyAsync(int id, ComplianceTemplateCopyModel model, CancellationToken ct = default);
 
-    /// <summary>Soft delete of the row and its form.</summary>
+    /// <summary>Soft delete of the row and its form. In a live set or behind a live control: 409.</summary>
     Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default);
 
     /// <summary>The saved form as the app draws it, in the given language.</summary>
