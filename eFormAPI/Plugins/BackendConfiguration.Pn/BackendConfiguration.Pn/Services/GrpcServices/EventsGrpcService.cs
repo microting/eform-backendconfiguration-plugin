@@ -807,45 +807,50 @@ public partial class EventsGrpcService(
     /// own <c>DataItemList</c> as well as fields nested under
     /// <see cref="DataItemGroup"/>s.
     /// </summary>
-    private static void CollectFieldsFromElement(SdkElement element, List<FormField> target)
+    internal static void CollectFieldsFromElement(SdkElement element, List<FormField> target)
+    {
+        var items = new List<SdkDataItem>();
+        CollectDataItems(element, items);
+        target.AddRange(items.Select(MapToFormField));
+    }
+
+    /// <summary>
+    /// The one walk over a form element: appends every data item to
+    /// <paramref name="into"/>, in form order. A <see cref="DataElement"/> /
+    /// <see cref="CheckListValue"/> gives its own <c>DataItemList</c> first,
+    /// then the items of its <see cref="DataItemGroup"/>s;
+    /// <see cref="GroupElement"/>s recurse.
+    /// </summary>
+    internal static void CollectDataItems(SdkElement element, List<SdkDataItem> into)
     {
         switch (element)
         {
             case CheckListValue clv:
-                AppendDataItems(clv.DataItemList, target);
-                AppendDataItemGroups(clv.DataItemGroupList, target);
+                AppendItemsThenGroupItems(clv.DataItemList, clv.DataItemGroupList, into);
                 break;
             case DataElement de:
-                AppendDataItems(de.DataItemList, target);
-                AppendDataItemGroups(de.DataItemGroupList, target);
+                AppendItemsThenGroupItems(de.DataItemList, de.DataItemGroupList, into);
                 break;
             case GroupElement ge:
                 if (ge.ElementList != null)
                 {
                     foreach (var child in ge.ElementList)
                     {
-                        CollectFieldsFromElement(child, target);
+                        CollectDataItems(child, into);
                     }
                 }
                 break;
         }
     }
 
-    private static void AppendDataItems(List<SdkDataItem>? source, List<FormField> target)
+    private static void AppendItemsThenGroupItems(List<SdkDataItem>? items, List<DataItemGroup>? groups,
+        List<SdkDataItem> into)
     {
-        if (source == null) return;
-        foreach (var di in source)
+        if (items != null) into.AddRange(items);
+        if (groups == null) return;
+        foreach (var group in groups)
         {
-            target.Add(MapToFormField(di));
-        }
-    }
-
-    private static void AppendDataItemGroups(List<DataItemGroup>? source, List<FormField> target)
-    {
-        if (source == null) return;
-        foreach (var group in source)
-        {
-            AppendDataItems(group.DataItemList, target);
+            if (group.DataItemList != null) into.AddRange(group.DataItemList);
         }
     }
 
@@ -856,7 +861,7 @@ public partial class EventsGrpcService(
     /// fall through to an empty value (and field_type still carries the
     /// SDK class name so the client renders an "Unknown" placeholder).
     /// </summary>
-    private static FormField MapToFormField(SdkDataItem di)
+    internal static FormField MapToFormField(SdkDataItem di)
     {
         var field = new FormField
         {
