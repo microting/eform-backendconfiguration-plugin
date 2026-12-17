@@ -1426,4 +1426,8 @@ export const nlNL = {
   AdhocAsap: 'Zo snel mogelijk',
   AdhocSourceControl: 'Opvolging van controle',
   AdhocSourceNotAvailable: 'niet beschikbaar',
+  EformDiagnosticsCase: 'eForm in de zaak',
+  EformDiagnosticsTask: 'Taak',
+  EformDiagnosticsPlanning: 'Planning',
+  EformDiagnosticsRepair: 'eForm herstellen',
 };

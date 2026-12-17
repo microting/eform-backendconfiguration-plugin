@@ -1303,4 +1303,8 @@ export const roRO = {
   AdhocAsap: 'Cât mai curând',
   AdhocSourceControl: 'Urmărire din inspecție',
   AdhocSourceNotAvailable: 'indisponibil',
+  EformDiagnosticsCase: 'eForm în caz',
+  EformDiagnosticsTask: 'Sarcină',
+  EformDiagnosticsPlanning: 'Planificare',
+  EformDiagnosticsRepair: 'Corectează eForm',
 };

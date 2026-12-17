@@ -1426,4 +1426,8 @@ export const esES = {
   AdhocAsap: 'Lo antes posible',
   AdhocSourceControl: 'Seguimiento de inspección',
   AdhocSourceNotAvailable: 'no disponible',
+  EformDiagnosticsCase: 'eForm en el caso',
+  EformDiagnosticsTask: 'Tarea',
+  EformDiagnosticsPlanning: 'Planificación',
+  EformDiagnosticsRepair: 'Corregir eForm',
 };

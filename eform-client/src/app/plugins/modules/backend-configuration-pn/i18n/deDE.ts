@@ -1723,4 +1723,8 @@ export const deDE = {
   AdhocAsap: 'Schnellstmöglich',
   AdhocSourceControl: 'Nachverfolgung aus Kontrolle',
   AdhocSourceNotAvailable: 'nicht verfügbar',
+  EformDiagnosticsCase: 'eForm im Fall',
+  EformDiagnosticsTask: 'Aufgabe',
+  EformDiagnosticsPlanning: 'Planung',
+  EformDiagnosticsRepair: 'eForm korrigieren',
 };

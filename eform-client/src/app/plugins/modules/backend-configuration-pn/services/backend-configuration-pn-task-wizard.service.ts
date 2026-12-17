@@ -37,6 +37,11 @@ export class BackendConfigurationPnTaskWizardService {
     return this.apiBaseService.put(BackendConfigurationPnTaskWizardMethods.TaskWizard, updateModel);
   }
 
+  /** First user only: moves the task's Planning and open cases onto the task's own eForm. */
+  repairEformMismatch(id: number): Observable<OperationResult> {
+    return this.apiBaseService.post(`${BackendConfigurationPnTaskWizardMethods.TaskWizard}/${id}/repair-eform`, {});
+  }
+
   deleteTaskById(id: number): Observable<OperationResult> {
     return this.apiBaseService.delete(`${BackendConfigurationPnTaskWizardMethods.TaskWizard}/${id}`);
   }
