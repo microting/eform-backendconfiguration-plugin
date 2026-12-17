@@ -241,6 +241,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<IBackendConfigurationTaskWizardService, BackendConfigurationTaskWizardService>();
         services.AddTransient<Services.TaskTranslation.ITaskTranslationFiller, Services.TaskTranslation.TaskTranslationFiller>();
         services.AddTransient<IBackendConfigurationTaskListService, BackendConfigurationTaskListService>();
+        services.AddTransient<Services.ComplianceRollouts.ITaskWizardCoreCreator>(sp =>
+            (BackendConfigurationTaskWizardService)sp.GetRequiredService<IBackendConfigurationTaskWizardService>());
+        services.AddTransient<Services.ComplianceRollouts.IControlTaskUpdateModelSource>(sp =>
+            (BackendConfigurationTaskListService)sp.GetRequiredService<IBackendConfigurationTaskListService>());
         services.AddTransient<IBackendConfigurationAreaRulesService, BackendConfigurationAreaRulesService>();
         services.AddTransient<IBackendConfigurationDocumentService, BackendConfigurationDocumentService>();
         services.AddTransient<IBackendConfigurationReportService, BackendConfigurationReportService>();
