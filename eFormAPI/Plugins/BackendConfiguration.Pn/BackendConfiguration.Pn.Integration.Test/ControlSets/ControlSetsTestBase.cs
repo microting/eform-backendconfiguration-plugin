@@ -38,6 +38,8 @@ public abstract class ControlSetsTestBase : FieldFrequencyTestBase
         services.AddScoped(_ => CreateFreshTimePlanningDbContext());
         services.AddTransient<IBackendConfigurationCompliancesService, BackendConfigurationCompliancesService>();
         services.AddTransient<IBackendConfigurationWorkerTagsService, BackendConfigurationWorkerTagsService>();
+        services.AddTransient<Services.ComplianceLocations.IComplianceLocationService,
+            Services.ComplianceLocations.ComplianceLocationService>();
     }
 
     /// <summary>An items planning context of its own, as a request has (no tracked rows).</summary>
