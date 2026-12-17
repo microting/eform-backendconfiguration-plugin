@@ -1,0 +1,64 @@
+<nav class="archive-rail" id="complianceFolderTree" [attr.aria-label]="'Folders' | translate">
+  <div class="archive-rail__head">
+    <span>{{ 'Folders' | translate }}</span>
+  </div>
+
+  <div class="archive-folder-row adhoc-folder-row" id="complianceFolderAll"
+       [class.archive-folder-row--selected]="selectedFolderId === null">
+    <span class="archive-folder-row__toggle"></span>
+    <button type="button" class="archive-folder-row__main"
+            [attr.aria-current]="selectedFolderId === null ? 'true' : null" (click)="select(null)">
+      <mat-icon class="archive-folder-row__icon">inventory_2</mat-icon>
+      <span class="archive-folder-row__name">{{ 'Compliance module: All templates' | translate }}</span>
+      <span class="archive-folder-row__count">{{ allCount }}</span>
+    </button>
+  </div>
+
+  @for (row of rows; track row.folder.id) {
+    <div class="archive-folder-row adhoc-folder-row"
+         [style.--adhoc-folder-depth]="row.depth"
+         [class.archive-folder-row--selected]="selectedFolderId === row.folder.id"
+         [class.archive-folder-row--empty]="row.folder.templateCount === 0"
+         [attr.data-folder-id]="row.folder.id">
+      @if (hasChildren(row.folder)) {
+        <button type="button" class="archive-folder-row__toggle" [id]="'complianceFolderToggle-' + row.folder.id"
+                [attr.aria-expanded]="!isCollapsed(row.folder)"
+                [attr.aria-label]="(isCollapsed(row.folder) ? 'Expand' : 'Collapse') | translate"
+                (click)="toggle(row.folder)">
+          <mat-icon>{{ isCollapsed(row.folder) ? 'chevron_right' : 'expand_more' }}</mat-icon>
+        </button>
+      } @else {
+        <span class="archive-folder-row__toggle"></span>
+      }
+      <button type="button" class="archive-folder-row__main" [id]="'complianceFolder-' + row.folder.id"
+              [attr.aria-current]="selectedFolderId === row.folder.id ? 'true' : null" (click)="select(row.folder.id)">
+        <mat-icon class="archive-folder-row__icon">{{ selectedFolderId === row.folder.id ? 'folder_open' : 'folder' }}</mat-icon>
+        <span class="archive-folder-row__name">{{ row.folder.name }}</span>
+        @if (row.folder.isLocked) {
+          <mat-icon class="archive-lock" [attr.aria-label]="'Compliance module: Microting folder' | translate">lock</mat-icon>
+        }
+        <span class="archive-folder-row__count">{{ row.folder.templateCount }}</span>
+      </button>
+    </div>
+  }
+
+  @if (!creating) {
+    <div class="adhoc-folder-tree__bar">
+      <button type="button" class="adhoc-link-btn" id="complianceNewFolderBtn" (click)="startCreate()">
+        {{ 'Compliance module: + New folder' | translate }}
+      </button>
+    </div>
+  } @else {
+    <div class="adhoc-folder-tree__bar adhoc-folder-row__rename">
+      <input type="text" id="complianceNewFolderInput" maxlength="250"
+             [attr.aria-label]="'Folder name' | translate" [placeholder]="'Folder name' | translate"
+             [(ngModel)]="newName" (keydown.enter)="submitCreate()" (keydown.escape)="cancelCreate()">
+      <button type="button" class="btn-cancel" id="complianceNewFolderCancelBtn" (click)="cancelCreate()">
+        {{ 'Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="complianceNewFolderSaveBtn" (click)="submitCreate()">
+        {{ 'Save' | translate }}
+      </button>
+    </div>
+  }
+</nav>

@@ -1,0 +1,164 @@
+import {Component, Input} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {MatIconButton} from '@angular/material/button';
+import {MatIcon} from '@angular/material/icon';
+import {MatTooltip} from '@angular/material/tooltip';
+import {TranslatePipe} from '@ngx-translate/core';
+import {
+  CHECKBOX_CHECKED,
+  CHECKBOX_UNCHECKED,
+  ComplianceFieldRuleModel,
+  FieldRuleAction,
+  FieldRuleCondition,
+} from '../../models/compliance-templates.models';
+
+export const RULE_MIN_DAYS = 1;
+export const RULE_MAX_DAYS = 365;
+
+/** The field types whose answer a condition can test with "er" / "er ikke". */
+const ANSWER_FIELD_TYPES = ['CheckBox', 'SingleSelect', 'MultiSelect'];
+
+const CONDITION_LABELS: Record<FieldRuleCondition, string> = {
+  [FieldRuleCondition.Equals]: 'Compliance module: is',
+  [FieldRuleCondition.NotEquals]: 'Compliance module: is not',
+  [FieldRuleCondition.BelowMin]: 'Compliance module: Below min',
+  [FieldRuleCondition.AboveMax]: 'Compliance module: Above max',
+  [FieldRuleCondition.OutsideLimits]: 'Compliance module: Outside the limits',
+};
+
+export const RULE_ACTIONS: {action: FieldRuleAction; label: string}[] = [
+  {action: FieldRuleAction.RequirePhoto, label: 'Compliance module: Require a photo'},
+  {action: FieldRuleAction.RequireComment, label: 'Compliance module: Require a comment'},
+  {action: FieldRuleAction.CreateFollowUp, label: 'Compliance module: Create a follow-up'},
+  {action: FieldRuleAction.SendReminder, label: 'Compliance module: Send a reminder'},
+];
+
+export const RULE_DAYS_ERROR = 'Compliance module: Enter a number of days from 1 to 365';
+export const RULE_ANSWER_ERROR = 'Compliance module: Choose the answer the condition tests';
+export const RULE_LIMIT_ERROR = 'Compliance module: The condition needs the limit it tests';
+
+/** A condition answer: an option key, or checked/unchecked for a CheckBox. */
+export interface RuleAnswer {
+  key: string;
+  /** Translation key or the option's own text. */
+  label: string;
+}
+
+/** The conditions a field type offers (ComplianceTemplateValidator): answers on CheckBox and selects, limits on Number. */
+export function conditionsFor(fieldType: string): FieldRuleCondition[] {
+  if (ANSWER_FIELD_TYPES.includes(fieldType)) {
+    return [FieldRuleCondition.Equals, FieldRuleCondition.NotEquals];
+  }
+  if (fieldType === 'Number') {
+    return [FieldRuleCondition.BelowMin, FieldRuleCondition.AboveMax, FieldRuleCondition.OutsideLimits];
+  }
+  return [];
+}
+
+export function conditionTestsAnswer(condition: FieldRuleCondition): boolean {
+  return condition === FieldRuleCondition.Equals || condition === FieldRuleCondition.NotEquals;
+}
+
+export function actionTakesDays(action: FieldRuleAction): boolean {
+  return action === FieldRuleAction.CreateFollowUp || action === FieldRuleAction.SendReminder;
+}
+
+export const CHECKBOX_ANSWERS: RuleAnswer[] = [
+  {key: CHECKBOX_CHECKED, label: 'Compliance module: checked'},
+  {key: CHECKBOX_UNCHECKED, label: 'Compliance module: not checked'},
+];
+
+/**
+ * What the server would refuse in a rule, as a translation key, or null. `limits` says which of min and max the
+ * field has; `answers` are the keys a condition may test.
+ */
+export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, answers: string[],
+                          limits: {min: boolean; max: boolean}): string | null {
+  if (!conditionsFor(fieldType).includes(rule.condition)) {
+    return 'Compliance module: The condition does not fit the field type';
+  }
+  if (conditionTestsAnswer(rule.condition) && !answers.includes(rule.conditionValue ?? '')) {
+    return RULE_ANSWER_ERROR;
+  }
+  const limitSet = rule.condition === FieldRuleCondition.BelowMin ? limits.min
+    : rule.condition === FieldRuleCondition.AboveMax ? limits.max
+      : rule.condition === FieldRuleCondition.OutsideLimits ? limits.min || limits.max : true;
+  if (!limitSet) {
+    return RULE_LIMIT_ERROR;
+  }
+  if (actionTakesDays(rule.action)) {
+    const days = /^\d+$/.test(rule.actionValue ?? '') ? Number(rule.actionValue) : NaN;
+    if (!(days >= RULE_MIN_DAYS && days <= RULE_MAX_DAYS)) {
+      return RULE_DAYS_ERROR;
+    }
+  }
+  return null;
+}
+
+/**
+ * "Betingelser" of one field: "if the answer is X / is not X / is below the minimum / above the maximum / outside
+ * the limits, then require a photo / a comment / create a follow-up or send a reminder in N days". Edits the rules
+ * in place; the section is absent for a field type that offers no condition.
+ */
+@Component({
+  selector: 'app-compliance-field-rules',
+  imports: [FormsModule, MatIcon, MatIconButton, MatTooltip, TranslatePipe],
+  templateUrl: './field-rules.component.html',
+})
+export class ComplianceFieldRulesComponent {
+  @Input({required: true}) rules: ComplianceFieldRuleModel[] = [];
+  @Input({required: true}) fieldType = '';
+  /** The select options a condition may test (saved options only: a new one has no key yet). */
+  @Input() options: RuleAnswer[] = [];
+  @Input() readOnly = false;
+  /** Prefix of the element ids, unique per field. */
+  @Input() idPrefix = 'complianceRule';
+
+  readonly actions = RULE_ACTIONS;
+  readonly minDays = RULE_MIN_DAYS;
+  readonly maxDays = RULE_MAX_DAYS;
+
+  get conditions(): {condition: FieldRuleCondition; label: string}[] {
+    return conditionsFor(this.fieldType).map(condition => ({condition, label: CONDITION_LABELS[condition]}));
+  }
+
+  get answers(): RuleAnswer[] {
+    return this.fieldType === 'CheckBox' ? CHECKBOX_ANSWERS : this.options;
+  }
+
+  testsAnswer(rule: ComplianceFieldRuleModel): boolean {
+    return conditionTestsAnswer(rule.condition);
+  }
+
+  takesDays(rule: ComplianceFieldRuleModel): boolean {
+    return actionTakesDays(rule.action);
+  }
+
+  add(): void {
+    const condition = conditionsFor(this.fieldType)[0];
+    this.rules.push({
+      condition,
+      conditionValue: conditionTestsAnswer(condition) ? this.answers[0]?.key ?? null : null,
+      action: FieldRuleAction.RequireComment,
+      actionValue: null,
+    });
+  }
+
+  remove(index: number): void {
+    this.rules.splice(index, 1);
+  }
+
+  onConditionChange(rule: ComplianceFieldRuleModel, condition: FieldRuleCondition): void {
+    rule.condition = condition;
+    rule.conditionValue = conditionTestsAnswer(condition) ? rule.conditionValue ?? this.answers[0]?.key ?? null : null;
+  }
+
+  onActionChange(rule: ComplianceFieldRuleModel, action: FieldRuleAction): void {
+    rule.action = action;
+    rule.actionValue = actionTakesDays(action) ? rule.actionValue : null;
+  }
+
+  onDaysChange(rule: ComplianceFieldRuleModel, days: number | string | null): void {
+    rule.actionValue = days === null || days === '' ? null : String(days);
+  }
+}

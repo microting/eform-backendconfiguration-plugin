@@ -1,0 +1,61 @@
+<div class="compliance-preview-phone d-flex flex-column gap-12" id="compliancePreview">
+  @for (field of fields; track field.id) {
+    <div class="card d-flex flex-column gap-4" [attr.data-field-type]="field.fieldType" [id]="'compliancePreviewField-' + field.id">
+      @switch (field.fieldType) {
+        @case ('CheckBox') {
+          <div class="d-flex align-items-center gap-4">
+            <mat-icon aria-hidden="true">check_box_outline_blank</mat-icon>
+            <span class="body-text compliance-preview-label">{{ label(field) }}@if (field.required) { *}</span>
+          </div>
+        }
+        @default {
+          <span class="body-text compliance-preview-label">{{ label(field) }}@if (field.required) { *}</span>
+        }
+      }
+      @if (field.description) {
+        <span class="helper-text">{{ field.description }}</span>
+      }
+      @switch (field.fieldType) {
+        @case ('Text') {
+          <div class="field"><input type="text" disabled [attr.aria-label]="label(field)"></div>
+        }
+        @case ('Number') {
+          <div class="field"><input type="text" disabled [attr.aria-label]="label(field)"></div>
+        }
+        @case ('Comment') {
+          <div class="field"><textarea rows="3" disabled [attr.aria-label]="label(field)"></textarea></div>
+        }
+        @case ('Date') {
+          <div class="d-flex align-items-center gap-4 helper-text">
+            <mat-icon aria-hidden="true">calendar_today</mat-icon>
+            <span>{{ 'Compliance module: Choose a date' | translate }}</span>
+          </div>
+        }
+        @case ('Picture') {
+          <div class="d-flex align-items-center gap-4 helper-text">
+            <mat-icon aria-hidden="true">photo_camera</mat-icon>
+            <span>{{ 'Compliance module: Take a picture' | translate }}</span>
+          </div>
+        }
+        @case ('SingleSelect') {
+          @for (option of field.options; track $index) {
+            <div class="d-flex align-items-center gap-4">
+              <mat-icon aria-hidden="true">radio_button_unchecked</mat-icon>
+              <span class="body-text">{{ option }}</span>
+            </div>
+          }
+        }
+        @case ('MultiSelect') {
+          @for (option of field.options; track $index) {
+            <div class="d-flex align-items-center gap-4">
+              <mat-icon aria-hidden="true">check_box_outline_blank</mat-icon>
+              <span class="body-text">{{ option }}</span>
+            </div>
+          }
+        }
+      }
+    </div>
+  } @empty {
+    <span class="helper-text" id="compliancePreviewEmpty">{{ 'Compliance module: The template has no fields yet' | translate }}</span>
+  }
+</div>

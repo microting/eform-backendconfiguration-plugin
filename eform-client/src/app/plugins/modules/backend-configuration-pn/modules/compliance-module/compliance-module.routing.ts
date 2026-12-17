@@ -1,15 +1,10 @@
-import {Component} from '@angular/core';
 import {Routes} from '@angular/router';
+import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
+import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
 
-/** Placeholder page until the template list arrives. */
-@Component({
-  selector: 'app-compliance-module-placeholder',
-  standalone: true,
-  template: '<h1>Compliance (ny)</h1>',
-})
-export class ComplianceModulePlaceholderComponent {}
-
+/** Behind AuthGuard, IsAdminGuard and complianceModuleGuard (backend-configuration-pn.routing.ts). */
 export const routes: Routes = [
   {path: '', pathMatch: 'full', redirectTo: 'templates'},
-  {path: 'templates', component: ComplianceModulePlaceholderComponent},
+  {path: 'templates', component: ComplianceTemplatesPageComponent},
+  {path: 'templates/:id', component: ComplianceTemplateEditorComponent},
 ];
