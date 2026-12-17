@@ -308,6 +308,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.ComplianceTemplates.LockedTemplates.ILockedTemplateSource, Services.ComplianceTemplates.LockedTemplates.EmbeddedLockedTemplateSource>();
         services.AddTransient<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>();
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.LockedTemplates.LockedTemplateActivationStep>();
+        // Shared places per property (p3s2).
+        services.AddTransient<Services.ComplianceLocations.IComplianceLocationService, Services.ComplianceLocations.ComplianceLocationService>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
