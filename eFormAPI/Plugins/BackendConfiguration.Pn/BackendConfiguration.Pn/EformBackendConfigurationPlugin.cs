@@ -315,6 +315,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceTemplates.ComplianceTemplateService>();
         services.AddTransient<Services.ComplianceControlSets.IComplianceControlSetService, Services.ComplianceControlSets.ComplianceControlSetService>();
         services.AddTransient<Services.ComplianceControlSets.IComplianceTemplateDraftService, Services.ComplianceControlSets.ComplianceTemplateDraftService>();
+        // p3s3: rollouts of a control set to properties, one request per property.
+        Services.ComplianceRollouts.ComplianceRolloutRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

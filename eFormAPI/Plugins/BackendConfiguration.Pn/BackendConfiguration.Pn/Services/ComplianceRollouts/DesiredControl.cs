@@ -1,0 +1,15 @@
+#nullable enable
+using System.Collections.Generic;
+using Microting.eForm.Infrastructure.Models;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
+
+namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
+
+/// <summary>
+/// One control a rollout wants on a property: its key (property, template, place, part), the form, the names in every
+/// active language, the rhythm (null with <see cref="SkipReason"/> when skipped) and the group.
+/// </summary>
+/// <param name="LocationKey">The place's id, or 0 for the whole property.</param>
+public sealed record DesiredControl(int PropertyId, int ControlTemplateId, int? PropertyLocationId, int LocationKey,
+    ControlTaskPart Part, int CheckListId, IReadOnlyList<CommonTranslationsModel> Names, string DanishName,
+    ControlRhythm? Rhythm, string? SkipReason, int WorkerTagId);
