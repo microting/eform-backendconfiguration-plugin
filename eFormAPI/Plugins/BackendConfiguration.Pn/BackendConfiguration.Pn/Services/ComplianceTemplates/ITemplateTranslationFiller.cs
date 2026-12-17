@@ -25,4 +25,12 @@ public interface ITemplateTranslationFiller
         CancellationToken ct = default);
 }
 
-public sealed record TemplateTranslationResult(int Translated, int FellBackToDanish, bool StoppedAfterFailures);
+public sealed record TemplateTranslationResult(int Translated, int FellBackToDanish, bool StoppedAfterFailures)
+{
+    /// <summary>
+    /// Texts that were due (new, or their Danish text changed) but got no translation although the host has a
+    /// translator: a missing row got the Danish text, an existing row kept its old text. 0 when every due text was
+    /// translated, and always 0 on a host without a translator.
+    /// </summary>
+    public int Untranslated { get; init; }
+}

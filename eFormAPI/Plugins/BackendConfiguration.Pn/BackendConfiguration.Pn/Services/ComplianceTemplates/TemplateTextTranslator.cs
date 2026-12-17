@@ -22,6 +22,9 @@ internal sealed class TemplateTextTranslator(
 
     public bool Stopped { get; private set; }
 
+    /// <summary>False on a host without a translation service.</summary>
+    public bool Available => translate != null;
+
     /// <summary>The translation, or null when there is none (no translator, stopped, or this answer failed).</summary>
     public async Task<string?> TranslateAsync(string text, string targetCode)
     {
