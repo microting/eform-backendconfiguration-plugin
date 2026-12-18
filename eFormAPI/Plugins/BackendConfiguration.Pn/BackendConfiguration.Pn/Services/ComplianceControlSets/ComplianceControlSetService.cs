@@ -189,7 +189,9 @@ public sealed class ComplianceControlSetService(
         var templateIds = templates.Select(x => x.ControlTemplateId).Distinct().ToList();
         var usable = await dbContext.ControlTemplates.AsNoTracking()
             .CountAsync(x => templateIds.Contains(x.Id) && x.WorkflowState != Removed &&
-                             x.Type == ControlTemplateType.ScheduledControl && x.CheckListId > 0, ct)
+                             x.Type == ControlTemplateType.ScheduledControl && x.CheckListId > 0 &&
+                             !dbContext.ControlOwnPointForms.Any(f => f.ControlTemplateId == x.Id &&
+                                                                      f.WorkflowState != Removed), ct)
             .ConfigureAwait(false);
         if (usable != templateIds.Count)
         {

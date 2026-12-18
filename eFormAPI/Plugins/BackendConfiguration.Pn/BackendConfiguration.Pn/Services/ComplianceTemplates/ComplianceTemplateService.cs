@@ -30,7 +30,8 @@ public sealed class ComplianceTemplateService(
     BackendConfigurationPnDbContext dbContext,
     IEFormCoreService coreHelper,
     IComplianceFormWriter formWriter,
-    ITemplateTranslationFiller translationFiller) : IComplianceTemplateService
+    ITemplateTranslationFiller translationFiller,
+    ComplianceOwnPoints.IOwnPointsTemplateHook? ownPoints = null) : IComplianceTemplateService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string DanishCode = "da";
@@ -44,6 +45,13 @@ public sealed class ComplianceTemplateService(
     {
         var query = dbContext.ControlTemplates.AsNoTracking()
             .Where(x => x.WorkflowState != Removed && x.CheckListId != 0);
+        if (ownPoints != null)
+        {
+            // A property's own points are hidden templates: never in "Skabeloner".
+            query = query.Where(x => !dbContext.ControlOwnPointForms.Any(f =>
+                f.ControlTemplateId == x.Id && f.WorkflowState != Removed));
+        }
+
         if (request.Type is { } type)
         {
             query = query.Where(x => x.Type == type);
@@ -207,7 +215,15 @@ public sealed class ComplianceTemplateService(
             throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateHasLiveLink);
         }
 
-        return await SaveAsync(row, model, ct).ConfigureAwait(false);
+        if (ownPoints == null)
+        {
+            return await SaveAsync(row, model, ct).ConfigureAwait(false);
+        }
+
+        await ownPoints.ValidateFieldsAsync(row.Id, model.Fields, ct).ConfigureAwait(false);
+        var saved = await SaveAsync(row, model, ct).ConfigureAwait(false);
+        var failure = await ownPoints.TemplateSavedAsync(row.Id, model.Fields.Count, ct).ConfigureAwait(false);
+        return failure == null ? saved : new OperationResult(false, failure);
     }
 
     /// <summary>
@@ -366,6 +382,7 @@ public sealed class ComplianceTemplateService(
         CancellationToken ct = default)
     {
         var source = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
+        await RequireOwnTaskNotLiveAsync(source.Id, ct).ConfigureAwait(false);
         await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var stored = await LoadAsync(sdk, source, ct).ConfigureAwait(false);
@@ -440,6 +457,7 @@ public sealed class ComplianceTemplateService(
             throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateInUse);
         }
 
+        await RequireOwnTaskNotLiveAsync(row.Id, ct).ConfigureAwait(false);
         await row.Delete(dbContext).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var pages = await sdk.CheckLists
@@ -454,6 +472,15 @@ public sealed class ComplianceTemplateService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>An own-points template behind a live own-points task: 409 (its link sits on the main template's id).</summary>
+    private async Task RequireOwnTaskNotLiveAsync(int templateId, CancellationToken ct)
+    {
+        if (ownPoints != null && await ownPoints.OwnTaskIsLiveAsync(templateId, ct).ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateInUse);
+        }
+    }
 
     private async Task<MicrotingDbContext> SdkAsync() =>
         (await coreHelper.GetCore().ConfigureAwait(false)).DbContextHelper.GetDbContext();
