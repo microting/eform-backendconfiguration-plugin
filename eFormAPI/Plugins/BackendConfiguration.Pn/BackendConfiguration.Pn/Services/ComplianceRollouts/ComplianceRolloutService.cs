@@ -7,16 +7,19 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.BackendConfigurationTaskWizardService;
 using BackendConfiguration.Pn.Services.ComplianceControlSets;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using MySqlConnector;
+using Sentry;
 using CalendarService = BackendConfiguration.Pn.Services.BackendConfigurationCalendarService.BackendConfigurationCalendarService;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
@@ -29,7 +32,11 @@ internal sealed class ComplianceRolloutService(
     ControlDesiredStateBuilder builder,
     ControlTaskCreator creator,
     IBackendConfigurationCalendarService calendarService,
-    IBackendConfigurationLocalizationService localization) : IComplianceRolloutService
+    IBackendConfigurationLocalizationService localization,
+    ControlChangeApplier applier,
+    ControlOrphanAdopter adopter,
+    IBackendConfigurationTaskWizardService taskWizardService,
+    ILogger<ComplianceRolloutService> logger) : IComplianceRolloutService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const int NameMaxLength = 250;
@@ -41,11 +48,26 @@ internal sealed class ComplianceRolloutService(
     /// <summary>The refusal of a property whose group has no live member there (Q5), as the run reports it.</summary>
     internal const string GroupHasNoMembersText = "Gruppen har ingen medarbejdere på ejendommen";
 
-    /// <summary>The refusal of a property when another request holds the tenant's folder lock for too long.</summary>
+    /// <summary>The refusal of a property when another request holds its lock or the tenant's folder lock too long.</summary>
     internal const string PropertyBusyText = "Ejendommen behandles af en anden kørsel. Prøv igen om lidt";
+
+    /// <summary>Preview detail of a left-out control that has not started: its task is deleted.</summary>
+    internal const string LeftOutDeletedText = "Opgaven slettes";
+
+    /// <summary>Preview detail of a left-out control that runs or is paused: it is never stopped by a rollout.</summary>
+    internal const string LeftOutKeptText = "Kører videre, til den lukkes";
+
+    /// <summary>Preview detail of a control a run left out that the rollout wants again.</summary>
+    internal const string BackInScopeText = "Med i udrulningen igen";
 
     /// <summary>Seconds a request waits for another request's "00. Logbøger" folder resolve on the property.</summary>
     internal const int FolderLockTimeoutSeconds = 30;
+
+    /// <summary>
+    /// Seconds a request waits for another request on the same property; a property request of about 16 controls is
+    /// short, and the folder lock inside it waits <see cref="FolderLockTimeoutSeconds"/>.
+    /// </summary>
+    internal const int PropertyLockTimeoutSeconds = 60;
 
     // ------------------------------------------------------------------ rollouts
 
@@ -194,33 +216,106 @@ internal sealed class ComplianceRolloutService(
     {
         await RequireOnAsync(ct).ConfigureAwait(false);
         var rollout = await LiveRolloutAsync(id, ct).ConfigureAwait(false);
+        var order = await RunOrderAsync(id, ct).ConfigureAwait(false);
         var names = await dbContext.Properties.AsNoTracking()
-            .Where(p => dbContext.ControlRolloutProperties.Any(x => x.ControlRolloutId == id
-                && x.PropertyId == p.Id && x.WorkflowState != Removed))
+            .Where(p => order.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.Name, ct).ConfigureAwait(false);
+        var danishId = await applier.DanishLanguageIdAsync(ct).ConfigureAwait(false);
+        var now = DateTime.UtcNow;
 
         var rows = new List<ControlPreviewRowModel>();
-        foreach (var propertyId in await RunOrderAsync(id, ct).ConfigureAwait(false))
+        foreach (var propertyId in order)
         {
-            var desired = await builder.BuildAsync(rollout, propertyId, ct).ConfigureAwait(false);
+            var propertyName = names.GetValueOrDefault(propertyId) ?? string.Empty;
+            var desired = await InRolloutAsync(id, propertyId, ct).ConfigureAwait(false)
+                ? await builder.BuildAsync(rollout, propertyId, ct).ConfigureAwait(false)
+                : [];
             var existing = await ExistingAsync(propertyId, ct).ConfigureAwait(false);
+            var groupNames = await applier.GroupNamesAsync(desired.Select(x => x.WorkerTagId)
+                .Concat(existing.Of(rollout.Id).Select(x => x.WrittenWorkerTagId)).Distinct().ToList(), ct)
+                .ConfigureAwait(false);
             foreach (var control in desired)
             {
                 var state = existing.Classify(rollout.Id, control);
-                rows.Add(new ControlPreviewRowModel
+                var row = new ControlPreviewRowModel
                 {
-                    PropertyId = propertyId, PropertyName = names.GetValueOrDefault(propertyId) ?? string.Empty,
+                    PropertyId = propertyId, PropertyName = propertyName,
                     ControlTemplateId = control.ControlTemplateId, Name = control.DanishName,
                     PropertyLocationId = control.PropertyLocationId, Change = state.Change,
                     SkippedReason = state.SkippedReason,
-                    Details = control.Rhythm is { } rhythm && state.Change != null
+                    Details = control.Rhythm is { } rhythm && state.Change == ControlChange.New
                         ? [ControlRhythmText.Danish(rhythm)]
                         : []
+                };
+                if (state.Own is { } own)
+                {
+                    await PreviewOwnAsync(row, own, control, danishId, now, groupNames, ct).ConfigureAwait(false);
+                }
+
+                rows.Add(row);
+            }
+
+            foreach (var link in existing.LeftOut(rollout.Id, desired, now))
+            {
+                rows.Add(new ControlPreviewRowModel
+                {
+                    PropertyId = propertyId, PropertyName = propertyName, ControlTemplateId = link.ControlTemplateId,
+                    Name = link.WrittenName, PropertyLocationId = link.PropertyLocationId,
+                    Change = ControlChange.LeftOut,
+                    Details = [link.State == ControlState.NotStarted ? LeftOutDeletedText : LeftOutKeptText]
                 });
             }
         }
 
         return new OperationDataResult<List<ControlPreviewRowModel>>(true, rows);
+    }
+
+    /// <summary>What a run does with a control this rollout already has, as the preview shows it.</summary>
+    private async Task PreviewOwnAsync(ControlPreviewRowModel row, ControlTaskLink own, DesiredControl control,
+        int danishId, DateTime now, Func<int, string?> groupNames, CancellationToken ct)
+    {
+        row.Change = ControlChange.Unchanged;
+        if (own.AreaRulePlanningId == 0)
+        {
+            if (ControlOrphanAdopter.IsDue(own, now))
+            {
+                row.Change = ControlChange.New;
+                row.Details = control.Rhythm is { } rhythm ? [ControlRhythmText.Danish(rhythm)] : [];
+            }
+
+            return;
+        }
+
+        var difference = ControlDiff.Compare(own, control);
+        var running = own.State is ControlState.Running or ControlState.Paused;
+        var backInScope = own.LastChange == ControlChange.LeftOut;
+        if ((difference == ControlDifference.None && !(running && own.PendingChange != null) && !backInScope)
+            || own.State == ControlState.Closed
+            || !await dbContext.AreaRulePlannings.AnyAsync(x => x.Id == own.AreaRulePlanningId
+                && x.WorkflowState != Removed, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // As the applier decides: a Running or Paused control whose only difference is the change already waiting
+        // for "Anvend" stays Unchanged; a waiting change the template no longer wants is cleared, which is Changed.
+        var waiting = running ? difference & ControlDiff.WaitsForApply : ControlDifference.None;
+        var pending = waiting == ControlDifference.None
+            ? null
+            : ControlChangeApplier.PendingJson(waiting, own, control, groupNames);
+        if (difference == waiting && ControlChangeApplier.SamePending(pending, own.PendingChange) && !backInScope)
+        {
+            return;
+        }
+
+        row.Change = ControlChange.Changed;
+        row.Details = ControlDiff.Describe(difference, own, control, groupNames).ToList();
+        if (backInScope)
+        {
+            row.Details.Insert(0, BackInScopeText);
+        }
+        row.OverwritesLocalEdit = await applier.OverwritesLocalEditAsync(own, control, danishId, ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<OperationDataResult<ControlRolloutRunModel>> StartRunAsync(int id, CancellationToken ct = default)
@@ -276,76 +371,249 @@ internal sealed class ComplianceRolloutService(
 
         var isLast = order[^1] == propertyId;
         var result = new ControlPropertyRunResultModel();
-        var ownGroup = await dbContext.ControlRolloutProperties.AsNoTracking()
-            .Where(x => x.ControlRolloutId == id && x.PropertyId == propertyId && x.WorkflowState != Removed)
-            .Select(x => x.WorkerTagId)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (!await HasMembersAsync(ownGroup ?? rollout.DefaultWorkerTagId, propertyId, ct).ConfigureAwait(false))
+        // A property out of the rollout is run only to leave its controls out: nothing is made there.
+        var inRollout = await InRolloutAsync(id, propertyId, ct).ConfigureAwait(false);
+        if (inRollout)
         {
-            result.Failed = 1;
-            result.Messages.Add(GroupHasNoMembersText);
-            await AddToRunAsync(runId, result, isLast, ct).ConfigureAwait(false);
-            return new OperationDataResult<ControlPropertyRunResultModel>(false,
-                localization.GetString(ComplianceRolloutErrors.GroupHasNoMembers), result);
+            var ownGroup = await dbContext.ControlRolloutProperties.AsNoTracking()
+                .Where(x => x.ControlRolloutId == id && x.PropertyId == propertyId && x.WorkflowState != Removed)
+                .Select(x => x.WorkerTagId)
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (!await HasMembersAsync(ownGroup ?? rollout.DefaultWorkerTagId, propertyId, ct).ConfigureAwait(false))
+            {
+                result.Failed = 1;
+                result.Messages.Add(GroupHasNoMembersText);
+                await AddToRunAsync(runId, result, isLast, ct).ConfigureAwait(false);
+                return new OperationDataResult<ControlPropertyRunResultModel>(false,
+                    localization.GetString(ComplianceRolloutErrors.GroupHasNoMembers), result);
+            }
         }
 
-        var desired = await builder.BuildAsync(rollout, propertyId, ct).ConfigureAwait(false);
-        var existing = await ExistingAsync(propertyId, ct).ConfigureAwait(false);
-        if (desired.Any(control => existing.Classify(rollout.Id, control).Change == ControlChange.New)
-            && !await ResolveLogbookFolderLockedAsync(propertyId, ct).ConfigureAwait(false))
+        // One request at a time per property: a second tab, or "Kør igen" while the first run is still going, reads
+        // the links the first one wrote, so nothing is made, changed or deleted twice.
+        var completed = await WithNamedLockAsync(PropertyLockNameFor(await DatabaseNameAsync(ct).ConfigureAwait(false),
+                propertyId), PropertyLockTimeoutSeconds,
+            () => RunControlsAsync(rollout, runId, propertyId, inRollout, result, ct), ct).ConfigureAwait(false);
+        if (!completed || result.Messages.Contains(PropertyBusyText))
         {
             result.Failed = 1;
+            result.Messages.Clear();
             result.Messages.Add(PropertyBusyText);
+            (result.New, result.Changed, result.Unchanged, result.LeftOut, result.Skipped) = (0, 0, 0, 0, 0);
             await AddToRunAsync(runId, result, isLast, ct).ConfigureAwait(false);
             return new OperationDataResult<ControlPropertyRunResultModel>(false,
                 localization.GetString(ComplianceRolloutErrors.PropertyBusy), result);
         }
 
-        foreach (var control in desired)
-        {
-            var state = existing.Classify(rollout.Id, control);
-            if (state.Change == ControlChange.Unchanged)
-            {
-                result.Unchanged++;
-                continue;
-            }
-
-            if (state.Change != ControlChange.New)
-            {
-                result.Skipped++;
-                result.Messages.Add($"{control.DanishName}: {state.SkippedReason}");
-                continue;
-            }
-
-            var (link, created) = await creator.CreateAsync(rollout, control, runId, state.NextGeneration, ct)
-                .ConfigureAwait(false);
-            if (!created)
-            {
-                // Another request made this control at the same moment.
-                if (link.ControlRolloutId == rollout.Id)
-                {
-                    result.Unchanged++;
-                }
-                else
-                {
-                    result.Skipped++;
-                    result.Messages.Add($"{control.DanishName}: " +
-                                        ExistsVia(await RolloutNameAsync(link.ControlRolloutId, ct).ConfigureAwait(false)));
-                }
-            }
-            else if (link.AreaRulePlanningId == 0)
-            {
-                result.Failed++;
-                result.Messages.Add($"{control.DanishName}: {link.PendingChange}");
-            }
-            else
-            {
-                result.New++;
-            }
-        }
-
         await AddToRunAsync(runId, result, isLast, ct).ConfigureAwait(false);
         return new OperationDataResult<ControlPropertyRunResultModel>(true, result);
+    }
+
+    /// <summary>The body of a property request, under the property's lock.</summary>
+    private async Task RunControlsAsync(ControlRollout rollout, int runId, int propertyId, bool inRollout,
+        ControlPropertyRunResultModel result, CancellationToken ct)
+    {
+        var desired = inRollout ? await builder.BuildAsync(rollout, propertyId, ct).ConfigureAwait(false) : [];
+        var existing = await ExistingAsync(propertyId, ct).ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+        var makesTasks = desired.Any(control => existing.Classify(rollout.Id, control) is var state
+                                                && (state.Change == ControlChange.New
+                                                    || state.Own is { } own && ControlOrphanAdopter.IsDue(own, now)));
+        if (makesTasks && !await ResolveLogbookFolderLockedAsync(propertyId, ct).ConfigureAwait(false))
+        {
+            // Nothing written: the caller reports the property busy.
+            result.Messages.Add(PropertyBusyText);
+            return;
+        }
+
+        foreach (var control in desired)
+        {
+            await GuardedAsync(control.DanishName, result,
+                () => RunControlAsync(rollout, runId, control, existing.Classify(rollout.Id, control), now, result, ct),
+                ct).ConfigureAwait(false);
+        }
+
+        foreach (var link in existing.LeftOut(rollout.Id, desired, now))
+        {
+            await GuardedAsync(link.WrittenName, result, () => LeaveOutAsync(link, runId, result, ct), ct)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// One control: skipped, created, its crashed create resolved, or compared with what was last written. An error
+    /// in one control is counted Failed with a fixed text (the exception goes only to Sentry and the log), and the
+    /// next control still runs.
+    /// </summary>
+    private async Task GuardedAsync(string controlName, ControlPropertyRunResultModel result, Func<Task> step,
+        CancellationToken ct)
+    {
+        try
+        {
+            await step().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (ControlChangeRefusedException e)
+        {
+            dbContext.ChangeTracker.Clear();
+            result.Failed++;
+            result.Messages.Add($"{controlName}: {e.Message}");
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            logger.LogError(e, "Rollout control {ControlName} could not be processed", controlName);
+            dbContext.ChangeTracker.Clear();
+            result.Failed++;
+            result.Messages.Add($"{controlName}: {localization.GetString(ComplianceRolloutErrors.ControlNotProcessed)}");
+        }
+    }
+
+    private async Task RunControlAsync(ControlRollout rollout, int runId, DesiredControl control, KeyState state,
+        DateTime now, ControlPropertyRunResultModel result, CancellationToken ct)
+    {
+        if (state.Own is { } own)
+        {
+            await RunOwnControlAsync(own, control, runId, now, result, ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (state.Change != ControlChange.New)
+        {
+            result.Skipped++;
+            result.Messages.Add($"{control.DanishName}: {state.SkippedReason}");
+            return;
+        }
+
+        var (link, created) = await creator.CreateAsync(rollout, control, runId, state.NextGeneration, ct)
+            .ConfigureAwait(false);
+        if (created)
+        {
+            CountCreate(link, control, result);
+        }
+        else if (link.ControlRolloutId == rollout.Id)
+        {
+            // Another request made this control at the same moment.
+            result.Unchanged++;
+        }
+        else
+        {
+            result.Skipped++;
+            result.Messages.Add($"{control.DanishName}: " +
+                                ExistsVia(await RolloutNameAsync(link.ControlRolloutId, ct).ConfigureAwait(false)));
+        }
+    }
+
+    /// <summary>A control this rollout already has: its crashed create resolved, or compared and changed.</summary>
+    private async Task RunOwnControlAsync(ControlTaskLink own, DesiredControl control, int runId, DateTime now,
+        ControlPropertyRunResultModel result, CancellationToken ct)
+    {
+        if (own.AreaRulePlanningId == 0)
+        {
+            if (!ControlOrphanAdopter.IsDue(own, now))
+            {
+                // Possibly still being made by another request.
+                result.Unchanged++;
+                return;
+            }
+
+            CountCreate(await adopter.ResolveAsync(own, control, runId, ct).ConfigureAwait(false), control, result);
+            return;
+        }
+
+        switch (await applier.ApplyAsync(own, control, runId, ct).ConfigureAwait(false))
+        {
+            case ControlChange.Changed:
+                result.Changed++;
+                break;
+            case ControlChange.Unchanged:
+                result.Unchanged++;
+                break;
+        }
+    }
+
+    private static void CountCreate(ControlTaskLink link, DesiredControl control, ControlPropertyRunResultModel result)
+    {
+        if (link.AreaRulePlanningId == 0)
+        {
+            result.Failed++;
+            result.Messages.Add($"{control.DanishName}: {link.PendingChange}");
+        }
+        else
+        {
+            result.New++;
+        }
+    }
+
+    /// <summary>
+    /// A live control the rollout no longer wants (template out of the set, place deleted, property out of the
+    /// rollout). NotStarted: its task has no rounds and is deleted, and the link with it. Running or Paused: never
+    /// stopped by a rollout (decision 9); it is listed under "Udeladt" until an administrator closes it.
+    /// </summary>
+    private async Task LeaveOutAsync(ControlTaskLink leftOut, int runId, ControlPropertyRunResultModel result,
+        CancellationToken ct)
+    {
+        var link = await dbContext.ControlTaskLinks.FirstAsync(x => x.Id == leftOut.Id, ct).ConfigureAwait(false);
+        if (link.State != ControlState.NotStarted)
+        {
+            // Still listed under "Udeladt", and counted on every run; written only the first time.
+            if (link.LastChange != ControlChange.LeftOut)
+            {
+                link.LastChange = ControlChange.LeftOut;
+                link.LastRunId = runId;
+                await link.Update(dbContext).ConfigureAwait(false);
+            }
+
+            result.LeftOut++;
+            return;
+        }
+
+        var taskId = link.AreaRulePlanningId;
+        if (taskId == 0)
+        {
+            // A crashed create: its task may exist without the link pointing at it. It is deleted with the link
+            // rather than stranded, but only when it is the one candidate and was made within ten minutes after the
+            // link, when the crashed create could have made it; a later task may be a customer's own and is never
+            // deleted. Otherwise the link stays, counted Failed, and nothing is guessed.
+            var orphans = await adopter.OrphansAsync(link, [link.WrittenCheckListId], ct).ConfigureAwait(false);
+            var ids = string.Join(", ", orphans.Select(x => x.Id));
+            var refusal = orphans.Count switch
+            {
+                > 1 => ControlOrphanAdopter.SeveralCandidates(ids),
+                1 when !ControlOrphanAdopter.MadeByTheCrashedCreate(link, orphans[0]) =>
+                    ControlOrphanAdopter.NotDeletedMaybeHandMade(ids),
+                _ => null
+            };
+            if (refusal != null)
+            {
+                link.PendingChange = refusal;
+                link.LastRunId = runId;
+                await link.Update(dbContext).ConfigureAwait(false);
+                throw new ControlChangeRefusedException(refusal);
+            }
+
+            taskId = orphans.Count == 1 ? orphans[0].Id : 0;
+        }
+
+        if (taskId != 0 && await dbContext.AreaRulePlannings.AnyAsync(x => x.Id == taskId
+                && x.WorkflowState != Removed, ct).ConfigureAwait(false))
+        {
+            var deleted = await taskWizardService.DeleteTaskDeferredRetraction(taskId).ConfigureAwait(false);
+            if (!deleted.Success)
+            {
+                throw new ControlChangeRefusedException(deleted.Message);
+            }
+
+            link = await dbContext.ControlTaskLinks.FirstAsync(x => x.Id == leftOut.Id, ct).ConfigureAwait(false);
+        }
+
+        link.LastChange = ControlChange.LeftOut;
+        link.LastRunId = runId;
+        await link.Delete(dbContext).ConfigureAwait(false);
+        result.LeftOut++;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -369,17 +637,25 @@ internal sealed class ComplianceRolloutService(
     /// held open from lock to release. False when the lock is not had within <see cref="FolderLockTimeoutSeconds"/>;
     /// nothing is written then.
     /// </summary>
-    private async Task<bool> ResolveLogbookFolderLockedAsync(int propertyId, CancellationToken ct)
+    private async Task<bool> ResolveLogbookFolderLockedAsync(int propertyId, CancellationToken ct) =>
+        await WithNamedLockAsync(FolderLockNameFor(await DatabaseNameAsync(ct).ConfigureAwait(false)),
+            FolderLockTimeoutSeconds,
+            async () => await ((CalendarService)calendarService).ResolveOrCreateLogbøgerFolderAsync(propertyId)
+                .ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Runs <paramref name="body"/> under the MariaDB named lock; false, with nothing run, when the lock is not had
+    /// within <paramref name="timeoutSeconds"/>. GET_LOCK belongs to the connection, so the connection is held open
+    /// from lock to release; a lock taken again inside (the folder lock inside the property lock) shares it.
+    /// </summary>
+    private async Task<bool> WithNamedLockAsync(string lockName, int timeoutSeconds, Func<Task> body,
+        CancellationToken ct)
     {
         await dbContext.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
         try
         {
-            var database = (await dbContext.Database.SqlQueryRaw<string>("SELECT DATABASE() AS `Value`")
-                    .ToListAsync(ct).ConfigureAwait(false))
-                .Single();
-            var lockName = FolderLockNameFor(database);
             var taken = (await dbContext.Database
-                    .SqlQueryRaw<int?>("SELECT GET_LOCK({0}, {1}) AS `Value`", lockName, FolderLockTimeoutSeconds)
+                    .SqlQueryRaw<int?>("SELECT GET_LOCK({0}, {1}) AS `Value`", lockName, timeoutSeconds)
                     .ToListAsync(ct).ConfigureAwait(false))
                 .SingleOrDefault();
             if (taken != 1)
@@ -389,12 +665,11 @@ internal sealed class ComplianceRolloutService(
 
             try
             {
-                await ((CalendarService)calendarService).ResolveOrCreateLogbøgerFolderAsync(propertyId)
-                    .ConfigureAwait(false);
+                await body().ConfigureAwait(false);
             }
             finally
             {
-                // Not cancellable: a lock left behind would hold the tenant until the connection closes.
+                // Not cancellable: a lock left behind would hold the others until the connection closes.
                 await dbContext.Database.ExecuteSqlRawAsync("SELECT RELEASE_LOCK({0})", [lockName], CancellationToken.None)
                     .ConfigureAwait(false);
             }
@@ -407,6 +682,11 @@ internal sealed class ComplianceRolloutService(
         }
     }
 
+    private async Task<string> DatabaseNameAsync(CancellationToken ct) =>
+        (await dbContext.Database.SqlQueryRaw<string>("SELECT DATABASE() AS `Value`")
+            .ToListAsync(ct).ConfigureAwait(false))
+        .Single();
+
     /// <summary>MariaDB lock names are at most this long.</summary>
     private const int LockNameMaxLength = 64;
 
@@ -416,16 +696,27 @@ internal sealed class ComplianceRolloutService(
     /// "crlog:&lt;database&gt;", or, when that is longer than MariaDB's 64 characters, "crlog:" and the first 32 hex
     /// characters of the SHA-256 of the database name (UTF-8), which is stable for the database.
     /// </summary>
-    internal static string FolderLockNameFor(string database)
+    internal static string FolderLockNameFor(string database) => LockName(FolderLockPrefix, database);
+
+    private const string PropertyLockPrefix = "crprop:";
+
+    /// <summary>
+    /// "crprop:&lt;database&gt;:&lt;property id&gt;", hashed as <see cref="FolderLockNameFor"/> when longer than 64
+    /// characters: one lock per property of a tenant, so tenants on one server never block each other.
+    /// </summary>
+    internal static string PropertyLockNameFor(string database, int propertyId) =>
+        LockName(PropertyLockPrefix, $"{database}:{propertyId}");
+
+    private static string LockName(string prefix, string key)
     {
-        var name = FolderLockPrefix + database;
+        var name = prefix + key;
         if (name.Length <= LockNameMaxLength)
         {
             return name;
         }
 
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(database));
-        return FolderLockPrefix + Convert.ToHexString(hash)[..32].ToLowerInvariant();
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
+        return prefix + Convert.ToHexString(hash)[..32].ToLowerInvariant();
     }
 
     private async Task<ControlRollout> LiveRolloutAsync(int id, CancellationToken ct) =>
@@ -437,14 +728,33 @@ internal sealed class ComplianceRolloutService(
         await dbContext.ControlRollouts.AsNoTracking().Where(x => x.Id == id).Select(x => x.Name)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? string.Empty;
 
-    /// <summary>The rollout's live properties in the order a run takes them: by name, then id.</summary>
-    private async Task<List<int>> RunOrderAsync(int rolloutId, CancellationToken ct) =>
-        await dbContext.ControlRolloutProperties.AsNoTracking()
+    /// <summary>
+    /// The properties a run takes, in order: the rollout's live properties by name, then id; then, the same way, the
+    /// properties taken out of the rollout that still have a live control of it that is not closed, so a run can
+    /// leave those out (Task 9).
+    /// </summary>
+    private async Task<List<int>> RunOrderAsync(int rolloutId, CancellationToken ct)
+    {
+        var live = await dbContext.ControlRolloutProperties.AsNoTracking()
             .Where(x => x.ControlRolloutId == rolloutId && x.WorkflowState != Removed)
             .Join(dbContext.Properties, x => x.PropertyId, p => p.Id, (x, p) => new { x.PropertyId, p.Name })
             .OrderBy(x => x.Name).ThenBy(x => x.PropertyId)
             .Select(x => x.PropertyId)
             .ToListAsync(ct).ConfigureAwait(false);
+        var leftOut = await dbContext.ControlTaskLinks.AsNoTracking()
+            .Where(x => x.ControlRolloutId == rolloutId && x.WorkflowState != Removed && x.State != ControlState.Closed
+                        && !live.Contains(x.PropertyId))
+            .Select(x => x.PropertyId).Distinct()
+            .Join(dbContext.Properties, x => x, p => p.Id, (x, p) => new { PropertyId = x, p.Name })
+            .OrderBy(x => x.Name).ThenBy(x => x.PropertyId)
+            .Select(x => x.PropertyId)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return [..live, ..leftOut];
+    }
+
+    private Task<bool> InRolloutAsync(int rolloutId, int propertyId, CancellationToken ct) =>
+        dbContext.ControlRolloutProperties.AnyAsync(x => x.ControlRolloutId == rolloutId
+            && x.PropertyId == propertyId && x.WorkflowState != Removed, ct);
 
     private async Task<bool> HasMembersAsync(int workerTagId, int propertyId, CancellationToken ct) =>
         workerTagId > 0 &&
@@ -454,12 +764,15 @@ internal sealed class ComplianceRolloutService(
     /// <summary>Adds the counts in one statement, so requests that run at once never lose each other's numbers.</summary>
     private async Task AddToRunAsync(int runId, ControlPropertyRunResultModel result, bool isLast, CancellationToken ct)
     {
-        var (added, unchanged, failed) = (result.New, result.Unchanged, result.Failed);
+        var (added, changed, unchanged, leftOut, failed) =
+            (result.New, result.Changed, result.Unchanged, result.LeftOut, result.Failed);
         var now = DateTime.UtcNow;
         await dbContext.ControlRolloutRuns.Where(x => x.Id == runId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.New, x => x.New + added)
+                .SetProperty(x => x.Changed, x => x.Changed + changed)
                 .SetProperty(x => x.Unchanged, x => x.Unchanged + unchanged)
+                .SetProperty(x => x.LeftOut, x => x.LeftOut + leftOut)
                 .SetProperty(x => x.Failed, x => x.Failed + failed)
                 .SetProperty(x => x.FinishedAt, x => isLast ? now : x.FinishedAt)
                 .SetProperty(x => x.UpdatedAt, now), ct)
@@ -544,28 +857,29 @@ internal sealed class ComplianceRolloutService(
     {
         var links = await dbContext.ControlTaskLinks.AsNoTracking()
             .Where(x => x.PropertyId == propertyId)
-            .Select(x => new ExistingLink(x.ControlRolloutId, x.ControlTemplateId, x.LocationKey, x.Part, x.Generation,
-                x.State, x.WorkflowState != Removed))
             .ToListAsync(ct).ConfigureAwait(false);
-        var rolloutIds = links.Select(x => x.RolloutId).Distinct().ToList();
+        var rolloutIds = links.Select(x => x.ControlRolloutId).Distinct().ToList();
         var names = await dbContext.ControlRollouts.AsNoTracking()
             .Where(x => rolloutIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name, ct).ConfigureAwait(false);
         return new ExistingLinks(links, names);
     }
 
-    private sealed record ExistingLink(int RolloutId, int TemplateId, int LocationKey, ControlTaskPart Part,
-        int Generation, ControlState State, bool Live);
-
-    /// <summary>What a run does with a wanted control. NextGeneration is set for New only.</summary>
-    private sealed record KeyState(ControlChange? Change, string? SkippedReason, int NextGeneration);
+    /// <summary>
+    /// What a run does with a wanted control. NextGeneration is set for New only; Own is this rollout's live link on
+    /// the key, which the run compares, adopts or leaves alone.
+    /// </summary>
+    private sealed record KeyState(ControlChange? Change, string? SkippedReason, int NextGeneration,
+        ControlTaskLink? Own = null);
 
     /// <summary>The links already on a property (every rollout, every state) and the names of their rollouts.</summary>
-    private sealed class ExistingLinks(IReadOnlyList<ExistingLink> links, IReadOnlyDictionary<int, string> rolloutNames)
+    private sealed class ExistingLinks(IReadOnlyList<ControlTaskLink> links, IReadOnlyDictionary<int, string> rolloutNames)
     {
+        private static bool IsLive(ControlTaskLink link) => link.WorkflowState != Removed;
+
         /// <summary>
-        /// Skipped when the template shows no field; Unchanged when this rollout has a live link on the key (a closed
-        /// control stays untouched); Skipped when another rollout has a live link that is not closed (one control per
+        /// Skipped when the template shows no field; this rollout's live link when it has one on the key (Unchanged
+        /// until compared); Skipped when another rollout has a live link that is not closed (one control per
         /// property, template and place); otherwise New, as the generation after every row the key ever had.
         /// </summary>
         public KeyState Classify(int rolloutId, DesiredControl control)
@@ -575,20 +889,40 @@ internal sealed class ComplianceRolloutService(
                 return new KeyState(null, control.SkipReason, 0);
             }
 
-            var key = links.Where(x => x.TemplateId == control.ControlTemplateId && x.LocationKey == control.LocationKey
-                                       && x.Part == control.Part).ToList();
-            if (key.Any(x => x.Live && x.RolloutId == rolloutId))
+            var key = links.Where(x => x.ControlTemplateId == control.ControlTemplateId
+                                       && x.LocationKey == control.LocationKey && x.Part == control.Part).ToList();
+            var own = key.FirstOrDefault(x => IsLive(x) && x.ControlRolloutId == rolloutId);
+            if (own != null)
             {
-                return new KeyState(ControlChange.Unchanged, null, 0);
+                return new KeyState(ControlChange.Unchanged, null, 0, own);
             }
 
-            var other = key.FirstOrDefault(x => x.Live && x.State != ControlState.Closed);
+            var other = key.FirstOrDefault(x => IsLive(x) && x.State != ControlState.Closed);
             if (other != null)
             {
-                return new KeyState(null, ExistsVia(rolloutNames.GetValueOrDefault(other.RolloutId) ?? string.Empty), 0);
+                return new KeyState(null,
+                    ExistsVia(rolloutNames.GetValueOrDefault(other.ControlRolloutId) ?? string.Empty), 0);
             }
 
             return new KeyState(ControlChange.New, null, key.Count == 0 ? 1 : key.Max(x => x.Generation) + 1);
+        }
+
+        /// <summary>This rollout's live links.</summary>
+        public IEnumerable<ControlTaskLink> Of(int rolloutId) =>
+            links.Where(x => IsLive(x) && x.ControlRolloutId == rolloutId);
+
+        /// <summary>
+        /// This rollout's live links that are not closed and whose key is no longer wanted. A template that is still
+        /// in the set but now shows no field ("Ingen felter vises") is still wanted: a fields edit never deletes a task.
+        /// A link with no task that may still be in the making (<see cref="ControlOrphanAdopter.IsDue"/>) waits.
+        /// </summary>
+        public IEnumerable<ControlTaskLink> LeftOut(int rolloutId, IReadOnlyList<DesiredControl> desired, DateTime now)
+        {
+            var wanted = desired.Select(x => (x.ControlTemplateId, x.LocationKey, x.Part)).ToHashSet();
+            return Of(rolloutId).Where(x => x.State != ControlState.Closed
+                                            && !wanted.Contains((x.ControlTemplateId, x.LocationKey, x.Part))
+                                            && (x.AreaRulePlanningId != 0 || ControlOrphanAdopter.IsDue(x, now)))
+                .OrderBy(x => x.Id);
         }
     }
 }

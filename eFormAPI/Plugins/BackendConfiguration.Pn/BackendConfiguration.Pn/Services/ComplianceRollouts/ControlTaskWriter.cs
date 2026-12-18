@@ -2,6 +2,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Infrastructure.Enums;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using CalendarService = BackendConfiguration.Pn.Services.BackendConfigurationCalendarService.BackendConfigurationCalendarService;
 using Microsoft.EntityFrameworkCore;
@@ -16,18 +17,17 @@ namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
 /// <summary>
 /// What the calendar's CreateTask writes after the wizard (calendar :1883-1907), for a task found by its id: the
 /// rule's weekday on the AreaRulePlanning and the Planning, the calendar row (first board, the rollout's hour and
-/// length) and the one worker group. No reconcile: the task is inactive.
+/// length) and the one worker group. No reconcile: the task is inactive. A calendar row or group the task already
+/// has is kept, so adopting a task whose create crashed half-way (Task 9) never writes them twice.
 /// </summary>
-internal sealed class ControlTaskWriter(
+internal class ControlTaskWriter(
     BackendConfigurationPnDbContext dbContext,
     ItemsPlanningPnDbContext itemsPlanningDbContext,
     IBackendConfigurationCalendarService calendarService,
     IUserService userService)
 {
-    private const int MonthType = 3;
-    private const int YearType = 4;
-
-    internal async Task WriteAsync(int areaRulePlanningId, DateTime startDate, int repeatType, double startHour,
+    /// <remarks>Virtual only so a test can make it fail.</remarks>
+    internal virtual async Task WriteAsync(int areaRulePlanningId, DateTime startDate, int repeatType, double startHour,
         double duration, int workerTagId, CancellationToken ct)
     {
         var calendar = (CalendarService)calendarService;
@@ -36,7 +36,7 @@ internal sealed class ControlTaskWriter(
         // As the calendar dialog sends them: no weekday list or ordinal, the start's day for a monthly or yearly rule.
         arp.RepeatWeekdaysCsv = null;
         arp.RepeatOrdinalWeek = null;
-        arp.DayOfMonth = repeatType is MonthType or YearType ? startDate.Day : 0;
+        arp.DayOfMonth = repeatType is (int)RepeatType.Month or (int)RepeatType.Year ? startDate.Day : 0;
         var weekdayWritten = CalendarService.ApplyRuleWeekday(arp, repeatType, startDate,
             anchorMoved: false, storedDayOfWeek: null);
         await arp.Update(dbContext).ConfigureAwait(false);
@@ -56,15 +56,24 @@ internal sealed class ControlTaskWriter(
             await planning.Update(itemsPlanningDbContext).ConfigureAwait(false);
         }
 
-        await new CalendarConfiguration
+        if (!await dbContext.CalendarConfigurations.AnyAsync(x => x.AreaRulePlanningId == arp.Id
+                && x.WorkflowState != Constants.WorkflowStates.Removed, ct).ConfigureAwait(false))
         {
-            AreaRulePlanningId = arp.Id, StartHour = startHour, Duration = duration, BoardId = null, Color = null,
-            CreatedByUserId = userService.UserId, UpdatedByUserId = userService.UserId
-        }.Create(dbContext).ConfigureAwait(false);
-        await new AreaRulePlanningWorkerTag
+            await new CalendarConfiguration
+            {
+                AreaRulePlanningId = arp.Id, StartHour = startHour, Duration = duration, BoardId = null, Color = null,
+                CreatedByUserId = userService.UserId, UpdatedByUserId = userService.UserId
+            }.Create(dbContext).ConfigureAwait(false);
+        }
+
+        if (!await dbContext.AreaRulePlanningWorkerTags.AnyAsync(x => x.AreaRulePlanningId == arp.Id
+                && x.WorkflowState != Constants.WorkflowStates.Removed, ct).ConfigureAwait(false))
         {
-            AreaRulePlanningId = arp.Id, TagId = workerTagId,
-            CreatedByUserId = userService.UserId, UpdatedByUserId = userService.UserId
-        }.Create(dbContext).ConfigureAwait(false);
+            await new AreaRulePlanningWorkerTag
+            {
+                AreaRulePlanningId = arp.Id, TagId = workerTagId,
+                CreatedByUserId = userService.UserId, UpdatedByUserId = userService.UserId
+            }.Create(dbContext).ConfigureAwait(false);
+        }
     }
 }
