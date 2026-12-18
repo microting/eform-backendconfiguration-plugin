@@ -32,7 +32,7 @@ public abstract class ControlSetsTestBase : FieldFrequencyTestBase
 
     private SdkCore? _sdkCore;
 
-    /// <summary>Registers every part 3 service (none yet) and the part 1 services that part 1's fixtures never needed.</summary>
+    /// <summary>Registers the part 3 services and the part 1 services that part 1's fixtures never needed.</summary>
     protected override void AddServices(IServiceCollection services)
     {
         services.AddScoped(_ => CreateFreshTimePlanningDbContext());
@@ -40,6 +40,16 @@ public abstract class ControlSetsTestBase : FieldFrequencyTestBase
         services.AddTransient<IBackendConfigurationWorkerTagsService, BackendConfigurationWorkerTagsService>();
         services.AddTransient<Services.ComplianceLocations.IComplianceLocationService,
             Services.ComplianceLocations.ComplianceLocationService>();
+        // p3s6: the planning's close as the shared places' CloseLinksAtLocation, as the plugin registers it, with the
+        // rollout create it needs for "Opret igen". A fixture may replace the wizard creator after this.
+        services.AddTransient<Services.ComplianceRollouts.ITaskWizardCoreCreator>(sp =>
+            (Services.BackendConfigurationTaskWizardService.BackendConfigurationTaskWizardService)sp
+                .GetRequiredService<Services.BackendConfigurationTaskWizardService.IBackendConfigurationTaskWizardService>());
+        services.AddTransient<Services.ComplianceRollouts.IControlTaskUpdateModelSource>(sp =>
+            (Services.BackendConfigurationTaskListService.BackendConfigurationTaskListService)sp
+                .GetRequiredService<Services.BackendConfigurationTaskListService.IBackendConfigurationTaskListService>());
+        Services.ComplianceRollouts.ComplianceRolloutRegistrations.Add(services);
+        Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
     }
 
     /// <summary>An items planning context of its own, as a request has (no tracked rows).</summary>

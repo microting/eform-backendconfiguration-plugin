@@ -320,6 +320,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceControlSets.IComplianceTemplateDraftService, Services.ComplianceControlSets.ComplianceTemplateDraftService>();
         // p3s3: rollouts of a control set to properties, one request per property.
         Services.ComplianceRollouts.ComplianceRolloutRegistrations.Add(services);
+        // p3s6: the "Planlægning" tab, and its close as the shared places' CloseLinksAtLocation.
+        Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
