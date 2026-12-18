@@ -314,6 +314,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceControlSets.LockedSets.LockedSetActivationStep>();
         // Shared places per property (p3s2).
         services.AddTransient<Services.ComplianceLocations.IComplianceLocationService, Services.ComplianceLocations.ComplianceLocationService>();
+        // Clean-up of controls when a property is deleted (p3s7); the properties service takes it as an optional parameter.
+        services.AddTransient<Services.ComplianceCleanup.IControlCleanupService, Services.ComplianceCleanup.ControlCleanupService>();
         // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service
         // itself, for its save path without the live-control check).
         services.AddTransient<Services.ComplianceTemplates.ComplianceTemplateService>();
