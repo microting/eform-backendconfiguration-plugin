@@ -361,13 +361,27 @@ export async function expectRedirectedToStartPage(page: Page, path: string): Pro
     .toHaveCount(0, { timeout: UI_TIMEOUT });
 }
 
-/** The titles of the task blocks the calendar shows, sorted. */
+/** The task blocks the calendar shows. */
 export function calendarBlocks(page: Page): Locator {
   return page.locator('app-calendar-container app-calendar-task-block .task-block');
 }
 
+/**
+ * Matches a block's `.task-title` that shows `title`. For an administrator the calendar puts the task's id in front
+ * of the title (`<span class="task-id">` in calendar-task-block, `[showId]="isAdmin"` in calendar-week-grid), so the
+ * text is "<id> <title>" there.
+ */
+export function blockTitleText(title: string): RegExp {
+  return new RegExp(`^\\s*(?:\\d+\\s+)?${escapeRegExp(title)}\\s*$`);
+}
+
+/** The titles of the task blocks the calendar shows, without the administrator's task-id prefix, sorted. */
 async function blockTitles(page: Page): Promise<string[]> {
-  return (await calendarBlocks(page).locator('.task-title').allInnerTexts()).map(t => t.trim()).sort();
+  return (await calendarBlocks(page).locator('.task-title').evaluateAll(titles => titles.map(title => {
+    const copy = title.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('.task-id').forEach(id => id.remove());
+    return (copy.textContent ?? '').trim();
+  }))).sort();
 }
 
 /** Waits until the calendar shows exactly these task titles (in any order). */

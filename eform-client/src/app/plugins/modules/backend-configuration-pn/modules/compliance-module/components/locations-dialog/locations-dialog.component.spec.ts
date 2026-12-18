@@ -152,4 +152,15 @@ describe('ComplianceLocationsDialogComponent', () => {
     click('#complianceLocationsCloseBtn');
     expect(dialogRef.close).toHaveBeenCalledWith(true);
   });
+
+  // The global `.flex-column` (styles.scss) sets `flex: 1 0 0`; on mat-dialog-content, a scrolling flex item of the
+  // dialog surface, that collapses the body to 0 px (zn shard: an empty dialog). The column lives one level down.
+  it('keeps flex-column off mat-dialog-content, so the body is not collapsed to 0 px', async () => {
+    await render();
+    const content = q<HTMLElement>('[mat-dialog-content]')!;
+    expect(content).not.toBeNull();
+    expect(content.classList.contains('flex-column')).toBe(false);
+    expect(Array.from(content.children).some(child => child.classList.contains('flex-column')), 'the inner column')
+      .toBe(true);
+  });
 });

@@ -46,6 +46,7 @@ import {
   TEXT,
   WORKER_TAGS_API,
   addYesNoField,
+  blockTitleText,
   calendarBlocks,
   closeRolloutDialog,
   controlAt,
@@ -518,7 +519,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     for (const control of planning1.controls) {
       expect(week.filter(t => t.title === control.name).map(t => t.status),
         `the calendar reads "${control.name}" this week, inactive`).toEqual([false]);
-      const block = calendarBlocks(page).filter({ has: page.locator('.task-title', { hasText: exactText(control.name) }) });
+      const block = calendarBlocks(page).filter({ has: page.locator('.task-title', { hasText: blockTitleText(control.name) }) });
       await expect(block, `the calendar shows "${control.name}" once`).toHaveCount(1, { timeout: UI_TIMEOUT });
       await expect(block, `"${control.name}" is dimmed`).toHaveClass(/\bgcal-task--inactive\b/, { timeout: UI_TIMEOUT });
     }
