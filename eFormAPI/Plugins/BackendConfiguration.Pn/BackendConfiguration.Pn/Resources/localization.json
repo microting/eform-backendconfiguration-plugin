@@ -14816,5 +14816,67 @@
       "el-GR": "The control's task has not been created yet. Use Run again",
       "is-IS": "The control's task has not been created yet. Use Run again"
     }
+  },
+  {
+    "Key": "ComplianceRolloutTaskNotCreated",
+    "LocalizedValue": {
+      "da": "Opgaven kunne ikke oprettes",
+      "de": "The task could not be created",
+      "en-US": "The task could not be created",
+      "uk-UA": "The task could not be created",
+      "pl-PL": "The task could not be created",
+      "no-NO": "The task could not be created",
+      "sv-SE": "The task could not be created",
+      "es-ES": "The task could not be created",
+      "fr-FR": "The task could not be created",
+      "it-IT": "The task could not be created",
+      "nl-NL": "The task could not be created",
+      "pt-BR": "The task could not be created",
+      "pt-PT": "The task could not be created",
+      "fi-FI": "The task could not be created",
+      "et-ET": "The task could not be created",
+      "lv-LV": "The task could not be created",
+      "lt-LT": "The task could not be created",
+      "ro-RO": "The task could not be created",
+      "hr-HR": "The task could not be created",
+      "sl-SL": "The task could not be created",
+      "cs-CZ": "The task could not be created",
+      "sk-SK": "The task could not be created",
+      "hu-HU": "The task could not be created",
+      "bg-BG": "The task could not be created",
+      "el-GR": "The task could not be created",
+      "is-IS": "The task could not be created"
+    }
+  },
+  {
+    "Key": "ComplianceRolloutControlNotProcessed",
+    "LocalizedValue": {
+      "da": "Kontrollen kunne ikke behandles",
+      "de": "The control could not be processed",
+      "en-US": "The control could not be processed",
+      "uk-UA": "The control could not be processed",
+      "pl-PL": "The control could not be processed",
+      "no-NO": "The control could not be processed",
+      "sv-SE": "The control could not be processed",
+      "es-ES": "The control could not be processed",
+      "fr-FR": "The control could not be processed",
+      "it-IT": "The control could not be processed",
+      "nl-NL": "The control could not be processed",
+      "pt-BR": "The control could not be processed",
+      "pt-PT": "The control could not be processed",
+      "fi-FI": "The control could not be processed",
+      "et-ET": "The control could not be processed",
+      "lv-LV": "The control could not be processed",
+      "lt-LT": "The control could not be processed",
+      "ro-RO": "The control could not be processed",
+      "hr-HR": "The control could not be processed",
+      "sl-SL": "The control could not be processed",
+      "cs-CZ": "The control could not be processed",
+      "sk-SK": "The control could not be processed",
+      "hu-HU": "The control could not be processed",
+      "bg-BG": "The control could not be processed",
+      "el-GR": "The control could not be processed",
+      "is-IS": "The control could not be processed"
+    }
   }
 ]

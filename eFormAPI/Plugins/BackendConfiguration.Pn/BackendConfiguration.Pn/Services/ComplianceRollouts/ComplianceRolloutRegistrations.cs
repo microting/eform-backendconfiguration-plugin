@@ -1,5 +1,7 @@
 #nullable enable
+using BackendConfiguration.Pn.Services.BackendConfigurationTaskListService;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
 
@@ -12,6 +14,11 @@ internal static class ComplianceRolloutRegistrations
         services.AddTransient<ControlDesiredStateBuilder>();
         services.AddTransient<ControlTaskWriter>();
         services.AddTransient<ControlTaskCreator>();
+        services.AddTransient<ControlChangeApplier>();
+        services.AddTransient<ControlOrphanAdopter>();
+        // The plugin registers it next to the task list; a fixture that does not gets the same.
+        services.TryAddTransient<IControlTaskUpdateModelSource>(sp =>
+            (IControlTaskUpdateModelSource)sp.GetRequiredService<IBackendConfigurationTaskListService>());
         services.AddTransient<IComplianceRolloutService, ComplianceRolloutService>();
     }
 }
