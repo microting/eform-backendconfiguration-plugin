@@ -7,7 +7,7 @@
  * As in compliance-module.helpers.ts, the expected values are written out, not imported from the app, and the labels
  * are Danish, the test user's language.
  */
-import { APIRequestContext, expect, Locator, Page, Response } from '@playwright/test';
+import { APIRequestContext, expect, Locator, Page, Response, test } from '@playwright/test';
 import { BASE_URL, call, callOk } from '../archive-api-helpers';
 import { BackendConfigurationPropertiesPage, PropertyCreateUpdate } from '../BackendConfigurationProperties.page';
 import { BackendConfigurationPropertyWorkersPage, PropertyWorker } from '../BackendConfigurationPropertyWorkers.page';
@@ -18,6 +18,7 @@ import {
   UI_TIMEOUT,
   ignoreUnhandledRejections,
   leaveCurrentDocument,
+  settleTransitions,
   waitForApiResponse,
 } from '../wait-helpers';
 import { MODULE_API, MY_EFORMS_API, STATUS_API, TEMPLATES_API, isApi, okBody } from './compliance-module.helpers';
@@ -359,6 +360,25 @@ export async function expectRedirectedToStartPage(page: Page, path: string): Pro
     .toBeVisible({ timeout: API_TIMEOUT });
   await expect(page.locator('#complianceModuleTabs, #complianceProgramWorkspace, #compliancePlanningTable'))
     .toHaveCount(0, { timeout: UI_TIMEOUT });
+}
+
+/** Where the module's screenshots go; the PR workflow uploads the folder as the artifact compliance-screenshots. */
+export const SCREENSHOT_DIR = 'playwright-results/compliance';
+
+/**
+ * A full-page screenshot of the page as it is now, saved as `<name>.png` for comparing in CI. It asserts nothing and
+ * never decides a test: a capture that cannot be taken is noted as an annotation ("screenshot skipped") instead.
+ */
+export async function captureState(page: Page, name: string): Promise<void> {
+  try {
+    await settleTransitions(page);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}.png`, fullPage: true, timeout: UI_TIMEOUT });
+  } catch (error) {
+    test.info().annotations.push({
+      type: 'screenshot skipped',
+      description: `${name}: ${error instanceof Error ? error.message : String(error)}`,
+    });
+  }
 }
 
 /**

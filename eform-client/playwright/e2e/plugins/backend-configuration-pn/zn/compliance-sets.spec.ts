@@ -16,6 +16,7 @@ import {
   VANDSYSTEM,
   isApi,
   okBody,
+  openTemplatesPage,
   readTemplate,
   setComplianceModule,
   sidebarEntries,
@@ -48,6 +49,7 @@ import {
   addYesNoField,
   blockTitleText,
   calendarBlocks,
+  captureState,
   closeRolloutDialog,
   controlAt,
   danishLabel,
@@ -368,6 +370,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
       { timeout: UI_TIMEOUT });
     await expect(selectedOption(page, '#complianceSetFallback-1')).toHaveText(exactText(TEXT.everyMonth),
       { timeout: UI_TIMEOUT });
+    await captureState(page, '03-program');
   });
 
   test('a non-admin cannot reach "Program" or "Planlægning"; the URLs redirect', async ({ page, browser }) => {
@@ -441,6 +444,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     expect((await okBody(await check2, `the check of ${group2}`)).model, `${group2} on ${property2.name}`).toEqual([]);
     await expect(marked).toHaveCount(0, { timeout: UI_TIMEOUT });
     await expect(dialog.locator('#complianceRolloutPreviewBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
+    await captureState(page, '04-rollout-dialog');
 
     // "Forhåndsvisning" saves the rollout and shows three new controls; it writes nothing else.
     const create = waitForApiResponse(page, 'POST compliance-module/rollouts', r => isApi(r, 'POST', ROLLOUTS_API),
@@ -470,6 +474,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     for (const group of ['changed', 'unchanged', 'leftOut', 'skipped']) {
       await expect(dialog.locator(`#compliancePreviewCount-${group}`)).toHaveText('0', { timeout: UI_TIMEOUT });
     }
+    await captureState(page, '05-rollout-preview');
 
     // Nothing is made by the preview.
     const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
@@ -588,6 +593,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const row = planningRow(page, control.linkId);
     const state = row.locator('.planning-state');
     await expect(state).toHaveText(exactText(TEXT.notStarted), { timeout: UI_TIMEOUT });
+    await captureState(page, '06-planning');
 
     // "Start valgte": the dialog offers the property's groups with members and keeps the control's own.
     await selectControl(page, control.linkId);
@@ -608,6 +614,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await expect(selectedOption(page, 'mat-dialog-container #complianceStartGroup')).toHaveText(exactText(group1),
       { timeout: UI_TIMEOUT });
     await expect(dialog.locator('#complianceStartDate')).toHaveValue(today(), { timeout: UI_TIMEOUT });
+    await captureState(page, '07-start-dialog');
     let after = await runPlanningAction(page, p1, async () => {
       await dialog.locator('#complianceStartConfirmBtn').click({ timeout: UI_TIMEOUT });
     }, 'starting the control');
@@ -629,6 +636,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const confirm = page.locator('#compliancePlanningCloseConfirm');
     await expect(confirm.locator('.confirm-title')).toHaveText(TEXT.closeTitle, { timeout: UI_TIMEOUT });
     await expect(confirm.locator('.confirm-text')).toHaveText(TEXT.closeOne, { timeout: UI_TIMEOUT });
+    await captureState(page, '09-close-confirm');
     after = await runPlanningAction(page, p1, async () => {
       await confirm.locator('#compliancePlanningCloseConfirmBtn').click({ timeout: UI_TIMEOUT });
     }, 'closing the control');
@@ -675,6 +683,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await okBody(await reread, 'the places after the add');
     await expect(dialog.locator(`#complianceLocationsTable tr[data-location-id="${placeId}"] .location-name`))
       .toHaveText(exactText(stablePlace), { timeout: UI_TIMEOUT });
+    await captureState(page, '08-places');
     const reload = waitForApiResponse(page, `GET compliance-module/planning after "Områder" closed`,
       r => isPlanningOf(r, p1), API_TIMEOUT);
     ignoreUnhandledRejections(reload);
@@ -728,6 +737,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
       .toEqual({ inUse: true, draft: null });
     expect(template.fields.map((f: any) => danishLabel(f))).toEqual([fieldLabel]);
     await expect(page.locator('#complianceEditorDraftBadge')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await captureState(page, '02-template-editor');
 
     // Gem writes the draft, not the form.
     await page.locator('#complianceEditorFieldToggle-0').click({ timeout: UI_TIMEOUT });
@@ -769,5 +779,13 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await expect(page.locator('#complianceEditorError')).toHaveCount(0, { timeout: UI_TIMEOUT });
     expect((await readTemplate(page.request, token, templateId)).fields.map((f: any) => danishLabel(f)),
       'the API reads the published label').toEqual([editedLabel]);
+  });
+
+  test('screenshots (CI artifact compliance-screenshots): "Skabeloner"', async ({ page }) => {
+    // The other states are captured where the tests above reach them (02 to 09); "Skabeloner" is not on their path.
+    // Login and the page's two calls (API_TIMEOUT each): the default 5 minutes.
+    // openTemplatesPage waits for the page's calls and its title (part 2's helper); nothing else is asserted here.
+    await openTemplatesPage(page);
+    await captureState(page, '01-templates');
   });
 });
