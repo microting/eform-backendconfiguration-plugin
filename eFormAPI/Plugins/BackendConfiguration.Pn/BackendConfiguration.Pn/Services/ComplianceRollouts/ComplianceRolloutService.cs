@@ -554,8 +554,8 @@ internal sealed class ComplianceRolloutService(
 
     /// <summary>
     /// The own-points link of a control (Task 11) follows what the rollout wants for its main control: the rhythm and
-    /// the group, applied by its own state (NotStarted at once, Running or Paused waiting for "Anvend"), and a rename of
-    /// the main template ("&lt;main&gt; – egne punkter", Danish only, at once as the main's). Its form is its own and
+    /// the group and a rename of the main template ("&lt;main&gt; – egne punkter", Danish only), each applied by its
+    /// own state: NotStarted at once, Running or Paused waiting for "Anvend" like the main. Its form is its own and
     /// stays as written. A link whose task the own points have not made yet is the own points'
     /// to retry (on the next save of the form); the run leaves it alone. Not counted: the main control is.
     /// </summary>
@@ -571,7 +571,8 @@ internal sealed class ComplianceRolloutService(
 
     /// <summary>
     /// What the rollout wants for a control's own points: the main control's rhythm and group, the Danish name
-    /// "&lt;main&gt; – egne punkter" (renamed as the main is, at once and in Danish only), and their own form.
+    /// "&lt;main&gt; – egne punkter" (renamed as the main is: Danish only, waiting for "Anvend" on a Running or Paused
+    /// control), and their own form.
     /// </summary>
     private static DesiredControl OwnPointsDesired(ControlTaskLink ownPoints, DesiredControl main) => main with
     {
@@ -696,81 +697,17 @@ internal sealed class ComplianceRolloutService(
             async () => await ((CalendarService)calendarService).ResolveOrCreateLogbøgerFolderAsync(propertyId)
                 .ConfigureAwait(false), ct).ConfigureAwait(false);
 
-    /// <summary>
-    /// Runs <paramref name="body"/> under the MariaDB named lock; false, with nothing run, when the lock is not had
-    /// within <paramref name="timeoutSeconds"/>. GET_LOCK belongs to the connection, so the connection is held open
-    /// from lock to release; a lock taken again inside (the folder lock inside the property lock) shares it.
-    /// </summary>
-    private async Task<bool> WithNamedLockAsync(string lockName, int timeoutSeconds, Func<Task> body,
-        CancellationToken ct)
-    {
-        await dbContext.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var taken = (await dbContext.Database
-                    .SqlQueryRaw<int?>("SELECT GET_LOCK({0}, {1}) AS `Value`", lockName, timeoutSeconds)
-                    .ToListAsync(ct).ConfigureAwait(false))
-                .SingleOrDefault();
-            if (taken != 1)
-            {
-                return false;
-            }
+    private Task<bool> WithNamedLockAsync(string lockName, int timeoutSeconds, Func<Task> body, CancellationToken ct) =>
+        ComplianceNamedLocks.WithNamedLockAsync(dbContext, lockName, timeoutSeconds, body, ct);
 
-            try
-            {
-                await body().ConfigureAwait(false);
-            }
-            finally
-            {
-                // Not cancellable: a lock left behind would hold the others until the connection closes.
-                await dbContext.Database.ExecuteSqlRawAsync("SELECT RELEASE_LOCK({0})", [lockName], CancellationToken.None)
-                    .ConfigureAwait(false);
-            }
+    private Task<string> DatabaseNameAsync(CancellationToken ct) => ComplianceNamedLocks.DatabaseNameAsync(dbContext, ct);
 
-            return true;
-        }
-        finally
-        {
-            await dbContext.Database.CloseConnectionAsync().ConfigureAwait(false);
-        }
-    }
+    /// <inheritdoc cref="ComplianceNamedLocks.FolderLockNameFor"/>
+    internal static string FolderLockNameFor(string database) => ComplianceNamedLocks.FolderLockNameFor(database);
 
-    private async Task<string> DatabaseNameAsync(CancellationToken ct) =>
-        (await dbContext.Database.SqlQueryRaw<string>("SELECT DATABASE() AS `Value`")
-            .ToListAsync(ct).ConfigureAwait(false))
-        .Single();
-
-    /// <summary>MariaDB lock names are at most this long.</summary>
-    private const int LockNameMaxLength = 64;
-
-    private const string FolderLockPrefix = "crlog:";
-
-    /// <summary>
-    /// "crlog:&lt;database&gt;", or, when that is longer than MariaDB's 64 characters, "crlog:" and the first 32 hex
-    /// characters of the SHA-256 of the database name (UTF-8), which is stable for the database.
-    /// </summary>
-    internal static string FolderLockNameFor(string database) => LockName(FolderLockPrefix, database);
-
-    private const string PropertyLockPrefix = "crprop:";
-
-    /// <summary>
-    /// "crprop:&lt;database&gt;:&lt;property id&gt;", hashed as <see cref="FolderLockNameFor"/> when longer than 64
-    /// characters: one lock per property of a tenant, so tenants on one server never block each other.
-    /// </summary>
+    /// <inheritdoc cref="ComplianceNamedLocks.PropertyLockNameFor"/>
     internal static string PropertyLockNameFor(string database, int propertyId) =>
-        LockName(PropertyLockPrefix, $"{database}:{propertyId}");
-
-    private static string LockName(string prefix, string key)
-    {
-        var name = prefix + key;
-        if (name.Length <= LockNameMaxLength)
-        {
-            return name;
-        }
-
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
-        return prefix + Convert.ToHexString(hash)[..32].ToLowerInvariant();
-    }
+        ComplianceNamedLocks.PropertyLockNameFor(database, propertyId);
 
     private async Task<ControlRollout> LiveRolloutAsync(int id, CancellationToken ct) =>
         await dbContext.ControlRollouts.AsNoTracking()

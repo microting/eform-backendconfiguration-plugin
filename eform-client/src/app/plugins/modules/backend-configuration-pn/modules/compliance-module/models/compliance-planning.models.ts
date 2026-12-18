@@ -56,7 +56,7 @@ export interface ControlPlanningRowModel {
   /** The server's Danish name of the state. */
   stateText: string;
   lastChange: ControlChange;
-  /** "Hver uge → Hver måned" while a changed rhythm or group waits for "Anvend" (several joined by "; "). */
+  /** "Hver uge → Hver måned" while a changed rhythm, group or name waits for "Anvend" (several joined by "; "). */
   pendingChangeText: string | null;
   /** Danish warnings from the server ("Gruppen har ingen medarbejdere på ejendommen", "Gruppen findes ikke længere"). */
   warnings: string[];

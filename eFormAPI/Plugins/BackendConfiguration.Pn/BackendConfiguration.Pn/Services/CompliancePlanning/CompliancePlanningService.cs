@@ -207,28 +207,60 @@ internal sealed class CompliancePlanningService(
         var results = new List<ControlActionResultModel>();
         foreach (var linkId in requested.Where(done.Add))
         {
-            var result = await ApplyOneAsync(model, linkId, ct).ConfigureAwait(false);
-            results.Add(result);
-            if (!result.Success || model.Action == ControlPlanningAction.Recreate)
+            var propertyId = model.Action == ControlPlanningAction.ApplyPending
+                ? await dbContext.ControlTaskLinks.AsNoTracking().Where(x => x.Id == linkId)
+                    .Select(x => (int?)x.PropertyId).FirstOrDefaultAsync(ct).ConfigureAwait(false)
+                : null;
+            if (propertyId == null)
             {
+                await ApplyWithOwnPointsAsync(model, linkId, requested, done, results, ct).ConfigureAwait(false);
                 continue;
             }
 
-            // A control's own points follow it, main first (spec section 8).
-            foreach (var follower in await OwnPointsOfAsync(linkId, ct).ConfigureAwait(false))
+            // "Anvend" takes the property's lock a rollout run takes, so a run never writes over what it applies.
+            var lockName = ComplianceNamedLocks.PropertyLockNameFor(
+                await ComplianceNamedLocks.DatabaseNameAsync(dbContext, ct).ConfigureAwait(false), propertyId.Value);
+            var applied = new List<ControlActionResultModel>();
+            if (await ComplianceNamedLocks.WithNamedLockAsync(dbContext, lockName,
+                    ComplianceRolloutService.PropertyLockTimeoutSeconds,
+                    () => ApplyWithOwnPointsAsync(model, linkId, requested, done, applied, ct), ct).ConfigureAwait(false))
             {
-                if (requested.Contains(follower.Id) || !done.Add(follower.Id)
-                    || (model.Action == ControlPlanningAction.ApplyPending
-                        && ControlPendingChange.Parse(follower.PendingChange) == null))
+                results.AddRange(applied);
+            }
+            else
+            {
+                results.Add(new ControlActionResultModel
                 {
-                    continue;
-                }
-
-                results.Add(await ApplyOneAsync(model, follower.Id, ct).ConfigureAwait(false));
+                    LinkId = linkId, Message = localization.GetString(ComplianceRolloutErrors.PropertyBusy)
+                });
             }
         }
 
         return new OperationDataResult<List<ControlActionResultModel>>(true, results);
+    }
+
+    /// <summary>One control, then its own points, which follow it main first (spec section 8).</summary>
+    private async Task ApplyWithOwnPointsAsync(ControlPlanningActionModel model, int linkId, List<int> requested,
+        HashSet<int> done, List<ControlActionResultModel> results, CancellationToken ct)
+    {
+        var result = await ApplyOneAsync(model, linkId, ct).ConfigureAwait(false);
+        results.Add(result);
+        if (!result.Success || model.Action == ControlPlanningAction.Recreate)
+        {
+            return;
+        }
+
+        foreach (var follower in await OwnPointsOfAsync(linkId, ct).ConfigureAwait(false))
+        {
+            if (requested.Contains(follower.Id) || !done.Add(follower.Id)
+                || (model.Action == ControlPlanningAction.ApplyPending
+                    && ControlPendingChange.Parse(follower.PendingChange) == null))
+            {
+                continue;
+            }
+
+            results.Add(await ApplyOneAsync(model, follower.Id, ct).ConfigureAwait(false));
+        }
     }
 
     /// <summary>
@@ -395,6 +427,7 @@ internal sealed class CompliancePlanningService(
                 // So a group change never restarts the field cycle, and a rhythm change never resets a group edit.
                 var rhythmChanged = pending.RhythmDiffersFrom(link);
                 var groupChanged = pending.GroupDiffersFrom(link);
+                var nameChanged = pending.NameDiffersFrom(link);
                 if (groupChanged)
                 {
                     await RequireMembersAsync([pending.WorkerTagId!.Value], link.PropertyId, ct).ConfigureAwait(false);
@@ -412,6 +445,16 @@ internal sealed class CompliancePlanningService(
                 {
                     message = await ChangeTaskGroupAsync(existing.Id, pending.WorkerTagId!.Value).ConfigureAwait(false);
                     link.WrittenWorkerTagId = pending.WorkerTagId.Value;
+                }
+
+                if (nameChanged)
+                {
+                    // Last, so a rail that refuses the rhythm or group leaves no half-applied name. The rollout's
+                    // rename, as a run gives a NotStarted control: the Danish name only.
+                    message = Rail(await ControlTaskRename.RenameDanishAsync(updateModels, calendarService, coreHelper,
+                                      existing.Id, pending.Name!, ct).ConfigureAwait(false)
+                                  ?? throw Refuse(CompliancePlanningErrors.TaskMissing));
+                    link.WrittenName = pending.Name!;
                 }
 
                 link.PendingChange = null;
