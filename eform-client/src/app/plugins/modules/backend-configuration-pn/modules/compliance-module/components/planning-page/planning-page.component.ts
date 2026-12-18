@@ -1,0 +1,337 @@
+import {Component, OnInit, inject} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {MatDialog} from '@angular/material/dialog';
+import {MatCard} from '@angular/material/card';
+import {TranslatePipe} from '@ngx-translate/core';
+import {Observable, concatMap, map, of} from 'rxjs';
+import {CommonDictionaryModel} from 'src/app/common/models';
+import {BackendConfigurationPnPropertiesService} from '../../../../services';
+import {
+  CompliancePlanningModel,
+  ControlActionResultModel,
+  ControlChange,
+  ControlEffectiveState,
+  ControlPlanningAction,
+  ControlPlanningActionModel,
+  ControlPlanningRowModel,
+} from '../../models/compliance-planning.models';
+import {CompliancePlanningService} from '../../services/compliance-planning.service';
+import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
+import {ComplianceLocationsDialogComponent, LocationsDialogData} from '../locations-dialog/locations-dialog.component';
+import {ComplianceOwnPointsRowComponent} from '../own-points-row/own-points-row.component';
+import {
+  ComplianceStartDialogComponent,
+  StartDialogData,
+  StartDialogResult,
+} from '../start-dialog/start-dialog.component';
+
+export const CONTROL_STATE_LABELS: Record<ControlEffectiveState, string> = {
+  [ControlEffectiveState.NotStarted]: 'Compliance module: Not started',
+  [ControlEffectiveState.Running]: 'Compliance module: Running',
+  [ControlEffectiveState.Paused]: 'Compliance module: Paused',
+  [ControlEffectiveState.Closed]: 'Compliance module: Closed',
+  [ControlEffectiveState.PausedOutside]: 'Compliance module: Paused outside Compliance',
+  [ControlEffectiveState.RunningOutside]: 'Compliance module: Running (started outside Compliance)',
+  [ControlEffectiveState.DeletedOutside]: 'Compliance module: Deleted outside Compliance',
+  [ControlEffectiveState.NotCreated]: 'Compliance module: Not created yet',
+};
+
+/** The workspace badge colour of each state (eform-client/src/scss/components/_workspace-utilities.scss). */
+export const CONTROL_STATE_BADGES: Record<ControlEffectiveState, string> = {
+  [ControlEffectiveState.NotStarted]: 'badge-neutral',
+  [ControlEffectiveState.Running]: 'badge-success',
+  [ControlEffectiveState.Paused]: 'badge-warning',
+  [ControlEffectiveState.Closed]: 'badge-neutral',
+  [ControlEffectiveState.PausedOutside]: 'badge-warning',
+  [ControlEffectiveState.RunningOutside]: 'badge-warning',
+  [ControlEffectiveState.DeletedOutside]: 'badge-error',
+  [ControlEffectiveState.NotCreated]: 'badge-error',
+};
+
+/** The states each selection action acts on: the link follows the task first (ControlEffectiveStateReader). */
+const ACTS_ON: Record<'start' | 'pause' | 'resume' | 'close', ControlEffectiveState[]> = {
+  start: [ControlEffectiveState.NotStarted],
+  pause: [ControlEffectiveState.Running, ControlEffectiveState.RunningOutside],
+  resume: [ControlEffectiveState.Paused, ControlEffectiveState.PausedOutside],
+  close: [
+    ControlEffectiveState.NotStarted, ControlEffectiveState.Running, ControlEffectiveState.Paused,
+    ControlEffectiveState.PausedOutside, ControlEffectiveState.RunningOutside, ControlEffectiveState.DeletedOutside,
+    ControlEffectiveState.NotCreated,
+  ],
+};
+
+/** "Opret igen" is for closed controls and removed tasks; a task not made yet is "Kør igen"'s (server refuses). */
+const RECREATABLE = [ControlEffectiveState.Closed, ControlEffectiveState.DeletedOutside];
+
+/** Own points can be added while the control's task exists and is not closed. */
+const NO_OWN_POINTS = [ControlEffectiveState.Closed, ControlEffectiveState.DeletedOutside, ControlEffectiveState.NotCreated];
+
+/** "2027-01-06T00:00:00" as "06-01-2027"; the date part is read as written, with no time zone shift. */
+export function formatStartDate(value: string | null): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : '—';
+}
+
+/** "Hver uge → Hver måned; Staldfolk → Malkere" as its from/to parts; null for a part that is not "a → b". */
+export function pendingParts(text: string): {from: string; to: string; raw: string}[] {
+  return text.split('; ').filter(Boolean).map(raw => {
+    const [from, to, ...rest] = raw.split(' → ');
+    return to !== undefined && !rest.length ? {from, to, raw} : {from: '', to: '', raw};
+  });
+}
+
+/**
+ * "Planlægning": a property's controls with place, rhythm, start, group, effective state and the rollout's change.
+ * The selection is started ("Start valgte", start dialog), paused, resumed (dialog notice) or closed; a pending
+ * template change waits for "Anvend"; closed or removed controls offer "Opret igen". "Udeladt" lists the running
+ * controls a rollout no longer wants, each with "Luk". Every action goes through POST planning/actions, and each
+ * control's refusal is shown as the server words it.
+ */
+@Component({
+  selector: 'app-compliance-planning-page',
+  imports: [FormsModule, MatCard, TranslatePipe, ComplianceOwnPointsRowComponent],
+  templateUrl: './planning-page.component.html',
+})
+export class CompliancePlanningPageComponent implements OnInit {
+  private service = inject(CompliancePlanningService);
+  private propertiesService = inject(BackendConfigurationPnPropertiesService);
+  private dialog = inject(MatDialog);
+
+  readonly stateLabels = CONTROL_STATE_LABELS;
+  readonly stateBadges = CONTROL_STATE_BADGES;
+  readonly ControlChange = ControlChange;
+  readonly formatStartDate = formatStartDate;
+  readonly pendingParts = pendingParts;
+
+  properties: CommonDictionaryModel[] = [];
+  propertyId: number | null = null;
+  planning: CompliancePlanningModel = {controls: [], leftOut: []};
+  loaded = false;
+  selected = new Set<number>();
+
+  /** The row whose "Anvend" waits for confirmation. */
+  applying: ControlPlanningRowModel | null = null;
+  /** The controls whose "Luk" waits for confirmation. */
+  closingIds: number[] | null = null;
+  /** "<control>: <the server's reason>" per refused control of the last action. */
+  failures: string[] = [];
+  error: string | null = null;
+
+  ngOnInit(): void {
+    this.propertiesService.getAllPropertiesDictionary().subscribe(result => {
+      this.properties = result?.success ? result.model ?? [] : [];
+      if (this.properties.length) {
+        this.onPropertyChange(this.properties[0].id);
+      }
+    });
+  }
+
+  onPropertyChange(propertyId: number | string): void {
+    this.propertyId = Number(propertyId);
+    this.selected.clear();
+    this.applying = null;
+    this.failures = [];
+    this.reload();
+  }
+
+  reload(): void {
+    // A waiting "Luk" holds ids from the list as it was; a new read drops it.
+    this.closingIds = null;
+    if (this.propertyId == null) {
+      return;
+    }
+    this.service.getPlanning(this.propertyId).subscribe({
+      next: result => {
+        if (result?.success) {
+          this.planning = {controls: result.model?.controls ?? [], leftOut: result.model?.leftOut ?? []};
+          const ids = new Set(this.planning.controls.map(r => r.linkId));
+          this.selected = new Set([...this.selected].filter(id => ids.has(id)));
+        } else {
+          this.showError(result);
+        }
+        this.loaded = true;
+      },
+      error: e => this.showError(e),
+    });
+  }
+
+  toggle(row: ControlPlanningRowModel): void {
+    if (!this.selected.delete(row.linkId)) {
+      this.selected.add(row.linkId);
+    }
+  }
+
+  get allSelected(): boolean {
+    return this.planning.controls.length > 0 && this.selected.size === this.planning.controls.length;
+  }
+
+  toggleAll(): void {
+    this.selected = this.allSelected ? new Set() : new Set(this.planning.controls.map(r => r.linkId));
+  }
+
+  /** The selected rows the action acts on, in list order. */
+  selectedFor(action: keyof typeof ACTS_ON): ControlPlanningRowModel[] {
+    return this.planning.controls.filter(r => this.selected.has(r.linkId) && ACTS_ON[action].includes(r.state));
+  }
+
+  /** The translation key of the row's state; the server's Danish text for a state this client does not know. */
+  stateLabel(row: ControlPlanningRowModel): string {
+    return this.stateLabels[row.state] || row.stateText;
+  }
+
+  canRecreate(row: ControlPlanningRowModel): boolean {
+    return RECREATABLE.includes(row.state);
+  }
+
+  canAddOwnPoints(row: ControlPlanningRowModel): boolean {
+    return !NO_OWN_POINTS.includes(row.state);
+  }
+
+  // ------------------------------------------------------------------ actions
+
+  openStart(): void {
+    const rows = this.selectedFor('start');
+    this.openStartDialog('start', rows)?.subscribe((result?: StartDialogResult | true) => {
+      if (result && result !== true) {
+        this.runAll(this.startRows(rows, result));
+      }
+    });
+  }
+
+  openResume(): void {
+    const rows = this.selectedFor('resume');
+    this.openStartDialog('resume', rows)?.subscribe(result => {
+      if (result === true) {
+        this.act(ControlPlanningAction.Resume, rows.map(r => r.linkId));
+      }
+    });
+  }
+
+  pause(): void {
+    this.act(ControlPlanningAction.Pause, this.selectedFor('pause').map(r => r.linkId));
+  }
+
+  closeSelected(): void {
+    this.askClose(this.selectedFor('close').map(r => r.linkId));
+  }
+
+  closeLeftOut(row: ControlPlanningRowModel): void {
+    this.askClose([row.linkId]);
+  }
+
+  /** "Luk" is final for the control: it asks "Luk kontrollerne?" first. */
+  private askClose(linkIds: number[]): void {
+    this.applying = null;
+    this.closingIds = linkIds.length ? linkIds : null;
+  }
+
+  confirmClose(): void {
+    const linkIds = this.closingIds;
+    this.closingIds = null;
+    if (linkIds) {
+      this.act(ControlPlanningAction.Close, linkIds);
+    }
+  }
+
+  recreate(row: ControlPlanningRowModel): void {
+    this.act(ControlPlanningAction.Recreate, [row.linkId]);
+  }
+
+  askApply(row: ControlPlanningRowModel): void {
+    this.closingIds = null;
+    this.applying = row;
+  }
+
+  confirmApply(): void {
+    const row = this.applying;
+    this.applying = null;
+    if (row) {
+      this.act(ControlPlanningAction.ApplyPending, [row.linkId]);
+    }
+  }
+
+  openLocations(): void {
+    if (this.propertyId == null) {
+      return;
+    }
+    const data: LocationsDialogData = {propertyId: this.propertyId};
+    this.dialog.open(ComplianceLocationsDialogComponent, {data, minWidth: 560})
+      .afterClosed().subscribe(changed => {
+        // Esc or the backdrop closes with undefined, so only an explicit "nothing changed" skips the reload.
+        if (changed !== false) {
+          this.reload();
+        }
+      });
+  }
+
+  private act(action: ControlPlanningAction, linkIds: number[]): void {
+    if (!linkIds.length) {
+      return;
+    }
+    this.runAll(this.apply({action, linkIds}));
+  }
+
+  /** One action's per-control results; a refusal of the whole request is an error. */
+  private apply(model: ControlPlanningActionModel): Observable<ControlActionResultModel[]> {
+    return this.service.applyAction(model).pipe(map(result => {
+      if (!result?.success) {
+        throw result;
+      }
+      return result.model ?? [];
+    }));
+  }
+
+  /**
+   * "Start valgte": the group change first, only for the rows in another group (the server checks its members), then
+   * the start with the chosen date for every row whose group change was not refused. Both results are returned.
+   */
+  private startRows(rows: ControlPlanningRowModel[], result: StartDialogResult): Observable<ControlActionResultModel[]> {
+    const regroupIds = rows.filter(r => r.workerTagId !== result.workerTagId).map(r => r.linkId);
+    const regroup = regroupIds.length
+      ? this.apply({action: ControlPlanningAction.ChangeGroup, linkIds: regroupIds, workerTagId: result.workerTagId})
+      : of([]);
+    return regroup.pipe(concatMap(first => {
+      const refused = new Set(first.filter(r => !r.success).map(r => r.linkId));
+      const startIds = rows.map(r => r.linkId).filter(id => !refused.has(id));
+      const start = startIds.length
+        ? this.apply({action: ControlPlanningAction.Start, linkIds: startIds, startDate: result.startDate})
+        : of([]);
+      return start.pipe(map(second => [...first, ...second]));
+    }));
+  }
+
+  /** The start dialog in either mode; undefined when there is nothing to act on. */
+  private openStartDialog(mode: StartDialogData['mode'], rows: ControlPlanningRowModel[])
+    : Observable<StartDialogResult | true | undefined> | undefined {
+    if (!rows.length || this.propertyId == null) {
+      return undefined;
+    }
+    this.closingIds = null;
+    const data: StartDialogData = {mode, propertyId: this.propertyId, rows};
+    return this.dialog.open<ComplianceStartDialogComponent, StartDialogData, StartDialogResult | true>(
+      ComplianceStartDialogComponent, {data, minWidth: 420}).afterClosed();
+  }
+
+  private runAll(results: Observable<ControlActionResultModel[]>): void {
+    this.closingIds = null;
+    this.error = null;
+    this.failures = [];
+    results.subscribe({
+      next: all => {
+        const names = new Map([...this.planning.controls, ...this.planning.leftOut].map(r => [r.linkId, r.name]));
+        this.failures = all.filter(r => !r.success)
+          .map(r => `${names.get(r.linkId) ?? r.linkId}: ${r.message}`);
+        this.selected.clear();
+        this.reload();
+      },
+      error: e => {
+        this.showError(e);
+        this.reload();
+      },
+    });
+  }
+
+  private showError(error: unknown): void {
+    this.error = complianceErrorMessage(error) ?? COMPLIANCE_GENERIC_ERROR;
+  }
+}

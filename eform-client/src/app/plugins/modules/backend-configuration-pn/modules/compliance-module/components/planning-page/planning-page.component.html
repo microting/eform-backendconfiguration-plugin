@@ -1,0 +1,185 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-end gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="compliancePlanningTitle">{{ 'Compliance module: Planning' | translate }}</span>
+    </h2>
+    <div class="field">
+      <label for="compliancePlanningProperty">{{ 'Property' | translate }}</label>
+      <select id="compliancePlanningProperty" [ngModel]="propertyId" (ngModelChange)="onPropertyChange($event)">
+        @for (property of properties; track property.id) {
+          <option [ngValue]="property.id">{{ property.name }}</option>
+        }
+      </select>
+    </div>
+    <button type="button" class="btn-secondary" id="compliancePlanningLocationsBtn" [disabled]="propertyId == null"
+            (click)="openLocations()">
+      {{ 'Compliance module: Areas' | translate }}
+    </button>
+    <div class="d-flex flex-wrap gap-12 ml-auto">
+      <button type="button" class="btn-primary" id="compliancePlanningStartBtn"
+              [disabled]="!selectedFor('start').length" (click)="openStart()">
+        {{ 'Compliance module: Start selected' | translate }}
+      </button>
+      <button type="button" class="btn-secondary" id="compliancePlanningPauseBtn"
+              [disabled]="!selectedFor('pause').length" (click)="pause()">
+        {{ 'Compliance module: Pause' | translate }}
+      </button>
+      <button type="button" class="btn-secondary" id="compliancePlanningResumeBtn"
+              [disabled]="!selectedFor('resume').length" (click)="openResume()">
+        {{ 'Compliance module: Resume' | translate }}
+      </button>
+      <button type="button" class="btn-delete" id="compliancePlanningCloseBtn"
+              [disabled]="!selectedFor('close').length" (click)="closeSelected()">
+        {{ 'Compliance module: Close' | translate }}
+      </button>
+    </div>
+  </div>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="compliancePlanningError">{{ error | translate }}</div>
+}
+@if (failures.length) {
+  <div class="alert alert--error mb-3" role="alert" id="compliancePlanningErrors">
+    @for (failure of failures; track $index) {
+      <div>{{ failure }}</div>
+    }
+  </div>
+}
+
+@if (closingIds) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alertdialog"
+       id="compliancePlanningCloseConfirm">
+    <span>
+      <b class="confirm-title">{{ 'Compliance module: Close the controls?' | translate }}</b>
+      <span class="confirm-text">{{ (closingIds.length === 1 ? 'Compliance module: Close controls text one' : 'Compliance module: Close controls text') | translate: {n: closingIds.length} }}</span>
+    </span>
+    <button type="button" class="btn-cancel ml-auto" id="compliancePlanningCloseCancelBtn" (click)="closingIds = null">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-delete" id="compliancePlanningCloseConfirmBtn" (click)="confirmClose()">
+      {{ 'Compliance module: Close' | translate }}
+    </button>
+  </div>
+}
+
+@if (applying) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert"
+       id="compliancePlanningApplyConfirm">
+    <span><b>{{ applying.name }}</b>: {{ 'Compliance module: Apply restarts the field rhythm from the next round' | translate }}</span>
+    <button type="button" class="btn-cancel ml-auto" id="compliancePlanningApplyCancelBtn" (click)="applying = null">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="compliancePlanningApplyConfirmBtn" (click)="confirmApply()">
+      {{ 'Compliance module: Apply' | translate }}
+    </button>
+  </div>
+}
+
+<div class="table-scroll">
+  <table class="table" id="compliancePlanningTable">
+    <thead>
+      <tr>
+        <th class="select-cell">
+          <input type="checkbox" id="compliancePlanningSelectAll" [checked]="allSelected"
+                 [disabled]="!planning.controls.length" (change)="toggleAll()">
+        </th>
+        <th>{{ 'Compliance module: Control' | translate }}</th>
+        <th>{{ 'Compliance module: Place' | translate }}</th>
+        <th>{{ 'Compliance module: Rhythm' | translate }}</th>
+        <th>{{ 'Compliance module: Start' | translate }}</th>
+        <th>{{ 'Compliance module: Group' | translate }}</th>
+        <th>{{ 'Compliance module: Status' | translate }}</th>
+        <th>{{ 'Compliance module: Change' | translate }}</th>
+        <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of planning.controls; track row.linkId) {
+        <tr [attr.data-link-id]="row.linkId">
+          <td class="select-cell">
+            <input type="checkbox" [id]="'compliancePlanningSelect-' + row.linkId" [checked]="selected.has(row.linkId)"
+                   (change)="toggle(row)">
+          </td>
+          <td>{{ row.name }}</td>
+          <td>{{ row.placeName || '–' }}</td>
+          <td>{{ row.rhythmText }}</td>
+          <td>{{ formatStartDate(row.startDate) }}</td>
+          <td>
+            {{ row.workerTagName }}
+            @for (warning of row.warnings; track warning) {
+              <div class="planning-warning text-warning">{{ warning }}</div>
+            }
+          </td>
+          <td>
+            <span [class]="'planning-state badge ' + stateBadges[row.state]">
+              {{ stateLabel(row) | translate }}
+            </span>
+          </td>
+          <td>
+            @if (row.pendingChangeText) {
+              <span class="planning-pending">
+                @for (part of pendingParts(row.pendingChangeText); track $index) {
+                  @if (!$first) {; }
+                  @if (part.to) {
+                    {{ 'Compliance module: Changed in the template: {{from}} → {{to}}' | translate: {from: part.from, to: part.to} }}
+                  } @else {
+                    {{ part.raw }}
+                  }
+                }
+              </span>
+              <button type="button" class="btn-secondary ml-2" [id]="'compliancePlanningApply-' + row.linkId"
+                      (click)="askApply(row)">
+                {{ 'Compliance module: Apply' | translate }}
+              </button>
+            } @else if (row.lastChange === ControlChange.New) {
+              {{ 'Compliance module: New' | translate }}
+            } @else if (row.lastChange === ControlChange.Changed) {
+              {{ 'Compliance module: Changed' | translate }}
+            } @else {
+              –
+            }
+          </td>
+          <td class="actions-cell">
+            @if (canRecreate(row)) {
+              <button type="button" class="btn-secondary" [id]="'compliancePlanningRecreate-' + row.linkId"
+                      (click)="recreate(row)">
+                {{ 'Compliance module: Create again' | translate }}
+              </button>
+            }
+          </td>
+        </tr>
+        @if (canAddOwnPoints(row)) {
+          <tr class="planning-own-points-row" [attr.data-own-points-for]="row.linkId">
+            <td></td>
+            <td colspan="8">
+              <app-compliance-own-points-row [row]="row"></app-compliance-own-points-row>
+            </td>
+          </tr>
+        }
+      } @empty {
+        @if (loaded) {
+          <tr><td colspan="9" class="helper-text" id="compliancePlanningEmpty">
+            {{ 'Compliance module: No controls on the property' | translate }}
+          </td></tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>
+
+@if (planning.leftOut.length) {
+  <div class="d-flex flex-wrap align-items-center gap-12 mt-3" id="compliancePlanningLeftOut">
+    <b>{{ 'Compliance module: Left out' | translate }}:</b>
+    @for (row of planning.leftOut; track row.linkId) {
+      <span class="d-flex align-items-center gap-12" [id]="'compliancePlanningLeftOut-' + row.linkId">
+        {{ row.name }} ({{ stateLabel(row) | translate }})
+        <button type="button" class="btn-delete" [id]="'compliancePlanningLeftOutClose-' + row.linkId"
+                (click)="closeLeftOut(row)">
+          {{ 'Compliance module: Close' | translate }}
+        </button>
+      </span>
+    }
+  </div>
+}

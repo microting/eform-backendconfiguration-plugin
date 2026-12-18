@@ -1,0 +1,9 @@
+<div class="d-flex flex-wrap align-items-center gap-12 planning-own-points">
+  <button type="button" class="btn-secondary" [id]="'complianceOwnPoints-' + row().linkId" [disabled]="busy"
+          (click)="open()">
+    {{ 'Compliance module: + Own points ({{n}})' | translate: {n: row().ownPointsCount} }}
+  </button>
+  @if (error) {
+    <span class="planning-warning text-danger" role="alert" [id]="'complianceOwnPointsError-' + row().linkId">{{ error | translate }}</span>
+  }
+</div>
