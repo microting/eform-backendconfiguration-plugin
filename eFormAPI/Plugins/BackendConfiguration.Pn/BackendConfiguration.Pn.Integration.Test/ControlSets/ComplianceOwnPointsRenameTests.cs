@@ -106,7 +106,7 @@ public class ComplianceOwnPointsRenameTests : ComplianceRolloutRerunTestBase
     }
 
     [Test]
-    public async Task Rerun_MainRenamed_Running_OwnPointsRenamedAtOnceLikeTheMain()
+    public async Task Rerun_MainRenamed_Running_BothWaitForAnvend_OneAnvendRenamesBoth()
     {
         var control = await ControlWithOwnPointsAsync("Navnekører", running: true);
 
@@ -115,11 +115,25 @@ public class ComplianceOwnPointsRenameTests : ComplianceRolloutRerunTestBase
 
         Assert.That((result.Changed, result.Failed), Is.EqualTo((1, 0)), string.Join("; ", result.Messages));
         var (main, own) = (await LinkAsync(control.MainId), await LinkAsync(control.OwnId));
+        Assert.That(await TaskNameAsync(main.AreaRulePlanningId), Is.EqualTo("Navnekører"), "waits for Anvend");
+        Assert.That(await TaskNameAsync(own.AreaRulePlanningId), Is.EqualTo("Navnekører" + OwnSuffix),
+            "the own points wait with the main control");
+        Assert.That(PendingOf(main).GetProperty("name").GetString(), Is.EqualTo("Drikkevand kører"));
+        Assert.That(PendingOf(own).GetProperty("name").GetString(), Is.EqualTo("Drikkevand kører" + OwnSuffix));
+        Assert.That((main.State, own.State), Is.EqualTo((ControlState.Running, ControlState.Running)));
+
+        var applied = await RequestAsync((ICompliancePlanningService x) => x.ApplyAsync(new ControlPlanningActionModel
+        {
+            Action = ControlPlanningAction.ApplyPending, LinkIds = [control.MainId]
+        }));
+        Assert.That(applied.Model.Select(x => (x.LinkId, x.Success)),
+            Is.EqualTo(new[] { (control.MainId, true), (control.OwnId, true) }),
+            string.Join("; ", applied.Model.Select(x => x.Message)));
+        (main, own) = (await LinkAsync(control.MainId), await LinkAsync(control.OwnId));
         Assert.That(await TaskNameAsync(main.AreaRulePlanningId), Is.EqualTo("Drikkevand kører"));
         Assert.That(await TaskNameAsync(own.AreaRulePlanningId), Is.EqualTo("Drikkevand kører" + OwnSuffix));
-        Assert.That((main.PendingChange, own.PendingChange), Is.EqualTo(((string?)null, (string?)null)),
-            "a name does not wait for Anvend, for the main control nor its own points");
-        Assert.That((main.State, own.State), Is.EqualTo((ControlState.Running, ControlState.Running)));
+        Assert.That((main.WrittenName, own.WrittenName), Is.EqualTo(("Drikkevand kører", "Drikkevand kører" + OwnSuffix)));
+        Assert.That((main.PendingChange, own.PendingChange), Is.EqualTo(((string?)null, (string?)null)));
     }
 
     [Test]

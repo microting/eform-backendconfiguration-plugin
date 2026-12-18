@@ -74,7 +74,7 @@ public class ComplianceRolloutRerunTests : ComplianceRolloutRerunTestBase
     }
 
     [Test]
-    public async Task TemplateRenamed_Running_TaskRenamed()
+    public async Task TemplateRenamed_Running_RenameWaitsForAnvend()
     {
         var (property, group) = await PropertyWithGroupAsync("Omdøbt kører");
         var water = await WeeklyTemplateAsync("Vandsystem");
@@ -86,10 +86,11 @@ public class ComplianceRolloutRerunTests : ComplianceRolloutRerunTestBase
         var result = await RunAgainAsync(rolloutId, property);
 
         Assert.That((result.Changed, result.Failed), Is.EqualTo((1, 0)), string.Join("; ", result.Messages));
-        Assert.That(await TaskNameAsync(link.AreaRulePlanningId), Is.EqualTo("Drikkevand"));
+        Assert.That(await TaskNameAsync(link.AreaRulePlanningId), Is.EqualTo("Vandsystem"), "the rename waits for Anvend");
         var after = await LinkOfAsync(property, water);
-        Assert.That(after.WrittenName, Is.EqualTo("Drikkevand"));
-        Assert.That(after.PendingChange, Is.Null, "a name is not a change that waits for Anvend");
+        Assert.That(after.WrittenName, Is.EqualTo("Vandsystem"));
+        Assert.That(PendingOf(after).GetProperty("name").GetString(), Is.EqualTo("Drikkevand"));
+        Assert.That(PendingOf(after).GetProperty("text").GetString(), Is.EqualTo("Navn: Vandsystem → Drikkevand"));
     }
 
     [Test]
@@ -588,7 +589,7 @@ public class ComplianceRolloutRerunTests : ComplianceRolloutRerunTestBase
     }
 
     [Test]
-    public async Task Running_NameAndRhythmChanged_RenamedNow_RhythmPending()
+    public async Task Running_NameAndRhythmChanged_BothPending()
     {
         var (property, group) = await PropertyWithGroupAsync("Navn og rytme");
         var water = await WeeklyTemplateAsync("Vandsystem");
@@ -600,12 +601,13 @@ public class ComplianceRolloutRerunTests : ComplianceRolloutRerunTestBase
         var result = await RunAgainAsync(rolloutId, property);
 
         Assert.That((result.Changed, result.Failed), Is.EqualTo((1, 0)), string.Join("; ", result.Messages));
-        Assert.That(await TaskNameAsync(link.AreaRulePlanningId), Is.EqualTo("Drikkevand"));
+        Assert.That(await TaskNameAsync(link.AreaRulePlanningId), Is.EqualTo("Vandsystem"), "the name waits for Anvend");
         var task = await TaskAsync(link.AreaRulePlanningId);
         Assert.That((task.RepeatType, task.RepeatEvery), Is.EqualTo(((int?)2, (int?)1)), "rhythm waits for Anvend");
         var after = await LinkOfAsync(property, water);
-        Assert.That((after.WrittenName, after.WrittenRepeatType), Is.EqualTo(("Drikkevand", 2)));
-        Assert.That(PendingOf(after).GetProperty("text").GetString(), Is.EqualTo("Hver uge → Hver måned"));
+        Assert.That((after.WrittenName, after.WrittenRepeatType), Is.EqualTo(("Vandsystem", 2)));
+        Assert.That(PendingOf(after).GetProperty("text").GetString(),
+            Is.EqualTo("Navn: Vandsystem → Drikkevand; Hver uge → Hver måned"));
     }
 
     [Test]

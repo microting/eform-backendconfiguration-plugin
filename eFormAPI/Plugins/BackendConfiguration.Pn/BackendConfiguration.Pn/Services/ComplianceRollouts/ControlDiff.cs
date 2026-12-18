@@ -22,8 +22,12 @@ public enum ControlDifference
 /// </summary>
 internal static class ControlDiff
 {
-    /// <summary>Changes a NotStarted control gets at once and a Running or Paused one only on "Anvend".</summary>
-    internal const ControlDifference WaitsForApply = ControlDifference.Rhythm | ControlDifference.Group;
+    /// <summary>
+    /// Changes a NotStarted control gets at once and a Running or Paused one only on "Anvend": rhythm, group and,
+    /// since René's ruling of 18 Dec, the name. A new form is applied at once.
+    /// </summary>
+    internal const ControlDifference WaitsForApply =
+        ControlDifference.Rhythm | ControlDifference.Group | ControlDifference.Name;
 
     internal static ControlDifference Compare(ControlTaskLink link, DesiredControl desired)
     {
@@ -56,13 +60,16 @@ internal static class ControlDiff
     /// One Danish line per difference, in the order name, form, rhythm, group: "Navn: A → B", "Hver uge → Hver måned".
     /// A group shows by its name when <paramref name="groupName"/> knows it, otherwise by its id.
     /// </summary>
+    /// <summary>The start of the name's line, "Navn: A → B".</summary>
+    internal const string NameLinePrefix = "Navn: ";
+
     internal static IReadOnlyList<string> Describe(ControlDifference difference, ControlTaskLink link,
         DesiredControl desired, Func<int, string?>? groupName = null)
     {
         var lines = new List<string>();
         if (difference.HasFlag(ControlDifference.Name))
         {
-            lines.Add($"Navn: {link.WrittenName} → {desired.DanishName}");
+            lines.Add($"{NameLinePrefix}{link.WrittenName} → {desired.DanishName}");
         }
 
         if (difference.HasFlag(ControlDifference.Form))

@@ -29,11 +29,10 @@ internal sealed class ControlChangeRefusedException(string message) : Exception(
 /// wrote with what it wants now, and changes the task through today's task-list rail by its state.
 /// <list type="bullet">
 /// <item>No difference: Unchanged.</item>
-/// <item>Name or form differs and not Closed: the task is renamed in every language and, for a new form, the form is
-/// changed on the series (<c>ApplyEformChangeToSeries</c>); Changed.</item>
-/// <item>Rhythm or group differs: NotStarted, <c>ChangeRepeat</c> from the task's own start date, or <c>UpdateTask</c>
-/// with the new group; Running or Paused, the change is put in PendingChange for "Anvend" (Task 10) and the task is
-/// untouched; Changed.</item>
+/// <item>Form differs and not Closed: the form is changed on the series (<c>ApplyEformChangeToSeries</c>); Changed.</item>
+/// <item>Name, rhythm or group differs: NotStarted, the Danish name is renamed, <c>ChangeRepeat</c> from the task's
+/// own start date, or <c>UpdateTask</c> with the new group; Running or Paused, the change is put in PendingChange for
+/// "Anvend" (Task 10) and the task is untouched; Changed.</item>
 /// <item>Closed: untouched and not counted (null).</item>
 /// <item>The task was deleted outside Compliance: untouched; a re-run does not make it again ("Opret igen" does).</item>
 /// </list>
@@ -89,7 +88,7 @@ internal sealed class ControlChangeApplier(
         var written = new Written(link);
         try
         {
-            if (difference.HasFlag(ControlDifference.Name))
+            if (!running && difference.HasFlag(ControlDifference.Name))
             {
                 await RenameAsync(task.Id, desired, ct).ConfigureAwait(false);
                 written.Name = desired.DanishName;
@@ -171,9 +170,13 @@ internal sealed class ControlChangeApplier(
                 return false;
             }
 
-            return new[] { "repeatType", "repeatEvery", "workerTagId" }.All(key =>
-                x.RootElement.TryGetProperty(key, out var left) && y.RootElement.TryGetProperty(key, out var right)
-                && left.GetRawText() == right.GetRawText());
+            // Each key the same, or on neither ("name" is missing from a change written before a rename waited).
+            return new[] { "repeatType", "repeatEvery", "workerTagId", "name" }.All(key =>
+            {
+                var hasLeft = x.RootElement.TryGetProperty(key, out var left);
+                var hasRight = y.RootElement.TryGetProperty(key, out var right);
+                return hasLeft == hasRight && (!hasLeft || left.GetRawText() == right.GetRawText());
+            });
         }
         catch (JsonException)
         {
@@ -232,30 +235,58 @@ internal sealed class ControlChangeApplier(
     }
 
     /// <summary>The SDK id of Danish, the language a rollout compares names in.</summary>
-    internal async Task<int> DanishLanguageIdAsync(CancellationToken ct)
-    {
-        var core = await coreHelper.GetCore().ConfigureAwait(false);
-        await using var sdk = core.DbContextHelper.GetDbContext();
-        return await sdk.Languages.AsNoTracking().Where(x => x.LanguageCode == "da").Select(x => x.Id)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-    }
+    internal Task<int> DanishLanguageIdAsync(CancellationToken ct) => ControlTaskRename.DanishLanguageIdAsync(coreHelper, ct);
 
     /// <summary>
-    /// The change waiting for "Anvend", as Task 10 reads it: the wanted rhythm and group and the Danish text, e.g.
-    /// {"repeatType":3,"repeatEvery":1,"workerTagId":7,"text":"Hver uge → Hver måned"}.
+    /// The change waiting for "Anvend", as Task 10 reads it: the wanted rhythm, group and Danish name and the Danish
+    /// text, e.g. {"repeatType":3,"repeatEvery":1,"workerTagId":7,"name":"Vandsystem","text":"Hver uge → Hver måned"}.
+    /// Every key is written, changed or not: what changed is what differs from the link's Written* values.
     /// </summary>
     internal static string PendingJson(ControlDifference waiting, ControlTaskLink link, DesiredControl desired,
         Func<int, string?>? groupName = null)
     {
         var rhythm = desired.Rhythm ?? new ControlRhythm(link.WrittenRepeatType, link.WrittenRepeatEvery);
-        return JsonSerializer.Serialize(new
+        string Json(string text) => JsonSerializer.Serialize(new
         {
             repeatType = rhythm.RepeatType,
             repeatEvery = rhythm.RepeatEvery,
             workerTagId = desired.WorkerTagId,
-            text = string.Join("; ", ControlDiff.Describe(waiting, link, desired, groupName))
-        }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            name = desired.DanishName,
+            text
+        }, PendingJsonOptions);
+
+        // ControlTaskLink.PendingChange is varchar(1000). The name is stored exact; the text is only shown, so it is
+        // made to fit: first without the old name ("Navn: … → B"), then cut with "…".
+        var lines = ControlDiff.Describe(waiting, link, desired, groupName).ToList();
+        var json = Json(string.Join("; ", lines));
+        if (json.Length <= PendingChangeMaxLength)
+        {
+            return json;
+        }
+
+        var nameLine = lines.FindIndex(x => x.StartsWith(ControlDiff.NameLinePrefix, StringComparison.Ordinal));
+        if (nameLine >= 0)
+        {
+            lines[nameLine] = $"{ControlDiff.NameLinePrefix}{Ellipsis} → {desired.DanishName}";
+        }
+
+        var text = string.Join("; ", lines);
+        while ((json = Json(text)).Length > PendingChangeMaxLength && text.Length > 1)
+        {
+            var keep = Math.Max(0, text.Length - (json.Length - PendingChangeMaxLength) - Ellipsis.Length);
+            text = text[..keep].TrimEnd() + Ellipsis;
+        }
+
+        return json;
     }
+
+    /// <summary>The length of <c>ControlTaskLink.PendingChange</c> (varchar).</summary>
+    internal const int PendingChangeMaxLength = 1000;
+
+    private const string Ellipsis = "…";
+
+    private static readonly JsonSerializerOptions PendingJsonOptions =
+        new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>
     /// The Danish name only, the one the rollout compares (<see cref="ControlDiff"/>) and warns about
@@ -263,23 +294,9 @@ internal sealed class ControlChangeApplier(
     /// </summary>
     private async Task RenameAsync(int areaRulePlanningId, DesiredControl desired, CancellationToken ct)
     {
-        var update = await updateModelSource.BuildUpdateModelAsync(areaRulePlanningId).ConfigureAwait(false)
-                     ?? throw new ControlChangeRefusedException("Task not found");
-        var danishId = await DanishLanguageIdAsync(ct).ConfigureAwait(false);
-        var row = update.Translates.FirstOrDefault(x => x.LanguageId == danishId);
-        if (row == null)
-        {
-            update.Translates.Add(new CommonTranslationsModel
-            {
-                LanguageId = danishId, Name = desired.DanishName, Description = string.Empty
-            });
-        }
-        else
-        {
-            row.Name = desired.DanishName;
-        }
-
-        Require(await calendarService.UpdateTask(update).ConfigureAwait(false));
+        Require(await ControlTaskRename.RenameDanishAsync(updateModelSource, calendarService, coreHelper,
+                    areaRulePlanningId, desired.DanishName, ct).ConfigureAwait(false)
+                ?? throw new ControlChangeRefusedException("Task not found"));
     }
 
     /// <summary>"Sæt frekvens" from the task's own start date, with no end; a monthly rule keeps the start's day.</summary>
