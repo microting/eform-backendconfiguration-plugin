@@ -353,4 +353,13 @@ describe('CompliancePlanningPageComponent', () => {
     detectChanges(fixture);
     expect(service.getPlanning).toHaveBeenLastCalledWith(12);
   });
+
+  it('renders the module tabs with Planlægning active', async () => {
+    await render();
+
+    const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a.tab')) as HTMLAnchorElement[];
+    expect(links.map(a => a.textContent!.trim())).toEqual(['Skabeloner', 'Program', 'Planlægning']);
+    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true]);
+    expect(q('#complianceModuleTab-planning')!.getAttribute('aria-current')).toBe('page');
+  });
 });

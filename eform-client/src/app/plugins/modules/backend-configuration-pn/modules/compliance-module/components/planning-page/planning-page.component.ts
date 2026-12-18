@@ -18,6 +18,7 @@ import {
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
 import {ComplianceLocationsDialogComponent, LocationsDialogData} from '../locations-dialog/locations-dialog.component';
+import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceOwnPointsRowComponent} from '../own-points-row/own-points-row.component';
 import {
   ComplianceStartDialogComponent,
@@ -89,7 +90,7 @@ export function pendingParts(text: string): {from: string; to: string; raw: stri
  */
 @Component({
   selector: 'app-compliance-planning-page',
-  imports: [FormsModule, MatCard, TranslatePipe, ComplianceOwnPointsRowComponent],
+  imports: [FormsModule, MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceOwnPointsRowComponent],
   templateUrl: './planning-page.component.html',
 })
 export class CompliancePlanningPageComponent implements OnInit {
