@@ -75,8 +75,11 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
                 var names = ControlNames.Build(fact.Names, place?.Name);
                 var danish = names.FirstOrDefault(x => x.LanguageId == fact.DanishLanguageId)?.Name
                              ?? names.FirstOrDefault()?.Name ?? string.Empty;
+                var ownPointsDanish = ControlNames.Build(fact.Names.Where(x => x.LanguageId == fact.DanishLanguageId)
+                    .ToList(), place?.Name, ControlNames.OwnPointsSuffix).FirstOrDefault()?.Name;
                 desired.Add(new DesiredControl(propertyId, row.ControlTemplateId, place?.Id, place?.Id ?? 0,
-                    ControlTaskPart.Main, row.CheckListId, names, danish, rhythm.Rhythm, rhythm.SkipReason, group));
+                    ControlTaskPart.Main, row.CheckListId, names, danish, rhythm.Rhythm, rhythm.SkipReason, group,
+                    ownPointsDanish));
             }
         }
 

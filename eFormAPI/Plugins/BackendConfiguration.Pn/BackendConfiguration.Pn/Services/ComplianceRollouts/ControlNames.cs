@@ -11,6 +11,9 @@ internal static class ControlNames
     /// <summary>AreaRuleTranslation.Name, PlanningNameTranslation.Name and ControlTaskLink.WrittenName are varchar(250).</summary>
     internal const int MaxLength = 250;
 
+    /// <summary>The suffix of a control's own points (Task 11): "&lt;control&gt; – egne punkter".</summary>
+    internal const string OwnPointsSuffix = "egne punkter";
+
     private const string Separator = " – ";
     private const string Ellipsis = "…";
 
