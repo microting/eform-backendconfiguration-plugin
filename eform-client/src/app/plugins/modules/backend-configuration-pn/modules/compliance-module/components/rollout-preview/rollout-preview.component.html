@@ -1,0 +1,33 @@
+<div class="d-flex flex-column gap-12" id="complianceRolloutPreview">
+  <span class="card-title">{{ 'Compliance module: Preview' | translate }}</span>
+  @for (group of groups; track group.key) {
+    <section [id]="'compliancePreview-' + group.key" class="d-flex flex-column gap-4">
+      <span class="d-flex align-items-center gap-4">
+        <b>{{ group.label | translate }}</b>
+        <span class="badge badge-neutral" [id]="'compliancePreviewCount-' + group.key">{{ group.rows.length }}</span>
+      </span>
+      @if (group.rows.length) {
+        <div class="table-scroll">
+          <table class="table">
+            <tbody>
+              @for (row of group.rows; track $index) {
+                <tr class="compliance-preview-row" [attr.data-property-id]="row.propertyId">
+                  <td>{{ row.propertyName }}</td>
+                  <td><b>{{ row.name }}</b></td>
+                  <td class="helper-text">{{ reasons(row) }}</td>
+                  <td>
+                    @if (row.overwritesLocalEdit) {
+                      <span class="badge badge-warning compliance-preview-local-edit">
+                        {{ 'Compliance module: Overwrites a local change' | translate }}
+                      </span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>

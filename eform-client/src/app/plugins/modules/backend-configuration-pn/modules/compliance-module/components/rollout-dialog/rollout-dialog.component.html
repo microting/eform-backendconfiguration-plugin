@@ -1,0 +1,133 @@
+<h3 mat-dialog-title id="complianceRolloutTitle">
+  {{ 'Compliance module: Roll out to properties' | translate }}: {{ data.setName }}
+</h3>
+<div mat-dialog-content class="d-flex flex-column gap-12" id="complianceRolloutDialog">
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="complianceRolloutError">{{ error | translate }}</div>
+  }
+
+  @if (step === 'form') {
+    <div class="d-flex flex-wrap align-items-end gap-12">
+      @if (rollouts.length) {
+        <div class="field">
+          <label for="complianceRolloutChoice">{{ 'Compliance module: Rollout' | translate }}</label>
+          <select id="complianceRolloutChoice" [ngModel]="rolloutId" (ngModelChange)="onRolloutChosen($event)">
+            <option [ngValue]="0">{{ 'Compliance module: New rollout' | translate }}</option>
+            @for (rollout of rollouts; track rollout.id) {
+              <option [ngValue]="rollout.id">{{ rollout.name }}</option>
+            }
+          </select>
+        </div>
+      }
+      <div class="field flex-grow-1">
+        <label for="complianceRolloutName">{{ 'Name' | translate }}</label>
+        <input type="text" id="complianceRolloutName" maxlength="250" [(ngModel)]="name">
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-end gap-12">
+      <div class="field">
+        <label for="complianceRolloutStartDate">{{ 'Compliance module: Start date' | translate }}</label>
+        <input type="date" id="complianceRolloutStartDate" [min]="today" [(ngModel)]="startDate">
+      </div>
+      <div class="field">
+        <label for="complianceRolloutGroup">{{ 'Compliance module: Worker group' | translate }}</label>
+        <select id="complianceRolloutGroup" [ngModel]="workerTagId" (ngModelChange)="onGroupChange($event)">
+          <option [ngValue]="null"></option>
+          @for (group of groups; track group.id) {
+            <option [ngValue]="group.id">{{ group.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="complianceRolloutHour">{{ 'Compliance module: Time of day' | translate }}</label>
+        <select id="complianceRolloutHour" [(ngModel)]="startHour">
+          @for (hour of startHours; track hour.value) {
+            <option [ngValue]="hour.value">{{ hour.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="complianceRolloutDuration">{{ 'Compliance module: Duration' | translate }}</label>
+        <select id="complianceRolloutDuration" [(ngModel)]="duration">
+          @for (hours of durations; track hours) {
+            <option [ngValue]="hours">{{ hourLabel(hours) }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    @if (startDateInPast) {
+      <div class="alert alert--error" role="alert" id="complianceRolloutStartDateError">{{ startDateError | translate }}</div>
+    }
+
+    <span class="card-title">{{ 'Properties' | translate }}</span>
+    <div class="table-scroll">
+      <table class="table" id="complianceRolloutProperties">
+        <tbody>
+          @for (property of properties; track property.id) {
+            <tr [attr.data-property-id]="property.id" [id]="'complianceRolloutProperty-' + property.id">
+              <td>
+                <label class="d-flex align-items-center gap-4">
+                  <input type="checkbox" [id]="'complianceRolloutPropertyCheck-' + property.id"
+                         [checked]="selected.has(property.id)"
+                         (change)="toggleProperty(property.id, $any($event.target).checked)">
+                  {{ property.name }}
+                </label>
+              </td>
+              <td>
+                @if (selected.has(property.id) && withoutMembers.has(property.id)) {
+                  <div class="d-flex flex-wrap align-items-end gap-12" [id]="'complianceRolloutNoMembers-' + property.id">
+                    <div class="d-flex flex-column">
+                      <span class="text-danger">{{ 'Compliance module: The group has no workers on the property' | translate }}</span>
+                      <span class="helper-text">{{ 'Compliance module: Choose another group or remove the property' | translate }}</span>
+                    </div>
+                    <select [id]="'complianceRolloutPropertyGroup-' + property.id"
+                            [attr.aria-label]="'Compliance module: Worker group' | translate"
+                            [ngModel]="groupOf(property.id)" (ngModelChange)="onPropertyGroupChange(property.id, $event)">
+                      @for (group of groups; track group.id) {
+                        <option [ngValue]="group.id">{{ group.name }}</option>
+                      }
+                    </select>
+                    <button type="button" class="btn-quiet" [id]="'complianceRolloutPropertyRemove-' + property.id"
+                            (click)="toggleProperty(property.id, false)">
+                      {{ 'Compliance module: Remove the property' | translate }}
+                    </button>
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (step === 'preview') {
+    <app-compliance-rollout-preview [rows]="previewRows"></app-compliance-rollout-preview>
+  } @else if (run) {
+    <app-compliance-rollout-run-progress [rolloutId]="rolloutId" [run]="run"
+                                         (runningChange)="onRunningChange($event)"></app-compliance-rollout-run-progress>
+  }
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  @if (step === 'form') {
+    <button type="button" class="btn-cancel" id="complianceRolloutCancelBtn" (click)="close()">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-cancel" id="complianceRolloutPreviewBtn" [disabled]="blocked" (click)="showPreview()">
+      {{ 'Compliance module: Preview' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceRolloutRunBtn" [disabled]="blocked" (click)="startRun()">
+      {{ 'Compliance module: Run' | translate }}
+    </button>
+  } @else if (step === 'preview') {
+    <button type="button" class="btn-cancel" id="complianceRolloutBackBtn" (click)="back()">
+      {{ 'Back' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceRolloutRunBtn" [disabled]="busy" (click)="startRun()">
+      {{ 'Compliance module: Run' | translate }}
+    </button>
+  } @else {
+    <button type="button" class="btn-cancel" id="complianceRolloutCloseBtn" [disabled]="running" (click)="close()">
+      {{ 'Close' | translate }}
+    </button>
+  }
+</div>

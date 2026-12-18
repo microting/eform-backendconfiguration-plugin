@@ -23,9 +23,10 @@ public class ComplianceTemplateDraftsController(
         Run(() => draftService.SaveDraftAsync(id, ComplianceModuleResponses.Required(model),
             HttpContext.RequestAborted));
 
+    /// <summary>The draft and whether live controls use the template, so the editor knows where "Gem" goes.</summary>
     [HttpGet("templates/{id:int}/draft")]
-    public Task<OperationDataResult<ComplianceTemplateModel?>> GetDraft(int id) =>
-        Run(() => draftService.GetDraftAsync(id, HttpContext.RequestAborted));
+    public Task<OperationDataResult<ComplianceTemplateDraftStateModel>> GetDraft(int id) =>
+        Run(() => draftService.GetDraftStateAsync(id, HttpContext.RequestAborted));
 
     [HttpPost("templates/{id:int}/publish")]
     public Task<OperationResult> Publish(int id) =>

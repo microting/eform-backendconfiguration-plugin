@@ -21,4 +21,11 @@ public interface IComplianceTemplateDraftService
 
     /// <summary>Saves the draft to the form as part 2's editor save does, then removes the draft.</summary>
     Task<OperationResult> PublishAsync(int templateId, CancellationToken ct = default);
+
+    /// <summary>The template's draft (null when it has none) and whether a control that is not closed uses it.</summary>
+    Task<OperationDataResult<ComplianceTemplateDraftStateModel>> GetDraftStateAsync(int templateId,
+        CancellationToken ct = default);
+
+    /// <summary>"Kassér kladden": removes the live draft and leaves the form alone; nothing to remove is a success.</summary>
+    Task<OperationResult> DeleteDraftAsync(int templateId, CancellationToken ct = default);
 }

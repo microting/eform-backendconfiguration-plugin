@@ -1,10 +1,23 @@
 import {Routes} from '@angular/router';
+import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
 import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
 import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
+import {ComplianceControlSetsService} from './services/compliance-control-sets.service';
+import {ComplianceRolloutsService} from './services/compliance-rollouts.service';
 
-/** Behind AuthGuard, IsAdminGuard and complianceModuleGuard (backend-configuration-pn.routing.ts). */
+/**
+ * Behind AuthGuard, IsAdminGuard and complianceModuleGuard (backend-configuration-pn.routing.ts). The part 3
+ * services are provided here, for the module's pages only.
+ */
 export const routes: Routes = [
-  {path: '', pathMatch: 'full', redirectTo: 'templates'},
-  {path: 'templates', component: ComplianceTemplatesPageComponent},
-  {path: 'templates/:id', component: ComplianceTemplateEditorComponent},
+  {
+    path: '',
+    providers: [ComplianceControlSetsService, ComplianceRolloutsService],
+    children: [
+      {path: '', pathMatch: 'full', redirectTo: 'templates'},
+      {path: 'templates', component: ComplianceTemplatesPageComponent},
+      {path: 'templates/:id', component: ComplianceTemplateEditorComponent},
+      {path: 'program', component: ComplianceProgramPageComponent},
+    ],
+  },
 ];
