@@ -255,7 +255,7 @@ internal sealed class ComplianceRolloutService(
                 rows.Add(row);
             }
 
-            foreach (var link in existing.LeftOut(rollout.Id, desired, now))
+            foreach (var link in existing.LeftOut(rollout.Id, desired, now).Where(x => x.Part == ControlTaskPart.Main))
             {
                 rows.Add(new ControlPreviewRowModel
                 {
@@ -428,9 +428,15 @@ internal sealed class ComplianceRolloutService(
 
         foreach (var control in desired)
         {
-            await GuardedAsync(control.DanishName, result,
-                () => RunControlAsync(rollout, runId, control, existing.Classify(rollout.Id, control), now, result, ct),
-                ct).ConfigureAwait(false);
+            var state = existing.Classify(rollout.Id, control);
+            var done = await GuardedAsync(control.DanishName, result,
+                () => RunControlAsync(rollout, runId, control, state, now, result, ct), ct).ConfigureAwait(false);
+            // A control's own points follow it, main first (spec section 8): its rhythm and group, by its own state.
+            if (done && state.Own is { AreaRulePlanningId: > 0 } main && existing.OwnPointsOf(main) is { } ownPoints)
+            {
+                await GuardedAsync(ownPoints.WrittenName, result,
+                    () => FollowMainAsync(ownPoints, control, runId, ct), ct).ConfigureAwait(false);
+            }
         }
 
         foreach (var link in existing.LeftOut(rollout.Id, desired, now))
@@ -445,12 +451,13 @@ internal sealed class ComplianceRolloutService(
     /// in one control is counted Failed with a fixed text (the exception goes only to Sentry and the log), and the
     /// next control still runs.
     /// </summary>
-    private async Task GuardedAsync(string controlName, ControlPropertyRunResultModel result, Func<Task> step,
+    private async Task<bool> GuardedAsync(string controlName, ControlPropertyRunResultModel result, Func<Task> step,
         CancellationToken ct)
     {
         try
         {
             await step().ConfigureAwait(false);
+            return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -461,6 +468,7 @@ internal sealed class ComplianceRolloutService(
             dbContext.ChangeTracker.Clear();
             result.Failed++;
             result.Messages.Add($"{controlName}: {e.Message}");
+            return false;
         }
         catch (Exception e)
         {
@@ -469,6 +477,7 @@ internal sealed class ComplianceRolloutService(
             dbContext.ChangeTracker.Clear();
             result.Failed++;
             result.Messages.Add($"{controlName}: {localization.GetString(ComplianceRolloutErrors.ControlNotProcessed)}");
+            return false;
         }
     }
 
@@ -535,6 +544,27 @@ internal sealed class ComplianceRolloutService(
         }
     }
 
+    /// <summary>
+    /// The own-points link of a control (Task 11) follows what the rollout wants for its main control: the rhythm and
+    /// the group, applied by its own state (NotStarted at once, Running or Paused waiting for "Anvend"). Its name and
+    /// its form are its own and stay as written. A link whose task the own points have not made yet is the own points'
+    /// to retry (on the next save of the form); the run leaves it alone. Not counted: the main control is.
+    /// </summary>
+    private async Task FollowMainAsync(ControlTaskLink ownPoints, DesiredControl main, int runId, CancellationToken ct)
+    {
+        if (ownPoints.AreaRulePlanningId == 0)
+        {
+            return;
+        }
+
+        var desired = main with
+        {
+            Part = ControlTaskPart.OwnPoints, CheckListId = ownPoints.WrittenCheckListId,
+            DanishName = ownPoints.WrittenName, Names = []
+        };
+        await applier.ApplyAsync(ownPoints, desired, runId, ct).ConfigureAwait(false);
+    }
+
     private static void CountCreate(ControlTaskLink link, DesiredControl control, ControlPropertyRunResultModel result)
     {
         if (link.AreaRulePlanningId == 0)
@@ -567,7 +597,7 @@ internal sealed class ComplianceRolloutService(
                 await link.Update(dbContext).ConfigureAwait(false);
             }
 
-            result.LeftOut++;
+            CountLeftOut(link, result);
             return;
         }
 
@@ -613,7 +643,16 @@ internal sealed class ComplianceRolloutService(
         link.LastChange = ControlChange.LeftOut;
         link.LastRunId = runId;
         await link.Delete(dbContext).ConfigureAwait(false);
-        result.LeftOut++;
+        CountLeftOut(link, result);
+    }
+
+    /// <summary>A control's own points are left out with it and counted with it, not on their own.</summary>
+    private static void CountLeftOut(ControlTaskLink link, ControlPropertyRunResultModel result)
+    {
+        if (link.Part == ControlTaskPart.Main)
+        {
+            result.LeftOut++;
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -907,6 +946,13 @@ internal sealed class ComplianceRolloutService(
             return new KeyState(ControlChange.New, null, key.Count == 0 ? 1 : key.Max(x => x.Generation) + 1);
         }
 
+        /// <summary>The live own-points link of a main link (same key and generation); null when it has none.</summary>
+        public ControlTaskLink? OwnPointsOf(ControlTaskLink main) =>
+            links.FirstOrDefault(x => IsLive(x) && x.Part == ControlTaskPart.OwnPoints
+                                      && x.ControlRolloutId == main.ControlRolloutId
+                                      && x.ControlTemplateId == main.ControlTemplateId
+                                      && x.LocationKey == main.LocationKey && x.Generation == main.Generation);
+
         /// <summary>This rollout's live links.</summary>
         public IEnumerable<ControlTaskLink> Of(int rolloutId) =>
             links.Where(x => IsLive(x) && x.ControlRolloutId == rolloutId);
@@ -918,9 +964,11 @@ internal sealed class ComplianceRolloutService(
         /// </summary>
         public IEnumerable<ControlTaskLink> LeftOut(int rolloutId, IReadOnlyList<DesiredControl> desired, DateTime now)
         {
+            // A rollout wants main controls only; a control's own points (Task 11) are wanted while their main is.
             var wanted = desired.Select(x => (x.ControlTemplateId, x.LocationKey, x.Part)).ToHashSet();
             return Of(rolloutId).Where(x => x.State != ControlState.Closed
-                                            && !wanted.Contains((x.ControlTemplateId, x.LocationKey, x.Part))
+                                            && !wanted.Contains((x.ControlTemplateId, x.LocationKey,
+                                                ControlTaskPart.Main))
                                             && (x.AreaRulePlanningId != 0 || ControlOrphanAdopter.IsDue(x, now)))
                 .OrderBy(x => x.Id);
         }

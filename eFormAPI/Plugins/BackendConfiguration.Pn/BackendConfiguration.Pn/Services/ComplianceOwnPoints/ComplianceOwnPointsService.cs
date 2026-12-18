@@ -61,6 +61,14 @@ internal sealed class ComplianceOwnPointsService(
         if (await ExistingFormAsync(main.PropertyId, main.ControlTemplateId, main.LocationKey, ct).ConfigureAwait(false)
             is { } existing)
         {
+            // An earlier create claimed the key but failed writing the form: write it now, or the editor never opens.
+            var claimed = await dbContext.ControlTemplates
+                .FirstOrDefaultAsync(x => x.Id == existing.ControlTemplateId, ct).ConfigureAwait(false);
+            if (claimed is { CheckListId: 0 })
+            {
+                await WriteFormAsync(claimed, main.ControlTemplateId, ct).ConfigureAwait(false);
+            }
+
             return new OperationDataResult<int>(true, existing.ControlTemplateId);
         }
 
@@ -99,14 +107,22 @@ internal sealed class ComplianceOwnPointsService(
             return new OperationDataResult<int>(true, winner!.ControlTemplateId);
         }
 
+        await WriteFormAsync(template, mainTemplate.Id, ct).ConfigureAwait(false);
+        return new OperationDataResult<int>(true, template.Id);
+    }
+
+    /// <summary>The own template's hidden form, named "&lt;main template&gt; – egne punkter" in every active language.</summary>
+    private async Task WriteFormAsync(ControlTemplate template, int mainTemplateId, CancellationToken ct)
+    {
+        var mainCheckListId = await dbContext.ControlTemplates.AsNoTracking().Where(x => x.Id == mainTemplateId)
+            .Select(x => x.CheckListId).FirstAsync(ct).ConfigureAwait(false);
         await using var sdk = (await coreHelper.GetCore().ConfigureAwait(false)).DbContextHelper.GetDbContext();
-        var names = await MainNamesAsync(sdk, mainTemplate.CheckListId, ct).ConfigureAwait(false);
+        var names = await MainNamesAsync(sdk, mainCheckListId, ct).ConfigureAwait(false);
         var texts = ControlNames.Build(names.Names, null, Suffix)
             .Select(x => new ComplianceTextModel { LanguageId = x.LanguageId, Name = x.Name }).ToList();
         template.CheckListId = await formWriter.CreateFormAsync(sdk, new ComplianceFormSpec(texts), false, ct)
             .ConfigureAwait(false);
         await template.Update(dbContext).ConfigureAwait(false);
-        return new OperationDataResult<int>(true, template.Id);
     }
 
     // ------------------------------------------------------------------ the template service's hook
