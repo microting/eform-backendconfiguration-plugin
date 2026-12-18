@@ -32,6 +32,7 @@ using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.Report;
 using BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.ComplianceCleanup;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.ExcelService;
 using BackendConfiguration.Pn.Services.WordService;
@@ -562,12 +563,12 @@ public class BackendConfigurationReportService(
     }
 
     /// <summary>
-    /// Leaves out the cases of compliance template forms (<see cref="ControlTemplateCheckLists"/>). A tenant without
+    /// Leaves out the cases of compliance template forms (<see cref="ControlTemplateCheckLists"/>) that no live control has a task of (<see cref="ControlReportForms"/>). A tenant without
     /// templates gets its query back unchanged.
     /// </summary>
     private async Task<IQueryable<PlanningCase>> WithoutTemplateFormsAsync(IQueryable<PlanningCase> query)
     {
-        var templateForms = await ControlTemplateCheckLists.ReadAsync(backendConfigurationPnDbContext,
+        var templateForms = await ControlReportForms.ExcludedAsync(backendConfigurationPnDbContext,
             CancellationToken.None);
         return templateForms.Count == 0
             ? query
