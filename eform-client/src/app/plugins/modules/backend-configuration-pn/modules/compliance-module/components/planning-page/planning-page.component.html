@@ -48,6 +48,22 @@
   </div>
 }
 
+@if (closingIds) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alertdialog"
+       id="compliancePlanningCloseConfirm">
+    <span>
+      <b class="confirm-title">{{ 'Compliance module: Close the controls?' | translate }}</b>
+      <span class="confirm-text">{{ (closingIds.length === 1 ? 'Compliance module: Close controls text one' : 'Compliance module: Close controls text') | translate: {n: closingIds.length} }}</span>
+    </span>
+    <button type="button" class="btn-cancel ml-auto" id="compliancePlanningCloseCancelBtn" (click)="closingIds = null">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-delete" id="compliancePlanningCloseConfirmBtn" (click)="confirmClose()">
+      {{ 'Compliance module: Close' | translate }}
+    </button>
+  </div>
+}
+
 @if (applying) {
   <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert"
        id="compliancePlanningApplyConfirm">

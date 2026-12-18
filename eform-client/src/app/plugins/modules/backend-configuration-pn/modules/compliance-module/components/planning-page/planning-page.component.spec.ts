@@ -131,6 +131,7 @@ describe('CompliancePlanningPageComponent', () => {
       expect(text('#compliancePlanningLeftOut')).toContain('Udeladt');
       expect(text('#compliancePlanningLeftOut-9')).toContain('Ventilation (Kører)');
       click('#compliancePlanningLeftOutClose-9');
+      click('#compliancePlanningCloseConfirmBtn');
       expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Close, linkIds: [9]});
       expect(service.getPlanning).toHaveBeenCalledTimes(2);
     });
@@ -158,6 +159,7 @@ describe('CompliancePlanningPageComponent', () => {
 
       select(1, 6);
       click('#compliancePlanningCloseBtn');
+      click('#compliancePlanningCloseConfirmBtn');
       expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Close, linkIds: [1, 6]});
 
       // "Opret igen": closed and deleted-outside controls only; never the one whose task is not made yet.
@@ -226,6 +228,66 @@ describe('CompliancePlanningPageComponent', () => {
     expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Resume, linkIds: [8]});
   });
 
+  it('asks "Luk kontrollerne?" before Luk closes the selection: Annuller sends nothing, Luk sends the selected ids',
+    async () => {
+      await render();
+      select(1, 2, 4);
+      click('#compliancePlanningCloseBtn');
+      expect(service.applyAction).not.toHaveBeenCalled();
+      expect(text('#compliancePlanningCloseConfirm .confirm-title')).toBe('Luk kontrollerne?');
+      expect(text('#compliancePlanningCloseConfirm .confirm-text')).toBe(
+        '2 kontroller lukkes. Medarbejderne får ikke flere runder. Du kan oprette dem igen med Opret igen.');
+      expect(text('#compliancePlanningCloseCancelBtn')).toBe('Annuller');
+      expect(text('#compliancePlanningCloseConfirmBtn')).toBe('Luk');
+
+      click('#compliancePlanningCloseCancelBtn');
+      expect(q('#compliancePlanningCloseConfirm')).toBeNull();
+      expect(service.applyAction).not.toHaveBeenCalled();
+
+      click('#compliancePlanningCloseBtn');
+      click('#compliancePlanningCloseConfirmBtn');
+      // Row 4 is already closed, so only the two open ones are sent.
+      expect(service.applyAction).toHaveBeenCalledTimes(1);
+      expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Close, linkIds: [1, 2]});
+      expect(q('#compliancePlanningCloseConfirm')).toBeNull();
+    });
+
+  it('asks the same before Luk on an Udeladt row, in the singular for one control', async () => {
+    await render();
+    click('#compliancePlanningLeftOutClose-9');
+    expect(service.applyAction).not.toHaveBeenCalled();
+    expect(text('#compliancePlanningCloseConfirm .confirm-title')).toBe('Luk kontrollerne?');
+    expect(text('#compliancePlanningCloseConfirm .confirm-text')).toBe(
+      '1 kontrol lukkes. Medarbejderne får ikke flere runder. Du kan oprette den igen med Opret igen.');
+
+    click('#compliancePlanningCloseCancelBtn');
+    expect(service.applyAction).not.toHaveBeenCalled();
+
+    click('#compliancePlanningLeftOutClose-9');
+    click('#compliancePlanningCloseConfirmBtn');
+    expect(service.applyAction).toHaveBeenCalledTimes(1);
+    expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Close, linkIds: [9]});
+  });
+
+  it('clears a waiting Luk when another action starts or the list is read again', async () => {
+    await render();
+    select(1);
+    click('#compliancePlanningCloseBtn');
+    expect(q('#compliancePlanningCloseConfirm')).not.toBeNull();
+    // Selection stays: Pause is another action, so the frozen ids are dropped.
+    click('#compliancePlanningPauseBtn');
+    expect(q('#compliancePlanningCloseConfirm')).toBeNull();
+    expect(service.applyAction).toHaveBeenCalledTimes(1);
+    expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Pause, linkIds: [1]});
+
+    click('#compliancePlanningLeftOutClose-9');
+    expect(q('#compliancePlanningCloseConfirm')).not.toBeNull();
+    fixture.componentInstance.reload();
+    detectChanges(fixture);
+    expect(q('#compliancePlanningCloseConfirm')).toBeNull();
+    expect(service.applyAction).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the three "uden for Compliance" states and the two group warnings', async () => {
     planning.controls = [
       row(1, 'A', ControlEffectiveState.PausedOutside, {warnings: ['Gruppen har ingen medarbejdere på ejendommen']}),
@@ -270,6 +332,7 @@ describe('CompliancePlanningPageComponent', () => {
     ]}));
     select(6);
     click('#compliancePlanningCloseBtn');
+    click('#compliancePlanningCloseConfirmBtn');
     expect(text('#compliancePlanningErrors')).toBe('Alarm: Kontrollens opgave er ikke oprettet endnu. Brug Kør igen');
 
     dialogResult = undefined;

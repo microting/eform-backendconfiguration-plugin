@@ -111,6 +111,8 @@ export class CompliancePlanningPageComponent implements OnInit {
 
   /** The row whose "Anvend" waits for confirmation. */
   applying: ControlPlanningRowModel | null = null;
+  /** The controls whose "Luk" waits for confirmation. */
+  closingIds: number[] | null = null;
   /** "<control>: <the server's reason>" per refused control of the last action. */
   failures: string[] = [];
   error: string | null = null;
@@ -133,6 +135,8 @@ export class CompliancePlanningPageComponent implements OnInit {
   }
 
   reload(): void {
+    // A waiting "Luk" holds ids from the list as it was; a new read drops it.
+    this.closingIds = null;
     if (this.propertyId == null) {
       return;
     }
@@ -208,11 +212,25 @@ export class CompliancePlanningPageComponent implements OnInit {
   }
 
   closeSelected(): void {
-    this.act(ControlPlanningAction.Close, this.selectedFor('close').map(r => r.linkId));
+    this.askClose(this.selectedFor('close').map(r => r.linkId));
   }
 
   closeLeftOut(row: ControlPlanningRowModel): void {
-    this.act(ControlPlanningAction.Close, [row.linkId]);
+    this.askClose([row.linkId]);
+  }
+
+  /** "Luk" is final for the control: it asks "Luk kontrollerne?" first. */
+  private askClose(linkIds: number[]): void {
+    this.applying = null;
+    this.closingIds = linkIds.length ? linkIds : null;
+  }
+
+  confirmClose(): void {
+    const linkIds = this.closingIds;
+    this.closingIds = null;
+    if (linkIds) {
+      this.act(ControlPlanningAction.Close, linkIds);
+    }
   }
 
   recreate(row: ControlPlanningRowModel): void {
@@ -220,6 +238,7 @@ export class CompliancePlanningPageComponent implements OnInit {
   }
 
   askApply(row: ControlPlanningRowModel): void {
+    this.closingIds = null;
     this.applying = row;
   }
 
@@ -287,12 +306,14 @@ export class CompliancePlanningPageComponent implements OnInit {
     if (!rows.length || this.propertyId == null) {
       return undefined;
     }
+    this.closingIds = null;
     const data: StartDialogData = {mode, propertyId: this.propertyId, rows};
     return this.dialog.open<ComplianceStartDialogComponent, StartDialogData, StartDialogResult | true>(
       ComplianceStartDialogComponent, {data, minWidth: 420}).afterClosed();
   }
 
   private runAll(results: Observable<ControlActionResultModel[]>): void {
+    this.closingIds = null;
     this.error = null;
     this.failures = [];
     results.subscribe({
