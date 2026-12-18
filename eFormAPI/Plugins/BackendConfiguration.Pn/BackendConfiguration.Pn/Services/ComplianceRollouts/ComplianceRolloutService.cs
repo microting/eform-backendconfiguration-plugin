@@ -78,7 +78,7 @@ internal sealed class ComplianceRolloutService(
             .Where(x => x.WorkflowState != Removed)
             .Select(x => new
             {
-                x.Id, x.Name, x.LastRunId,
+                x.Id, x.Name, x.LastRunId, x.ControlSetId,
                 SetName = dbContext.ControlSets.Where(s => s.Id == x.ControlSetId).Select(s => s.Name).FirstOrDefault(),
                 PropertyCount = dbContext.ControlRolloutProperties
                     .Count(p => p.ControlRolloutId == x.Id && p.WorkflowState != Removed)
@@ -96,7 +96,8 @@ internal sealed class ComplianceRolloutService(
             var run = rollout.LastRunId is { } runId ? runs.GetValueOrDefault(runId) : null;
             items.Add(new ControlRolloutListItemModel
             {
-                Id = rollout.Id, Name = rollout.Name, SetName = rollout.SetName ?? string.Empty,
+                Id = rollout.Id, Name = rollout.Name, ControlSetId = rollout.ControlSetId,
+                SetName = rollout.SetName ?? string.Empty,
                 PropertyCount = rollout.PropertyCount,
                 LastRun = run == null ? null : RunModel(run, await RunOrderAsync(rollout.Id, ct).ConfigureAwait(false))
             });

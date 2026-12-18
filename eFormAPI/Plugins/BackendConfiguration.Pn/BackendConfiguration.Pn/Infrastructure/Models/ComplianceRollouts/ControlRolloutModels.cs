@@ -10,6 +10,7 @@ public sealed class ControlRolloutListItemModel
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    public int ControlSetId { get; set; }
     public string SetName { get; set; } = string.Empty;
     public int PropertyCount { get; set; }
     public ControlRolloutRunModel? LastRun { get; set; }

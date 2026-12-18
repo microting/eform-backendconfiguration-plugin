@@ -71,6 +71,27 @@ public sealed class ComplianceTemplateDraftService(
         return result;
     }
 
+    public async Task<OperationDataResult<ComplianceTemplateDraftStateModel>> GetDraftStateAsync(int templateId,
+        CancellationToken ct = default)
+    {
+        var draft = await GetDraftAsync(templateId, ct).ConfigureAwait(false);
+        var inUse = await ControlTemplateUsage.HasLiveLinkAsync(dbContext, templateId, ct).ConfigureAwait(false);
+        return new OperationDataResult<ComplianceTemplateDraftStateModel>(true,
+            new ComplianceTemplateDraftStateModel { InUse = inUse, Draft = draft.Model });
+    }
+
+    public async Task<OperationResult> DeleteDraftAsync(int templateId, CancellationToken ct = default)
+    {
+        await UnlockedTemplateAsync(templateId, ct).ConfigureAwait(false);
+        var draft = await LiveDraftAsync(templateId, ct).ConfigureAwait(false);
+        if (draft != null)
+        {
+            await draft.Delete(dbContext).ConfigureAwait(false);
+        }
+
+        return new OperationResult(true);
+    }
+
     private static ComplianceTemplateModel Read(ControlTemplateDraft draft, int templateId)
     {
         var model = JsonSerializer.Deserialize<ComplianceTemplateModel>(draft.ModelJson) ?? new ComplianceTemplateModel();

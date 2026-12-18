@@ -5,7 +5,8 @@ import {CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray} from 
 import {MatCard} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
-import {Subscription, forkJoin} from 'rxjs';
+import {Observable, Subscription, defaultIfEmpty, forkJoin, of} from 'rxjs';
+import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {applicationLanguages} from 'src/app/common/const';
 import {frequencyOptionOf} from '../../consts/frequency-options';
 import {
@@ -15,11 +16,10 @@ import {
   CompliancePreviewFieldModel,
   ControlTemplateType,
 } from '../../models/compliance-templates.models';
-import {
-  COMPLIANCE_GENERIC_ERROR,
-  ComplianceTemplatesService,
-  complianceErrorMessage,
-} from '../../services/compliance-templates.service';
+import {ComplianceTemplateDraftStateModel} from '../../models/compliance-control-sets.models';
+import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
+import {complianceErrorText, httpStatus} from '../../services/compliance-errors';
+import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
 import {
   COMPLIANCE_FIELD_TYPES,
   ComplianceFieldEditorComponent,
@@ -41,6 +41,20 @@ export const TEMPLATE_NOT_FOUND = 'Compliance module: The template does not exis
 export const TEMPLATE_NAME_REQUIRED = 'Compliance module: The template needs a name in Danish';
 
 const DANISH_LOCALE = 'da';
+
+/** Shown after "Gem" wrote a draft because live controls use the template. */
+export const SAVED_AS_DRAFT =
+  'Compliance module: The template is in use, so the change is saved as a draft. Workers see it when you publish it';
+
+/** Shown after "Gem" saved straight to the form while an older draft still exists. */
+export const STALE_DRAFT =
+  'Compliance module: The template is no longer in use, so the change is saved directly. The old draft still exists: discard it, or publish it instead';
+
+/** Shown when a template with a draft opens and no live control uses it any more. */
+export const DRAFT_NOT_IN_USE = 'Compliance module: The template is no longer in use: publish the draft, or discard it';
+
+/** The answer of a template save that live controls block: "Skabelonen er i brug: gem som kladde" (409). */
+const IN_USE_STATUS = 409;
 
 /**
  * The model as the server takes it: fields in their order, limits with a decimal point ("2,5" is sent as "2.5"),
@@ -72,6 +86,13 @@ export function toSaveModel(model: ComplianceTemplateModel): ComplianceTemplateM
  * draws it. "Sprog" switches the language the texts are edited in (the others are translated from Danish on save).
  * The preview shows the saved state only: it reloads after "Gem", never on unsaved edits. A locked Microting template
  * opens read-only with the notice and "Kopiér til egen". Refusals the server would give are shown before sending.
+ *
+ * Draft and publish: the draft read says whether live controls use the template. While they do, "Gem" writes the
+ * edit as the template's draft ("Kladde") and "Udgiv" runs the template's save with it, so workers never see half an
+ * edit; a 409 from a save to the form (the use began after the editor opened) leads to the same draft. A template
+ * with a draft opens the draft. When a draft exists and nothing uses the template any more, the editor offers to
+ * publish or discard the draft ("Kassér kladden" removes it), so a later "Udgiv" never silently overwrites a direct
+ * edit. Without the draft service (it is provided by the module's routes) the editor saves as in part 2.
  */
 @Component({
   selector: 'app-compliance-template-editor',
@@ -85,6 +106,7 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(ComplianceTemplatesService);
+  private drafts = inject(ComplianceControlSetsService, {optional: true});
 
   readonly typeOptions = [ControlTemplateType.ScheduledControl, ControlTemplateType.Logbook, ControlTemplateType.BoardTask]
     .map(type => ({type, label: TEMPLATE_TYPE_LABELS[type]}));
@@ -103,6 +125,28 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   error: string | null = null;
   /** What the server would refuse, found before sending. */
   validationErrors: string[] = [];
+  /** The template has a draft. */
+  hasDraft = false;
+  /** Live controls use the template (the draft read said so, or a save to the form answered 409): "Gem" writes the draft. */
+  inUse = false;
+  /** A save went straight to the form while the draft exists: the editor shows the saved form, not the draft. */
+  staleDraft = false;
+  /** What draft and publish did. */
+  notice: string | null = null;
+
+  /** The editor shows the draft: "Kladde". */
+  get draftIsCurrent(): boolean {
+    return this.hasDraft && !this.staleDraft;
+  }
+
+  /** A draft that nothing holds any more: publish it or discard it. */
+  get draftNotNeeded(): boolean {
+    return this.hasDraft && !this.inUse && !this.readOnly;
+  }
+
+  get draftNotNeededText(): string {
+    return this.staleDraft ? STALE_DRAFT : DRAFT_NOT_IN_USE;
+  }
 
   private subscriptions = new Subscription();
 
@@ -123,14 +167,24 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
     this.error = null;
     this.validationErrors = [];
     let answered = false;
-    forkJoin([this.service.getTemplate(id), this.service.getFolders()]).subscribe({
-      next: ([template, folders]) => {
+    forkJoin([this.service.getTemplate(id), this.service.getFolders(), this.loadDraft(id)]).subscribe({
+      next: ([template, folders, draft]) => {
         answered = true;
         if (folders?.success) {
           this.folderRows = flattenFolders(folders.model ?? []);
         }
         if (template?.success && template.model) {
-          this.setModel(template.model);
+          const state = draft?.success ? draft.model : null;
+          const draftModel = state?.draft ?? null;
+          this.hasDraft = !!draftModel;
+          this.inUse = !!state?.inUse;
+          if (!this.hasDraft) {
+            this.staleDraft = false;
+          }
+          // After a direct save beside an old draft the editor shows what was saved, not the draft.
+          this.setModel(draftModel && !this.staleDraft
+            ? {...draftModel, id, isLocked: template.model.isLocked, sourceVersion: template.model.sourceVersion}
+            : template.model);
         } else {
           this.showError(template);
         }
@@ -142,6 +196,11 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
         }
       },
     });
+  }
+
+  /** The template's draft state; none without the draft service, and none for a GET that completes empty. */
+  private loadDraft(id: number): Observable<OperationDataResult<ComplianceTemplateDraftStateModel> | null> {
+    return this.drafts ? this.drafts.getDraft(id).pipe(defaultIfEmpty(null)) : of(null);
   }
 
   private setModel(model: ComplianceTemplateModel): void {
@@ -258,20 +317,112 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
       return;
     }
     this.saving = true;
-    this.service.updateTemplate(toSaveModel(model)).subscribe({
-      next: result => {
-        this.saving = false;
-        if (result?.success) {
-          this.load(model.id);
-        } else {
-          this.showError(result);
-        }
-      },
+    this.notice = null;
+    const body = toSaveModel(model);
+    if (this.inUse && this.drafts) {
+      this.staleDraft = false;
+      this.writeDraft(body);
+      return;
+    }
+    this.service.updateTemplate(body).subscribe({
+      next: result => this.finish(result, () => {
+        this.staleDraft = this.hasDraft;
+        this.load(model.id);
+      }),
       error: e => {
-        this.saving = false;
-        this.showError(e);
+        // Fallback: a control started using the template after the editor read the draft state.
+        if (httpStatus(e) === IN_USE_STATUS && this.drafts) {
+          this.inUse = true;
+          this.staleDraft = false;
+          this.writeDraft(body);
+          return;
+        }
+        this.stopWith(e);
       },
     });
+  }
+
+  private writeDraft(body: ComplianceTemplateModel): void {
+    this.drafts!.saveDraft(body).subscribe({
+      next: result => this.finish(result, () => {
+        this.hasDraft = true;
+        this.notice = SAVED_AS_DRAFT;
+      }),
+      error: e => this.stopWith(e),
+    });
+  }
+
+  /** "Udgiv": the edit as it stands becomes the draft, and the draft is saved to the form. */
+  publish(): void {
+    const model = this.model;
+    if (!model || this.readOnly || this.saving || !this.drafts) {
+      return;
+    }
+    this.error = null;
+    this.saving = true;
+    this.drafts.saveDraft(toSaveModel(model)).subscribe({
+      next: result => result?.success ? this.publishStored() : this.stopWith(result),
+      error: e => this.stopWith(e),
+    });
+  }
+
+  /** "Udgiv kladden" after a direct save: the stored draft replaces what is on the form. */
+  publishStored(): void {
+    const model = this.model;
+    if (!model || !this.drafts) {
+      return;
+    }
+    this.error = null;
+    this.saving = true;
+    this.drafts.publish(model.id).subscribe({
+      next: result => this.finish(result, () => this.draftGone(model.id)),
+      error: e => this.stopWith(e),
+    });
+  }
+
+  /** "Udgiv kladden" in the warning: after a direct save the stored draft, else the draft as edited. */
+  publishUnneededDraft(): void {
+    if (this.staleDraft) {
+      this.publishStored();
+    } else {
+      this.publish();
+    }
+  }
+
+  /** "Kassér kladden": the draft is removed and the form stays as it is. */
+  discardDraft(): void {
+    const model = this.model;
+    if (!model || !this.drafts || this.saving) {
+      return;
+    }
+    this.error = null;
+    this.saving = true;
+    this.drafts.deleteDraft(model.id).subscribe({
+      next: result => this.finish(result, () => this.draftGone(model.id)),
+      error: e => this.stopWith(e),
+    });
+  }
+
+  private draftGone(id: number): void {
+    this.hasDraft = false;
+    this.staleDraft = false;
+    this.notice = null;
+    this.load(id);
+  }
+
+  /** Ends a call: runs onSuccess, or shows the refusal. */
+  private finish(result: OperationResult | null | undefined, onSuccess: () => void): void {
+    this.saving = false;
+    if (result?.success) {
+      onSuccess();
+    } else {
+      this.showError(result);
+    }
+  }
+
+  private stopWith(error: unknown): void {
+    this.saving = false;
+    this.showError(error);
   }
 
   cancel(): void {
@@ -292,6 +443,6 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   }
 
   private showError(error: unknown): void {
-    this.error = complianceErrorMessage(error) ?? COMPLIANCE_GENERIC_ERROR;
+    this.error = complianceErrorText(error);
   }
 }

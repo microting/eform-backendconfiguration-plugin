@@ -1,0 +1,117 @@
+/**
+ * TypeScript mirrors of the rollout API (Infrastructure/Models/ComplianceRollouts/ControlRolloutModels.cs), camelCase
+ * as the host serialises them. Enums travel as their numbers.
+ */
+
+/** Microting.EformBackendConfigurationBase ControlChange. A preview row without one is skipped ("Springes over"). */
+export enum ControlChange {
+  New = 1,
+  Changed = 2,
+  Unchanged = 3,
+  LeftOut = 4,
+}
+
+/** One rollout in the list. */
+export interface ControlRolloutListItemModel {
+  id: number;
+  name: string;
+  controlSetId: number;
+  setName: string;
+  propertyCount: number;
+  lastRun: ControlRolloutRunModel | null;
+}
+
+/** A rollout as the dialog edits it. On save id and the read-only property facts are ignored. */
+export interface ControlRolloutModel {
+  id: number;
+  controlSetId: number;
+  name: string;
+  /**
+   * Sent as the plain local date "yyyy-MM-dd" (the server keeps its date part). It comes back as a date-time that
+   * the host's DateInterceptor may have turned into a Date; read it with rolloutStartDate.
+   */
+  defaultStartDate: string | Date;
+  defaultWorkerTagId: number;
+  /** The hour the tasks show in the calendar, 0 to 23.5. */
+  startHour: number;
+  /** Hours in the calendar, more than 0. */
+  duration: number;
+  properties: ControlRolloutPropertyModel[];
+}
+
+export interface ControlRolloutPropertyModel {
+  propertyId: number;
+  /** Read only. */
+  propertyName: string;
+  /** The property's own group; null uses the rollout's default. */
+  workerTagId: number | null;
+  /** Read only: the effective group has a live member on the property. */
+  groupHasMembers: boolean;
+}
+
+/** A run of a rollout; the browser runs propertyIds one request at a time, in this order. */
+export interface ControlRolloutRunModel {
+  runId: number;
+  runNumber: number;
+  propertyIds: number[];
+  startedAt: string | Date;
+  finishedAt: string | Date | null;
+  new: number;
+  changed: number;
+  unchanged: number;
+  leftOut: number;
+  failed: number;
+}
+
+/** One control of the preview. */
+export interface ControlPreviewRowModel {
+  propertyId: number;
+  propertyName: string;
+  controlTemplateId: number;
+  /** The control's Danish name, "<template> – <place>". */
+  name: string;
+  propertyLocationId: number | null;
+  /** Null when the control is skipped. */
+  change: ControlChange | null;
+  /** "findes allerede via <rollout>" or "Ingen felter vises". */
+  skippedReason: string | null;
+  /** What the run writes, e.g. the rhythm "Hver uge"; "Med i udrulningen igen" on a control that comes back. */
+  details: string[];
+  overwritesLocalEdit: boolean;
+}
+
+/** What one property request did. Messages are the server's Danish texts, one per control that failed or was skipped. */
+export interface ControlPropertyRunResultModel {
+  new: number;
+  changed: number;
+  unchanged: number;
+  leftOut: number;
+  skipped: number;
+  failed: number;
+  messages: string[];
+}
+
+/** "yyyy-MM-dd" of a year, a month from 1 and a day. */
+function formatDate(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** The date a rollout starts as "yyyy-MM-dd", whether it arrives as text or as a Date the interceptor made. */
+export function rolloutStartDate(value: string | Date | null | undefined): string {
+  if (value instanceof Date) {
+    // The server stores midnight UTC of the date: read the UTC parts so no time zone shifts the day.
+    return formatDate(value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate());
+  }
+  return (value ?? '').slice(0, 10);
+}
+
+/** A local date as "yyyy-MM-dd" (never toISOString: that is the UTC date, a day off near midnight). */
+export function localDateString(date: Date): string {
+  return formatDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+/** The Monday after the given day (a Monday gives the one a week later): the dialog's default start date. */
+export function nextMonday(today: Date): Date {
+  const days = (8 - today.getDay()) % 7 || 7;
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+}

@@ -7,6 +7,9 @@
         </a>
         <span class="helper-text">›</span>
         <span id="complianceEditorTitle">{{ danishName }}</span>
+        @if (draftIsCurrent) {
+          <span class="badge badge-warning" id="complianceEditorDraftBadge">{{ 'Compliance module: Draft' | translate }}</span>
+        }
       </h2>
       <div class="field ml-auto">
         <label for="complianceEditorLanguage">{{ 'Compliance module: Language' | translate }}</label>
@@ -27,6 +30,11 @@
         <button type="button" class="btn-primary" id="complianceEditorSaveBtn" [disabled]="saving" (click)="save()">
           {{ 'Save' | translate }}
         </button>
+        @if (draftIsCurrent && inUse) {
+          <button type="button" class="btn-primary" id="complianceEditorPublishBtn" [disabled]="saving" (click)="publish()">
+            {{ 'Compliance module: Publish' | translate }}
+          </button>
+        }
       }
     </div>
   </mat-card>
@@ -34,6 +42,22 @@
   @if (readOnly) {
     <div class="alert alert--info mb-3" role="status" id="complianceEditorLocked">
       {{ 'Compliance module: Microting template, cannot be edited' | translate }}
+    </div>
+  }
+  @if (notice) {
+    <div class="alert alert--info mb-3" role="status" id="complianceEditorNotice">{{ notice | translate }}</div>
+  }
+  @if (draftNotNeeded) {
+    <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert" id="complianceEditorStaleDraft">
+      <span>{{ draftNotNeededText | translate }}</span>
+      <button type="button" class="btn-cancel ml-auto" id="complianceEditorDiscardDraftBtn" [disabled]="saving"
+              (click)="discardDraft()">
+        {{ 'Compliance module: Discard the draft' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="complianceEditorPublishDraftBtn" [disabled]="saving"
+              (click)="publishUnneededDraft()">
+        {{ 'Compliance module: Publish the draft' | translate }}
+      </button>
     </div>
   }
   @if (error) {

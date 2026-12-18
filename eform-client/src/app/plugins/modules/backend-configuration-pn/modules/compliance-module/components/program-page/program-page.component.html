@@ -1,0 +1,77 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="complianceProgramTitle">{{ 'Compliance module: Program' | translate }}</span>
+    </h2>
+    <button type="button" class="btn-primary ml-auto" id="complianceNewSetBtn" (click)="startCreate()">
+      {{ 'Compliance module: + New set' | translate }}
+    </button>
+  </div>
+  <app-compliance-module-tabs active="program"></app-compliance-module-tabs>
+
+  @if (creating) {
+    <div class="d-flex flex-wrap align-items-end gap-12" id="complianceNewSetBar">
+      <div class="field flex-grow-1">
+        <label for="complianceNewSetName">{{ 'Name' | translate }}</label>
+        <input type="text" id="complianceNewSetName" maxlength="250" [(ngModel)]="newName"
+               (keydown.enter)="submitCreate()" (keydown.escape)="cancelCreate()">
+      </div>
+      <button type="button" class="btn-cancel" id="complianceNewSetCancelBtn" (click)="cancelCreate()">
+        {{ 'Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="complianceNewSetSaveBtn" [disabled]="!newName.trim()"
+              (click)="submitCreate()">
+        {{ 'Save' | translate }}
+      </button>
+    </div>
+  }
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceProgramError">{{ error | translate }}</div>
+}
+
+<div class="adhoc-workspace" id="complianceProgramWorkspace">
+  <nav class="archive-rail" id="complianceSetList" [attr.aria-label]="'Compliance module: Sets' | translate">
+    <div class="archive-rail__head">
+      <span>{{ 'Compliance module: Sets' | translate }}</span>
+    </div>
+    @for (set of sets; track set.id) {
+      <div class="archive-folder-row adhoc-folder-row" [attr.data-set-id]="set.id"
+           [class.archive-folder-row--selected]="selectedSetId === set.id">
+        <span class="archive-folder-row__toggle"></span>
+        <button type="button" class="archive-folder-row__main" [id]="'complianceSet-' + set.id"
+                [attr.aria-current]="selectedSetId === set.id ? 'true' : null" (click)="select(set.id)">
+          <span class="archive-folder-row__name">{{ set.name }}</span>
+          @if (set.isLocked) {
+            <mat-icon class="archive-lock" [attr.aria-label]="'Compliance module: Microting set, cannot be edited' | translate">lock</mat-icon>
+          }
+          @if (set.updatedSinceLastRun) {
+            <mat-icon class="archive-lock" [attr.aria-label]="'Compliance module: The set is updated, run the rollout again' | translate">update</mat-icon>
+          }
+          <span class="archive-folder-row__count">{{ set.templateCount }}</span>
+        </button>
+      </div>
+    } @empty {
+      <div class="helper-text p-3" id="complianceNoSets">{{ 'Compliance module: No sets' | translate }}</div>
+    }
+    <div class="adhoc-folder-tree__bar">
+      <button type="button" class="adhoc-link-btn" id="complianceNewSetListBtn" (click)="startCreate()">
+        {{ 'Compliance module: + New set' | translate }}
+      </button>
+    </div>
+  </nav>
+
+  <div class="adhoc-center">
+    @if (selected; as set) {
+      <app-compliance-set-editor
+        [set]="set"
+        (changed)="loadSets()"
+        (copied)="loadSets($event)"
+        (deleted)="loadSets(null)"
+        (rollout)="openRollout($event)"
+      ></app-compliance-set-editor>
+    }
+  </div>
+</div>
