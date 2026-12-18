@@ -251,6 +251,13 @@ internal sealed class ComplianceRolloutService(
                 if (state.Own is { } own)
                 {
                     await PreviewOwnAsync(row, own, control, danishId, now, groupNames, ct).ConfigureAwait(false);
+                    // The own points are renamed with the main control: warn when that overwrites their local edit.
+                    if (own.AreaRulePlanningId > 0 && existing.OwnPointsOf(own) is { AreaRulePlanningId: > 0 } ownPoints
+                        && !row.OverwritesLocalEdit)
+                    {
+                        row.OverwritesLocalEdit = await applier.OverwritesLocalEditAsync(ownPoints,
+                            OwnPointsDesired(ownPoints, control), danishId, ct).ConfigureAwait(false);
+                    }
                 }
 
                 rows.Add(row);
@@ -547,8 +554,9 @@ internal sealed class ComplianceRolloutService(
 
     /// <summary>
     /// The own-points link of a control (Task 11) follows what the rollout wants for its main control: the rhythm and
-    /// the group, applied by its own state (NotStarted at once, Running or Paused waiting for "Anvend"). Its name and
-    /// its form are its own and stay as written. A link whose task the own points have not made yet is the own points'
+    /// the group, applied by its own state (NotStarted at once, Running or Paused waiting for "Anvend"), and a rename of
+    /// the main template ("&lt;main&gt; – egne punkter", Danish only, at once as the main's). Its form is its own and
+    /// stays as written. A link whose task the own points have not made yet is the own points'
     /// to retry (on the next save of the form); the run leaves it alone. Not counted: the main control is.
     /// </summary>
     private async Task FollowMainAsync(ControlTaskLink ownPoints, DesiredControl main, int runId, CancellationToken ct)
@@ -558,13 +566,18 @@ internal sealed class ComplianceRolloutService(
             return;
         }
 
-        var desired = main with
-        {
-            Part = ControlTaskPart.OwnPoints, CheckListId = ownPoints.WrittenCheckListId,
-            DanishName = ownPoints.WrittenName, Names = []
-        };
-        await applier.ApplyAsync(ownPoints, desired, runId, ct).ConfigureAwait(false);
+        await applier.ApplyAsync(ownPoints, OwnPointsDesired(ownPoints, main), runId, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// What the rollout wants for a control's own points: the main control's rhythm and group, the Danish name
+    /// "&lt;main&gt; – egne punkter" (renamed as the main is, at once and in Danish only), and their own form.
+    /// </summary>
+    private static DesiredControl OwnPointsDesired(ControlTaskLink ownPoints, DesiredControl main) => main with
+    {
+        Part = ControlTaskPart.OwnPoints, CheckListId = ownPoints.WrittenCheckListId,
+        DanishName = main.OwnPointsDanishName ?? ownPoints.WrittenName, Names = []
+    };
 
     private static void CountCreate(ControlTaskLink link, DesiredControl control, ControlPropertyRunResultModel result)
     {

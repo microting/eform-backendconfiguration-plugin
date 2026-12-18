@@ -40,7 +40,7 @@ internal sealed class ComplianceOwnPointsService(
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string DanishCode = "da";
-    private const string Suffix = "egne punkter";
+    private const string Suffix = ControlNames.OwnPointsSuffix;
     private const int DayType = 1;
     private const int WeekType = 2;
     private const int MonthType = 3;
