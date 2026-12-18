@@ -72,6 +72,7 @@ import {
   planningRow,
   propertyIdByName,
   propertyLocationsApi,
+  recordBrowserErrors,
   runPlanningAction,
   saveToForm,
   seedPropertiesAndWorkers,
@@ -83,6 +84,7 @@ import {
   tickRolloutProperty,
   today,
   waitForRunProperties,
+  withBrowserErrors,
   workerGroupByName,
 } from './compliance-control-sets.helpers';
 
@@ -593,9 +595,15 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
       r => isApi(r, 'GET', WORKER_TAGS_API) && new URL(r.url()).searchParams.get('propertyId') === String(p1),
       API_TIMEOUT);
     ignoreUnhandledRejections(groups);
+    // CI run 50317771989: after this click no dialog appeared and the dialog never asked for its groups, while the
+    // same dialog opens in a TestBed with the real MatDialog. A failure here names the browser's errors.
+    const browserErrors = recordBrowserErrors(page);
     await page.locator('#compliancePlanningStartBtn').click({ timeout: UI_TIMEOUT });
     const dialog = page.locator('mat-dialog-container');
-    await expect(dialog.locator('#complianceStartControls li')).toHaveText([VANDSYSTEM.name], { timeout: UI_TIMEOUT });
+    await withBrowserErrors(browserErrors, 'after "Start valgte"', async () => {
+      await expect(dialog, 'the start dialog opens').toHaveCount(1, { timeout: UI_TIMEOUT });
+      await expect(dialog.locator('#complianceStartControls li')).toHaveText([VANDSYSTEM.name], { timeout: UI_TIMEOUT });
+    });
     await okBody(await groups, 'the groups with members on the property');
     await expect(selectedOption(page, 'mat-dialog-container #complianceStartGroup')).toHaveText(exactText(group1),
       { timeout: UI_TIMEOUT });

@@ -361,6 +361,31 @@ export async function expectRedirectedToStartPage(page: Page, path: string): Pro
     .toHaveCount(0, { timeout: UI_TIMEOUT });
 }
 
+/**
+ * Starts recording the browser's errors (uncaught exceptions and console errors) on `page`, for a failure message that
+ * names them: the job log and the report keep no browser console.
+ */
+export function recordBrowserErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
+  page.on('console', message => {
+    if (message.type() === 'error') {
+      errors.push(`console: ${message.text()}`);
+    }
+  });
+  return errors;
+}
+
+/** Runs `assertion`; when it fails, the failure also lists the browser errors recorded so far. */
+export async function withBrowserErrors(errors: string[], what: string, assertion: () => Promise<void>): Promise<void> {
+  try {
+    await assertion();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}\nBrowser errors ${what}: ${errors.length ? errors.join(' | ') : 'none'}`);
+  }
+}
+
 /** The task blocks the calendar shows. */
 export function calendarBlocks(page: Page): Locator {
   return page.locator('app-calendar-container app-calendar-task-block .task-block');
@@ -442,9 +467,12 @@ export function taskListRows(page: Page): Locator {
   return page.locator('#taskListGrid .mat-mdc-row');
 }
 
-/** The task list row whose task name is exactly `title`. */
+/**
+ * The task list row whose task name is exactly `title`. Matched on the name's own span (`.tl-title-text`): the cell
+ * also holds the edit button, whose icon ligature ("open_in_new") is part of the cell's text.
+ */
 export function taskListRow(page: Page, title: string): Locator {
-  return taskListRows(page).filter({ has: page.locator('.mat-column-title', { hasText: exactText(title) }) });
+  return taskListRows(page).filter({ has: page.locator('.mat-column-title .tl-title-text', { hasText: exactText(title) }) });
 }
 
 export interface ControlSetListItem {
