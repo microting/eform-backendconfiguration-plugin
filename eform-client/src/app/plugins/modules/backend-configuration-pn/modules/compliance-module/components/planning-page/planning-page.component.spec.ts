@@ -3,6 +3,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialog} from '@angular/material/dialog';
 import {Router} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
+import {parseJSON} from 'date-fns';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
@@ -17,7 +18,7 @@ import {
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceLocationsDialogComponent} from '../locations-dialog/locations-dialog.component';
 import {ComplianceStartDialogComponent} from '../start-dialog/start-dialog.component';
-import {CompliancePlanningPageComponent} from './planning-page.component';
+import {CompliancePlanningPageComponent, formatStartDate} from './planning-page.component';
 
 function row(linkId: number, name: string, state: ControlEffectiveState,
              extra: Partial<ControlPlanningRowModel> = {}): ControlPlanningRowModel {
@@ -361,5 +362,15 @@ describe('CompliancePlanningPageComponent', () => {
     expect(links.map(a => a.textContent!.trim())).toEqual(['Skabeloner', 'Program', 'Planlægning']);
     expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true]);
     expect(q('#complianceModuleTab-planning')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  // The host's DateInterceptor turns "2027-01-06T00:00:00" into a Date (date-fns parseJSON): "Start" still shows it.
+  it('shows a start date that the host\'s DateInterceptor made a Date', async () => {
+    expect(formatStartDate(parseJSON('2027-01-06T00:00:00'))).toBe('06-01-2027');
+    expect(formatStartDate('2027-01-06T00:00:00')).toBe('06-01-2027');
+    expect(formatStartDate(null)).toBe('—');
+    planning.controls[0].startDate = parseJSON('2027-01-06T00:00:00');
+    await render();
+    expect(rowEl(1).textContent).toContain('06-01-2027');
   });
 });

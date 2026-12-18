@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
+import {parseJSON} from 'date-fns';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
@@ -128,5 +129,16 @@ describe('ComplianceStartDialogComponent', () => {
     expect(content.classList.contains('flex-column')).toBe(false);
     expect(Array.from(content.children).some(child => child.classList.contains('flex-column')), 'the inner column')
       .toBe(true);
+  });
+
+  // CI run 50323450069: the host's DateInterceptor turns the row's "2027-01-06T00:00:00" into a Date (date-fns
+  // parseJSON), and `startDate?.slice` threw in the constructor, so the dialog never opened.
+  it('opens with a row whose start date the host\'s DateInterceptor made a Date, and keeps that date', async () => {
+    now = new Date(2026, 11, 18, 12, 0);
+    setUp({mode: 'start', propertyId: 11, rows: [{...ROW, startDate: parseJSON('2027-01-06T00:00:00')}]});
+    await render();
+    expect(q<HTMLInputElement>('#complianceStartDate')!.value).toBe('2027-01-06');
+    expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceStartControls li'))
+      .map(li => (li as HTMLElement).textContent!.trim())).toEqual(['Gyllebeholder – Tank 2']);
   });
 });

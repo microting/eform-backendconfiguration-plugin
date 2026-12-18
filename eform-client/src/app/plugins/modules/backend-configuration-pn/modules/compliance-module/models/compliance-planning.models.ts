@@ -45,8 +45,11 @@ export interface ControlPlanningRowModel {
   name: string;
   placeName: string | null;
   rhythmText: string;
-  /** The task's start date as the server sends it ("2027-01-06T00:00:00"); null before it has one. */
-  startDate: string | null;
+  /**
+   * The task's start date; null before it has one. The server sends "2027-01-06T00:00:00", which the host's
+   * DateInterceptor turns into a Date: read it with serverDate.
+   */
+  startDate: string | Date | null;
   workerTagId: number;
   workerTagName: string;
   state: ControlEffectiveState;

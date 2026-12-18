@@ -4,6 +4,7 @@ import {MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDi
 import {TranslatePipe} from '@ngx-translate/core';
 import {BackendConfigurationPnWorkerTagsService, WorkerTagModel} from '../../../../services';
 import {ControlPlanningRowModel} from '../../models/compliance-planning.models';
+import {serverDate} from '../../models/compliance-rollouts.models';
 
 export interface StartDialogData {
   /** "start": a start date and a group; "resume": only the notice that dates in the pause come back overdue. */
@@ -90,7 +91,7 @@ export class ComplianceStartDialogComponent implements OnInit {
 
   /** The rows' own start date when they share one that has not passed, else today. */
   private initialStartDate(): string {
-    const dates = new Set(this.data.rows.map(row => row.startDate?.slice(0, 10) ?? ''));
+    const dates = new Set(this.data.rows.map(row => serverDate(row.startDate)));
     const [only] = dates;
     return dates.size === 1 && only && only >= this.today ? only : this.today;
   }

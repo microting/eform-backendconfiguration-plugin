@@ -96,13 +96,22 @@ function formatDate(year: number, month: number, day: number): string {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-/** The date a rollout starts as "yyyy-MM-dd", whether it arrives as text or as a Date the interceptor made. */
-export function rolloutStartDate(value: string | Date | null | undefined): string {
+/**
+ * A date the server sends as a date-time ("2027-01-06T00:00:00"), as "yyyy-MM-dd"; '' for none. The host's
+ * DateInterceptor (eform-angular-frontend common/interceptors/date.interceptor.ts) turns every such string in a
+ * response into a Date with date-fns parseJSON, which reads a string without a zone as UTC: so the value is either
+ * the text or midnight UTC of the date, and the UTC parts are read so no time zone shifts the day.
+ */
+export function serverDate(value: string | Date | null | undefined): string {
   if (value instanceof Date) {
-    // The server stores midnight UTC of the date: read the UTC parts so no time zone shifts the day.
     return formatDate(value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate());
   }
   return (value ?? '').slice(0, 10);
+}
+
+/** The date a rollout starts as "yyyy-MM-dd", whether it arrives as text or as a Date the interceptor made. */
+export function rolloutStartDate(value: string | Date | null | undefined): string {
+  return serverDate(value);
 }
 
 /** A local date as "yyyy-MM-dd" (never toISOString: that is the UTC date, a day off near midnight). */
