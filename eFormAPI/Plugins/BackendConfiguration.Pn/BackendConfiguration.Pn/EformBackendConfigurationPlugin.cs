@@ -325,6 +325,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.ComplianceRollouts.ComplianceRolloutRegistrations.Add(services);
         // p3s5: a property's own points.
         Services.ComplianceOwnPoints.ComplianceOwnPointsRegistrations.Add(services);
+        // p3s6: the "Planlægning" tab, and its close as the shared places' CloseLinksAtLocation.
+        Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
