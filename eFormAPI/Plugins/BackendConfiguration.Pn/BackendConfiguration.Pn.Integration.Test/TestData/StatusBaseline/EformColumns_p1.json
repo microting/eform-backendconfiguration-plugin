@@ -1,0 +1,124 @@
+[
+  {
+    "$type": "ComplianceReportHeadlineGroupModel",
+    "HeadlineName": "Vand",
+    "HeadlineTagId": "HeadlineTagId#1",
+    "TagsCaption": "",
+    "Templates": [
+      {
+        "$type": "ComplianceReportTemplateTableModel",
+        "Cases": [
+          {
+            "$type": "ComplianceReportCaseModel",
+            "AreaRulePlanningId": "AreaRulePlanningId#1",
+            "Cells": {},
+            "CheckListId": "CheckListId#1",
+            "Completed": true,
+            "CompletedBySiteId": "CompletedBySiteId#1",
+            "ComplianceId": "ComplianceId#1",
+            "DoneAt": "Tue w1 10:00:00",
+            "Images": [],
+            "ImagesCount": 0,
+            "IsOnDemand": false,
+            "PropertyId": "PropertyId#1",
+            "PropertyName": "Testgården",
+            "SdkCaseId": "SdkCaseId#1",
+            "Tags": [],
+            "TaskDate": "Tue w1",
+            "TeamAssigneeIds": [],
+            "Title": "Aflæs vandmåler",
+            "WorkerNames": [
+              "Mads Medarbejder"
+            ],
+            "WorkerSiteIds": [
+              "WorkerSiteIds#1"
+            ]
+          },
+          {
+            "$type": "ComplianceReportCaseModel",
+            "AreaRulePlanningId": "AreaRulePlanningId#1",
+            "Cells": {},
+            "CheckListId": "CheckListId#1",
+            "Completed": true,
+            "CompletedBySiteId": "CompletedBySiteId#1",
+            "ComplianceId": "ComplianceId#2",
+            "DoneAt": "Fri w2 10:00:00",
+            "Images": [],
+            "ImagesCount": 0,
+            "IsOnDemand": false,
+            "PropertyId": "PropertyId#1",
+            "PropertyName": "Testgården",
+            "SdkCaseId": "SdkCaseId#2",
+            "Tags": [],
+            "TaskDate": "Fri w2",
+            "TeamAssigneeIds": [],
+            "Title": "Aflæs vandmåler",
+            "WorkerNames": [
+              "Mads Medarbejder"
+            ],
+            "WorkerSiteIds": [
+              "WorkerSiteIds#1"
+            ]
+          },
+          {
+            "$type": "ComplianceReportCaseModel",
+            "AreaRulePlanningId": "AreaRulePlanningId#1",
+            "Cells": {},
+            "CheckListId": "CheckListId#1",
+            "Completed": false,
+            "CompletedBySiteId": null,
+            "ComplianceId": "ComplianceId#3",
+            "DoneAt": null,
+            "Images": [],
+            "ImagesCount": 0,
+            "IsOnDemand": false,
+            "PropertyId": "PropertyId#1",
+            "PropertyName": "Testgården",
+            "SdkCaseId": "SdkCaseId#3",
+            "Tags": [],
+            "TaskDate": "Tue w3",
+            "TeamAssigneeIds": [],
+            "Title": "Aflæs vandmåler",
+            "WorkerNames": [],
+            "WorkerSiteIds": [
+              "WorkerSiteIds#1"
+            ]
+          }
+        ],
+        "CheckListId": "CheckListId#1",
+        "CheckListName": "Vandform",
+        "Columns": [
+          {
+            "$type": "ComplianceReportColumnModel",
+            "FieldId": "FieldId#1",
+            "FieldType": "Text",
+            "Key": "f:field#1",
+            "Label": "Bemærkning"
+          },
+          {
+            "$type": "ComplianceReportColumnModel",
+            "FieldId": "FieldId#2",
+            "FieldType": "Number",
+            "Key": "f:field#2",
+            "Label": "Måleraflæsning"
+          },
+          {
+            "$type": "ComplianceReportColumnModel",
+            "FieldId": "FieldId#3",
+            "FieldType": "CheckBox",
+            "Key": "f:field#3",
+            "Label": "Utæt"
+          },
+          {
+            "$type": "ComplianceReportColumnModel",
+            "FieldId": "FieldId#4",
+            "FieldType": "Text",
+            "Key": "f:field#4",
+            "Label": "Initialer"
+          }
+        ],
+        "SchemaUnavailable": false
+      }
+    ]
+  }
+]
