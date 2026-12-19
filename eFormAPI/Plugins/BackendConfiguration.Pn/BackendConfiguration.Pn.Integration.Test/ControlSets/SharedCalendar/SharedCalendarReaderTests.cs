@@ -67,10 +67,16 @@ public class SharedCalendarReaderTests : SharedCalendarTestBase
         SharedCalendarRegistrations.Add(services);
     }
 
+    /// <summary>
+    /// The next test's tenant set-up resolves the week calendar before this fixture's [SetUp] runs, so the failing
+    /// week is cleared when a test ends, not when one starts.
+    /// </summary>
+    [TearDown]
+    public void NoFailingWeek() => _failingWeek = null;
+
     [SetUp]
     public async Task AGroupAndAStable()
     {
-        _failingWeek = null;
         await using var db = CreateFreshBackendConfigurationDbContext();
         await db.ControlOwnPointForms.ExecuteDeleteAsync();
         _group = await SeedWorkerTagAsync($"Hold {Guid.NewGuid():N}", PropertyId, SiteId);
