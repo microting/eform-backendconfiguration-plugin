@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceReport;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.ComplianceCleanup;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.PastOccurrenceCatchUp;
 using Microsoft.EntityFrameworkCore;
@@ -1680,9 +1681,9 @@ public class BackendConfigurationComplianceReportService(
                     withoutTemplate, candidateSet.MatchedRows.Count);
             }
 
-            // Compliance template forms are in none of the plugin's form lists (ControlTemplateCheckLists). A tenant
+            // Compliance template forms are in none of the plugin's form lists (ControlTemplateCheckLists), except while a live control has a task of one (ControlReportForms). A tenant
             // without templates reads an empty set and keeps every row.
-            var templateForms = await ControlTemplateCheckLists.ReadAsync(backendConfigurationPnDbContext,
+            var templateForms = await ControlReportForms.ExcludedAsync(backendConfigurationPnDbContext,
                 CancellationToken.None);
             if (templateForms.Count > 0)
             {

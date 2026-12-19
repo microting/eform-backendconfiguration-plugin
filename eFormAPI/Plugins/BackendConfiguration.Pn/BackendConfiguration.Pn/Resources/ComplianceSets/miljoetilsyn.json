@@ -1,0 +1,9 @@
+{
+  "key": "miljoetilsyn",
+  "version": 1,
+  "nameDa": "Miljøtilsyn",
+  "descriptionDa": "Microtings kontrolprogram til miljøtilsyn",
+  "templates": [
+    { "templateKey": "vandsystem", "appliesTo": "Property", "sortOrder": 1, "fallbackRepeatType": null, "fallbackRepeatEvery": null }
+  ]
+}

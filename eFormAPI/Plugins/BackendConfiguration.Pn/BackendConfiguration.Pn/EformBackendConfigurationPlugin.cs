@@ -241,6 +241,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<IBackendConfigurationTaskWizardService, BackendConfigurationTaskWizardService>();
         services.AddTransient<Services.TaskTranslation.ITaskTranslationFiller, Services.TaskTranslation.TaskTranslationFiller>();
         services.AddTransient<IBackendConfigurationTaskListService, BackendConfigurationTaskListService>();
+        services.AddTransient<Services.ComplianceRollouts.ITaskWizardCoreCreator>(sp =>
+            (BackendConfigurationTaskWizardService)sp.GetRequiredService<IBackendConfigurationTaskWizardService>());
+        services.AddTransient<Services.ComplianceRollouts.IControlTaskUpdateModelSource>(sp =>
+            (BackendConfigurationTaskListService)sp.GetRequiredService<IBackendConfigurationTaskListService>());
         services.AddTransient<IBackendConfigurationAreaRulesService, BackendConfigurationAreaRulesService>();
         services.AddTransient<IBackendConfigurationDocumentService, BackendConfigurationDocumentService>();
         services.AddTransient<IBackendConfigurationReportService, BackendConfigurationReportService>();
@@ -305,6 +309,24 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.ComplianceTemplates.LockedTemplates.ILockedTemplateSource, Services.ComplianceTemplates.LockedTemplates.EmbeddedLockedTemplateSource>();
         services.AddTransient<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>();
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.LockedTemplates.LockedTemplateActivationStep>();
+        services.AddSingleton<Services.ComplianceControlSets.LockedSets.ILockedSetSource, Services.ComplianceControlSets.LockedSets.EmbeddedLockedSetSource>();
+        services.AddTransient<Services.ComplianceControlSets.LockedSets.LockedSetPublisher>();
+        services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceControlSets.LockedSets.LockedSetActivationStep>();
+        // Shared places per property (p3s2).
+        services.AddTransient<Services.ComplianceLocations.IComplianceLocationService, Services.ComplianceLocations.ComplianceLocationService>();
+        // Clean-up of controls when a property is deleted (p3s7); the properties service takes it as an optional parameter.
+        services.AddTransient<Services.ComplianceCleanup.IControlCleanupService, Services.ComplianceCleanup.ControlCleanupService>();
+        // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service
+        // itself, for its save path without the live-control check).
+        services.AddTransient<Services.ComplianceTemplates.ComplianceTemplateService>();
+        services.AddTransient<Services.ComplianceControlSets.IComplianceControlSetService, Services.ComplianceControlSets.ComplianceControlSetService>();
+        services.AddTransient<Services.ComplianceControlSets.IComplianceTemplateDraftService, Services.ComplianceControlSets.ComplianceTemplateDraftService>();
+        // p3s3: rollouts of a control set to properties, one request per property.
+        Services.ComplianceRollouts.ComplianceRolloutRegistrations.Add(services);
+        // p3s5: a property's own points.
+        Services.ComplianceOwnPoints.ComplianceOwnPointsRegistrations.Add(services);
+        // p3s6: the "Planlægning" tab, and its close as the shared places' CloseLinksAtLocation.
+        Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
@@ -1067,6 +1089,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // plugin from loading; the next boot, or the next switch-on, finishes the work.
         PublishLockedTemplatesAtStartup(scope.ServiceProvider);
 
+        // Microting's locked control sets, after the templates they name. Off: one flag read. Wrapped like the step above.
+        PublishLockedSetsAtStartup(scope.ServiceProvider);
+
         // One-off removal of the legacy eForm chemical flow's folders, cases and
         // entity lists (flutter-chemistry spec §12). In the background: every
         // CaseDelete/EntityGroupDelete is a cloud round-trip, and startup must not
@@ -1122,6 +1147,25 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         catch (Exception e)
         {
             Console.WriteLine($"LockedTemplatePublisher failed at startup: {e}");
+            SentrySdk.CaptureException(e);
+        }
+    }
+
+    /// <summary>The startup step of <see cref="Services.ComplianceControlSets.LockedSets.LockedSetPublisher"/>.</summary>
+    internal static void PublishLockedSetsAtStartup(IServiceProvider services)
+    {
+        try
+        {
+            var result = services.GetRequiredService<Services.ComplianceControlSets.LockedSets.LockedSetPublisher>()
+                .PublishAsync().GetAwaiter().GetResult();
+            if (result.Created + result.Updated > 0 || result.MissingTemplateKeys.Count > 0)
+            {
+                Console.WriteLine($"LockedSetPublisher: {result}");
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"LockedSetPublisher failed at startup: {e}");
             SentrySdk.CaptureException(e);
         }
     }

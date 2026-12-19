@@ -19,6 +19,7 @@ import {
   complianceErrorMessage,
 } from '../../services/compliance-templates.service';
 import {ComplianceFolderTreeComponent, flattenFolders} from '../folder-tree/folder-tree.component';
+import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 
 /** Where the module's pages live in the app. */
 export const COMPLIANCE_TEMPLATES_URL = '/plugins/backend-configuration-pn/compliance-module/templates';
@@ -41,7 +42,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
   selector: 'app-compliance-templates-page',
   imports: [
     FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
-    ComplianceFolderTreeComponent,
+    ComplianceFolderTreeComponent, ComplianceModuleTabsComponent,
   ],
   templateUrl: './templates-page.component.html',
 })

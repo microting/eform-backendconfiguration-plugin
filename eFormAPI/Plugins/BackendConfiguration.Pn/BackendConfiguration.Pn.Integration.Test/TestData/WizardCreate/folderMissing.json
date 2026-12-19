@@ -1,0 +1,22 @@
+{
+  "Result": {
+    "Success": false,
+    "Message": "FolderIsRequired"
+  },
+  "Rows": {
+    "AreaRules": [],
+    "AreaRuleVersions": [],
+    "AreaRuleTranslations": [],
+    "AreaRulePlannings": [],
+    "AreaRulePlanningVersions": [],
+    "PlanningSites (plugin)": [],
+    "AreaRulePlanningTags": [],
+    "AreaRulePlanningWorkerTags": [],
+    "Plannings": [],
+    "PlanningVersions": [],
+    "PlanningSites (items planning)": [],
+    "PlanningsTags": [],
+    "PlanningNameTranslations": [],
+    "SDK CheckLists": []
+  }
+}

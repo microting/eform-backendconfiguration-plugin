@@ -286,7 +286,7 @@
     <PackageReference Include="Microting.EformAngularFrontendBase" Version="11.0.3" />
     <PackageReference Include="Microting.eFormApi.BasePn" Version="11.0.4" />
     <PackageReference Include="McMaster.NETCore.Plugins" Version="2.0.0" />
-    <PackageReference Include="Microting.EformBackendConfigurationBase" Version="11.0.11" />
+    <PackageReference Include="Microting.EformBackendConfigurationBase" Version="11.0.12" />
     <PackageReference Include="Microting.eFormCaseTemplateBase" Version="11.0.2" />
     <PackageReference Include="Microting.ItemsPlanningBase" Version="11.0.2" />
     <PackageReference Include="Microting.TimePlanningBase" Version="11.0.4" />
@@ -299,6 +299,7 @@
     <ItemGroup>
       <EmbeddedResource Include="Resources\localization.json" />
       <EmbeddedResource Include="Resources\ComplianceTemplates\*.json" />
+      <EmbeddedResource Include="Resources\ComplianceSets\*.json" />
     </ItemGroup>
 
     <ItemGroup>
