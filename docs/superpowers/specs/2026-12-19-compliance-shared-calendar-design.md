@@ -320,7 +320,7 @@ brake); section 6 (`HttpBackend`).
 
 None.
 
-## Decided by René
+## Decided by the maintainer
 
 1. **Q9:** the shared calendar shows the control, the place, the date, and whether the control is done. No names of
    workers and no answers.
