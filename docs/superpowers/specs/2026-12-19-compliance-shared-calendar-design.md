@@ -167,7 +167,7 @@ the request's Host header is not trusted. The controller never logs the header.
 4. Dates: `from` and `to` must match `yyyy-MM-dd` before they are parsed; `from` a Monday, `to` a Sunday, at most 42
    days; inside the browse window, 1 January of last year to 12 months after today *(our call: it bounds how much
    history a link holder sees; cheap to widen later)*. Else 400.
-5. Lookup: one query on the unique index with `RevokedAt` null, `ExpiresAt` null or after today, the row not removed
+5. Lookup: one query on the unique index with `RevokedAt` null, `ExpiresAt` null or on or after today, the row not removed
    and its property live, all in one `WHERE`. Unknown, withdrawn, expired, deleted property: the same empty 404. No
    clean-up hook is needed for a deleted property.
 6. Cache: the computed answer is kept 60 seconds per (code, range) *(our call)*, and evicted when the property's sets

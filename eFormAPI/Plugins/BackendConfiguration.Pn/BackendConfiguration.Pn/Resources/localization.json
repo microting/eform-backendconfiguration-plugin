@@ -15591,5 +15591,36 @@
       "el-GR": "The calendar could not be read",
       "is-IS": "The calendar could not be read"
     }
+  },
+  {
+    "Key": "SharedCalendarExpiryInPast",
+    "LocalizedValue": {
+      "da": "Slutdatoen er før i dag",
+      "de": "Das Enddatum liegt vor heute",
+      "en-US": "The end date is before today",
+      "uk-UA": "Дата завершення раніше за сьогодні",
+      "pl-PL": "The end date is before today",
+      "no-NO": "The end date is before today",
+      "sv-SE": "The end date is before today",
+      "es-ES": "The end date is before today",
+      "fr-FR": "The end date is before today",
+      "it-IT": "The end date is before today",
+      "nl-NL": "The end date is before today",
+      "pt-BR": "The end date is before today",
+      "pt-PT": "The end date is before today",
+      "fi-FI": "The end date is before today",
+      "et-ET": "The end date is before today",
+      "lv-LV": "The end date is before today",
+      "lt-LT": "The end date is before today",
+      "ro-RO": "The end date is before today",
+      "hr-HR": "The end date is before today",
+      "sl-SL": "The end date is before today",
+      "cs-CZ": "The end date is before today",
+      "sk-SK": "The end date is before today",
+      "hu-HU": "The end date is before today",
+      "bg-BG": "The end date is before today",
+      "el-GR": "The end date is before today",
+      "is-IS": "The end date is before today"
+    }
   }
 ]

@@ -32,6 +32,18 @@ public class ComplianceSharedCalendarController(
         [FromQuery] string? to) =>
         Run(() => sharedCalendarService.GetCalendarAsync(propertyId, from, to, HttpContext.RequestAborted));
 
+    [HttpPost("shared-calendars/{propertyId:int}/link")]
+    public Task<OperationDataResult<SharedCalendarLinkModel>> CreateLink(int propertyId,
+        [FromBody] SharedCalendarLinkCreateModel? model) =>
+        Run(() => sharedCalendarService.CreateLinkAsync(propertyId,
+            model ?? new SharedCalendarLinkCreateModel(), HttpContext.RequestAborted));
+
+    [HttpDelete("shared-calendars/{propertyId:int}/link")]
+    public Task<OperationResult> WithdrawLink(int propertyId) =>
+        ComplianceModuleResponses.RunAsync(this, localization,
+            () => sharedCalendarService.WithdrawLinkAsync(propertyId, HttpContext.RequestAborted),
+            message => new OperationResult(false, message));
+
     private Task<OperationDataResult<T>> Run<T>(Func<Task<OperationDataResult<T>>> action) =>
         ComplianceModuleResponses.RunAsync(this, localization, action,
             message => new OperationDataResult<T>(false, message));

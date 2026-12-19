@@ -1,7 +1,9 @@
 #nullable enable
 using System;
+using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
@@ -36,6 +38,10 @@ public sealed class SharedCalendarService(
     ILogger<SharedCalendarService> logger)
 {
     internal const string ReadFailed = "SharedCalendarReadFailed";
+    internal const string ExpiryInPast = "SharedCalendarExpiryInPast";
+
+    private const int CodeBytes = 32;
+    private const int CodeLength = 43;
 
     private const string Removed = Constants.WorkflowStates.Removed;
 
@@ -45,8 +51,8 @@ public sealed class SharedCalendarService(
     /// newest generation of each main control) and those that run (<see cref="ControlEffectiveState.Running"/> or
     /// <see cref="ControlEffectiveState.RunningOutside"/>, read with the task's Status). The shown sets are
     /// <see cref="SharedCalendarReader.EffectiveSetsAsync"/> limited to the row's sets (a set whose links on the
-    /// property are all removed keeps its history in the calendar, but is not shown as a set of the row). No link
-    /// before p5s2.
+    /// property are all removed keeps its history in the calendar, but is not shown as a set of the row). The row's
+    /// <c>Link</c> is the property's live link (not withdrawn, not removed), expired or not; null while there is none.
     /// </summary>
     public async Task<OperationDataResult<List<SharedCalendarRowModel>>> ListAsync(CancellationToken ct)
     {
@@ -79,6 +85,12 @@ public sealed class SharedCalendarService(
             .Where(x => taskIds.Contains(x.Id) && x.WorkflowState != Removed)
             .ToDictionaryAsync(x => x.Id, x => (bool?)x.Status, ct).ConfigureAwait(false);
 
+        var liveLinks = await dbContext.SharedCalendarLinks.AsNoTracking()
+            .Where(x => propertyIds.Contains(x.PropertyId) && x.WorkflowState != Removed && x.RevokedAt == null)
+            .ToListAsync(ct).ConfigureAwait(false);
+        var linkOf = liveLinks.GroupBy(x => x.PropertyId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Id).First());
+
         var rows = new List<SharedCalendarRowModel>();
         foreach (var property in properties)
         {
@@ -92,7 +104,8 @@ public sealed class SharedCalendarService(
                 PropertyName = property.Name ?? "",
                 Chr = property.CHR,
                 Sets = sets,
-                ShownSetIds = shown.Select(x => x.Id).Where(rowSetIds.Contains).ToList()
+                ShownSetIds = shown.Select(x => x.Id).Where(rowSetIds.Contains).ToList(),
+                Link = linkOf.TryGetValue(property.Id, out var live) ? ToModel(live) : null
             });
         }
 
@@ -109,7 +122,7 @@ public sealed class SharedCalendarService(
         string? to, CancellationToken ct)
     {
         await RequireOnAsync(ct).ConfigureAwait(false);
-        var today = DateOnly.FromDateTime(ComplianceFutureTaskGuard.TodayInCopenhagen(clock.GetUtcNow().UtcDateTime));
+        var today = Today();
         if (SharedCalendarRange.Check(from, to, today, out var fromDate, out var toDate) is { } refused)
         {
             throw ComplianceRequestException.BadRequest(refused);
@@ -127,6 +140,163 @@ public sealed class SharedCalendarService(
             throw new ComplianceRequestException(StatusCodes.Status500InternalServerError, [ReadFailed]);
         }
     }
+
+    /// <summary>
+    /// Makes a new share link for the property, withdrawing its live one first ("Nyt link"). All in one transaction
+    /// under a row lock on the property, so two parallel calls leave one live link. 404 when the property is not
+    /// live or has no live control link; 400 <c>SharedCalendarDatesInvalid</c> for an end date that is not
+    /// <c>yyyy-MM-dd</c> and <see cref="ExpiryInPast"/> for one before today (the end date itself still works).
+    /// The link keeps the creating admin's language.
+    /// </summary>
+    public async Task<OperationDataResult<SharedCalendarLinkModel>> CreateLinkAsync(int propertyId,
+        SharedCalendarLinkCreateModel model, CancellationToken ct)
+    {
+        await RequireOnAsync(ct).ConfigureAwait(false);
+        var now = clock.GetUtcNow().UtcDateTime;
+        DateTime? expiresAt = null;
+        if (model.ExpiresAt != null)
+        {
+            if (!SharedCalendarRange.TryParse(model.ExpiresAt, out var last))
+            {
+                throw ComplianceRequestException.BadRequest(SharedCalendarRange.DatesInvalid);
+            }
+
+            if (last < Today())
+            {
+                throw ComplianceRequestException.BadRequest(ExpiryInPast);
+            }
+
+            expiresAt = ToUtcDay(last);
+        }
+
+        var language = await userService.GetCurrentUserLanguage().ConfigureAwait(false);
+        var userId = userService.UserId;
+        var created = await InLockedPropertyAsync(propertyId, async () =>
+        {
+            await RequireShareableAsync(propertyId, ct).ConfigureAwait(false);
+            await WithdrawLiveAsync(propertyId, userId, now, ct).ConfigureAwait(false);
+            var link = new SharedCalendarLink
+            {
+                PropertyId = propertyId, Code = NewCode(), LanguageId = language.Id, ExpiresAt = expiresAt,
+                CreatedByUserId = userId, UpdatedByUserId = userId
+            };
+            await link.Create(dbContext).ConfigureAwait(false);
+            return link;
+        }, ct).ConfigureAwait(false);
+        return new OperationDataResult<SharedCalendarLinkModel>(true, ToModel(created));
+    }
+
+    /// <summary>
+    /// "Stop link": withdraws the property's live link (RevokedAt, RevokedByUserId, row removed) under the same
+    /// lock. A property with no live link answers success (idempotent). 404 when the property is not live.
+    /// </summary>
+    public async Task<OperationResult> WithdrawLinkAsync(int propertyId, CancellationToken ct)
+    {
+        await RequireOnAsync(ct).ConfigureAwait(false);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var userId = userService.UserId;
+        await InLockedPropertyAsync(propertyId, async () =>
+        {
+            await WithdrawLiveAsync(propertyId, userId, now, ct).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
+    /// <summary>A new code: 32 random bytes as base64url without padding (43 characters, 256 bits).</summary>
+    public static string NewCode() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(CodeBytes));
+
+    /// <summary>
+    /// True for exactly 43 characters of <c>A-Z a-z 0-9 _ -</c> (no regex: <c>$</c> would let a newline in).
+    /// </summary>
+    public static bool IsWellFormedCode(string? code) =>
+        code is { Length: CodeLength } && code.All(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z')
+            or (>= '0' and <= '9') or '_' or '-');
+
+    /// <summary>
+    /// The live link of a code (spec section 5, step 5), one query on the unique index: not withdrawn, not removed,
+    /// <c>ExpiresAt</c> null or on/after <paramref name="today"/> (the end date is the last working day), and its
+    /// property live. Anything else is null.
+    /// </summary>
+    public async Task<SharedCalendarLink?> FindLiveLinkAsync(string code, DateOnly today, CancellationToken ct)
+    {
+        var day = ToUtcDay(today);
+        return await dbContext.SharedCalendarLinks.AsNoTracking()
+            .Where(x => x.Code == code && x.RevokedAt == null && x.WorkflowState != Removed
+                        && (x.ExpiresAt == null || x.ExpiresAt >= day)
+                        && dbContext.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed))
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> in one transaction under a row lock on the property (404 when it is not live).
+    /// It goes through the execution strategy, which reruns the whole delegate after a transient failure, so each
+    /// attempt starts with a cleared change tracker: an entity added by a failed attempt cannot linger and be saved
+    /// by the next one. The service only reads untracked, so nothing else in the scope is lost by the clear.
+    /// </summary>
+    private Task<T> InLockedPropertyAsync<T>(int propertyId, Func<Task<T>> work, CancellationToken ct) =>
+        dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            dbContext.ChangeTracker.Clear();
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await LockPropertyAsync(propertyId, ct).ConfigureAwait(false);
+            var result = await work().ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return result;
+        });
+
+    private DateOnly Today() =>
+        DateOnly.FromDateTime(ComplianceFutureTaskGuard.TodayInCopenhagen(clock.GetUtcNow().UtcDateTime));
+
+    private static DateTime ToUtcDay(DateOnly day) =>
+        DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
+    /// <summary>
+    /// A plain statement, not composed, so EF does not wrap it in a derived table (FOR UPDATE must stay last).
+    /// No such live property: 404.
+    /// </summary>
+    private async Task LockPropertyAsync(int propertyId, CancellationToken ct)
+    {
+        var locked = await dbContext.Database
+            .SqlQuery<int>($"SELECT Id AS Value FROM Properties WHERE Id = {propertyId} AND WorkflowState <> {Removed} FOR UPDATE")
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (locked.Count == 0)
+        {
+            throw ComplianceRequestException.NotFound(SharedCalendarReader.NotFound);
+        }
+    }
+
+    private async Task RequireShareableAsync(int propertyId, CancellationToken ct)
+    {
+        var hasControl = await dbContext.ControlTaskLinks.AsNoTracking()
+            .AnyAsync(x => x.PropertyId == propertyId && x.WorkflowState != Removed && x.Part == ControlTaskPart.Main,
+                ct).ConfigureAwait(false);
+        if (!hasControl)
+        {
+            throw ComplianceRequestException.NotFound(SharedCalendarReader.NotFound);
+        }
+    }
+
+    private async Task WithdrawLiveAsync(int propertyId, int userId, DateTime now, CancellationToken ct)
+    {
+        var live = await dbContext.SharedCalendarLinks
+            .Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed && x.RevokedAt == null)
+            .ToListAsync(ct).ConfigureAwait(false);
+        foreach (var link in live)
+        {
+            link.RevokedAt = now;
+            link.RevokedByUserId = userId;
+            link.UpdatedByUserId = userId;
+            await link.Delete(dbContext).ConfigureAwait(false);
+        }
+    }
+
+    private static SharedCalendarLinkModel ToModel(SharedCalendarLink link) => new()
+    {
+        Code = link.Code,
+        CreatedAt = link.CreatedAt,
+        ExpiresAt = link.ExpiresAt is { } last ? SharedCalendarReader.Format(DateOnly.FromDateTime(last)) : null
+    };
 
     /// <summary>A live main control link with the live set its rollout belongs to.</summary>
     private sealed record LinkInSet(ControlTaskLink Link, int SetId, string? SetName, bool IsLocked);
@@ -159,4 +329,10 @@ public sealed class SharedCalendarService(
             throw ComplianceRequestException.NotFound(ComplianceRolloutErrors.ModuleOff);
         }
     }
+}
+
+/// <summary>The body of "Nyt link": the link's last working day as <c>yyyy-MM-dd</c>; null for no end.</summary>
+public sealed class SharedCalendarLinkCreateModel
+{
+    public string? ExpiresAt { get; set; }
 }

@@ -341,7 +341,7 @@ public sealed class SharedCalendarReader(
             .ToHashSet();
     }
 
-    private static string Format(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    internal static string Format(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
 
 /// <summary>
@@ -408,7 +408,8 @@ public static class SharedCalendarRange
         return (start.AddDays(-(((int)start.DayOfWeek + 6) % 7)), end.AddDays((7 - (int)end.DayOfWeek) % 7));
     }
 
-    private static bool TryParse(string? value, out DateOnly date)
+    /// <summary>A date as <c>yyyy-MM-dd</c> (ASCII digits, a real date); false for anything else.</summary>
+    internal static bool TryParse(string? value, out DateOnly date)
     {
         date = default;
         return value != null && DateShape.IsMatch(value)

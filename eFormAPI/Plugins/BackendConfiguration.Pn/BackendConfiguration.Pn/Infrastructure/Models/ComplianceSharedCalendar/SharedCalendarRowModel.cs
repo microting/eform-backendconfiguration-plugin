@@ -19,7 +19,7 @@ public sealed class SharedCalendarRowModel
     /// <summary>The sets the shared calendar shows (the effective sets), in the answer's order; each one is in <see cref="Sets"/>.</summary>
     public List<int> ShownSetIds { get; set; } = [];
 
-    /// <summary>The live link; null while there is none (always before p5s2).</summary>
+    /// <summary>The live link; null while there is none.</summary>
     public SharedCalendarLinkModel? Link { get; set; }
 }
 
@@ -44,6 +44,6 @@ public sealed class SharedCalendarLinkModel
 
     public DateTime CreatedAt { get; set; }
 
-    /// <summary>The link's last working day (a date); null when it does not expire.</summary>
-    public DateTime? ExpiresAt { get; set; }
+    /// <summary>The link's last working day, date only as <c>yyyy-MM-dd</c>; null when it does not expire.</summary>
+    public string? ExpiresAt { get; set; }
 }
