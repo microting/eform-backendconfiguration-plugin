@@ -51,12 +51,14 @@
               @if (readOnly) {
                 {{ appliesToLabels[row.appliesTo] | translate }}
               } @else {
-                <select [id]="'complianceSetAppliesTo-' + i" [attr.aria-label]="'Compliance module: Applies to' | translate"
-                        [disabled]="saving" [ngModel]="row.appliesTo" (ngModelChange)="onAppliesTo(row, $event)">
-                  @for (option of appliesToOptions; track option.value) {
-                    <option [ngValue]="option.value">{{ option.label | translate }}</option>
-                  }
-                </select>
+                <div class="field">
+                  <select [id]="'complianceSetAppliesTo-' + i" [attr.aria-label]="'Compliance module: Applies to' | translate"
+                          [disabled]="saving" [ngModel]="row.appliesTo" (ngModelChange)="onAppliesTo(row, $event)">
+                    @for (option of appliesToOptions; track option.value) {
+                      <option [ngValue]="option.value">{{ option.label | translate }}</option>
+                    }
+                  </select>
+                </div>
               }
             </td>
             <td>

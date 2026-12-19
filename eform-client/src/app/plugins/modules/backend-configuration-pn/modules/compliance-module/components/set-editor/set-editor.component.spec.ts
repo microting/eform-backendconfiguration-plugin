@@ -60,6 +60,10 @@ describe('ComplianceSetEditorComponent', () => {
     expect(q('#complianceSetRow-0')).not.toBeNull();
   });
 
+  it('styles the row\'s "Gælder for" select like the other fields', () => {
+    expect(q('#complianceSetAppliesTo-0')!.parentElement!.classList).toContain('field');
+  });
+
   it('deletes an own set after confirmation', () => {
     q<HTMLButtonElement>('#complianceSetDeleteBtn')!.click();
     detectChanges(fixture);
