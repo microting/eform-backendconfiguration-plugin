@@ -176,7 +176,7 @@ No table for rule options: group and urgency go into `FieldRules.ActionValue` (s
 
 ### 3. Status (R1, p4s3)
 
-**Endpoint.** `GET status?period=...` and `GET status/sets/{id}?period=...`. A new `ComplianceStatusService`; the
+**Endpoint.** `GET control-status?from=...&to=...` and `GET control-status/sets/{id}?from=...&to=...` (not `status`, which is the module switch). A new `ComplianceStatusService`; the
 old `Overview` is not called and not changed.
 
 **Which rounds.** For a set: its rollouts' links, current generation, own points rolled into their main control as
@@ -418,7 +418,7 @@ All under `api/backend-configuration-pn/compliance-module`, admin only, 404 whil
 
 | Method and path | Does |
 |---|---|
-| `GET status`, `GET status/sets/{id}`, `GET status/controls/{linkId}/rounds` | Set table, drill-down, side panel |
+| `GET control-status`, `GET control-status/sets/{id}`, `GET control-status/controls/{linkId}/rounds` | Set table, drill-down, side panel |
 | `GET rounds/{complianceId}/office-registration`, `POST` the same | Dialog defaults; register a round |
 | `POST reports/render` | PDF per CHR (zip when several) |
 | `GET/POST reports/saved`, `PUT reports/saved/{id}/auto-update`, `DELETE reports/saved/{id}` | Saved reports; delete stops updates, keeps files |
