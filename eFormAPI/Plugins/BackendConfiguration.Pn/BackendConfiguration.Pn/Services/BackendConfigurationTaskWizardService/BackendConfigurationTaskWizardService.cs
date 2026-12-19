@@ -21,13 +21,14 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
 using Microting.ItemsPlanningBase.Infrastructure.Data.Entities;
+using ComplianceRollouts;
 using TaskTranslation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWizardService
+public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWizardService, ITaskWizardCoreCreator
 {
     private readonly IBackendConfigurationLocalizationService _localizationService;
     private readonly IUserService _userService;
@@ -389,12 +390,17 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
     }
 
     /// <inheritdoc />
-    public async Task<OperationResult> CreateTask(TaskWizardCreateModel createModel)
+    public async Task<OperationResult> CreateTask(TaskWizardCreateModel createModel) =>
+        (await CreateTaskCoreAsync(createModel)).Result;
+
+    /// <inheritdoc />
+    public async Task<(OperationResult Result, int AreaRulePlanningId)> CreateTaskCoreAsync(
+        TaskWizardCreateModel createModel)
     {
         if (createModel.FolderId == null)
         {
-            return new OperationResult(false,
-                _localizationService.GetString("FolderIsRequired"));
+            return (new OperationResult(false,
+                _localizationService.GetString("FolderIsRequired")), 0);
         }
 
         try
@@ -632,15 +638,16 @@ public class BackendConfigurationTaskWizardService : IBackendConfigurationTaskWi
             // With defects A and B fixed, EventDeployService is the single owner
             // of the SDK case lifecycle for newly-created tasks.
 
-            return new OperationResult(true, SavedMessage("TaskCreatedSuccessful", createModel));
+            return (new OperationResult(true, SavedMessage("TaskCreatedSuccessful", createModel)),
+                areRule.AreaRulesPlannings[0].Id);
         }
         catch (Exception e)
         {
             SentrySdk.CaptureException(e);
             _logger.LogError(e, e.Message);
             _logger.LogTrace(e.StackTrace);
-            return new OperationResult(false,
-                _localizationService.GetString("ErrorWhileCreatingTask"));
+            return (new OperationResult(false,
+                _localizationService.GetString("ErrorWhileCreatingTask")), 0);
         }
     }
 

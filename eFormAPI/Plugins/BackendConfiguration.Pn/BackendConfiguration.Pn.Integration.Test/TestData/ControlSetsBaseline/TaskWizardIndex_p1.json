@@ -1,0 +1,34 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": [
+    {
+      "$type": "TaskWizardModel",
+      "AssignedTo": [
+        "Mads Medarbejder"
+      ],
+      "CreatedAt": "<now>",
+      "CreatedInGuide": true,
+      "Eform": "Vandform",
+      "EformId": "EformId#1",
+      "Folder": "00. Logbøger",
+      "Id": "TaskWizardModel#1",
+      "PlanningId": "PlanningId#1",
+      "Property": "Testgården",
+      "RepeatEvery": 1,
+      "RepeatType": "Week",
+      "StartDate": "Tue w1",
+      "Status": "Active",
+      "TagReport": {
+        "$type": "CommonTagModel",
+        "Id": "CommonTagModel#1",
+        "Name": "Vand",
+        "TagCount": 0
+      },
+      "Tags": [],
+      "TaskName": "Aflæs vandmåler",
+      "UpdatedAt": "<now>"
+    }
+  ],
+  "Success": true
+}

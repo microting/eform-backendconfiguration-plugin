@@ -1,0 +1,49 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "Paged`1",
+    "Entities": [
+      {
+        "$type": "CompliancesModel",
+        "CaseId": "CaseId#1",
+        "ComplianceDeadline": "Tue w2",
+        "ComplianceTypeId": null,
+        "ControlArea": "00. Logbøger",
+        "CreatedAt": "<now>",
+        "Deadline": "Tue w2",
+        "EformId": "EformId#1",
+        "Id": "CompliancesModel#1",
+        "ItemName": "Aflæs vandmåler",
+        "PlanningId": "PlanningId#1",
+        "Responsible": [
+          {
+            "Key": "ResponsibleKey#1",
+            "Value": "Mads Medarbejder"
+          }
+        ]
+      },
+      {
+        "$type": "CompliancesModel",
+        "CaseId": "CaseId#2",
+        "ComplianceDeadline": "Tue w3",
+        "ComplianceTypeId": null,
+        "ControlArea": "00. Logbøger",
+        "CreatedAt": "<now>",
+        "Deadline": "Tue w3",
+        "EformId": "EformId#1",
+        "Id": "CompliancesModel#2",
+        "ItemName": "Aflæs vandmåler",
+        "PlanningId": "PlanningId#1",
+        "Responsible": [
+          {
+            "Key": "ResponsibleKey#1",
+            "Value": "Mads Medarbejder"
+          }
+        ]
+      }
+    ],
+    "Total": 0
+  },
+  "Success": true
+}

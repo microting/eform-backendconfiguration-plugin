@@ -1,0 +1,24 @@
+import {describe, expect, it} from 'vitest';
+import {CompliancePlanningPageComponent} from './components/planning-page/planning-page.component';
+import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
+import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
+import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
+import {routes} from './compliance-module.routing';
+import {ComplianceControlSetsService} from './services/compliance-control-sets.service';
+import {ComplianceRolloutsService} from './services/compliance-rollouts.service';
+
+describe('compliance-module routes', () => {
+  it('keep templates, add program, and provide the part 3 services to every page of the module', () => {
+    expect(routes).toHaveLength(1);
+    const [module] = routes;
+    expect(module.path).toBe('');
+    expect(module.providers).toEqual([ComplianceControlSetsService, ComplianceRolloutsService]);
+    expect(module.children!.map(r => [r.path, r.component ?? r.redirectTo])).toEqual([
+      ['', 'templates'],
+      ['templates', ComplianceTemplatesPageComponent],
+      ['templates/:id', ComplianceTemplateEditorComponent],
+      ['program', ComplianceProgramPageComponent],
+      ['planning', CompliancePlanningPageComponent],
+    ]);
+  });
+});

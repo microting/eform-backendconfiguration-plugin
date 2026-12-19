@@ -1,0 +1,32 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": [
+    {
+      "$type": "TaskWizardModel",
+      "AssignedTo": [],
+      "CreatedAt": "<now>",
+      "CreatedInGuide": true,
+      "Eform": "Vandform",
+      "EformId": "EformId#1",
+      "Folder": "00. Logbøger",
+      "Id": "TaskWizardModel#1",
+      "PlanningId": "PlanningId#1",
+      "Property": "Mellemgården",
+      "RepeatEvery": 1,
+      "RepeatType": "Month",
+      "StartDate": "Tue w1",
+      "Status": "Active",
+      "TagReport": {
+        "$type": "CommonTagModel",
+        "Id": "CommonTagModel#1",
+        "Name": "Vand",
+        "TagCount": 0
+      },
+      "Tags": [],
+      "TaskName": "Månedlig kontrol",
+      "UpdatedAt": "<now>"
+    }
+  ],
+  "Success": true
+}

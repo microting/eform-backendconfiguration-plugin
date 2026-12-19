@@ -1,0 +1,91 @@
+{
+  "slurry week": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  },
+  "week 1": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#1",
+        "DayOfMonth": "start day",
+        "DayOfWeek": "start weekday +5",
+        "Deadline": "Tue w1",
+        "DescriptionHtml": "",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 3,
+        "RepeatUntilDate": "Tue w3",
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": "SdkCaseId#1",
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w1",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "Månedlig kontrol",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Hver måned",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Månedlig kontrol"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 2": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  },
+  "week 3": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  },
+  "week 4": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  }
+}

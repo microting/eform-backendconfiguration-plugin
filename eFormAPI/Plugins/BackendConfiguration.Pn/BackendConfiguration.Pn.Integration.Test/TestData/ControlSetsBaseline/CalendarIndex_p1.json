@@ -1,0 +1,65 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": [
+    {
+      "$type": "CalendarTaskResponseModel",
+      "AssigneeIds": [
+        "AssigneeIds#1"
+      ],
+      "Attachments": [],
+      "BoardId": "BoardId#1",
+      "Color": null,
+      "Completed": false,
+      "ComplianceEnabled": true,
+      "ComplianceId": null,
+      "DayOfMonth": 0,
+      "DayOfWeek": "start weekday",
+      "Deadline": null,
+      "DescriptionHtml": "Læs af og skriv tallet",
+      "DoneAt": null,
+      "DoneByName": null,
+      "Duration": 1,
+      "EformId": "EformId#1",
+      "ExceptionId": null,
+      "Id": "CalendarTaskResponseModel#1",
+      "IsAllDay": false,
+      "IsFromCompliance": false,
+      "ItemPlanningTagId": "ItemPlanningTagId#1",
+      "NextExecutionTime": null,
+      "PlanningId": "PlanningId#1",
+      "PropertyId": "PropertyId#1",
+      "RepeatEndMode": 2,
+      "RepeatEvery": 1,
+      "RepeatOccurrences": null,
+      "RepeatOrdinalWeek": null,
+      "RepeatType": 2,
+      "RepeatUntilDate": "Tue w3",
+      "RepeatWeekdaysCsv": "2",
+      "SdkCaseId": null,
+      "StartHour": 9,
+      "Status": true,
+      "Tags": [],
+      "TaskDate": "Tue w1",
+      "TaskIsExpired": false,
+      "TeamAssigneeIds": [],
+      "Title": "Aflæs vandmåler",
+      "Translations": [
+        {
+          "$type": "CommonTranslationsModel",
+          "Description": "Læs af og skriv tallet",
+          "Id": "CommonTranslationsModel#1",
+          "LanguageId": "LanguageId#1",
+          "Name": "Aflæs vandmåler"
+        }
+      ],
+      "UpcomingOccurrenceDates": [],
+      "WorkerNames": [
+        "Mads Medarbejder"
+      ],
+      "WorkerTagIds": [],
+      "WorkerTagNames": []
+    }
+  ],
+  "Success": true
+}

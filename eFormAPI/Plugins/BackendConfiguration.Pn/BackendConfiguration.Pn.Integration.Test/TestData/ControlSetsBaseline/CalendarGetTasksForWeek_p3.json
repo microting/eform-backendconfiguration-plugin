@@ -1,0 +1,146 @@
+{
+  "slurry week": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": false,
+        "ComplianceId": null,
+        "DayOfMonth": "start day",
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": null,
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 3,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 3,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": false,
+        "Tags": [],
+        "TaskDate": "slurry start",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Gylletank 1",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": null,
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "Gylletank 1"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 1": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": "start day",
+        "DayOfWeek": "start weekday +5",
+        "Deadline": null,
+        "DescriptionHtml": "Hvert år",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 4,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": false,
+        "Tags": [],
+        "TaskDate": "Tue w1",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Årlig syn",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Hvert år",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Årlig syn"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 2": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  },
+  "week 3": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  },
+  "week 4": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [],
+    "Success": true
+  }
+}

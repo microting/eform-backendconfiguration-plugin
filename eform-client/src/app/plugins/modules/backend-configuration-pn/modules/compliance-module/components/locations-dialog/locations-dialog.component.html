@@ -1,0 +1,138 @@
+<h3 mat-dialog-title id="complianceLocationsTitle">{{ 'Compliance module: Areas' | translate }}</h3>
+<!-- No flex-column on mat-dialog-content: the global `.flex-column` (styles.scss) sets `flex: 1 0 0`, which
+     collapses this scrolling flex item of the dialog surface to 0 px and clips the whole body. The column is the
+     inner div (as in archive-access-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12">
+    <div class="d-flex flex-wrap align-items-center gap-12">
+      <button type="button" class="btn-primary" id="complianceLocationNewBtn" (click)="startAdd(null)">
+        {{ 'Compliance module: + New place' | translate }}
+      </button>
+      <button type="button" class="btn-secondary" id="complianceLocationTanksBtn" (click)="openTanks()">
+        {{ 'Compliance module: Get slurry tanks' | translate }}
+      </button>
+    </div>
+
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceLocationsError">{{ error | translate }}</div>
+    }
+
+    @if (closing) {
+      <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert"
+           id="complianceLocationCloseConfirm">
+        <span><b>{{ closing.name }}</b>: {{ 'Compliance module: Close the controls at the place?' | translate }}</span>
+        <button type="button" class="btn-cancel ml-auto" id="complianceLocationCloseCancelBtn" (click)="closing = null">
+          {{ 'Cancel' | translate }}
+        </button>
+        <button type="button" class="btn-delete" id="complianceLocationCloseConfirmBtn" (click)="confirmClose()">
+          {{ 'Compliance module: Close' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (addingUnder !== undefined) {
+      <div class="d-flex flex-wrap align-items-end gap-12" id="complianceLocationNewBar">
+        @if (addingUnder !== null) {
+          <span class="helper-text">{{ 'Compliance module: Add a place below' | translate }} {{ nameOf(addingUnder) }}</span>
+        }
+        <div class="field">
+          <label for="complianceLocationKind">{{ 'Type' | translate }}</label>
+          <select id="complianceLocationKind" [(ngModel)]="newKind">
+            @for (kind of kinds; track kind) {
+              <option [value]="kind">{{ kindLabels[kind] | translate }}</option>
+            }
+          </select>
+        </div>
+        <div class="field flex-grow-1">
+          <label for="complianceLocationName">{{ 'Name' | translate }}</label>
+          <input type="text" id="complianceLocationName" maxlength="250" [(ngModel)]="newName"
+                 (keydown.enter)="submitAdd()" (keydown.escape)="cancelAdd()">
+        </div>
+        <button type="button" class="btn-cancel" id="complianceLocationCancelBtn" (click)="cancelAdd()">
+          {{ 'Cancel' | translate }}
+        </button>
+        <button type="button" class="btn-primary" id="complianceLocationSaveBtn" [disabled]="!newName.trim()"
+                (click)="submitAdd()">
+          {{ 'Save' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (tanks) {
+      <div class="d-flex flex-column gap-12" id="complianceLocationTanks">
+        @for (tank of tanks; track tank; let i = $index) {
+          <label class="d-flex align-items-center gap-12">
+            <input type="checkbox" [id]="'complianceLocationTank-' + i" [checked]="chosenTanks.has(tank)"
+                   (change)="toggleTank(tank)">
+            {{ tank }}
+          </label>
+        } @empty {
+          <span class="helper-text" id="complianceLocationNoTanks">
+            {{ 'Compliance module: No slurry tanks to get' | translate }}
+          </span>
+        }
+        <div class="d-flex flex-row justify-content-end gap-12">
+          <button type="button" class="btn-cancel" id="complianceLocationTanksCancelBtn" (click)="tanks = null">
+            {{ 'Cancel' | translate }}
+          </button>
+          <button type="button" class="btn-primary" id="complianceLocationTanksImportBtn"
+                  [disabled]="!chosenTanks.size" (click)="importTanks()">
+            {{ 'Compliance module: Import the chosen' | translate }}
+          </button>
+        </div>
+      </div>
+    }
+
+    <div class="table-scroll">
+      <table class="table" id="complianceLocationsTable">
+        <tbody>
+          @for (row of rows; track row.location.id) {
+            <tr [attr.data-location-id]="row.location.id" [attr.data-depth]="row.depth">
+              <td [style.padding-left.px]="12 + row.depth * 24">
+                <span class="location-kind helper-text">{{ kindLabels[row.location.kind] | translate }}</span>
+                @if (editingId === row.location.id) {
+                  <input type="text" class="ml-2" [id]="'complianceLocationEditName-' + row.location.id" maxlength="250"
+                         [(ngModel)]="editName" (keydown.enter)="submitEdit(row.location)"
+                         (keydown.escape)="editingId = null">
+                } @else {
+                  <b class="location-name ml-2">{{ row.location.name }}</b>
+                }
+              </td>
+              <td class="actions-cell">
+                @if (editingId === row.location.id) {
+                  <button mat-icon-button type="button" [id]="'complianceLocationEditSave-' + row.location.id"
+                          [matTooltip]="'Save' | translate" (click)="submitEdit(row.location)">
+                    <mat-icon>check</mat-icon>
+                  </button>
+                } @else {
+                  <button mat-icon-button type="button" [id]="'complianceLocationEdit-' + row.location.id"
+                          [matTooltip]="'Compliance module: Edit' | translate" (click)="startEdit(row.location)">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+                <button mat-icon-button type="button" [id]="'complianceLocationAddChild-' + row.location.id"
+                        [matTooltip]="'Compliance module: Add a place below' | translate"
+                        (click)="startAdd(row.location.id)">
+                  <mat-icon>add</mat-icon>
+                </button>
+                <button mat-icon-button type="button" [id]="'complianceLocationDelete-' + row.location.id"
+                        [matTooltip]="'Delete' | translate" (click)="askDelete(row)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            @if (loaded) {
+              <tr><td colspan="2" class="helper-text">{{ 'Compliance module: No places yet' | translate }}</td></tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end">
+  <button type="button" class="btn-cancel" id="complianceLocationsCloseBtn" (click)="close()">
+    {{ 'Compliance module: Close' | translate }}
+  </button>
+</div>
