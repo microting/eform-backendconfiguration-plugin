@@ -3,13 +3,19 @@
 // of part 4 read ControlTaskLinks.
 namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using BackendConfiguration.Pn.Infrastructure.Models.CompliancePlanning;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.CompliancePlanning;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.EventDeployService;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
@@ -22,6 +28,51 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 /// </summary>
 public abstract class ComplianceStatusTestBase : ComplianceRolloutTestBase
 {
+    /// <summary>A moment of no other test: the follow-up's own times are written as it.</summary>
+    protected static readonly DateTime FollowUpNow = new(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc);
+
+    private static string ThisFile([CallerFilePath] string file = "") => file;
+
+    /// <summary>
+    /// <see cref="ControlSetsRecording"/> finds TestData/ two folders above the calling file. The fixtures live one
+    /// folder deeper (ControlSets/Status/), so this names a file in ControlSets/ and the recordings land in the test
+    /// project's own TestData/StatusBaseline/.
+    /// </summary>
+    protected static readonly string RecordingAnchor =
+        Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(ThisFile()))!, nameof(StatusBaselineRecordingTests) + ".cs");
+
+    /// <summary>The tenant's Adhoc settings as <see cref="AdhocFollowUpTests"/> has them.</summary>
+    protected async Task UseRecordedAdhocSettingsAsync()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetAccessEnforcedAsync(db, false);
+        await AdhocTestKit.SetSettingAsync(db, AdhocTimeZone.SettingName, "Europe/Copenhagen");
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigratedName, "true");
+    }
+
+    /// <summary>The Adhoc service with the clock at <see cref="FollowUpNow"/> and a fake photo store.</summary>
+    protected async Task<BackendConfigurationAdhocService> FollowUpSutAsync() =>
+        AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!, AdhocTestKit.CoreHelperFor(await SdkAsync()),
+            new FakeAdhocPhotoStorage(), clock: new FakeTimeProvider(FollowUpNow));
+
+    /// <summary>The rows of one follow-up (AdhocTasks, AdhocTaskPhotos, AdhocTaskEvents) as the recording writes them.</summary>
+    protected async Task<JsonObject> FollowUpRowsAsync(int taskId)
+    {
+        await using var fresh = CreateFreshBackendConfigurationDbContext();
+        var writer = new RowWriter();
+        return new JsonObject
+        {
+            ["AdhocTasks"] = Rows(await fresh.AdhocTasks.AsNoTracking().Where(x => x.Id == taskId).ToListAsync()),
+            ["AdhocTaskPhotos"] = Rows(await fresh.AdhocTaskPhotos.AsNoTracking().Where(x => x.AdhocTaskId == taskId)
+                .OrderBy(x => x.Id).ToListAsync()),
+            ["AdhocTaskEvents"] = Rows(await fresh.AdhocTaskEvents.AsNoTracking().Where(x => x.AdhocTaskId == taskId)
+                .OrderBy(x => x.Id).ToListAsync())
+        };
+
+        JsonArray Rows<T>(List<T> rows) where T : class =>
+            new(rows.Select(x => (JsonNode)writer.Row(fresh, x)).ToArray());
+    }
+
     /// <summary>The Status service (p4s3), as the plugin registers it.</summary>
     protected override void AddServices(IServiceCollection services)
     {

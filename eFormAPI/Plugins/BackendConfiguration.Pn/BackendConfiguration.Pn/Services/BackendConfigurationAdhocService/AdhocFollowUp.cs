@@ -22,6 +22,9 @@ public static class AdhocFollowUp
     /// <summary>The Title column width.</summary>
     public const int TitleMaxLength = 250;
 
+    /// <summary>The CreatedByName column width.</summary>
+    public const int CreatorNameMaxLength = 250;
+
     /// <summary>
     /// "Snarest" as SQL: an open control follow-up without a deadline. It sorts before every other task and is never
     /// overdue (it has no deadline). A done or archived follow-up is no longer Snarest.

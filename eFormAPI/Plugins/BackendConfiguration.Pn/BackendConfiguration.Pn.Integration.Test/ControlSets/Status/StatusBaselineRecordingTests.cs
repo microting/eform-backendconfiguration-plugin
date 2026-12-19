@@ -221,16 +221,6 @@ public class StatusBaselineRecordingTests : ComplianceStatusTestBase
 
     private ControlSetsRecorder NewRecorder() => new(Names, Day(1, DayOfWeek.Monday));
 
-    private static string ThisFile([CallerFilePath] string file = "") => file;
-
-    /// <summary>
-    /// <see cref="ControlSetsRecording"/> finds TestData/ two folders above the calling file. This file lives one
-    /// folder deeper (ControlSets/Status/), so it names a file in ControlSets/ and the recordings land in the test
-    /// project's own TestData/StatusBaseline/.
-    /// </summary>
-    private static readonly string RecordingAnchor =
-        Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(ThisFile()))!, nameof(StatusBaselineRecordingTests) + ".cs");
-
     private static Task AssertRecordedAsync(JsonNode? json, string name) =>
         ControlSetsRecording.AssertAsync(json, Folder, name, RecordingAnchor);
 
@@ -398,9 +388,6 @@ public class StatusBaselineRecordingTests : ComplianceStatusTestBase
 
     // ------------------------------------------------------------------ the M6 follow-up
 
-    /// <summary>A moment of no other test: the follow-up's own times are written as it.</summary>
-    private static readonly DateTime FollowUpNow = new(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc);
-
     /// <summary>
     /// The rows one M6 follow-up body writes (AdhocTasks, AdhocTaskPhotos, AdhocTaskEvents), with the tenant's Adhoc
     /// settings as <see cref="AdhocFollowUpTests"/> has them. Ids are written by the order they appear in.
@@ -408,33 +395,14 @@ public class StatusBaselineRecordingTests : ComplianceStatusTestBase
     [Test]
     public async Task Record_CreateFollowUp_M6()
     {
-        var db = BackendConfigurationPnDbContext!;
-        await AdhocTestKit.SetAccessEnforcedAsync(db, false);
-        await AdhocTestKit.SetSettingAsync(db, AdhocTimeZone.SettingName, "Europe/Copenhagen");
-        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LegacyMigratedName, "true");
-
-        var sut = AdhocTestKit.CreateSut(db, AdhocTestKit.CoreHelperFor(await SdkAsync()), new FakeAdhocPhotoStorage(),
-            clock: new FakeTimeProvider(FollowUpNow));
-        var task = await sut.CreateFollowUp(new AdhocFollowUpCreateModel
+        await UseRecordedAdhocSettingsAsync();
+        var task = await (await FollowUpSutAsync()).CreateFollowUp(new AdhocFollowUpCreateModel
         {
             SourceRef = "inspection-17", PropertyId = _properties["p1"], Title = "Gelænder løst",
             Description = "Fundet ved kontrol",
             Photos = [new AdhocFollowUpPhotoModel { ContentType = "image/jpeg", Content = [0xFF, 0xD8, 0xFF, 1] }]
         });
 
-        await using var fresh = CreateFreshBackendConfigurationDbContext();
-        var writer = new RowWriter();
-        var tables = new JsonObject
-        {
-            ["AdhocTasks"] = Rows(await fresh.AdhocTasks.AsNoTracking().Where(x => x.Id == task.Id).ToListAsync()),
-            ["AdhocTaskPhotos"] = Rows(await fresh.AdhocTaskPhotos.AsNoTracking().Where(x => x.AdhocTaskId == task.Id)
-                .OrderBy(x => x.Id).ToListAsync()),
-            ["AdhocTaskEvents"] = Rows(await fresh.AdhocTaskEvents.AsNoTracking().Where(x => x.AdhocTaskId == task.Id)
-                .OrderBy(x => x.Id).ToListAsync())
-        };
-        await AssertRecordedAsync(tables, "CreateFollowUp_M6");
-
-        JsonArray Rows<T>(List<T> rows) where T : class =>
-            new(rows.Select(x => (JsonNode)writer.Row(fresh, x)).ToArray());
+        await AssertRecordedAsync(await FollowUpRowsAsync(task.Id), "CreateFollowUp_M6");
     }
 }
