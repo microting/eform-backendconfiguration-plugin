@@ -14878,5 +14878,36 @@
       "el-GR": "The control could not be processed",
       "is-IS": "The control could not be processed"
     }
+  },
+  {
+    "Key": "ComplianceStatusInvalidPeriod",
+    "LocalizedValue": {
+      "da": "Vælg en gyldig periode",
+      "de": "Choose a valid period",
+      "en-US": "Choose a valid period",
+      "uk-UA": "Choose a valid period",
+      "pl-PL": "Choose a valid period",
+      "no-NO": "Choose a valid period",
+      "sv-SE": "Choose a valid period",
+      "es-ES": "Choose a valid period",
+      "fr-FR": "Choose a valid period",
+      "it-IT": "Choose a valid period",
+      "nl-NL": "Choose a valid period",
+      "pt-BR": "Choose a valid period",
+      "pt-PT": "Choose a valid period",
+      "fi-FI": "Choose a valid period",
+      "et-ET": "Choose a valid period",
+      "lv-LV": "Choose a valid period",
+      "lt-LT": "Choose a valid period",
+      "ro-RO": "Choose a valid period",
+      "hr-HR": "Choose a valid period",
+      "sl-SL": "Choose a valid period",
+      "cs-CZ": "Choose a valid period",
+      "sk-SK": "Choose a valid period",
+      "hu-HU": "Choose a valid period",
+      "bg-BG": "Choose a valid period",
+      "el-GR": "Choose a valid period",
+      "is-IS": "Choose a valid period"
+    }
   }
 ]

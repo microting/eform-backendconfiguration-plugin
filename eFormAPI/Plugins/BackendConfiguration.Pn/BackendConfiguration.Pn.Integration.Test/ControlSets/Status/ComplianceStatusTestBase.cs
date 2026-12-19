@@ -6,8 +6,10 @@ namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 using BackendConfiguration.Pn.Infrastructure.Models.CompliancePlanning;
 using BackendConfiguration.Pn.Services.CompliancePlanning;
 using BackendConfiguration.Pn.Services.ComplianceModule;
+using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.EventDeployService;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
@@ -20,6 +22,13 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 /// </summary>
 public abstract class ComplianceStatusTestBase : ComplianceRolloutTestBase
 {
+    /// <summary>The Status service (p4s3), as the plugin registers it.</summary>
+    protected override void AddServices(IServiceCollection services)
+    {
+        base.AddServices(services);
+        services.AddTransient<IComplianceStatusService>(ComplianceStatusService.Create);
+    }
+
     /// <summary>
     /// A control of <paramref name="templateId"/> on the property, made by a rollout run of a set of its own for
     /// <paramref name="workerTagId"/>, then started on the Planlægning tab (the task's own start date). With a place

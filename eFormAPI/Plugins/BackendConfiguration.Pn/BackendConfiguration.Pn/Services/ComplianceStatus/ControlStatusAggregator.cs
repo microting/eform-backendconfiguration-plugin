@@ -52,7 +52,7 @@ internal static class ControlStatusAggregator
     /// Due = dated before today, or today and done (an open round dated today is not a failure until the day is
     /// over); the same rule as the report service's Aggregate.
     /// </summary>
-    private static bool IsDue(ControlRound round, DateTime today)
+    internal static bool IsDue(ControlRound round, DateTime today)
     {
         var deadline = round.Deadline.Date;
         return deadline < today.Date || (deadline == today.Date && round.Done);
