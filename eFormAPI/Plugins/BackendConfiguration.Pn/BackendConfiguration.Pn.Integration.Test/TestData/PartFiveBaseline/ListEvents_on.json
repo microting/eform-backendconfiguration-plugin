@@ -1,0 +1,79 @@
+{
+  "$type": "ListEventsResponse",
+  "Events": [
+    {
+      "$type": "Event",
+      "Attachments": [],
+      "BoardId": "BoardId#1",
+      "CalendarColor": "",
+      "Comment": "",
+      "Completed": false,
+      "CompletedBy": "",
+      "ComplianceId": 0,
+      "DescriptionHtml": "",
+      "DueDateKey": "",
+      "DueTimeLocal": "07:30",
+      "EformId": "EformId#1",
+      "Etag": "content hash",
+      "Fields": [
+        {
+          "$type": "FormField",
+          "Description": "",
+          "FieldType": "Number",
+          "Id": "FormField#1",
+          "Label": "Aflæst",
+          "Options": [],
+          "Required": false,
+          "Value": ""
+        }
+      ],
+      "HasVersion": true,
+      "Id": "Event#1",
+      "MicrotingSdkCaseId": 0,
+      "PlanDayKey": "Wed w4",
+      "PlannedAt": "07:30",
+      "PropertyId": "PropertyId#1",
+      "TaskIsExpired": false,
+      "TaskText": "vandsystem – Stald 2",
+      "UpdatedAt": null,
+      "Version": 1
+    },
+    {
+      "$type": "Event",
+      "Attachments": [],
+      "BoardId": "BoardId#1",
+      "CalendarColor": "",
+      "Comment": "",
+      "Completed": false,
+      "CompletedBy": "",
+      "ComplianceId": "ComplianceId#1",
+      "DescriptionHtml": "",
+      "DueDateKey": "Wed w3",
+      "DueTimeLocal": "07:30",
+      "EformId": "EformId#1",
+      "Etag": "content hash",
+      "Fields": [
+        {
+          "$type": "FormField",
+          "Description": "",
+          "FieldType": "Number",
+          "Id": "FormField#1",
+          "Label": "Aflæst",
+          "Options": [],
+          "Required": false,
+          "Value": ""
+        }
+      ],
+      "HasVersion": true,
+      "Id": "Event#1",
+      "MicrotingSdkCaseId": "MicrotingSdkCaseId#1",
+      "PlanDayKey": "Wed w3",
+      "PlannedAt": "07:30",
+      "PropertyId": "PropertyId#1",
+      "TaskIsExpired": true,
+      "TaskText": "vandsystem – Stald 2",
+      "UpdatedAt": null,
+      "Version": 1
+    }
+  ]
+}
