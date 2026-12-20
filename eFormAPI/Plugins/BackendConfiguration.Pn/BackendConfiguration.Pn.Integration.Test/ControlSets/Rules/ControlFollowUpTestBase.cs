@@ -68,6 +68,7 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
     {
         base.AddServices(services);
         services.AddTransient<IRoundFieldsService, RoundFieldsService>();
+        BackendConfiguration.Pn.Services.ControlRules.ControlRulesRegistrations.Add(services);
     }
 
     [TearDown]

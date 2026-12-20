@@ -1,0 +1,14 @@
+#nullable enable
+using BackendConfiguration.Pn.Services.ComplianceTemplates;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BackendConfiguration.Pn.Services.ControlRules;
+
+/// <summary>The services of part 4b (answer rules and follow-ups), registered alike by the plugin and the test fixtures.</summary>
+internal static class ControlRulesRegistrations
+{
+    internal static void Add(IServiceCollection services)
+    {
+        services.AddTransient<IComplianceTemplateSopService, ComplianceTemplateSopService>();
+    }
+}
