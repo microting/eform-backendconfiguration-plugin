@@ -185,6 +185,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.adhocStateService.loadTags().subscribe({error: (err: unknown) => this.onAdhocError(err)});
 
     this.updateTable();
+    this.openLinkedTask();
   }
 
   ngOnDestroy(): void {
@@ -545,6 +546,18 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       return;
     }
     this.switchPanel({mode: 'edit', taskId});
+  }
+
+  /**
+   * "Åbn i Adhoc" (Compliance (ny) › Status) links here with ?task=<id>: that task's panel opens once, on arrival.
+   * Without a valid id nothing happens, so the page is unchanged for every other way in.
+   */
+  private openLinkedTask(): void {
+    const raw = this.route.snapshot.queryParamMap?.get('task');
+    const taskId = raw != null && /^\d+$/.test(raw) ? Number(raw) : 0;
+    if (taskId > 0) {
+      this.openPanel(taskId);
+    }
   }
 
   openCreateTask(): void {

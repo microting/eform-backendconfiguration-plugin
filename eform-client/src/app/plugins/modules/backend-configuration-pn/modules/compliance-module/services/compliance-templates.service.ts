@@ -13,12 +13,13 @@ import {
   ComplianceTemplateModel,
 } from '../models/compliance-templates.models';
 
-const ROOT = 'api/backend-configuration-pn/compliance-module';
+/** The API root of every compliance-module controller. */
+export const COMPLIANCE_API_ROOT = 'api/backend-configuration-pn/compliance-module';
 
 /** Routes of ComplianceFoldersController.cs and ComplianceTemplatesController.cs. */
 export const ComplianceTemplatesMethods = {
-  Folders: `${ROOT}/folders`,
-  Templates: `${ROOT}/templates`,
+  Folders: `${COMPLIANCE_API_ROOT}/folders`,
+  Templates: `${COMPLIANCE_API_ROOT}/templates`,
 };
 
 /**

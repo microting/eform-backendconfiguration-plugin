@@ -1,0 +1,10 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "Paged`1",
+    "Entities": [],
+    "Total": 0
+  },
+  "Success": true
+}

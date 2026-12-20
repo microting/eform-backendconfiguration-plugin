@@ -17,6 +17,9 @@
 # ("Pn.Integration.Test.<ClassPrefix>"), so they match class-name prefixes and
 # cannot accidentally match a method name.
 #
+# ControlSets. (the Compliance control-set classes, namespace ControlSets) has
+# its own shard: in the catch-all it pushed that shard past the job timeout.
+#
 # Balanced on CI run 45569189220 (slowest shard ~474 s, bound by
 # BackendConfigurationAssignmentWorkerServiceHelperTest alone). Rebalance by
 # moving prefixes between groups; correctness does not depend on it.
@@ -30,6 +33,7 @@ SHARD_GROUPS=(
   "BackendConfigurationAssignmentWorker Compliance Adhoc Live Inbox"
   "Calendar TailBite."
   "BackendConfiguration Event Worker"
+  "ControlSets."
 )
 
 shards=$(( ${#SHARD_GROUPS[@]} + 1 ))

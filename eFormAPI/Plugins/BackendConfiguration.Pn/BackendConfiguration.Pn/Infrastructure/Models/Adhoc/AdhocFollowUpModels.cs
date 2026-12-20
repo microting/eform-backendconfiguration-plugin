@@ -21,6 +21,18 @@ public sealed class AdhocFollowUpCreateModel
     public string? Description { get; set; }
 
     public List<AdhocFollowUpPhotoModel> Photos { get; set; } = [];
+
+    /// <summary>
+    /// Optional: the site the follow-up is sent to at once. It must be a live worker of the property; the task then
+    /// starts as New (not Til fordeling) and the worker gets the Assigned push of a normal create.
+    /// </summary>
+    public int? AssigneeSiteId { get; set; }
+
+    /// <summary>Optional: the tenant-local deadline date, written as an ordinary create writes it.</summary>
+    public DateOnly? DeadlineDate { get; set; }
+
+    /// <summary>Optional: who created it (1..250 characters after trim); null keeps "Kontrol i AppM6".</summary>
+    public string? CreatorName { get; set; }
 }
 
 /// <summary>One photo of a follow-up: JPEG or PNG bytes (base64 in JSON).</summary>

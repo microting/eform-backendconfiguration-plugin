@@ -48,6 +48,7 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
 using Microting.ItemsPlanningBase.Infrastructure.Data.Entities;
+using BackendConfiguration.Pn.Services.ComplianceCleanup;
 using BackendConfiguration.Pn.Services.TailBite;
 
 public class BackendConfigurationPropertiesService(
@@ -58,7 +59,8 @@ public class BackendConfigurationPropertiesService(
     ItemsPlanningPnDbContext itemsPlanningPnDbContext,
     IPluginDbOptions<BackendConfigurationBaseSettings> options,
     ILogger<BackendConfigurationPropertiesService> logger,
-    ITailBiteSetupService tailBiteSetupService)
+    ITailBiteSetupService tailBiteSetupService,
+    IControlCleanupService? controlCleanup = null)
     : IBackendConfigurationPropertiesService
 {
 
@@ -522,6 +524,8 @@ public class BackendConfigurationPropertiesService(
                     .SingleAsync(x => x.Id == property.EntitySelectListDeviceUsers).ConfigureAwait(false);
                 await core.EntityGroupDelete(eg.MicrotingUid).ConfigureAwait(false);
             }
+
+            if (controlCleanup != null) await controlCleanup.PropertyDeletedAsync(id);
 
             return new OperationResult(true,
                 backendConfigurationLocalizationService.GetString("SuccessfullyDeleteProperties"));

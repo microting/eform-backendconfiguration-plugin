@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
+using BackendConfiguration.Pn.Services.ComplianceControlSets;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -29,7 +30,8 @@ public sealed class ComplianceTemplateService(
     BackendConfigurationPnDbContext dbContext,
     IEFormCoreService coreHelper,
     IComplianceFormWriter formWriter,
-    ITemplateTranslationFiller translationFiller) : IComplianceTemplateService
+    ITemplateTranslationFiller translationFiller,
+    ComplianceOwnPoints.IOwnPointsTemplateHook? ownPoints = null) : IComplianceTemplateService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string DanishCode = "da";
@@ -43,6 +45,13 @@ public sealed class ComplianceTemplateService(
     {
         var query = dbContext.ControlTemplates.AsNoTracking()
             .Where(x => x.WorkflowState != Removed && x.CheckListId != 0);
+        if (ownPoints != null)
+        {
+            // A property's own points are hidden templates: never in "Skabeloner".
+            query = query.Where(x => !dbContext.ControlOwnPointForms.Any(f =>
+                f.ControlTemplateId == x.Id && f.WorkflowState != Removed));
+        }
+
         if (request.Type is { } type)
         {
             query = query.Where(x => x.Type == type);
@@ -194,14 +203,45 @@ public sealed class ComplianceTemplateService(
         return new OperationDataResult<int>(true, row.Id);
     }
 
+    /// <remarks>
+    /// A template behind a live control (a link that is not closed) is not saved: 409, and the editor saves a draft
+    /// instead (<see cref="ComplianceControlSets.IComplianceTemplateDraftService"/>), so workers never see half an edit.
+    /// </remarks>
     public async Task<OperationResult> UpdateAsync(int id, ComplianceTemplateModel model, CancellationToken ct = default)
     {
-        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
-        if (row.IsLocked)
+        var row = await UnlockedTemplateAsync(id, ct).ConfigureAwait(false);
+        if (await ControlTemplateUsage.HasLiveLinkAsync(dbContext, row.Id, ct).ConfigureAwait(false))
         {
-            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked);
+            throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateHasLiveLink);
         }
 
+        if (ownPoints == null)
+        {
+            return await SaveAsync(row, model, ct).ConfigureAwait(false);
+        }
+
+        await ownPoints.ValidateFieldsAsync(row.Id, model.Fields, ct).ConfigureAwait(false);
+        var saved = await SaveAsync(row, model, ct).ConfigureAwait(false);
+        var failure = await ownPoints.TemplateSavedAsync(row.Id, model.Fields.Count, ct).ConfigureAwait(false);
+        return failure == null ? saved : new OperationResult(false, failure);
+    }
+
+    /// <summary>
+    /// Part 2's save path without the live-control check: publishing a draft writes the template's form whatever
+    /// controls use it.
+    /// </summary>
+    internal async Task<OperationResult> SaveFormAsync(int id, ComplianceTemplateModel model, CancellationToken ct) =>
+        await SaveAsync(await UnlockedTemplateAsync(id, ct).ConfigureAwait(false), model, ct).ConfigureAwait(false);
+
+    private async Task<ControlTemplate> UnlockedTemplateAsync(int id, CancellationToken ct)
+    {
+        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
+        return row.IsLocked ? throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked) : row;
+    }
+
+    private async Task<OperationResult> SaveAsync(ControlTemplate row, ComplianceTemplateModel model,
+        CancellationToken ct)
+    {
         if (model.Type != row.Type && model.Type != ControlTemplateType.ScheduledControl)
         {
             throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateTypeNotCreatable);
@@ -342,6 +382,7 @@ public sealed class ComplianceTemplateService(
         CancellationToken ct = default)
     {
         var source = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
+        await RequireOwnTaskNotLiveAsync(source.Id, ct).ConfigureAwait(false);
         await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var stored = await LoadAsync(sdk, source, ct).ConfigureAwait(false);
@@ -409,12 +450,14 @@ public sealed class ComplianceTemplateService(
 
     public async Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default)
     {
-        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
-        if (row.IsLocked)
+        var row = await UnlockedTemplateAsync(id, ct).ConfigureAwait(false);
+        if (await ControlTemplateUsage.IsInSetAsync(dbContext, row.Id, ct).ConfigureAwait(false) ||
+            await ControlTemplateUsage.HasLiveLinkAsync(dbContext, row.Id, ct).ConfigureAwait(false))
         {
-            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked);
+            throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateInUse);
         }
 
+        await RequireOwnTaskNotLiveAsync(row.Id, ct).ConfigureAwait(false);
         await row.Delete(dbContext).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var pages = await sdk.CheckLists
@@ -429,6 +472,15 @@ public sealed class ComplianceTemplateService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>An own-points template behind a live own-points task: 409 (its link sits on the main template's id).</summary>
+    private async Task RequireOwnTaskNotLiveAsync(int templateId, CancellationToken ct)
+    {
+        if (ownPoints != null && await ownPoints.OwnTaskIsLiveAsync(templateId, ct).ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateInUse);
+        }
+    }
 
     private async Task<MicrotingDbContext> SdkAsync() =>
         (await coreHelper.GetCore().ConfigureAwait(false)).DbContextHelper.GetDbContext();

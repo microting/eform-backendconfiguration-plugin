@@ -549,7 +549,7 @@ test.describe.serial('Calendar UI enhancements (toolbar and views)', () => {
 
       // Frequency should be 2.
       const stepInput2 = page.locator('.custom-repeat-dialog .step-input input');
-      expect(await stepInput2.inputValue()).toBe('2');
+      await expect(stepInput2).toHaveValue('2');
 
       // Unit shows "uge" (Danish for week).
       const unitLabel = page
@@ -561,10 +561,12 @@ test.describe.serial('Calendar UI enhancements (toolbar and views)', () => {
       const dayCircles2 = page.locator('.custom-repeat-dialog .day-circle');
       const expectedActive2 = [true, false, true, false, true, false, false];
       for (let i = 0; i < 7; i++) {
-        const cls = (await dayCircles2.nth(i).getAttribute('class')) ?? '';
-        const isActive = cls.split(/\s+/).includes('active');
-        expect(isActive, `weekday circle index=${i} expected active=${expectedActive2[i]}, got=${isActive}`)
-          .toBe(expectedActive2[i]);
+        const circle = expect(dayCircles2.nth(i), `weekday circle index=${i}`);
+        if (expectedActive2[i]) {
+          await circle.toHaveClass(/(^|\s)active(\s|$)/);
+        } else {
+          await circle.not.toHaveClass(/(^|\s)active(\s|$)/);
+        }
       }
 
       // End mode "Efter" radio is checked (mat-radio uses .mat-mdc-radio-checked
@@ -577,7 +579,7 @@ test.describe.serial('Calendar UI enhancements (toolbar and views)', () => {
 
       // afterCount field shows 6.
       const countInput = page.locator('.custom-repeat-dialog .count-input input');
-      expect(await countInput.inputValue()).toBe('6');
+      await expect(countInput).toHaveValue('6');
 
       // Cancel out so we don't disturb the row on close.
       await page.locator('.custom-repeat-dialog .btn-cancel-gcal').click();

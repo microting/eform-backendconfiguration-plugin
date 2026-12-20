@@ -1,0 +1,21 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": [
+    {
+      "$type": "WorkerTagModel",
+      "Description": null,
+      "Id": "WorkerTagModel#1",
+      "MemberSiteIds": null,
+      "Name": "Hold A"
+    },
+    {
+      "$type": "WorkerTagModel",
+      "Description": null,
+      "Id": "WorkerTagModel#2",
+      "MemberSiteIds": null,
+      "Name": "Hold B"
+    }
+  ],
+  "Success": true
+}

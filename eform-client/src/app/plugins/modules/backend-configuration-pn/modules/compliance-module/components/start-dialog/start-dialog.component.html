@@ -1,0 +1,53 @@
+<h3 mat-dialog-title id="complianceStartDialogTitle">
+  {{ (data.mode === 'start' ? 'Compliance module: Start the controls' : 'Compliance module: Resume the controls') | translate }}
+</h3>
+<!-- No flex-column on mat-dialog-content: the global `.flex-column` (styles.scss) sets `flex: 1 0 0`, which
+     collapses this scrolling flex item of the dialog surface to 0 px and clips the whole body. The column is the
+     inner div (as in archive-access-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12">
+    <ul class="m-0" id="complianceStartControls">
+      @for (row of data.rows; track row.linkId) {
+        <li>{{ row.name }}@if (row.placeName) { – {{ row.placeName }}}</li>
+      }
+    </ul>
+
+    @if (data.mode === 'start') {
+      <div class="field">
+        <label for="complianceStartDate">{{ 'Compliance module: Start date' | translate }}</label>
+        <input type="date" id="complianceStartDate" [min]="today" [(ngModel)]="startDate">
+        @if (dateInPast) {
+          <span class="planning-warning text-danger" role="alert" id="complianceStartDateError">
+            {{ 'Compliance module: The start date cannot be before today' | translate }}
+          </span>
+        }
+      </div>
+      <div class="field">
+        <label for="complianceStartGroup">{{ 'Compliance module: Group' | translate }}</label>
+        <select id="complianceStartGroup" [(ngModel)]="workerTagId">
+          <option [ngValue]="null" disabled>{{ 'Compliance module: Choose a group' | translate }}</option>
+          @for (group of groups; track group.id) {
+            <option [ngValue]="group.id">{{ group.name }}</option>
+          }
+        </select>
+        @if (groupsLoaded && !groups.length) {
+          <span class="planning-warning text-danger" role="alert" id="complianceStartNoGroups">
+            {{ 'Compliance module: No groups with workers on the property' | translate }}
+          </span>
+        }
+      </div>
+    } @else {
+      <div class="alert alert--warning" role="note" id="complianceResumeNotice">
+        {{ 'Compliance module: Dates during the pause come back as overdue' | translate }}
+      </div>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceStartCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceStartConfirmBtn" [disabled]="!canConfirm" (click)="confirm()">
+    {{ (data.mode === 'start' ? 'Compliance module: Start' : 'Compliance module: Resume') | translate }}
+  </button>
+</div>

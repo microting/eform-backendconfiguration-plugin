@@ -1,0 +1,49 @@
+{
+  "$type": "ComplianceReportOverviewModel",
+  "Rows": [
+    {
+      "$type": "ComplianceReportOverviewRowModel",
+      "CompliancePct": 67,
+      "Done": 2,
+      "DueDone": 2,
+      "DueTotal": 3,
+      "Overdue": 1,
+      "PropertyId": "PropertyId#1",
+      "PropertyName": "Mellemgården",
+      "Total": 3
+    },
+    {
+      "$type": "ComplianceReportOverviewRowModel",
+      "CompliancePct": 67,
+      "Done": 2,
+      "DueDone": 2,
+      "DueTotal": 3,
+      "Overdue": 1,
+      "PropertyId": "PropertyId#2",
+      "PropertyName": "Sydgården",
+      "Total": 3
+    },
+    {
+      "$type": "ComplianceReportOverviewRowModel",
+      "CompliancePct": 67,
+      "Done": 2,
+      "DueDone": 2,
+      "DueTotal": 3,
+      "Overdue": 1,
+      "PropertyId": "PropertyId#3",
+      "PropertyName": "Testgården",
+      "Total": 3
+    }
+  ],
+  "Totals": {
+    "$type": "ComplianceReportOverviewRowModel",
+    "CompliancePct": 67,
+    "Done": 6,
+    "DueDone": 6,
+    "DueTotal": 9,
+    "Overdue": 3,
+    "PropertyId": 0,
+    "PropertyName": null,
+    "Total": 9
+  }
+}

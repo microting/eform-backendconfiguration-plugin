@@ -1,0 +1,76 @@
+<aside class="status-panel d-flex flex-column gap-12" [attr.data-link-id]="rounds.linkId">
+  <div class="d-flex align-items-center gap-12">
+    <div>
+      <h3 class="status-panel__title">{{ rounds.controlName }}</h3>
+      <div class="status-panel__property helper-text">{{ rounds.propertyName }}</div>
+    </div>
+    <button type="button" class="btn-cancel ml-auto" id="complianceStatusPanelClose"
+            [attr.aria-label]="'Compliance module: Close' | translate" (click)="closed.emit()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  @if (rounds.subControls.length) {
+    <div id="complianceStatusSubControls" class="d-flex flex-wrap align-items-center gap-12">
+      <b>{{ 'Compliance module: Sub-controls' | translate }}</b>
+      @for (sub of rounds.subControls; track sub.fieldId) {
+        <span class="tag">{{ sub.label }}</span>
+      }
+    </div>
+  }
+
+  <b id="complianceStatusRoundsHeading">{{ 'Compliance module: Rounds' | translate }}</b>
+  @for (round of rounds.rounds; track round.complianceId) {
+    <div class="status-round list-item"
+         [attr.data-compliance-id]="round.complianceId">
+      <div class="d-flex flex-wrap align-items-center gap-12">
+        <span class="status-round__date">{{ formatDate(round.date) }}</span>
+        @if (round.done) {
+          <span class="badge badge-success status-round__chip">{{ 'Compliance module: Done' | translate }}</span>
+        } @else if (round.due && round.canRegister) {
+          <button type="button" class="badge badge-error status-round__chip"
+                  [id]="'complianceStatusRegister-' + round.complianceId" (click)="register.emit(round.complianceId)">
+            <mat-icon inline>phone_android</mat-icon> {{ 'Compliance module: Not done' | translate }}
+          </button>
+        } @else if (round.due) {
+          <span class="badge badge-error status-round__chip">
+            <mat-icon inline>phone_android</mat-icon> {{ 'Compliance module: Not done' | translate }}
+          </span>
+        } @else {
+          <span class="badge badge-neutral status-round__chip">–</span>
+        }
+        @if (round.workerInitials) {
+          <span class="status-round__initials">{{ round.workerInitials }}</span>
+        }
+        @if (round.registeredByOffice) {
+          <span class="status-round__office helper-text" [attr.title]="round.registeredByName">
+            {{ 'Compliance module: reg. by the office' | translate }}
+          </span>
+        }
+        @if (round.followUpsPending) {
+          <button type="button" class="btn-secondary" [id]="'complianceStatusRetryFollowUps-' + round.complianceId"
+                  [disabled]="retryingId === round.complianceId" (click)="retryFollowUps.emit(round.complianceId)">
+            {{ 'Compliance module: Create follow-ups again' | translate }}
+          </button>
+        }
+        @if (round.remindOn) {
+          <span class="status-round__reminder helper-text">
+            {{ 'Compliance module: reminder {{date}}' | translate: {date: formatDate(round.remindOn)} }}
+          </span>
+        }
+      </div>
+      @for (deviation of round.deviations; track $index) {
+        <div class="status-round__deviation">
+          {{ 'Compliance module: Deviation' | translate }}: {{ deviation.fieldLabel }}@if (deviation.text) { – {{ deviation.text }}}
+          @if (deviation.adhocTaskId) {
+            #{{ deviation.adhocTaskId }}
+            <a [routerLink]="adhocUrl" [queryParams]="{task: deviation.adhocTaskId}"
+               [id]="'complianceStatusAdhoc-' + deviation.adhocTaskId">{{ 'Compliance module: Open in Adhoc' | translate }}</a>
+          }
+        </div>
+      }
+    </div>
+  } @empty {
+    <div class="helper-text" id="complianceStatusNoRounds">{{ 'Compliance module: No rounds in the period' | translate }}</div>
+  }
+</aside>

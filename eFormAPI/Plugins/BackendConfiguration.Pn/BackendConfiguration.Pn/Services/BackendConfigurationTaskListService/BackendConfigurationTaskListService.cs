@@ -10,6 +10,7 @@ using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.BackendConfigurationTaskWizardService;
 using BackendConfiguration.Pn.Services.CalendarOccurrenceRetraction;
 using BackendConfiguration.Pn.Services.CalendarPastSeriesBackfill;
+using BackendConfiguration.Pn.Services.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.TaskTranslation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -39,7 +40,7 @@ public class BackendConfigurationTaskListService(
     ICalendarOccurrenceRetractionService occurrenceRetractionService,
     ICalendarPastSeriesBackfillService pastSeriesBackfillService,
     ILogger<BackendConfigurationTaskListService> logger)
-    : IBackendConfigurationTaskListService
+    : IBackendConfigurationTaskListService, IControlTaskUpdateModelSource
 {
     public async Task<OperationResult> Assign(TaskListBatchAssignModel model) =>
         await RunPerTask(model.TaskIds, async id =>
@@ -956,6 +957,9 @@ public class BackendConfigurationTaskListService(
             .FirstOrDefaultAsync(r => r.Id == arp.AreaRuleId);
         return rule is { CreatedInGuide: true };
     }
+
+    async Task<CalendarTaskUpdateRequestModel?> IControlTaskUpdateModelSource.BuildUpdateModelAsync(
+        int areaRulePlanningId) => await BuildUpdateModel(areaRulePlanningId);
 
     // Loads an AreaRulePlanning's full current state and produces a
     // CalendarTaskUpdateRequestModel that, if submitted to

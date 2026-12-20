@@ -1,0 +1,152 @@
+<div class="d-flex flex-column gap-12" id="complianceSetEditor">
+  <div class="d-flex flex-wrap align-items-center gap-12">
+    <span class="card-title d-flex align-items-center gap-4" id="complianceSetTitle">
+      {{ set.name }}
+      @if (readOnly) {
+        <mat-icon class="archive-lock" id="complianceSetLocked"
+                  [matTooltip]="'Compliance module: Microting set, cannot be edited' | translate"
+                  [attr.aria-label]="'Compliance module: Microting set, cannot be edited' | translate">lock</mat-icon>
+      }
+    </span>
+  </div>
+
+  @if (set.updatedSinceLastRun) {
+    <div class="alert alert--warning" role="status" id="complianceSetUpdated">
+      {{ 'Compliance module: The set is updated, run the rollout again' | translate }}
+    </div>
+  }
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="complianceSetError">{{ error | translate }}</div>
+  }
+  @if (confirmingDelete) {
+    <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert" id="complianceSetDeleteConfirm">
+      <span>{{ 'Compliance module: Delete the set {{name}}?' | translate: {name: set.name} }}</span>
+      <button type="button" class="btn-cancel ml-auto" id="complianceSetDeleteCancelBtn" (click)="confirmingDelete = false">
+        {{ 'Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-delete" id="complianceSetDeleteConfirmBtn" (click)="confirmDelete()">
+        {{ 'Delete' | translate }}
+      </button>
+    </div>
+  }
+
+  <div class="table-scroll">
+    <table class="table" id="complianceSetTable">
+      <thead>
+        <tr>
+          <th>{{ 'Compliance module: Template' | translate }}</th>
+          <th>{{ 'Compliance module: Applies to' | translate }}</th>
+          <th>{{ 'Compliance module: Rhythm' | translate }}</th>
+          <th>{{ 'Compliance module: Fields' | translate }}</th>
+          @if (!readOnly) {
+            <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of model?.templates ?? []; track row.controlTemplateId + '-' + row.appliesTo; let i = $index; let last = $last) {
+          <tr [attr.data-template-id]="row.controlTemplateId" [id]="'complianceSetRow-' + i">
+            <td><b>{{ row.templateName }}</b></td>
+            <td>
+              @if (readOnly) {
+                {{ appliesToLabels[row.appliesTo] | translate }}
+              } @else {
+                <div class="field">
+                  <select [id]="'complianceSetAppliesTo-' + i" [attr.aria-label]="'Compliance module: Applies to' | translate"
+                          [disabled]="saving" [ngModel]="row.appliesTo" (ngModelChange)="onAppliesTo(row, $event)">
+                    @for (option of appliesToOptions; track option.value) {
+                      <option [ngValue]="option.value">{{ option.label | translate }}</option>
+                    }
+                  </select>
+                </div>
+              }
+            </td>
+            <td>
+              <div [id]="'complianceSetRhythm-' + i">{{ row.rhythmText }}</div>
+              @if (row.fallbackRepeatType !== null && !readOnly) {
+                <div class="field">
+                  <label [for]="'complianceSetFallback-' + i">{{ 'Compliance module: Fallback rhythm' | translate }}</label>
+                  <select [id]="'complianceSetFallback-' + i" [disabled]="saving" [ngModel]="fallbackOf(row)"
+                          (ngModelChange)="onFallback(row, $event)">
+                    @for (option of fallbackOptions; track option.key) {
+                      <option [ngValue]="option.key">{{ option.label | translate }}</option>
+                    }
+                  </select>
+                </div>
+              }
+            </td>
+            <td>{{ row.fieldCount }}</td>
+            @if (!readOnly) {
+              <td class="actions-cell">
+                <span class="d-flex align-items-center">
+                  <button mat-icon-button type="button" [id]="'complianceSetUp-' + i" [disabled]="i === 0 || saving"
+                          [matTooltip]="'Compliance module: Move up' | translate"
+                          [attr.aria-label]="'Compliance module: Move up' | translate" (click)="move(i, -1)">
+                    <mat-icon>arrow_upward</mat-icon>
+                  </button>
+                  <button mat-icon-button type="button" [id]="'complianceSetDown-' + i" [disabled]="last || saving"
+                          [matTooltip]="'Compliance module: Move down' | translate"
+                          [attr.aria-label]="'Compliance module: Move down' | translate" (click)="move(i, 1)">
+                    <mat-icon>arrow_downward</mat-icon>
+                  </button>
+                  <button mat-icon-button type="button" [id]="'complianceSetRemove-' + i" [disabled]="saving"
+                          [matTooltip]="'Compliance module: Remove the template' | translate"
+                          [attr.aria-label]="'Compliance module: Remove the template' | translate" (click)="remove(i)">
+                    <mat-icon color="warn" fontSet="material-symbols-outlined">delete</mat-icon>
+                  </button>
+                </span>
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr>
+            <td [attr.colspan]="readOnly ? 4 : 5" class="helper-text" id="complianceSetEmpty">
+              {{ 'Compliance module: The set has no templates' | translate }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (!readOnly) {
+    <div class="d-flex flex-wrap align-items-end gap-12" id="complianceSetAddBar">
+      <div class="field flex-grow-1">
+        <label for="complianceSetAddTemplate">{{ 'Compliance module: + Template' | translate }}</label>
+        <select id="complianceSetAddTemplate" [(ngModel)]="addTemplateId">
+          <option [ngValue]="null"></option>
+          @for (template of available; track template.id) {
+            <option [ngValue]="template.id">{{ template.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="complianceSetAddAppliesTo">{{ 'Compliance module: Applies to' | translate }}</label>
+        <select id="complianceSetAddAppliesTo" [(ngModel)]="addAppliesTo">
+          @for (option of appliesToOptions; track option.value) {
+            <option [ngValue]="option.value">{{ option.label | translate }}</option>
+          }
+        </select>
+      </div>
+      <button type="button" class="btn-quiet" id="complianceSetAddBtn" [disabled]="addTemplateId === null || saving"
+              (click)="add()">
+        {{ 'Compliance module: + Template' | translate }}
+      </button>
+    </div>
+  }
+
+  <div class="d-flex flex-wrap align-items-center gap-12">
+    <button type="button" class="btn-cancel" id="complianceSetCopyBtn" (click)="copy()">
+      {{ 'Compliance module: Copy to own' | translate }}
+    </button>
+    @if (!readOnly) {
+      <button type="button" class="btn-delete" id="complianceSetDeleteBtn" (click)="confirmingDelete = true">
+        {{ 'Delete' | translate }}
+      </button>
+    }
+    <button type="button" class="btn-primary ml-auto" id="complianceSetRolloutBtn" [disabled]="!model"
+            (click)="rollout.emit(model!)">
+      {{ 'Compliance module: Roll out to properties' | translate }} ▸
+    </button>
+  </div>
+</div>
