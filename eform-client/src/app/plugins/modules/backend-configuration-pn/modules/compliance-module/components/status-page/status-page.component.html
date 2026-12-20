@@ -62,7 +62,26 @@
   </div>
   @if (rounds) {
     <mat-card class="status-panel-card p-3">
+      @if (registration) {
+        @if (registration.alreadyRegistered) {
+          <div class="alert alert--info mb-3" role="status" id="complianceStatusAlreadyRegistered">
+            {{ 'Compliance module: The round is already registered' | translate }}
+          </div>
+        }
+        @if (registration.followUpTaskIds.length) {
+          <div class="alert alert--success d-flex flex-wrap gap-12 mb-3" role="status" id="complianceStatusRegistered">
+            @for (taskId of registration.followUpTaskIds; track taskId) {
+              <span>#{{ taskId }} <a [routerLink]="adhocUrl" [queryParams]="{task: taskId}"
+                                     [id]="'complianceStatusRegisteredAdhoc-' + taskId">{{ 'Compliance module: Open in Adhoc' | translate }}</a></span>
+            }
+          </div>
+        }
+        @for (warning of registration.warnings; track $index) {
+          <div class="alert alert--warning mb-3 complianceStatusRegisteredWarning" role="alert">{{ warning }}</div>
+        }
+      }
       <app-compliance-status-rounds-panel id="complianceStatusRoundsPanel" [rounds]="rounds"
+                                          (register)="registerFromOffice($event)"
                                           (closed)="closeRounds()"></app-compliance-status-rounds-panel>
     </mat-card>
   }

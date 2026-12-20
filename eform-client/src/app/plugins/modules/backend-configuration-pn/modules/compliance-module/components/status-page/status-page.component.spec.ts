@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {Router, provideRouter} from '@angular/router';
+import {MatDialog} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
@@ -12,6 +13,7 @@ import {
   ControlStatusSetRowModel,
 } from '../../models/compliance-status.models';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
+import {ComplianceOfficeRegistrationDialogComponent} from '../office-registration-dialog/office-registration-dialog.component';
 import {ComplianceStatusPageComponent} from './status-page.component';
 
 function numbers(extra: Partial<ControlStatusNumbers> = {}): ControlStatusNumbers {
@@ -173,4 +175,53 @@ describe('ComplianceStatusPageComponent', () => {
     expect(service.getSet).toHaveBeenLastCalledWith(1, '2025-01-01', '2025-12-31');
     expect(q('#complianceStatusRoundsPanel')).toBeNull();
   });
+
+  it('opens Udfør fra kontoret from a round\'s red chip, then reloads the set and the panel and shows the follow-ups and warnings',
+    async () => {
+      const round = {
+        complianceId: 501, date: '2026-12-06', due: true, done: false, doneDate: null, workerInitials: null,
+        registeredByOffice: false, registeredByName: null, deviations: [], remindOn: null, canRegister: true,
+      };
+      service.getRounds.mockReturnValue(of({success: true, message: '', model: {...structuredClone(ROUNDS), rounds: [round]}}));
+      let dialogResult: unknown;
+      const dialog = {open: vi.spyOn(TestBed.inject(MatDialog), 'open')
+        .mockImplementation(() => ({afterClosed: () => of(dialogResult)}) as never)};
+      await render();
+      q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
+      detectChanges(fixture);
+      q<HTMLButtonElement>('#complianceStatusDone-21')!.click();
+      detectChanges(fixture);
+
+      // Annuller: nothing is reloaded.
+      dialogResult = undefined;
+      q<HTMLButtonElement>('#complianceStatusRegister-501')!.click();
+      detectChanges(fixture);
+      expect(dialog.open).toHaveBeenCalledWith(ComplianceOfficeRegistrationDialogComponent,
+        expect.objectContaining({data: {complianceId: 501}}));
+      expect(service.getSets).toHaveBeenCalledTimes(1);
+      expect(service.getRounds).toHaveBeenCalledTimes(1);
+      expect(q('#complianceStatusRegistered')).toBeNull();
+
+      dialogResult = {
+        caseId: 9001, followUpTaskIds: [41], alreadyRegistered: false,
+        warnings: ['Opfølgningen kunne ikke oprettes – den oprettes ved næste forsøg'],
+      };
+      q<HTMLButtonElement>('#complianceStatusRegister-501')!.click();
+      detectChanges(fixture);
+      expect(service.getSets).toHaveBeenCalledTimes(2);
+      expect(service.getSet).toHaveBeenLastCalledWith(1, '2026-01-01', '2026-12-20');
+      expect(service.getRounds).toHaveBeenCalledTimes(2);
+      expect(service.getRounds).toHaveBeenLastCalledWith(21, '2026-01-01', '2026-12-20');
+      expect(q('#complianceStatusRoundsPanel')).not.toBeNull();
+      expect(clean(q('#complianceStatusRegistered'))).toBe('#41 Åbn i Adhoc');
+      expect(q('#complianceStatusRegisteredAdhoc-41')).not.toBeNull();
+      expect(all('.complianceStatusRegisteredWarning').map(clean))
+        .toEqual(['Opfølgningen kunne ikke oprettes – den oprettes ved næste forsøg']);
+
+      // Closing the panel takes the notice with it.
+      q<HTMLButtonElement>('#complianceStatusPanelClose')!.click();
+      detectChanges(fixture);
+      expect(q('#complianceStatusRegistered')).toBeNull();
+      expect(q('.complianceStatusRegisteredWarning')).toBeNull();
+    });
 });

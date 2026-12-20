@@ -1,6 +1,8 @@
 import {Component, OnDestroy, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {MatDialog} from '@angular/material/dialog';
 import {MatCard} from '@angular/material/card';
+import {RouterLink} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, Subscription} from 'rxjs';
 import {OperationDataResult} from 'src/app/common/models';
@@ -9,11 +11,17 @@ import {
   ControlStatusControlModel,
   ControlStatusSetModel,
   ControlStatusSetRowModel,
+  ADHOC_TASKS_URL,
 } from '../../models/compliance-status.models';
+import {OfficeRegistrationResultModel} from '../../models/compliance-office-registration.models';
 import {localDateString} from '../../models/compliance-rollouts.models';
 import {complianceErrorText} from '../../services/compliance-errors';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {
+  ComplianceOfficeRegistrationDialogComponent,
+  OfficeRegistrationDialogData,
+} from '../office-registration-dialog/office-registration-dialog.component';
 import {ComplianceStatusRoundsPanelComponent} from '../status-rounds-panel/status-rounds-panel.component';
 import {ComplianceStatusSetTreeComponent} from '../status-set-tree/status-set-tree.component';
 
@@ -44,18 +52,23 @@ export function resolvePeriod(preset: StatusPeriodPreset, today: Date): {from: s
  * "Status": per control set (the server sends locked sets first), Kontroller, Ejendomme, Kontrolpunkter, Udført (bar
  * and n/N), Udført %, Ikke udført and Åbne opf. for the period. A set opens into its tree ("Træ pr. ejendom"), and a
  * control's "Udført" opens its rounds in the side panel. A new period reloads the table and the open set and closes
- * the panel; while the chosen period is not valid the table is empty.
+ * the panel; while the chosen period is not valid the table is empty. A round's red chip in the panel opens "Udfør fra
+ * kontoret"; after a registration the table, the open set and the panel are read again, and the panel shows the
+ * follow-ups made and the server's warnings.
  */
 @Component({
   selector: 'app-compliance-status-page',
   imports: [
-    FormsModule, MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceStatusSetTreeComponent,
+    FormsModule, MatCard, RouterLink, TranslatePipe, ComplianceModuleTabsComponent, ComplianceStatusSetTreeComponent,
     ComplianceStatusRoundsPanelComponent,
   ],
   templateUrl: './status-page.component.html',
 })
 export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceStatusService);
+  private dialog = inject(MatDialog);
+
+  readonly adhocUrl = ADHOC_TASKS_URL;
 
   /** The year "Kalenderår" counts from: this one and the one before. */
   readonly year = new Date().getFullYear();
@@ -69,6 +82,8 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   openSetId: number | null = null;
   openSet: ControlStatusSetModel | null = null;
   rounds: ControlRoundsModel | null = null;
+  /** The last registration from the office, shown above the panel until it closes. */
+  registration: OfficeRegistrationResultModel | null = null;
   error: string | null = null;
 
   // The newest request of each kind wins: an older answer must not overwrite a newer period's numbers.
@@ -109,6 +124,10 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
 
   reload(): void {
     this.closeRounds();
+    this.loadSets();
+  }
+
+  private loadSets(): void {
     if (!this.validPeriod) {
       this.setsSub?.unsubscribe();
       this.setSub?.unsubscribe();
@@ -142,19 +161,42 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   }
 
   openRounds(control: ControlStatusControlModel): void {
-    this.roundsSub = this.load(this.roundsSub, this.service.getRounds(control.linkId, this.from, this.to),
-      rounds => (this.rounds = rounds));
+    this.loadRounds(control.linkId);
   }
 
   closeRounds(): void {
     this.roundsSub?.unsubscribe();
     this.rounds = null;
+    this.registration = null;
+  }
+
+  /** "Udfør fra kontoret" for one round of the open panel; a registration reloads the numbers and the panel. */
+  registerFromOffice(complianceId: number): void {
+    const linkId = this.rounds?.linkId;
+    const data: OfficeRegistrationDialogData = {complianceId};
+    this.dialog.open<ComplianceOfficeRegistrationDialogComponent, OfficeRegistrationDialogData,
+      OfficeRegistrationResultModel>(ComplianceOfficeRegistrationDialogComponent, {data, minWidth: 560, maxWidth: '95vw'})
+      .afterClosed().subscribe(result => {
+        if (!result) {
+          return;
+        }
+        this.loadSets();
+        if (linkId != null) {
+          this.loadRounds(linkId);
+        }
+        this.registration = result;
+      });
   }
 
   private closeSet(): void {
     this.setSub?.unsubscribe();
     this.openSetId = null;
     this.openSet = null;
+  }
+
+  private loadRounds(linkId: number): void {
+    this.roundsSub = this.load(this.roundsSub, this.service.getRounds(linkId, this.from, this.to),
+      rounds => (this.rounds = rounds));
   }
 
   private loadSet(setId: number): void {
