@@ -333,9 +333,12 @@ export async function expectPartThreeStatus(request: APIRequestContext, token: s
 /**
  * The module's URL by `history.pushState` and the router's popstate, inside the running app (as part 2's non-admin
  * test explains: the host's IsAdminGuard cancels the navigation and the router puts back the URL of the page the user
- * was on). Expects the sidebar to be shown.
+ * was on). Expects the sidebar to be shown. The starting URL is recorded only once the sign-in redirect has ended, at
+ * `landingPath` (the user's redirectLink): the sidebar can render before that navigation has finished.
  */
-export async function expectRefusedByRouter(page: Page, path: string): Promise<void> {
+export async function expectRefusedByRouter(page: Page, path: string,
+  landingPath = '/plugins/backend-configuration-pn/files'): Promise<void> {
+  await page.waitForURL(url => url.pathname === landingPath, { timeout: UI_TIMEOUT });
   const landing = page.url();
   expect(new URL(landing).pathname, 'the user starts on a page outside the module').not.toContain('/compliance-module');
   await page.evaluate(target => {
