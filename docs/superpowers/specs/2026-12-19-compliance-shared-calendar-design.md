@@ -170,7 +170,7 @@ the request's Host header is not trusted. The controller never logs the header.
 5. Lookup: one query on the unique index with `RevokedAt` null, `ExpiresAt` null or on or after today, the row not removed
    and its property live, all in one `WHERE`. Unknown, withdrawn, expired, deleted property: the same empty 404. No
    clean-up hook is needed for a deleted property.
-6. Cache: the computed answer is kept 60 seconds per (code, range) *(our call)*, and evicted when the property's sets
+6. Cache: the computed answer is kept 60 seconds per (property, language, range) *(our call)*, and evicted when the property's sets
    are saved. Withdraw and "Nyt link" need no eviction: the lookup runs before the cache, so a dead code never
    reaches it.
 7. Reader with the link's property and language.

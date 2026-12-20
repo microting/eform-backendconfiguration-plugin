@@ -1,7 +1,20 @@
 #nullable enable
 namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
+using System.Net;
+using System.Reflection;
+using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
+using BackendConfiguration.Pn.Services.ComplianceSharedCalendar;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
 using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
 using BackendConfiguration.Pn.Infrastructure.Models.CompliancePlanning;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
@@ -192,6 +205,92 @@ public abstract class SharedCalendarTestBase : ComplianceRolloutTestBase
         await db.SaveChangesAsync();
         return new SeededRound(compliance.Id, sdkCase.Id);
     }
+
+    // ------------------------------------------------------------------ the public endpoint (p5s2)
+
+    /// <summary>What the public endpoint answered: status, body (camelCase JSON, empty for an error) and headers.</summary>
+    protected sealed record PublicAnswer(int Status, string Body, IReadOnlyDictionary<string, string> Headers);
+
+    /// <summary>The address of the client that sends <see cref="GetPublicAsync"/>'s requests (no proxy).</summary>
+    protected const string ClientIp = "203.0.113.10";
+
+    /// <summary>The User-Agent every <see cref="GetPublicAsync"/> sends: proof that a request's headers are seen.</summary>
+    protected const string ProbeUserAgent = "shared-calendar-probe";
+
+    /// <summary>The request of the last <see cref="GetPublicAsync"/>, as the controller left it.</summary>
+    protected HttpContext LastPublicRequest = null!;
+
+    /// <summary>Called just before the action runs (after the switch filter).</summary>
+    protected Action? BeforePublicAction;
+
+    [TearDown]
+    public void NoPublicHook() => BeforePublicAction = null;
+
+    /// <summary>A share link of the property, made by the fixture's admin; its code.</summary>
+    protected async Task<string> CreateLinkAsync(string? expiresAt = null, int? propertyId = null)
+    {
+        var created = await RequestAsync((SharedCalendarService x) => x.CreateLinkAsync(propertyId ?? PropertyId,
+            new SharedCalendarLinkCreateModel { ExpiresAt = expiresAt }, CancellationToken.None));
+        Assert.That(created.Success, Is.True, created.Message);
+        return created.Model.Code;
+    }
+
+    /// <summary>
+    /// One anonymous request as MVC runs it: <paramref name="code"/> in the <c>X-Calendar-Code</c> header (bound as
+    /// <c>[FromHeader]</c> binds it), the controller's own filter, then <see cref="ComplianceModuleFilter"/>, then
+    /// the action. A new scope, no user. <paramref name="query"/> is the raw query string ("?a=b"), not bound.
+    /// </summary>
+    protected Task<PublicAnswer> GetPublicAsync(string? code, string? from, string? to, string? query = null,
+        string ip = ClientIp, string? forwardedFor = null) =>
+        RequestAsync(async (IServiceProvider services) =>
+        {
+            var http = new DefaultHttpContext { RequestServices = services };
+            http.Connection.RemoteIpAddress = IPAddress.Parse(ip);
+            http.Request.Headers.UserAgent = ProbeUserAgent;
+            if (code != null) http.Request.Headers[PublicSharedCalendarController.CodeHeader] = code;
+            if (forwardedFor != null) http.Request.Headers["X-Forwarded-For"] = forwardedFor;
+            if (query != null) http.Request.QueryString = new QueryString(query);
+            LastPublicRequest = http;
+
+            var type = typeof(PublicSharedCalendarController);
+            var actionContext = new ActionContext(http, new RouteData(), new ControllerActionDescriptor
+            {
+                MethodInfo = type.GetMethod(nameof(PublicSharedCalendarController.Get))!,
+                ControllerTypeInfo = type.GetTypeInfo()
+            });
+            var controller = ActivatorUtilities.CreateInstance<PublicSharedCalendarController>(services);
+            controller.ControllerContext = new ControllerContext(actionContext);
+            var header = http.Request.Headers[PublicSharedCalendarController.CodeHeader];
+            string? bound = header.Count > 0 ? header.ToString() : null;
+            var executing = new ActionExecutingContext(actionContext, new List<IFilterMetadata>(),
+                new Dictionary<string, object?> { ["code"] = bound, ["from"] = from, ["to"] = to }, controller);
+            var filter = new ComplianceModuleFilter(services.GetRequiredService<BackendConfigurationPnDbContext>());
+
+            IActionResult? result = null;
+            await controller.OnActionExecutionAsync(executing, async () =>
+            {
+                await filter.OnActionExecutionAsync(executing, async () =>
+                {
+                    BeforePublicAction?.Invoke();
+                    result = await controller.Get(bound, from, to);
+                    return new ActionExecutedContext(executing, new List<IFilterMetadata>(), controller)
+                        { Result = result };
+                });
+                result ??= executing.Result;
+                return new ActionExecutedContext(executing, new List<IFilterMetadata>(), controller)
+                    { Result = result };
+            });
+
+            var (status, body) = result switch
+            {
+                OkObjectResult ok => (200, JsonConvert.SerializeObject(ok.Value,
+                    new JsonSerializerSettings { ContractResolver = new CamelCasePropertyNamesContractResolver() })),
+                StatusCodeResult plain => (plain.StatusCode, ""),
+                _ => throw new AssertionException($"unexpected result {result?.GetType().Name ?? "null"}")
+            };
+            return new PublicAnswer(status, body,
+                http.Response.Headers.ToDictionary(x => x.Key, x => x.Value.ToString(), StringComparer.OrdinalIgnoreCase));
+        });
 
     /// <summary>Drags the round of a task on <paramref name="from"/> to <paramref name="to"/> ("only this one").</summary>
     protected async Task MoveRoundAsync(int areaRulePlanningId, DateTime from, DateTime to)

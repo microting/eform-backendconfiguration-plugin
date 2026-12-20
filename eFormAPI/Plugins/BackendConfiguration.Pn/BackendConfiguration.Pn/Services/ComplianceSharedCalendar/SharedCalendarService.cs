@@ -245,7 +245,8 @@ public sealed class SharedCalendarService(
             return result;
         });
 
-    private DateOnly Today() =>
+    /// <summary>The Copenhagen date of the clock, as the reader and the lookup count days.</summary>
+    internal DateOnly Today() =>
         DateOnly.FromDateTime(ComplianceFutureTaskGuard.TodayInCopenhagen(clock.GetUtcNow().UtcDateTime));
 
     private static DateTime ToUtcDay(DateOnly day) =>
