@@ -16,6 +16,7 @@ import {
 import {OfficeRegistrationResultModel} from '../../models/compliance-office-registration.models';
 import {localDateString} from '../../models/compliance-rollouts.models';
 import {complianceErrorText, requireAnswer} from '../../services/compliance-errors';
+import {complianceErrorMessage} from '../../services/compliance-templates.service';
 import {ComplianceOfficeRegistrationService} from '../../services/compliance-office-registration.service';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
@@ -25,6 +26,12 @@ import {
 } from '../office-registration-dialog/office-registration-dialog.component';
 import {ComplianceStatusRoundsPanelComponent} from '../status-rounds-panel/status-rounds-panel.component';
 import {ComplianceStatusSetTreeComponent} from '../status-set-tree/status-set-tree.component';
+
+/** Shown when one of the page's reads fails without a reason of its own (or never answers). */
+export const STATUS_LOAD_ERROR = 'Compliance module: Status could not be loaded';
+
+/** The page's three reads: the table, the open set and the side panel. */
+type StatusRead = 'sets' | 'set' | 'rounds';
 
 export type StatusPeriodPreset = 'ytd' | 'thisYear' | 'lastYear' | 'custom';
 
@@ -96,6 +103,8 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   private setSub?: Subscription;
   private roundsSub?: Subscription;
   private retrySub?: Subscription;
+  /** The read whose failure `error` shows, or null when it shows something else (or nothing). */
+  private errorFrom: StatusRead | null = null;
 
   ngOnInit(): void {
     this.setPreset('ytd');
@@ -141,10 +150,10 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
       this.sets = [];
       this.openSet = null;
       this.loaded = false;
-      this.error = null;
+      this.clearError();
       return;
     }
-    this.setsSub = this.load(this.setsSub, this.service.getSets(this.from, this.to), sets => {
+    this.setsSub = this.load('sets', this.setsSub, this.service.getSets(this.from, this.to), sets => {
       this.sets = sets ?? [];
       if (this.openSetId != null && !this.sets.some(s => s.setId === this.openSetId)) {
         this.closeSet();
@@ -200,7 +209,7 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
     }
     const linkId = this.rounds?.linkId;
     this.retryingId = complianceId;
-    this.error = null;
+    this.clearError();
     this.retrySub = this.injector.get(ComplianceOfficeRegistrationService).retryFollowUps(complianceId)
       .pipe(requireAnswer(), finalize(() => (this.retryingId = null)))
       .subscribe({
@@ -225,6 +234,11 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
     this.registration = result;
   }
 
+  private clearError(): void {
+    this.error = null;
+    this.errorFrom = null;
+  }
+
   private closeSet(): void {
     this.setSub?.unsubscribe();
     this.openSetId = null;
@@ -232,31 +246,39 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   }
 
   private loadRounds(linkId: number): void {
-    this.roundsSub = this.load(this.roundsSub, this.service.getRounds(linkId, this.from, this.to),
+    this.roundsSub = this.load('rounds', this.roundsSub, this.service.getRounds(linkId, this.from, this.to),
       rounds => (this.rounds = rounds));
   }
 
   private loadSet(setId: number): void {
-    this.setSub = this.load(this.setSub, this.service.getSet(setId, this.from, this.to), set => (this.openSet = set));
+    this.setSub = this.load('set', this.setSub, this.service.getSet(setId, this.from, this.to), set => (this.openSet = set));
   }
 
   /**
-   * One read: drops the previous one of its kind, hands a successful answer's model to `apply` and clears the error;
-   * a refusal or a failed call shows the server's reason.
+   * One read: drops the previous one of its kind and hands a successful answer's model to `apply`. A refusal, a
+   * failed call or no answer at all (the host's interceptor completes a 404, 409 or 5xx without a value: a control
+   * closed since the table was read) shows the server's reason or STATUS_LOAD_ERROR. A success clears the error
+   * unless another kind of read failed, so a failed read is not hidden by the reads beside it answering later.
    */
-  private load<T>(previous: Subscription | undefined, source: Observable<OperationDataResult<T>>,
+  private load<T>(kind: StatusRead, previous: Subscription | undefined, source: Observable<OperationDataResult<T>>,
                   apply: (model: T) => void): Subscription {
     previous?.unsubscribe();
-    return source.subscribe({
+    const fail = (error: unknown) => {
+      this.error = complianceErrorMessage(error) ?? STATUS_LOAD_ERROR;
+      this.errorFrom = kind;
+    };
+    return source.pipe(requireAnswer()).subscribe({
       next: result => {
-        if (result?.success) {
-          this.error = null;
-          apply(result.model);
-        } else {
-          this.error = complianceErrorText(result);
+        if (!result?.success) {
+          fail(result);
+          return;
         }
+        if (this.errorFrom == null || this.errorFrom === kind) {
+          this.clearError();
+        }
+        apply(result.model);
       },
-      error: e => (this.error = complianceErrorText(e)),
+      error: fail,
     });
   }
 }

@@ -9,7 +9,7 @@ import {ControlRoundsModel, ControlStatusSetModel, ControlStatusSetRowModel} fro
 import {ComplianceOfficeRegistrationService} from '../../services/compliance-office-registration.service';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
 import {COMPLIANCE_GENERIC_ERROR} from '../../services/compliance-templates.service';
-import {ComplianceStatusPageComponent} from './status-page.component';
+import {ComplianceStatusPageComponent, STATUS_LOAD_ERROR} from './status-page.component';
 
 const NUMBERS = {done: 1, due: 1, percent: 100, notDone: 0, openFollowUps: 0, controlPoints: 1};
 
@@ -40,7 +40,7 @@ const ROUNDS: ControlRoundsModel = {
 
 const WARNING = 'Opfølgningen kunne ikke oprettes – den oprettes ved næste forsøg';
 
-describe('ComplianceStatusPageComponent – Opret opfølgninger igen', () => {
+describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed reads', () => {
   let fixture: ComponentFixture<ComplianceStatusPageComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let office: {retryFollowUps: ReturnType<typeof vi.fn>};
@@ -151,5 +151,63 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen', () => {
     expect(clean(q('#complianceStatusError'))).toBe('Prøv igen om lidt');
     expect(retryButton()!.disabled).toBe(false);
     expect(service.getRounds).toHaveBeenCalledTimes(1);
+  });
+  // ------------------------------------------------------------------ a read without an answer
+  // The host's HttpErrorInterceptor retries a 404, 409 or 5xx and then completes without a value (EMPTY).
+
+  it('shows the error, not an empty table, when the first read of the sets never answers', async () => {
+    service.getSets.mockReturnValue(EMPTY);
+    fixture = TestBed.createComponent(ComplianceStatusPageComponent);
+    detectChanges(fixture);
+    await fixture.whenStable();
+    detectChanges(fixture);
+
+    expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);
+    expect(q('#complianceStatusEmpty')).toBeNull();
+    expect(all('#complianceStatusTable tr[data-set-id]')).toEqual([]);
+  });
+
+  it('gives feedback when "Udført" opens a control that has since closed (its rounds never answer)', async () => {
+    fixture = TestBed.createComponent(ComplianceStatusPageComponent);
+    detectChanges(fixture);
+    await fixture.whenStable();
+    detectChanges(fixture);
+    q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
+    detectChanges(fixture);
+    service.getRounds.mockReturnValue(EMPTY);
+
+    q<HTMLButtonElement>('#complianceStatusDone-21')!.click();
+    detectChanges(fixture);
+
+    expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);
+    expect(q('#complianceStatusRoundsPanel')).toBeNull();
+  });
+
+  it('says so when the reload after a retry fails, even when the other reads answer after it', async () => {
+    office.retryFollowUps.mockReturnValue(of({success: true, message: '', model: {
+      caseId: 9001, followUpTaskIds: [41], alreadyRegistered: true, warnings: [],
+    }}));
+    await openPanel();
+    const sets = new Subject<unknown>();
+    const set = new Subject<unknown>();
+    service.getSets.mockReturnValue(sets);
+    service.getSet.mockReturnValue(set);
+    service.getRounds.mockReturnValue(EMPTY);
+
+    retryButton()!.click();
+    detectChanges(fixture);
+    expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);
+
+    // The table and the open set answer after the panel's read failed: the failure stays shown.
+    sets.next({success: true, message: '', model: structuredClone(SETS)});
+    set.next({success: true, message: '', model: structuredClone(SET)});
+    detectChanges(fixture);
+    expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);
+
+    // The failed read answering again clears it.
+    service.getRounds.mockReturnValue(of({success: true, message: '', model: structuredClone(ROUNDS)}));
+    q<HTMLButtonElement>('#complianceStatusDone-21')!.click();
+    detectChanges(fixture);
+    expect(q('#complianceStatusError')).toBeNull();
   });
 });

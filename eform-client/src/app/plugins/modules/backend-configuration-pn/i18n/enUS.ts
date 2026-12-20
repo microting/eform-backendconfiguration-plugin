@@ -2012,6 +2012,7 @@ export const enUS= {
   'Compliance module: Registered as done by the chosen worker on the chosen date. External reports show only the initials of the worker.': 'Registered as done by the chosen worker on the chosen date. External reports show only the initials of the worker.',
   'Compliance module: The round is already registered': 'The round is already registered',
   'Compliance module: Enter a number': 'Enter a number',
+  'Compliance module: Status could not be loaded': 'The status could not be loaded',
   'Compliance module: The round could not be loaded': 'The round could not be loaded',
   EformDiagnosticsCase: 'eForm in the case',
   EformDiagnosticsTask: 'Task',

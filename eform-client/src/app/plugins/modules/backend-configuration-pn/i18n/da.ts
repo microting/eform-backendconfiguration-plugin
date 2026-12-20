@@ -1910,6 +1910,7 @@ export const da = {
   'Compliance module: Registered as done by the chosen worker on the chosen date. External reports show only the initials of the worker.': 'Registreres som udført af den valgte medarbejder på den valgte dato. Eksterne rapporter viser kun medarbejderens initialer.',
   'Compliance module: The round is already registered': 'Runden er allerede registreret',
   'Compliance module: Enter a number': 'Angiv et tal',
+  'Compliance module: Status could not be loaded': 'Status kunne ikke hentes',
   'Compliance module: The round could not be loaded': 'Runden kunne ikke hentes',
   EformDiagnosticsCase: 'eForm i sagen',
   EformDiagnosticsTask: 'Opgave',

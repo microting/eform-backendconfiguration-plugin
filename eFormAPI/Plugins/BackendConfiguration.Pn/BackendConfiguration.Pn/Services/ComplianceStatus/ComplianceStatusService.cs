@@ -56,9 +56,9 @@ internal sealed class ComplianceStatusService(
                 .GetRequiredService<IBackendConfigurationComplianceReportService>());
 
     /// <summary>
-    /// Whether the office may register the round at all (shared with "Udfør fra kontoret", F5): the control is not
-    /// closed or deleted outside, the round has a deployed case and its Compliance row is live, and its deadline is
-    /// not after today.
+    /// Whether the office may register the round at all: the control is not closed or deleted outside, the round has
+    /// a deployed case and its Compliance row is live, and its deadline is not after today. "Udfør fra kontoret"
+    /// refuses the same rounds, so the red chip never offers a registration the server would then refuse.
     /// </summary>
     internal static bool MayRegister(ControlEffectiveState state, bool caseDeployed, bool complianceLive,
         DateTime deadline, DateTime today) =>

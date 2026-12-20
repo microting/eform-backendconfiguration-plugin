@@ -2674,7 +2674,7 @@ public class BackendConfigurationComplianceReportService(
     /// Compliance page, so #1371 (done by another worker), #1325 (hidden overdue) and the removed-row rules agree with
     /// it. The window is widened at both ends before the deadline cut: the start by
     /// <see cref="CompletedLogPlacement.DeadlineReachDays"/>, because phase C places a completed round on its done
-    /// date and drops one done before the window (a January round done on 30 December, Review Focus 1); the end to
+    /// date and drops one done before the window, so a January round done on 30 December would otherwise be lost; the end to
     /// today, so a round done after the period is found. No projection, no on-demand completions.
     /// </summary>
     internal async Task<IReadOnlyList<Infrastructure.Models.ComplianceStatus.ControlRound>> ReadControlRoundsAsync(

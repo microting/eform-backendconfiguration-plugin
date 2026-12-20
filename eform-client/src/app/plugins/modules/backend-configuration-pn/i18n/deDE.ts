@@ -1928,6 +1928,7 @@ export const deDE = {
   'Compliance module: Registered as done by the chosen worker on the chosen date. External reports show only the initials of the worker.': 'Wird als vom gewählten Mitarbeiter am gewählten Datum erledigt registriert. Externe Berichte zeigen nur die Initialen des Mitarbeiters.',
   'Compliance module: The round is already registered': 'Die Durchführung ist bereits registriert',
   'Compliance module: Enter a number': 'Geben Sie eine Zahl ein',
+  'Compliance module: Status could not be loaded': 'Der Status konnte nicht geladen werden',
   'Compliance module: The round could not be loaded': 'Die Durchführung konnte nicht geladen werden',
   EformDiagnosticsCase: 'eForm im Fall',
   EformDiagnosticsTask: 'Aufgabe',

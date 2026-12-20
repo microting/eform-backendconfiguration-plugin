@@ -1631,6 +1631,7 @@ export const ukUA = {
   'Compliance module: Registered as done by the chosen worker on the chosen date. External reports show only the initials of the worker.': 'Реєструється як виконане вибраним працівником у вибрану дату. Зовнішні звіти показують лише ініціали працівника.',
   'Compliance module: The round is already registered': 'Виконання вже зареєстровано',
   'Compliance module: Enter a number': 'Введіть число',
+  'Compliance module: Status could not be loaded': 'Не вдалося завантажити статус',
   'Compliance module: The round could not be loaded': 'Не вдалося завантажити виконання',
   EformDiagnosticsCase: 'eForm у справі',
   EformDiagnosticsTask: 'Завдання',
