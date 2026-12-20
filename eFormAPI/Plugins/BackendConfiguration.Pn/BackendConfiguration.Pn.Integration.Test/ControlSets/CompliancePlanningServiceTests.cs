@@ -224,8 +224,9 @@ public class CompliancePlanningServiceTests : ComplianceRolloutTestBase
     {
         var control = await ControlAsync("Startes");
         var before = await TaskAsync(control.TaskId);
-        var start = Today.AddDays(3);
-        Assert.That(before.StartDate, Is.Not.EqualTo(start), "the test moves the date");
+        // The rollout seeds the task's start date as the next Wednesday on or after today (0-6 days out), so a
+        // fixed offset from today can coincide with it. One day after the seeded date always moves it, and is never past.
+        var start = DateTime.SpecifyKind(before.StartDate!.Value.Date.AddDays(1), DateTimeKind.Utc);
 
         var result = await ActOneAsync(ControlPlanningAction.Start, control.LinkId, start);
 
