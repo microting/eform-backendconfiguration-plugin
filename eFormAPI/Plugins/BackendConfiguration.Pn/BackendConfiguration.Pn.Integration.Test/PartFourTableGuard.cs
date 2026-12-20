@@ -13,8 +13,11 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 /// <c>ControlFollowUp</c>), so a <c>StatusBaseline</c> fixture, which records what a tenant with the switch off sees,
 /// is never exempt. Schema DDL from migrations (CREATE or DROP TABLE, CREATE or DROP INDEX, ALTER TABLE without a SELECT,
 /// and plain statements on <c>__EFMigrationsHistory</c> that name no part 4 table) is not tenant access; a command is
-/// exempt only if EVERY statement in it is such DDL. At the end of the run it fails with the offending tests and
-/// statements.
+/// exempt only if EVERY statement in it is such DDL. Part 3's baseline fixtures (class name starting with
+/// <c>ControlSetsBaseline</c>) snapshot every table of the model before and after a property delete to diff the rows;
+/// those unfiltered whole-table reads (<c>SELECT ... FROM `T` AS `x`</c> and nothing after) are test harness, not
+/// tenant access, and are exempt, while any other statement of those fixtures on a part 4 table is still reported.
+/// At the end of the run it fails with the offending tests and statements.
 /// </summary>
 [SetUpFixture]
 public sealed class PartFourTableGuard
@@ -22,6 +25,8 @@ public sealed class PartFourTableGuard
     private const string CommandExecuting = "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting";
 
     private static readonly string[] PartFourPrefixes = ["ComplianceStatus", "OfficeRegistration", "ControlFollowUp"];
+
+    private const string PartThreeBaselinePrefix = "ControlSetsBaseline";
 
     private static readonly Regex NewTable = new(
         @"(?<![A-Za-z0-9_])(ControlRuleHits|ControlRuleHitVersions"
@@ -44,6 +49,11 @@ public sealed class PartFourTableGuard
         @"^(\s+|--(?=\s|$)[^\n]*(\n|$)|#[^\n]*(\n|$)|/\*(?!!).*?\*/)+",
         RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.Compiled);
 
+    private static readonly Regex WholeTableSnapshot = new(
+        @"^SELECT\s(?:(?!\bFROM\b)[^;])*\bFROM\s+`(ControlRuleHits|ControlRuleHitVersions"
+        + @"|ControlOfficeRegistrations|ControlOfficeRegistrationVersions)`\s+AS\s+`[A-Za-z0-9_]+`\s*;?\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly ConcurrentQueue<Offence> Found = new();
     private static IDisposable? _allListeners;
 
@@ -63,24 +73,29 @@ public sealed class PartFourTableGuard
             + string.Join("\n", offences.Select(x => $"- {x.TestClass}.{x.TestName}: {x.Statement}")));
     }
 
-    /// <summary>Whether a statement of the given test (the full name of its fixture) is one the guard reports.</summary>
-    private static bool IsOffence(string commandText, string? testClass)
+    /// <summary>Whether a statement of the given test (the full name of its fixture) is one the guard reports. Internal so a test can pin the rules.</summary>
+    internal static bool IsOffence(string commandText, string? testClass)
     {
         if (!NewTable.IsMatch(commandText)) return false;
         if (commandText.Split(';').All(IsSchemaStatement)) return false;
         testClass ??= "";
         var name = testClass[(testClass.LastIndexOf('.') + 1)..];
+        if (name.StartsWith(PartThreeBaselinePrefix, StringComparison.Ordinal)
+            && WholeTableSnapshot.IsMatch(StatementBody(commandText))) return false;
         return !PartFourPrefixes.Any(x => name.StartsWith(x, StringComparison.Ordinal));
     }
 
     /// <summary>A statement that is empty, migration-history bookkeeping, or schema DDL.</summary>
     private static bool IsSchemaStatement(string statement)
     {
-        var body = LeadingNoise.Replace(statement, "").TrimEnd();
+        var body = StatementBody(statement);
         if (body.Length == 0) return true;
         if (HistoryStatement.IsMatch(body)) return !NewTable.IsMatch(body);
         return SchemaDdl.IsMatch(body) && !SelectKeyword.IsMatch(body);
     }
+
+    /// <summary>A statement without its leading whitespace and comments, and without trailing whitespace.</summary>
+    private static string StatementBody(string s) => LeadingNoise.Replace(s, "").TrimEnd();
 
     private static void Observe(string commandText)
     {
