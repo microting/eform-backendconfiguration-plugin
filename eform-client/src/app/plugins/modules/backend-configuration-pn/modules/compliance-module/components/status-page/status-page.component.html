@@ -1,0 +1,69 @@
+<mat-card class="eform-sub-header status-sub-header d-flex flex-column gap-12 mb-3 p-3">
+  <div class="d-flex flex-row flex-wrap align-items-end gap-12">
+    <h2 class="status-title d-flex align-items-center gap-12">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="complianceStatusTitle">{{ 'Compliance module: Status' | translate }}</span>
+    </h2>
+    <div class="d-flex flex-wrap align-items-end gap-12 ml-auto">
+      <div class="field">
+        <label for="complianceStatusPeriod">{{ 'Compliance module: Period' | translate }}</label>
+        <select id="complianceStatusPeriod" [ngModel]="preset" (ngModelChange)="setPreset($event)">
+          <option value="ytd">{{ 'Compliance module: Year to date' | translate }}</option>
+          <option value="thisYear">{{ 'Compliance module: Calendar year {{year}}' | translate: {year: year} }}</option>
+          <option value="lastYear">{{ 'Compliance module: Calendar year {{year}}' | translate: {year: year - 1} }}</option>
+          <option value="custom">{{ 'Compliance module: Custom period' | translate }}</option>
+        </select>
+      </div>
+      @if (preset === 'custom') {
+        <div class="field">
+          <label for="complianceStatusFrom">{{ 'Compliance module: From' | translate }}</label>
+          <input type="date" id="complianceStatusFrom" [ngModel]="from" (ngModelChange)="setDate('from', $event)">
+        </div>
+        <div class="field">
+          <label for="complianceStatusTo">{{ 'Compliance module: To' | translate }}</label>
+          <input type="date" id="complianceStatusTo" [ngModel]="to" (ngModelChange)="setDate('to', $event)">
+        </div>
+      }
+    </div>
+  </div>
+  <app-compliance-module-tabs active="status"></app-compliance-module-tabs>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceStatusError">{{ error | translate }}</div>
+}
+
+<div class="status-layout">
+  <div class="table-scroll">
+    <table class="table status-table" id="complianceStatusTable">
+      <thead>
+        <tr>
+          <th>{{ 'Compliance module: Controls' | translate }}</th>
+          <th>{{ 'Compliance module: Properties' | translate }}</th>
+          <th>{{ 'Compliance module: Control points' | translate }}</th>
+          <th>{{ 'Compliance module: Done' | translate }}</th>
+          <th>{{ 'Compliance module: Done %' | translate }}</th>
+          <th>{{ 'Compliance module: Not done' | translate }}</th>
+          <th>{{ 'Compliance module: Open follow-ups' | translate }}</th>
+        </tr>
+      </thead>
+      @for (set of sets; track set.setId) {
+        <tbody app-compliance-status-set-tree [row]="set" [open]="openSetId === set.setId"
+               [tree]="openSetId === set.setId ? openSet : null"
+               (toggle)="toggleSet(set)" (openRounds)="openRounds($event)"></tbody>
+      } @empty {
+        @if (loaded) {
+          <tbody>
+            <tr><td colspan="7" class="helper-text" id="complianceStatusEmpty">{{ 'Compliance module: No sets' | translate }}</td></tr>
+          </tbody>
+        }
+      }
+    </table>
+  </div>
+  @if (rounds) {
+    <mat-card class="status-panel-card p-3">
+      <app-compliance-status-rounds-panel id="complianceStatusRoundsPanel" [rounds]="rounds"
+                                          (closed)="closeRounds()"></app-compliance-status-rounds-panel>
+    </mat-card>
+  }
+</div>

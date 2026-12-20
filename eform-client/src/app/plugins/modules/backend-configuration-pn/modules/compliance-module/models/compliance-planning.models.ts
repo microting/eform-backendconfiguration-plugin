@@ -2,6 +2,13 @@
  * TypeScript mirrors of the "Planlægning" API (Infrastructure/Models/CompliancePlanning/CompliancePlanningModels.cs),
  * camelCase as the host serialises them. Enums travel as their numbers.
  */
+import {serverDate} from './compliance-rollouts.models';
+
+/** A row's start date (text or the interceptor's Date) as "06-01-2027", with no time zone shift; "—" for none. */
+export function formatStartDate(value: string | Date | null): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(serverDate(value));
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : '—';
+}
 
 /** CompliancePlanningModels.cs ControlPlanningAction. */
 export enum ControlPlanningAction {
