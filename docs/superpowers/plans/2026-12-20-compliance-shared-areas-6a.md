@@ -98,7 +98,7 @@ Every existing rule stays. The pins are new tests in `INT/ControlSets/NewTableGu
 These are recorded before any part 6 product code. Every later task reproduces them byte for byte through the baseline run.
 
 **Files:**
-- Create: `INT/ControlSets/SharedAreasTestBase.cs`, `INT/ControlSets/PartSixBaselineRecordingTests.cs` (both directly in `ControlSets/`, see "Recordings"), `INT/TestData/PartSixBaseline/*.json`
+- Create: `INT/ControlSets/SharedAreasTestBase.cs`, `INT/ControlSets/PartSixBaselineRecordingTests.cs` (no database reset), `INT/ControlSets/PartSixBaselineLegacyRecordingTests.cs` (fresh database per test), all directly in `ControlSets/` (see "Recordings"), with `LegacyHalebidSeed.cs`, `StatementRecorder.cs` and `RowDump.cs` beside them; `INT/TestData/PartSixBaseline/*.json`
 
 **Interfaces:**
 - Consumes: `ControlSetsTestBase` (its property and area seeding), `ControlSetsRecording.AssertAsync(JsonNode?, folder, name)`, `AdhocTestKit`, and the legacy seeding of `BackendConfigurationAreaRulePlanningsServiceHelperTestTailBites` and `…TestSlurryTanks`. That seeding is copied into the base class, not referenced, and those classes are not edited.
@@ -107,18 +107,22 @@ These are recorded before any part 6 product code. Every later task reproduces t
   - `DumpLegacyHalebidAsync(LegacyHalebidSeed) : Task<JsonNode>`: that property's rows of `AreaRules`, `AreaRuleTranslations`, `AreaRulePlannings`, `PlanningSites`, `Compliances` and `AreaProperties`, plus the SDK `Cases` of that check list. All are ordered by id, with timestamps left out.
   - `SeedHalebidPropertyAsync(propertyId)`: enables the new Halebid through `TailBiteSetupService`.
   - `SetSettingAsync(string name, string? value)`.
-  - `StatementRecorder`: a `DbCommandInterceptor` that keeps every command text.
+  - `StatementRecorder`: a `DbCommandInterceptor` that keeps every command's text and its parameters (`name=value`).
 
-- [ ] **Step 1: Write the recordings** (`PartSixBaselineRecordingTests`), all through `ControlSetsRecording.AssertAsync(…, "PartSixBaseline", <name>)`. Switch states: `off` = no setting rows; `sharedOnModuleOff` = `SharedAreasAdhocAndTanksEnabled` is `true` while `ComplianceModuleEnabled` is off. Both states share one recording file per scenario, which is the proof that the setting alone changes nothing.
+- [ ] **Step 1: Write the recordings** (`PartSixBaselineRecordingTests`), all through `ControlSetsRecording.AssertAsync(…, "PartSixBaseline", <name>)`. Switch states: `off` = no setting rows; `sharedOnModuleOff` = `SharedAreasAdhocAndTanksEnabled` is `true` while `ComplianceModuleEnabled` is off; `sharedOnModuleOn` = both on. All states of a scenario share one recording file, which is the proof that the setting alone changes nothing.
 
 ```csharp
+// PartSixBaselineLegacyRecordingTests (fresh database per test)
 Record_LegacyHalebid_Rows
 Record_LegacyHalebid_WithNewHalebidOnSameProperty   // after SeedHalebidPropertyAsync + a stable, a pen and one registration; asserts against the file of Record_LegacyHalebid_Rows
-Record_ComplianceTree(off | on)                     // IComplianceLocationService.GetTreeAsync + GetComplianceLocationsAsync(each kind); this service stays unchanged
+Record_PropertiesList_TailBiteEnabled
+// PartSixBaselineRecordingTests (shared database, a property per test, switches off at SetUp)
+Record_ComplianceTree(off | sharedOnModuleOff | sharedOnModuleOn)   // IComplianceLocationService.GetTreeAsync + GetComplianceLocationsAsync(each kind); this service stays unchanged
 Record_AdhocAreas_RestAndGrpc(off | sharedOnModuleOff)        // ListAreas, create (incl. duplicate skip), rename, delete; AdhocAreas rows
 Record_SlurryTank_CreateRenameDelete(off | sharedOnModuleOff) // area 3 rule rows, translations, planning, tags after each step
-Record_PropertiesList_TailBiteEnabled
-Baseline_AdhocAndTankPaths_NameNoSharedAreaTable_NorTheNewSetting(off | sharedOnModuleOff)   // StatementRecorder over the two recordings above
+// The last two also assert, over the StatementRecorder of their own path (text and parameters): no shared-area table,
+// no SharedAreasAdhocAndTanksEnabled, no PluginConfigurationValues read filtered on BackendConfigurationSettings:SharedAreas….
+// (This replaces the separate Baseline_AdhocAndTankPaths_NameNoSharedAreaTable_NorTheNewSetting test, so each flow runs once per state.)
 ```
 
 - [ ] **Step 2: Record.** Push one CI run with `FIELD_FREQUENCY_REWRITE_RECORDINGS=1` set for the integration job. Take the files from the run's artifact, review them, stage them by name, and push again without the variable. Expected: PASS.

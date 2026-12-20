@@ -1,0 +1,362 @@
+{
+  "1 ListAreas (empty)": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "Success",
+      "Model": [],
+      "Success": true
+    },
+    "AdhocAreas": []
+  },
+  "2 CreateAreas": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "Success",
+      "Model": [
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#1",
+          "Name": "Kontor",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#2",
+          "Name": "Stald 1",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#3",
+          "Name": "Værksted",
+          "PropertyId": "PropertyId#1"
+        }
+      ],
+      "Success": true
+    },
+    "AdhocAreas": [
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#1",
+        "Name": "Stald 1",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#2",
+        "Name": "Kontor",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#3",
+        "Name": "Værksted",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      }
+    ]
+  },
+  "3 CreateAreas (duplicates skipped)": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "Success",
+      "Model": [
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#1",
+          "Name": "Kontor",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#2",
+          "Name": "Stald 1",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#4",
+          "Name": "Vaskehal",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#3",
+          "Name": "Værksted",
+          "PropertyId": "PropertyId#1"
+        }
+      ],
+      "Success": true
+    },
+    "AdhocAreas": [
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#1",
+        "Name": "Stald 1",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#2",
+        "Name": "Kontor",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#3",
+        "Name": "Værksted",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#4",
+        "Name": "Vaskehal",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      }
+    ]
+  },
+  "4 RenameArea": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "Success",
+      "Model": {
+        "$type": "AdhocAreaModel",
+        "Id": "AdhocAreaModel#1",
+        "Name": "Kontor 2",
+        "PropertyId": "PropertyId#1"
+      },
+      "Success": true
+    },
+    "AdhocAreas": [
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#1",
+        "Name": "Stald 1",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#2",
+        "Name": "Kontor 2",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#3",
+        "Name": "Værksted",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#4",
+        "Name": "Vaskehal",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      }
+    ]
+  },
+  "5 DeleteArea": {
+    "Result": {
+      "$type": "OperationResult",
+      "Message": "Success",
+      "Success": true
+    },
+    "AdhocAreas": [
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#1",
+        "Name": "Stald 1",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#2",
+        "Name": "Kontor 2",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#3",
+        "Name": "Værksted",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "removed"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#4",
+        "Name": "Vaskehal",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      }
+    ]
+  },
+  "6 ListAreas": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "Success",
+      "Model": [
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#1",
+          "Name": "Kontor 2",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#2",
+          "Name": "Stald 1",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AdhocAreaModel",
+          "Id": "AdhocAreaModel#4",
+          "Name": "Vaskehal",
+          "PropertyId": "PropertyId#1"
+        }
+      ],
+      "Success": true
+    },
+    "AdhocAreas": [
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#1",
+        "Name": "Stald 1",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#2",
+        "Name": "Kontor 2",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#3",
+        "Name": "Værksted",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "removed"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#4",
+        "Name": "Vaskehal",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      }
+    ]
+  },
+  "7 gRPC ListAreas": {
+    "Result": {
+      "$type": "ListAreasResponse",
+      "Areas": [
+        {
+          "$type": "AreaRef",
+          "Id": "AreaRef#1",
+          "Name": "Kontor 2",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AreaRef",
+          "Id": "AreaRef#2",
+          "Name": "Stald 1",
+          "PropertyId": "PropertyId#1"
+        },
+        {
+          "$type": "AreaRef",
+          "Id": "AreaRef#3",
+          "Name": "Vaskehal",
+          "PropertyId": "PropertyId#1"
+        }
+      ]
+    },
+    "AdhocAreas": [
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#1",
+        "Name": "Stald 1",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#2",
+        "Name": "Kontor 2",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "created"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#3",
+        "Name": "Værksted",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 2,
+        "WorkflowState": "removed"
+      },
+      {
+        "CreatedByUserId": 0,
+        "Id": "AdhocArea#4",
+        "Name": "Vaskehal",
+        "PropertyId": "Property#1",
+        "UpdatedByUserId": 0,
+        "Version": 1,
+        "WorkflowState": "created"
+      }
+    ]
+  }
+}
