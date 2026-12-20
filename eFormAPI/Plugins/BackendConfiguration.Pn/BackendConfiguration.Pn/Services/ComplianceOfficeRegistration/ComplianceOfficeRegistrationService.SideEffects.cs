@@ -58,8 +58,8 @@ internal sealed partial class ComplianceOfficeRegistrationService
     /// <summary>
     /// The registrar and the deviations, in one transaction, tried twice. A second attempt that finds the
     /// registration already stored (the first commit landed, its answer did not) is a success. False when both
-    /// attempts failed: the round stays done, and the deviations go to Sentry and the log so they can be entered by
-    /// hand.
+    /// attempts failed: the round stays done, Sentry and the log get its identifiers (<see cref="RecordFailedFacts"/>),
+    /// and the warning asks the office to make the follow-ups by hand.
     /// </summary>
     private async Task<bool> RecordAsync(int linkId, Compliance compliance, Registrar registrar, string? rawNote,
         IReadOnlyList<OfficeDeviation> deviations)
@@ -129,22 +129,34 @@ internal sealed partial class ComplianceOfficeRegistrationService
                     continue;
                 }
 
-                var lost = string.Join("; ", deviations.Select(d => $"{d.FieldId}: {d.Note}"));
+                // Identifiers only: a note is free text and may name people, so it never reaches Sentry or the log
+                // (the host also sends error logs to Sentry). The office is told to enter the deviations again.
+                var facts = RecordFailedFacts(compliance, userId, deviations);
                 SentrySdk.CaptureException(e, scope =>
                 {
-                    scope.SetExtra("caseId", compliance.MicrotingSdkCaseId);
-                    scope.SetExtra("complianceId", compliance.Id);
-                    scope.SetExtra("registeredByUserId", userId);
-                    scope.SetExtra("deviations", lost);
+                    foreach (var (key, value) in facts)
+                    {
+                        scope.SetExtra(key, value);
+                    }
                 });
                 logger.LogError(e,
                     "The office registration of case {CaseId} (compliance {ComplianceId}) was replied but could not be "
-                    + "recorded; registrar user {UserId}; deviations (field id: note): {Deviations}",
-                    compliance.MicrotingSdkCaseId, compliance.Id, userId, lost);
+                    + "recorded; registrar user {UserId}; deviation field ids: {DeviationFieldIds}",
+                    facts["caseId"], facts["complianceId"], facts["registeredByUserId"], facts["deviationFieldIds"]);
                 return false;
             }
         }
     }
+
+    /// <summary>What Sentry and the log get when the record is lost: identifiers only, never a note or a name.</summary>
+    internal static IReadOnlyDictionary<string, object> RecordFailedFacts(Compliance compliance, int userId,
+        IReadOnlyList<OfficeDeviation> deviations) => new Dictionary<string, object>
+    {
+        ["caseId"] = compliance.MicrotingSdkCaseId,
+        ["complianceId"] = compliance.Id,
+        ["registeredByUserId"] = userId,
+        ["deviationFieldIds"] = string.Join(",", deviations.Select(d => d.FieldId))
+    };
 
     /// <summary>
     /// Makes the follow-up of every office hit of the case that has none yet, then answers with all of them. A

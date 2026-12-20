@@ -36,6 +36,13 @@ public class OfficeRegistrationServiceTests : ComplianceStatusTestBase
 
     private const string Registrar = "Ole Kontor";
 
+    /// <summary>A person named in the office's notes: free text that must never reach Sentry or the log.</summary>
+    private const string PersonInNotes = "Jens Hansen";
+
+    private const string SecretDeviationNote = "Hemmelig note om " + PersonInNotes + " 4711";
+
+    private const string RegistrationNote = "Ringet til " + PersonInNotes;
+
     private static DateTime D(int month, int day) => new(2025, month, day, 0, 0, 0, DateTimeKind.Utc);
 
     private sealed record OfficeControl(int LinkId, int PlanningId, string Name);
@@ -407,8 +414,10 @@ public class OfficeRegistrationServiceTests : ComplianceStatusTestBase
         var fields = await FieldIdsAsync(round.CaseId);
         var attempts = 0;
 
-        var answer = await OfficeAsync(x => x.RegisterAsync(round.ComplianceId,
-                Body(SiteId, D(2, 11), Answer(fields["Aflæst"], "3", deviation: "Utæt")), CancellationToken.None),
+        // Body takes no registration note; it is set on the model.
+        var body = Body(SiteId, D(2, 11), Answer(fields["Aflæst"], "3", deviation: SecretDeviationNote));
+        body.Note = RegistrationNote;
+        var answer = await OfficeAsync(x => x.RegisterAsync(round.ComplianceId, body, CancellationToken.None),
             configure: service => service.BeforeRecord = () =>
             {
                 attempts++;
@@ -426,6 +435,20 @@ public class OfficeRegistrationServiceTests : ComplianceStatusTestBase
         Assert.That(await db.ControlOfficeRegistrations.CountAsync(x => x.MicrotingSdkCaseId == round.CaseId), Is.Zero);
         Assert.That(await db.ControlRuleHits.CountAsync(x => x.ComplianceId == round.ComplianceId), Is.Zero);
         Assert.That(FollowUpCalls, Is.Zero);
+
+        // Observability carries identifiers only: no note, no name, no answer value.
+        var fieldId = fields["Aflæst"];
+        var logged = string.Join("\n", OfficeLog.Entries);
+        Assert.That(logged, Does.Match($@"\bcase {round.CaseId}\b"));
+        Assert.That(logged, Does.Match($@"deviation field ids: {fieldId}\b"), "the field id as its own token");
+        Assert.That(logged, Does.Not.Contain(SecretDeviationNote).And.Not.Contain(RegistrationNote)
+            .And.Not.Contain(PersonInNotes).And.Not.Contain(Registrar));
+        var facts = ComplianceOfficeRegistrationService.RecordFailedFacts(
+            new Compliance { Id = round.ComplianceId, MicrotingSdkCaseId = round.CaseId }, 1,
+            [new OfficeDeviation(fieldId, SecretDeviationNote)]);
+        Assert.That(facts.Keys, Is.EquivalentTo(new[] { "caseId", "complianceId", "registeredByUserId", "deviationFieldIds" }));
+        Assert.That(facts.Values.Select(x => x.ToString()), Has.None.Contains(PersonInNotes));
+        Assert.That(facts["deviationFieldIds"], Is.EqualTo(fieldId.ToString()));
     }
 
     [Test]

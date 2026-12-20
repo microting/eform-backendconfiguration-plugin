@@ -3,6 +3,7 @@
 // of part 4 read ControlTaskLinks.
 namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
@@ -19,6 +20,7 @@ using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.EventDeployService;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
@@ -84,11 +86,15 @@ public abstract class ComplianceStatusTestBase : ComplianceRolloutTestBase
     /// <summary>How many times CreateFollowUp was called (failed calls included).</summary>
     protected int FollowUpCalls;
 
+    /// <summary>What the office registration logged (formatted message and exception text), per test.</summary>
+    private protected readonly CapturingLogger<ComplianceOfficeRegistrationService> OfficeLog = new();
+
     [SetUp]
-    public void FollowUpsWork()
+    public void ResetPerTestState()
     {
         FollowUpsFail = false;
         FollowUpCalls = 0;
+        OfficeLog.Entries.Clear();
     }
 
     /// <summary>
@@ -113,7 +119,23 @@ public abstract class ComplianceStatusTestBase : ComplianceRolloutTestBase
             });
             return adhoc;
         });
+        services.AddSingleton<ILogger<ComplianceOfficeRegistrationService>>(OfficeLog);
         services.AddTransient<IComplianceOfficeRegistrationService, ComplianceOfficeRegistrationService>();
+    }
+
+    /// <summary>A logger that keeps every entry it is given.</summary>
+    private protected sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public ConcurrentQueue<string> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel,
+            EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Enqueue($"{logLevel}: {formatter(state, exception)} {exception}");
     }
 
     /// <summary>
