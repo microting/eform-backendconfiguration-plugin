@@ -10,6 +10,10 @@ import {
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
 import {complianceErrorText} from '../../services/compliance-errors';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {
+  ComplianceSharedCalendarSetsPanelComponent,
+  sharedCalendarSetNames,
+} from '../shared-calendar-sets-panel/shared-calendar-sets-panel.component';
 
 export const SHARED_CALENDARS_LOAD_ERROR = 'Compliance module: The calendars could not be loaded';
 
@@ -20,7 +24,7 @@ export const SHARED_CALENDARS_LOAD_ERROR = 'Compliance module: The calendars cou
  */
 @Component({
   selector: 'app-compliance-shared-calendars-page',
-  imports: [MatCard, TranslatePipe, ComplianceModuleTabsComponent],
+  imports: [MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceSharedCalendarSetsPanelComponent],
   templateUrl: './shared-calendars-page.component.html',
 })
 export class ComplianceSharedCalendarsPageComponent implements OnInit {
@@ -30,6 +34,8 @@ export class ComplianceSharedCalendarsPageComponent implements OnInit {
   rows: SharedCalendarRowModel[] = [];
   loaded = false;
   error: string | null = null;
+  /** The property whose "Opsæt kalender" panel is open under its row. */
+  settingUpId: number | null = null;
 
   ngOnInit(): void {
     this.service.getSharedCalendars().pipe(finalize(() => this.loaded = true)).subscribe({
@@ -51,13 +57,20 @@ export class ComplianceSharedCalendarsPageComponent implements OnInit {
 
   /** The names of the sets the calendar shows, in the answer's order. */
   shownSets(row: SharedCalendarRowModel): string[] {
-    return row.shownSetIds
-      .map(id => row.sets.find(s => s.controlSetId === id)?.name)
-      .filter((name): name is string => !!name);
+    return sharedCalendarSetNames(row, row.shownSetIds);
   }
 
   openCalendar(row: SharedCalendarRowModel): void {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/calendar`, row.propertyId]);
+  }
+
+  toggleSetUp(row: SharedCalendarRowModel): void {
+    this.settingUpId = this.settingUpId === row.propertyId ? null : row.propertyId;
+  }
+
+  /** The saved choice is what the row shows from now on. */
+  onSetsSaved(row: SharedCalendarRowModel, shownSetIds: number[]): void {
+    row.shownSetIds = shownSetIds;
   }
 
   private fail(e: unknown): void {

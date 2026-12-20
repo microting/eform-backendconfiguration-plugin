@@ -45,4 +45,10 @@ export class ComplianceSharedCalendarsService {
   withdrawLink(propertyId: number): Observable<OperationResult> {
     return this.apiBaseService.delete(`${ComplianceSharedCalendarsMethods.SharedCalendars}/${propertyId}/link`);
   }
+
+  /** "Opsæt kalender": the sets the calendar shows (empty = all sets); answers the sets it shows now. */
+  saveSets(propertyId: number, controlSetIds: number[]): Observable<OperationDataResult<number[]>> {
+    return this.apiBaseService.put(`${ComplianceSharedCalendarsMethods.SharedCalendars}/${propertyId}/sets`,
+      {controlSetIds});
+  }
 }

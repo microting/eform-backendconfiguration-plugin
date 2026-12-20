@@ -1,4 +1,4 @@
-import {MonoTypeOperatorFunction, throwIfEmpty} from 'rxjs';
+import {MonoTypeOperatorFunction, OperatorFunction, defaultIfEmpty, map, pipe, throwIfEmpty} from 'rxjs';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from './compliance-templates.service';
 
 /** The HTTP status of a refused call (an HttpErrorResponse), or undefined for any other failure. */
@@ -22,4 +22,20 @@ const NO_ANSWER = Object.freeze({noAnswer: true});
  */
 export function requireAnswer<T>(): MonoTypeOperatorFunction<T> {
   return throwIfEmpty(() => NO_ANSWER);
+}
+
+/**
+ * Lets a successful answer through and throws anything else (a refusal, or no answer at all: the host interceptor
+ * completes a failed call without a value) so one `error` handler shows `complianceErrorText(e, fallback)`.
+ */
+export function requireSuccess<T extends {success?: boolean}>(): OperatorFunction<T, T> {
+  return pipe(
+    defaultIfEmpty(null as T | null),
+    map(result => {
+      if (!result?.success) {
+        throw result;
+      }
+      return result;
+    }),
+  );
 }

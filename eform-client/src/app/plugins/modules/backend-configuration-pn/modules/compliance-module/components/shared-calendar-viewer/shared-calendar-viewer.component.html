@@ -5,7 +5,22 @@
   <span class="helper-text">
     {{ 'Compliance module: Compliance (new)' | translate }} › {{ 'Compliance module: Calendar' | translate }}
   </span>
+  @if (row()) {
+    <button type="button" class="btn-secondary ml-auto" id="complianceSharedCalendarSetUpBtn"
+            [attr.aria-expanded]="settingUp()" (click)="settingUp.set(!settingUp())">
+      {{ 'Compliance module: Set up calendar' | translate }}
+    </button>
+  }
 </div>
+
+@if (settingUp() && row(); as current) {
+  <app-compliance-shared-calendar-sets-panel [row]="current" (saved)="onSetsSaved($event)">
+  </app-compliance-shared-calendar-sets-panel>
+}
+
+@if (rowError(); as message) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarSetsLoadError">{{ message | translate }}</div>
+}
 
 @if (propertyId(); as id) {
   <app-compliance-shared-calendar-link-bar [propertyId]="id"></app-compliance-shared-calendar-link-bar>

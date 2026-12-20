@@ -32,14 +32,17 @@ const ROWS: SharedCalendarRowModel[] = [
 
 describe('ComplianceSharedCalendarsPageComponent', () => {
   let fixture: ComponentFixture<ComplianceSharedCalendarsPageComponent>;
-  let service: {getSharedCalendars: ReturnType<typeof vi.fn>};
+  let service: {getSharedCalendars: ReturnType<typeof vi.fn>; saveSets: ReturnType<typeof vi.fn>};
   let router: {navigate: ReturnType<typeof vi.fn>};
 
   const el = (): HTMLElement => fixture.nativeElement;
   const text = (node: Element | null): string => node!.textContent!.replace(/\s+/g, ' ').trim();
 
   beforeEach(() => {
-    service = {getSharedCalendars: vi.fn(() => of({success: true, message: '', model: structuredClone(ROWS)}))};
+    service = {
+      getSharedCalendars: vi.fn(() => of({success: true, message: '', model: structuredClone(ROWS)})),
+      saveSets: vi.fn(() => of({success: true, message: '', model: [1, 5]})),
+    };
     router = {navigate: vi.fn()};
     TestBed.configureTestingModule({
       imports: [ComplianceSharedCalendarsPageComponent, TranslateModule.forRoot()],
@@ -80,5 +83,27 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
 
     (rows[1].querySelector('#complianceSharedCalendarShow-12') as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/calendar`, 12]);
+  });
+
+  it('opens "Opsæt kalender" under the row and shows the saved choice in the row', () => {
+    detectChanges(fixture);
+
+    (el().querySelector('#complianceSharedCalendarSetUp-11') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    const panelRow = el().querySelector('tr[data-sets-panel-for="11"]')!;
+    expect(panelRow.previousElementSibling!.getAttribute('data-property-id')).toBe('11');
+
+    (panelRow.querySelector('#complianceSharedCalendarSet-5') as HTMLInputElement).click();
+    detectChanges(fixture);
+    (panelRow.querySelector('#complianceSharedCalendarSetsSaveBtn') as HTMLButtonElement).click();
+    detectChanges(fixture);
+
+    expect(service.saveSets).toHaveBeenCalledWith(11, [1, 5]);
+    const shown = el().querySelectorAll('tr[data-property-id="11"] td:nth-child(3) .chip');
+    expect(Array.from(shown).map(text)).toEqual(['✓ Miljøtilsyn', '✓ Egen']);
+
+    (el().querySelector('#complianceSharedCalendarSetUp-11') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    expect(el().querySelector('tr[data-sets-panel-for]')).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
-import {of} from 'rxjs';
+import {EMPTY, of} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {SharedCalendarModel, SharedCalendarRange} from '../../../../public/shared-calendar/shared-calendar.models';
@@ -25,7 +25,10 @@ function answer(range: SharedCalendarRange): SharedCalendarModel {
 
 describe('ComplianceSharedCalendarViewerComponent', () => {
   let fixture: ComponentFixture<ComplianceSharedCalendarViewerComponent>;
-  let service: {getSharedCalendar: ReturnType<typeof vi.fn>; getSharedCalendars: ReturnType<typeof vi.fn>};
+  let service: {
+    getSharedCalendar: ReturnType<typeof vi.fn>; getSharedCalendars: ReturnType<typeof vi.fn>;
+    saveSets: ReturnType<typeof vi.fn>;
+  };
   let propertyId: string;
 
   const el = (): HTMLElement => fixture.nativeElement;
@@ -39,6 +42,7 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
         of({success: true, message: '', model: answer(range)})),
       // The link bar (its own spec) loads the property's link from the tab's rows.
       getSharedCalendars: vi.fn(() => of({success: true, message: '', model: []})),
+      saveSets: vi.fn(() => of({success: true, message: '', model: [1]})),
     };
     TestBed.configureTestingModule({
       imports: [ComplianceSharedCalendarViewerComponent, TranslateModule.forRoot()],
@@ -85,5 +89,38 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
     expect(service.getSharedCalendar).not.toHaveBeenCalled();
     expect(el().querySelector('#complianceSharedCalendarError')!.textContent!.trim()).toBe(
       'Kalenderen kunne ikke hentes');
+  });
+
+  it('opens "Opsæt kalender" and, after a save, loads the range on screen again', () => {
+    service.getSharedCalendars.mockReturnValue(of({success: true, message: '', model: [{
+      propertyId: 11, propertyName: 'Ejendom A', chr: null, link: null, shownSetIds: [1],
+      sets: [{controlSetId: 1, name: 'Miljøtilsyn', isLocked: true, controlCount: 4, runningCount: 4}],
+    }]}));
+    fixture = TestBed.createComponent(ComplianceSharedCalendarViewerComponent);
+    detectChanges(fixture);
+    detectChanges(fixture);
+    expect(el().querySelector('#complianceSharedCalendarSets-11')).toBeNull();
+
+    (el().querySelector('#complianceSharedCalendarSetUpBtn') as HTMLButtonElement).click();
+    detectChanges(fixture);
+    const loadsBefore = service.getSharedCalendar.mock.calls.length;
+    (el().querySelector('#complianceSharedCalendarSetsSaveBtn') as HTMLButtonElement).click();
+    detectChanges(fixture);
+
+    // The property's only set is ticked: all sets, saved as no choice.
+    expect(service.saveSets).toHaveBeenCalledWith(11, []);
+    expect(service.getSharedCalendar.mock.calls.length).toBe(loadsBefore + 1);
+    expect(service.getSharedCalendar.mock.calls.at(-1)).toEqual([11, {from: '2026-11-30', to: '2027-01-10'}]);
+  });
+
+  it('shows the generic error when the property row load completes with no value', () => {
+    service.getSharedCalendars.mockReturnValue(EMPTY);
+    fixture = TestBed.createComponent(ComplianceSharedCalendarViewerComponent);
+    detectChanges(fixture);
+    detectChanges(fixture);
+
+    expect(el().querySelector('#complianceSharedCalendarSetsLoadError')!.textContent!.trim()).toBe(
+      'Kalenderne kunne ikke hentes');
+    expect(el().querySelector('#complianceSharedCalendarSetUpBtn')).toBeNull();
   });
 });

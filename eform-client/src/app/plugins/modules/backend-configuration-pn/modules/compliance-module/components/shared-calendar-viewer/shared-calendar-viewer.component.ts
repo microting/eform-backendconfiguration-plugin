@@ -4,10 +4,12 @@ import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Subject, catchError, finalize, map, of, switchMap} from 'rxjs';
 import {SharedCalendarViewComponent} from '../../../../public/shared-calendar/components/shared-calendar-view/shared-calendar-view.component';
-import {SharedCalendarModel, SharedCalendarRange} from '../../../../public/shared-calendar/shared-calendar.models';
+import {SharedCalendarModel, SharedCalendarRange, SharedCalendarRowModel} from '../../../../public/shared-calendar/shared-calendar.models';
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
+import {ComplianceSharedCalendarSetsPanelComponent} from '../shared-calendar-sets-panel/shared-calendar-sets-panel.component';
 import {ComplianceSharedCalendarLinkBarComponent} from '../shared-calendar-link-bar/shared-calendar-link-bar.component';
-import {complianceErrorText} from '../../services/compliance-errors';
+import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
+import {SHARED_CALENDARS_LOAD_ERROR} from '../shared-calendars-page/shared-calendars-page.component';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 
 export const SHARED_CALENDAR_LOAD_ERROR = 'Compliance module: The calendar could not be loaded';
@@ -29,7 +31,8 @@ function failure(e: unknown): Loaded {
  */
 @Component({
   selector: 'app-compliance-shared-calendar-viewer',
-  imports: [TranslatePipe, SharedCalendarViewComponent, ComplianceSharedCalendarLinkBarComponent],
+  imports: [TranslatePipe, SharedCalendarViewComponent, ComplianceSharedCalendarLinkBarComponent,
+    ComplianceSharedCalendarSetsPanelComponent],
   templateUrl: './shared-calendar-viewer.component.html',
 })
 export class ComplianceSharedCalendarViewerComponent implements OnInit {
@@ -45,6 +48,11 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
 
   /** The route's property id; null when it is not a positive number. */
   readonly propertyId = signal<number | null>(null);
+  /** The property's tab row (its sets and the ones shown); null until loaded. */
+  readonly row = signal<SharedCalendarRowModel | null>(null);
+  readonly settingUp = signal(false);
+  readonly rowError = signal<string | null>(null);
+  private lastRange: SharedCalendarRange | null = null;
   private ranges = new Subject<{propertyId: number; range: SharedCalendarRange}>();
 
   ngOnInit(): void {
@@ -54,6 +62,8 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
       if (this.propertyId() == null) {
         this.calendar.set(null);
         this.error.set(SHARED_CALENDAR_LOAD_ERROR);
+      } else {
+        this.loadRow(id);
       }
     });
     this.ranges.pipe(
@@ -73,13 +83,37 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
   }
 
   onRangeChange(range: SharedCalendarRange): void {
-    const propertyId = this.propertyId();
-    if (propertyId != null) {
-      this.ranges.next({propertyId, range});
+    this.lastRange = range;
+    this.reload();
+  }
+
+  /** The saved choice changes what the calendar holds: the row follows and the range on screen is loaded again. */
+  onSetsSaved(shownSetIds: number[]): void {
+    const row = this.row();
+    if (row) {
+      row.shownSetIds = shownSetIds;
     }
+    this.reload();
   }
 
   back(): void {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/calendar`]);
+  }
+
+  private reload(): void {
+    const propertyId = this.propertyId();
+    if (propertyId != null && this.lastRange) {
+      this.ranges.next({propertyId, range: this.lastRange});
+    }
+  }
+
+  /** The panel needs the property's sets from the tab's rows (there is no single-row GET). */
+  private loadRow(propertyId: number): void {
+    this.row.set(null);
+    this.rowError.set(null);
+    this.service.getSharedCalendars().pipe(requireSuccess(), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => this.row.set(result.model?.find(r => r.propertyId === propertyId) ?? null),
+      error: e => this.rowError.set(complianceErrorText(e, SHARED_CALENDARS_LOAD_ERROR)),
+    });
   }
 }

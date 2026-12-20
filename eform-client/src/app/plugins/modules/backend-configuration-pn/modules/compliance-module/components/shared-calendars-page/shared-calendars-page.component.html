@@ -51,12 +51,24 @@
             </div>
           </td>
           <td class="actions-cell">
+            <button type="button" class="btn-secondary" [id]="'complianceSharedCalendarSetUp-' + row.propertyId"
+                    [attr.aria-expanded]="settingUpId === row.propertyId" (click)="toggleSetUp(row)">
+              {{ 'Compliance module: Set up calendar' | translate }}
+            </button>
             <button type="button" class="btn-secondary" [id]="'complianceSharedCalendarShow-' + row.propertyId"
                     (click)="openCalendar(row)">
               {{ 'Compliance module: Show calendar' | translate }}
             </button>
           </td>
         </tr>
+        @if (settingUpId === row.propertyId) {
+          <tr [attr.data-sets-panel-for]="row.propertyId">
+            <td colspan="4">
+              <app-compliance-shared-calendar-sets-panel [row]="row" (saved)="onSetsSaved(row, $event)">
+              </app-compliance-shared-calendar-sets-panel>
+            </td>
+          </tr>
+        }
       } @empty {
         @if (loaded && !error) {
           <tr><td colspan="4" class="helper-text" id="complianceSharedCalendarsEmpty">
