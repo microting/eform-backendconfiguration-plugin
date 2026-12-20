@@ -237,15 +237,17 @@ test.describe('The Status tab and "Udfør fra kontoret", switched on', () => {
       expect(numberField(), `the form has "${NUMBER_FIELD}"`).toBeTruthy();
       expect(deviationField(), `the form has "${DEVIATION_FIELD}"`).toBeTruthy();
       const number = dialog.locator(`#complianceOfficeValue-${numberField().fieldId}`);
-      const deviation = dialog.locator(`#complianceOfficeDeviation-${deviationField().fieldId}`);
+      const deviationId = `#complianceOfficeDeviation-${deviationField().fieldId}`;
+      const deviation = dialog.locator(deviationId);
+      // The checkbox itself is hidden; the visible control is the label.switch around it.
+      const deviationSwitch = dialog.locator('label.switch', { has: page.locator(deviationId) });
       const note = dialog.locator(`#complianceOfficeDeviationNote-${deviationField().fieldId}`);
       await expect(registerBtn, 'Registrer waits for the required number').toBeDisabled({ timeout: UI_TIMEOUT });
       await fillInDialog(page, number, '12');
       await expect(registerBtn, 'the number is enough').toBeEnabled({ timeout: UI_TIMEOUT });
 
-      // The switch is a label around a hidden checkbox.
-      await dialogReady(page, deviation);
-      await dialog.locator('label.switch').filter({ has: deviation }).click({ timeout: UI_TIMEOUT });
+      await dialogReady(page, deviationSwitch);
+      await deviationSwitch.click({ timeout: UI_TIMEOUT });
       await expect(deviation).toBeChecked({ timeout: UI_TIMEOUT });
       await expect(registerBtn, 'a deviation needs its note').toBeDisabled({ timeout: UI_TIMEOUT });
       await fillInDialog(page, note, DEVIATION_NOTE);
