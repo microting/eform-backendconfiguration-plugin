@@ -81,11 +81,17 @@ public interface ITailBiteSetupService
 /// so ids cannot be probed. Once the caller is proven a manager of the property, a missing entity is NotFound.
 /// </remarks>
 public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBitePropertyLock propertyLock, ITailBiteAccess access,
-    ITailBiteSnapshotLoader loader, TimeProvider clock) : ITailBiteSetupService
+    ITailBiteSnapshotLoader loader, TimeProvider clock, ITailBiteAreaGuard? areaGuard = null) : ITailBiteSetupService
 {
     public const int MaxPenRange = 500;
     private const int MaxNameLength = 240; // leaves room for " {n}" in the 250-character Name column
     private const string Removed = Constants.WorkflowStates.Removed;
+
+    /// <summary>The refusal to untick a shared area Halebid still points at (spec §2).</summary>
+    public const string SharedAreaInUse = "This area is still in use in Halebid: a rule, an open outbreak, a pig count or a registration. "
+                                          + "It can only be removed from Halebid when nothing points at it.";
+
+    private readonly ITailBiteAreaGuard _areaGuard = areaGuard ?? new TailBiteAreaGuard(db);
 
     // ---------- enabling and listing ----------
 
@@ -172,9 +178,12 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         var actionTypeStamps = await db.TailBiteActionTypes.Where(a => a.PropertyId == propertyId).Select(a => a.UpdatedAt).ToListAsync();
         var actionTypes = await OrderedLiveActionTypes(propertyId).Select(a => new ActionTypeDto(a.Id, a.Code, a.Name, a.SortOrder)).ToListAsync();
 
+        var modules = await LiveModulesAsync(propertyId);
+
         var shape = new EvaluationSnapshot(locations.ToDictionary(l => l.Id, l => new EvalLocation(l.Id, l.ParentId)), [], [], []);
         var nodes = locations.OrderBy(l => l.SortOrder).ThenBy(l => l.Name)
-            .Select(l => new LocationNode(l.Id, l.ParentId, l.Name, l.SortOrder, l.QrCode ?? "", OutbreakEvaluator.Depth(shape, l.Id), l.WorkflowState == Removed))
+            .Select(l => new LocationNode(l.Id, l.ParentId, l.Name, l.SortOrder, l.QrCode ?? "", OutbreakEvaluator.Depth(shape, l.Id), l.WorkflowState == Removed,
+                l.WorkflowState == Removed || l.IsRoot ? null : OtherModules(modules, l.Id)))
             .ToList();
         // Removed rows keep their UpdatedAt, so a delete moves the version too.
         var treeVersion = locations.Select(l => l.UpdatedAt).Concat(ruleStamps).Concat(actionTypeStamps)
@@ -189,8 +198,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         return await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
             var stored = await StoredParentAsync(propertyId, parentId);
-            await RequireFreeLocationNamesAsync(propertyId, stored, [trimmed], exceptId: null);
-            return await AddAreaAsync(propertyId, stored, trimmed, await NextSortOrderAsync(propertyId, stored));
+            return (await LinkOrAddAreasAsync(propertyId, stored, [trimmed]))[0];
         });
     }
 
@@ -204,12 +212,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         return await ManagerLockedAsync<IReadOnlyList<int>>(callerSiteId, propertyId, async () =>
         {
             var stored = await StoredParentAsync(propertyId, parentId);
-            await RequireFreeLocationNamesAsync(propertyId, stored, names, exceptId: null);
-            var order = await NextSortOrderAsync(propertyId, stored);
-            var ids = new List<int>();
-            foreach (var n in names)
-                ids.Add(await AddAreaAsync(propertyId, stored, n, order++));
-            return ids;
+            return await LinkOrAddAreasAsync(propertyId, stored, names);
         });
     }
 
@@ -220,6 +223,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
             var loc = await LiveLocationAsync(locationId);
+            await RequireNotSharedAsync(propertyId, locationId);
             // The root is no one's sibling: it shares the stored "no parent" with top-level areas, but not their names.
             if (loc.Kind != PropertyLocationKind.PropertyRoot)
                 await RequireFreeLocationNamesAsync(propertyId, loc.ParentId, [trimmed], exceptId: loc.Id);
@@ -236,6 +240,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
             var loc = await LiveLocationAsync(locationId);
             if (loc.Kind == PropertyLocationKind.PropertyRoot) throw new TailBiteValidationException("The property's top location cannot be moved.");
             if (await TailBiteAreas.Query(db).Where(l => l.Id == locationId).Select(l => l.ParentId).SingleAsync() == newParentId) return;
+            await RequireNotSharedAsync(propertyId, locationId);
             if (!await TailBiteAreas.Query(db).AnyAsync(l => l.Id == newParentId && l.PropertyId == propertyId && l.WorkflowState != Removed))
                 throw new TailBiteValidationException("The new parent is not a location on this property.");
             var (snap, open) = await OpenContextAsync(propertyId);
@@ -259,6 +264,12 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
             // The stored subtree holds Halebid's subtree, plus areas of other modules stored below it.
             var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, locationId); // parents first
             var inSubtree = subtree.ToHashSet();
+            // Decided per area (spec §2): one Halebid shares with another module is only unticked, and only while
+            // Halebid points at nothing there; the areas only Halebid uses are deleted as before.
+            var modules = await LiveModulesAsync(propertyId, subtree);
+            var shared = subtree.Where(id => IsSharedWithHalebid(modules, id)).ToList();
+            if (shared.Count > 0 && await _areaGuard.InUseAsync(shared))
+                throw new TailBiteConflictException(SharedAreaInUse);
             // §5: refused only when the location or a descendant IS an open outbreak's summing node.
             if (TailBiteOpenOutbreaks.AtOrUnder(snap, open, locationId) || open.Any(o => inSubtree.Contains(o.Node)))
                 throw new TailBiteConflictException("This location, or a location under it, has an open outbreak. Close the outbreak first.");
@@ -476,6 +487,79 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         var root = await TailBiteAreas.RootAsync(db, propertyId);
         return root is null ? parentId : TailBiteAreas.StoredParent(parentId, root.Id);
     }
+
+    /// <summary>
+    /// One area per name under the stored parent, in the names' order (spec §2, "same name, same area"). A sibling of
+    /// the same name that Halebid does not use is linked: Halebid's row is added (or revived) and it gets a QR code if it
+    /// has none. A name Halebid already uses there refuses them all, as before.
+    /// </summary>
+    private async Task<List<int>> LinkOrAddAreasAsync(int propertyId, int? storedParentId, IReadOnlyList<string> names)
+    {
+        var siblings = await SharedAreaStore.FindSiblingsAsync(db, propertyId, storedParentId, names, exceptId: null);
+        var modules = await LiveModulesAsync(propertyId, siblings.Select(x => x.Id).ToList());
+        var taken = siblings.Where(x => UsedByHalebid(modules, x.Id)).Select(x => x.Name).ToList();
+        if (taken.Count > 0) throw new TailBiteValidationException($"Already exists here: {string.Join(", ", taken.Order())}.");
+        var order = await NextSortOrderAsync(propertyId, storedParentId);
+        var ids = new List<int>();
+        foreach (var name in names)
+        {
+            var sibling = siblings.FirstOrDefault(x => SharedAreaStore.SameName(x.Name, name));
+            ids.Add(sibling is null ? await AddAreaAsync(propertyId, storedParentId, name, order++) : await LinkAreaAsync(sibling.Id));
+        }
+        return ids;
+    }
+
+    private async Task<int> LinkAreaAsync(int areaId)
+    {
+        var area = await db.PropertyLocations.SingleAsync(l => l.Id == areaId);
+        if (string.IsNullOrEmpty(area.QrCode))
+        {
+            area.QrCode = TailBiteDefaults.NewQrCode();
+            await area.Update(db);
+        }
+        await SharedAreaStore.AddModuleAsync(db, areaId, LocationModule.TailBite);
+        return areaId;
+    }
+
+    /// <summary>A rename or move of an area another module also uses happens under "Compliance (ny)" › "Områder".</summary>
+    private async Task RequireNotSharedAsync(int propertyId, int locationId)
+    {
+        if (OtherModules(await LiveModulesAsync(propertyId, [locationId]), locationId) is { } others)
+            throw new TailBiteSharedAreaException(others);
+    }
+
+    /// <summary>The live module rows of the property's live areas (of <paramref name="areaIds"/> only, when given), each area's in enum order.</summary>
+    private async Task<Dictionary<int, List<LocationModule>>> LiveModulesAsync(int propertyId, IReadOnlyCollection<int>? areaIds = null)
+    {
+        var areas = db.PropertyLocations.Where(a => a.PropertyId == propertyId && a.WorkflowState != Removed);
+        if (areaIds is not null)
+        {
+            var ids = areaIds.ToList();
+            areas = areas.Where(a => ids.Contains(a.Id));
+        }
+        var rows = await (from m in db.PropertyLocationModules
+                          join a in areas on m.PropertyLocationId equals a.Id
+                          where m.WorkflowState != Removed
+                          select new { m.PropertyLocationId, m.Module })
+            .TagWith(TailBiteAreas.Tag).AsNoTracking().ToListAsync();
+        return rows.GroupBy(r => r.PropertyLocationId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.Module).Distinct().Order().ToList());
+    }
+
+    /// <summary>The modules other than Halebid that use the area, or null when none does.</summary>
+    private static IReadOnlyList<LocationModule>? OtherModules(Dictionary<int, List<LocationModule>> modules, int areaId)
+    {
+        if (!modules.TryGetValue(areaId, out var all)) return null;
+        var others = all.Where(m => m != LocationModule.TailBite).ToList();
+        return others.Count > 0 ? others : null;
+    }
+
+    private static bool UsedByHalebid(Dictionary<int, List<LocationModule>> modules, int areaId)
+        => modules.TryGetValue(areaId, out var all) && all.Contains(LocationModule.TailBite);
+
+    /// <summary>Halebid uses the area, and so does another module.</summary>
+    private static bool IsSharedWithHalebid(Dictionary<int, List<LocationModule>> modules, int areaId)
+        => UsedByHalebid(modules, areaId) && OtherModules(modules, areaId) is not null;
 
     private async Task<int> AddAreaAsync(int propertyId, int? storedParentId, string name, int sortOrder)
     {
