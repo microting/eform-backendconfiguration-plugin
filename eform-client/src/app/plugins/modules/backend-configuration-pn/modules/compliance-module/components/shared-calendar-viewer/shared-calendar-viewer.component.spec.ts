@@ -25,7 +25,7 @@ function answer(range: SharedCalendarRange): SharedCalendarModel {
 
 describe('ComplianceSharedCalendarViewerComponent', () => {
   let fixture: ComponentFixture<ComplianceSharedCalendarViewerComponent>;
-  let service: {getSharedCalendar: ReturnType<typeof vi.fn>};
+  let service: {getSharedCalendar: ReturnType<typeof vi.fn>; getSharedCalendars: ReturnType<typeof vi.fn>};
   let propertyId: string;
 
   const el = (): HTMLElement => fixture.nativeElement;
@@ -37,6 +37,8 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
     service = {
       getSharedCalendar: vi.fn((_id: number, range: SharedCalendarRange) =>
         of({success: true, message: '', model: answer(range)})),
+      // The link bar (its own spec) loads the property's link from the tab's rows.
+      getSharedCalendars: vi.fn(() => of({success: true, message: '', model: []})),
     };
     TestBed.configureTestingModule({
       imports: [ComplianceSharedCalendarViewerComponent, TranslateModule.forRoot()],

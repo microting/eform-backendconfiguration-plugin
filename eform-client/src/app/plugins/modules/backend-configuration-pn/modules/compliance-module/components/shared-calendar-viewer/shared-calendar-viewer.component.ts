@@ -6,6 +6,7 @@ import {Subject, catchError, finalize, map, of, switchMap} from 'rxjs';
 import {SharedCalendarViewComponent} from '../../../../public/shared-calendar/components/shared-calendar-view/shared-calendar-view.component';
 import {SharedCalendarModel, SharedCalendarRange} from '../../../../public/shared-calendar/shared-calendar.models';
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
+import {ComplianceSharedCalendarLinkBarComponent} from '../shared-calendar-link-bar/shared-calendar-link-bar.component';
 import {complianceErrorText} from '../../services/compliance-errors';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 
@@ -24,11 +25,11 @@ function failure(e: unknown): Loaded {
 /**
  * "Vis kalender": a property's shared calendar as everyone with the link sees it, full screen, fed by the admin
  * endpoint in the admin's language. The view asks for each range it shows; a newer range cancels an older load. A
- * property id that is not a positive number shows the load error.
+ * property id that is not a positive number shows the load error. The link bar above the calendar shares it.
  */
 @Component({
   selector: 'app-compliance-shared-calendar-viewer',
-  imports: [TranslatePipe, SharedCalendarViewComponent],
+  imports: [TranslatePipe, SharedCalendarViewComponent, ComplianceSharedCalendarLinkBarComponent],
   templateUrl: './shared-calendar-viewer.component.html',
 })
 export class ComplianceSharedCalendarViewerComponent implements OnInit {
@@ -42,14 +43,15 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
 
-  private propertyId: number | null = null;
+  /** The route's property id; null when it is not a positive number. */
+  readonly propertyId = signal<number | null>(null);
   private ranges = new Subject<{propertyId: number; range: SharedCalendarRange}>();
 
   ngOnInit(): void {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = Number(params.get('propertyId'));
-      this.propertyId = Number.isInteger(id) && id > 0 ? id : null;
-      if (this.propertyId == null) {
+      this.propertyId.set(Number.isInteger(id) && id > 0 ? id : null);
+      if (this.propertyId() == null) {
         this.calendar.set(null);
         this.error.set(SHARED_CALENDAR_LOAD_ERROR);
       }
@@ -71,8 +73,9 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
   }
 
   onRangeChange(range: SharedCalendarRange): void {
-    if (this.propertyId != null) {
-      this.ranges.next({propertyId: this.propertyId, range});
+    const propertyId = this.propertyId();
+    if (propertyId != null) {
+      this.ranges.next({propertyId, range});
     }
   }
 

@@ -1,8 +1,10 @@
 import {Injectable, inject} from '@angular/core';
 import {Observable} from 'rxjs';
-import {OperationDataResult} from 'src/app/common/models';
+import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
+  SharedCalendarLinkCreateModel,
+  SharedCalendarLinkModel,
   SharedCalendarModel,
   SharedCalendarRange,
   SharedCalendarRowModel,
@@ -31,5 +33,16 @@ export class ComplianceSharedCalendarsService {
     Observable<OperationDataResult<SharedCalendarModel>> {
     return this.apiBaseService.get(`${ComplianceSharedCalendarsMethods.SharedCalendars}/${propertyId}`,
       {from: range.from, to: range.to});
+  }
+
+  /** "Del med link" and "Nyt link": a new link, withdrawing the live one; the answer carries the code. */
+  createLink(propertyId: number, model: SharedCalendarLinkCreateModel):
+    Observable<OperationDataResult<SharedCalendarLinkModel>> {
+    return this.apiBaseService.post(`${ComplianceSharedCalendarsMethods.SharedCalendars}/${propertyId}/link`, model);
+  }
+
+  /** "Stop link": the live link stops working at once. */
+  withdrawLink(propertyId: number): Observable<OperationResult> {
+    return this.apiBaseService.delete(`${ComplianceSharedCalendarsMethods.SharedCalendars}/${propertyId}/link`);
   }
 }

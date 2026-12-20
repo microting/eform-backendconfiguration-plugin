@@ -1,0 +1,25 @@
+<main class="shared-calendar-page" id="sharedCalendarPublicPage">
+  @switch (failure()) {
+    @case ('dead') {
+      <div class="empty-panel" role="alert" id="sharedCalendarPublicDead">
+        <h1 class="empty-panel__title">{{ 'Compliance module: The link does not work' | translate }}</h1>
+        <p class="empty-panel__text m-0">{{ 'Compliance module: The link does not work text' | translate }}</p>
+      </div>
+    }
+    @case ('tooMany') {
+      <div class="alert alert--warning mb-3" role="alert" id="sharedCalendarPublicTooMany">
+        {{ 'Compliance module: Too many attempts' | translate }}
+      </div>
+    }
+    @case ('error') {
+      <div class="alert alert--error mb-3" role="alert" id="sharedCalendarPublicError">
+        {{ 'Compliance module: The calendar could not be loaded' | translate }}
+      </div>
+    }
+  }
+  @if (failure() !== 'dead') {
+    <app-shared-calendar-view [calendar]="calendar()" [today]="today" [loading]="loading()"
+                              (rangeChange)="onRangeChange($event)">
+    </app-shared-calendar-view>
+  }
+</main>

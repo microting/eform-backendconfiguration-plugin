@@ -7,6 +7,10 @@
   </span>
 </div>
 
+@if (propertyId(); as id) {
+  <app-compliance-shared-calendar-link-bar [propertyId]="id"></app-compliance-shared-calendar-link-bar>
+}
+
 @if (error(); as message) {
   <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarError">{{ message | translate }}</div>
 }
