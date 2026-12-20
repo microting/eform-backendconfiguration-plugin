@@ -212,9 +212,9 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
     {
         await SeedTreeAsync();
         await SeedWorkerAsync(WorkerSite);
-        var stable = new TailBiteRule { LocationId = StableAId, MinBittenPigs = 3, WindowDays = 7, CountDepth = 2 };
+        var stable = new TailBiteRule { PropertyLocationId = StableAId, MinBittenPigs = 3, WindowDays = 7, CountDepth = 2 };
         await stable.Create(Db);
-        var gone = new TailBiteRule { LocationId = StableBId, MinSevere = 1, WindowDays = 7, CountDepth = 1 };
+        var gone = new TailBiteRule { PropertyLocationId = StableBId, MinSevere = 1, WindowDays = 7, CountDepth = 1 };
         await gone.Create(Db);
         await gone.Delete(Db);
 
@@ -242,7 +242,7 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
     {
         await SeedTreeAsync();
         await SeedWorkerAsync(WorkerSite);
-        var rule = new TailBiteRule { LocationId = StableAId, MinBittenPigs = 8, WindowDays = 14, CountDepth = 1 };
+        var rule = new TailBiteRule { PropertyLocationId = StableAId, MinBittenPigs = 8, WindowDays = 14, CountDepth = 1 };
         await rule.Create(Db);
         rule.MinBittenPigs = 5;
         rule.MinSevere = 1;
@@ -278,7 +278,7 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
         var now = Clock.GetUtcNow().UtcDateTime;
         async Task Count(int locationId, int pigs, DateTime validFrom, bool removed = false)
         {
-            var o = new TailBiteOccupancy { LocationId = locationId, PigCount = pigs, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom };
+            var o = new TailBiteOccupancy { PropertyLocationId = locationId, PigCount = pigs, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom };
             await o.Create(Db);
             if (removed) await o.Delete(Db);
         }
@@ -310,7 +310,7 @@ public class TailBiteWebQueryServiceTests : TailBiteTestBase
     {
         var outbreak = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = locationId, RuleId = RuleId, RuleVersion = 1,
+            PropertyId = PropertyId, PropertyLocationId = locationId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = Clock.GetUtcNow().UtcDateTime, OpenedByRegistrationId = 1
         };
         await outbreak.Create(Db);

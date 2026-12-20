@@ -14,7 +14,7 @@ public class TailBiteOutbreakNotifierTests : TailBiteTestBase
 {
     private async Task<TailBiteOutbreak> SeedOutbreakAsync()
     {
-        var o = new TailBiteOutbreak { PropertyId = PropertyId, LocationId = SectionId, RuleId = RuleId, RuleVersion = 1,
+        var o = new TailBiteOutbreak { PropertyId = PropertyId, PropertyLocationId = SectionId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = Clock.GetUtcNow().UtcDateTime, OpenedByRegistrationId = 1 };
         await o.Create(BackendConfigurationPnDbContext!);
         return o;

@@ -47,7 +47,7 @@ public class TailBiteOutbreakPhotoServiceTests : TailBiteTestBase
     {
         var outbreak = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = StableAId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1
+            PropertyId = PropertyId, PropertyLocationId = StableAId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1
         };
         await outbreak.Create(Db);
         foreach (var rowId in rowIds)

@@ -141,7 +141,7 @@ public class TailBiteRegistrationServiceTests : TailBiteTestBase
         var notifier = Substitute.For<ITailBiteOutbreakNotifier>();
         var r = await NewSut(notifier).CreateAsync(WorkerSiteId, Cmd(minor: 0, severe: 1));
         Assert.That(r.Outbreaks.Single().Opened, Is.True);
-        Assert.That(Db.TailBiteOutbreaks.Single().LocationId, Is.EqualTo(StableAId));
+        Assert.That(Db.TailBiteOutbreaks.Single().PropertyLocationId, Is.EqualTo(StableAId));
         await notifier.Received(1).NotifyOpenedAsync(PropertyId, Arg.Any<IReadOnlyList<OutbreakOutcome>>());
     }
 
@@ -236,8 +236,7 @@ public class TailBiteRegistrationServiceTests : TailBiteTestBase
     {
         var other = new Property { Name = "Ejendom To" };
         await other.Create(Db);
-        var foreign = new TailBiteLocation { PropertyId = other.Id, Name = "Stald X", QrCode = TailBiteDefaults.NewQrCode() };
-        await foreign.Create(Db);
+        var foreign = await AddTailBiteAreaAsync(Db, other.Id, null, "Stald X");
         await foreign.Delete(Db); // soft-deleted, on another property
         Db.ChangeTracker.Clear();
         await Assert.ThrowsAsync<TailBiteValidationException>(() => NewSut().CreateAsync(WorkerSiteId, Cmd(loc: foreign.Id)));
@@ -258,11 +257,11 @@ public class TailBiteRegistrationServiceTests : TailBiteTestBase
     [Test]
     public async Task Create_OnSoftDeletedLocation_Accepted()
     {
-        var loc = await Db.TailBiteLocations.SingleAsync(l => l.Id == Pen309Id);
+        var loc = await Db.PropertyLocations.SingleAsync(l => l.Id == Pen309Id);
         await loc.Delete(Db);
         Db.ChangeTracker.Clear();
         var r = await NewSut().CreateAsync(WorkerSiteId, Cmd(minor: 2));
-        Assert.That(Db.TailBiteRegistrationLocations.Count(x => x.RegistrationId == r.RegistrationId && x.LocationId == Pen309Id), Is.EqualTo(1));
+        Assert.That(Db.TailBiteRegistrationLocations.Count(x => x.RegistrationId == r.RegistrationId && x.PropertyLocationId == Pen309Id), Is.EqualTo(1));
     }
 
     [Test]

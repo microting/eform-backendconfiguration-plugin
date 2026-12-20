@@ -39,7 +39,7 @@ public static class TailBiteDefaults
     // The proposed seeded default rule (Global Constraints): root, 5 bitten pigs or 1 severe within 7 days, summed per stable.
     public static TailBiteRule DefaultRule(int rootLocationId) => new()
     {
-        LocationId = rootLocationId, MinBittenPigs = 5, MinSevere = 1, WindowDays = 7, CountDepth = 1
+        PropertyLocationId = rootLocationId, MinBittenPigs = 5, MinSevere = 1, WindowDays = 7, CountDepth = 1
     };
 
     public static readonly (string Code, string Name)[] ActionTypes =
