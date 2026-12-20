@@ -5,7 +5,12 @@ namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
+using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Infrastructure.Models.CompliancePlanning;
+using BackendConfiguration.Pn.Services.ComplianceOfficeRegistration;
+using Microting.eFormApi.BasePn.Abstractions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using NSubstitute;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.CompliancePlanning;
@@ -73,11 +78,42 @@ public abstract class ComplianceStatusTestBase : ComplianceRolloutTestBase
             new(rows.Select(x => (JsonNode)writer.Row(fresh, x)).ToArray());
     }
 
-    /// <summary>The Status service (p4s3), as the plugin registers it.</summary>
+    /// <summary>While true, the Adhoc service's CreateFollowUp throws before it writes anything (Review Focus 4).</summary>
+    protected bool FollowUpsFail;
+
+    /// <summary>How many times CreateFollowUp was called (failed calls included).</summary>
+    protected int FollowUpCalls;
+
+    [SetUp]
+    public void FollowUpsWork()
+    {
+        FollowUpsFail = false;
+        FollowUpCalls = 0;
+    }
+
+    /// <summary>
+    /// The Status service (p4s3) and the office registration (p4s4), as the plugin registers them, and the Adhoc
+    /// service the registration makes its follow-ups with: the real one, whose CreateFollowUp a test can make fail.
+    /// </summary>
     protected override void AddServices(IServiceCollection services)
     {
         base.AddServices(services);
         services.AddTransient<IComplianceStatusService>(ComplianceStatusService.Create);
+        services.AddTransient<IBackendConfigurationAdhocService>(sp =>
+        {
+            var real = AdhocTestKit.CreateSut(sp.GetRequiredService<BackendConfigurationPnDbContext>(),
+                sp.GetRequiredService<IEFormCoreService>(), new FakeAdhocPhotoStorage());
+            var adhoc = Substitute.For<IBackendConfigurationAdhocService>();
+            adhoc.CreateFollowUp(Arg.Any<AdhocFollowUpCreateModel>()).Returns(call =>
+            {
+                Interlocked.Increment(ref FollowUpCalls);
+                return FollowUpsFail
+                    ? throw new InvalidOperationException("the follow-up fails (test)")
+                    : real.CreateFollowUp(call.Arg<AdhocFollowUpCreateModel>());
+            });
+            return adhoc;
+        });
+        services.AddTransient<IComplianceOfficeRegistrationService, ComplianceOfficeRegistrationService>();
     }
 
     /// <summary>

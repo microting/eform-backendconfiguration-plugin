@@ -3,6 +3,8 @@ namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
 using System.Reflection;
 using BackendConfiguration.Pn.Controllers;
+using BackendConfiguration.Pn.Infrastructure.Models.ComplianceOfficeRegistration;
+using BackendConfiguration.Pn.Services.ComplianceOfficeRegistration;
 using BackendConfiguration.Pn.Services.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
@@ -30,17 +32,20 @@ public class StatusBaselineRoutesTests : StatusBaselineRecordingTests
     private const string Prefix = "api/backend-configuration-pn/compliance-module";
 
     /// <summary>
-    /// The Status routes of p4s3. Task 5 adds its office-registration routes to this list (and their controller to
+    /// The Status routes of p4s3 and the office-registration routes of p4s4 (their controllers are
     /// <see cref="Controllers"/>).
     /// </summary>
     private static readonly string[] NewRoutes =
     [
         "GET control-status",
         "GET control-status/sets/{id:int}",
-        "GET control-status/controls/{linkId:int}/rounds"
+        "GET control-status/controls/{linkId:int}/rounds",
+        "GET control-status/rounds/{complianceId:int}/office-registration",
+        "POST control-status/rounds/{complianceId:int}/office-registration"
     ];
 
-    private static readonly Type[] Controllers = [typeof(ComplianceStatusController)];
+    private static readonly Type[] Controllers =
+        [typeof(ComplianceStatusController), typeof(ComplianceOfficeRegistrationController)];
 
     private static IEnumerable<(Type Controller, MethodInfo Action, string Route)> Actions() =>
         Controllers.SelectMany(c => c.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
@@ -107,6 +112,32 @@ public class StatusBaselineRoutesTests : StatusBaselineRecordingTests
             }
 
             Assert.That(refused, Is.Not.Null, "the service answered while the module is off");
+            Assert.That((refused!.StatusCode, refused.ErrorKeys.Single()),
+                Is.EqualTo((404, ComplianceRolloutErrors.ModuleOff)));
+        }
+
+        var officeCalls = new Func<IComplianceOfficeRegistrationService, Task>[]
+        {
+            x => x.GetAsync(1, CancellationToken.None),
+            x => x.RegisterAsync(1, new OfficeRegistrationModel { SiteId = 1, DoneDate = from }, CancellationToken.None)
+        };
+        foreach (var call in officeCalls)
+        {
+            ComplianceRequestException? refused = null;
+            try
+            {
+                await RequestAsync(async (IComplianceOfficeRegistrationService x) =>
+                {
+                    await call(x);
+                    return 0;
+                });
+            }
+            catch (ComplianceRequestException e)
+            {
+                refused = e;
+            }
+
+            Assert.That(refused, Is.Not.Null, "the office registration answered while the module is off");
             Assert.That((refused!.StatusCode, refused.ErrorKeys.Single()),
                 Is.EqualTo((404, ComplianceRolloutErrors.ModuleOff)));
         }

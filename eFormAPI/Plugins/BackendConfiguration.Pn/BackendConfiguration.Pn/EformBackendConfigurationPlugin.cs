@@ -330,6 +330,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // p4s3: the "Status" tab.
         services.AddTransient<Services.ComplianceStatus.IComplianceStatusService>(
             Services.ComplianceStatus.ComplianceStatusService.Create);
+        // p4s4: "Udfør fra kontoret".
+        services.AddTransient<Services.ComplianceOfficeRegistration.IComplianceOfficeRegistrationService,
+            Services.ComplianceOfficeRegistration.ComplianceOfficeRegistrationService>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

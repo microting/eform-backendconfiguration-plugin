@@ -388,8 +388,7 @@ internal sealed class ComplianceStatusService(
                 .Where(x => taskIds.Contains(x.Id) && x.WorkflowState != Removed)
                 .Select(x => new { x.Id, x.Status, x.AreaRuleId })
                 .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var danishId = await sdk.Languages.AsNoTracking().Where(x => x.LanguageCode == "da").Select(x => x.Id)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var danishId = await ControlNaming.DanishLanguageIdAsync(sdk, ct).ConfigureAwait(false);
         var ruleIds = tasks.Values.Select(x => x.AreaRuleId).Distinct().ToList();
         var names = ruleIds.Count == 0
             ? []
@@ -404,9 +403,8 @@ internal sealed class ComplianceStatusService(
         foreach (var link in mains)
         {
             var task = tasks.GetValueOrDefault(link.AreaRulePlanningId);
-            nameOf[link.Id] = task != null && names.TryGetValue(task.AreaRuleId, out var name) && !string.IsNullOrEmpty(name)
-                ? name
-                : link.WrittenName ?? "";
+            nameOf[link.Id] = ControlNaming.Pick(task == null ? null : names.GetValueOrDefault(task.AreaRuleId),
+                link.WrittenName);
             stateOf[link.Id] = ControlEffectiveStateReader.Read(link.State, task?.Status, link.AreaRulePlanningId != 0);
         }
 
