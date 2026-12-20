@@ -1,0 +1,29 @@
+[
+  {
+    "id": "Field#1",
+    "label": "Temperatur",
+    "field_type": "Number",
+    "required": true,
+    "value": "0"
+  },
+  {
+    "id": "Field#2",
+    "label": "Tilstand",
+    "field_type": "SingleSelect",
+    "options": [
+      "Ren",
+      "Snavset"
+    ]
+  },
+  {
+    "id": "Field#3",
+    "label": "Utæt",
+    "field_type": "CheckBox",
+    "value": "False"
+  },
+  {
+    "id": "Field#4",
+    "label": "Foto",
+    "field_type": "Picture"
+  }
+]
