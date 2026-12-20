@@ -112,10 +112,10 @@ public sealed class ComplianceTemplateSopService(
     }
 
     /// <summary>
-    /// The name a SOP was uploaded with (see the remarks of the class), or "SOP.pdf". Internal: the app's FIELD_PDF
+    /// The name a SOP was uploaded with (see the remarks of the class), or "SOP.pdf" (also without an upload row). Internal: the app's FIELD_PDF
     /// download (Task 5) names its file with it.
     /// </summary>
-    internal static string OriginalFileNameOf(UploadedData uploaded) => NameOf(uploaded);
+    internal static string OriginalFileNameOf(UploadedData? uploaded) => NameOf(uploaded);
 
     /// <summary>The uploaded name; "SOP.pdf" when it is unknown or there is no upload row.</summary>
     private static string NameOf(UploadedData? uploaded) =>

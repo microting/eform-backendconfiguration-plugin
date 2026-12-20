@@ -3637,7 +3637,8 @@ public partial class EventsGrpcService(
                 else if (meta.FieldId > 0)
                 {
                     resolvedFieldId = await ValidateClientPictureFieldIdAsync(
-                            sdkDbContext, meta.FieldId, foundCase.CheckListId)
+                            sdkDbContext, meta.FieldId, foundCase.CheckListId,
+                            () => AcceptsSignatureUploadAsync(foundCase.CheckListId, context.CancellationToken))
                         .ConfigureAwait(false);
                     if (resolvedFieldId <= 0)
                     {
@@ -4889,33 +4890,62 @@ public partial class EventsGrpcService(
     /// or on a field that belongs to an unrelated CheckList — both invariants
     /// that <see cref="FindPictureFieldIdAsync"/> already enforced for the
     /// legacy slot-based resolution path.
+    ///
+    /// Part 4b: when the id is no Picture field of the tree, and only then,
+    /// <paramref name="acceptSignature"/> is asked (so an accepted Picture
+    /// upload reads nothing new); when it answers true, a Signature-typed
+    /// field of the tree is accepted the same way.
     /// </summary>
     private static async Task<int> ValidateClientPictureFieldIdAsync(
         Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
         int clientFieldId,
-        int? rootCheckListId)
+        int? rootCheckListId,
+        Func<Task<bool>>? acceptSignature = null)
     {
         if (clientFieldId <= 0 || rootCheckListId == null || rootCheckListId.Value <= 0)
         {
             return 0;
         }
 
-        var pictureFieldTypeId = await sdkDbContext.FieldTypes
-            .Where(ft => ft.Type == Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Picture)
+        var pictureFieldId = await FieldOfTypeInTreeAsync(sdkDbContext, clientFieldId, rootCheckListId.Value,
+                Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Picture)
+            .ConfigureAwait(false);
+        if (pictureFieldId > 0 || acceptSignature == null || !await acceptSignature().ConfigureAwait(false))
+        {
+            return pictureFieldId;
+        }
+
+        return await FieldOfTypeInTreeAsync(sdkDbContext, clientFieldId, rootCheckListId.Value,
+                Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Signature)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <paramref name="clientFieldId"/> when it is a live field of <paramref name="fieldType"/> inside the
+    /// CheckList tree rooted at <paramref name="rootCheckListId"/>; 0 otherwise.
+    /// </summary>
+    private static async Task<int> FieldOfTypeInTreeAsync(
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
+        int clientFieldId,
+        int rootCheckListId,
+        string fieldType)
+    {
+        var fieldTypeId = await sdkDbContext.FieldTypes
+            .Where(ft => ft.Type == fieldType)
             .Select(ft => (int?)ft.Id)
             .FirstOrDefaultAsync()
             .ConfigureAwait(false);
-        if (pictureFieldTypeId == null || pictureFieldTypeId.Value <= 0)
+        if (fieldTypeId == null || fieldTypeId.Value <= 0)
         {
             return 0;
         }
 
-        // Look up the candidate field once: must exist, be Picture-typed, and
+        // Look up the candidate field once: must exist, be of the type, and
         // not be soft-deleted. We then verify its CheckListId is reachable
         // from rootCheckListId via the CheckList parent/child tree.
         var candidate = await sdkDbContext.Fields
             .Where(f => f.Id == clientFieldId
-                        && f.FieldTypeId == pictureFieldTypeId.Value
+                        && f.FieldTypeId == fieldTypeId.Value
                         && (f.WorkflowState == null
                             || f.WorkflowState != Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed))
             .Select(f => new { f.Id, f.CheckListId })
@@ -4930,8 +4960,8 @@ public partial class EventsGrpcService(
         // iff candidate.CheckListId is reached.
         var queue = new Queue<int>();
         var seen = new HashSet<int>();
-        queue.Enqueue(rootCheckListId.Value);
-        seen.Add(rootCheckListId.Value);
+        queue.Enqueue(rootCheckListId);
+        seen.Add(rootCheckListId);
 
         while (queue.Count > 0)
         {

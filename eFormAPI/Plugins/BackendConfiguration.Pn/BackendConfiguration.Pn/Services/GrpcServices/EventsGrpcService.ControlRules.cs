@@ -60,6 +60,32 @@ public partial class EventsGrpcService
     }
 
     /// <summary>
+    /// What UploadPhoto asks, lazily, when a client's field id is no Picture field of the case: true only with the
+    /// facts service, the switch on and the case's form a control-template form, and then a Signature field of the
+    /// form takes the upload. A failed read answers false: refused as today.
+    /// </summary>
+    private async Task<bool> AcceptsSignatureUploadAsync(int? rootCheckListId, CancellationToken ct)
+    {
+        if (controlFormFields == null || rootCheckListId is not > 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await ComplianceModuleSwitch.IsEnabledAsync(dbContext, ct).ConfigureAwait(false)
+                   && await controlFormFields.IsControlFormAsync(rootCheckListId.Value, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e,
+                "EventsGrpcService.UploadPhoto: could not read whether form {CheckListId} takes a signature; refusing as today",
+                rootCheckListId);
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The switch and, with it on, the stamps of the given forms that are control templates: one switch read and
     /// at most two stamp queries for the whole RPC. Null without the facts service, or when a read fails (the
     /// hashes are then today's, and the next call that reads the state sends the fields again).

@@ -24,4 +24,10 @@ public interface IControlFormFields
     /// </summary>
     Task<IReadOnlyDictionary<int, string>> ReadRuleStampsAsync(IReadOnlyCollection<int> checkListIds,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether the SDK form <paramref name="checkListId"/> is a control-template form: its CheckListId is in
+    /// ControlTemplates, in any state, as for <see cref="ReadAsync"/>. One query; none for 0 or less.
+    /// </summary>
+    Task<bool> IsControlFormAsync(int checkListId, CancellationToken ct = default);
 }

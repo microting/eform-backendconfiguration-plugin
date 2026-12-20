@@ -174,6 +174,10 @@ public sealed class ControlFormFields(
             x => $"{x.Value};{formStamps.GetValueOrDefault(x.Key, string.Empty)}");
     }
 
+    public async Task<bool> IsControlFormAsync(int checkListId, CancellationToken ct = default) =>
+        checkListId > 0 && await dbContext.ControlTemplates.AsNoTracking()
+            .AnyAsync(x => x.CheckListId == checkListId, ct).ConfigureAwait(false);
+
     private static string Stamp(long count, long versionSum) =>
         string.Create(CultureInfo.InvariantCulture, $"{count}:{versionSum}");
 }

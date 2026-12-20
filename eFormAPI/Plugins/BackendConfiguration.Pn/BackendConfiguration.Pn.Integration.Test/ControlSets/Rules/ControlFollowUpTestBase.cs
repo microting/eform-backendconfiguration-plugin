@@ -134,15 +134,32 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
         sp.GetRequiredService<ILogger<BackendConfigurationPropertiesService>>(),
         Substitute.For<ITailBiteSetupService>());
 
-    /// <summary>The app's Documents service for the worker <paramref name="sdkSiteId"/>, as DI builds it.</summary>
-    protected async Task<DocumentsGrpcService> DocumentsSutAsync(int sdkSiteId)
+    /// <summary>
+    /// The app's Documents service for the worker <paramref name="sdkSiteId"/>, as DI builds it, with the SDK core and
+    /// the facts of control fields (part 4b). The test tenant has no bucket: a SOP is read from
+    /// <paramref name="storage"/> (by stored name); without it the tenant keeps no files, as its SDK's s3Enabled says.
+    /// <paramref name="pluginDbContext"/> replaces the service's own plugin context (a fixture that makes its reads
+    /// fail).
+    /// </summary>
+    protected async Task<DocumentsGrpcService> DocumentsSutAsync(int sdkSiteId,
+        IReadOnlyDictionary<string, byte[]>? storage = null, BackendConfigurationPnDbContext? pluginDbContext = null)
     {
         var sp = await NewSutScopeAsync();
         return new DocumentsGrpcService(
             sp.GetRequiredService<IBackendConfigurationCalendarService>(),
             new BackendConfigurationUserPropertyAccess(sp.GetRequiredService<BackendConfigurationPnDbContext>()),
             await SiteResolverAsync(sdkSiteId),
-            sp.GetRequiredService<BackendConfigurationPnDbContext>());
+            pluginDbContext ?? sp.GetRequiredService<BackendConfigurationPnDbContext>(),
+            sp.GetRequiredService<IEFormCoreService>(),
+            sp.GetRequiredService<IControlFormFields>(),
+            sp.GetRequiredService<ILogger<DocumentsGrpcService>>())
+        {
+            StorageEnabledAsync = _ => Task.FromResult(storage != null),
+            // As the bucket answers: a missing object is S3's 404.
+            GetFileAsync = (_, name) => storage!.TryGetValue(name, out var bytes)
+                ? Task.FromResult<Stream>(new MemoryStream(bytes))
+                : throw new Amazon.S3.AmazonS3Exception($"{name} not found") { StatusCode = System.Net.HttpStatusCode.NotFound }
+        };
     }
 
     private async Task<IServiceProvider> NewSutScopeAsync()
