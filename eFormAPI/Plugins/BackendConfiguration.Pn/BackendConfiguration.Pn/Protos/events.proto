@@ -252,6 +252,10 @@ message CompleteEventRequest {
   // request id) against an already completed occurrence keeps the
   // "already completed" answer.
   string request_id = 10;
+  // Capability "field_rules". Set by an app that evaluates FormField.rules
+  // itself. The server logs it only: it never refuses a completion because
+  // of a rule, whether this is set or not.
+  optional bool rules_aware = 11;
 }
 message CompleteEventResponse {
   Event event = 1;
@@ -474,4 +478,36 @@ message FormField {
   // Worker's current answer, encoded as a string per SDK FieldValue
   // convention. Empty string = not yet answered.
   string value = 7;
+  // Capability "field_rules", fields 8-14. Sent only on a field of a
+  // control-template form while the compliance module is on; an older
+  // server never sends them.
+  // A Number's unit, e.g. "°C". Unset when the field has none.
+  optional string unit = 8;
+  // A Number's limits, invariant ("2.5"). Unset when not set.
+  optional string min_value = 9;
+  optional string max_value = 10;
+  // A Number's decimal count. Unset when not set.
+  optional int32 decimals = 11;
+  // The field's answer rules, in the template's order.
+  repeated FieldRuleWire rules = 12;
+  // A field of a control-template form (switch on).
+  optional bool control = 13;
+  // The template's "Påkrævet"; `required` (5) is what an older app can fill.
+  optional bool rules_required = 14;
+}
+
+// One answer rule of a control field (capability "field_rules").
+message FieldRuleWire {
+  // FieldRules row id.
+  int32 id = 1;
+  // FieldRuleCondition: 1 Equals, 2 NotEquals, 3 BelowMin, 4 AboveMax,
+  // 5 OutsideLimits.
+  int32 condition = 2;
+  // SingleSelect / MultiSelect: the 0-based option index (as FormField.value
+  // encodes an answer); CheckBox: "1" / "0"; Number conditions: "".
+  string condition_value = 3;
+  // FieldRuleAction: 1 RequirePhoto, 2 RequireComment, 3 CreateFollowUp,
+  // 4 SendReminder. An unknown condition or action (a later server) is
+  // ignored by the app.
+  int32 action = 4;
 }

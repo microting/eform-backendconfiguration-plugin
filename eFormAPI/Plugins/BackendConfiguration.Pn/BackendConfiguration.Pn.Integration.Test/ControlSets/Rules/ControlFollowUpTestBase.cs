@@ -8,11 +8,14 @@ using System.Globalization;
 using System.Security;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BackendConfiguration.Pn.Grpc.Events;
+using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
 using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.BackendConfigurationPropertiesService;
+using BackendConfiguration.Pn.Services.ControlRules;
 using BackendConfiguration.Pn.Services.EventDeployService;
 using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.GrpcServices;
@@ -68,7 +71,7 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
     {
         base.AddServices(services);
         services.AddTransient<IRoundFieldsService, RoundFieldsService>();
-        BackendConfiguration.Pn.Services.ControlRules.ControlRulesRegistrations.Add(services);
+        ControlRulesRegistrations.Add(services);
     }
 
     [TearDown]
@@ -87,9 +90,12 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
     /// <summary>
     /// The app's Events service for the worker <paramref name="sdkSiteId"/>, as DI builds it: the real property
     /// access (PropertyWorkers), the real properties service, the round-fields service, the plugin settings
-    /// (minimum app versions) and a fake S3. A new request scope, so new contexts; it lives until the test ends.
+    /// (minimum app versions), the facts of control fields (part 4b) and a fake S3. A new request scope, so new
+    /// contexts; it lives until the test ends. <paramref name="pluginDbContext"/> replaces the service's own plugin
+    /// context (a fixture that makes its reads fail).
     /// </summary>
-    protected async Task<EventsGrpcService> EventsSutAsync(int sdkSiteId)
+    protected async Task<EventsGrpcService> EventsSutAsync(int sdkSiteId,
+        BackendConfigurationPnDbContext? pluginDbContext = null)
     {
         var sp = await NewSutScopeAsync();
         var settings = Substitute.For<IPluginDbOptions<BackendConfigurationBaseSettings>>();
@@ -103,12 +109,13 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
             new BackendConfigurationUserPropertyAccess(sp.GetRequiredService<BackendConfigurationPnDbContext>()),
             await SiteResolverAsync(sdkSiteId),
             sp.GetRequiredService<IEFormCoreService>(),
-            sp.GetRequiredService<BackendConfigurationPnDbContext>(),
+            pluginDbContext ?? sp.GetRequiredService<BackendConfigurationPnDbContext>(),
             sp.GetRequiredService<ItemsPlanningPnDbContext>(),
             sp.GetRequiredService<IEventDeployService>(),
             sp.GetRequiredService<ILogger<EventsGrpcService>>(),
             appSettings: settings,
-            roundFieldsService: sp.GetRequiredService<IRoundFieldsService>())
+            roundFieldsService: sp.GetRequiredService<IRoundFieldsService>(),
+            controlFormFields: sp.GetRequiredService<IControlFormFields>())
         {
             PutFileToS3StorageAsync = (_, _, _) => Task.CompletedTask
         };
@@ -281,6 +288,159 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
     }
 
     private static string Escape(string? text) => SecurityElement.Escape(text ?? string.Empty);
+
+    // ------------------------------------------------------------------ rounds
+
+    /// <summary>A seeded round of a task: its task, compliance and case, and its form's field ids in order.</summary>
+    protected sealed record SeededRound(int TaskId, int ComplianceId, int CaseId, IReadOnlyList<int> FieldIds);
+
+    /// <summary>
+    /// The four shapes of Task 0's recordings (<c>RulesBaselineRecordingTests</c>, TestData/RulesBaseline): a
+    /// Number with unit and limits, a SingleSelect, a weekly CheckBox and a Picture; rules on the first three.
+    /// </summary>
+    protected static readonly TemplateFieldSeed[] RulesBaselineShapes =
+    [
+        new(FieldTypes.Number, "Temperatur", Required: true, Unit: "°C", Min: "2", Max: "8", Decimals: 1,
+            Rules:
+            [
+                new ComplianceFieldRuleModel
+                    { Condition = FieldRuleCondition.OutsideLimits, Action = FieldRuleAction.CreateFollowUp, ActionValue = "3" },
+                new ComplianceFieldRuleModel
+                    { Condition = FieldRuleCondition.AboveMax, Action = FieldRuleAction.RequirePhoto }
+            ]),
+        new(FieldTypes.SingleSelect, "Tilstand", Options: ["Ren", "Snavset"],
+            Rules:
+            [
+                new ComplianceFieldRuleModel
+                    { Condition = FieldRuleCondition.Equals, ConditionValue = "2", Action = FieldRuleAction.RequireComment }
+            ]),
+        new(FieldTypes.CheckBox, "Utæt", FrequencyUnit: FieldFrequencyUnit.Week, FrequencyEvery: 1,
+            Rules:
+            [
+                new ComplianceFieldRuleModel
+                {
+                    Condition = FieldRuleCondition.Equals,
+                    ConditionValue = BackendConfiguration.Pn.Services.ComplianceTemplates.ComplianceTemplateValidator
+                        .CheckBoxChecked,
+                    Action = FieldRuleAction.SendReminder, ActionValue = "2"
+                }
+            ]),
+        new(FieldTypes.Picture, "Foto")
+    ];
+
+    /// <summary>
+    /// Task 0's seed, as <c>RulesBaselineRecordingTests</c> makes it, so a fixture can compare with its recordings:
+    /// "Regelgården" with a running weekly control of <see cref="RulesBaselineShapes"/> and an ordinary weekly
+    /// planning of a form of the same shapes, each with its open round on the control's second weekly round. The
+    /// switch ends "never set".
+    /// </summary>
+    protected async Task<(int PropertyId, DateTime Day, SeededRound Template, SeededRound Ordinary)>
+        SeedRulesBaselineAsync()
+    {
+        await UseRecordedAdhocSettingsAsync();
+        var propertyId = await SeedPropertyAsync("Regelgården");
+        var (day, template) = await SeedControlRoundAsync(propertyId, "Hold Regel", RulesBaselineShapes);
+        var ordinary = await SeedOrdinaryRoundAsync(propertyId, day, RulesBaselineShapes);
+        await NeverSwitchedOnAsync();
+        return (propertyId, day, template, ordinary);
+    }
+
+    /// <summary>
+    /// A running weekly control of a template of <paramref name="fields"/> on the property, for a new group of the
+    /// tenant's worker, and its open round a week after its start; the day is named "round day".
+    /// </summary>
+    protected async Task<(DateTime Day, SeededRound Round)> SeedControlRoundAsync(int propertyId, string groupName,
+        params TemplateFieldSeed[] fields)
+    {
+        var (checkListId, fieldIds) = await SeedControlTemplateAsync(fields);
+        var group = await SeedWorkerTagAsync(groupName, propertyId, SiteId);
+        var control = await SeedRunningControlAsync(propertyId, await TemplateOfAsync(checkListId), group);
+        DateTime day;
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            var task = await db.AreaRulePlannings.AsNoTracking().SingleAsync(x => x.Id == control.AreaRulePlanningId);
+            Assert.That((task.RepeatType, task.RepeatEvery), Is.EqualTo((2, 1)), "the control is weekly");
+            day = DateTime.SpecifyKind(task.StartDate!.Value.Date.AddDays(7), DateTimeKind.Utc);
+        }
+
+        Names.Day(day, "round day");
+        var round = await SeedRoundAsync(control.ItemPlanningId, propertyId, day);
+        return (day, new SeededRound(control.AreaRulePlanningId, round.ComplianceId, round.CaseId, fieldIds));
+    }
+
+    /// <summary>
+    /// An ordinary weekly task ("Køleskab") of a form of <paramref name="fields"/> on the property's board "Tavle",
+    /// assigned to the tenant's worker, with its open round on <paramref name="day"/> only.
+    /// </summary>
+    protected async Task<SeededRound> SeedOrdinaryRoundAsync(int propertyId, DateTime day,
+        params TemplateFieldSeed[] fields)
+    {
+        var formId = await SeedOrdinaryFormAsync(fields);
+        var board = await RequestAsync((IBackendConfigurationCalendarService x) => x.CreateBoard(
+            new CalendarBoardCreateModel { Name = "Tavle", Color = "#c0ffee", PropertyId = propertyId }));
+        Assert.That(board.Success, Is.True, board.Message);
+        var boardId = await BackendConfigurationPnDbContext!.CalendarBoards.Where(x => x.PropertyId == propertyId)
+            .Select(x => x.Id).SingleAsync();
+        var created = await RequestAsync((IBackendConfigurationCalendarService x) => x.CreateTask(
+            new CalendarTaskCreateRequestModel
+            {
+                PropertyId = propertyId, FolderId = FolderOf(propertyId), ItemPlanningTagId = HeadlineTagId,
+                Translates = [new Microting.eForm.Infrastructure.Models.CommonTranslationsModel
+                    { LanguageId = DanishLanguageId, Name = "Køleskab", Description = "Tjek køleskabet" }],
+                EformId = formId, StartDate = day, RepeatType = 2, RepeatEvery = 1, Status = 1,
+                Sites = [SiteId], ComplianceEnabled = true, StartHour = 9, Duration = 1, BoardId = boardId,
+                RepeatEndMode = 2, RepeatUntilDate = day,
+                RepeatWeekdaysCsv = ((int)day.DayOfWeek).ToString(CultureInfo.InvariantCulture)
+            }));
+        Assert.That(created.Success, Is.True, created.Message);
+        var planning = await BackendConfigurationPnDbContext.AreaRulePlannings
+            .Where(x => x.Id == created.Model).Select(x => x.ItemPlanningId).SingleAsync();
+        var round = await SeedRoundAsync(planning, propertyId, day);
+        return new SeededRound(created.Model, round.ComplianceId, round.CaseId, await FieldIdsOfFormAsync(formId));
+    }
+
+    /// <summary>The app's day key of a date.</summary>
+    protected static string DayKeyOf(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>The fields ListEvents sends for the round's task on its day.</summary>
+    protected async Task<IReadOnlyList<FormField>> ListEventsFieldsAsync(int propertyId, DateTime day,
+        SeededRound round)
+    {
+        var listed = await (await EventsSutAsync(SiteId)).ListEvents(new ListEventsRequest
+        {
+            PropertyId = propertyId.ToString(CultureInfo.InvariantCulture),
+            FromDateKey = DayKeyOf(day), ToDateKey = DayKeyOf(day)
+        }, new AdhocCallContext());
+        return listed.Events.Single(x => x.Id == round.TaskId.ToString(CultureInfo.InvariantCulture)).Fields;
+    }
+
+    /// <summary>The fields GetEvent sends for the round.</summary>
+    protected async Task<IReadOnlyList<FormField>> GetEventFieldsAsync(DateTime day, SeededRound round)
+    {
+        var got = await (await EventsSutAsync(SiteId)).GetEvent(new GetEventRequest
+        {
+            Key = new EventKey
+            {
+                EventId = round.TaskId.ToString(CultureInfo.InvariantCulture), PlanDayKey = DayKeyOf(day),
+                ComplianceId = round.ComplianceId
+            }
+        }, new AdhocCallContext());
+        Assert.That(got.Found, Is.True);
+        return got.Event.Fields;
+    }
+
+    /// <summary>The fields a full ListChanges snapshot of the day (no cursor) sends for the round's task.</summary>
+    protected async Task<IReadOnlyList<FormField>> ListChangesFieldsAsync(DateTime day, SeededRound round)
+    {
+        var changes = await (await EventsSutAsync(SiteId)).ListChanges(new ListChangesRequest
+        {
+            FromDateKey = DayKeyOf(day), ToDateKey = DayKeyOf(day)
+        }, new AdhocCallContext());
+        Assert.That(changes.Reset, Is.True);
+        return changes.Changes.Where(x => x.KindCase == ListChange.KindOneofCase.Upserted)
+            .Select(x => x.Upserted)
+            .Single(x => x.Id == round.TaskId.ToString(CultureInfo.InvariantCulture)).Fields;
+    }
 
     // ------------------------------------------------------------------ recordings
 

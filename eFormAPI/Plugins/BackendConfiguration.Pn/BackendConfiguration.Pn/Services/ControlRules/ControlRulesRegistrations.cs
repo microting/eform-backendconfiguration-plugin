@@ -10,5 +10,6 @@ internal static class ControlRulesRegistrations
     internal static void Add(IServiceCollection services)
     {
         services.AddTransient<IComplianceTemplateSopService, ComplianceTemplateSopService>();
+        services.AddTransient<IControlFormFields, ControlFormFields>();
     }
 }

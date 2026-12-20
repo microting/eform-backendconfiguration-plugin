@@ -14,6 +14,7 @@ using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
 using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.BackendConfigurationPropertiesService;
+using BackendConfiguration.Pn.Services.ControlRules;
 using BackendConfiguration.Pn.Services.EventDeployService;
 using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.LiveChanges;
@@ -128,7 +129,10 @@ public partial class EventsGrpcService(
     IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null,
     // Optional so fixtures that build this class directly need not supply it; DI always does.
     // Null (fixtures only) leaves frequencies out: every round gets the whole form.
-    IRoundFieldsService? roundFieldsService = null)
+    IRoundFieldsService? roundFieldsService = null,
+    // Part 4b: the facts of control-template form fields (unit, limits, rules). Null (fixtures only) sends every
+    // field as today and lists no "field_rules" capability.
+    IControlFormFields? controlFormFields = null)
     : Events.EventsBase
 {
     public override async Task<ListPropertiesResponse> ListProperties(
@@ -259,7 +263,7 @@ public partial class EventsGrpcService(
         // Pull eForm template field structure + current values per backing
         // SDK Case so the Flutter list view can render fields inline.
         // Recurrence-only tasks (no SdkCaseId yet) get no fields.
-        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model)
+        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model, ct: context.CancellationToken)
             .ConfigureAwait(false);
 
         // Completeness filter: drop in-flight tasks whose eForm template
@@ -388,7 +392,7 @@ public partial class EventsGrpcService(
         // round-trip identically across both views.
         var envelopeByTaskId = await LoadEnvelopeByTaskIdAsync(result.Model)
             .ConfigureAwait(false);
-        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model)
+        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model, ct: context.CancellationToken)
             .ConfigureAwait(false);
 
         var decorated = new List<(Event, CalendarTaskResponseModel)>(result.Model.Count);
@@ -515,7 +519,8 @@ public partial class EventsGrpcService(
     /// </summary>
     private async Task<TaskFields> LoadFieldsByTaskIdAsync(
         IReadOnlyCollection<CalendarTaskResponseModel> tasks,
-        bool failOnReadError = false)
+        bool failOnReadError = false,
+        CancellationToken ct = default)
     {
         var taskIdToCaseId = tasks
             .Where(t => t.SdkCaseId is > 0)
@@ -570,6 +575,10 @@ public partial class EventsGrpcService(
             if (fields != null) result.ByPlannedRound[(round.Id, round.TaskDate ?? string.Empty)] = fields;
         }
 
+        await EnrichControlFieldsAsync(
+                result.ByTaskId.Values.Concat(result.ByCaseId.Values).Concat(result.ByPlannedRound.Values),
+                language.Id, ct: ct)
+            .ConfigureAwait(false);
         return result;
     }
 
@@ -968,6 +977,14 @@ public partial class EventsGrpcService(
     }
 
     /// <summary>
+    /// The sort key of an option's display order on the wire: the number, and an unparsable one last. One key for
+    /// <see cref="AppendKeyValuePairOptions"/> and the option indices of the field rules (ControlFormFields), so a
+    /// rule's index is an index into the options the app is sent.
+    /// </summary>
+    internal static int DisplayOrderKey(string? displayOrder) =>
+        int.TryParse(displayOrder, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+
+    /// <summary>
     /// Populates <see cref="FormField.Options"/> in display order and sets
     /// <see cref="FormField.Value"/> to the <c>"|"</c>-joined INDICES of the
     /// currently-selected entries (positions in the ordered list).
@@ -998,8 +1015,7 @@ public partial class EventsGrpcService(
         if (source == null) return;
 
         var ordered = source
-            .OrderBy(kvp => int.TryParse(kvp.DisplayOrder, NumberStyles.Integer,
-                CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue)
+            .OrderBy(kvp => DisplayOrderKey(kvp.DisplayOrder))
             .ToList();
 
         var selectedKeySet = selectedKeys.Count > 0
@@ -1379,7 +1395,7 @@ public partial class EventsGrpcService(
         var envelopeByTaskId = await LoadEnvelopeByTaskIdAsync(rows)
             .ConfigureAwait(false);
 
-        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(rows, failOnReadError)
+        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(rows, failOnReadError, ct)
             .ConfigureAwait(false);
 
         // Completeness filter: drop in-flight tasks whose eForm template
@@ -1490,10 +1506,11 @@ public partial class EventsGrpcService(
         logger.LogInformation(
             "CompleteEvent entry: eventId={EventId} completed={Completed} " +
             "complianceId={ComplianceId} microtingSdkCaseId={SdkCaseId} " +
-            "doneAtUserModifiable=\"{DoneAtUserModifiable}\" clientTsUnix={ClientTsUnix}",
+            "doneAtUserModifiable=\"{DoneAtUserModifiable}\" clientTsUnix={ClientTsUnix} rulesAware={RulesAware}",
             request.EventId, request.Completed,
             request.ComplianceId, request.MicrotingSdkCaseId,
-            request.DoneAtUserModifiable, request.ClientTsUnix);
+            request.DoneAtUserModifiable, request.ClientTsUnix,
+            request.HasRulesAware ? request.RulesAware : (bool?)null);
 
         // contract_version 1: "" for every legacy request, which keeps every
         // branch below on exactly its pre-contract behaviour.

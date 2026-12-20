@@ -139,6 +139,12 @@ public partial class EventsGrpcService
 
         var response = new GetServerInfoResponse { ContractVersion = ContractVersion };
         response.Capabilities.AddRange(ContractCapabilities);
+        // Part 4b, after "app_version_policy": only while the compliance module is on.
+        if (await AdvertisesFieldRulesAsync(context.CancellationToken).ConfigureAwait(false))
+        {
+            response.Capabilities.Add(FieldRulesCapability);
+        }
+
         var settings = appSettings?.Value;
         response.MinAppVersionAndroid = (settings?.MinAppVersionAndroid ?? "").Trim();
         response.MinAppVersionIos = (settings?.MinAppVersionIos ?? "").Trim();
