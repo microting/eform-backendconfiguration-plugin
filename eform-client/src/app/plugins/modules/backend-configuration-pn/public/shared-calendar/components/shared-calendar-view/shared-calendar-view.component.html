@@ -1,0 +1,104 @@
+<div class="shared-calendar" id="sharedCalendar">
+  @if (calendar) {
+    <div class="mb-3">
+      <h2 class="shared-calendar-title" id="sharedCalendarProperty">{{ calendar.property }}</h2>
+      <div class="helper-text" id="sharedCalendarSubtitle">
+        @if (calendar.sets.length) {
+          {{ setNames() }} ·
+        }
+        {{ 'Compliance module: Deadlines of the running controls' | translate }} ·
+        {{ 'Compliance module: Updated {{date}}' | translate: {date: updatedOn()} }}
+      </div>
+    </div>
+  }
+
+  <div class="d-flex flex-wrap align-items-center gap-12 mb-3">
+    <button type="button" class="btn-secondary" id="sharedCalendarPrevBtn" [disabled]="!canPrev" (click)="step(-1)"
+            [attr.aria-label]="navLabels[mode].prev | translate">‹</button>
+    <button type="button" class="btn-secondary" id="sharedCalendarTodayBtn" (click)="goToday()">
+      {{ 'Today' | translate }}
+    </button>
+    <button type="button" class="btn-secondary" id="sharedCalendarNextBtn" [disabled]="!canNext" (click)="step(1)"
+            [attr.aria-label]="navLabels[mode].next | translate">›</button>
+    <h3 class="shared-calendar-title" id="sharedCalendarTitle" aria-live="polite">
+      {{ mode === 'month' ? title() : weekTitle() }}
+    </h3>
+    @if (showChips) {
+      <div class="chip-row align-items-center" id="sharedCalendarSets" role="group"
+           [attr.aria-label]="'Show' | translate">
+        <span class="helper-text">{{ 'Show' | translate }}:</span>
+        @for (set of calendar!.sets; track set.key) {
+          <button type="button" class="chip" [class.chip-selected]="!hidden.has(set.key)"
+                  [attr.aria-pressed]="!hidden.has(set.key)" [id]="'sharedCalendarSet-' + set.key"
+                  (click)="toggleSet(set)">
+            <span class="shared-calendar-swatch" [class]="setColorClass(set.key)" aria-hidden="true"></span>
+            @if (!hidden.has(set.key)) {
+              <span aria-hidden="true">✓</span>
+            }
+            {{ set.name }}
+          </button>
+        }
+      </div>
+    }
+    <div class="segmented ml-auto" role="group" [attr.aria-label]="'View mode' | translate">
+      <button type="button" class="segmented-option" id="sharedCalendarWeekBtn" [class.active]="mode === 'week'"
+              [attr.aria-pressed]="mode === 'week'" (click)="setMode('week')">{{ 'Week' | translate }}</button>
+      <button type="button" class="segmented-option" id="sharedCalendarMonthBtn" [class.active]="mode === 'month'"
+              [attr.aria-pressed]="mode === 'month'" (click)="setMode('month')">{{ 'Month' | translate }}</button>
+    </div>
+  </div>
+
+  <div class="shared-calendar-grid" [class.shared-calendar-grid--week]="mode === 'week'"
+       [class.shared-calendar-grid--loading]="loading" [attr.aria-busy]="loading" id="sharedCalendarGrid">
+    @for (weekday of weekdays; track weekday) {
+      <div class="shared-calendar-head">{{ weekday | translate }}</div>
+    }
+    @for (cell of cells; track cell.key) {
+      <div class="shared-calendar-day" [attr.data-date]="cell.key"
+           [class.shared-calendar-day--outside]="cell.outside" [class.shared-calendar-day--today]="cell.today"
+           [attr.aria-current]="cell.today ? 'date' : null">
+        <div class="shared-calendar-day__number">{{ cell.date.getDate() }}</div>
+        @if (mode === 'month') {
+          @for (entry of cell.entries.slice(0, monthCellEntries); track $index) {
+            <div class="shared-calendar-entry" [class]="setColorClass(entry.set)"
+                 [title]="stateLabels[entry.state] | translate">
+              <span class="shared-calendar-entry__state" aria-hidden="true">{{ symbols[entry.state] }}</span>
+              <span class="visually-hidden">{{ stateLabels[entry.state] | translate }}:</span>
+              {{ controlText(entry) }}
+            </div>
+          }
+          @if (cell.entries.length > monthCellEntries) {
+            <button type="button" class="shared-calendar-more" (click)="openWeek(cell.date)">
+              {{ 'Compliance module: + {{n}} more' | translate: {n: cell.entries.length - monthCellEntries} }}
+            </button>
+          }
+        } @else {
+          @for (entry of cell.entries; track $index) {
+            <div class="shared-calendar-entry" [class]="setColorClass(entry.set)">
+              <div class="shared-calendar-entry__state">
+                <span aria-hidden="true">{{ symbols[entry.state] }}</span>
+                @if (entry.state === 'done' && entry.doneOn) {
+                  {{ 'Compliance module: Done {{date}}' | translate: {date: shortDate(entry.doneOn)} }}
+                } @else {
+                  {{ stateLabels[entry.state] | translate }}
+                }
+              </div>
+              @if (showChips) {
+                <div class="shared-calendar-entry__set">{{ setName(entry.set) }}</div>
+              }
+              <div class="shared-calendar-entry__control">{{ controlText(entry) }}</div>
+            </div>
+          }
+        }
+      </div>
+    }
+  </div>
+
+  <p class="helper-text d-flex flex-wrap gap-12 mt-3 mb-1" id="sharedCalendarLegend">
+    {{ 'Compliance module: Legend' | translate }}:
+    <span>{{ symbols.done }} {{ stateLabels.done | translate }}</span>
+    <span>{{ symbols.missed }} {{ stateLabels.missed | translate }}</span>
+    <span>{{ symbols.upcoming }} {{ stateLabels.upcoming | translate }}</span>
+  </p>
+  <p class="helper-text">{{ 'Compliance module: Calendar dates note' | translate }}</p>
+</div>

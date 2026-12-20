@@ -1,0 +1,16 @@
+<div class="d-flex flex-wrap align-items-center gap-12 mb-3">
+  <button type="button" class="btn-secondary" id="complianceSharedCalendarBackBtn" (click)="back()">
+    ‹ {{ 'Back' | translate }}
+  </button>
+  <span class="helper-text">
+    {{ 'Compliance module: Compliance (new)' | translate }} › {{ 'Compliance module: Calendar' | translate }}
+  </span>
+</div>
+
+@if (error(); as message) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarError">{{ message | translate }}</div>
+}
+
+<app-shared-calendar-view [calendar]="calendar()" [today]="today" [loading]="loading()"
+                          (rangeChange)="onRangeChange($event)">
+</app-shared-calendar-view>
