@@ -1,10 +1,10 @@
-import {Component, OnDestroy, OnInit, inject} from '@angular/core';
+import {Component, Injector, OnDestroy, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatDialog} from '@angular/material/dialog';
 import {MatCard} from '@angular/material/card';
 import {RouterLink} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
-import {Observable, Subscription} from 'rxjs';
+import {Observable, Subscription, finalize} from 'rxjs';
 import {OperationDataResult} from 'src/app/common/models';
 import {
   ControlRoundsModel,
@@ -15,7 +15,8 @@ import {
 } from '../../models/compliance-status.models';
 import {OfficeRegistrationResultModel} from '../../models/compliance-office-registration.models';
 import {localDateString} from '../../models/compliance-rollouts.models';
-import {complianceErrorText} from '../../services/compliance-errors';
+import {complianceErrorText, requireAnswer} from '../../services/compliance-errors';
+import {ComplianceOfficeRegistrationService} from '../../services/compliance-office-registration.service';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {
@@ -54,7 +55,7 @@ export function resolvePeriod(preset: StatusPeriodPreset, today: Date): {from: s
  * control's "Udført" opens its rounds in the side panel. A new period reloads the table and the open set and closes
  * the panel; while the chosen period is not valid the table is empty. A round's red chip in the panel opens "Udfør fra
  * kontoret"; after a registration the table, the open set and the panel are read again, and the panel shows the
- * follow-ups made and the server's warnings.
+ * follow-ups made and the server's warnings. "Opret opfølgninger igen" does the same (see `retryFollowUps`).
  */
 @Component({
   selector: 'app-compliance-status-page',
@@ -67,6 +68,8 @@ export function resolvePeriod(preset: StatusPeriodPreset, today: Date): {from: s
 export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceStatusService);
   private dialog = inject(MatDialog);
+  // The office service is resolved on first use: only a retry needs it here (the dialog brings its own).
+  private injector = inject(Injector);
 
   readonly adhocUrl = ADHOC_TASKS_URL;
 
@@ -85,11 +88,14 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   /** The last registration from the office, shown above the panel until it closes. */
   registration: OfficeRegistrationResultModel | null = null;
   error: string | null = null;
+  /** The round whose follow-ups are being made again ("Opret opfølgninger igen"). */
+  retryingId: number | null = null;
 
   // The newest request of each kind wins: an older answer must not overwrite a newer period's numbers.
   private setsSub?: Subscription;
   private setSub?: Subscription;
   private roundsSub?: Subscription;
+  private retrySub?: Subscription;
 
   ngOnInit(): void {
     this.setPreset('ytd');
@@ -99,6 +105,7 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
     this.setsSub?.unsubscribe();
     this.setSub?.unsubscribe();
     this.roundsSub?.unsubscribe();
+    this.retrySub?.unsubscribe();
   }
 
   /** Fra and Til make a period the server takes: both given, from 2000, and Fra not after Til. */
@@ -177,15 +184,45 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
     this.dialog.open<ComplianceOfficeRegistrationDialogComponent, OfficeRegistrationDialogData,
       OfficeRegistrationResultModel>(ComplianceOfficeRegistrationDialogComponent, {data, minWidth: 560, maxWidth: '95vw'})
       .afterClosed().subscribe(result => {
-        if (!result) {
-          return;
+        if (result) {
+          this.reloadAfterRegistration(linkId, result);
         }
-        this.loadSets();
-        if (linkId != null) {
-          this.loadRounds(linkId);
-        }
-        this.registration = result;
       });
+  }
+
+  /**
+   * "Opret opfølgninger igen" (the registration's repeat, see IComplianceOfficeRegistrationService.RegisterAsync):
+   * reloads like a registration; a failure, or no answer (`requireAnswer`), shows its error and enables the button.
+   */
+  retryFollowUps(complianceId: number): void {
+    if (this.retryingId != null) {
+      return;
+    }
+    const linkId = this.rounds?.linkId;
+    this.retryingId = complianceId;
+    this.error = null;
+    this.retrySub = this.injector.get(ComplianceOfficeRegistrationService).retryFollowUps(complianceId)
+      .pipe(requireAnswer(), finalize(() => (this.retryingId = null)))
+      .subscribe({
+        next: result => {
+          if (!result?.success) {
+            this.error = complianceErrorText(result);
+            return;
+          }
+          // The round was registered before; the retry's own news is its follow-ups and warnings.
+          this.reloadAfterRegistration(linkId, {...result.model, alreadyRegistered: false});
+        },
+        error: e => (this.error = complianceErrorText(e)),
+      });
+  }
+
+  /** After a registration or a retry: the numbers, the open set and the panel are read again; the result is shown. */
+  private reloadAfterRegistration(linkId: number | undefined, result: OfficeRegistrationResultModel): void {
+    this.loadSets();
+    if (linkId != null) {
+      this.loadRounds(linkId);
+    }
+    this.registration = result;
   }
 
   private closeSet(): void {

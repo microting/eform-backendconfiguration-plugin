@@ -81,7 +81,9 @@
         }
       }
       <app-compliance-status-rounds-panel id="complianceStatusRoundsPanel" [rounds]="rounds"
+                                          [retryingId]="retryingId"
                                           (register)="registerFromOffice($event)"
+                                          (retryFollowUps)="retryFollowUps($event)"
                                           (closed)="closeRounds()"></app-compliance-status-rounds-panel>
     </mat-card>
   }

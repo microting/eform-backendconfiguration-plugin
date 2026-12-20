@@ -1899,6 +1899,7 @@ export const da = {
   'Compliance module: Deviation': 'Afvigelse',
   'Compliance module: Open in Adhoc': 'Åbn i Adhoc',
   'Compliance module: reminder {{date}}': 'påmindelse {{date}}',
+  'Compliance module: Create follow-ups again': 'Opret opfølgninger igen',
   'Compliance module: reg. by the office': 'reg. af kontoret',
   'Compliance module: No rounds in the period': 'Ingen udførelser i perioden',
   'Compliance module: Register from the office': 'Udfør fra kontoret',

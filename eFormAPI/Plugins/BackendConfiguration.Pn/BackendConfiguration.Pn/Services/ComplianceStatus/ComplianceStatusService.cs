@@ -195,6 +195,7 @@ internal sealed class ComplianceStatusService(
             {
                 var due = ControlStatusAggregator.IsDue(round, today);
                 var registrar = registrars.GetValueOrDefault(round.MicrotingSdkCaseId);
+                var roundHits = hitsByCase[round.MicrotingSdkCaseId];
                 return new ControlRoundModel
                 {
                     ComplianceId = round.ComplianceId,
@@ -207,7 +208,7 @@ internal sealed class ComplianceStatusService(
                         : null,
                     RegisteredByOffice = registrar != null,
                     RegisteredByName = registrar,
-                    Deviations = hitsByCase[round.MicrotingSdkCaseId].Select(hit => new ControlRoundDeviationModel
+                    Deviations = roundHits.Select(hit => new ControlRoundDeviationModel
                     {
                         FieldId = hit.FieldId,
                         FieldLabel = labels.GetValueOrDefault(hit.FieldId, ""),
@@ -216,6 +217,8 @@ internal sealed class ComplianceStatusService(
                         Open = hit.AdhocTaskId is { } task && openTaskIds.Contains(task)
                     }).ToList(),
                     RemindOn = null,
+                    // Only a registered round: the retry is the registration's repeat (RegisteredByName is never null).
+                    FollowUpsPending = registrar != null && roundHits.Any(ControlFollowUpRules.IsOwed),
                     CanRegister = due && !round.Done && MayRegister(state, round.MicrotingSdkCaseId > 0,
                         !round.ComplianceRemoved, round.Deadline, today)
                 };

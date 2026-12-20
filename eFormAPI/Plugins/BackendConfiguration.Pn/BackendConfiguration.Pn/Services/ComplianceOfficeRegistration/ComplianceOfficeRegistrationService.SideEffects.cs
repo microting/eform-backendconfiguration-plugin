@@ -172,8 +172,8 @@ internal sealed partial class ComplianceOfficeRegistrationService
         try
         {
             var pending = await dbContext.ControlRuleHits.AsNoTracking()
-                .Where(x => x.MicrotingSdkCaseId == caseId && x.WorkflowState != Removed && x.AdhocTaskId == null
-                            && x.Source == ControlHitSource.Office && x.Action == FieldRuleAction.CreateFollowUp)
+                .Where(x => x.MicrotingSdkCaseId == caseId)
+                .Where(ControlFollowUpRules.Owed)
                 .OrderBy(x => x.Id)
                 .ToListAsync(ct).ConfigureAwait(false);
             if (pending.Count > 0)

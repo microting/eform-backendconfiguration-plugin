@@ -106,7 +106,7 @@ internal sealed partial class ComplianceOfficeRegistrationService(
         // "already done" refusal below can answer.
         if (caseId > 0 && await RegisteredAsync(caseId, ct).ConfigureAwait(false))
         {
-            return await FinishAsync(caseId, alreadyRegistered: true, []).ConfigureAwait(false);
+            return await FinishRegisteredAsync(caseId, ct).ConfigureAwait(false);
         }
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
@@ -183,11 +183,9 @@ internal sealed partial class ComplianceOfficeRegistrationService(
         }
 
         var recorded = false;
-        var lockName = ComplianceNamedLocks.OfficeLockNameFor(
-            await ComplianceNamedLocks.DatabaseNameAsync(dbContext, ct).ConfigureAwait(false), caseId);
         // GET_LOCK is node-local (Galera) and ends with its connection (a transient reconnect inside the body); the
         // live re-read below and Update's own WorkflowState filter remain the backstop in both cases.
-        var locked = await ComplianceNamedLocks.WithNamedLockAsync(dbContext, lockName, LockTimeoutSeconds, async () =>
+        await WithOfficeLockAsync(caseId, async () =>
         {
             // A second POST of the same round that passed the checks above while the first was replying.
             if (!await dbContext.Compliances.AsNoTracking()
@@ -206,13 +204,32 @@ internal sealed partial class ComplianceOfficeRegistrationService(
             // The round is done from here: nothing after this line may fail the request, nor be cancelled.
             recorded = await RecordAsync(round.Link.Id, compliance, registrar, model.Note, answers.Deviations).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
-        if (!locked)
-        {
-            throw ComplianceRequestException.Conflict(Errors.Busy);
-        }
 
         return await FinishAsync(caseId, alreadyRegistered: false,
             recorded ? [] : [localization.GetString(Errors.RecordFailed)]).ConfigureAwait(false);
+    }
+
+    /// <summary>The repeat of a registered round (see <see cref="IComplianceOfficeRegistrationService.RegisterAsync"/>).</summary>
+    private async Task<OperationDataResult<OfficeRegistrationResultModel>> FinishRegisteredAsync(int caseId,
+        CancellationToken ct)
+    {
+        OperationDataResult<OfficeRegistrationResultModel>? finished = null;
+        await WithOfficeLockAsync(caseId,
+            async () => finished = await FinishAsync(caseId, alreadyRegistered: true, []).ConfigureAwait(false),
+            ct).ConfigureAwait(false);
+        return finished!;
+    }
+
+    /// <summary>Runs <paramref name="body"/> under the round's office lock; 409 "busy" while another holds it.</summary>
+    private async Task WithOfficeLockAsync(int caseId, Func<Task> body, CancellationToken ct)
+    {
+        var lockName = ComplianceNamedLocks.OfficeLockNameFor(
+            await ComplianceNamedLocks.DatabaseNameAsync(dbContext, ct).ConfigureAwait(false), caseId);
+        if (!await ComplianceNamedLocks.WithNamedLockAsync(dbContext, lockName, LockTimeoutSeconds, body, ct)
+                .ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.Conflict(Errors.Busy);
+        }
     }
 
     private async Task RequireOnAsync(CancellationToken ct)

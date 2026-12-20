@@ -47,6 +47,12 @@
             {{ 'Compliance module: reg. by the office' | translate }}
           </span>
         }
+        @if (round.followUpsPending) {
+          <button type="button" class="btn-secondary" [id]="'complianceStatusRetryFollowUps-' + round.complianceId"
+                  [disabled]="retryingId === round.complianceId" (click)="retryFollowUps.emit(round.complianceId)">
+            {{ 'Compliance module: Create follow-ups again' | translate }}
+          </button>
+        }
         @if (round.remindOn) {
           <span class="status-round__reminder helper-text">
             {{ 'Compliance module: reminder {{date}}' | translate: {date: formatDate(round.remindOn)} }}

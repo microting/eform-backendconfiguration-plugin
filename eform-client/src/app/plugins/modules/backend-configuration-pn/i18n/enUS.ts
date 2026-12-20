@@ -2001,6 +2001,7 @@ export const enUS= {
   'Compliance module: Deviation': 'Deviation',
   'Compliance module: Open in Adhoc': 'Open in Adhoc',
   'Compliance module: reminder {{date}}': 'reminder {{date}}',
+  'Compliance module: Create follow-ups again': 'Create follow-ups again',
   'Compliance module: reg. by the office': 'reg. by the office',
   'Compliance module: No rounds in the period': 'No rounds in the period',
   'Compliance module: Register from the office': 'Register from the office',

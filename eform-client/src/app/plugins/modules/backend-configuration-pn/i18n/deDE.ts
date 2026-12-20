@@ -1917,6 +1917,7 @@ export const deDE = {
   'Compliance module: Deviation': 'Abweichung',
   'Compliance module: Open in Adhoc': 'In Adhoc öffnen',
   'Compliance module: reminder {{date}}': 'Erinnerung {{date}}',
+  'Compliance module: Create follow-ups again': 'Nachverfolgungen erneut erstellen',
   'Compliance module: reg. by the office': 'reg. vom Büro',
   'Compliance module: No rounds in the period': 'Keine Durchführungen im Zeitraum',
   'Compliance module: Register from the office': 'Vom Büro aus erledigen',

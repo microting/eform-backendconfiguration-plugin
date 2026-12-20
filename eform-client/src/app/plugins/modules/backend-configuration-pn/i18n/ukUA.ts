@@ -1620,6 +1620,7 @@ export const ukUA = {
   'Compliance module: Deviation': 'Відхилення',
   'Compliance module: Open in Adhoc': 'Відкрити в Adhoc',
   'Compliance module: reminder {{date}}': 'нагадування {{date}}',
+  'Compliance module: Create follow-ups again': 'Створити доопрацювання знову',
   'Compliance module: reg. by the office': 'зареєстровано офісом',
   'Compliance module: No rounds in the period': 'Немає виконань за період',
   'Compliance module: Register from the office': 'Виконати з офісу',

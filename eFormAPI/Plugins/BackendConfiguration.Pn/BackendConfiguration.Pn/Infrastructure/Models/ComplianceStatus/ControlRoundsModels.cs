@@ -46,6 +46,12 @@ public sealed class ControlRoundModel
 
     /// <summary>The red "Ikke udført" chip may open "Udfør fra kontoret".</summary>
     public bool CanRegister { get; init; }
+
+    /// <summary>
+    /// The office registered the round but a deviation's follow-up is not made yet (its creation failed): "Opret
+    /// opfølgninger igen" may make it. The same hits the registration's repeat makes follow-ups for.
+    /// </summary>
+    public bool FollowUpsPending { get; init; }
 }
 
 public sealed class ControlRoundDeviationModel

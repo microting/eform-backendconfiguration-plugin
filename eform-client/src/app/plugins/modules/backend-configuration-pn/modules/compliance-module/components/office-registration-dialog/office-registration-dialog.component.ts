@@ -14,6 +14,7 @@ import {
 import {formatStartDate} from '../../models/compliance-planning.models';
 import {localDateString} from '../../models/compliance-rollouts.models';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
+import {requireAnswer} from '../../services/compliance-errors';
 import {ComplianceOfficeRegistrationService} from '../../services/compliance-office-registration.service';
 import {COMPLIANCE_NOW} from '../start-dialog/start-dialog.component';
 
@@ -49,7 +50,7 @@ export const OFFICE_LOAD_ERROR = 'Compliance module: The round could not be load
  * photo is taken in the app. Registrer stays disabled while something the server would refuse is open, and posts
  * once. It closes with the server's result (follow-ups and warnings) for the Status tab to show and reload; a refusal
  * (such as 409 "busy") is shown here and the dialog stays open. The host's HttpErrorInterceptor retries 404, 409 and
- * 5xx and then completes without a value, so both calls also handle an answer that never comes.
+ * 5xx and then completes without a value; both calls handle that through `requireAnswer`.
  */
 @Component({
   selector: 'app-compliance-office-registration-dialog',
@@ -75,7 +76,7 @@ export class ComplianceOfficeRegistrationDialogComponent implements OnInit {
   error: string | null = null;
 
   ngOnInit(): void {
-    this.service.get(this.data.complianceId).subscribe({
+    this.service.get(this.data.complianceId).pipe(requireAnswer()).subscribe({
       next: result => {
         if (!result?.success) {
           this.fail(result, OFFICE_LOAD_ERROR);
@@ -88,11 +89,6 @@ export class ComplianceOfficeRegistrationDialogComponent implements OnInit {
           {text: '', checked: false, selected: new Set<string>(), deviation: false, deviationNote: ''}]));
       },
       error: e => this.fail(e, OFFICE_LOAD_ERROR),
-      complete: () => {
-        if (!this.form && !this.error) {
-          this.error = OFFICE_LOAD_ERROR;
-        }
-      },
     });
   }
 
@@ -140,30 +136,20 @@ export class ComplianceOfficeRegistrationDialogComponent implements OnInit {
     }
     this.saving = true;
     this.error = null;
-    let answered = false;
     this.service.register(this.data.complianceId, {
       siteId: this.siteId,
       doneDate: this.doneDate,
       note: this.note.trim() || null,
       answers: form.fields.map(field => this.answerOf(field)),
-    }).pipe(finalize(() => (this.saving = false))).subscribe({
+    }).pipe(requireAnswer(), finalize(() => (this.saving = false))).subscribe({
       next: result => {
-        answered = true;
         if (result?.success) {
           this.dialogRef.close(result.model);
         } else {
           this.fail(result, COMPLIANCE_GENERIC_ERROR);
         }
       },
-      error: e => {
-        answered = true;
-        this.fail(e, COMPLIANCE_GENERIC_ERROR);
-      },
-      complete: () => {
-        if (!answered) {
-          this.error = COMPLIANCE_GENERIC_ERROR;
-        }
-      },
+      error: e => this.fail(e, COMPLIANCE_GENERIC_ERROR),
     });
   }
 

@@ -15,6 +15,14 @@ export function officeRegistrationUrl(complianceId: number): string {
 }
 
 /**
+ * The body of "Opret opfølgninger igen", ignored by a round the office registered. Without a worker (site 0) a round
+ * the office has not registered is refused, never registered by it.
+ */
+export const OFFICE_FOLLOW_UP_RETRY_BODY: Readonly<OfficeRegistrationModel> = Object.freeze({
+  siteId: 0, doneDate: '2000-01-01', note: null, answers: [],
+});
+
+/**
  * "Udfør fra kontoret" (admin only; 404 while the module is off). A refusal answers 400, 404 or 409 with a Danish
  * message; 409 "ComplianceOfficeBusy" means another registration of the round is running (try again).
  */
@@ -31,5 +39,10 @@ export class ComplianceOfficeRegistrationService {
   register(complianceId: number, model: OfficeRegistrationModel)
     : Observable<OperationDataResult<OfficeRegistrationResultModel>> {
     return this.apiBaseService.postNoToast(officeRegistrationUrl(complianceId), model);
+  }
+
+  /** "Opret opfølgninger igen": the registration's repeat (IComplianceOfficeRegistrationService.RegisterAsync); no toast. */
+  retryFollowUps(complianceId: number): Observable<OperationDataResult<OfficeRegistrationResultModel>> {
+    return this.apiBaseService.postNoToast(officeRegistrationUrl(complianceId), OFFICE_FOLLOW_UP_RETRY_BODY);
   }
 }
