@@ -5,10 +5,11 @@ import {TranslatePipe} from '@ngx-translate/core';
 /** Where the module lives in the app. */
 export const COMPLIANCE_MODULE_URL = '/plugins/backend-configuration-pn/compliance-module';
 
-export type ComplianceModuleTab = 'templates' | 'program' | 'planning';
+export type ComplianceModuleTab = 'templates' | 'program' | 'planning' | 'status';
 
 /**
- * The module's own tabs, "Skabeloner", "Program" and "Planlægning" (the navigation menu keeps its single entry).
+ * The module's own tabs, "Skabeloner", "Program", "Planlægning" and "Status" (the navigation menu keeps its single
+ * entry).
  * Plain links that navigate through the router, so a page renders them without RouterLink's wiring.
  */
 @Component({
@@ -25,6 +26,7 @@ export class ComplianceModuleTabsComponent {
     {tab: 'templates', label: 'Compliance module: Templates'},
     {tab: 'program', label: 'Compliance module: Program'},
     {tab: 'planning', label: 'Compliance module: Planning'},
+    {tab: 'status', label: 'Compliance module: Status'},
   ];
 
   url(tab: ComplianceModuleTab): string {

@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {CompliancePlanningPageComponent} from './components/planning-page/planning-page.component';
 import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
+import {ComplianceStatusPageComponent} from './components/status-page/status-page.component';
 import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
 import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
 import {routes} from './compliance-module.routing';
@@ -19,6 +20,7 @@ describe('compliance-module routes', () => {
       ['templates/:id', ComplianceTemplateEditorComponent],
       ['program', ComplianceProgramPageComponent],
       ['planning', CompliancePlanningPageComponent],
+      ['status', ComplianceStatusPageComponent],
     ]);
   });
 });

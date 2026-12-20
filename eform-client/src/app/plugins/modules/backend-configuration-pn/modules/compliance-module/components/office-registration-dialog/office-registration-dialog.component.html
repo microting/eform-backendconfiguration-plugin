@@ -1,0 +1,161 @@
+<h3 mat-dialog-title id="complianceOfficeTitle">{{ 'Compliance module: Register from the office' | translate }}</h3>
+<!-- No flex-column on mat-dialog-content: the global `.flex-column` (styles.scss) sets `flex: 1 0 0`, which
+     collapses this scrolling flex item of the dialog surface to 0 px and clips the whole body. The column is the
+     inner div (as in archive-access-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceOfficeError">{{ error | translate }}</div>
+    }
+
+    @if (form) {
+      <div class="d-flex flex-wrap gap-12">
+        <div class="d-flex flex-column">
+          <span class="helper-text">{{ 'Property' | translate }}</span>
+          <b id="complianceOfficeProperty">{{ form.propertyName }}</b>
+        </div>
+        <div class="d-flex flex-column">
+          <span class="helper-text">{{ 'Compliance module: Control' | translate }}</span>
+          <b id="complianceOfficeControl">{{ form.controlName }}</b>
+        </div>
+        <div class="d-flex flex-column">
+          <span class="helper-text">{{ 'Planned' | translate }}</span>
+          <b id="complianceOfficePlanned">{{ formatDate(form.plannedDate) }}</b>
+        </div>
+      </div>
+
+      @if (form.alreadyRegistered) {
+        <div class="alert alert--info" role="note" id="complianceOfficeAlreadyRegistered">
+          {{ 'Compliance module: The round is already registered' | translate }}
+        </div>
+      } @else {
+        <div class="d-flex flex-wrap gap-12">
+          <div class="field">
+            <label for="complianceOfficeWorker">{{ 'Completed by' | translate }} *</label>
+            <select id="complianceOfficeWorker" required [(ngModel)]="siteId">
+              @for (worker of form.workers; track worker.siteId) {
+                <option [ngValue]="worker.siteId">{{ worker.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label for="complianceOfficeDoneDate">{{ 'Done date' | translate }} *</label>
+            <input type="date" id="complianceOfficeDoneDate" required [max]="today" [(ngModel)]="doneDate"
+                   [attr.aria-invalid]="!doneDateValid">
+          </div>
+        </div>
+        <div class="field">
+          <label for="complianceOfficeNote">{{ 'Compliance module: Note (optional)' | translate }}</label>
+          <textarea id="complianceOfficeNote" rows="2" [maxlength]="noteMaxLength" [(ngModel)]="note"></textarea>
+        </div>
+
+        @for (field of form.fields; track field.fieldId) {
+          @let answer = answers[field.fieldId];
+          @let kind = controlKind(field);
+          @let id = 'complianceOfficeValue-' + field.fieldId;
+          <div class="card d-flex flex-column gap-4" [attr.data-field-id]="field.fieldId"
+               [attr.data-field-type]="field.fieldType">
+            <label class="body-text" [id]="'complianceOfficeLabel-' + field.fieldId"
+                   [attr.for]="kind === 'Picture' || kind === 'none' || kind === 'MultiSelect' ? null : id">
+              {{ field.label }}@if (field.required) { *}
+            </label>
+            @if (field.description) {
+              <span class="helper-text">{{ field.description }}</span>
+            }
+
+            @switch (kind) {
+              @case ('Number') {
+                <div class="d-flex align-items-center gap-4">
+                  <div class="field">
+                    <input type="text" inputmode="decimal" [id]="id" [placeholder]="numberPlaceholder(field)"
+                           [(ngModel)]="answer.text" [attr.aria-invalid]="numberInvalid(field)">
+                  </div>
+                  @if (field.unit) {
+                    <span class="body-text" [id]="'complianceOfficeUnit-' + field.fieldId">{{ field.unit }}</span>
+                  }
+                </div>
+                @if (numberInvalid(field)) {
+                  <span class="planning-warning text-danger" role="alert"
+                        [id]="'complianceOfficeNumberError-' + field.fieldId">
+                    {{ 'Compliance module: Enter a number' | translate }}
+                  </span>
+                }
+              }
+              @case ('SingleSelect') {
+                <div class="field">
+                  <select [id]="id" [(ngModel)]="answer.text">
+                    <option value=""></option>
+                    @for (option of field.options; track option.key) {
+                      <option [value]="option.key">{{ option.text }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @case ('MultiSelect') {
+                @for (option of field.options; track option.key) {
+                  <label class="d-flex align-items-center gap-4">
+                    <input type="checkbox" [id]="id + '-' + option.key" [attr.data-option]="option.key"
+                           [checked]="answer.selected.has(option.key)" (change)="toggleOption(answer, option.key)">
+                    <span class="body-text">{{ option.text }}</span>
+                  </label>
+                }
+              }
+              @case ('CheckBox') {
+                <input type="checkbox" [id]="id" [(ngModel)]="answer.checked">
+              }
+              @case ('Date') {
+                <div class="field">
+                  <input type="date" [id]="id" [(ngModel)]="answer.text">
+                </div>
+              }
+              @case ('Comment') {
+                <div class="field">
+                  <textarea rows="3" [id]="id" [(ngModel)]="answer.text"></textarea>
+                </div>
+              }
+              @case ('Text') {
+                <div class="field">
+                  <input type="text" [id]="id" [(ngModel)]="answer.text">
+                </div>
+              }
+              @case ('Picture') {
+                <span class="helper-text" [id]="'complianceOfficeAppOnly-' + field.fieldId">
+                  {{ 'Compliance module: Pictures can only be taken in the app' | translate }}
+                </span>
+              }
+            }
+
+            <label class="switch">
+              <input type="checkbox" [id]="'complianceOfficeDeviation-' + field.fieldId" [(ngModel)]="answer.deviation">
+              <span class="slider"></span>
+              <span class="body-text">{{ 'Compliance module: Deviation' | translate }}</span>
+            </label>
+            @if (answer.deviation) {
+              <div class="field">
+                <textarea rows="2" required [id]="'complianceOfficeDeviationNote-' + field.fieldId"
+                          [attr.aria-label]="'Compliance module: Deviation' | translate"
+                          [placeholder]="'Compliance module: Describe the deviation – a follow-up is created in Adhoc' | translate"
+                          [maxlength]="noteMaxLength" [(ngModel)]="answer.deviationNote"></textarea>
+              </div>
+            }
+          </div>
+        }
+
+        <div class="alert alert--info" role="note" id="complianceOfficeNotice">
+          {{ 'Compliance module: Registered as done by the chosen worker on the chosen date. External reports show only the initials of the worker.' | translate }}
+        </div>
+      }
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceOfficeCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  @if (form && !form.alreadyRegistered) {
+    <button type="button" class="btn-primary" id="complianceOfficeRegisterBtn" [disabled]="!canRegister"
+            (click)="register()">
+      {{ 'Compliance module: Register' | translate }}
+    </button>
+  }
+</div>

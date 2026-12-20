@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 
 /// <summary>Phase 6: follow-up tasks from inspections ("Opfølgning fra kontrol").</summary>
 public partial class BackendConfigurationAdhocService
@@ -29,6 +30,10 @@ public partial class BackendConfigurationAdhocService
         {
             return await MapToModelAsync(existing, await LoadAssignedWorkerIdsAsync(existing.Id));
         }
+
+        // Only a create checks the optional fields: a repeat answers with the first task whatever they say.
+        await ValidateFollowUpOptionalsAsync(model);
+        var creatorName = model.CreatorName?.Trim() ?? AdhocFollowUp.CreatorName;
 
         // Photos first, outside the transaction (as the legacy migrator does): an orphan upload after a failure is
         // harmless, a task that points at missing bytes is not.
@@ -51,7 +56,7 @@ public partial class BackendConfigurationAdhocService
                     return raced;
                 }
 
-                var row = await InsertFollowUpAsync(model, sourceRef, title, uploads);
+                var row = await InsertFollowUpAsync(model, sourceRef, title, creatorName, uploads);
                 inserted = true;
                 return row;
             }));
@@ -89,12 +94,7 @@ public partial class BackendConfigurationAdhocService
                 $"sourceRef must be 1..{AdhocFollowUp.SourceRefMaxLength} characters.", nameof(model.SourceRef));
         }
 
-        var title = model.Title?.Trim() ?? "";
-        if (title.Length == 0 || title.Length > AdhocFollowUp.TitleMaxLength)
-        {
-            throw new ArgumentException($"title must be 1..{AdhocFollowUp.TitleMaxLength} characters.",
-                nameof(model.Title));
-        }
+        var title = RequireText(model.Title, "title", nameof(model.Title), AdhocFollowUp.TitleMaxLength);
 
         // There is no per-property Adhoc switch (Property.WorkorderEnable is legacy and unread since phase 5): a live
         // property is an Adhoc property.
@@ -118,6 +118,33 @@ public partial class BackendConfigurationAdhocService
         return (sourceRef, title, photos);
     }
 
+    /// <summary>The trimmed text, which must be 1..<paramref name="max"/> characters.</summary>
+    private static string RequireText(string? value, string label, string paramName, int max)
+    {
+        var text = value?.Trim() ?? "";
+        return text.Length is 0 || text.Length > max
+            ? throw new ArgumentException($"{label} must be 1..{max} characters.", paramName)
+            : text;
+    }
+
+    /// <summary>
+    /// The optional fields of a new follow-up, checked before anything is written: the creator name (1..250 characters
+    /// after trim) and the assignee (a live worker of the property).
+    /// </summary>
+    private async Task ValidateFollowUpOptionalsAsync(AdhocFollowUpCreateModel model)
+    {
+        if (model.CreatorName != null)
+        {
+            RequireText(model.CreatorName, "creatorName", nameof(model.CreatorName),
+                AdhocFollowUp.CreatorNameMaxLength);
+        }
+
+        if (model.AssigneeSiteId is { } siteId)
+        {
+            await ValidateRecipientsAsync(model.PropertyId, [siteId], [], false);
+        }
+    }
+
     /// <summary>The follow-up made for <paramref name="sourceRef"/>; one deleted since is not found.</summary>
     private async Task<AdhocTaskEntity?> FindFollowUpAsync(string sourceRef)
     {
@@ -135,10 +162,12 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The task (Til fordeling, no deadline, system creator), its photos and the Created event on channel System. No
-    /// push: a task without recipients notifies nobody, as a web create without recipients does.
+    /// push: a task without recipients notifies nobody, as a web create without recipients does. With an assignee the
+    /// task is New with one assignment, its Created and Dispatched events and the Assigned push of a web create with
+    /// recipients; with a deadline date it carries the deadline columns an ordinary create writes.
     /// </summary>
     private async Task<AdhocTaskEntity> InsertFollowUpAsync(AdhocFollowUpCreateModel model, string sourceRef,
-        string title, List<(StoredUpload Upload, string ContentType)> uploads)
+        string title, string creatorName, List<(StoredUpload Upload, string ContentType)> uploads)
     {
         var task = new AdhocTaskEntity
         {
@@ -149,10 +178,24 @@ public partial class BackendConfigurationAdhocService
             Source = AdhocTaskSource.Control,
             SourceRef = sourceRef,
             CreatedByKind = AdhocActorKind.System,
-            CreatedByName = AdhocFollowUp.CreatorName,
+            CreatedByName = creatorName,
         };
-        AdhocTransitions.ApplyStatus(task, AdhocTaskStatus.ToDistribute);
+        if (model.DeadlineDate is { } date)
+        {
+            ApplyDeadline(task, DeadlineForDate(date, null, await TenantZoneAsync()));
+        }
+
+        var assignee = model.AssigneeSiteId;
+        var transition = AdhocTransition.CreateWebWithRecipients;
+        AdhocTransitions.ApplyStatus(task,
+            assignee.HasValue ? await CreateStatusAsync(transition) : AdhocTaskStatus.ToDistribute);
         await task.Create(dbContext);
+
+        if (assignee.HasValue)
+        {
+            await new AdhocTaskAssignment { AdhocTaskId = task.Id, WorkerId = assignee.Value }.Create(dbContext);
+            await AppendAssignmentLogAsync(task.Id, 0, [], [assignee.Value]);
+        }
 
         foreach (var (upload, contentType) in uploads)
         {
@@ -164,9 +207,17 @@ public partial class BackendConfigurationAdhocService
             }.Create(dbContext);
         }
 
-        var system = new AdhocAccess(AdhocActor.System(AdhocFollowUp.CreatorName), false, new HashSet<int>(),
+        var system = new AdhocAccess(AdhocActor.System(creatorName), false, new HashSet<int>(),
             new HashSet<int>(), new Dictionary<int, IReadOnlyList<int>>());
-        await AdhocEvents.AppendAsync(dbContext, system, task.Id, task.PropertyId, AdhocEventType.Created);
+        if (assignee.HasValue)
+        {
+            await AppendCreatedAsync(system, task, transition, [assignee.Value], []);
+        }
+        else
+        {
+            await AdhocEvents.AppendAsync(dbContext, system, task.Id, task.PropertyId, AdhocEventType.Created);
+        }
+
         return task;
     }
 

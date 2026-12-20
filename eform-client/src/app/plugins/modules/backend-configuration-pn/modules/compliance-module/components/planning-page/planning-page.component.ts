@@ -14,8 +14,8 @@ import {
   ControlPlanningAction,
   ControlPlanningActionModel,
   ControlPlanningRowModel,
+  formatStartDate,
 } from '../../models/compliance-planning.models';
-import {serverDate} from '../../models/compliance-rollouts.models';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
 import {ComplianceLocationsDialogComponent, LocationsDialogData} from '../locations-dialog/locations-dialog.component';
@@ -26,6 +26,9 @@ import {
   StartDialogData,
   StartDialogResult,
 } from '../start-dialog/start-dialog.component';
+
+// Moved to the models (the Status side panel uses it too); kept here for the existing importers.
+export {formatStartDate};
 
 export const CONTROL_STATE_LABELS: Record<ControlEffectiveState, string> = {
   [ControlEffectiveState.NotStarted]: 'Compliance module: Not started',
@@ -67,12 +70,6 @@ const RECREATABLE = [ControlEffectiveState.Closed, ControlEffectiveState.Deleted
 
 /** Own points can be added while the control's task exists and is not closed. */
 const NO_OWN_POINTS = [ControlEffectiveState.Closed, ControlEffectiveState.DeletedOutside, ControlEffectiveState.NotCreated];
-
-/** A row's start date (text or the interceptor's Date) as "06-01-2027", with no time zone shift; "—" for none. */
-export function formatStartDate(value: string | Date | null): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(serverDate(value));
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : '—';
-}
 
 /** "Hver uge → Hver måned; Staldfolk → Malkere" as its from/to parts; null for a part that is not "a → b". */
 export function pendingParts(text: string): {from: string; to: string; raw: string}[] {
