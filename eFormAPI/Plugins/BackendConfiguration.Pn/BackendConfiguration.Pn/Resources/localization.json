@@ -15622,5 +15622,36 @@
       "el-GR": "The end date is before today",
       "is-IS": "The end date is before today"
     }
+  },
+  {
+    "Key": "SharedCalendarSetNotOnProperty",
+    "LocalizedValue": {
+      "da": "Et valgt kontrolsæt findes ikke på ejendommen",
+      "de": "Ein gewählter Kontrollsatz gehört nicht zur Liegenschaft",
+      "en-US": "A chosen control set is not on the property",
+      "uk-UA": "Обраний набір контролів відсутній на об'єкті",
+      "pl-PL": "A chosen control set is not on the property",
+      "no-NO": "A chosen control set is not on the property",
+      "sv-SE": "A chosen control set is not on the property",
+      "es-ES": "A chosen control set is not on the property",
+      "fr-FR": "A chosen control set is not on the property",
+      "it-IT": "A chosen control set is not on the property",
+      "nl-NL": "A chosen control set is not on the property",
+      "pt-BR": "A chosen control set is not on the property",
+      "pt-PT": "A chosen control set is not on the property",
+      "fi-FI": "A chosen control set is not on the property",
+      "et-ET": "A chosen control set is not on the property",
+      "lv-LV": "A chosen control set is not on the property",
+      "lt-LT": "A chosen control set is not on the property",
+      "ro-RO": "A chosen control set is not on the property",
+      "hr-HR": "A chosen control set is not on the property",
+      "sl-SL": "A chosen control set is not on the property",
+      "cs-CZ": "A chosen control set is not on the property",
+      "sk-SK": "A chosen control set is not on the property",
+      "hu-HU": "A chosen control set is not on the property",
+      "bg-BG": "A chosen control set is not on the property",
+      "el-GR": "A chosen control set is not on the property",
+      "is-IS": "A chosen control set is not on the property"
+    }
   }
 ]

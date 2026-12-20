@@ -70,7 +70,7 @@ public sealed class SharedCalendarReader(
         var now = clock.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(ComplianceFutureTaskGuard.TodayInCopenhagen(now));
 
-        var linksInSets = await LinksInSetsAsync(propertyId, ct).ConfigureAwait(false);
+        var linksInSets = (await EffectiveLinksAsync([propertyId], ct).ConfigureAwait(false))[propertyId];
         var setModels = EffectiveSets(linksInSets)
             .Select((set, i) => (set.Id, Model: new SharedCalendarSetModel { Key = i + 1, Name = set.Name ?? "" }))
             .ToList();
@@ -143,12 +143,46 @@ public sealed class SharedCalendarReader(
     }
 
     /// <summary>
-    /// The one rule for sets (spec section 2): the chosen sets that still exist; with none, every live (not removed)
-    /// set with a control on the property. Until the chosen sets are stored (Task 8) it is always the fallback.
-    /// Ordered as the answer keys them: the locked set first, then by name.
+    /// The one rule for sets (spec section 2): the chosen sets (<see cref="SharedCalendarSet"/>, live rows) that
+    /// still exist as a live set with a control on the property; with none left, every live (not removed) set with a
+    /// control on the property. Ordered as the answer keys them: the locked set first, then by name.
     /// </summary>
     public async Task<IReadOnlyList<ControlSet>> EffectiveSetsAsync(int propertyId, CancellationToken ct) =>
-        EffectiveSets(await LinksInSetsAsync(propertyId, ct).ConfigureAwait(false));
+        (await EffectiveSetsAsync([propertyId], ct).ConfigureAwait(false))[propertyId];
+
+    /// <summary>
+    /// <see cref="EffectiveSetsAsync(int, CancellationToken)"/> for many properties in two queries (the links and
+    /// the chosen rows). Every asked property has an entry.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<int, IReadOnlyList<ControlSet>>> EffectiveSetsAsync(
+        IReadOnlyCollection<int> propertyIds, CancellationToken ct) =>
+        (await EffectiveLinksAsync(propertyIds, ct).ConfigureAwait(false))
+        .ToDictionary(x => x.Key, x => (IReadOnlyList<ControlSet>)EffectiveSets(x.Value));
+
+    /// <summary>
+    /// Per asked property, its links (<see cref="LinksInSetsAsync"/>) limited to the effective sets: the chosen sets
+    /// among them, or all of them when none of the chosen sets is among them (or none is chosen).
+    /// </summary>
+    private async Task<Dictionary<int, List<LinkInSet>>> EffectiveLinksAsync(IReadOnlyCollection<int> propertyIds,
+        CancellationToken ct)
+    {
+        var ids = propertyIds.Distinct().ToList();
+        var links = (await LinksInSetsAsync(ids, ct).ConfigureAwait(false)).ToLookup(x => x.Link.PropertyId);
+        var chosen = (await dbContext.SharedCalendarSets.AsNoTracking()
+                .Where(x => ids.Contains(x.PropertyId) && x.WorkflowState != Removed)
+                .Select(x => new { x.PropertyId, x.ControlSetId })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(x => x.PropertyId, x => x.ControlSetId);
+        return ids.ToDictionary(id => id, id =>
+        {
+            var all = links[id].ToList();
+            // A chosen set counts only while it has a live main control link on the property (the same test the
+            // save applies); removed links stay in the answer as history of the effective sets.
+            var liveChosen = all.Where(x => x.Link.WorkflowState != Removed && x.Link.Part == ControlTaskPart.Main)
+                .Select(x => x.Set.Id).Intersect(chosen[id]).ToHashSet();
+            return liveChosen.Count > 0 ? all.Where(x => liveChosen.Contains(x.Set.Id)).ToList() : all;
+        });
+    }
 
     private static List<ControlSet> EffectiveSets(IEnumerable<LinkInSet> linksInSets) => linksInSets
         .Select(x => x.Set)
@@ -157,12 +191,12 @@ public sealed class SharedCalendarReader(
         .ToList();
 
     /// <summary>
-    /// Every link of the property (every generation and state, removed links included, so history stays) whose
+    /// Every link of the properties (every generation and state, removed links included, so history stays) whose
     /// rollout's set is live. One query.
     /// </summary>
-    private async Task<List<LinkInSet>> LinksInSetsAsync(int propertyId, CancellationToken ct) =>
+    private async Task<List<LinkInSet>> LinksInSetsAsync(List<int> propertyIds, CancellationToken ct) =>
         await dbContext.ControlTaskLinks.AsNoTracking()
-            .Where(x => x.PropertyId == propertyId)
+            .Where(x => propertyIds.Contains(x.PropertyId))
             .Join(dbContext.ControlRollouts, link => link.ControlRolloutId, rollout => rollout.Id,
                 (link, rollout) => new { link, rollout.ControlSetId })
             .Join(dbContext.ControlSets.Where(x => x.WorkflowState != Removed), x => x.ControlSetId, set => set.Id,

@@ -33,12 +33,14 @@ namespace BackendConfiguration.Pn.Services.ComplianceSharedCalendar;
 public sealed class SharedCalendarService(
     BackendConfigurationPnDbContext dbContext,
     SharedCalendarReader reader,
+    SharedCalendarCache cache,
     IUserService userService,
     TimeProvider clock,
     ILogger<SharedCalendarService> logger)
 {
     internal const string ReadFailed = "SharedCalendarReadFailed";
     internal const string ExpiryInPast = "SharedCalendarExpiryInPast";
+    internal const string SetNotOnProperty = "SharedCalendarSetNotOnProperty";
 
     private const int CodeBytes = 32;
     private const int CodeLength = 43;
@@ -91,12 +93,12 @@ public sealed class SharedCalendarService(
         var linkOf = liveLinks.GroupBy(x => x.PropertyId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Id).First());
 
+        var effective = await reader.EffectiveSetsAsync(propertyIds, ct).ConfigureAwait(false);
         var rows = new List<SharedCalendarRowModel>();
         foreach (var property in properties)
         {
             var sets = BuildSets(controls[property.Id], taskStatus);
-            // TODO(Task 8): one query per row; batch it when EffectiveSetsAsync reads SharedCalendarSets.
-            var shown = await reader.EffectiveSetsAsync(property.Id, ct).ConfigureAwait(false);
+            var shown = effective[property.Id];
             var rowSetIds = sets.Select(x => x.ControlSetId).ToHashSet();
             rows.Add(new SharedCalendarRowModel
             {
@@ -201,6 +203,69 @@ public sealed class SharedCalendarService(
             return true;
         }, ct).ConfigureAwait(false);
         return new OperationResult(true);
+    }
+
+    /// <summary>
+    /// "Opsæt kalender": saves which control sets the property's calendar shows (spec sections 2 and 7), under the
+    /// property lock. Each id must be a live set with a live main control on the property, else 400
+    /// <see cref="SetNotOnProperty"/>; duplicates are ignored. Rows still chosen stay, the others are removed, and a
+    /// removed row for a set chosen again is revived (the unique index allows one row per pair). An empty list
+    /// removes every row, which means all sets are shown. After the commit the property's cached public answers are
+    /// dropped. Answers the effective set ids after saving.
+    /// </summary>
+    public async Task<OperationDataResult<List<int>>> SaveSetsAsync(int propertyId, SharedCalendarSetsModel model,
+        CancellationToken ct)
+    {
+        await RequireOnAsync(ct).ConfigureAwait(false);
+        var wanted = (model.ControlSetIds ?? []).Distinct().ToList();
+        var userId = userService.UserId;
+        await InLockedPropertyAsync(propertyId, async () =>
+        {
+            var onProperty = await dbContext.ControlTaskLinks.AsNoTracking()
+                .Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed && x.Part == ControlTaskPart.Main)
+                .Join(dbContext.ControlRollouts, link => link.ControlRolloutId, rollout => rollout.Id,
+                    (_, rollout) => rollout.ControlSetId)
+                .Join(dbContext.ControlSets.Where(x => x.WorkflowState != Removed), setId => setId, set => set.Id,
+                    (_, set) => set.Id)
+                .ToListAsync(ct).ConfigureAwait(false);
+            var onPropertySets = onProperty.ToHashSet();
+            if (wanted.Any(x => !onPropertySets.Contains(x)))
+            {
+                throw ComplianceRequestException.BadRequest(SetNotOnProperty);
+            }
+
+            var rows = await dbContext.SharedCalendarSets.Where(x => x.PropertyId == propertyId)
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (var row in rows.Where(x => x.WorkflowState != Removed && !wanted.Contains(x.ControlSetId)))
+            {
+                row.UpdatedByUserId = userId;
+                await row.Delete(dbContext).ConfigureAwait(false);
+            }
+
+            foreach (var setId in wanted)
+            {
+                var row = rows.FirstOrDefault(x => x.ControlSetId == setId);
+                if (row == null)
+                {
+                    await new SharedCalendarSet
+                    {
+                        PropertyId = propertyId, ControlSetId = setId, CreatedByUserId = userId,
+                        UpdatedByUserId = userId
+                    }.Create(dbContext).ConfigureAwait(false);
+                }
+                else if (row.WorkflowState == Removed)
+                {
+                    row.WorkflowState = Constants.WorkflowStates.Created;
+                    row.UpdatedByUserId = userId;
+                    await row.Update(dbContext).ConfigureAwait(false);
+                }
+            }
+
+            return true;
+        }, ct).ConfigureAwait(false);
+        cache.EvictProperty(propertyId);
+        var shown = await reader.EffectiveSetsAsync(propertyId, ct).ConfigureAwait(false);
+        return new OperationDataResult<List<int>>(true, shown.Select(x => x.Id).ToList());
     }
 
     /// <summary>A new code: 32 random bytes as base64url without padding (43 characters, 256 bits).</summary>
@@ -336,4 +401,10 @@ public sealed class SharedCalendarService(
 public sealed class SharedCalendarLinkCreateModel
 {
     public string? ExpiresAt { get; set; }
+}
+
+/// <summary>The body of "Opsæt kalender": the control sets the calendar shows; empty means all sets.</summary>
+public sealed class SharedCalendarSetsModel
+{
+    public List<int> ControlSetIds { get; set; } = [];
 }
