@@ -1,0 +1,63 @@
+{
+  "Files": [
+    {
+      "CreatedAt": "<now>",
+      "CreatedByUserId": 1,
+      "DocumentDate": "Tue w3",
+      "DocumentDateState": "Approved",
+      "FileName": "Kontrolrapport Testgården",
+      "FolderId": "ArchiveFolder#1",
+      "Id": "File#1",
+      "OwnAccess": false,
+      "UpdatedAt": "<now>",
+      "UpdatedByUserId": 1,
+      "Version": 1,
+      "WorkflowState": "created"
+    }
+  ],
+  "UploadedDatas": [
+    {
+      "Checksum": "d9b90bb5f00aa062a636be8c5632e404",
+      "CreatedAt": "<now>",
+      "CreatedByUserId": 1,
+      "Extension": "pdf",
+      "FileId": "File#1",
+      "FileLocation": "<staged path>",
+      "FileName": "<staged name>",
+      "Id": "UploadedData#1",
+      "UpdatedAt": "<now>",
+      "UpdatedByUserId": 1,
+      "UploaderType": null,
+      "Version": 1,
+      "WorkflowState": "created"
+    }
+  ],
+  "PropertyFiles": [
+    {
+      "CreatedAt": "<now>",
+      "CreatedByUserId": 1,
+      "FileId": "File#1",
+      "Id": "PropertyFile#1",
+      "PropertyId": "Property#1",
+      "UpdatedAt": "<now>",
+      "UpdatedByUserId": 1,
+      "Version": 1,
+      "WorkflowState": "created"
+    },
+    {
+      "CreatedAt": "<now>",
+      "CreatedByUserId": 1,
+      "FileId": "File#1",
+      "Id": "PropertyFile#2",
+      "PropertyId": "Property#2",
+      "UpdatedAt": "<now>",
+      "UpdatedByUserId": 1,
+      "Version": 1,
+      "WorkflowState": "created"
+    }
+  ],
+  "StoredObject": {
+    "Name": "d9b90bb5f00aa062a636be8c5632e404.pdf",
+    "BytesAreTheArchivedFile": true
+  }
+}
