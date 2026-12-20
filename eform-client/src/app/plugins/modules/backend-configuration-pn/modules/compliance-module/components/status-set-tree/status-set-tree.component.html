@@ -1,0 +1,131 @@
+<!--
+  The number columns of every row: Ejendomme, Kontrolpunkter, Udført (bar and n/N; a button that opens a control's
+  rounds), Udført %, Ikke udført, Åbne opf. `properties` and `points` are left empty where the row has none.
+-->
+<ng-template #numberCells let-n let-properties="properties" let-points="points" let-control="control">
+  <td>{{ properties ?? '' }}</td>
+  <td>{{ points ?? '' }}</td>
+  <td>
+    @if (control) {
+      <button type="button" class="status-plain-button status-done" [id]="'complianceStatusDone-' + control.linkId"
+              (click)="openRounds.emit(control)">
+        <ng-container *ngTemplateOutlet="doneContent; context: {$implicit: n}"></ng-container>
+      </button>
+    } @else {
+      <ng-container *ngTemplateOutlet="doneContent; context: {$implicit: n}"></ng-container>
+    }
+  </td>
+  <td>
+    @if (n.percent != null) {
+      <span [class]="'badge status-percent ' + toneBadge(n.percent)">{{ n.percent }} %</span>
+    } @else {
+      –
+    }
+  </td>
+  <td>
+    @if (n.notDone > 0) {
+      <span class="badge badge-error status-not-done">{{ n.notDone }} <mat-icon inline>phone_android</mat-icon></span>
+    } @else {
+      –
+    }
+  </td>
+  <td>{{ n.openFollowUps > 0 ? n.openFollowUps : '–' }}</td>
+</ng-template>
+
+<ng-template #doneContent let-n>
+  @if (n.percent != null) {
+    <span class="d-flex align-items-center gap-12">
+      <span class="progress status-bar"><span [style.width.%]="n.percent"></span></span>
+      <span>{{ n.done }}/{{ n.due }}</span>
+    </span>
+  } @else {
+    <span class="helper-text">{{ 'Compliance module: None done yet' | translate }}</span>
+  }
+</ng-template>
+
+<ng-template #controlRow let-control let-depth="depth">
+  <tr data-level="control" [attr.data-depth]="depth" [attr.data-link-id]="control.linkId"
+      [attr.data-tone]="tone(control.numbers.percent)">
+    <td><span class="status-name">{{ control.name }}</span></td>
+    <ng-container *ngTemplateOutlet="numberCells; context: {$implicit: control.numbers, control: control}"></ng-container>
+  </tr>
+</ng-template>
+
+<tr data-level="set" data-depth="0" [attr.data-set-id]="row.setId" [attr.data-tone]="tone(row.numbers.percent)">
+  <td>
+    <button type="button" class="status-plain-button status-name" [id]="'complianceStatusToggle-' + row.setId"
+            [attr.aria-expanded]="open" (click)="toggle.emit()">
+      <b>{{ row.name }}</b>
+      @if (row.isLocked) {
+        <mat-icon inline class="status-lock ml-2">lock</mat-icon>
+      }
+    </button>
+  </td>
+  <ng-container *ngTemplateOutlet="numberCells;
+    context: {$implicit: row.numbers, properties: row.propertyCount, points: row.numbers.controlPoints}"></ng-container>
+</tr>
+
+@if (open && tree) {
+  @for (property of tree.properties; track property.id) {
+    <tr data-level="property" data-depth="1" [attr.data-property-id]="property.id"
+        [attr.data-tone]="tone(property.numbers.percent)">
+      <td>
+        <button type="button" class="status-plain-button status-name"
+                [id]="'complianceStatusPropertyToggle-' + property.id"
+                [attr.aria-expanded]="isOpen(propertyKey(property))" (click)="fold(propertyKey(property))">
+          <b>{{ property.name }}</b>@if (property.chr) { · {{ 'Compliance module: CHR {{chr}}' | translate: {chr: property.chr} }}}
+        </button>
+      </td>
+      <ng-container *ngTemplateOutlet="numberCells;
+        context: {$implicit: property.numbers, points: property.numbers.controlPoints}"></ng-container>
+    </tr>
+    @if (isOpen(propertyKey(property))) {
+      @for (group of property.groups; track group.folderId) {
+        <tr data-level="group" data-depth="2" [attr.data-folder-id]="group.folderId"
+            [attr.data-tone]="tone(group.numbers.percent)">
+          <td>
+            <button type="button" class="status-plain-button status-name"
+                    [id]="'complianceStatusGroupToggle-' + property.id + '-' + group.folderId"
+                    [attr.aria-expanded]="isOpen(groupKey(property, group))" (click)="fold(groupKey(property, group))">
+              @if (group.folderId === 0) {
+                {{ 'Compliance module: No control area' | translate }}
+              } @else {
+                {{ group.name }}
+              }
+            </button>
+          </td>
+          <ng-container *ngTemplateOutlet="numberCells;
+            context: {$implicit: group.numbers, points: group.numbers.controlPoints}"></ng-container>
+        </tr>
+        @if (isOpen(groupKey(property, group))) {
+          @for (control of group.controls; track control.linkId) {
+            <ng-container *ngTemplateOutlet="controlRow; context: {$implicit: control, depth: 3}"></ng-container>
+          }
+          @for (area of areas(group); track $index) {
+            @if (area.missing) {
+              <tr data-level="area" data-depth="3" data-tone="missing" class="status-area--missing">
+                <td>
+                  <span class="status-name">
+                    <span class="status-area__name">{{ area.name }}</span>
+                    {{ 'Compliance module: Not on the property' | translate }}
+                  </span>
+                </td>
+                <td colspan="6"></td>
+              </tr>
+            } @else {
+              <tr data-level="area" data-depth="3" [attr.data-location-id]="area.propertyLocationId"
+                  [attr.data-tone]="tone(area.numbers.percent)">
+                <td><span class="status-name">{{ area.name }}</span></td>
+                <ng-container *ngTemplateOutlet="numberCells;
+                  context: {$implicit: area.numbers, points: area.numbers.controlPoints}"></ng-container>
+              </tr>
+              @for (control of area.controls; track control.linkId) {
+                <ng-container *ngTemplateOutlet="controlRow; context: {$implicit: control, depth: 4}"></ng-container>
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

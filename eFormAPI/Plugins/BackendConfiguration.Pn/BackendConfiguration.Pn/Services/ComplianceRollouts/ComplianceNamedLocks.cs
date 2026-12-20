@@ -78,6 +78,15 @@ internal static class ComplianceNamedLocks
     internal static string PropertyLockNameFor(string database, int propertyId) =>
         LockName(PropertyLockPrefix, $"{database}:{propertyId}");
 
+    private const string OfficeLockPrefix = "croffice:";
+
+    /// <summary>
+    /// "croffice:&lt;database&gt;:&lt;SDK case id&gt;", hashed as <see cref="FolderLockNameFor"/> when longer than 64
+    /// characters: one lock per round "Udfør fra kontoret" registers, per tenant.
+    /// </summary>
+    internal static string OfficeLockNameFor(string database, int caseId) =>
+        LockName(OfficeLockPrefix, $"{database}:{caseId}");
+
     private static string LockName(string prefix, string key)
     {
         var name = prefix + key;

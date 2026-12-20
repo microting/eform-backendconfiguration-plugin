@@ -65,7 +65,7 @@ public partial class BackendConfigurationAdhocService
         var zone = await TenantZoneAsync();
         if (model.DeadlineDate is { } date)
         {
-            return new DeadlineColumns(AdhocDeadline.LegacyDeadlineUtc(date, zone), date, model.DeadlineTimeMinutes);
+            return DeadlineForDate(date, model.DeadlineTimeMinutes, zone);
         }
 
         if (model.Deadline is not { } deadline)
@@ -80,6 +80,10 @@ public partial class BackendConfigurationAdhocService
 
         return new DeadlineColumns(deadline, AdhocDeadline.FromLegacy(deadline, zone), null);
     }
+
+    /// <summary>The columns of a write with a DeadlineDate (H1): the legacy Deadline is local midnight in UTC.</summary>
+    private static DeadlineColumns DeadlineForDate(DateOnly date, int? minutes, TimeZoneInfo zone) =>
+        new(AdhocDeadline.LegacyDeadlineUtc(date, zone), date, minutes);
 
     private static void ApplyDeadline(AdhocTaskEntity task, DeadlineColumns deadline)
     {

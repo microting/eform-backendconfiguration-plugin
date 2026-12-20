@@ -1,0 +1,30 @@
+{
+  "Csv": [
+    "Company;Overdue;CompliancePercentage",
+    "Mellemgården;1;67%",
+    "Sydgården;1;67%",
+    "Testgården;1;67%",
+    "Total;3;67%",
+    ""
+  ],
+  "Word": [
+    "",
+    "ComplianceOverviewTitle",
+    "Company",
+    "Overdue",
+    "CompliancePercentage",
+    "Mellemgården",
+    "1",
+    "67%",
+    "Sydgården",
+    "1",
+    "67%",
+    "Testgården",
+    "1",
+    "67%",
+    "Total",
+    "3",
+    "67%",
+    ""
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$type": "ComplianceReportOverviewModel",
+  "Rows": [
+    {
+      "$type": "ComplianceReportOverviewRowModel",
+      "CompliancePct": 67,
+      "Done": 2,
+      "DueDone": 2,
+      "DueTotal": 3,
+      "Overdue": 1,
+      "PropertyId": "PropertyId#1",
+      "PropertyName": "Mellemgården",
+      "Total": 3
+    }
+  ],
+  "Totals": {
+    "$type": "ComplianceReportOverviewRowModel",
+    "CompliancePct": 67,
+    "Done": 2,
+    "DueDone": 2,
+    "DueTotal": 3,
+    "Overdue": 1,
+    "PropertyId": 0,
+    "PropertyName": null,
+    "Total": 3
+  }
+}

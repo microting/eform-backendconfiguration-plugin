@@ -327,6 +327,12 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.ComplianceOwnPoints.ComplianceOwnPointsRegistrations.Add(services);
         // p3s6: the "Planlægning" tab, and its close as the shared places' CloseLinksAtLocation.
         Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
+        // p4s3: the "Status" tab.
+        services.AddTransient<Services.ComplianceStatus.IComplianceStatusService>(
+            Services.ComplianceStatus.ComplianceStatusService.Create);
+        // p4s4: "Udfør fra kontoret".
+        services.AddTransient<Services.ComplianceOfficeRegistration.IComplianceOfficeRegistrationService,
+            Services.ComplianceOfficeRegistration.ComplianceOfficeRegistrationService>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

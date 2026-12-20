@@ -1,0 +1,96 @@
+{
+  "$type": "ComplianceReportPagedModel",
+  "Entities": [
+    {
+      "$type": "ComplianceReportRowModel",
+      "AreaRulePlanningId": "AreaRulePlanningId#1",
+      "BoardId": "BoardId#1",
+      "BoardName": "Tavle",
+      "CheckListId": "CheckListId#1",
+      "Completed": true,
+      "ComplianceId": "ComplianceId#1",
+      "DoneAt": "Tue w1 10:00:00",
+      "Duration": 1,
+      "EformId": "EformId#1",
+      "IsAllDay": false,
+      "IsOnDemand": false,
+      "IsProjected": false,
+      "PlanningId": "PlanningId#1",
+      "PropertyId": "PropertyId#1",
+      "PropertyName": "Testgården",
+      "SdkCaseId": "SdkCaseId#1",
+      "StartHour": 9,
+      "Tags": [],
+      "TaskDate": "Tue w1",
+      "TeamAssigneeIds": [],
+      "Title": "Aflæs vandmåler",
+      "WorkerNames": [
+        "Mads Medarbejder"
+      ],
+      "WorkerSiteIds": [
+        "WorkerSiteIds#1"
+      ]
+    },
+    {
+      "$type": "ComplianceReportRowModel",
+      "AreaRulePlanningId": "AreaRulePlanningId#1",
+      "BoardId": "BoardId#1",
+      "BoardName": "Tavle",
+      "CheckListId": "CheckListId#1",
+      "Completed": true,
+      "ComplianceId": "ComplianceId#2",
+      "DoneAt": "Fri w2 10:00:00",
+      "Duration": 1,
+      "EformId": "EformId#1",
+      "IsAllDay": false,
+      "IsOnDemand": false,
+      "IsProjected": false,
+      "PlanningId": "PlanningId#1",
+      "PropertyId": "PropertyId#1",
+      "PropertyName": "Testgården",
+      "SdkCaseId": "SdkCaseId#2",
+      "StartHour": 9,
+      "Tags": [],
+      "TaskDate": "Fri w2",
+      "TeamAssigneeIds": [],
+      "Title": "Aflæs vandmåler",
+      "WorkerNames": [
+        "Mads Medarbejder"
+      ],
+      "WorkerSiteIds": [
+        "WorkerSiteIds#1"
+      ]
+    },
+    {
+      "$type": "ComplianceReportRowModel",
+      "AreaRulePlanningId": "AreaRulePlanningId#1",
+      "BoardId": "BoardId#1",
+      "BoardName": "Tavle",
+      "CheckListId": "CheckListId#1",
+      "Completed": false,
+      "ComplianceId": "ComplianceId#3",
+      "DoneAt": null,
+      "Duration": 1,
+      "EformId": "EformId#1",
+      "IsAllDay": false,
+      "IsOnDemand": false,
+      "IsProjected": false,
+      "PlanningId": "PlanningId#1",
+      "PropertyId": "PropertyId#1",
+      "PropertyName": "Testgården",
+      "SdkCaseId": "SdkCaseId#3",
+      "StartHour": 9,
+      "Tags": [],
+      "TaskDate": "Tue w3",
+      "TeamAssigneeIds": [],
+      "Title": "Aflæs vandmåler",
+      "WorkerNames": [
+        "Mads Medarbejder"
+      ],
+      "WorkerSiteIds": [
+        "WorkerSiteIds#1"
+      ]
+    }
+  ],
+  "Total": 3
+}

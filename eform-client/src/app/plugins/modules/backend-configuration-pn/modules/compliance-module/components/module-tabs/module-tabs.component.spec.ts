@@ -26,10 +26,10 @@ describe('ComplianceModuleTabsComponent', () => {
 
   afterEach(() => fixture?.destroy());
 
-  it('links "Skabeloner", "Program" and "Planlægning" and marks the active one', () => {
+  it('links "Skabeloner", "Program", "Planlægning" and "Status" and marks the active one', () => {
     const links = Array.from(fixture.nativeElement.querySelectorAll('a.tab')) as HTMLAnchorElement[];
-    expect(links.map(a => a.textContent!.trim())).toEqual(['Skabeloner', 'Program', 'Planlægning']);
-    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, true, false]);
+    expect(links.map(a => a.textContent!.trim())).toEqual(['Skabeloner', 'Program', 'Planlægning', 'Status']);
+    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, true, false, false]);
 
     links[0].click();
     links[1].click();
