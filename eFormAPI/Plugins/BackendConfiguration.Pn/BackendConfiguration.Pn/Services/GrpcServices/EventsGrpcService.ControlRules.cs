@@ -12,6 +12,7 @@ using BackendConfiguration.Pn.Grpc.Events;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ControlRules;
 using Microsoft.Extensions.Logging;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using FieldTypes = Microting.eForm.Infrastructure.Constants.Constants.FieldTypes;
 
 namespace BackendConfiguration.Pn.Services.GrpcServices;
@@ -132,6 +133,36 @@ public partial class EventsGrpcService
         var text = string.Create(CultureInfo.InvariantCulture, $"{rowHash:x16}|field_rules|{stamp}");
         return BinaryPrimitives.ReadUInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
+
+    /// <summary>
+    /// The answer rules of a done round (<see cref="IControlRuleRunner"/>), after the completion or its replay is
+    /// written. Without the runner nothing runs. <see cref="CancellationToken.None"/>: the completion is already
+    /// written, and a client that disconnects must not cut the hits in half. A runner that throws anyway is logged
+    /// with identifiers only; the completion stands.
+    /// </summary>
+    private async Task RunControlRulesAsync(int caseId, int complianceId)
+    {
+        if (controlRuleRunner == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await controlRuleRunner.RunAsync(new ControlRuleRun(caseId, complianceId, ControlHitSource.App),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e,
+                "CompleteEvent: the control rule run of case {CaseId} (compliance {ComplianceId}) failed; "
+                + "the completion stands", caseId, complianceId);
+        }
+    }
+
+    /// <summary>The comment of a case's envelope (<c>Case.Custom</c>), or null.</summary>
+    internal static string? CommentTextOf(string? customJson) =>
+        TryParseEnvelope(customJson ?? string.Empty)?.EventComment?.Text;
 
     /// <summary>
     /// The one enrichment of an RPC, over every field list it built. Switch on: one facts read for the distinct

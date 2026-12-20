@@ -132,7 +132,9 @@ public partial class EventsGrpcService(
     IRoundFieldsService? roundFieldsService = null,
     // Part 4b: the facts of control-template form fields (unit, limits, rules). Null (fixtures only) sends every
     // field as today and lists no "field_rules" capability.
-    IControlFormFields? controlFormFields = null)
+    IControlFormFields? controlFormFields = null,
+    // Part 4b: the answer rules run on a completion. Null (fixtures only) runs no rules, as today.
+    IControlRuleRunner? controlRuleRunner = null)
     : Events.EventsBase
 {
     public override async Task<ListPropertiesResponse> ListProperties(
@@ -2281,6 +2283,9 @@ public partial class EventsGrpcService(
                     + "this is a defensive no-op step.",
                     foundCase.Id);
             }
+
+            // Part 4b: the answer rules of a control form, on the stored answers. Never fails the completion.
+            await RunControlRulesAsync(foundCase.Id, compliance.Id).ConfigureAwait(false);
         }
 
         // Re-read the calendar tasks for the day in question so we can return

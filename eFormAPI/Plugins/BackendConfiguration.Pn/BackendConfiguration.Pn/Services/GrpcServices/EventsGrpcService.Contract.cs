@@ -770,6 +770,8 @@ public partial class EventsGrpcService
                 propertyId, eventId, dayKey, sdkSiteId, request.CompletedBy, ct)
             .ConfigureAwait(false);
         await StampWriteReplyAsync(evt, candidate.Id, candidate.MicrotingSdkCaseId, task).ConfigureAwait(false);
+        // Part 4b: a repeat adds no hit; it finishes what a crash after the completion left.
+        await RunControlRulesAsync(candidate.MicrotingSdkCaseId, candidate.Id).ConfigureAwait(false);
         return new CompleteEventResponse { Event = evt, Replayed = true };
     }
 

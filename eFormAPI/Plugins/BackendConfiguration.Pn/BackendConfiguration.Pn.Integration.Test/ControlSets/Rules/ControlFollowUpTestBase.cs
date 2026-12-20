@@ -92,10 +92,13 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
     /// access (PropertyWorkers), the real properties service, the round-fields service, the plugin settings
     /// (minimum app versions), the facts of control fields (part 4b) and a fake S3. A new request scope, so new
     /// contexts; it lives until the test ends. <paramref name="pluginDbContext"/> replaces the service's own plugin
-    /// context (a fixture that makes its reads fail).
+    /// context (a fixture that makes its reads fail). The rule run (part 4b) is the scope's own, sharing the
+    /// service's plugin context as in a request, unless <paramref name="controlRuleRunner"/> replaces it;
+    /// <paramref name="logger"/> replaces the service's logger.
     /// </summary>
     protected async Task<EventsGrpcService> EventsSutAsync(int sdkSiteId,
-        BackendConfigurationPnDbContext? pluginDbContext = null)
+        BackendConfigurationPnDbContext? pluginDbContext = null, IControlRuleRunner? controlRuleRunner = null,
+        ILogger<EventsGrpcService>? logger = null)
     {
         var sp = await NewSutScopeAsync();
         var settings = Substitute.For<IPluginDbOptions<BackendConfigurationBaseSettings>>();
@@ -112,10 +115,11 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
             pluginDbContext ?? sp.GetRequiredService<BackendConfigurationPnDbContext>(),
             sp.GetRequiredService<ItemsPlanningPnDbContext>(),
             sp.GetRequiredService<IEventDeployService>(),
-            sp.GetRequiredService<ILogger<EventsGrpcService>>(),
+            logger ?? sp.GetRequiredService<ILogger<EventsGrpcService>>(),
             appSettings: settings,
             roundFieldsService: sp.GetRequiredService<IRoundFieldsService>(),
-            controlFormFields: sp.GetRequiredService<IControlFormFields>())
+            controlFormFields: sp.GetRequiredService<IControlFormFields>(),
+            controlRuleRunner: controlRuleRunner ?? sp.GetRequiredService<IControlRuleRunner>())
         {
             PutFileToS3StorageAsync = (_, _, _) => Task.CompletedTask
         };
