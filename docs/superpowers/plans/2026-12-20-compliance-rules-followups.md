@@ -12,7 +12,7 @@
 
 **Corrections to the spec (rulings in this plan, each my call):**
 
-1. **`rules_aware` cannot do what section 5 says.** "A client that does not send it gets a required Signature field as not required" has to happen on the reads (`ListEvents`, `GetEvent`, `ListChanges`, the completion echo), and those requests carry no such flag. `FormField` therefore gets two more optional fields, `optional bool control = 13` and `optional bool rules_required = 14`. On a field of a control form, `required` (5) is what an older app can satisfy (false for a Signature field), and `rules_required` is the template's real "Påkrævet". `CompleteEventRequest.rules_aware = 11` stays as specified, logged only.
+1. **`rules_aware` cannot do what section 5 says.** "A client that does not send it gets a required Signature field as not required" has to happen on the reads (`ListEvents`, `GetEvent`, `ListChanges`, the completion echo), and those requests carry no such flag. `FormField` therefore gets two more optional fields, `optional bool control = 15` and `optional bool rules_required = 16`. On a field of a control form, `required` (5) is what an older app can satisfy (false for a Signature field), and `rules_required` is the template's real "Påkrævet". `CompleteEventRequest.rules_aware = 11` stays as specified, logged only.
 2. **None, ShowPdf and Signature render only on control forms.** Today the app hides None and shows "unsupported" for ShowPdf and Signature on every form. If the new app rendered them everywhere, a worker would see a change on a form without conditions, which is an anti-goal. The app renders them only when `control` is set, and the server sets it only on fields of control-template forms with the switch on.
 3. **Part 2's switch is not cached** (`ComplianceModuleSwitch.IsEnabledAsync` queries every time). The new paths read it once per RPC, which is one indexed query, and never cache it across requests: a switch turned off takes effect at once.
 4. **The SOP is resolved by field id, not by `value`.** `MapToFormField` handles the CaseRead `Field` wrapper in its generic branch, so a ShowPdf field's `value` is not a reliable hash. `GetAttachment(FIELD_PDF, index = field id)` resolves the PDF on the server from the field's translations.
@@ -21,7 +21,7 @@
 ## Global Constraints
 
 - The binding rule: no existing tenant may experience any change in what they already use. Every new path reads `BackendConfigurationSettings:ComplianceModuleEnabled` (`ComplianceModuleSwitch.IsEnabledAsync`) first. With it off: no part 4 table is read, no new `FormField` field is filled, `GetServerInfo` lists no new capability, and the code path is today's. The one exception keeps an old app able to finish: a `Signature` field of a control-template form is always sent with `required = false`, whatever the switch says (Task 4, rule I1). No template saved before 4b can hold a Signature field (today's `OfferedFieldTypes`), so no recorded output changes, and a form with no required Signature field reads nothing new. With it on, only forms whose `CheckListId` is in `ControlTemplates` get anything new. The old Compliance pages, Overview, Index, EformColumns, the three export modes, the M6 follow-up endpoint, `GetAttachment(CALENDAR_FILE)`, `task_due` payloads and every recorded output give byte-identical results.
-- Old app versions keep working. New proto fields and enum values are optional and take new numbers only (`FormField` 8-14, `FieldRuleWire`, `CompleteEventRequest` 11, `AttachmentSource.FIELD_PDF = 4`). No `contract_version` bump (stays 2). **The server never refuses a completion from any client because of a rule.** A missing photo or comment is recorded as `EvidenceMissing`. A failed rule run, follow-up or reminder never fails a completion or an office registration: they run in try/catch, go to Sentry with identifiers only, and leave the hit for the next replay.
+- Old app versions keep working. New proto fields and enum values are optional and take new numbers only (`FormField` 10-16, `FieldRuleWire`, `CompleteEventRequest` 11, `AttachmentSource.FIELD_PDF = 4`). No `contract_version` bump (stays 2). **The server never refuses a completion from any client because of a rule.** A missing photo or comment is recorded as `EvidenceMissing`. A failed rule run, follow-up or reminder never fails a completion or an office registration: they run in try/catch, go to Sentry with identifiers only, and leave the hit for the next replay.
 - Migrations only in eform-backendconfiguration-base, only `CreateTable`/`CreateIndex`. 4b has none: its only base change is the outbox kind `control_reminder`, a constant. No new column on any existing table. No SDK schema change, no SDK release.
 - All .NET projects on .NET 11 (`net11.0`, SDK 11.0.x).
 - Existing tests are never edited to make them pass. A recorded test that has to change is a stop: report it. **The only sanctioned edits are the ones René approved (Q1, Q3), listed exactly under "Approved edits of existing tests" at the end of this plan**; the steps that make them are marked "(Q1)" and "(Q3)". Q2 was answered "warn only", so no fixture is edited. Tests written in 4a on this branch (PR #1639, not yet on `stable`) count as existing.
@@ -270,14 +270,14 @@ Sop_UploadReplaceDelete_HashOnEveryTranslation_NonPdfRefused_LockedTemplate404
 - Produces:
 
 ```proto
-message FormField {                       // 1-7 as today
-  optional string unit = 8;
-  optional string min_value = 9;          // invariant "2.5"
-  optional string max_value = 10;
-  optional int32 decimals = 11;
-  repeated FieldRuleWire rules = 12;
-  optional bool control = 13;             // a field of a control-template form (switch on)
-  optional bool rules_required = 14;      // the template's "Påkrævet"; `required` (5) is what an older app can fill
+message FormField {                       // 1-9 as today (8-9: entity_group_id, value_readable from stable)
+  optional string unit = 10;
+  optional string min_value = 11;          // invariant "2.5"
+  optional string max_value = 12;
+  optional int32 decimals = 13;
+  repeated FieldRuleWire rules = 14;
+  optional bool control = 15;             // a field of a control-template form (switch on)
+  optional bool rules_required = 16;      // the template's "Påkrævet"; `required` (5) is what an older app can fill
 }
 message FieldRuleWire {
   int32 id = 1;                           // FieldRules row id
@@ -292,7 +292,7 @@ enum AttachmentSource { /* 0-3 as today */ FIELD_PDF = 4; }   // index = SDK fie
 ```csharp
 internal static class ControlFieldWire
 {
-    // Fills FormField 8-14 of one field of a control form; never touches 1-7 except `required` of a Signature field
+    // Fills FormField 10-16 of one field of a control form; never touches 1-7 except `required` of a Signature field
     // (rules in Task 2's "(Task 4)" bullet).
     public static void Apply(FormField field, ControlFieldFacts facts);
     // Switch off: only `required = false` on a Signature field of a control form (I1). Nothing else.
@@ -313,7 +313,7 @@ Rules the tests pin:
 - `GetServerInfo` appends `"field_rules"` after `"app_version_policy"` only when the switch is on. It checks `controlFormFields != null` first, so a service built without it (as `EventsGrpcServiceServerInfoTests.MakeService` builds it, with `null` for three of its dependencies, `EventsGrpcServiceServerInfoTests.cs:57-67`) reads nothing and answers as today; that test class stays unedited. Then it reads the switch inside a try/catch: a failed read logs a warning and answers without the capability. With it off the answer equals `Record_GetServerInfo`. `ContractCapabilities` (`:49-73`) is not changed; the append is in `GetServerInfo`.
 - `EnrichControlFieldsAsync(IEnumerable<IList<FormField>>)` is the one enrichment, called once per RPC with every field list the RPC built: from `LoadFieldsByTaskIdAsync`, the lists of `ByTaskId`, `ByCaseId` and `ByPlannedRound` (the planned-round clones included); from ListChanges' `ReadFormsAsync`, every non-null `FormRead.Fields`. It returns at once when `controlFormFields` is null. With the switch on it reads the facts for the distinct field ids of all lists in one `ReadAsync` and applies `ControlFieldWire.Apply` to each control field. With the switch off (I1) it collects only the ids of `Signature` fields sent `required = true`; when there are none, which is every form saved before 4b, it returns with no read, and otherwise one `ReadAsync` on those ids and `ControlFieldWire.Relax` on each that belongs to a control form. A required Signature field therefore never blocks "Afslut" in any app, and the server enforces it through the rules. A failed read logs a warning and leaves the fields as today: the list must not fail because of rules.
 - The field facts are not cached by `CheckListId`, within or across requests (my call): within one RPC the distinct field ids are read once, which a per-form cache would not improve, and across requests ruling 3 holds, so a template saved or a switch turned off shows on the next read.
-- The proto files stay identical to the copies the app will take (Task 13); add a comment on fields 13 and 14 as above.
+- The proto files stay identical to the copies the app will take (Task 13); add a comment on fields 15 and 16 as above.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -404,7 +404,7 @@ ControlFollowUpRun_FiredRules_OneHitEach_NeverRefused          // a bundle firin
 ControlFollowUpRun_RequirePhotoAndComment_EvidenceMissingWithout_FalseWith
 ControlFollowUpRun_RequirePhoto_NoPictureFieldInRound_EvidenceMissing     // Review Focus 1 (Picture left out by frequency)
 ControlFollowUpRun_SignatureIsNotPhotoEvidence                            // Review Focus 5
-ControlFollowUpRun_OldApp_NoField11_SucceedsWithTodaysResponse_HitsWritten // the recorded old-app request: response equals Record_CompleteEvent_OldApp(template) once FormField 8-14 are stripped from the echo
+ControlFollowUpRun_OldApp_NoField11_SucceedsWithTodaysResponse_HitsWritten // the recorded old-app request: response equals Record_CompleteEvent_OldApp(template) once FormField 10-16 are stripped from the echo
 ControlFollowUpRun_Replay_AddsNothing
 ControlFollowUpRun_DuplicateHit_Detached_LaterSaveChangesSucceeds              // I5: a pre-inserted hit with the same key; the same context saves afterwards
 ControlFollowUpRun_OfflineCompletion_LinkRegeneratedAndCaseRetracted_HitsWritten // any-state link, I8
@@ -757,7 +757,7 @@ The Task 0 recordings are not counted. p4s1 unit is one under the spec because Q
 
 ## Gaps found in the spec, ruled here
 
-- `rules_aware` cannot change a read, so `FormField` gets `control = 13` and `rules_required = 14` (correction 1). None, ShowPdf and Signature are rendered only on control forms (correction 2).
+- `rules_aware` cannot change a read, so `FormField` gets `control = 15` and `rules_required = 16` (correction 1). None, ShowPdf and Signature are rendered only on control forms (correction 2).
 - Part 2's switch is not cached; it is read once per RPC and never cached across requests (correction 3).
 - The SOP is found by field id on the server; `value` is not used (correction 4). One PDF per field for all languages, and a copied template gets no SOP.
 - Rules run on the stored answers after completion, and again on a replay (correction 5). For old apps without `request_id` there is no replay, so a crash between completion and the hit is not recovered for them.

@@ -69,7 +69,10 @@ public partial class EventsGrpcService
         // GetServerInfo carries the customer's minimum app versions
         // (min_app_version_android / min_app_version_ios). Same proto message, so
         // contract_version stays 2.
-        "app_version_policy"
+        "app_version_policy",
+        // GetEntityList (EventsGrpcService.EntityLists.cs) plus FormField.entity_group_id /
+        // value_readable for EntitySelect / EntitySearch. Additive, so contract_version stays 2.
+        "entity_lists"
     ];
 
     /// <summary>

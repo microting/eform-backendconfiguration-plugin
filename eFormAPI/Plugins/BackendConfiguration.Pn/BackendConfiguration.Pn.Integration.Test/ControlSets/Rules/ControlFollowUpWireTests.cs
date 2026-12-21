@@ -313,7 +313,7 @@ public class ControlFollowUpWireTests : ControlFollowUpTestBase
 
     /// <summary>
     /// The four fields of <see cref="ControlFollowUpTestBase.RulesBaselineShapes"/> as the switch-on wire sends
-    /// them: fields 1-7 as Task 0 recorded them (but no answer is compared), and 8-14 from the template, with the
+    /// them: fields 1-7 as Task 0 recorded them (but no answer is compared), and 10-16 from the template, with the
     /// rule ids of its FieldRules rows.
     /// </summary>
     private async Task AssertEnrichedAsync(IReadOnlyList<FormField> fields, SeededRound round)

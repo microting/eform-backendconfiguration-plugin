@@ -9,7 +9,7 @@ using FieldTypes = Microting.eForm.Infrastructure.Constants.Constants.FieldTypes
 namespace BackendConfiguration.Pn.Services.ControlRules;
 
 /// <summary>
-/// What a field of a control-template form adds on the wire (<c>FormField</c> 8-14, capability "field_rules").
+/// What a field of a control-template form adds on the wire (<c>FormField</c> 10-16, capability "field_rules").
 /// Fields 1-7 stay as today, except <c>required</c> of a Signature field: an older app cannot draw a signature, so
 /// it is never required there, and the template's real "Påkrævet" goes in <c>rules_required</c>.
 /// </summary>
@@ -22,7 +22,7 @@ internal static class ControlFieldWire
     private const string CheckBoxUncheckedWire = "0";
 
     /// <summary>
-    /// Fills fields 8-14 of one field of a control form (switch on). Unit, limits and decimals only for a Number,
+    /// Fills fields 10-16 of one field of a control form (switch on). Unit, limits and decimals only for a Number,
     /// and only when set; every rule whose condition the app can read, in the template's order. Applying it twice
     /// gives the same field.
     /// </summary>

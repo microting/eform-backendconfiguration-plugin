@@ -248,7 +248,7 @@ public class ControlFollowUpRunTests : ControlFollowUpTestBase
 
     /// <summary>
     /// The old app's completion Task 0 recorded, module on: the response and the rows are the recording's (the
-    /// echo of a completed round has no fields, so FormField 8-14 cannot differ), and the hits are written.
+    /// echo of a completed round has no fields, so FormField 10-16 cannot differ), and the hits are written.
     /// </summary>
     [Test]
     public async Task ControlFollowUpRun_OldApp_NoField11_SucceedsWithTodaysResponse_HitsWritten()

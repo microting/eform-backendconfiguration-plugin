@@ -82,7 +82,7 @@ public class RulesBaselineWireTests : ControlFollowUpTestBase
             {
                 Assert.That(field.HasUnit || field.HasMinValue || field.HasMaxValue || field.HasDecimals
                             || field.HasControl || field.HasRulesRequired || field.Rules.Count > 0, Is.False,
-                    $"{read}: nothing of fields 8-14 on {field.Label}");
+                    $"{read}: nothing of fields 10-16 on {field.Label}");
             }
         }
 

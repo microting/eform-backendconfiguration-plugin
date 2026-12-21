@@ -45,6 +45,11 @@ service Events {
   // poll it at most every 30 s. UNAVAILABLE: retry later; a reset snapshot is
   // never sent while an occurrence cannot be read.
   rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
+  // Capability "entity_lists"; older servers answer UNIMPLEMENTED.
+  // Authenticates like ListProperties. One entity list (EntitySelect /
+  // EntitySearch source) per call, with a version stamp so an unchanged list
+  // is not re-sent. NOT_FOUND for an unknown or removed group.
+  rpc GetEntityList(GetEntityListRequest) returns (GetEntityListResponse);
 }
 
 // contract_version 2.
@@ -478,22 +483,51 @@ message FormField {
   // Worker's current answer, encoded as a string per SDK FieldValue
   // convention. Empty string = not yet answered.
   string value = 7;
-  // Capability "field_rules", fields 8-14. Sent only on a field of a
+  // Set only for EntitySelect / EntitySearch: Field.EntityGroupId =
+  // EntityGroups.MicrotingUid. 0 = none.
+  int32 entity_group_id = 8;
+  // Set only for EntitySelect / EntitySearch: FieldValues[0].ValueReadable —
+  // the item name of the current answer; empty otherwise.
+  string value_readable = 9;
+  // Capability "field_rules", fields 10-16. Sent only on a field of a
   // control-template form while the compliance module is on; an older
   // server never sends them.
   // A Number's unit, e.g. "°C". Unset when the field has none.
-  optional string unit = 8;
+  optional string unit = 10;
   // A Number's limits, invariant ("2.5"). Unset when not set.
-  optional string min_value = 9;
-  optional string max_value = 10;
+  optional string min_value = 11;
+  optional string max_value = 12;
   // A Number's decimal count. Unset when not set.
-  optional int32 decimals = 11;
+  optional int32 decimals = 13;
   // The field's answer rules, in the template's order.
-  repeated FieldRuleWire rules = 12;
+  repeated FieldRuleWire rules = 14;
   // A field of a control-template form (switch on).
-  optional bool control = 13;
+  optional bool control = 15;
   // The template's "Påkrævet"; `required` (5) is what an older app can fill.
-  optional bool rules_required = 14;
+  optional bool rules_required = 16;
+}
+
+message GetEntityListRequest {
+  // As received in FormField.entity_group_id.
+  int32 entity_group_id = 1;
+  // Empty on first fetch.
+  string known_version = 2;
+}
+
+message GetEntityListResponse {
+  // Opaque version stamp of the list.
+  string version = 1;
+  // True => items is empty; keep the local copy.
+  bool not_modified = 2;
+  repeated EntityListItem items = 3;
+}
+
+message EntityListItem {
+  // Local EntityItems.Id — the value to save.
+  int32 id = 1;
+  string name = 2;
+  string description = 3;
+  int32 display_index = 4;
 }
 
 // One answer rule of a control field (capability "field_rules").
