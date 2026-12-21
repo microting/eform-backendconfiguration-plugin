@@ -860,6 +860,11 @@ public partial class EventsGrpcService(
     /// <c>CompliancesGrpcService.MapDataItems</c>; types not matched here
     /// fall through to an empty value (and field_type still carries the
     /// SDK class name so the client renders an "Unknown" placeholder).
+    /// For a runtime <see cref="Field"/> of type EntitySelect / EntitySearch it
+    /// also sets <see cref="FormField.EntityGroupId"/> and
+    /// <see cref="FormField.ValueReadable"/>, and sends <c>""</c> (never the
+    /// template default <c>"0"</c>) when the field is unanswered; other types
+    /// leave both unset so their event etags do not change.
     /// </summary>
     internal static FormField MapToFormField(SdkDataItem di)
     {
@@ -917,7 +922,24 @@ public partial class EventsGrpcService(
             case Field f:
                 // SDK runtime wrapper (returned by CaseRead) — carries the actual answer value
                 // and the canonical FieldType string (e.g. "Text", "Number", "CheckBox", ...).
-                if (f.KeyValuePairList?.Count > 0)
+                if (f.FieldType is "EntitySelect" or "EntitySearch")
+                {
+                    // The answer is the local EntityItems.Id; "0" (the template
+                    // default, also stored per case by older clients) means
+                    // unanswered and is sent as "" with no readable name.
+                    var answer = f.FieldValues?.FirstOrDefault();
+                    field.EntityGroupId = f.EntityGroupId ?? 0;
+                    if (answer != null && !string.IsNullOrEmpty(answer.Value) && answer.Value != "0")
+                    {
+                        field.Value = answer.Value;
+                        field.ValueReadable = answer.ValueReadable ?? string.Empty;
+                    }
+                    else
+                    {
+                        field.Value = string.Empty;
+                    }
+                }
+                else if (f.KeyValuePairList?.Count > 0)
                 {
                     // SingleSelect / MultiSelect path. KeyValuePairList carries
                     // option definitions but its Selected flag is ALWAYS false

@@ -45,6 +45,11 @@ service Events {
   // poll it at most every 30 s. UNAVAILABLE: retry later; a reset snapshot is
   // never sent while an occurrence cannot be read.
   rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
+  // Capability "entity_lists"; older servers answer UNIMPLEMENTED.
+  // Authenticates like ListProperties. One entity list (EntitySelect /
+  // EntitySearch source) per call, with a version stamp so an unchanged list
+  // is not re-sent. NOT_FOUND for an unknown or removed group.
+  rpc GetEntityList(GetEntityListRequest) returns (GetEntityListResponse);
 }
 
 // contract_version 2.
@@ -474,4 +479,33 @@ message FormField {
   // Worker's current answer, encoded as a string per SDK FieldValue
   // convention. Empty string = not yet answered.
   string value = 7;
+  // Set only for EntitySelect / EntitySearch: Field.EntityGroupId =
+  // EntityGroups.MicrotingUid. 0 = none.
+  int32 entity_group_id = 8;
+  // Set only for EntitySelect / EntitySearch: FieldValues[0].ValueReadable —
+  // the item name of the current answer; empty otherwise.
+  string value_readable = 9;
+}
+
+message GetEntityListRequest {
+  // As received in FormField.entity_group_id.
+  int32 entity_group_id = 1;
+  // Empty on first fetch.
+  string known_version = 2;
+}
+
+message GetEntityListResponse {
+  // Opaque version stamp of the list.
+  string version = 1;
+  // True => items is empty; keep the local copy.
+  bool not_modified = 2;
+  repeated EntityListItem items = 3;
+}
+
+message EntityListItem {
+  // Local EntityItems.Id — the value to save.
+  int32 id = 1;
+  string name = 2;
+  string description = 3;
+  int32 display_index = 4;
 }
