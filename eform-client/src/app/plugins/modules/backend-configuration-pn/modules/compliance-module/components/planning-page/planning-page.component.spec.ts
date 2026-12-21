@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialog} from '@angular/material/dialog';
-import {Router} from '@angular/router';
+import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {parseJSON} from 'date-fns';
 import {of} from 'rxjs';
@@ -16,7 +16,7 @@ import {
   ControlPlanningRowModel,
 } from '../../models/compliance-planning.models';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
-import {ComplianceLocationsDialogComponent} from '../locations-dialog/locations-dialog.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 import {ComplianceStartDialogComponent} from '../start-dialog/start-dialog.component';
 import {CompliancePlanningPageComponent, formatStartDate} from './planning-page.component';
 
@@ -48,6 +48,8 @@ describe('CompliancePlanningPageComponent', () => {
   let fixture: ComponentFixture<CompliancePlanningPageComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let dialog: {open: ReturnType<typeof vi.fn>};
+  let router: {navigate: ReturnType<typeof vi.fn>};
+  let queryParams: Record<string, string>;
   let dialogResult: unknown;
   let planning: CompliancePlanningModel;
 
@@ -62,6 +64,8 @@ describe('CompliancePlanningPageComponent', () => {
       createOwnPoints: vi.fn(() => of({success: true, message: '', model: 40})),
     };
     dialog = {open: vi.fn(() => ({afterClosed: () => of(dialogResult)}))};
+    router = {navigate: vi.fn(() => Promise.resolve(true))};
+    queryParams = {};
     TestBed.configureTestingModule({
       imports: [CompliancePlanningPageComponent, TranslateModule.forRoot()],
       providers: [
@@ -72,7 +76,10 @@ describe('CompliancePlanningPageComponent', () => {
           ]})),
         }},
         {provide: MatDialog, useValue: dialog},
-        {provide: Router, useValue: {navigate: vi.fn()}},
+        {provide: Router, useValue: router},
+        {provide: ActivatedRoute, useValue: {get snapshot() {
+          return {queryParamMap: convertToParamMap(queryParams)};
+        }}},
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -326,7 +333,7 @@ describe('CompliancePlanningPageComponent', () => {
     expect(q('#compliancePlanningApplyConfirm')).toBeNull();
   });
 
-  it('shows the server\'s Danish refusal per control and opens Områder for the property', async () => {
+  it('shows the server\'s Danish refusal per control, and "Områder" opens compliance-module/areas for the chosen property on the Steder tab', async () => {
     await render();
     service.applyAction.mockReturnValueOnce(of({success: true, message: '', model: [
       {linkId: 6, success: false, message: 'Kontrollens opgave er ikke oprettet endnu. Brug Kør igen'},
@@ -336,31 +343,76 @@ describe('CompliancePlanningPageComponent', () => {
     click('#compliancePlanningCloseConfirmBtn');
     expect(text('#compliancePlanningErrors')).toBe('Alarm: Kontrollens opgave er ikke oprettet endnu. Brug Kør igen');
 
-    dialogResult = undefined;
-    const loads = service.getPlanning.mock.calls.length;
+    const opened = dialog.open.mock.calls.length;
     click('#compliancePlanningLocationsBtn');
-    expect(dialog.open).toHaveBeenLastCalledWith(ComplianceLocationsDialogComponent, expect.objectContaining({
-      data: {propertyId: 11},
-    }));
-    // Closed by Esc or the backdrop: the places may have changed, so the list is read again.
-    expect(service.getPlanning).toHaveBeenCalledTimes(loads + 1);
-    dialogResult = false;
-    click('#compliancePlanningLocationsBtn');
-    expect(service.getPlanning).toHaveBeenCalledTimes(loads + 1);
+    await new Promise(resolve => setTimeout(resolve)); // the second navigation waits for the first
+    // The property goes into this page's address first (Back from Områder returns to it), then Områder opens.
+    expect(router.navigate.mock.calls).toEqual([
+      [[], {queryParams: {propertyId: 11}, replaceUrl: true}],
+      [[`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 11, tab: 'places'}}],
+    ]);
+    expect(dialog.open, 'no dialog: the tree lives on the Områder page').toHaveBeenCalledTimes(opened);
 
     const propertySelect = q<HTMLSelectElement>('#compliancePlanningProperty')!;
     propertySelect.value = propertySelect.options[1].value;
     propertySelect.dispatchEvent(new Event('change'));
     detectChanges(fixture);
     expect(service.getPlanning).toHaveBeenLastCalledWith(12);
+    router.navigate.mockClear();
+    click('#compliancePlanningLocationsBtn');
+    await new Promise(resolve => setTimeout(resolve)); // the second navigation waits for the first
+    expect(router.navigate.mock.calls).toEqual([
+      [[], {queryParams: {propertyId: 12}, replaceUrl: true}],
+      [[`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 12, tab: 'places'}}],
+    ]);
   });
 
-  it('renders the module tabs with Planlægning active', async () => {
+  it('opens the first property when no propertyId is given, as before', async () => {
+    await render();
+    expect(service.getPlanning).toHaveBeenCalledTimes(1);
+    expect(service.getPlanning).toHaveBeenCalledWith(11);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens the property of ?propertyId= (the way back from "Områder")', async () => {
+    queryParams = {propertyId: '12'};
+    await render();
+    expect(service.getPlanning).toHaveBeenCalledTimes(1);
+    expect(service.getPlanning).toHaveBeenCalledWith(12);
+    expect(q<HTMLSelectElement>('#compliancePlanningProperty')!.selectedOptions[0].textContent!.trim()).toBe('Ejendom B');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens the first property when ?propertyId= names an unknown one', async () => {
+    queryParams = {propertyId: '99'};
+    await render();
+    expect(service.getPlanning).toHaveBeenCalledTimes(1);
+    expect(service.getPlanning).toHaveBeenCalledWith(11);
+  });
+
+  it('leaves the address alone when a property is picked, and the Områder tab carries it', async () => {
+    await render();
+    const propertySelect = q<HTMLSelectElement>('#compliancePlanningProperty')!;
+    propertySelect.value = propertySelect.options[1].value;
+    propertySelect.dispatchEvent(new Event('change'));
+    detectChanges(fixture);
+    await fixture.whenStable();
+    expect(service.getPlanning).toHaveBeenLastCalledWith(12);
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    const areasTab = q<HTMLAnchorElement>('#complianceModuleTab-areas')!;
+    expect(areasTab.getAttribute('href')).toBe(`${COMPLIANCE_MODULE_URL}/areas?propertyId=12`);
+    areasTab.click();
+    expect(router.navigate).toHaveBeenLastCalledWith([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 12}});
+  });
+
+  it('renders the module tabs with Planlægning active (six tabs)', async () => {
     await render();
 
     const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a.tab')) as HTMLAnchorElement[];
-    expect(links.map(a => a.textContent!.trim())).toEqual(['Skabeloner', 'Program', 'Planlægning', 'Kalender', 'Status']);
-    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false]);
+    expect(links.map(a => a.textContent!.trim()))
+      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status']);
+    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false, false]);
     expect(q('#complianceModuleTab-planning')!.getAttribute('aria-current')).toBe('page');
   });
 
