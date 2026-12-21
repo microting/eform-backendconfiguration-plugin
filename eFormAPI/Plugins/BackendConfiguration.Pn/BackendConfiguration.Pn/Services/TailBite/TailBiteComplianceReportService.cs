@@ -139,7 +139,7 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
         var photos = (await photoQuery.ForRegistrationsAsync(registrations)).ToLookup(p => p.RegistrationId);
 
         // Removed locations included: an outbreak on a since-deleted pen keeps its name.
-        var locations = await db.TailBiteLocations.AsNoTracking()
+        var locations = await TailBiteAreas.Query(db)
             .Where(l => propertyIds.Contains(l.PropertyId))
             .Select(l => new { l.Id, l.ParentId, l.Name })
             .ToDictionaryAsync(l => l.Id, l => (l.ParentId, l.Name));
@@ -163,7 +163,7 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
                 var reg = g.First().Registration;
                 var counted = g.Where(x => x.IsCounted()).ToList();
                 return new TailBiteReportRegistration(reg.Id, Utc(reg.EffectiveAt),
-                    string.Join(ListSeparator, g.Select(x => LocationName(x.Row.LocationId)).Distinct()),
+                    string.Join(ListSeparator, g.Select(x => LocationName(x.Row.PropertyLocationId)).Distinct()),
                     counted.Sum(x => x.Row.MinorCount), counted.Sum(x => x.Row.SevereCount),
                     string.Join(ListSeparator, actionTypeNames[reg.Id]), names[reg.SiteId], photos[reg.Id].ToList());
             }).ToList();
@@ -173,7 +173,7 @@ public class TailBiteComplianceReportService(BackendConfigurationPnDbContext db,
                 : actions[assessment.Id].Select(a => new TailBiteReportAction(a.Factor, a.Description, names[a.ResponsibleSiteId],
                     Utc(a.FollowUpDate), Utc(a.DoneAt), a.DoneBySiteId is { } doneBy ? names[doneBy] : null)).ToList();
             return new TailBiteReportOutbreak(o.Id, o.PropertyId, propertyNames.GetValueOrDefault(o.PropertyId, ""),
-                LocationPath(o.LocationId), o.RuleVersion, Utc(o.OpenedAt), Utc(assessment?.AssessedAt), Utc(o.ClosedAt),
+                LocationPath(o.PropertyLocationId), o.RuleVersion, Utc(o.OpenedAt), Utc(assessment?.AssessedAt), Utc(o.ClosedAt),
                 outbreakRegistrations.Sum(r => r.Minor + r.Severe), outbreakRegistrations.Sum(r => r.Severe),
                 assessment is null ? null : FactorAnswers.FromAssessment(assessment), outbreakActions, outbreakRegistrations);
         }).ToList();

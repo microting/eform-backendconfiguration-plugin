@@ -175,3 +175,25 @@ export function levelOptions(nodes: TailBiteLocationNode[], minDepth = 0): {dept
   }
   return options.sort((a, b) => a.depth - b.depth);
 }
+
+/** The i18n key of each module name a shared area shows, by LocationModule value (the base's enum). */
+export const LOCATION_MODULE_NAME_KEYS: Readonly<Record<number, string>> = {
+  1: 'Tail biting: module Compliance',
+  2: 'Tail biting: module Tail biting',
+  3: 'Tail biting: module Chemicals',
+  5: 'Tail biting: module Adhoc',
+  6: 'Tail biting: module Tank tasks',
+};
+
+/** Another module also uses the live area. The property root is never shared. */
+export function isShared(node: TailBiteLocationNode | null | undefined): boolean {
+  return !!node && node.parentId !== null && !node.removed && !!node.alsoUsedIn?.length;
+}
+
+/** The names of the other modules that use the area, in enum order, joined with ", ". */
+export function sharedModuleNames(node: TailBiteLocationNode, translate: {instant(key: string): string}): string {
+  return [...new Set(node.alsoUsedIn ?? [])]
+    .sort((a, b) => a - b)
+    .map((m) => (LOCATION_MODULE_NAME_KEYS[m] ? translate.instant(LOCATION_MODULE_NAME_KEYS[m]) : String(m)))
+    .join(', ');
+}

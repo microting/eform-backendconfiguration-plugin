@@ -16,6 +16,8 @@ export enum LocationModule {
   TailBite = 2,
   Chemicals = 3,
   Board = 4,
+  Adhoc = 5,
+  TankTasks = 6,
 }
 
 /** One place of a property's tree as "Compliance (ny)" sees it, with its live Compliance places below. */
@@ -26,6 +28,8 @@ export interface PropertyLocationModel {
   name: string;
   sortOrder: number;
   modules: LocationModule[];
+  /** The modules the area may be used in (Halebid-only areas included). Absent from older servers. */
+  allowedModules?: LocationModule[];
   /** Controls on this place (not below it) that are not closed. */
   liveControlCount: number;
   children: PropertyLocationModel[];

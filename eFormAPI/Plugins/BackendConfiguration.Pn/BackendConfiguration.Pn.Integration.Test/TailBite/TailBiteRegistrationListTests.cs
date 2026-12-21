@@ -127,8 +127,7 @@ public class TailBiteRegistrationListTests : TailBiteTestBase
         await ManagerOnTreeAsync();
         var other = new Property { Name = "Eksempelgården I/S" };
         await other.Create(Db);
-        var foreign = new TailBiteLocation { PropertyId = other.Id, Name = "Stald X", QrCode = TailBiteDefaults.NewQrCode() };
-        await foreign.Create(Db);
+        var foreign = await AddTailBiteAreaAsync(Db, other.Id, null, "Stald X");
 
         await AssertRefusedAlike(
             () => List(new RegistrationListQuery(LocationId: int.MaxValue)),
@@ -267,7 +266,7 @@ public class TailBiteRegistrationListTests : TailBiteTestBase
         await photo.Create(Db);
         var outbreak = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = StableAId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = mine.Id
+            PropertyId = PropertyId, PropertyLocationId = StableAId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = mine.Id
         };
         await outbreak.Create(Db);
         await new TailBiteOutbreakLink { OutbreakId = outbreak.Id, RegistrationLocationId = mineRows[0] }.Create(Db);
@@ -275,7 +274,7 @@ public class TailBiteRegistrationListTests : TailBiteTestBase
         // On another location: only one open outbreak per location is allowed (IX_TailBiteOutbreaks_OpenKey).
         var removedOutbreak = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = SectionId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = mine.Id
+            PropertyId = PropertyId, PropertyLocationId = SectionId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = mine.Id
         };
         await removedOutbreak.Create(Db);
         await new TailBiteOutbreakLink { OutbreakId = removedOutbreak.Id, RegistrationLocationId = mineRows[0] }.Create(Db);

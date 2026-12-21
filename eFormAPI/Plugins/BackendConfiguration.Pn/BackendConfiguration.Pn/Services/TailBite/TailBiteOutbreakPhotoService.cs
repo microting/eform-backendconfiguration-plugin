@@ -63,7 +63,7 @@ public class TailBiteOutbreakPhotoService(BackendConfigurationPnDbContext db, IT
                          ?? throw TailBiteForbiddenException.NoAccess();
         await access.RequireEnabledManagerAsync(callerSiteId, propertyId);
         var rows = await TailBiteOutbreakRows.Of(db, [outbreakId]).OrderBy(x => x.Row.Id).ToListAsync();
-        var pens = rows.ToLookup(x => x.Registration.Id, x => x.Row.LocationId);
+        var pens = rows.ToLookup(x => x.Registration.Id, x => x.Row.PropertyLocationId);
         var byId = rows.Select(x => x.Registration).DistinctBy(r => r.Id).ToDictionary(r => r.Id);
         var photos = await photoQuery.ForRegistrationsAsync(byId.Values.ToList());
         var names = await siteResolver.DisplayNamesAsync(byId.Values.Select(r => r.SiteId));

@@ -404,7 +404,9 @@ test.describe.serial('Calendar copy flows (#886)', () => {
     await page.locator('.ng-dropdown-panel .ng-option').last().click();
     await page.locator('.custom-repeat-dialog').waitFor({ state: 'visible', timeout: 10000 });
 
-    expect(await page.locator('.custom-repeat-dialog .step-input input').inputValue()).toBe('2');
+    // The dialog fills its fields after it opens; wait for the value rather than read it once.
+    await expect(page.locator('.custom-repeat-dialog .step-input input'))
+      .toHaveValue('2', { timeout: UI_TIMEOUT });
     await expect(page.locator('.custom-repeat-dialog .unit-select .ng-value-label').first())
       .toHaveText('uge');
 

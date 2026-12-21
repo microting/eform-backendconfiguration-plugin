@@ -95,10 +95,10 @@ public class PropertiesServiceTailBiteToggleTests : TailBiteTestBase
         => (await Db.TailBiteProperties.SingleAsync(p => p.PropertyId == propertyId)).Enabled;
 
     private Task<int> RootCountAsync(int propertyId)
-        => Db.TailBiteLocations.CountAsync(l => l.PropertyId == propertyId && l.ParentId == null);
+        => TailBiteAreas.Query(Db).CountAsync(l => l.PropertyId == propertyId && l.ParentId == null);
 
     private Task<int> RuleCountAsync(int propertyId)
-        => (from r in Db.TailBiteRules join l in Db.TailBiteLocations on r.LocationId equals l.Id
+        => (from r in Db.TailBiteRules join l in TailBiteAreas.Query(Db) on r.PropertyLocationId equals l.Id
             where l.PropertyId == propertyId select r.Id).CountAsync();
 
     [Test]
@@ -110,7 +110,7 @@ public class PropertiesServiceTailBiteToggleTests : TailBiteTestBase
         var prop = await Db.TailBiteProperties.SingleAsync(p => p.PropertyId == id);
         Assert.That(prop.Enabled, Is.True);
         Assert.That(prop.EnabledAt, Is.Not.Null);
-        var root = await Db.TailBiteLocations.SingleAsync(l => l.PropertyId == id && l.ParentId == null);
+        var root = await TailBiteAreas.Query(Db).SingleAsync(l => l.PropertyId == id && l.ParentId == null);
         Assert.That(root.Name, Is.EqualTo(model.Name));
         Assert.That(root.QrCode, Is.Not.Empty);
         Assert.That(await RuleCountAsync(id), Is.EqualTo(1));
@@ -125,7 +125,7 @@ public class PropertiesServiceTailBiteToggleTests : TailBiteTestBase
         var id = await CreateAsync(NewProperty(tailBite: false));
 
         Assert.That(await Db.TailBiteProperties.AnyAsync(p => p.PropertyId == id), Is.False);
-        Assert.That(await Db.TailBiteLocations.AnyAsync(l => l.PropertyId == id), Is.False);
+        Assert.That(await TailBiteAreas.Query(Db).AnyAsync(l => l.PropertyId == id), Is.False);
         Assert.That(await ReadTailBiteAsync(id), Is.False);
         Assert.That(await IndexTailBiteAsync(id), Is.False);
     }
@@ -144,14 +144,14 @@ public class PropertiesServiceTailBiteToggleTests : TailBiteTestBase
         var model = NewProperty(tailBite: true);
         var id = await CreateAsync(model);
         await new PropertyWorker { PropertyId = id, WorkerId = WorkerSite, TailBiteManager = true }.Create(Db);
-        var rootId = (await Db.TailBiteLocations.SingleAsync(l => l.PropertyId == id && l.ParentId == null)).Id;
-        await new TailBiteLocation { PropertyId = id, ParentId = rootId, Name = "Stald A", QrCode = TailBiteDefaults.NewQrCode() }.Create(Db);
+        var rootId = (await TailBiteAreas.Query(Db).SingleAsync(l => l.PropertyId == id && l.ParentId == null)).Id;
+        await AddTailBiteAreaAsync(Db, id, rootId, "Stald A");
         Db.ChangeTracker.Clear();
         Assert.That((await TailBiteSetup().ListEnabledPropertiesAsync(WorkerSite)).Select(p => p.PropertyId), Does.Contain(id));
 
         await UpdateAsync(model, id, tailBite: false);
         Assert.That(await IsEnabledAsync(id), Is.False);
-        Assert.That(await Db.TailBiteLocations.CountAsync(l => l.PropertyId == id), Is.EqualTo(2));
+        Assert.That(await TailBiteAreas.Query(Db).CountAsync(l => l.PropertyId == id), Is.EqualTo(2));
         Assert.That(await RuleCountAsync(id), Is.EqualTo(1));
         Assert.That(await Db.PropertyWorkers.AnyAsync(pw => pw.PropertyId == id && pw.TailBiteManager), Is.True);
         Assert.That((await TailBiteSetup().ListEnabledPropertiesAsync(WorkerSite)).Select(p => p.PropertyId), Does.Not.Contain(id));
@@ -161,7 +161,7 @@ public class PropertiesServiceTailBiteToggleTests : TailBiteTestBase
         await UpdateAsync(model, id, tailBite: true);
         Assert.That(await IsEnabledAsync(id), Is.True);
         Assert.That(await RootCountAsync(id), Is.EqualTo(1));
-        Assert.That(await Db.TailBiteLocations.CountAsync(l => l.PropertyId == id), Is.EqualTo(2));
+        Assert.That(await TailBiteAreas.Query(Db).CountAsync(l => l.PropertyId == id), Is.EqualTo(2));
         Assert.That(await RuleCountAsync(id), Is.EqualTo(1));
         Assert.That((await TailBiteSetup().ListEnabledPropertiesAsync(WorkerSite)).Select(p => p.PropertyId), Does.Contain(id));
         Assert.That(await ReadTailBiteAsync(id), Is.True);

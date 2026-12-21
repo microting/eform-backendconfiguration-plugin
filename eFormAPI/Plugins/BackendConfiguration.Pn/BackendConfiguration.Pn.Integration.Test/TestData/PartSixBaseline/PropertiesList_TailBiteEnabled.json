@@ -1,0 +1,90 @@
+{
+  "$type": "OperationDataResult`1",
+  "Message": "Success",
+  "Model": {
+    "$type": "Paged`1",
+    "Entities": [
+      {
+        "$type": "PropertiesModel",
+        "Address": null,
+        "Chr": null,
+        "ComplianceStatus": 0,
+        "ComplianceStatusThirty": 0,
+        "Cvr": null,
+        "Id": "PropertiesModel#1",
+        "IndustryCode": null,
+        "IsFarm": false,
+        "IsWorkersAssigned": true,
+        "Languages": [],
+        "MainMailAddress": null,
+        "Name": "Testgården",
+        "TailBiteEnabled": false,
+        "WorkorderEnable": false,
+        "WorkorderEntityListId": null
+      },
+      {
+        "$type": "PropertiesModel",
+        "Address": null,
+        "Chr": null,
+        "ComplianceStatus": 0,
+        "ComplianceStatusThirty": 0,
+        "Cvr": null,
+        "Id": "PropertiesModel#2",
+        "IndustryCode": null,
+        "IsFarm": false,
+        "IsWorkersAssigned": true,
+        "Languages": [],
+        "MainMailAddress": null,
+        "Name": "Nordgården",
+        "TailBiteEnabled": true,
+        "WorkorderEnable": false,
+        "WorkorderEntityListId": null
+      },
+      {
+        "$type": "PropertiesModel",
+        "Address": null,
+        "Chr": null,
+        "ComplianceStatus": 0,
+        "ComplianceStatusThirty": 0,
+        "Cvr": null,
+        "Id": "PropertiesModel#3",
+        "IndustryCode": null,
+        "IsFarm": false,
+        "IsWorkersAssigned": true,
+        "Languages": [],
+        "MainMailAddress": null,
+        "Name": "Sydgården",
+        "TailBiteEnabled": false,
+        "WorkorderEnable": false,
+        "WorkorderEntityListId": null
+      },
+      {
+        "$type": "PropertiesModel",
+        "Address": "Grisevej 5",
+        "Chr": "105105",
+        "ComplianceStatus": 0,
+        "ComplianceStatusThirty": 0,
+        "Cvr": "10510510",
+        "Id": "PropertiesModel#4",
+        "IndustryCode": "014610",
+        "IsFarm": true,
+        "IsWorkersAssigned": true,
+        "Languages": [
+          {
+            "$type": "CommonDictionaryModel",
+            "Description": null,
+            "Id": "CommonDictionaryModel#1",
+            "Name": null
+          }
+        ],
+        "MainMailAddress": "halebid@example.test",
+        "Name": "Halebidgården",
+        "TailBiteEnabled": false,
+        "WorkorderEnable": false,
+        "WorkorderEntityListId": "WorkorderEntityListId#1"
+      }
+    ],
+    "Total": 4
+  },
+  "Success": true
+}

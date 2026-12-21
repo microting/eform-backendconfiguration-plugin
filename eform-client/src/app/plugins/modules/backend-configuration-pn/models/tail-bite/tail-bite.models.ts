@@ -57,6 +57,8 @@ export interface TailBiteLocationNode {
   qrCode: string;
   depth: number;
   removed: boolean;
+  /** LocationModule values (the base's enum) of the other modules that use the area, in enum order; absent when none does. */
+  alsoUsedIn?: number[];
 }
 
 export interface TailBiteActionType {

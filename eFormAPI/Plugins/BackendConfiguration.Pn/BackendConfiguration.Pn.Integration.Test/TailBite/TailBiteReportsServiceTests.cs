@@ -32,7 +32,7 @@ public class TailBiteReportsServiceTests : TailBiteTestBase
         // OpenedAt is stored without a kind, as the database hands it back.
         var o = new TailBiteOutbreak
         {
-            PropertyId = propertyId ?? PropertyId, LocationId = locationId, RuleId = RuleId, RuleVersion = 1,
+            PropertyId = propertyId ?? PropertyId, PropertyLocationId = locationId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = DateTime.SpecifyKind(openedAt, DateTimeKind.Unspecified), OpenedByRegistrationId = 1
         };
         await o.Create(Db);
@@ -112,8 +112,7 @@ public class TailBiteReportsServiceTests : TailBiteTestBase
         var other = new Property { Name = "Eksempelgården I/S" };
         await other.Create(Db);
         await new TailBiteProperty { PropertyId = other.Id, Enabled = true, EnabledAt = Now }.Create(Db);
-        var otherRoot = new TailBiteLocation { PropertyId = other.Id, Name = "Ejendom", QrCode = TailBiteDefaults.NewQrCode() };
-        await otherRoot.Create(Db);
+        var otherRoot = await AddTailBiteAreaAsync(Db, other.Id, null, "Ejendom");
         await new PropertyWorker { PropertyId = other.Id, WorkerId = ManagerSite, TailBiteManager = true }.Create(Db);
         await AssessAsync(await OutbreakAsync(Now.AddDays(-2), locationId: otherRoot.Id, propertyId: other.Id), TailBiteFactor.Feed, TailBiteFactor.Water);
 

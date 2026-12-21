@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceLocations;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
+using BackendConfiguration.Pn.Services.SharedAreas;
 using Microsoft.EntityFrameworkCore;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
@@ -73,7 +74,8 @@ public sealed class ComplianceLocationService(
         CancellationToken ct = default)
     {
         await RequirePropertyAsync(propertyId, ct).ConfigureAwait(false);
-        if (!Enum.IsDefined(model.Kind))
+        // The property's root belongs to Halebid; Compliance never makes one.
+        if (!Enum.IsDefined(model.Kind) || model.Kind == PropertyLocationKind.PropertyRoot)
         {
             throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.KindInvalid);
         }
@@ -119,7 +121,7 @@ public sealed class ComplianceLocationService(
     public async Task<OperationResult> DeleteAsync(int id, bool closeControls, CancellationToken ct = default)
     {
         var place = await LivePlaceAsync(id, ct).ConfigureAwait(false);
-        var subtree = await SubtreeAsync(place.PropertyId, place.Id, ct).ConfigureAwait(false);
+        var subtree = await SharedAreaStore.SubtreeAsync(dbContext, place.PropertyId, place.Id, ct).ConfigureAwait(false);
         var withLiveControls = await LiveLinks(subtree)
             .Select(x => x.PropertyLocationId!.Value).Distinct()
             .ToListAsync(ct).ConfigureAwait(false);
@@ -139,7 +141,8 @@ public sealed class ComplianceLocationService(
             }
         }
 
-        await InTransactionAsync(() => SoftDeleteAsync(subtree, ct), ct).ConfigureAwait(false);
+        await InTransactionAsync(
+            () => SharedAreaStore.SoftDeleteAsync(dbContext, subtree, LocationModule.Compliance, ct), ct).ConfigureAwait(false);
         return new OperationResult(true);
     }
 
@@ -159,9 +162,9 @@ public sealed class ComplianceLocationService(
         var wanted = new List<string>();
         foreach (var requested in names ?? [])
         {
-            var name = offered.FirstOrDefault(x => SameName(x, requested?.Trim()))
+            var name = offered.FirstOrDefault(x => SharedAreaStore.SameName(x, requested?.Trim()))
                        ?? throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.TankNotOffered);
-            if (!wanted.Any(x => SameName(x, name)))
+            if (!wanted.Any(x => SharedAreaStore.SameName(x, name)))
             {
                 await RequireFreeNameAsync(propertyId, null, name, exceptId: null, ct).ConfigureAwait(false);
                 wanted.Add(name);
@@ -193,8 +196,10 @@ public sealed class ComplianceLocationService(
 
     // ------------------------------------------------------------------ reads
 
+    /// <summary>The property's root belongs to Halebid and is never a Compliance place.</summary>
     private IQueryable<PropertyLocation> CompliancePlaces(int propertyId) =>
         dbContext.PropertyLocations.Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed
+            && x.Kind != PropertyLocationKind.PropertyRoot
             && x.Modules.Any(m => m.Module == LocationModule.Compliance && m.WorkflowState != Removed));
 
     /// <summary>Live links on the places that are not closed.</summary>
@@ -209,6 +214,7 @@ public sealed class ComplianceLocationService(
     /// <summary>A live Compliance place (tracked), or 404.</summary>
     private async Task<PropertyLocation> LivePlaceAsync(int id, CancellationToken ct) =>
         await dbContext.PropertyLocations.FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed
+                && x.Kind != PropertyLocationKind.PropertyRoot
                 && x.Modules.Any(m => m.Module == LocationModule.Compliance && m.WorkflowState != Removed), ct)
             .ConfigureAwait(false)
         ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
@@ -222,43 +228,9 @@ public sealed class ComplianceLocationService(
         }
     }
 
-    /// <summary>Parent of every live place of the property, whichever module uses it.</summary>
-    private Task<Dictionary<int, int?>> ParentsAsync(int propertyId, CancellationToken ct) =>
-        dbContext.PropertyLocations.AsNoTracking()
-            .Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed)
-            .ToDictionaryAsync(x => x.Id, x => x.ParentId, ct);
-
-    /// <summary>Whether <paramref name="candidateId"/> is <paramref name="placeId"/> or one of its descendants.</summary>
-    private async Task<bool> IsSelfOrBelowAsync(int propertyId, int candidateId, int placeId, CancellationToken ct)
-    {
-        var parents = await ParentsAsync(propertyId, ct).ConfigureAwait(false);
-        var seen = new HashSet<int>();
-        for (int? current = candidateId; current is { } id && seen.Add(id); current = parents.GetValueOrDefault(id))
-        {
-            if (id == placeId)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>The place and every live place below it, parents before their children.</summary>
-    private async Task<List<int>> SubtreeAsync(int propertyId, int placeId, CancellationToken ct)
-    {
-        var children = (await ParentsAsync(propertyId, ct).ConfigureAwait(false))
-            .Where(x => x.Value != null)
-            .ToLookup(x => x.Value!.Value, x => x.Key);
-        var order = new List<int> { placeId };
-        var seen = new HashSet<int> { placeId };
-        for (var i = 0; i < order.Count; i++)
-        {
-            order.AddRange(children[order[i]].Where(seen.Add));
-        }
-
-        return order;
-    }
+    /// <summary>Whether <paramref name="candidateId"/> is <paramref name="placeId"/> or one of its live descendants.</summary>
+    private async Task<bool> IsSelfOrBelowAsync(int propertyId, int candidateId, int placeId, CancellationToken ct) =>
+        (await SharedAreaStore.SubtreeAsync(dbContext, propertyId, placeId, ct).ConfigureAwait(false)).Contains(candidateId);
 
     /// <summary>
     /// The tank names the property's live slurry tanks carry (live area rules of a Type2 area, the first live
@@ -286,7 +258,7 @@ public sealed class ComplianceLocationService(
         foreach (var name in names.Select(x => x?.Trim()))
         {
             if (!string.IsNullOrEmpty(name) && name.Length <= MaxNameLength
-                && !outdoor.Any(x => SameName(x, name)) && !offered.Any(x => SameName(x, name)))
+                && !outdoor.Any(x => SharedAreaStore.SameName(x, name)) && !offered.Any(x => SharedAreaStore.SameName(x, name)))
             {
                 offered.Add(name);
             }
@@ -310,41 +282,6 @@ public sealed class ComplianceLocationService(
         return place.Id;
     }
 
-    /// <summary>
-    /// Removes the Compliance rows of the places, then, children first, every place that no module uses any more and
-    /// that has no place left below it. Another module's rows, and the places they keep, stay.
-    /// </summary>
-    private async Task SoftDeleteAsync(IReadOnlyList<int> subtree, CancellationToken ct)
-    {
-        var places = await dbContext.PropertyLocations.Where(x => subtree.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var modules = await dbContext.PropertyLocationModules
-            .Where(x => subtree.Contains(x.PropertyLocationId) && x.WorkflowState != Removed)
-            .ToListAsync(ct).ConfigureAwait(false);
-        foreach (var row in modules.Where(x => x.Module == LocationModule.Compliance))
-        {
-            await row.Delete(dbContext).ConfigureAwait(false);
-        }
-
-        var kept = modules.Where(x => x.Module != LocationModule.Compliance)
-            .Select(x => x.PropertyLocationId).ToHashSet();
-        foreach (var id in subtree.AsEnumerable().Reverse())
-        {
-            var place = places[id];
-            if (kept.Contains(id))
-            {
-                if (place.ParentId is { } parentId)
-                {
-                    kept.Add(parentId);
-                }
-
-                continue;
-            }
-
-            await place.Delete(dbContext).ConfigureAwait(false);
-        }
-    }
-
     private async Task<int> NextSortOrderAsync(int propertyId, int? parentId, CancellationToken ct)
     {
         var last = await dbContext.PropertyLocations
@@ -353,16 +290,15 @@ public sealed class ComplianceLocationService(
         return (last ?? 0) + SortStep;
     }
 
-    /// <summary>The name is free among the live places with the same parent on the property (any module), else 400.</summary>
+    /// <summary>
+    /// The name is free among the live places with the same parent on the property (any module, the property's root
+    /// aside), else 400.
+    /// </summary>
     private async Task RequireFreeNameAsync(int propertyId, int? parentId, string name, int? exceptId,
         CancellationToken ct)
     {
-        var siblings = await dbContext.PropertyLocations.AsNoTracking()
-            .Where(x => x.PropertyId == propertyId && x.ParentId == parentId && x.WorkflowState != Removed
-                        && x.Id != exceptId)
-            .Select(x => x.Name)
-            .ToListAsync(ct).ConfigureAwait(false);
-        if (siblings.Any(x => SameName(x, name)))
+        if (await SharedAreaStore.FindSiblingAsync(dbContext, propertyId, parentId, name, exceptId, ct)
+                .ConfigureAwait(false) is not null)
         {
             throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameTaken);
         }
@@ -376,9 +312,6 @@ public sealed class ComplianceLocationService(
             await work().ConfigureAwait(false);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         });
-
-    private static bool SameName(string? a, string? b) =>
-        string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static string ValidName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && name.Trim().Length <= MaxNameLength

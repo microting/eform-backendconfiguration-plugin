@@ -1,0 +1,809 @@
+{
+  "1 Create": {
+    "Result": {
+      "$type": "OperationResult",
+      "Message": "",
+      "Success": true
+    },
+    "Rows": {
+      "AreaRules": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "ChecklistStable": null,
+          "ComplianceEnabled": true,
+          "ComplianceModifiable": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "CreatedInGuide": false,
+          "DayOfWeek": 0,
+          "EformId": 0,
+          "EformName": null,
+          "FolderId": "Folder#1",
+          "FolderName": "03. Flydelag",
+          "GroupItemId": 0,
+          "Id": "AreaRule#1",
+          "IsDefault": false,
+          "Notifications": true,
+          "NotificationsModifiable": false,
+          "PropertyId": "Property#1",
+          "RepeatEvery": 1,
+          "RepeatType": 2,
+          "SecondaryeFormId": 0,
+          "SecondaryeFormName": null,
+          "TailBite": null,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaRuleTranslations": [
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank 1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank 1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter 1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaRulePlannings": [],
+      "PlanningSites": [],
+      "Plannings": [],
+      "PlanningNameTranslations": [],
+      "PlanningsTags": [],
+      "PlanningTags": []
+    }
+  },
+  "2 Planning on": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "SuccessfullyCreatedPlanning",
+      "Model": null,
+      "Success": true
+    },
+    "Rows": {
+      "AreaRules": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "ChecklistStable": null,
+          "ComplianceEnabled": true,
+          "ComplianceModifiable": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "CreatedInGuide": false,
+          "DayOfWeek": 0,
+          "EformId": 0,
+          "EformName": null,
+          "FolderId": "Folder#1",
+          "FolderName": "03. Flydelag",
+          "GroupItemId": 0,
+          "Id": "AreaRule#1",
+          "IsDefault": false,
+          "Notifications": true,
+          "NotificationsModifiable": false,
+          "PropertyId": "Property#1",
+          "RepeatEvery": 1,
+          "RepeatType": 2,
+          "SecondaryeFormId": 0,
+          "SecondaryeFormName": null,
+          "TailBite": null,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaRuleTranslations": [
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank 1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank 1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter 1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaRulePlannings": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "AreaRuleId": "AreaRule#1",
+          "ComplianceEnabled": true,
+          "CreatedByUserId": "CreatedByUser#1",
+          "DayOfMonth": 1,
+          "DayOfWeek": 1,
+          "FieldCycleShift": null,
+          "FolderId": "Folder#2",
+          "HoursAndEnergyEnabled": false,
+          "Id": "AreaRulePlanning#1",
+          "ItemPlanningId": "Planning#1",
+          "ItemPlanningTagId": "ItemPlanningTag#1",
+          "PropertyId": "Property#1",
+          "RepeatEndMode": null,
+          "RepeatEvery": 0,
+          "RepeatOccurrences": null,
+          "RepeatOrdinalWeek": null,
+          "RepeatType": 1,
+          "RepeatWeekdaysCsv": null,
+          "SendNotifications": true,
+          "Status": true,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "UseStartDateAsStartOfPeriod": false,
+          "Version": 2,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningSites": [
+        {
+          "AreaId": "Area#1",
+          "AreaRuleId": "AreaRule#1",
+          "AreaRulePlanningsId": "AreaRulePlanning#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningSite#1",
+          "SiteId": "Site#1",
+          "Status": 33,
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "Plannings": [
+        {
+          "BuildYear": null,
+          "BuildYearEnabled": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "DayOfMonth": 20,
+          "DayOfWeek": "Monday",
+          "DaysBeforeRedeploymentPushMessage": 5,
+          "DaysBeforeRedeploymentPushMessageRepeat": false,
+          "DeployedAtEnabled": false,
+          "Description": null,
+          "DescriptionEnabled": false,
+          "DoneAtEnabled": false,
+          "DoneByUserNameEnabled": false,
+          "DoneInPeriod": false,
+          "Enabled": true,
+          "ExpireInYears": 0,
+          "Id": "Planning#1",
+          "IsEditable": false,
+          "IsHidden": true,
+          "IsLocked": true,
+          "LabelEnabled": false,
+          "LocationCode": null,
+          "LocationCodeEnabled": false,
+          "NumberOfImagesEnabled": false,
+          "PlanningNumber": null,
+          "PlanningNumberEnabled": false,
+          "PushMessageOnDeployment": true,
+          "PushMessageSent": false,
+          "RelatedEFormId": "RelatedEForm#1",
+          "RelatedEFormName": "Kontrol flydelag",
+          "RepeatEndMode": null,
+          "RepeatEvery": 1,
+          "RepeatOccurrences": null,
+          "RepeatOrdinalWeek": null,
+          "RepeatType": "Month",
+          "ReportGroupPlanningTagId": "ReportGroupPlanningTag#1",
+          "SdkFolderId": "SdkFolder#1",
+          "SdkFolderName": null,
+          "SdkParentFolderName": null,
+          "ShowExpireDate": true,
+          "Type": null,
+          "TypeEnabled": false,
+          "UpdatedByUserId": 0,
+          "UploadedDataEnabled": false,
+          "Version": 2,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningNameTranslations": [
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank 1: Flydelag",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": 0,
+          "Version": 0,
+          "WorkflowState": null
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank 1: Floating layer",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": 0,
+          "Version": 0,
+          "WorkflowState": null
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter 1: Schwimmende Ebene",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": 0,
+          "Version": 0,
+          "WorkflowState": null
+        }
+      ],
+      "PlanningsTags": [
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningsTags#1",
+          "PlanningId": "Planning#1",
+          "PlanningTagId": "PlanningTag#1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningsTags#2",
+          "PlanningId": "Planning#1",
+          "PlanningTagId": "PlanningTag#2",
+          "UpdatedByUserId": 0,
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningTags": [
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningTag#1",
+          "IsLocked": false,
+          "Name": "Gyllegården",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningTag#2",
+          "IsLocked": false,
+          "Name": "Gyllebeholder",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ]
+    }
+  },
+  "3 Rename": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "",
+      "Model": null,
+      "Success": true
+    },
+    "Rows": {
+      "AreaRules": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "ChecklistStable": null,
+          "ComplianceEnabled": true,
+          "ComplianceModifiable": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "CreatedInGuide": false,
+          "DayOfWeek": 0,
+          "EformId": 0,
+          "EformName": null,
+          "FolderId": "Folder#1",
+          "FolderName": "03. Flydelag",
+          "GroupItemId": 0,
+          "Id": "AreaRule#1",
+          "IsDefault": false,
+          "Notifications": true,
+          "NotificationsModifiable": false,
+          "PropertyId": "Property#1",
+          "RepeatEvery": 1,
+          "RepeatType": 2,
+          "SecondaryeFormId": 0,
+          "SecondaryeFormName": null,
+          "TailBite": null,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaRuleTranslations": [
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank Nord",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 2,
+          "WorkflowState": "created"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank North",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 2,
+          "WorkflowState": "created"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter Nord",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 2,
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaRulePlannings": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "AreaRuleId": "AreaRule#1",
+          "ComplianceEnabled": true,
+          "CreatedByUserId": "CreatedByUser#1",
+          "DayOfMonth": 1,
+          "DayOfWeek": 1,
+          "FieldCycleShift": null,
+          "FolderId": "Folder#2",
+          "HoursAndEnergyEnabled": false,
+          "Id": "AreaRulePlanning#1",
+          "ItemPlanningId": "Planning#1",
+          "ItemPlanningTagId": "ItemPlanningTag#1",
+          "PropertyId": "Property#1",
+          "RepeatEndMode": null,
+          "RepeatEvery": 0,
+          "RepeatOccurrences": null,
+          "RepeatOrdinalWeek": null,
+          "RepeatType": 1,
+          "RepeatWeekdaysCsv": null,
+          "SendNotifications": true,
+          "Status": true,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "UseStartDateAsStartOfPeriod": false,
+          "Version": 2,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningSites": [
+        {
+          "AreaId": "Area#1",
+          "AreaRuleId": "AreaRule#1",
+          "AreaRulePlanningsId": "AreaRulePlanning#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningSite#1",
+          "SiteId": "Site#1",
+          "Status": 33,
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "Plannings": [
+        {
+          "BuildYear": null,
+          "BuildYearEnabled": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "DayOfMonth": 20,
+          "DayOfWeek": "Monday",
+          "DaysBeforeRedeploymentPushMessage": 5,
+          "DaysBeforeRedeploymentPushMessageRepeat": false,
+          "DeployedAtEnabled": false,
+          "Description": null,
+          "DescriptionEnabled": false,
+          "DoneAtEnabled": false,
+          "DoneByUserNameEnabled": false,
+          "DoneInPeriod": false,
+          "Enabled": true,
+          "ExpireInYears": 0,
+          "Id": "Planning#1",
+          "IsEditable": false,
+          "IsHidden": true,
+          "IsLocked": true,
+          "LabelEnabled": false,
+          "LocationCode": null,
+          "LocationCodeEnabled": false,
+          "NumberOfImagesEnabled": false,
+          "PlanningNumber": null,
+          "PlanningNumberEnabled": false,
+          "PushMessageOnDeployment": true,
+          "PushMessageSent": false,
+          "RelatedEFormId": "RelatedEForm#1",
+          "RelatedEFormName": "Kontrol flydelag",
+          "RepeatEndMode": null,
+          "RepeatEvery": 1,
+          "RepeatOccurrences": null,
+          "RepeatOrdinalWeek": null,
+          "RepeatType": "Month",
+          "ReportGroupPlanningTagId": "ReportGroupPlanningTag#1",
+          "SdkFolderId": "SdkFolder#1",
+          "SdkFolderName": null,
+          "SdkParentFolderName": null,
+          "ShowExpireDate": true,
+          "Type": null,
+          "TypeEnabled": false,
+          "UpdatedByUserId": 0,
+          "UploadedDataEnabled": false,
+          "Version": 2,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningNameTranslations": [
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank 1: Flydelag",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": 0,
+          "Version": 0,
+          "WorkflowState": null
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank 1: Floating layer",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": 0,
+          "Version": 0,
+          "WorkflowState": null
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter 1: Schwimmende Ebene",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": 0,
+          "Version": 0,
+          "WorkflowState": null
+        }
+      ],
+      "PlanningsTags": [
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningsTags#1",
+          "PlanningId": "Planning#1",
+          "PlanningTagId": "PlanningTag#1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningsTags#2",
+          "PlanningId": "Planning#1",
+          "PlanningTagId": "PlanningTag#2",
+          "UpdatedByUserId": 0,
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningTags": [
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningTag#1",
+          "IsLocked": false,
+          "Name": "Gyllegården",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningTag#2",
+          "IsLocked": false,
+          "Name": "Gyllebeholder",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ]
+    }
+  },
+  "4 Delete": {
+    "Result": {
+      "$type": "OperationDataResult`1",
+      "Message": "",
+      "Model": null,
+      "Success": true
+    },
+    "Rows": {
+      "AreaRules": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "ChecklistStable": null,
+          "ComplianceEnabled": true,
+          "ComplianceModifiable": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "CreatedInGuide": false,
+          "DayOfWeek": 0,
+          "EformId": 0,
+          "EformName": null,
+          "FolderId": "Folder#1",
+          "FolderName": "03. Flydelag",
+          "GroupItemId": 0,
+          "Id": "AreaRule#1",
+          "IsDefault": false,
+          "Notifications": true,
+          "NotificationsModifiable": false,
+          "PropertyId": "Property#1",
+          "RepeatEvery": 1,
+          "RepeatType": 2,
+          "SecondaryeFormId": 0,
+          "SecondaryeFormName": null,
+          "TailBite": null,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 2,
+          "WorkflowState": "removed"
+        }
+      ],
+      "AreaRuleTranslations": [
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank Nord",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 3,
+          "WorkflowState": "removed"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank North",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 3,
+          "WorkflowState": "removed"
+        },
+        {
+          "AreaRuleId": "AreaRule#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Description": null,
+          "Id": "AreaRuleTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter Nord",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 3,
+          "WorkflowState": "removed"
+        }
+      ],
+      "AreaRulePlannings": [
+        {
+          "Alarm": "No",
+          "AreaId": "Area#1",
+          "AreaRuleId": "AreaRule#1",
+          "ComplianceEnabled": true,
+          "CreatedByUserId": "CreatedByUser#1",
+          "DayOfMonth": 1,
+          "DayOfWeek": 1,
+          "FieldCycleShift": null,
+          "FolderId": "Folder#2",
+          "HoursAndEnergyEnabled": false,
+          "Id": "AreaRulePlanning#1",
+          "ItemPlanningId": "Planning#1",
+          "ItemPlanningTagId": "ItemPlanningTag#1",
+          "PropertyId": "Property#1",
+          "RepeatEndMode": null,
+          "RepeatEvery": 0,
+          "RepeatOccurrences": null,
+          "RepeatOrdinalWeek": null,
+          "RepeatType": 1,
+          "RepeatWeekdaysCsv": null,
+          "SendNotifications": true,
+          "Status": true,
+          "Type": "Open",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "UseStartDateAsStartOfPeriod": false,
+          "Version": 3,
+          "WorkflowState": "removed"
+        }
+      ],
+      "PlanningSites": [
+        {
+          "AreaId": "Area#1",
+          "AreaRuleId": "AreaRule#1",
+          "AreaRulePlanningsId": "AreaRulePlanning#1",
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningSite#1",
+          "SiteId": "Site#1",
+          "Status": 33,
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 2,
+          "WorkflowState": "removed"
+        }
+      ],
+      "Plannings": [
+        {
+          "BuildYear": null,
+          "BuildYearEnabled": false,
+          "CreatedByUserId": "CreatedByUser#1",
+          "DayOfMonth": 20,
+          "DayOfWeek": "Monday",
+          "DaysBeforeRedeploymentPushMessage": 5,
+          "DaysBeforeRedeploymentPushMessageRepeat": false,
+          "DeployedAtEnabled": false,
+          "Description": null,
+          "DescriptionEnabled": false,
+          "DoneAtEnabled": false,
+          "DoneByUserNameEnabled": false,
+          "DoneInPeriod": false,
+          "Enabled": true,
+          "ExpireInYears": 0,
+          "Id": "Planning#1",
+          "IsEditable": false,
+          "IsHidden": true,
+          "IsLocked": true,
+          "LabelEnabled": false,
+          "LocationCode": null,
+          "LocationCodeEnabled": false,
+          "NumberOfImagesEnabled": false,
+          "PlanningNumber": null,
+          "PlanningNumberEnabled": false,
+          "PushMessageOnDeployment": true,
+          "PushMessageSent": false,
+          "RelatedEFormId": "RelatedEForm#1",
+          "RelatedEFormName": "Kontrol flydelag",
+          "RepeatEndMode": null,
+          "RepeatEvery": 1,
+          "RepeatOccurrences": null,
+          "RepeatOrdinalWeek": null,
+          "RepeatType": "Month",
+          "ReportGroupPlanningTagId": "ReportGroupPlanningTag#1",
+          "SdkFolderId": "SdkFolder#1",
+          "SdkFolderName": null,
+          "SdkParentFolderName": null,
+          "ShowExpireDate": true,
+          "Type": null,
+          "TypeEnabled": false,
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "UploadedDataEnabled": false,
+          "Version": 3,
+          "WorkflowState": "removed"
+        }
+      ],
+      "PlanningNameTranslations": [
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#1",
+          "LanguageId": "Language#1",
+          "Name": "Gylletank 1: Flydelag",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "removed"
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#2",
+          "LanguageId": "Language#2",
+          "Name": "Slurry tank 1: Floating layer",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "removed"
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningNameTranslation#3",
+          "LanguageId": "Language#3",
+          "Name": "Güllebehälter 1: Schwimmende Ebene",
+          "PlanningId": "Planning#1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "removed"
+        }
+      ],
+      "PlanningsTags": [
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningsTags#1",
+          "PlanningId": "Planning#1",
+          "PlanningTagId": "PlanningTag#1",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "CreatedByUserId": 0,
+          "Id": "PlanningsTags#2",
+          "PlanningId": "Planning#1",
+          "PlanningTagId": "PlanningTag#2",
+          "UpdatedByUserId": 0,
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "PlanningTags": [
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningTag#1",
+          "IsLocked": false,
+          "Name": "Gyllegården",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        },
+        {
+          "CreatedByUserId": "CreatedByUser#1",
+          "Id": "PlanningTag#2",
+          "IsLocked": false,
+          "Name": "Gyllebeholder",
+          "UpdatedByUserId": "UpdatedByUser#1",
+          "Version": 1,
+          "WorkflowState": "created"
+        }
+      ]
+    }
+  }
+}
