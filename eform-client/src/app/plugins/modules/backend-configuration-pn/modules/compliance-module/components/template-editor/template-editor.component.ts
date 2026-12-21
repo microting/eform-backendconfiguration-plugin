@@ -1,4 +1,4 @@
-import {Component, OnDestroy, OnInit, inject} from '@angular/core';
+import {Component, Injector, OnDestroy, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute, Router} from '@angular/router';
 import {CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray} from '@angular/cdk/drag-drop';
@@ -29,8 +29,10 @@ import {
   hasPictureFieldShownAlways,
   normalizeLimit,
 } from '../field-editor/field-editor.component';
+import {WorkerTagOption} from '../field-rules/field-rules.component';
 import {ComplianceFolderRow, flattenFolders} from '../folder-tree/folder-tree.component';
 import {CompliancePreviewComponent} from '../template-preview/template-preview.component';
+import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
 import {COMPLIANCE_TEMPLATES_URL, TEMPLATE_TYPE_LABELS} from '../templates-page/templates-page.component';
 
 /**
@@ -108,6 +110,11 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private service = inject(ComplianceTemplatesService);
   private drafts = inject(ComplianceControlSetsService, {optional: true});
+  private injector = inject(Injector);
+
+  /** The worker tags a follow-up rule can be given to. */
+  workerTags: WorkerTagOption[] = [];
+  private workerTagsRequested = false;
 
   readonly typeOptions = [ControlTemplateType.ScheduledControl, ControlTemplateType.Logbook, ControlTemplateType.BoardTask]
     .map(type => ({type, label: TEMPLATE_TYPE_LABELS[type]}));
@@ -154,6 +161,36 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     // A copy opens in this component under another id: follow the route, not only its first value.
     this.subscriptions.add(this.route.paramMap.subscribe(params => this.load(Number(params.get('id')))));
+  }
+
+  /**
+   * Once, for an editable template only ("Gruppe" is not shown in a locked one). Resolved lazily: without the
+   * worker-tags provider the editor still works and the list stays empty.
+   */
+  private loadWorkerTags(): void {
+    if (this.workerTagsRequested || this.readOnly) {
+      return;
+    }
+    // Asked once: a failed lookup leaves the injector unable to retry (NG0200).
+    this.workerTagsRequested = true;
+    let tags: BackendConfigurationPnWorkerTagsService;
+    try {
+      tags = this.injector.get(BackendConfigurationPnWorkerTagsService);
+    } catch (e) {
+      // Angular reports a missing provider as NG0201 (named NullInjectorError, or ɵNotFound for a nested one).
+      if (['NullInjectorError', 'ɵNotFound'].includes((e as {name?: string})?.name ?? '') || String(e).includes('NG0201')) {
+        return;
+      }
+      throw e;
+    }
+    this.subscriptions.add(tags.getWorkerTags().subscribe({
+      next: result => {
+        this.workerTags = result.success && result.model ? result.model.map(t => ({id: t.id, name: t.name ?? `#${t.id}`})) : [];
+      },
+      error: () => {
+        this.workerTags = [];
+      },
+    }));
   }
 
   ngOnDestroy(): void {
@@ -207,6 +244,7 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   private setModel(model: ComplianceTemplateModel): void {
     const previousId = this.model?.id;
     this.model = model;
+    this.loadWorkerTags();
     const ids = [...new Set(model.texts.map(t => t.languageId))].sort((a, b) => a - b);
     const known = new Map(applicationLanguages.map(l => [l.id, l]));
     this.danishLanguageId = ids.find(id => known.get(id)?.locale === DANISH_LOCALE) ?? ids[0] ?? 0;

@@ -16,7 +16,7 @@ import {
 } from '../../models/compliance-templates.models';
 import {complianceErrorText, requireAnswer} from '../../services/compliance-errors';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
-import {ComplianceFieldRulesComponent, RuleAnswer, conditionsFor, ruleError} from '../field-rules/field-rules.component';
+import {ComplianceFieldRulesComponent, RuleAnswer, WorkerTagOption, conditionsFor, ruleError} from '../field-rules/field-rules.component';
 
 /**
  * The field types the editor offers, in its order (ComplianceTemplateValidator.OfferedFieldTypes): the eight of part 1,
@@ -153,6 +153,8 @@ export class ComplianceFieldEditorComponent {
   @Input() templateId: number | null = null;
   /** The template has a live Picture field shown "Altid" (hasPictureFieldShownAlways); else "Kræv foto" is warned about. */
   @Input() photoFieldAlways = true;
+  /** The worker tags a follow-up rule can be given to. */
+  @Input() workerTags: WorkerTagOption[] = [];
 
   @Output() remove = new EventEmitter<void>();
   /** A PDF was attached or removed: the saved form changed, so the preview is stale. */

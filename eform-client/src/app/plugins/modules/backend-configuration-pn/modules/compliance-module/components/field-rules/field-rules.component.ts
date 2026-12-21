@@ -1,6 +1,7 @@
 import {Component, Input} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatIconButton} from '@angular/material/button';
+import {MatCheckbox} from '@angular/material/checkbox';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -11,9 +12,16 @@ import {
   FieldRuleAction,
   FieldRuleCondition,
 } from '../../models/compliance-templates.models';
+import {
+  ActionValueDraft,
+  RULE_MAX_DAYS,
+  RULE_MIN_DAYS,
+  formatActionValue,
+  parseActionValue,
+  readActionValueForEditing,
+} from './rule-action-value';
 
-export const RULE_MIN_DAYS = 1;
-export const RULE_MAX_DAYS = 365;
+export {RULE_MAX_DAYS, RULE_MIN_DAYS};
 
 /** The field types whose answer a condition can test with "er" / "er ikke". */
 const ANSWER_FIELD_TYPES = ['CheckBox', 'SingleSelect', 'MultiSelect'];
@@ -39,6 +47,12 @@ export const RULE_LIMIT_ERROR = 'Compliance module: The condition needs the limi
 /** Shown under "Kræv foto" when the template has no Picture field shown "Altid". A warning only: it never blocks "Gem". */
 export const RULE_PHOTO_WARNING =
   'Compliance module: Require a photo works only when the template has a picture field shown Always';
+
+/** A worker tag a follow-up can be given to. */
+export interface WorkerTagOption {
+  id: number;
+  name: string;
+}
 
 /** A condition answer: an option key, or checked/unchecked for a CheckBox. */
 export interface RuleAnswer {
@@ -90,8 +104,11 @@ export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, ans
     return RULE_LIMIT_ERROR;
   }
   if (actionTakesDays(rule.action)) {
-    const days = /^\d+$/.test(rule.actionValue ?? '') ? Number(rule.actionValue) : NaN;
-    if (!(days >= RULE_MIN_DAYS && days <= RULE_MAX_DAYS)) {
+    const value = parseActionValue(rule.actionValue);
+    if (!value) {
+      return RULE_DAYS_ERROR;
+    }
+    if (rule.action === FieldRuleAction.SendReminder && (value.workerTagId != null || value.urgent)) {
       return RULE_DAYS_ERROR;
     }
   }
@@ -105,7 +122,7 @@ export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, ans
  */
 @Component({
   selector: 'app-compliance-field-rules',
-  imports: [FormsModule, MatIcon, MatIconButton, MatTooltip, TranslatePipe],
+  imports: [FormsModule, MatCheckbox, MatIcon, MatIconButton, MatTooltip, TranslatePipe],
   templateUrl: './field-rules.component.html',
 })
 export class ComplianceFieldRulesComponent {
@@ -118,6 +135,9 @@ export class ComplianceFieldRulesComponent {
   @Input() idPrefix = 'complianceRule';
   /** The template has a live Picture field shown "Altid"; without one a "Kræv foto" rule is warned about. */
   @Input() photoFieldAlways = true;
+
+  /** The worker tags a follow-up can be given to ("Gruppe"). */
+  @Input() workerTags: WorkerTagOption[] = [];
 
   readonly photoWarning = RULE_PHOTO_WARNING;
 
@@ -139,6 +159,28 @@ export class ComplianceFieldRulesComponent {
 
   takesDays(rule: ComplianceFieldRuleModel): boolean {
     return actionTakesDays(rule.action);
+  }
+
+  followsUp(rule: ComplianceFieldRuleModel): boolean {
+    return rule.action === FieldRuleAction.CreateFollowUp;
+  }
+
+  daysText(rule: ComplianceFieldRuleModel): string {
+    return readActionValueForEditing(rule.actionValue).days;
+  }
+
+  groupOf(rule: ComplianceFieldRuleModel): number | null {
+    return readActionValueForEditing(rule.actionValue).workerTagId;
+  }
+
+  urgentOf(rule: ComplianceFieldRuleModel): boolean {
+    return readActionValueForEditing(rule.actionValue).urgent;
+  }
+
+  /** A saved group that is no longer in the list stays selectable so it is not dropped silently. */
+  groupMissing(rule: ComplianceFieldRuleModel): boolean {
+    const id = this.groupOf(rule);
+    return id != null && !this.workerTags.some(t => t.id === id);
   }
 
   warnsPhoto(rule: ComplianceFieldRuleModel): boolean {
@@ -166,10 +208,28 @@ export class ComplianceFieldRulesComponent {
 
   onActionChange(rule: ComplianceFieldRuleModel, action: FieldRuleAction): void {
     rule.action = action;
-    rule.actionValue = actionTakesDays(action) ? rule.actionValue : null;
+    if (!actionTakesDays(action)) {
+      rule.actionValue = null;
+    } else if (action === FieldRuleAction.SendReminder) {
+      // A reminder takes days only: drop a group and urgency chosen on a follow-up.
+      rule.actionValue = this.compose(rule, {workerTagId: null, urgent: false});
+    }
+  }
+
+  private compose(rule: ComplianceFieldRuleModel, change: Partial<ActionValueDraft & {days: string}>): string | null {
+    const value = formatActionValue({...readActionValueForEditing(rule.actionValue), ...change});
+    return value === '' ? null : value;
+  }
+
+  onGroupChange(rule: ComplianceFieldRuleModel, workerTagId: number | null): void {
+    rule.actionValue = this.compose(rule, {workerTagId});
+  }
+
+  onUrgentChange(rule: ComplianceFieldRuleModel, urgent: boolean): void {
+    rule.actionValue = this.compose(rule, {urgent});
   }
 
   onDaysChange(rule: ComplianceFieldRuleModel, days: number | string | null): void {
-    rule.actionValue = days === null || days === '' ? null : String(days);
+    rule.actionValue = this.compose(rule, {days: String(days ?? '')});
   }
 }

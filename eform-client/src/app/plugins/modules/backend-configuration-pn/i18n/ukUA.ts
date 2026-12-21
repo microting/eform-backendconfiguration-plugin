@@ -1442,6 +1442,8 @@ export const ukUA = {
   'Compliance module: Conditions': 'Умови',
   'Compliance module: Copy to own': 'Копіювати у власні',
   'Compliance module: Create a follow-up': 'Створити подальшу дію',
+  'Compliance module: No group (to be distributed)': 'Без групи (для розподілу)',
+  'Compliance module: Urgent': 'Терміново',
   'Compliance module: Days (1 to 365)': 'Дні (від 1 до 365)',
   'Compliance module: Decimals': 'Десяткові знаки',
   'Compliance module: Delete the template {{name}}?': 'Видалити шаблон {{name}}?',

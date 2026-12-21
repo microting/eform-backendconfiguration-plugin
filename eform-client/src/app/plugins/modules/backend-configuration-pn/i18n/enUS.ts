@@ -1823,6 +1823,8 @@ export const enUS= {
   'Compliance module: Conditions': 'Conditions',
   'Compliance module: Copy to own': 'Copy to own',
   'Compliance module: Create a follow-up': 'Create a follow-up',
+  'Compliance module: No group (to be distributed)': 'No group (to be distributed)',
+  'Compliance module: Urgent': 'Urgent',
   'Compliance module: Days (1 to 365)': 'Days (1 to 365)',
   'Compliance module: Decimals': 'Decimals',
   'Compliance module: Delete the template {{name}}?': 'Delete the template {{name}}?',

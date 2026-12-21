@@ -1739,6 +1739,8 @@ export const deDE = {
   'Compliance module: Conditions': 'Bedingungen',
   'Compliance module: Copy to own': 'In eigene kopieren',
   'Compliance module: Create a follow-up': 'Nachverfolgung erstellen',
+  'Compliance module: No group (to be distributed)': 'Keine Gruppe (zur Verteilung)',
+  'Compliance module: Urgent': 'Dringend',
   'Compliance module: Days (1 to 365)': 'Tage (1 bis 365)',
   'Compliance module: Decimals': 'Dezimalstellen',
   'Compliance module: Delete the template {{name}}?': 'Die Vorlage {{name}} löschen?',

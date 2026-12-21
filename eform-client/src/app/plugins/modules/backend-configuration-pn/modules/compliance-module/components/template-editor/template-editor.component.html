@@ -125,6 +125,7 @@
                 [idPrefix]="'complianceField-' + i"
                 [templateId]="model.id"
                 [photoFieldAlways]="photoFieldAlways"
+                [workerTags]="workerTags"
                 (remove)="removeField(i)"
                 (sopChange)="loadPreview()"
               ></app-compliance-field-editor>

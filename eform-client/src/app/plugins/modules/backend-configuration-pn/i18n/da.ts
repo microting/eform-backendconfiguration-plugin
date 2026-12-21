@@ -1721,6 +1721,8 @@ export const da = {
   'Compliance module: Conditions': 'Betingelser',
   'Compliance module: Copy to own': 'Kopiér til egen',
   'Compliance module: Create a follow-up': 'Opret opfølgning',
+  'Compliance module: No group (to be distributed)': 'Ingen gruppe (til fordeling)',
+  'Compliance module: Urgent': 'Haster',
   'Compliance module: Days (1 to 365)': 'Dage (1 til 365)',
   'Compliance module: Decimals': 'Decimaler',
   'Compliance module: Delete the template {{name}}?': 'Slet skabelonen {{name}}?',
