@@ -393,6 +393,62 @@ jobs:
         FILTER=$(.github/scripts/integration-test-filter.sh ${{ matrix.shard }})
         echo "Filter: $FILTER"
         dotnet test --no-build -c Release -v n --filter "$FILTER" eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/BackendConfiguration.Pn.Integration.Test.csproj
+  # The control reports as real PDFs: LibreOffice (soffice) converts them and poppler reads them back. The
+  # ControlReportPdf category is ignored in the shards above (no soffice there; it needs CONTROL_REPORT_PDF=1).
+  # Every PDF, its page PNGs and its text are uploaded as control-report-pdfs for the visual check before merge.
+  control-report-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CONTROL_REPORT_PDF: '1'
+      CONTROL_REPORT_PDF_OUT: ${{ github.workspace }}/control-report-pdfs
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install LibreOffice and poppler
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libreoffice-writer-nogui poppler-utils fonts-dejavu-core
+        # The layout the tests read depends on this version: name it in the log and in the run summary.
+        soffice --version | tee -a "$GITHUB_STEP_SUMMARY"
+        pdftotext -v
+    - name: Setup .NET Core
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+    - name: Build
+      run: dotnet build -c Release eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/BackendConfiguration.Pn.Integration.Test.csproj
+    - name: Control report PDF tests
+      run: |
+        mkdir -p "$CONTROL_REPORT_PDF_OUT"
+        dotnet test --no-build -c Release -v n --filter "TestCategory=ControlReportPdf" --logger "trx;LogFileName=control-report-pdf.trx" --results-directory TestResults eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn.Integration.Test/BackendConfiguration.Pn.Integration.Test.csproj -- NUnit.NumberOfTestWorkers=1
+    - name: Fail unless all 5 tests ran
+      run: |
+        # ComplianceStatusReportPdfTests has 5 tests; update this when it gains or loses one.
+        expected=5
+        trx=TestResults/control-report-pdf.trx
+        executed=$(grep -o '<Counters [^>]*' "$trx" | grep -o 'executed="[0-9]*"' | grep -o '[0-9]*')
+        echo "Executed: ${executed:-none} of $expected"
+        if [ "${executed:-0}" -ne "$expected" ]; then
+          echo "::error::the ControlReportPdf category ran ${executed:-0} tests, expected $expected ($trx)"
+          exit 1
+        fi
+    - name: Page images and text
+      if: always()
+      run: |
+        shopt -s nullglob
+        for pdf in "$CONTROL_REPORT_PDF_OUT"/*.pdf; do
+          pdftoppm -r 80 -png "$pdf" "${pdf%.pdf}"
+          pdftotext -layout "$pdf" "${pdf%.pdf}.txt"
+        done
+        ls -la "$CONTROL_REPORT_PDF_OUT"
+    - name: Archive control report PDFs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: control-report-pdfs
+        path: control-report-pdfs/
+        retention-days: 7
+        if-no-files-found: ignore
   test-angular-client:
     runs-on: ubuntu-latest
     steps:

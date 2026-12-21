@@ -115,6 +115,9 @@ public class ComplianceExportWordWriter(
     /// <summary>The footer's right tab for a portrait page: 11909 − 2 × 1440.</summary>
     public const int PortraitFooterRightTabTwips = (int)(PortraitPageWidthTwips - 2 * SideMarginTwips);
 
+    /// <summary>The text width between the side margins, in twips: the footer's right tab, and a sized table's width.</summary>
+    private static int TextWidthTwips(bool portrait) => portrait ? PortraitFooterRightTabTwips : FooterRightTabTwips;
+
     /// <summary>Header and footer run size in half-points (9 pt).</summary>
     private const string ShellFontSizeHalfPoints = "18";
 
@@ -268,6 +271,9 @@ public class ComplianceExportWordWriter(
         // The body-level ordinals (0-based, in emission order) of the tables that repeat their header row
         // (see RepeatHeaderRows).
         var repeatHeaderRows = new HashSet<int>();
+        // Body-table ordinal -> how a table that keeps its first column's words whole is laid out.
+        var wholeWordTables = new Dictionary<int, WholeWordsLayout>();
+        var textWidth = TextWidthTwips(document.Orientation == ComplianceExportOrientation.Portrait);
         var bodyTables = new BodyTableCounter();
 
         // A Rapport SECTION starts at a table carrying a headline (Title) and
@@ -361,6 +367,9 @@ public class ComplianceExportWordWriter(
             body.Append(@"</tr>");
             // HtmlToOpenXml 3.5.0 has no <thead> to w:tblHeader mapping: set after the conversion, by ordinal.
             if (table.RepeatHeaderRow) repeatHeaderRows.Add(tableOrdinal);
+            if (table.KeepFirstColumnWordsWhole)
+                wholeWordTables[tableOrdinal] =
+                    new WholeWordsLayout(FirstColumnTwips(table, textWidth), table.KeepColumnHeadersOnOneLine);
 
             foreach (var row in table.Rows)
             {
@@ -416,6 +425,7 @@ public class ComplianceExportWordWriter(
         // converter produced.
         KeepCaptionsWithTheirGrid(docxStream, keepWithNext);
         RepeatHeaderRows(docxStream, repeatHeaderRows);
+        KeepWordsWhole(docxStream, wholeWordTables, textWidth);
 
         docxStream.Position = 0;
         return docxStream;
@@ -548,6 +558,187 @@ public class ComplianceExportWordWriter(
     }
 
     /// <summary>
+    /// What a 7 pt character takes at most, bold, in twips (DejaVu Sans Bold's widest common letters are about
+    /// 0.75 em: 7 pt × 0.75 × 20 ≈ 105), and the cell's own left and right margins (2 × 108) plus slack.
+    /// </summary>
+    private const int FirstColumnCharTwips = 105, FirstColumnPaddingTwips = 300;
+
+    /// <summary>
+    /// How <see cref="KeepWordsWhole"/> lays out one table: its first column's width, and whether its other header
+    /// cells are kept on one line (<see cref="ComplianceExportTable.KeepColumnHeadersOnOneLine"/>).
+    /// </summary>
+    internal readonly record struct WholeWordsLayout(int FirstColumnTwips, bool OneLineHeaders);
+
+    /// <summary>
+    /// The other header cells of a <see cref="ComplianceExportTable.KeepColumnHeadersOnOneLine"/> table (the
+    /// matrix's dates) are kept on one line: 6 pt bold (half-points),
+    /// 40-twip left and right cell margins instead of the default 108, and <c>w:noWrap</c>. A character then takes
+    /// at most 80 twips (DejaVu Sans Bold's digits are 0.70 em: 6 pt × 0.70 × 20 ≈ 84; its dots far less), so
+    /// "03.01.2026" needs 10 × 80 + 2 × 40 = 880. Measured with LibreOffice on DejaVu-only and on Noto fonts: at 7 pt,
+    /// or with the default margins, a 14-date landscape chunk breaks the date.
+    /// </summary>
+    private const string OtherHeaderHalfPoints = "12";
+
+    private const int OtherHeaderMarginTwips = 40, OtherHeaderCharTwips = 80;
+
+    /// <summary>
+    /// The first printed column's width for <see cref="ComplianceExportTable.KeepFirstColumnWordsWhole"/>: what its
+    /// longest word (header or cell) needs, at most a third of <paramref name="textWidth"/>, and never less than an
+    /// equal share (what the converter's equal columns gave it). With
+    /// <see cref="ComplianceExportTable.KeepColumnHeadersOnOneLine"/> the other columns' headers come first: the first
+    /// column gives up what they need to stay on one line, down to what its own header's longest word ("Delkontrol")
+    /// needs.
+    /// </summary>
+    private static int FirstColumnTwips(ComplianceExportTable table, int textWidth)
+    {
+        var printed = table.Columns.Select((column, index) => (column, index)).Where(x => !x.column.CsvOnly).ToList();
+        var first = printed[0];
+        var texts = table.Rows.Where(row => first.index < row.Cells.Count)
+            .Select(row => Render(row.Cells[first.index], first.column.Type))
+            .Prepend(first.column.Header);
+        var longestWord = texts.Select(LongestWord).Max();
+        var needed = longestWord * FirstColumnCharTwips + FirstColumnPaddingTwips;
+        var equalShare = textWidth / printed.Count;
+        if (!table.KeepColumnHeadersOnOneLine) return Math.Max(equalShare, Math.Min(needed, textWidth / 3));
+
+        var headerNeeded = LongestWord(first.column.Header) * FirstColumnCharTwips + FirstColumnPaddingTwips;
+        var others = printed.Skip(1).Select(x => (x.column.Header ?? string.Empty).Length).DefaultIfEmpty(0).Max()
+                     * OtherHeaderCharTwips + 2 * OtherHeaderMarginTwips;
+        var cap = Math.Max(headerNeeded, Math.Min(textWidth / 3, textWidth - (printed.Count - 1) * others));
+        return Math.Min(Math.Max(needed, equalShare), cap);
+    }
+
+    private static int LongestWord(string text) => (text ?? string.Empty)
+        .Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Select(word => word.Length).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// Lays out the body-level tables at the given ordinals with fixed widths: the first column as given, the
+    /// others sharing the rest of <paramref name="textWidth"/> equally (<c>w:tblLayout fixed</c>, the grid and every
+    /// cell's <c>w:tcW</c>, so Word and LibreOffice agree). When the layout says so, the header row's other cells are
+    /// kept on one line (<see cref="KeepOnOneLine"/>); the body cells keep their size. Runs only when a table asked
+    /// for it.
+    /// </summary>
+    internal static void KeepWordsWhole(MemoryStream docxStream, IReadOnlyDictionary<int, WholeWordsLayout> tables,
+        int textWidth)
+    {
+        if (tables.Count == 0) return;
+
+        using (var word = WordprocessingDocument.Open(docxStream, true))
+        {
+            var mainPart = word.MainDocumentPart;
+            var docBody = mainPart?.Document?.Body;
+            if (docBody == null) return;
+
+            var ordinal = -1;
+            foreach (var table in docBody.Elements<W.Table>())
+            {
+                ordinal++;
+                if (!tables.TryGetValue(ordinal, out var layout)) continue;
+                var first = layout.FirstColumnTwips;
+                var grid = table.GetFirstChild<W.TableGrid>();
+                var columns = grid?.Elements<W.GridColumn>().ToList() ?? [];
+                if (columns.Count == 0) continue;
+
+                var columnWidths = columns.Count == 1
+                    ? new[] { textWidth }
+                    : columns.Select((_, i) => i == 0 ? first : (textWidth - first) / (columns.Count - 1)).ToArray();
+                for (var i = 0; i < columns.Count; i++)
+                    columns[i].Width = columnWidths[i].ToString(CultureInfo.InvariantCulture);
+
+                var properties = table.GetFirstChild<W.TableProperties>();
+                if (properties == null)
+                {
+                    properties = new W.TableProperties();
+                    table.InsertAt(properties, 0);
+                }
+
+                // w:tblPr is an ordered sequence: tblLayout goes after tblW, jc, tblCellSpacing, tblInd, tblBorders
+                // and shd, and before the cell margins and tblLook.
+                var tableWidth = properties.GetFirstChild<W.TableWidth>();
+                if (tableWidth == null)
+                {
+                    tableWidth = new W.TableWidth();
+                    properties.Append(tableWidth);
+                }
+
+                tableWidth.Width = textWidth.ToString(CultureInfo.InvariantCulture);
+                tableWidth.Type = W.TableWidthUnitValues.Dxa;
+                properties.GetFirstChild<W.TableLayout>()?.Remove();
+                var before = new OpenXmlElement[]
+                {
+                    properties.GetFirstChild<W.Shading>(), properties.GetFirstChild<W.TableBorders>(),
+                    properties.GetFirstChild<W.TableIndentation>(), properties.GetFirstChild<W.TableCellSpacing>(),
+                    properties.GetFirstChild<W.TableJustification>()
+                }.FirstOrDefault(x => x != null) ?? tableWidth;
+                before.InsertAfterSelf(new W.TableLayout { Type = W.TableLayoutValues.Fixed });
+
+                foreach (var row in table.Elements<W.TableRow>())
+                {
+                    var index = 0;
+                    foreach (var cell in row.Elements<W.TableCell>())
+                    {
+                        var cellProperties = cell.GetFirstChild<W.TableCellProperties>();
+                        if (cellProperties == null)
+                        {
+                            cellProperties = new W.TableCellProperties();
+                            cell.InsertAt(cellProperties, 0);
+                        }
+
+                        // w:tcW is the first child of w:tcPr but for w:cnfStyle.
+                        cellProperties.GetFirstChild<W.TableCellWidth>()?.Remove();
+                        var cellWidth = new W.TableCellWidth
+                        {
+                            Width = columnWidths[Math.Min(index, columnWidths.Length - 1)]
+                                .ToString(CultureInfo.InvariantCulture),
+                            Type = W.TableWidthUnitValues.Dxa
+                        };
+                        var conditional = cellProperties.GetFirstChild<W.ConditionalFormatStyle>();
+                        if (conditional != null) conditional.InsertAfterSelf(cellWidth);
+                        else cellProperties.InsertAt(cellWidth, 0);
+                        index++;
+                    }
+                }
+
+                if (!layout.OneLineHeaders) continue;
+                foreach (var cell in table.Elements<W.TableRow>().First().Elements<W.TableCell>().Skip(1))
+                    KeepOnOneLine(cell);
+            }
+
+            mainPart.Document.Save();
+        }
+
+        docxStream.Position = 0;
+    }
+
+    /// <summary>
+    /// A header cell other than the first: <c>w:noWrap</c> and narrow left and right margins in its <c>w:tcPr</c>
+    /// (at their schema place: after the width, borders and shading, before the vertical alignment), and
+    /// <see cref="OtherHeaderHalfPoints"/> on every run that carries a size (the converter writes one on each).
+    /// </summary>
+    private static void KeepOnOneLine(W.TableCell cell)
+    {
+        var properties = cell.TableCellProperties!;
+        properties.GetFirstChild<W.NoWrap>()?.Remove();
+        properties.GetFirstChild<W.TableCellMargin>()?.Remove();
+        var anchor = new OpenXmlElement[]
+        {
+            properties.GetFirstChild<W.Shading>(), properties.GetFirstChild<W.TableCellBorders>(),
+            properties.GetFirstChild<W.VerticalMerge>(), properties.GetFirstChild<W.HorizontalMerge>(),
+            properties.GetFirstChild<W.GridSpan>(), properties.GetFirstChild<W.TableCellWidth>()
+        }.FirstOrDefault(x => x != null);
+        var margin = OtherHeaderMarginTwips.ToString(CultureInfo.InvariantCulture);
+        var noWrap = new W.NoWrap();
+        if (anchor != null) anchor.InsertAfterSelf(noWrap);
+        else properties.InsertAt(noWrap, 0);
+        noWrap.InsertAfterSelf(new W.TableCellMargin(
+            new W.LeftMargin { Width = margin, Type = W.TableWidthUnitValues.Dxa },
+            new W.RightMargin { Width = margin, Type = W.TableWidthUnitValues.Dxa }));
+
+        foreach (var size in cell.Descendants<W.FontSize>()) size.Val = OtherHeaderHalfPoints;
+        foreach (var size in cell.Descendants<W.FontSizeComplexScript>()) size.Val = OtherHeaderHalfPoints;
+    }
+
+    /// <summary>
     /// Turns the template's A4-portrait, footer-only shell into the mock-ups' A4
     /// landscape page with a repeated filter header and a <c>Microting … p. n/N</c>
     /// footer (#1189). Opens and saves the package on <paramref name="docxStream"/>
@@ -635,7 +826,7 @@ public class ComplianceExportWordWriter(
                 }, 1);
             }
 
-            footerPart.Footer = BuildFooter(portrait ? PortraitFooterRightTabTwips : FooterRightTabTwips);
+            footerPart.Footer = BuildFooter(TextWidthTwips(portrait));
             footerPart.Footer.Save();
 
             mainPart.Document.Save();

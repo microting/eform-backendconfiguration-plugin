@@ -228,6 +228,23 @@ public class ComplianceExportTable
     public bool RepeatHeaderRow { get; set; }
 
     /// <summary>
+    /// True when Word/PDF must keep the words of the table's first column whole (the control report's matrices:
+    /// "Delkontrol" and the sub-control labels, or the dates when they run down the rows). The table is then laid
+    /// out with fixed widths: the first column gets what its longest word needs, never less than an equal share and
+    /// at most a third of the text width; the other columns share the rest equally. Default false: no other table
+    /// sets it, and the writer changes nothing unless a table does.
+    /// </summary>
+    public bool KeepFirstColumnWordsWhole { get; set; }
+
+    /// <summary>
+    /// With <see cref="KeepFirstColumnWordsWhole"/>: the header cells after the first are the dates (a matrix whose
+    /// dates are the columns), and each stays on one line. They are set smaller with narrow margins, and the first
+    /// column gives up the room they need, down to what its own header's longest word needs. Body cells keep their
+    /// size. Default false; a matrix whose dates are the rows leaves it off, so its label headers keep their size.
+    /// </summary>
+    public bool KeepColumnHeadersOnOneLine { get; set; }
+
+    /// <summary>
     /// A paragraph Word/PDF print under <see cref="Title"/> and above
     /// <see cref="Subtitle"/> when non-empty (#1517): the Halebid totals
     /// sentence, or "Ingen udbrud i perioden". CSV ignores it, like the other

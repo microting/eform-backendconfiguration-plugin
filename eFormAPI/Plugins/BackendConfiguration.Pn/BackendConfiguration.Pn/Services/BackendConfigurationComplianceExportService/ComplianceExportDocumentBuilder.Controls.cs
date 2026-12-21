@@ -231,7 +231,7 @@ public static partial class ComplianceExportDocumentBuilder
         {
             foreach (var chunk in rounds.Chunk(portrait ? PortraitDates : LandscapeDates))
             {
-                var table = NewMatrix(control, tables.Count);
+                var table = NewMatrix(control, tables.Count, datesAreColumns: true);
                 table.Columns.Add(Column(ControlReportTexts.SubControl));
                 foreach (var round in chunk)
                     table.Columns.Add(Column(ControlReportDates.Format(round.Date, layout.DateFormat)));
@@ -254,7 +254,7 @@ public static partial class ComplianceExportDocumentBuilder
             {
                 var chunk = keyChunks[i];
                 var last = i == keyChunks.Count - 1;
-                var table = NewMatrix(control, tables.Count);
+                var table = NewMatrix(control, tables.Count, datesAreColumns: false);
                 table.Columns.Add(Column(ControlReportTexts.Date));
                 foreach (var key in chunk) table.Columns.Add(Column(key.Label));
                 if (last) table.Columns.Add(Column(ControlReportTexts.DoneBy));
@@ -276,11 +276,16 @@ public static partial class ComplianceExportDocumentBuilder
         return tables;
     }
 
-    private static ComplianceExportTable NewMatrix(ControlReportControl control, int index) => new()
+    private static ComplianceExportTable NewMatrix(ControlReportControl control, int index, bool datesAreColumns) => new()
     {
         Subtitle = index == 0 ? control.Name : $"{control.Name} ({ControlReportTexts.Continued})",
         // Every chunk is its own table, so each one repeats its header on a page break.
-        RepeatHeaderRow = true
+        RepeatHeaderRow = true,
+        // With 14 dates beside it an equal share is too narrow for "Delkontrol" and the sub-control labels; with the
+        // dates down the rows, the first column holds "03.01.2026".
+        KeepFirstColumnWordsWhole = true,
+        // Only dates are shrunk onto one line; the label headers of a dates-in-rows matrix keep their size.
+        KeepColumnHeadersOnOneLine = datesAreColumns
     };
 
     /// <summary>
