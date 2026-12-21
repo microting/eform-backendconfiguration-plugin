@@ -20,8 +20,8 @@ export type SharedCalendarPublicResult =
 /**
  * The calendar behind a share code. The code goes only in the X-Calendar-Code header, never in the URL, and the
  * call bypasses the host's Angular interceptors on purpose (HttpBackend, as kanban's public pages): no JWT, no login
- * redirect, no error toast or replay. Browser telemetry outside Angular (Sentry's XHR breadcrumbs) still sees the
- * request, but only its URL and status, which hold no code. Every outcome comes back as a value; it never throws.
+ * redirect, no error toast or replay. The host does not start Sentry on /p/kalender, so no browser telemetry sees
+ * the request. Every outcome comes back as a value; it never throws.
  */
 @Injectable()
 export class SharedCalendarPublicService {

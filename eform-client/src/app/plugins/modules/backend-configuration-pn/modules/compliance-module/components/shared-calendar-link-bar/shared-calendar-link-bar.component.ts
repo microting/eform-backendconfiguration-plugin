@@ -2,11 +2,11 @@ import {Component, DOCUMENT, DestroyRef, Input, OnChanges, inject, signal} from 
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {format} from 'date-fns';
-import {Observable, finalize, map} from 'rxjs';
+import {Observable, finalize} from 'rxjs';
 import {OperationResult} from 'src/app/common/models';
 import {SharedCalendarLinkModel} from '../../../../public/shared-calendar/shared-calendar.models';
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
-import {complianceErrorText} from '../../services/compliance-errors';
+import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {COMPLIANCE_GENERIC_ERROR} from '../../services/compliance-templates.service';
 
 export const SHARED_CALENDAR_LINK_LOAD_ERROR = 'Compliance module: The link could not be loaded';
@@ -116,19 +116,14 @@ export class ComplianceSharedCalendarLinkBarComponent implements OnChanges {
     this.copied.set(false);
   }
 
-  /** One call at a time; a refusal (success false, no answer or an error) shows the server's reason. */
+  /** One call at a time; a refusal (success false, completing empty or an error) shows the server's reason. */
   private run<T extends OperationResult>(call: Observable<T>, done: (result: T) => void,
     fallback = COMPLIANCE_GENERIC_ERROR): void {
     this.busy.set(true);
     this.error.set(null);
     this.resetCopied();
     call.pipe(
-      map(result => {
-        if (!result?.success) {
-          throw result;
-        }
-        return result;
-      }),
+      requireSuccess<T>(),
       finalize(() => this.busy.set(false)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({next: done, error: e => this.error.set(complianceErrorText(e, fallback))});

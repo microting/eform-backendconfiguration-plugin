@@ -19,12 +19,14 @@
         {
           "$type": "FormField",
           "Description": "",
+          "EntityGroupId": 0,
           "FieldType": "Number",
           "Id": "FormField#1",
           "Label": "Aflæst",
           "Options": [],
           "Required": false,
-          "Value": ""
+          "Value": "",
+          "ValueReadable": ""
         }
       ],
       "HasVersion": true,
@@ -56,12 +58,14 @@
         {
           "$type": "FormField",
           "Description": "",
+          "EntityGroupId": 0,
           "FieldType": "Number",
           "Id": "FormField#1",
           "Label": "Aflæst",
           "Options": [],
           "Required": false,
-          "Value": ""
+          "Value": "",
+          "ValueReadable": ""
         }
       ],
       "HasVersion": true,

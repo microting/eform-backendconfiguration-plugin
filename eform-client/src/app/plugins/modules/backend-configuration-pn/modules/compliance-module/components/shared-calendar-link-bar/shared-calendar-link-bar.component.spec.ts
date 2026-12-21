@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
-import {of, throwError} from 'rxjs';
+import {EMPTY, of, throwError} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {SharedCalendarLinkModel, SharedCalendarRowModel} from '../../../../public/shared-calendar/shared-calendar.models';
@@ -199,5 +199,13 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
     expect(el().querySelector('#complianceSharedCalendarLinkError')!.textContent!.trim())
       .toBe('Linket kunne ikke kopieres');
     expect(button('complianceSharedCalendarCopyBtn').textContent!.trim()).toBe('Kopiér link');
+  });
+
+  it('shows the load error and no buttons when the link call completes without an answer', () => {
+    service.getSharedCalendars.mockReturnValue(EMPTY);
+    open();
+    expect(el().querySelector('#complianceSharedCalendarLinkError')!.textContent!.trim())
+      .toBe('Linket kunne ikke hentes');
+    expect(el().querySelector('#complianceSharedCalendarShareBtn')).toBeNull();
   });
 });

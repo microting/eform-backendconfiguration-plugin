@@ -102,6 +102,7 @@ internal sealed class Recorder(StableNames names)
         // Named PlanningCaseSiteId, but the deploy stores the PlanningCase id in it (known to the product code).
         ["Compliance.PlanningCaseSiteId"] = "planningCase",
         ["FieldId"] = "field", ["FormField.Id"] = "field", ["Field.Id"] = "field",
+        ["FormField.EntityGroupId"] = "entityGroup",
         ["ItemHeaders.Key"] = "field", ["FieldValue.Id"] = "answer",
         ["ItemPlanningTagId"] = "tag", ["HeadlineTagId"] = "tag",
         ["CommonTranslationsModel.Id"] = "translation", ["LanguageId"] = "language",
