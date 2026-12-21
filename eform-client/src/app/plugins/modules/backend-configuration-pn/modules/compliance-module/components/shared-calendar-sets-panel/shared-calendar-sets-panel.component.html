@@ -1,0 +1,33 @@
+<div class="d-flex flex-column gap-12 mb-3" [id]="'complianceSharedCalendarSets-' + row.propertyId">
+  <p class="helper-text">{{ 'Compliance module: Calendar sets lead' | translate }}</p>
+  <div class="d-flex flex-column gap-4">
+    @for (set of row.sets; track set.controlSetId) {
+      <label class="d-flex align-items-center gap-4">
+        <input type="checkbox" #box [id]="'complianceSharedCalendarSet-' + set.controlSetId"
+               [checked]="checked().has(set.controlSetId)" [disabled]="busy()"
+               (change)="toggle(set.controlSetId, box.checked)">
+        {{ set.name }}
+        <span class="helper-text" [id]="'complianceSharedCalendarSetRunning-' + set.controlSetId">
+          {{ 'Compliance module: Running controls count' | translate: {n: set.runningCount} }}
+        </span>
+      </label>
+    }
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-12">
+    <button type="button" class="btn-primary" id="complianceSharedCalendarSetsSaveBtn"
+            [disabled]="!canSave()" (click)="save()">
+      {{ 'Save' | translate }}
+    </button>
+    @if (checked().size === 0) {
+      <span class="helper-text" id="complianceSharedCalendarSetsNone">
+        {{ 'Compliance module: Choose at least one set' | translate }}
+      </span>
+    }
+  </div>
+  @if (result(); as text) {
+    <div class="alert alert--success" role="status" id="complianceSharedCalendarSetsResult">{{ text }}</div>
+  }
+  @if (error(); as message) {
+    <div class="alert alert--error" role="alert" id="complianceSharedCalendarSetsError">{{ message | translate }}</div>
+  }
+</div>

@@ -1,0 +1,81 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+    <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+    <span id="complianceSharedCalendarsTitle">{{ 'Compliance module: Calendar' | translate }}</span>
+  </h2>
+  <app-compliance-module-tabs active="calendar"></app-compliance-module-tabs>
+</mat-card>
+
+<p class="helper-text mb-3" id="complianceSharedCalendarsLead">{{ 'Compliance module: Calendar lead' | translate }}</p>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarsError">{{ error | translate }}</div>
+}
+
+<div class="table-scroll">
+  <table class="table" id="complianceSharedCalendarsTable">
+    <thead>
+      <tr>
+        <th>{{ 'Property' | translate }}</th>
+        <th>{{ 'Compliance module: Control sets with running controls' | translate }}</th>
+        <th>{{ 'Compliance module: Shown in the shared calendar' | translate }}</th>
+        <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows; track row.propertyId) {
+        <tr [attr.data-property-id]="row.propertyId">
+          <td>
+            {{ row.propertyName }}
+            @if (row.chr) {
+              · {{ 'Compliance module: CHR {{chr}}' | translate: {chr: row.chr} }}
+            }
+          </td>
+          <td>
+            @let running = runningSets(row);
+            @if (running.length) {
+              <div class="chip-row">
+                @for (set of running; track set.controlSetId) {
+                  <span class="chip">{{ set.name }}</span>
+                }
+              </div>
+            } @else {
+              <span class="helper-text">{{ 'Compliance module: Nothing runs yet' | translate }}</span>
+            }
+          </td>
+          <td>
+            <div class="chip-row">
+              @for (name of shownSets(row); track name) {
+                <span class="chip chip-selected">✓ {{ name }}</span>
+              }
+            </div>
+          </td>
+          <td class="actions-cell">
+            <button type="button" class="btn-secondary" [id]="'complianceSharedCalendarSetUp-' + row.propertyId"
+                    [attr.aria-expanded]="settingUpId === row.propertyId" (click)="toggleSetUp(row)">
+              {{ 'Compliance module: Set up calendar' | translate }}
+            </button>
+            <button type="button" class="btn-secondary" [id]="'complianceSharedCalendarShow-' + row.propertyId"
+                    (click)="openCalendar(row)">
+              {{ 'Compliance module: Show calendar' | translate }}
+            </button>
+          </td>
+        </tr>
+        @if (settingUpId === row.propertyId) {
+          <tr [attr.data-sets-panel-for]="row.propertyId">
+            <td colspan="4">
+              <app-compliance-shared-calendar-sets-panel [row]="row" (saved)="onSetsSaved(row, $event)">
+              </app-compliance-shared-calendar-sets-panel>
+            </td>
+          </tr>
+        }
+      } @empty {
+        @if (loaded && !error) {
+          <tr><td colspan="4" class="helper-text" id="complianceSharedCalendarsEmpty">
+            {{ 'Compliance module: No properties with controls' | translate }}
+          </td></tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>

@@ -78,6 +78,16 @@ public class EventsGrpcServiceServerInfoTests
     }
 
     [Test]
+    public async Task GetServerInfo_AdvertisesEntityLists()
+    {
+        var info = await MakeService(new BackendConfigurationBaseSettings())
+            .GetServerInfo(new GetServerInfoRequest(), new TestServerCallContext());
+
+        Assert.That(info.Capabilities, Does.Contain("entity_lists"));
+        Assert.That(info.ContractVersion, Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task GetServerInfo_EmptySettings_ReturnsEmptyMinimums()
     {
         var info = await MakeService(new BackendConfigurationBaseSettings())
