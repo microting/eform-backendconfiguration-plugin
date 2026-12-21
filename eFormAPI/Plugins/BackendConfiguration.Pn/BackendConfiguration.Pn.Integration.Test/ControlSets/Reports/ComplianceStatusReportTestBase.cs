@@ -4,13 +4,18 @@
 // ControlReportsTableGuard (prefix ComplianceStatusReport) exempt them too.
 namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
+using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportService;
 using BackendConfiguration.Pn.Services.ComplianceReports;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.FileArchive;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
@@ -30,15 +35,40 @@ public abstract class ComplianceStatusReportTestBase : ComplianceStatusTestBase
     /// <summary>The archive's object store: a <see cref="LocalArchiveStorage"/> in a temp folder of this fixture.</summary>
     protected IArchiveStorage Storage => _storage ??= new LocalArchiveStorage(_archiveRoot);
 
-    /// <summary>The 4c services as the plugin registers them (the report reader and what it reads through).</summary>
+    /// <summary>
+    /// The PDF seam of the fixture: no soffice here, so a "PDF" is <c>%PDF-FAKE</c> and the docx's text. One per
+    /// fixture; <see cref="ResetFakePdf"/> empties it before every test.
+    /// </summary>
+    protected FakeControlReportPdfConverter FakePdf { get; } = new();
+
+    /// <summary>
+    /// The 4c services as the plugin registers them (the report reader and what it reads through, the renderer and
+    /// the tab's service). The fake converter is registered before the plugin's lines: their TryAddSingleton keeps it.
+    /// </summary>
     protected override void AddServices(IServiceCollection services)
     {
         base.AddServices(services);
+        AddControlReportServices(services, FakePdf);
+    }
+
+    /// <summary>
+    /// The 4c lines of the plugin's DI registrations, with <paramref name="fakePdf"/> registered first. Shared with
+    /// the fixtures that replay 4a's recordings with the 4c services (<see cref="ComplianceStatusReportStatusBaselineTests"/>).
+    /// </summary>
+    internal static void AddControlReportServices(IServiceCollection services, FakeControlReportPdfConverter fakePdf)
+    {
         services.AddTransient<IControlRoundReader>(sp =>
             (BackendConfigurationComplianceReportService)sp.GetRequiredService<IBackendConfigurationComplianceReportService>());
         services.AddTransient<IControlScopeReader, ControlScopeReader>();
         services.AddTransient<IControlReportReader, ControlReportReader>();
+        services.AddSingleton<IControlReportPdfConverter>(fakePdf);
+        services.TryAddSingleton<IControlReportPdfConverter, ControlReportPdfConverter>();
+        services.AddTransient<IControlReportRenderer, ControlReportRenderer>();
+        services.AddTransient<IControlReportService, ControlReportService>();
     }
+
+    [SetUp]
+    public void ResetFakePdf() => FakePdf.Reset();
 
     /// <summary>The same moment, marked UTC: the tests name times in UTC.</summary>
     protected static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
@@ -162,5 +192,59 @@ public abstract class ComplianceStatusReportTestBase : ComplianceStatusTestBase
     {
         await using var db = CreateFreshBackendConfigurationDbContext();
         return (await ArchiveTestData.FolderAsync(db, name)).Id;
+    }
+}
+
+/// <summary>
+/// The soffice seam of the 4c fixtures. A "PDF" is <c>%PDF-FAKE\n</c> followed by the docx's text (its headers', then
+/// its body's paragraphs, one per line), so a test reads the content without soffice. <see cref="FailFor"/> makes it
+/// return null, as a failed soffice does, for every document whose text contains the given text.
+/// </summary>
+public sealed class FakeControlReportPdfConverter : IControlReportPdfConverter
+{
+    public const string Magic = "%PDF-FAKE\n";
+
+    private readonly ConcurrentBag<string> _failFor = [];
+
+    /// <summary>The text of every document converted (or refused), in order.</summary>
+    public ConcurrentQueue<string> Converted { get; } = new();
+
+    /// <summary>
+    /// A document whose text contains <paramref name="propertyText"/> is not converted: the property's name (when it
+    /// has no CHR), or "CHR &lt;nr&gt;".
+    /// </summary>
+    public void FailFor(string propertyText) => _failFor.Add(propertyText);
+
+    public void Reset()
+    {
+        _failFor.Clear();
+        Converted.Clear();
+    }
+
+    public Task<byte[]?> ConvertAsync(Stream docx, CancellationToken ct)
+    {
+        var text = TextOf(docx);
+        Converted.Enqueue(text);
+        return Task.FromResult(_failFor.Any(text.Contains) ? null : Encoding.UTF8.GetBytes(Magic + text));
+    }
+
+    /// <summary>The text of a fake PDF (null when the bytes are not one).</summary>
+    public static string? Read(byte[] pdf)
+    {
+        var text = Encoding.UTF8.GetString(pdf);
+        return text.StartsWith(Magic, StringComparison.Ordinal) ? text[Magic.Length..] : null;
+    }
+
+    private static string TextOf(Stream docx)
+    {
+        if (docx.CanSeek) docx.Seek(0, SeekOrigin.Begin);
+        using var copy = new MemoryStream();
+        docx.CopyTo(copy);
+        copy.Position = 0;
+        using var word = WordprocessingDocument.Open(copy, false);
+        var main = word.MainDocumentPart!;
+        var paragraphs = main.HeaderParts.SelectMany(x => x.Header?.Descendants<Paragraph>() ?? [])
+            .Concat(main.Document!.Body!.Descendants<Paragraph>());
+        return string.Join("\n", paragraphs.Select(x => x.InnerText));
     }
 }

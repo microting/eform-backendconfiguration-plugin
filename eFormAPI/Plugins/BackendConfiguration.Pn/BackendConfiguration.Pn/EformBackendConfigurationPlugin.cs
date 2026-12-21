@@ -340,6 +340,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
                 .GetRequiredService<Services.BackendConfigurationComplianceReportService.IBackendConfigurationComplianceReportService>());
         services.AddTransient<Services.ComplianceStatus.IControlScopeReader, Services.ComplianceStatus.ControlScopeReader>();
         services.AddTransient<Services.ComplianceReports.IControlReportReader, Services.ComplianceReports.ControlReportReader>();
+        // The soffice seam (a test registers its fake first, and TryAdd keeps it), the renderer and the tab's service.
+        services.TryAddSingleton<Services.ComplianceReports.IControlReportPdfConverter,
+            Services.ComplianceReports.ControlReportPdfConverter>();
+        services.AddTransient<Services.ComplianceReports.IControlReportRenderer, Services.ComplianceReports.ControlReportRenderer>();
+        services.AddTransient<Services.ComplianceReports.IControlReportService, Services.ComplianceReports.ControlReportService>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
