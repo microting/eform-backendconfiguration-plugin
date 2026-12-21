@@ -37,11 +37,12 @@ internal static class ComplianceModuleResponses
 
     /// <summary>
     /// As <see cref="RunAsync{TResult}"/>, but a refusal answers HTTP 200 with the failure result: the host's
-    /// HttpErrorInterceptor drops the body of a 400 or 409, so the screen could not show the reason.
+    /// HttpErrorInterceptor drops the body of a 400 or 409, so the screen could not show the reason. Optionally one
+    /// refusal (<c>keepStatusForKey</c>) keeps its HTTP status.
     /// </summary>
     internal static async Task<TResult> RunRefusalsAsResultAsync<TResult>(
         IBackendConfigurationLocalizationService localization, Func<Task<TResult>> action,
-        Func<string, TResult> failure)
+        Func<string, TResult> failure, ControllerBase? keepStatusOf = null, string? keepStatusForKey = null)
     {
         try
         {
@@ -49,6 +50,12 @@ internal static class ComplianceModuleResponses
         }
         catch (ComplianceRequestException e)
         {
+            // One refusal may keep its HTTP status (part 3's 409 "Luk kontrollerne på stedet?" the dialog asks on).
+            if (keepStatusOf != null && keepStatusForKey != null && e.ErrorKeys.Contains(keepStatusForKey))
+            {
+                SetStatus(keepStatusOf, e.StatusCode);
+            }
+
             return failure(string.Join(" ", e.ErrorKeys.Select(localization.GetString)));
         }
         catch (Exception e)

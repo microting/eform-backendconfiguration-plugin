@@ -100,8 +100,9 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
   });
 
   it('disables a module the area may not take (its parent lacks it)', async () => {
+    tree[0].modules = [C, T];
     await render();
-    expect(box(3, C)!.disabled).toBe(false);
+    expect(box(1, C)!.disabled).toBe(false);
     expect(box(3, T)).toBeNull();
     tree[2].modules = [C, T];
     tree[2].allowedModules = [C];
@@ -118,6 +119,7 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
   });
 
   it('shows "Modulet bruger stadig området, så det kan ikke fjernes." on a 409', async () => {
+    tree[0].modules = [C, T];
     service.setModules.mockReturnValueOnce(of({success: false, message: 'Modulet bruger stadig området, så det kan ikke fjernes.'}));
     await render();
     toggle(1, C);
@@ -125,6 +127,7 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
   });
 
   it('shows "Et område under dette bruger stadig modulet. Fjern det der først." on a 400', async () => {
+    tree[0].modules = [C, T];
     service.setModules.mockReturnValueOnce(of({success: false, message: 'Et område under dette bruger stadig modulet. Fjern det der først.'}));
     await render();
     toggle(1, C);
@@ -132,6 +135,7 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
   });
 
   it('puts the box back as it was after a refused untick, and after a failed request', async () => {
+    tree[0].modules = [C, T];
     service.setModules.mockReturnValueOnce(of({success: false, message: 'Modulet bruger stadig området, så det kan ikke fjernes.'}));
     await render();
     toggle(1, C);
@@ -169,5 +173,28 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
     detectChanges(fixture);
     toggle(1, T);
     expect(service.setModules).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the reason of a delete refused with success:false, and does not ask to close the controls', async () => {
+    service.delete = vi.fn(() => of({success: false, message: 'Halebid har et åbent udbrud på området.'}));
+    await render();
+    fixture.componentInstance.askDelete(fixture.componentInstance.rows[0]);
+    detectChanges(fixture);
+    expect(service.delete).toHaveBeenCalledWith(1, false);
+    expect(text('#complianceLocationsError')).toBe('Halebid har et åbent udbrud på området.');
+    expect(fixture.componentInstance.closing).toBeNull();
+    expect(service.getTree).toHaveBeenCalledTimes(2);
+  });
+
+  it('disables the box of the only ticked module, and leaves it alone when clicked', async () => {
+    await render();
+    expect(box(1, C)!.disabled).toBe(true);
+    expect(box(1, T)!.disabled).toBe(false);
+    toggle(1, C);
+    expect(service.setModules).not.toHaveBeenCalled();
+    tree[0].modules = [C, T];
+    await render();
+    expect(box(1, C)!.disabled).toBe(false);
+    expect(box(1, T)!.disabled).toBe(false);
   });
 });

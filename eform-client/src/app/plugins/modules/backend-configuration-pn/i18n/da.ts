@@ -953,7 +953,7 @@ export const da = {
   'Delete {{location}} and everything under it?': 'Slet {{location}} og alt under den?',
   'Delete location': 'Slet lokation',
   'Tail biting: The area is also used in {{modules}}. Rename or delete it under Compliance (ny) › Områder.': 'Området bruges også i {{modules}}. Omdøb eller slet det under Compliance (ny) › Områder.',
-  'Tail biting: Remove the area from Halebid? It stays in {{modules}}.': 'Fjern området fra Halebid? Det bliver i {{modules}}.',
+  'Tail biting: Remove the area from Halebid? It stays in {{modules}}.': 'Fjern området fra Halebid? Det bliver i {{modules}}. Steder under det, som kun Halebid bruger, slettes.',
   'Tail biting: Remove from Halebid': 'Fjern fra Halebid',
   'Tail biting: module Compliance': 'Compliance',
   'Tail biting: module Tail biting': 'Halebid',

@@ -372,10 +372,10 @@ describe('TailBiteLocationsPageComponent', () => {
       expect(component.busy).toBe(false);
     });
 
-    it('asks "Fjern området fra Halebid? Det bliver i Compliance." before deleting a shared area', () => {
+    it('asks "Fjern området fra Halebid? Det bliver i Compliance. Steder under det, som kun Halebid bruger, slettes." before deleting a shared area', () => {
       confirmDialog();
       component.remove();
-      expect(confirmHeader()).toBe('Fjern området fra Halebid? Det bliver i Compliance.');
+      expect(confirmHeader()).toBe('Fjern området fra Halebid? Det bliver i Compliance. Steder under det, som kun Halebid bruger, slettes.');
       expect(service['deleteLocation']).not.toHaveBeenCalled();
     });
 

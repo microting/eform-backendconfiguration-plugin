@@ -759,6 +759,30 @@ public class SharedLocationServiceTests : SharedAreasTestBase
             "the host drops the body of a 400 or 409");
     }
 
+    [Test]
+    public async Task Delete_OpenOutbreak_Controller_AnswersHttp200WithTheMessage()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var stable = await AreaAsync(null, "Stald", PropertyLocationKind.Stable, C, T);
+        var pen = await AreaAsync(stable, "Sti 1", PropertyLocationKind.Room, C, T);
+        await SeedHalebidPointerAsync("open outbreak", pen);
+        var localization = Substitute.For<IBackendConfigurationLocalizationService>();
+        localization.GetString(Arg.Any<string>()).Returns(x => "msg:" + x.Arg<string>());
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var controller = new ComplianceLocationsController(Substitute.For<IComplianceLocationService>(), localization)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var refused = await controller.Delete(stable, true, Service(db));
+
+        Assert.That(refused.Success, Is.False);
+        Assert.That(refused.Message, Is.EqualTo("msg:" + SharedLocationErrors.HasOpenOutbreak));
+        Assert.That(controller.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK),
+            "the host drops the body of a 409 and re-sends a DELETE");
+        Assert.That((await StoredAsync(stable)).WorkflowState, Is.EqualTo(Created));
+    }
+
     // ------------------------------------------------------------------ part 3's request shapes
 
     [Test]

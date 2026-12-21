@@ -46,7 +46,8 @@ export function moduleBoxes(location: PropertyLocationModel): ModuleBox[] {
     .sort((a, b) => a - b)
     .map(module => ({
       module, nameKey: LOCATION_MODULE_NAME_KEYS[module], checked: used.includes(module),
-      disabled: !allowed.includes(module),
+      // The only ticked module cannot be removed (the server refuses it): the box is dead, so it is disabled.
+      disabled: !allowed.includes(module) || (used.length === 1 && used[0] === module),
     }));
 }
 
@@ -183,7 +184,7 @@ export class ComplianceLocationsDialogComponent implements OnInit {
       return;
     }
     this.service.create(this.data.propertyId, {parentId: this.addingUnder, kind: Number(this.newKind), name})
-      .subscribe({
+      .pipe(requireAnswer()).subscribe({
         next: result => this.afterWrite(result, () => this.addingUnder = undefined),
         error: e => this.showError(e),
       });
@@ -202,10 +203,11 @@ export class ComplianceLocationsDialogComponent implements OnInit {
     if (!name) {
       return;
     }
-    this.service.update(location.id, {parentId: location.parentId, name, sortOrder: location.sortOrder}).subscribe({
-      next: result => this.afterWrite(result, () => this.editingId = null),
-      error: e => this.showError(e),
-    });
+    this.service.update(location.id, {parentId: location.parentId, name, sortOrder: location.sortOrder})
+      .pipe(requireAnswer()).subscribe({
+        next: result => this.afterWrite(result, () => this.editingId = null),
+        error: e => this.showError(e),
+      });
   }
 
   // ------------------------------------------------------------------ delete
@@ -228,7 +230,7 @@ export class ComplianceLocationsDialogComponent implements OnInit {
   }
 
   private delete(location: PropertyLocationModel, closeControls: boolean): void {
-    this.service.delete(location.id, closeControls).subscribe({
+    this.service.delete(location.id, closeControls).pipe(requireAnswer()).subscribe({
       next: result => this.afterWrite(result),
       error: e => {
         // Controls the tree did not show yet: the server asks the same question.
@@ -275,11 +277,12 @@ export class ComplianceLocationsDialogComponent implements OnInit {
 
   private afterWrite(result: {success: boolean; message?: string} | null, done?: () => void): void {
     if (!result?.success) {
+      // A refusal (an open outbreak, a changed area) shows its reason; the tree is reloaded, it may have changed.
       this.showError(result);
-      return;
+    } else {
+      this.changed = true;
+      done?.();
     }
-    this.changed = true;
-    done?.();
     this.reload();
   }
 

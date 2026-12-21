@@ -1053,7 +1053,7 @@ export const enUS= {
   'Delete {{location}} and everything under it?': 'Delete {{location}} and everything under it?',
   'Delete location': 'Delete location',
   'Tail biting: The area is also used in {{modules}}. Rename or delete it under Compliance (ny) › Områder.': 'The area is also used in {{modules}}. Rename or delete it under Compliance (ny) › Områder.',
-  'Tail biting: Remove the area from Halebid? It stays in {{modules}}.': 'Remove the area from tail biting? It stays in {{modules}}.',
+  'Tail biting: Remove the area from Halebid? It stays in {{modules}}.': 'Remove the area from tail biting? It stays in {{modules}}. Areas below it that only tail biting uses are deleted.',
   'Tail biting: Remove from Halebid': 'Remove from tail biting',
   'Tail biting: module Compliance': 'Compliance',
   'Tail biting: module Tail biting': 'Tail biting',
