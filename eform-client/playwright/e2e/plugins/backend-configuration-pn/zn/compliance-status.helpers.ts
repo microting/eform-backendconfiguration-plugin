@@ -251,7 +251,8 @@ async function lockedSetId(request: APIRequestContext, token: string): Promise<n
  */
 async function rollOut(request: APIRequestContext, token: string, o: SeedOptions & { setId: number }): Promise<Planning> {
   const { setId, propertyId, propertyName, groupId, rolloutName } = o;
-  const property = { propertyId, propertyName, workerTagId: null, groupHasMembers: true };
+  // The property names its own group: a reused rollout's default group may be another spec's.
+  const property = { propertyId, propertyName, workerTagId: groupId, groupHasMembers: true };
   const existing = ((await callOk(request, 'GET', ROLLOUTS_API, token, 'listing the rollouts')).model ?? [])
     .find((r: { controlSetId: number }) => r.controlSetId === setId);
   let rolloutId: number;

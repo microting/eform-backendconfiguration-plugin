@@ -1,0 +1,57 @@
+<p class="helper-text mb-2" id="complianceSharedCalendarLinkNote">{{ 'Compliance module: Link note' | translate }}</p>
+<div class="d-flex flex-wrap align-items-end gap-12 mb-3" id="complianceSharedCalendarLinkBar">
+  @if (loaded()) {
+    @if (link(); as live) {
+      <div class="field flex-grow-1 shared-calendar-link-url">
+        <div class="d-flex flex-wrap gap-12">
+          <label for="complianceSharedCalendarLinkUrl">{{ 'Compliance module: Public link' | translate }}</label>
+          @if (live.expiresAt) {
+            <span class="helper-text ml-auto" id="complianceSharedCalendarLinkExpires">
+              {{ 'Compliance module: End date' | translate }}: {{ expiryText(live.expiresAt) }}
+            </span>
+          }
+        </div>
+        <input type="text" id="complianceSharedCalendarLinkUrl" readonly [value]="url(live)">
+      </div>
+      <button type="button" class="btn-secondary" id="complianceSharedCalendarCopyBtn" (click)="copy(live)">
+        {{ (copied() ? 'Copied' : 'Compliance module: Copy link') | translate }}
+      </button>
+      <button type="button" class="btn-secondary" id="complianceSharedCalendarRenewBtn" [disabled]="busy()"
+              (click)="create(live.expiresAt)">
+        {{ 'Compliance module: New link' | translate }}
+      </button>
+      <button type="button" class="btn-delete" id="complianceSharedCalendarStopBtn" [disabled]="busy()"
+              (click)="confirmingStop.set(true)">
+        {{ 'Compliance module: Stop link' | translate }}
+      </button>
+    } @else {
+      <div class="field">
+        <label for="complianceSharedCalendarExpiresAt">{{ 'Compliance module: End date' | translate }}</label>
+        <input type="date" id="complianceSharedCalendarExpiresAt" #expiry [min]="todayKey">
+      </div>
+      <button type="button" class="btn-primary" id="complianceSharedCalendarShareBtn" [disabled]="busy()"
+              (click)="create(expiry.value || null)">
+        {{ 'Compliance module: Share with link' | translate }}
+      </button>
+    }
+  }
+</div>
+
+@if (confirmingStop() && link()) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alertdialog"
+       id="complianceSharedCalendarStopConfirm">
+    <span>{{ 'Compliance module: Stop link confirm' | translate }}</span>
+    <button type="button" class="btn-cancel ml-auto" id="complianceSharedCalendarStopCancelBtn"
+            (click)="confirmingStop.set(false)">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-delete" id="complianceSharedCalendarStopConfirmBtn" [disabled]="busy()"
+            (click)="stop()">
+      {{ 'Compliance module: Stop link' | translate }}
+    </button>
+  </div>
+}
+
+@if (error(); as message) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarLinkError">{{ message | translate }}</div>
+}
