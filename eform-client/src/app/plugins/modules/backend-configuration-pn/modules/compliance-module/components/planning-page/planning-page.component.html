@@ -6,7 +6,7 @@
     </h2>
     <div class="field">
       <label for="compliancePlanningProperty">{{ 'Property' | translate }}</label>
-      <select id="compliancePlanningProperty" [ngModel]="propertyId" (ngModelChange)="onPropertyChange($event)">
+      <select id="compliancePlanningProperty" [ngModel]="propertyId" (ngModelChange)="pickProperty($event)">
         @for (property of properties; track property.id) {
           <option [ngValue]="property.id">{{ property.name }}</option>
         }

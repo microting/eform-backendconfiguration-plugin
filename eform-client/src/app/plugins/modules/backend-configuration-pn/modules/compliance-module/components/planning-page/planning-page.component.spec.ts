@@ -406,6 +406,37 @@ describe('CompliancePlanningPageComponent', () => {
     expect(router.navigate).toHaveBeenLastCalledWith([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 12}});
   });
 
+  function pickSecondProperty(): void {
+    const propertySelect = q<HTMLSelectElement>('#compliancePlanningProperty')!;
+    propertySelect.value = propertySelect.options[1].value;
+    propertySelect.dispatchEvent(new Event('change'));
+    detectChanges(fixture);
+  }
+
+  it('replaces ?propertyId= in the address (replaceUrl) when a property is picked and the address already names one',
+    async () => {
+      queryParams = {propertyId: '11'};
+      await render();
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      pickSecondProperty();
+      await fixture.whenStable();
+
+      expect(service.getPlanning).toHaveBeenLastCalledWith(12);
+      expect(router.navigate.mock.calls).toEqual([[[], {queryParams: {propertyId: 12}, replaceUrl: true}]]);
+    });
+
+  it('does not touch the address when a property is picked and the address names none', async () => {
+    queryParams = {};
+    await render();
+
+    pickSecondProperty();
+    await fixture.whenStable();
+
+    expect(service.getPlanning).toHaveBeenLastCalledWith(12);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('renders the module tabs with Planlægning active (six tabs)', async () => {
     await render();
 

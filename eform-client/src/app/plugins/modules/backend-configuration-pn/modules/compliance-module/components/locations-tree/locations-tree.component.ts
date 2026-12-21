@@ -295,6 +295,12 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
     this.suggestedName = suggestion;
   }
 
+  /** A name, and with a type that offers modules at least one ticked: the server refuses an empty list. */
+  get canSubmitAdd(): boolean {
+    const type = this.newType;
+    return !!this.newName.trim() && (!type?.modules.length || type.modules.some(m => this.newModules.has(m)));
+  }
+
   toggleNewModule(module: LocationModule): void {
     if (!this.newModules.delete(module)) {
       this.newModules.add(module);
@@ -307,7 +313,7 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
 
   submitAdd(): void {
     const name = this.newName.trim();
-    if (!name || this.addingUnder === undefined) {
+    if (!this.canSubmitAdd || this.addingUnder === undefined) {
       return;
     }
     const type = this.newType;

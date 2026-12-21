@@ -150,9 +150,10 @@ public sealed class SharedLocationService(
 
     /// <summary>
     /// An area from one of the customer's types (spec §2): the type's kind, and the requested modules (else the type's
-    /// defaults) that closed upward allows. Each one left out is named in the answer's message ("" for none); when none
-    /// is kept the area takes 6a's default. A same-name sibling gets the type and the missing rows when it has no type
-    /// and the same kind; a sibling of the same type gets only the missing rows; any other sibling is the name taken.
+    /// defaults) that closed upward allows. An explicit empty list is refused. Each one left out is named in the
+    /// answer's message ("" for none); when none is kept the area takes 6a's default. A same-name sibling gets the type
+    /// and the missing rows when it has no type and the same kind; a sibling of the same type gets only the missing
+    /// rows; any other sibling is the name taken.
     /// </summary>
     private async Task<OperationDataResult<int>> CreateFromTypeAsync(int propertyId, int typeId,
         SharedLocationCreateModel model, CancellationToken ct)
@@ -165,6 +166,13 @@ public sealed class SharedLocationService(
             var parentModules = await ParentModulesAsync(propertyId, model.ParentId, ct).ConfigureAwait(false);
             var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
             var allowed = AllowedModules(available, parentModules, []);
+            // An explicit empty list is refused, as on the untyped path; only a list that the filter below empties
+            // falls back to 6a's default.
+            if (model.Modules is { Count: 0 })
+            {
+                throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
+            }
+
             var requested = model.Modules?.Distinct().Order().ToList()
                             ?? await types.DefaultsAsync(type.Id, ct).ConfigureAwait(false);
             var skipped = requested.Where(m => !allowed.Contains(m))

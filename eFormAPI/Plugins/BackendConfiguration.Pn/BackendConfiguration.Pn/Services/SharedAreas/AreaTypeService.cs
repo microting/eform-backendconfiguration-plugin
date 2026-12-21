@@ -129,14 +129,17 @@ public sealed class AreaTypeService(
     /// <summary>"Afslut": the type stays on its areas but cannot be chosen. Closing a closed type changes nothing.</summary>
     public async Task<OperationResult> CloseAsync(int id, CancellationToken ct = default)
     {
-        var type = await LiveTypeAsync(id, ct).ConfigureAwait(false);
-        if (type.ClosedAt is null)
+        await WriteAsync(async () =>
         {
-            type.ClosedAt = DateTime.UtcNow;
-            type.ClosedByUserId = userService.UserId;
-            await type.Update(db).ConfigureAwait(false);
-        }
-
+            // Locked, so a create from the type that read it as open commits first, or reads it closed.
+            var type = await LockLiveTypeAsync(id, ct).ConfigureAwait(false);
+            if (type.ClosedAt is null)
+            {
+                type.ClosedAt = DateTime.UtcNow;
+                type.ClosedByUserId = userService.UserId;
+                await type.Update(db).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
         return new OperationResult(true);
     }
 
@@ -161,7 +164,9 @@ public sealed class AreaTypeService(
     {
         await WriteAsync(async () =>
         {
-            var type = await LiveTypeAsync(id, ct).ConfigureAwait(false);
+            // Locked before the in-use check, so a create or a type pick that saw the type live commits first and
+            // is counted, or waits and then finds the type removed.
+            var type = await LockLiveTypeAsync(id, ct).ConfigureAwait(false);
             if (await LiveAreas().AnyAsync(x => x.AreaTypeId == id, ct).ConfigureAwait(false))
             {
                 throw ComplianceRequestException.BadRequest(AreaTypeErrors.InUse);
@@ -179,10 +184,13 @@ public sealed class AreaTypeService(
         return new OperationResult(true);
     }
 
-    /// <summary>A type an area may be given: not removed (else 404) and not closed (else 400).</summary>
+    /// <summary>
+    /// A type an area may be given: not removed (else 404) and not closed (else 400). Call it inside the write's
+    /// transaction: the row stays locked until the commit, so a delete or close of the type waits for the area.
+    /// </summary>
     internal async Task<AreaType> RequireChoosableAsync(int id, CancellationToken ct)
     {
-        var type = await LiveTypeAsync(id, ct).ConfigureAwait(false);
+        var type = await LockLiveTypeAsync(id, ct).ConfigureAwait(false);
         return type.ClosedAt is null ? type : throw ComplianceRequestException.BadRequest(AreaTypeErrors.Closed);
     }
 
@@ -209,6 +217,19 @@ public sealed class AreaTypeService(
     private async Task<AreaType> LiveTypeAsync(int id, CancellationToken ct) =>
         await LiveTypes().FirstOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false)
         ?? throw ComplianceRequestException.NotFound(AreaTypeErrors.NotFound);
+
+    /// <summary>
+    /// A type that is not removed, read <c>FOR UPDATE</c> (tracked), or 404. Only inside a transaction. A locking read
+    /// sees the latest committed row whatever the transaction's snapshot. Not composed (no First/Any), so the locking
+    /// clause stays the outermost statement.
+    /// </summary>
+    private async Task<AreaType> LockLiveTypeAsync(int id, CancellationToken ct)
+    {
+        var locked = await db.AreaTypes
+            .FromSql($"SELECT * FROM AreaTypes WHERE Id = {id} AND WorkflowState <> {Removed} FOR UPDATE")
+            .ToListAsync(ct).ConfigureAwait(false);
+        return locked.Count == 1 ? locked[0] : throw ComplianceRequestException.NotFound(AreaTypeErrors.NotFound);
+    }
 
     private async Task RequireNameFreeAsync(string key, int? ownId, CancellationToken ct)
     {

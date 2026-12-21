@@ -39,7 +39,10 @@ export interface AreaTypeUpdateModel {
 export const AREA_TYPE_PALETTE: readonly string[] =
   ['#d04d4d', '#5ba8ff', '#fd9b6b', '#9588fd', '#fff286', '#e6cfff', '#ff88cf', '#bfd8ff'];
 
-/** The default modules a new type of each kind starts with. */
+/**
+ * The modules a type of each kind may carry as defaults: the panel's module columns, a mirror of
+ * AreaTypeRules.AllowedDefaults on the server. A new type starts with Compliance only.
+ */
 export const AREA_TYPE_DEFAULT_MODULES: Readonly<Record<PropertyLocationKind, LocationModule[]>> = {
   [PropertyLocationKind.Stable]: [LocationModule.Compliance, LocationModule.TailBite],
   [PropertyLocationKind.Room]: [LocationModule.Compliance],

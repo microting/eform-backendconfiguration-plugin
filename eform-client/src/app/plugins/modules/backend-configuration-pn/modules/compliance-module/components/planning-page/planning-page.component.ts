@@ -130,6 +130,17 @@ export class CompliancePlanningPageComponent implements OnInit {
     });
   }
 
+  /**
+   * The admin picks a property. An address that already names one (`?propertyId=`, written by "Områder") is kept in
+   * step, replacing its history entry, so a refresh opens the picked property; an address without one is left alone.
+   */
+  pickProperty(propertyId: number | string): void {
+    this.onPropertyChange(propertyId);
+    if (this.route.snapshot.queryParamMap.has('propertyId')) {
+      this.router.navigate([], {queryParams: {propertyId: this.propertyId}, replaceUrl: true}).catch(() => false);
+    }
+  }
+
   onPropertyChange(propertyId: number | string): void {
     this.propertyId = Number(propertyId);
     this.selected.clear();
@@ -256,7 +267,7 @@ export class CompliancePlanningPageComponent implements OnInit {
 
   /**
    * "Områder": the property's places, on the Steder tab of the module's "Områder" page. The property is written to
-   * this page's address first (and only here, so picking a property leaves the address as it was), so Back from
+   * this page's address first (picking a property only keeps a property already there in step), so Back from
    * "Områder" returns to it. The second navigation waits for the first: started at once, it would cancel it.
    */
   openLocations(): void {

@@ -259,6 +259,29 @@ describe('ComplianceLocationsTreeComponent area types', () => {
         {parentId: null, kind: PropertyLocationKind.Stable, name: 'Farestald', areaTypeId: 7, modules: [C]});
     });
 
+    it('disables Save when every default module is unticked, and enables it again on a tick', async () => {
+      await render();
+      click('#complianceLocationNewBtn');
+      choose('#complianceLocationNewType', '7');
+      await settle();
+      const save = () => q<HTMLButtonElement>('#complianceLocationSaveBtn')!;
+      expect(save().disabled).toBe(false);
+
+      click(`#complianceLocationNewModule-${C}`);
+      click(`#complianceLocationNewModule-${T}`);
+      expect(save().disabled).toBe(true);
+      // Enter in the name field is no way around it.
+      q<HTMLInputElement>('#complianceLocationName')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+      detectChanges(fixture);
+      expect(service.create).not.toHaveBeenCalled();
+
+      click(`#complianceLocationNewModule-${T}`);
+      expect(save().disabled).toBe(false);
+      click('#complianceLocationSaveBtn');
+      expect(service.create).toHaveBeenLastCalledWith(11,
+        {parentId: null, kind: PropertyLocationKind.Stable, name: 'Farestald', areaTypeId: 7, modules: [T]});
+    });
+
     it('posts {parentId, kind, name, areaTypeId} and shows the answer\'s note "Halebid er ikke slået til på ejendommen og blev ikke valgt"',
       async () => {
         service.create.mockReturnValueOnce(of({success: true, message: NOTE, model: 20}));

@@ -297,6 +297,74 @@ public class SharedLocationTypeTests : AreaTypesTestBase
         Assert.That(chosen.Message, Is.EqualTo(""));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CreateFromType_ExplicitEmptyModules_RefusedNeedsModule(bool halebid)
+    {
+        if (halebid)
+        {
+            await SeedHalebidPropertyAsync(PropertyId);
+        }
+
+        var type = await TypeAsync("Farestald", PropertyLocationKind.Stable, C, T);
+
+        Assert.That(await RefusalAsync(x => x.CreateAsync(PropertyId,
+                new SharedLocationCreateModel { Name = "Stald", AreaTypeId = type, Modules = [] })),
+            Is.EqualTo(Answer(StatusCodes.Status400BadRequest, SharedLocationErrors.NeedsModule)),
+            "as the untyped create: no silent fallback to 6a's default");
+        Assert.That(await LiveAreaCountAsync(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task CreateFromType_LockedTypeRow_DeleteWaitsAndIsRefusedInUse()
+    {
+        var type = await TypeAsync("Farestald", PropertyLocationKind.Stable, C);
+
+        // The create's transaction holds the type row (RequireChoosableAsync reads it FOR UPDATE) until it commits.
+        // Run under the execution strategy, as the services do: the retrying strategy refuses a bare transaction.
+        await using var createDb = CreateFreshBackendConfigurationDbContext();
+        Task<string>? delete = null;
+        var area = await createDb.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await createDb.Database.BeginTransactionAsync();
+            await Types(createDb).RequireChoosableAsync(type, CancellationToken.None);
+            var created = await AreaAsyncIn(createDb);
+
+            delete = Task.Run(async () =>
+            {
+                await using var db = CreateFreshBackendConfigurationDbContext();
+                try
+                {
+                    return (await Types(db).DeleteAsync(type)).Success ? "deleted" : "failed";
+                }
+                catch (ComplianceRequestException e)
+                {
+                    return string.Join(",", e.ErrorKeys);
+                }
+            });
+            // A bounded look: one second is ample for an unlocked delete to finish against a local container.
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            Assert.That(delete.IsCompleted, Is.False, "the delete waits for the type row");
+
+            await transaction.CommitAsync();
+            return created;
+        });
+
+        Assert.That(await delete!.WaitAsync(TimeSpan.FromSeconds(30)), Is.EqualTo(AreaTypeErrors.InUse),
+            "the delete sees the committed area");
+        Assert.That((await StoredAsync(area)).AreaTypeId, Is.EqualTo(type));
+
+        async Task<int> AreaAsyncIn(BackendConfigurationPnDbContext db)
+        {
+            var location = new PropertyLocation
+            {
+                PropertyId = PropertyId, Kind = PropertyLocationKind.Stable, Name = "Stald", SortOrder = 1, AreaTypeId = type
+            };
+            await location.Create(db);
+            return location.Id;
+        }
+    }
+
     [TestCase("untyped same kind")]
     [TestCase("same type missing row")]
     [TestCase("same type nothing new")]
