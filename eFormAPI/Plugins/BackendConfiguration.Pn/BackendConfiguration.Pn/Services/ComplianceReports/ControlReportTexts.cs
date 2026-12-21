@@ -42,5 +42,10 @@ internal static class ControlReportTexts
     public const string Images = "Billeder";
     public const string DeviationMark = "(!)";
 
+    public const string YearToDate = "År til dato";
+    public const string Stopped = "Opdateres ikke længere: filen er slettet";
+
     public static string Title(string setName) => $"{Report} · {setName}";
+
+    public static string CalendarYear(int year) => $"Kalenderår {year}";
 }

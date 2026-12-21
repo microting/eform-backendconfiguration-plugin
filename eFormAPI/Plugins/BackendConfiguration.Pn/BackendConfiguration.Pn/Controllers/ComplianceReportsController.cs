@@ -2,6 +2,7 @@
 namespace BackendConfiguration.Pn.Controllers;
 
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Infrastructure.Models.ComplianceReport;
 using Infrastructure.Models.ComplianceReports;
@@ -16,15 +17,20 @@ using Services.ComplianceReports;
 
 /// <summary>
 /// The "Rapporter" tab: control reports per CHR. Not <c>compliance-report</c>, which is the standalone Compliance
-/// page. Admin only; 404 while the module is off.
+/// page. Admin only; 404 while the module is off. The saved reports' service is an optional last parameter, as every
+/// new dependency of an existing class is.
 /// </summary>
 [Authorize(Roles = EformRole.Admin)]
 [ServiceFilter(typeof(ComplianceModuleFilter))]
 [Route("api/backend-configuration-pn/compliance-module")]
 public class ComplianceReportsController(
     IControlReportService reportService,
-    IBackendConfigurationLocalizationService localization) : Controller
+    IBackendConfigurationLocalizationService localization,
+    ISavedControlReportService? savedReports = null) : Controller
 {
+    private ISavedControlReportService SavedReports =>
+        savedReports ?? throw new InvalidOperationException("ISavedControlReportService is not registered.");
+
     [HttpGet("reports/form")]
     public Task<OperationDataResult<ControlReportFormModel>> GetForm([FromQuery] int? setId) =>
         Run(() => reportService.GetFormAsync(setId, HttpContext.RequestAborted));
@@ -71,6 +77,42 @@ public class ComplianceReportsController(
             ComplianceExportFileNaming.BuildContentDisposition(result.Model.FileName);
         return File(result.Model.Content, result.Model.MimeType);
     }
+
+    [HttpGet("reports/saved")]
+    public Task<OperationDataResult<List<SavedControlReportModel>>> GetSaved() =>
+        Run(() => SavedReports.ListAsync(HttpContext.RequestAborted));
+
+    /// <summary>Saves the report and archives one PDF per property, one after another inside the request.</summary>
+    [HttpPost("reports/saved")]
+    public Task<OperationDataResult<SavedControlReportModel>> Save([FromBody] SaveControlReportModel? model)
+    {
+        var aborted = HttpContext.RequestAborted;
+        return Run(async () =>
+        {
+            try
+            {
+                return await SavedReports.SaveAsync(ComplianceModuleResponses.Required(model), aborted);
+            }
+            catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+            {
+                // The user went away mid-save, as in Render: routine, not Sentry's. The files archived so far stay
+                // and show in the list. Nobody reads the answer.
+                return new OperationDataResult<SavedControlReportModel>(false, "");
+            }
+        });
+    }
+
+    [HttpPut("reports/saved/{id}/auto-update")]
+    public Task<OperationResult> SetAutoUpdate(int id, [FromBody] SavedControlReportAutoUpdateModel? body) =>
+        Run(() => SavedReports.SetAutoUpdateAsync(id, ComplianceModuleResponses.Required(body).On,
+            HttpContext.RequestAborted));
+
+    [HttpDelete("reports/saved/{id}")]
+    public Task<OperationResult> DeleteSaved(int id) =>
+        Run(() => SavedReports.DeleteAsync(id, HttpContext.RequestAborted));
+
+    private Task<OperationResult> Run(Func<Task<OperationResult>> action) =>
+        ComplianceModuleResponses.RunAsync(this, localization, action, message => new OperationResult(false, message));
 
     private Task<OperationDataResult<T>> Run<T>(Func<Task<OperationDataResult<T>>> action) =>
         ComplianceModuleResponses.RunAsync(this, localization, action,

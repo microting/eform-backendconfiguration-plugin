@@ -261,6 +261,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.InboundMail.ICustomerNoProvider, Services.InboundMail.CustomerNoProvider>();
         services.AddTransient<Services.FileArchive.IArchiveStorage, Services.FileArchive.CoreArchiveStorage>();
         services.AddTransient<Services.FileArchive.IFileArchiver, Services.FileArchive.FileArchiver>();
+        services.AddTransient<Services.FileArchive.IArchiveReplacer, Services.FileArchive.ArchiveReplacer>();
         services.AddTransient<Services.InboundMail.SenderVerdictResolver>();
         services.AddTransient<Services.InboundMail.IInboxHubService, Services.InboundMail.InboxHubService>();
         services.AddTransient<Services.InboundMail.IInboxService, Services.InboundMail.InboxService>();
@@ -345,6 +346,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.ComplianceReports.ControlReportPdfConverter>();
         services.AddTransient<Services.ComplianceReports.IControlReportRenderer, Services.ComplianceReports.ControlReportRenderer>();
         services.AddTransient<Services.ComplianceReports.IControlReportService, Services.ComplianceReports.ControlReportService>();
+        // p4s6: reports saved to the archive.
+        services.AddTransient<Services.ComplianceReports.ISavedControlReportService,
+            Services.ComplianceReports.SavedControlReportService>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

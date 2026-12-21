@@ -6,7 +6,7 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 namespace BackendConfiguration.Pn.Infrastructure.Models.ComplianceReports;
 
 /// <summary>What a render or a save of a control report chooses. One report is made per property (CHR).</summary>
-public sealed class ControlReportSpecModel
+public class ControlReportSpecModel
 {
     public int SetId { get; set; }
 

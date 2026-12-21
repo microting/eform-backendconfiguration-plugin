@@ -149,7 +149,11 @@ public class ComplianceStatusReportRoutesTests : ControlReportsBaselineRecording
 /// <summary>The routes of the "Rapporter" tab, and whether the module filter lets one run.</summary>
 internal static class ControlReportRoutes
 {
-    internal static readonly string[] NewRoutes = ["GET reports/form", "POST reports/render"];
+    internal static readonly string[] NewRoutes =
+    [
+        "GET reports/form", "POST reports/render", "GET reports/saved", "POST reports/saved",
+        "PUT reports/saved/{id}/auto-update", "DELETE reports/saved/{id}"
+    ];
 
     internal static readonly Type[] Controllers = [typeof(ComplianceReportsController)];
 

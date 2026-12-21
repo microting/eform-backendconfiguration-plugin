@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BackendConfiguration.Pn.Services.ArchiveAccess;
 using BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportService;
 using BackendConfiguration.Pn.Services.ComplianceReports;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
@@ -18,6 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 /// <summary>
@@ -41,13 +43,22 @@ public abstract class ComplianceStatusReportTestBase : ComplianceStatusTestBase
     /// </summary>
     protected FakeControlReportPdfConverter FakePdf { get; } = new();
 
+    /// <summary>Who the archive sees as the caller; an admin unless a test says otherwise (reset before every test).</summary>
+    protected ArchiveAccessContext ArchiveCaller { get; set; } = ArchiveTestData.Admin;
+
     /// <summary>
     /// The 4c services as the plugin registers them (the report reader and what it reads through, the renderer and
     /// the tab's service). The fake converter is registered before the plugin's lines: their TryAddSingleton keeps it.
+    /// The archive the saved reports write to is the plugin's, on <see cref="Storage"/>, with <see cref="ArchiveCaller"/>
+    /// as the caller.
     /// </summary>
     protected override void AddServices(IServiceCollection services)
     {
         base.AddServices(services);
+        services.AddSingleton(_ => Storage);
+        services.AddTransient<IFileArchiver, FileArchiver>();
+        services.AddScoped<IArchiveAccessService>(sp =>
+            new FixedArchiveAccess(ArchiveCaller, sp.GetRequiredService<BackendConfigurationPnDbContext>()));
         AddControlReportServices(services, FakePdf);
     }
 
@@ -65,10 +76,16 @@ public abstract class ComplianceStatusReportTestBase : ComplianceStatusTestBase
         services.TryAddSingleton<IControlReportPdfConverter, ControlReportPdfConverter>();
         services.AddTransient<IControlReportRenderer, ControlReportRenderer>();
         services.AddTransient<IControlReportService, ControlReportService>();
+        services.AddTransient<IArchiveReplacer, ArchiveReplacer>();
+        services.AddTransient<ISavedControlReportService, SavedControlReportService>();
     }
 
     [SetUp]
-    public void ResetFakePdf() => FakePdf.Reset();
+    public void ResetFakePdf()
+    {
+        FakePdf.Reset();
+        ArchiveCaller = ArchiveTestData.Admin;
+    }
 
     /// <summary>The same moment, marked UTC: the tests name times in UTC.</summary>
     protected static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
