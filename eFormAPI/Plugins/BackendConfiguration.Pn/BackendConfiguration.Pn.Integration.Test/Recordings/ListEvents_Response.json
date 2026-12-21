@@ -26,7 +26,14 @@
           "field_type": "Text",
           "required": false,
           "options": [],
-          "value": "Kladde æøå"
+          "value": "Kladde æøå",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -36,7 +43,14 @@
           "field_type": "Number",
           "required": false,
           "options": [],
-          "value": "0"
+          "value": "0",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -46,7 +60,14 @@
           "field_type": "CheckBox",
           "required": false,
           "options": [],
-          "value": "False"
+          "value": "False",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -56,7 +77,14 @@
           "field_type": "Text",
           "required": true,
           "options": [],
-          "value": ""
+          "value": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         }
       ],
       "compliance_id": "round:Tue w1",
@@ -92,7 +120,14 @@
           "field_type": "Text",
           "required": false,
           "options": [],
-          "value": "Kladde æøå"
+          "value": "Kladde æøå",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -102,7 +137,14 @@
           "field_type": "Number",
           "required": false,
           "options": [],
-          "value": "0"
+          "value": "0",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -112,7 +154,14 @@
           "field_type": "CheckBox",
           "required": false,
           "options": [],
-          "value": "False"
+          "value": "False",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -122,7 +171,14 @@
           "field_type": "Text",
           "required": true,
           "options": [],
-          "value": ""
+          "value": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         }
       ],
       "compliance_id": "round:Tue w2",
