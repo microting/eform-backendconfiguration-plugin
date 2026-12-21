@@ -106,6 +106,7 @@ using Services.ComplianceModule;
 using Services.LiveChanges;
 using Services.LiveFeed;
 using Services.TaskReminders;
+using Services.ComplianceReports;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -139,6 +140,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddBackendConfigurationLiveFeed();
         // Task reminders (package 12): the planner that fills the outbox the service delivers.
         services.AddBackendConfigurationTaskReminders();
+        // 4c, p4s6: the monthly update of saved control reports (a hosted service; idle while the module is off).
+        services.AddBackendConfigurationControlReports();
         Services.BackendConfigurationAdhocService.LegacyMigration.AdhocLegacyMigrationRegistration
             .AddAdhocLegacyMigrationWorker(services);
         services.AddTransient<Services.UserPropertyAccess.IBackendConfigurationUserPropertyAccess,

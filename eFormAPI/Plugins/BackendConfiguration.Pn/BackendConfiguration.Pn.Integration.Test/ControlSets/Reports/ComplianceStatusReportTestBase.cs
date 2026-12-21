@@ -78,6 +78,8 @@ public abstract class ComplianceStatusReportTestBase : ComplianceStatusTestBase
         services.AddTransient<IControlReportService, ControlReportService>();
         services.AddTransient<IArchiveReplacer, ArchiveReplacer>();
         services.AddTransient<ISavedControlReportService, SavedControlReportService>();
+        // The monthly run (Task 7). The hosted service is registered too, as the plugin does; a test provider never starts it.
+        services.AddBackendConfigurationControlReports();
     }
 
     [SetUp]
@@ -226,6 +228,14 @@ public sealed class FakeControlReportPdfConverter : IControlReportPdfConverter
     /// <summary>The text of every document converted (or refused), in order.</summary>
     public ConcurrentQueue<string> Converted { get; } = new();
 
+    /// <summary>The <see cref="System.Globalization.CultureInfo.CurrentUICulture"/> name at each conversion, in order.</summary>
+    public ConcurrentQueue<string> UiCultures { get; } = new();
+
+    private Func<Task>? _beforeNextReturn;
+
+    /// <summary>Runs <paramref name="action"/> once, inside the next conversion, before it returns.</summary>
+    public void BeforeNextReturn(Func<Task> action) => _beforeNextReturn = action;
+
     /// <summary>
     /// A document whose text contains <paramref name="propertyText"/> is not converted: the property's name (when it
     /// has no CHR), or "CHR &lt;nr&gt;".
@@ -236,13 +246,21 @@ public sealed class FakeControlReportPdfConverter : IControlReportPdfConverter
     {
         _failFor.Clear();
         Converted.Clear();
+        UiCultures.Clear();
+        _beforeNextReturn = null;
     }
 
-    public Task<byte[]?> ConvertAsync(Stream docx, CancellationToken ct)
+    public async Task<byte[]?> ConvertAsync(Stream docx, CancellationToken ct)
     {
         var text = TextOf(docx);
         Converted.Enqueue(text);
-        return Task.FromResult(_failFor.Any(text.Contains) ? null : Encoding.UTF8.GetBytes(Magic + text));
+        UiCultures.Enqueue(System.Globalization.CultureInfo.CurrentUICulture.Name);
+        if (Interlocked.Exchange(ref _beforeNextReturn, null) is { } action)
+        {
+            await action();
+        }
+
+        return _failFor.Any(text.Contains) ? null : Encoding.UTF8.GetBytes(Magic + text);
     }
 
     /// <summary>The text of a fake PDF (null when the bytes are not one).</summary>
