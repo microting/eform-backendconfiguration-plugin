@@ -106,6 +106,15 @@ public class ComplianceExportWordWriter(
     /// <summary>Right tab stop for the footer's <c>p. n/N</c>: the text width, 16834 − 2 × 1440.</summary>
     public const int FooterRightTabTwips = (int)(PageWidthTwips - 2 * SideMarginTwips);
 
+    /// <summary>A4 portrait, in twips: the template's own page (an opt-in, see <see cref="ComplianceExportOrientation"/>).</summary>
+    public const uint PortraitPageWidthTwips = 11909;
+
+    /// <summary>A4 portrait height in twips: the template's own page height, which landscape swaps with the width.</summary>
+    public const uint PortraitPageHeightTwips = 16834;
+
+    /// <summary>The footer's right tab for a portrait page: 11909 − 2 × 1440.</summary>
+    public const int PortraitFooterRightTabTwips = (int)(PortraitPageWidthTwips - 2 * SideMarginTwips);
+
     /// <summary>Header and footer run size in half-points (9 pt).</summary>
     private const string ShellFontSizeHalfPoints = "18";
 
@@ -256,6 +265,10 @@ public class ComplianceExportWordWriter(
         // them (see KeepCaptionsWithTheirGrid): every table's headings (#1276)
         // and, further down, the appendix case captions.
         var keepWithNext = new HashSet<string>(StringComparer.Ordinal);
+        // The body-level ordinals (0-based, in emission order) of the tables that repeat their header row
+        // (see RepeatHeaderRows).
+        var repeatHeaderRows = new HashSet<int>();
+        var bodyTables = new BodyTableCounter();
 
         // A Rapport SECTION starts at a table carrying a headline (Title) and
         // runs to the next such table, or to the end (#1276: one table per eForm,
@@ -278,7 +291,7 @@ public class ComplianceExportWordWriter(
             if (!string.IsNullOrEmpty(table.Title) && section.Count > 0)
             {
                 var appendixEmitted = await AppendAppendixBlocks(
-                    body, section, keepWithNext, core, basePicturePath, s3Enabled);
+                    body, section, keepWithNext, core, basePicturePath, s3Enabled, bodyTables);
                 if (appendixEmitted) pageBreak = PageBreakBefore;
                 section.Clear();
             }
@@ -335,6 +348,8 @@ public class ComplianceExportWordWriter(
 
             // A CsvOnly column (Rapport's Delrapport, #1192) is skipped by INDEX
             // for both the header and the cells, so the two cannot drift apart.
+            // Every body table must go through the counter (the appendix grids too).
+            var tableOrdinal = bodyTables.Count++;
             body.Append(@"<table width=""100%"" border=""1"">");
             body.Append(@"<tr style='background-color:#f5f5f5;font-weight:bold;font-size:7pt;'>");
             foreach (var column in table.Columns)
@@ -344,6 +359,8 @@ public class ComplianceExportWordWriter(
             }
 
             body.Append(@"</tr>");
+            // HtmlToOpenXml 3.5.0 has no <thead> to w:tblHeader mapping: set after the conversion, by ordinal.
+            if (table.RepeatHeaderRow) repeatHeaderRows.Add(tableOrdinal);
 
             foreach (var row in table.Rows)
             {
@@ -374,7 +391,7 @@ public class ComplianceExportWordWriter(
             body.Append(@"<br/>");
         }
 
-        await AppendAppendixBlocks(body, section, keepWithNext, core, basePicturePath, s3Enabled);
+        await AppendAppendixBlocks(body, section, keepWithNext, core, basePicturePath, s3Enabled, bodyTables);
 
         // The document-wide image ceiling, stated in the same (embedded/requested)
         // idiom a block caption uses for the per-case cap — a report that quietly
@@ -398,6 +415,7 @@ public class ComplianceExportWordWriter(
         // AFTER the conversion, because the thing being fixed is what the
         // converter produced.
         KeepCaptionsWithTheirGrid(docxStream, keepWithNext);
+        RepeatHeaderRows(docxStream, repeatHeaderRows);
 
         docxStream.Position = 0;
         return docxStream;
@@ -479,6 +497,57 @@ public class ComplianceExportWordWriter(
     }
 
     /// <summary>
+    /// Counts the tables written into the HTML body, in emission order: HtmlToOpenXml writes them into the
+    /// document in that order, so the count before a table is its body-level ordinal.
+    /// </summary>
+    private sealed class BodyTableCounter
+    {
+        public int Count;
+    }
+
+    /// <summary>
+    /// Sets <c>w:tblHeader</c> on the first row of the body-level tables at the given ordinals (0-based, in
+    /// body order), so Word and LibreOffice repeat it on each page the table spans. Runs only when a table
+    /// asked for it.
+    /// </summary>
+    private static void RepeatHeaderRows(MemoryStream docxStream, ISet<int> ordinals)
+    {
+        if (ordinals.Count == 0) return;
+
+        using (var word = WordprocessingDocument.Open(docxStream, true))
+        {
+            var mainPart = word.MainDocumentPart;
+            var docBody = mainPart?.Document?.Body;
+            if (docBody == null) return;
+
+            var ordinal = -1;
+            foreach (var table in docBody.Elements<W.Table>())
+            {
+                ordinal++;
+                if (!ordinals.Contains(ordinal)) continue;
+                var firstRow = table.Elements<W.TableRow>().FirstOrDefault();
+                if (firstRow == null) continue;
+
+                var properties = firstRow.GetFirstChild<W.TableRowProperties>();
+                if (properties == null)
+                {
+                    properties = new W.TableRowProperties();
+                    // w:tr holds an optional w:tblPrEx first, then w:trPr, then the cells.
+                    var exceptions = firstRow.GetFirstChild<W.TablePropertyExceptions>();
+                    if (exceptions != null) firstRow.InsertAfter(properties, exceptions);
+                    else firstRow.InsertAt(properties, 0);
+                }
+
+                if (properties.GetFirstChild<W.TableHeader>() == null) properties.Append(new W.TableHeader());
+            }
+
+            mainPart.Document.Save();
+        }
+
+        docxStream.Position = 0;
+    }
+
+    /// <summary>
     /// Turns the template's A4-portrait, footer-only shell into the mock-ups' A4
     /// landscape page with a repeated filter header and a <c>Microting … p. n/N</c>
     /// footer (#1189). Opens and saves the package on <paramref name="docxStream"/>
@@ -493,6 +562,7 @@ public class ComplianceExportWordWriter(
     /// </summary>
     private void ApplyPageShell(MemoryStream docxStream, ComplianceExportDocument document)
     {
+        var portrait = document.Orientation == ComplianceExportOrientation.Portrait;
         using (var word = WordprocessingDocument.Open(docxStream, true))
         {
             var mainPart = word.MainDocumentPart
@@ -515,9 +585,18 @@ public class ComplianceExportWordWriter(
                 sectPr.Append(pageSize);
             }
 
-            pageSize.Width = PageWidthTwips;
-            pageSize.Height = PageHeightTwips;
-            pageSize.Orient = W.PageOrientationValues.Landscape;
+            if (portrait)
+            {
+                pageSize.Width = PortraitPageWidthTwips;
+                pageSize.Height = PortraitPageHeightTwips;
+                pageSize.Orient = null;
+            }
+            else
+            {
+                pageSize.Width = PageWidthTwips;
+                pageSize.Height = PageHeightTwips;
+                pageSize.Orient = W.PageOrientationValues.Landscape;
+            }
 
             // --- header: Ejendom / Kalender / Periode on every page ---
             var headerPart = mainPart.AddNewPart<HeaderPart>();
@@ -556,7 +635,7 @@ public class ComplianceExportWordWriter(
                 }, 1);
             }
 
-            footerPart.Footer = BuildFooter();
+            footerPart.Footer = BuildFooter(portrait ? PortraitFooterRightTabTwips : FooterRightTabTwips);
             footerPart.Footer.Save();
 
             mainPart.Document.Save();
@@ -577,6 +656,20 @@ public class ComplianceExportWordWriter(
     /// </summary>
     private W.Header BuildHeader(ComplianceExportDocument document)
     {
+        // Custom lines replace both of today's lines: one paragraph each, the first bold.
+        if (document.HeaderLines is { Count: > 0 })
+        {
+            var custom = new W.Header();
+            for (var i = 0; i < document.HeaderLines.Count; i++)
+            {
+                var line = HeaderParagraph();
+                line.Append(ShellRun(document.HeaderLines[i], bold: i == 0));
+                custom.Append(line);
+            }
+
+            return custom;
+        }
+
         var allLabel = localizationService.GetString("All");
         string OrAll(string label) => string.IsNullOrWhiteSpace(label) ? allLabel : label;
 
@@ -609,10 +702,10 @@ public class ComplianceExportWordWriter(
     /// is built. The cached results (<c>1</c>) are placeholders the renderer
     /// recomputes.
     /// </summary>
-    private static W.Footer BuildFooter()
+    private static W.Footer BuildFooter(int rightTabTwips)
     {
         var paragraph = new W.Paragraph(new W.ParagraphProperties(
-            new W.Tabs(new W.TabStop { Val = W.TabStopValues.Right, Position = FooterRightTabTwips }),
+            new W.Tabs(new W.TabStop { Val = W.TabStopValues.Right, Position = rightTabTwips }),
             new W.SpacingBetweenLines { Before = "0", After = "0" }));
 
         paragraph.Append(ShellRun(FooterBrand));
@@ -661,7 +754,8 @@ public class ComplianceExportWordWriter(
     /// to start a new page of its own.
     /// </summary>
     private async Task<bool> AppendAppendixBlocks(StringBuilder body, IEnumerable<ComplianceExportTable> tables,
-        ISet<string> keepWithNext, Core core, string basePicturePath, bool s3Enabled)
+        ISet<string> keepWithNext, Core core, string basePicturePath, bool s3Enabled,
+        BodyTableCounter bodyTables)
     {
         var emitted = false;
         foreach (var table in tables)
@@ -695,6 +789,7 @@ public class ComplianceExportWordWriter(
                 // borders), whereas style="border:none" emits w:tblBorders /
                 // w:tcBorders with val="none" — and the table-level ones carry no
                 // insideH/insideV, so the cells need their own.
+                bodyTables.Count++; // Every body table must go through the counter.
                 body.Append(@"<table width=""100%"" style=""border:none;"">");
                 for (var i = 0; i < imageCount; i += AppendixImagesPerRow)
                 {

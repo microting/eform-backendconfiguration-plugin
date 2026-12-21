@@ -119,6 +119,25 @@ public class ComplianceExportDocument
     /// </para>
     /// </summary>
     public int AppendixImagesRequested { get; set; }
+
+    /// <summary>
+    /// The page orientation Word/PDF write. Landscape (the default) is the A4 landscape page every export
+    /// has today; Portrait is the template's own A4 portrait. CSV ignores it.
+    /// </summary>
+    public ComplianceExportOrientation Orientation { get; set; } = ComplianceExportOrientation.Landscape;
+
+    /// <summary>
+    /// Replaces the page header's Ejendom / Kalender / Periode and Medarbejdere lines when set: one header
+    /// paragraph per entry, the first bold. Null (the default) or empty keeps today's header. CSV ignores it.
+    /// </summary>
+    public List<string>? HeaderLines { get; set; }
+}
+
+/// <summary>The page orientation of a Word/PDF export. The default, Landscape, is today's.</summary>
+public enum ComplianceExportOrientation
+{
+    Landscape = 0,
+    Portrait = 1
 }
 
 /// <summary>
@@ -201,6 +220,12 @@ public class ComplianceExportTable
     /// out of the file — so the flat CSV keeps one row per outbreak.
     /// </summary>
     public bool PdfOnly { get; set; }
+
+    /// <summary>
+    /// True when Word/PDF must repeat this table's first row at the top of every page it spans
+    /// (<c>w:tblHeader</c>). Default false: no table repeats its header today.
+    /// </summary>
+    public bool RepeatHeaderRow { get; set; }
 
     /// <summary>
     /// A paragraph Word/PDF print under <see cref="Title"/> and above
