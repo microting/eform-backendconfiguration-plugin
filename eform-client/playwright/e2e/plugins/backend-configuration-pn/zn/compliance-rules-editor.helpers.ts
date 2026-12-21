@@ -1,6 +1,6 @@
 /**
  * Shared by the compliance-rules-editor spec (shard zn): a template made through the page, fields of the three types
- * part 4b added (Underskrift, SOP (PDF), Infotekst), the SOP upload and the rule's "Gruppe" and "Haster". Every wait is
+ * part 4b added (Underskrift, SOP (PDF), Infotekst), the SOP choice and the rule's "Gruppe" and "Haster". Every wait is
  * bounded (wait-helpers.ts) and every call the page makes is awaited through waitForApiResponse (plugin CLAUDE.md,
  * "Playwright tests fail fast"). Labels are the Danish UI texts (i18n/da.ts); the expected values are written out.
  */
@@ -33,11 +33,10 @@ export interface SavedField {
   rules: SavedRule[];
   sop?: { fileName: string } | null;
 }
-export interface SavedSop {
-  fileName: string;
-}
 
-export const SOP_FILE_NAME = 'sop.pdf';
+/** What the field editor shows for the refusal: the host's interceptor drops the 400's body (COMPLIANCE_GENERIC_ERROR). */
+export const SOP_REFUSED_UI_TEXT = 'Ændringen blev ikke gemt';
+export const SOP_NONE_TEXT = 'Ingen PDF vedhæftet';
 
 /** Creates a template through "+ Ny tjekliste" on the open "Skabeloner" page; returns its id, with the editor open. */
 export async function createTemplateViaPage(page: Page, name: string): Promise<number> {
@@ -83,17 +82,14 @@ export async function setMatCheckbox(checkbox: Locator, on: boolean): Promise<vo
 }
 
 /**
- * "Vælg PDF" without the file dialog: the hidden input takes the file. The upload and the preview the editor redraws
- * after it are both awaited; returns the upload's model.
+ * "Vælg PDF" without the file dialog: the hidden input takes the file. CI's plugin stack has no file storage, so the
+ * server refuses the upload by design with a 400 ("Filer kan ikke gemmes på denne installation"); the host's
+ * interceptor drops that body, so the editor shows only the generic "Ændringen blev ikke gemt". Returns the status. No preview is awaited: the editor redraws it only after a successful upload.
  */
-export async function uploadSop(page: Page, templateId: number, fieldId: number, index: number): Promise<SavedSop> {
+export async function chooseSopRefused(page: Page, templateId: number, fieldId: number, index: number): Promise<number> {
   const sopPath = `${TEMPLATES_API}/${templateId}/fields/${fieldId}/sop`;
   const upload = waitForApiResponse(page, `POST ${sopPath}`, r => isApi(r, 'POST', sopPath), SLOW_API_TIMEOUT);
-  const preview = waitForApiResponse(page, `GET compliance-module/templates/${templateId}/preview after the upload`,
-    r => isApi(r, 'GET', `${TEMPLATES_API}/${templateId}/preview`), SLOW_API_TIMEOUT);
-  ignoreUnhandledRejections(upload, preview);
+  ignoreUnhandledRejections(upload);
   await page.locator(`#complianceField-${index}SopInput`).setInputFiles(SOP_FIXTURE, { timeout: UI_TIMEOUT });
-  const model = (await okBody(await upload, 'uploading the SOP')).model;
-  await okBody(await preview, 'the preview after the SOP upload');
-  return model;
+  return (await upload).status();
 }

@@ -21,17 +21,18 @@ import {
   RULES_TEXT,
   SavedField,
   SavedRule,
-  SOP_FILE_NAME,
+  SOP_NONE_TEXT,
+  SOP_REFUSED_UI_TEXT,
   addTypedField,
+  chooseSopRefused,
   createTemplateViaPage,
   expandField,
   setMatCheckbox,
-  uploadSop,
 } from './compliance-rules-editor.helpers';
 
 /**
  * Part 4b of the Compliance module switched ON (shard zn): the template editor's new field types (Underskrift,
- * SOP (PDF), Infotekst), the SOP upload, and the "Opret opfølgning" rule's "Gruppe" and "Haster".
+ * SOP (PDF), Infotekst), the SOP refusal (CI has no file storage), and the "Opret opfølgning" rule's "Gruppe" and "Haster".
  *
  * Setup turns the switch on through the API as the first user and seeds a property with a worker group and a live
  * worker through the pages (so "Gruppe" lists a group with members). No rollout is needed: the rule stores the group's
@@ -130,28 +131,29 @@ test.describe('The template editor: field types, SOP and rule options, switched 
       const sopFieldId: number = saved.fields[1].fieldId;
       expect(sopFieldId, 'the SOP field has an id once saved').toBeGreaterThan(0);
 
-      // Attach the PDF.
+      // The PDF is refused (CI has no file storage): the error line says so and the field stays without a PDF.
       await expandField(page, 1);
-      await expect(page.locator('#complianceField-1SopNone'), 'no PDF yet').toBeVisible({ timeout: UI_TIMEOUT });
-      const uploaded = await uploadSop(page, templateId, sopFieldId, 1);
-      expect(uploaded.fileName, 'the upload answers with the file name').toBe(SOP_FILE_NAME);
-      await expect(page.locator('#complianceField-1SopFile'), 'the editor shows the file')
-        .toHaveText(SOP_FILE_NAME, { timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceField-1SopNone'), 'no PDF yet').toHaveText(SOP_NONE_TEXT,
+        { timeout: UI_TIMEOUT });
+      expect(await chooseSopRefused(page, templateId, sopFieldId, 1), 'the upload is refused').toBe(400);
+      await expect(page.locator('#complianceField-1SopError'), 'the refusal is shown in the SOP error line')
+        .toContainText(SOP_REFUSED_UI_TEXT, { timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceField-1SopNone'), 'still no PDF').toHaveText(SOP_NONE_TEXT,
+        { timeout: UI_TIMEOUT });
 
-      // A reload keeps all three, and the file.
+      // A reload keeps all three fields and still no file.
       const reloaded = await openTemplateEditor(page, templateId);
-      expect(reloaded.fields.map((f: SavedField) => f.fieldType), 'the types after reload')
-        .toEqual(NEW_FIELD_TYPES);
+      expect(reloaded.fields.map((f: SavedField) => f.fieldType), 'the types after reload').toEqual(NEW_FIELD_TYPES);
       expect(reloaded.fields[0].required, 'still required after reload').toBe(true);
-      expect(reloaded.fields[1].sop?.fileName, 'the SOP file after reload').toBe(SOP_FILE_NAME);
+      expect(reloaded.fields[1].sop ?? null, 'no SOP after reload').toBeNull();
 
       await expandField(page, 0);
       await expect(page.locator('#complianceField-0Required input[type="checkbox"]'), 'the Underskrift is shown required')
         .toBeChecked({ timeout: UI_TIMEOUT });
       await expect(page.locator('#complianceField-0Label')).toHaveValue(labels.signature, { timeout: UI_TIMEOUT });
       await expandField(page, 1);
-      await expect(page.locator('#complianceField-1SopFile'), 'the SOP file is shown after reload')
-        .toHaveText(SOP_FILE_NAME, { timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceField-1SopNone'), 'still no PDF after reload')
+        .toHaveText(SOP_NONE_TEXT, { timeout: UI_TIMEOUT });
       await expandField(page, 2);
       await expect(page.locator('#complianceField-2Label')).toHaveValue(labels.info, { timeout: UI_TIMEOUT });
     });
