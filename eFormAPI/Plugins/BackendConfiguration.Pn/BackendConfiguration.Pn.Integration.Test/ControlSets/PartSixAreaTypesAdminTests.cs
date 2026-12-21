@@ -7,6 +7,7 @@ using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceLocations;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.SharedAreas;
+using BackendConfiguration.Pn.Services.TailBite;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -39,7 +40,8 @@ public class PartSixAreaTypesAdminTests : AreaTypesTestBase
         ("Update", "PUT", "area-types/{id:int}"),
         ("Close", "PUT", "area-types/{id:int}/close"),
         ("Reopen", "PUT", "area-types/{id:int}/reopen"),
-        ("Delete", "DELETE", "area-types/{id:int}")
+        ("Delete", "DELETE", "area-types/{id:int}"),
+        ("SetLocationType", "PUT", "shared-locations/{id:int}/type")
     ];
 
     private static MethodInfo ActionOf(string name) =>
@@ -139,6 +141,9 @@ public class PartSixAreaTypesAdminTests : AreaTypesTestBase
         services.AddSingleton(Substitute.For<IBackendConfigurationLocalizationService>());
         services.AddSingleton(Substitute.For<IUserService>());
         AreaTypesRegistrations.Add(services);
+        services.AddTransient<ITailBiteAreaGuard, TailBiteAreaGuard>();
+        services.AddTransient<ITailBitePropertyLock, TailBitePropertyLock>();
+        services.AddTransient<SharedLocationService>();
         services.AddScoped<ComplianceModuleFilter>();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -162,6 +167,8 @@ public class PartSixAreaTypesAdminTests : AreaTypesTestBase
                             ? new AreaTypeCreateModel { Name = "Klimastald", Kind = PropertyLocationKind.Stable }
                         : p.ParameterType == typeof(AreaTypeUpdateModel)
                             ? new AreaTypeUpdateModel { Name = "Omdøbt" }
+                        : p.ParameterType == typeof(SharedLocationService)
+                            ? scope.ServiceProvider.GetRequiredService<SharedLocationService>()
                         : (object?)Activator.CreateInstance(p.ParameterType))
                     .ToArray();
                 if (action.Invoke(controller, arguments) is Task task)

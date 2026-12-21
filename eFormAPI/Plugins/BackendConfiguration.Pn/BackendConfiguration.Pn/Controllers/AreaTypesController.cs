@@ -53,6 +53,12 @@ public class AreaTypesController(
     public Task<OperationResult> Delete(int id) =>
         RunRefusals(() => areaTypes.DeleteAsync(id, HttpContext.RequestAborted));
 
+    /// <summary>Gives a shared area one of the types, or none (null). Its modules, name and place stay as they are.</summary>
+    [HttpPut("shared-locations/{id:int}/type")]
+    public Task<OperationResult> SetLocationType(int id, [FromBody] SharedLocationTypeModel? model,
+        [FromServices] SharedLocationService shared) =>
+        RunRefusals(() => shared.SetTypeAsync(id, ComplianceModuleResponses.Required(model), HttpContext.RequestAborted));
+
     private Task<OperationResult> RunRefusals(Func<Task<OperationResult>> action) =>
         RunRefusals(action, message => new OperationResult(false, message));
 
