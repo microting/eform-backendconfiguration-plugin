@@ -61,10 +61,11 @@ public sealed class ControlRuleRunner(
                 return;
             }
 
-            await RunSwitchedOnAsync(run, ct).ConfigureAwait(false);
+            var isControlCase = await RunSwitchedOnAsync(run, ct).ConfigureAwait(false);
 
-            // Step 4: also when this run added nothing, so a replay or an office repeat finishes what a crash left.
-            if (consequences != null)
+            // Step 4: also when this run added nothing, so a replay or an office repeat finishes what a crash left;
+            // only for a control case, so an ordinary completion never reads the part-4 tables.
+            if (isControlCase && consequences != null)
             {
                 await consequences.FinishAsync(run.CaseId, CancellationToken.None).ConfigureAwait(false);
             }
@@ -92,7 +93,11 @@ public sealed class ControlRuleRunner(
         }
     }
 
-    private async Task RunSwitchedOnAsync(ControlRuleRun run, CancellationToken ct)
+    /// <summary>
+    /// Writes the run's missing hits. True for a control case (a control form whose round has a control link), the
+    /// only case whose hits are read or written; false for anything else, which touches no part-4 table.
+    /// </summary>
+    private async Task<bool> RunSwitchedOnAsync(ControlRuleRun run, CancellationToken ct)
     {
         var compliance = await dbContext.Compliances.AsNoTracking()
             .Where(x => x.Id == run.ComplianceId)
@@ -100,7 +105,7 @@ public sealed class ControlRuleRunner(
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (compliance == null)
         {
-            return;
+            return false;
         }
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
@@ -111,7 +116,7 @@ public sealed class ControlRuleRunner(
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (sdkCase?.CheckListId is not { } formId)
         {
-            return;
+            return false;
         }
 
         var root = await sdk.CheckLists.AsNoTracking()
@@ -120,7 +125,7 @@ public sealed class ControlRuleRunner(
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (!await controlFormFields.IsControlFormAsync(root, ct).ConfigureAwait(false))
         {
-            return;
+            return false;
         }
 
         // The control of the round's planning: live first, then the latest generation.
@@ -133,7 +138,7 @@ public sealed class ControlRuleRunner(
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (linkId == 0)
         {
-            return;
+            return false;
         }
 
         // A field left out of the round has no answer, and is not "unchecked" either: it fires nothing.
@@ -150,7 +155,7 @@ public sealed class ControlRuleRunner(
         var ruleFields = facts.Values.Where(x => x.Rules.Count > 0).OrderBy(x => x.FieldId).ToList();
         if (ruleFields.Count == 0)
         {
-            return;
+            return true;
         }
 
         var answers = await AnswersAsync(sdk, run.CaseId, ruleFields.Select(x => x.FieldId).ToList(), ct)
@@ -165,7 +170,7 @@ public sealed class ControlRuleRunner(
         var fired = ControlRuleEvaluator.Evaluate(ruleFields.Select(ToRuleField).ToList(), answers, evidence);
         if (fired.Count == 0)
         {
-            return;
+            return true;
         }
 
         var recorded = (await dbContext.ControlRuleHits.AsNoTracking()
@@ -177,7 +182,7 @@ public sealed class ControlRuleRunner(
         var owed = fired.Where(x => !recorded.Contains((x.FieldId, x.RuleId))).ToList();
         if (owed.Count == 0)
         {
-            return;
+            return true;
         }
 
         var optionTexts = await OptionTextsAsync(sdk,
@@ -199,6 +204,8 @@ public sealed class ControlRuleRunner(
                 Text = AnswerText(facts[rule.FieldId], answers.GetValueOrDefault(rule.FieldId), optionTexts)
             }).ConfigureAwait(false);
         }
+
+        return true;
     }
 
     /// <summary>One hit; one another request inserted first is skipped and leaves the shared context.</summary>
