@@ -35,6 +35,29 @@ internal static class ComplianceModuleResponses
         }
     }
 
+    /// <summary>
+    /// As <see cref="RunAsync{TResult}"/>, but a refusal answers HTTP 200 with the failure result: the host's
+    /// HttpErrorInterceptor drops the body of a 400 or 409, so the screen could not show the reason.
+    /// </summary>
+    internal static async Task<TResult> RunRefusalsAsResultAsync<TResult>(
+        IBackendConfigurationLocalizationService localization, Func<Task<TResult>> action,
+        Func<string, TResult> failure)
+    {
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        catch (ComplianceRequestException e)
+        {
+            return failure(string.Join(" ", e.ErrorKeys.Select(localization.GetString)));
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            return failure(localization.GetString(ComplianceTemplateErrors.UnexpectedError));
+        }
+    }
+
     /// <summary>A missing or unreadable JSON body binds to null (no [ApiController]): 400.</summary>
     internal static TBody Required<TBody>(TBody? body) where TBody : class =>
         body ?? throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.RequestBodyRequired);

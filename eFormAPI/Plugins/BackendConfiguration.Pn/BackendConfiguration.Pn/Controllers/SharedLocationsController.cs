@@ -12,7 +12,7 @@ using Services.SharedAreas;
 
 /// <summary>
 /// "Bruges i" in "Områder": which modules use a shared area. The tree, create, rename, move and delete stay on
-/// <see cref="ComplianceLocationsController"/>'s routes. Admin only; 404 while the module is off.
+/// <see cref="ComplianceLocationsController"/>'s routes. Admin only; 404 while the module is off. A refused change answers HTTP 200 with a failure result, so the host keeps the message.
 /// </summary>
 [Authorize(Roles = EformRole.Admin)]
 [ServiceFilter(typeof(ComplianceModuleFilter))]
@@ -23,7 +23,7 @@ public class SharedLocationsController(
 {
     [HttpPut("shared-locations/{id:int}/modules")]
     public Task<OperationResult> SetModules(int id, [FromBody] SharedLocationModulesModel? model) =>
-        ComplianceModuleResponses.RunAsync(this, localization,
+        ComplianceModuleResponses.RunRefusalsAsResultAsync(localization,
             () => shared.SetModulesAsync(id, ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
             message => new OperationResult(false, message));
 }

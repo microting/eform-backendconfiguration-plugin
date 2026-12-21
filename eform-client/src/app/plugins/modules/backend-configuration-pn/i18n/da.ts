@@ -1842,6 +1842,7 @@ export const da = {
   'Compliance module: Unchanged': 'Uændret',
   'Compliance module: Worker group': 'Arbejdsgruppe',
   'Compliance module: Areas': 'Områder',
+  'Compliance module: Used in': 'Bruges i',
   'Compliance module: Stable': 'Stald',
   'Compliance module: Room': 'Rum',
   'Compliance module: Outdoor': 'Udendørs',

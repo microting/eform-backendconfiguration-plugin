@@ -738,6 +738,27 @@ public class SharedLocationServiceTests : SharedAreasTestBase
         Assert.That(Flatten(await TreeAsync()), Is.Empty);
     }
 
+    [Test]
+    public async Task SetModules_Refusal_AnswersHttp200WithTheMessage()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var area = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C);
+        var localization = Substitute.For<IBackendConfigurationLocalizationService>();
+        localization.GetString(Arg.Any<string>()).Returns(x => "msg:" + x.Arg<string>());
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var controller = new SharedLocationsController(Service(db), localization)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var refused = await controller.SetModules(area, new SharedLocationModulesModel { Modules = [] });
+
+        Assert.That(refused.Success, Is.False);
+        Assert.That(refused.Message, Is.Not.Empty);
+        Assert.That(controller.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK),
+            "the host drops the body of a 400 or 409");
+    }
+
     // ------------------------------------------------------------------ part 3's request shapes
 
     [Test]

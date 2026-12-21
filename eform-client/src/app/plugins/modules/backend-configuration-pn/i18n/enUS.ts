@@ -1944,6 +1944,7 @@ export const enUS= {
   'Compliance module: Unchanged': 'Unchanged',
   'Compliance module: Worker group': 'Worker group',
   'Compliance module: Areas': 'Areas',
+  'Compliance module: Used in': 'Used in',
   'Compliance module: Stable': 'Stable',
   'Compliance module: Room': 'Room',
   'Compliance module: Outdoor': 'Outdoor',

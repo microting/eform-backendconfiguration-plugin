@@ -1860,6 +1860,7 @@ export const deDE = {
   'Compliance module: Unchanged': 'Unverändert',
   'Compliance module: Worker group': 'Arbeitsgruppe',
   'Compliance module: Areas': 'Bereiche',
+  'Compliance module: Used in': 'Verwendet in',
   'Compliance module: Stable': 'Stall',
   'Compliance module: Room': 'Raum',
   'Compliance module: Outdoor': 'Außen',

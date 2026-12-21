@@ -85,6 +85,13 @@
 
     <div class="table-scroll">
       <table class="table" id="complianceLocationsTable">
+        <thead>
+          <tr>
+            <th>{{ 'Compliance module: Areas' | translate }}</th>
+            <th id="complianceLocationModulesHeader">{{ 'Compliance module: Used in' | translate }}</th>
+            <th></th>
+          </tr>
+        </thead>
         <tbody>
           @for (row of rows; track row.location.id) {
             <tr [attr.data-location-id]="row.location.id" [attr.data-depth]="row.depth">
@@ -96,6 +103,23 @@
                          (keydown.escape)="editingId = null">
                 } @else {
                   <b class="location-name ml-2">{{ row.location.name }}</b>
+                }
+              </td>
+              <td class="location-modules">
+                @let boxes = boxesOf(row.location);
+                @if (row.location.allowedModules) {
+                  @for (box of boxes; track box.module) {
+                    <label class="d-flex align-items-center gap-12">
+                      <input type="checkbox" [id]="'complianceLocationModule-' + row.location.id + '-' + box.module"
+                             [checked]="box.checked" [disabled]="box.disabled || savingModules"
+                             (change)="toggleModule(row.location, box, $any($event.target))">
+                      {{ box.nameKey | translate }}
+                    </label>
+                  }
+                } @else {
+                  <span class="helper-text location-modules-text">
+                    @for (box of boxes; track box.module; let last = $last) {{{ box.nameKey | translate }}@if (!last) {, }}
+                  </span>
                 }
               </td>
               <td class="actions-cell">
@@ -123,7 +147,7 @@
             </tr>
           } @empty {
             @if (loaded) {
-              <tr><td colspan="2" class="helper-text">{{ 'Compliance module: No places yet' | translate }}</td></tr>
+              <tr><td colspan="3" class="helper-text">{{ 'Compliance module: No places yet' | translate }}</td></tr>
             }
           }
         </tbody>

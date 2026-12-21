@@ -1563,6 +1563,7 @@ export const ukUA = {
   'Compliance module: Unchanged': 'Без змін',
   'Compliance module: Worker group': 'Робоча група',
   'Compliance module: Areas': 'Ділянки',
+  'Compliance module: Used in': 'Використовується в',
   'Compliance module: Stable': 'Хлів',
   'Compliance module: Room': 'Приміщення',
   'Compliance module: Outdoor': 'Надворі',
