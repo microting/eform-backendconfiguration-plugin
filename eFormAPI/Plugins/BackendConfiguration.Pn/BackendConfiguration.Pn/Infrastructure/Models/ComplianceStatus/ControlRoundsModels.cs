@@ -41,7 +41,7 @@ public sealed class ControlRoundModel
     public string? RegisteredByName { get; init; }
     public List<ControlRoundDeviationModel> Deviations { get; init; } = [];
 
-    /// <summary>"påmindelse &lt;dato&gt;". Always null in release 4a.</summary>
+    /// <summary>"påmindelse &lt;dato&gt;": the earliest reminder day of the round's reminder rules (part 4b).</summary>
     public DateTime? RemindOn { get; init; }
 
     /// <summary>The red "Ikke udført" chip may open "Udfør fra kontoret".</summary>

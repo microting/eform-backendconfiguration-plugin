@@ -94,11 +94,12 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
     /// contexts; it lives until the test ends. <paramref name="pluginDbContext"/> replaces the service's own plugin
     /// context (a fixture that makes its reads fail). The rule run (part 4b) is the scope's own, sharing the
     /// service's plugin context as in a request, unless <paramref name="controlRuleRunner"/> replaces it;
-    /// <paramref name="logger"/> replaces the service's logger.
+    /// <paramref name="logger"/> replaces the service's logger. With <paramref name="ruleConsequences"/> false the
+    /// scope's rule run writes hits only and makes no follow-ups or reminders (Task 6's scope).
     /// </summary>
     protected async Task<EventsGrpcService> EventsSutAsync(int sdkSiteId,
         BackendConfigurationPnDbContext? pluginDbContext = null, IControlRuleRunner? controlRuleRunner = null,
-        ILogger<EventsGrpcService>? logger = null)
+        ILogger<EventsGrpcService>? logger = null, bool ruleConsequences = true)
     {
         var sp = await NewSutScopeAsync();
         var settings = Substitute.For<IPluginDbOptions<BackendConfigurationBaseSettings>>();
@@ -119,7 +120,11 @@ public abstract partial class ControlFollowUpTestBase : ComplianceStatusTestBase
             appSettings: settings,
             roundFieldsService: sp.GetRequiredService<IRoundFieldsService>(),
             controlFormFields: sp.GetRequiredService<IControlFormFields>(),
-            controlRuleRunner: controlRuleRunner ?? sp.GetRequiredService<IControlRuleRunner>())
+            controlRuleRunner: controlRuleRunner ?? (ruleConsequences
+                ? sp.GetRequiredService<IControlRuleRunner>()
+                : new ControlRuleRunner(sp.GetRequiredService<BackendConfigurationPnDbContext>(),
+                    sp.GetRequiredService<IEFormCoreService>(), sp.GetRequiredService<IControlFormFields>(),
+                    sp.GetRequiredService<ILogger<ControlRuleRunner>>())))
         {
             PutFileToS3StorageAsync = (_, _, _) => Task.CompletedTask
         };

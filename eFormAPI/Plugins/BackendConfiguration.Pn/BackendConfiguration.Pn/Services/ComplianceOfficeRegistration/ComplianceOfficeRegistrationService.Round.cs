@@ -55,24 +55,10 @@ internal sealed partial class ComplianceOfficeRegistrationService
             : await dbContext.AreaRulePlannings.AsNoTracking()
                 .Where(x => x.Id == link.AreaRulePlanningId && x.WorkflowState != Removed)
                 .Select(x => (bool?)x.Status).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var name = await ControlNameAsync(link, await ControlNaming.DanishLanguageIdAsync(sdk, ct).ConfigureAwait(false),
-            ct).ConfigureAwait(false);
+        var danishId = await ControlNaming.DanishLanguageIdAsync(sdk, ct).ConfigureAwait(false);
+        var name = await ControlNaming.NameAsync(dbContext, link, danishId, ct).ConfigureAwait(false);
         return new OfficeRound(link, propertyName, name,
             ControlEffectiveStateReader.Read(link.State, taskActive, link.AreaRulePlanningId != 0));
-    }
-
-    /// <summary>The control's name as the Status tab names it (<see cref="ControlNaming.Pick"/>).</summary>
-    private async Task<string> ControlNameAsync(ControlTaskLink link, int danishId, CancellationToken ct)
-    {
-        var taskName = link.AreaRulePlanningId == 0
-            ? null
-            : await (from task in dbContext.AreaRulePlannings.AsNoTracking()
-                     join text in dbContext.AreaRuleTranslations.AsNoTracking() on task.AreaRuleId equals text.AreaRuleId
-                     where task.Id == link.AreaRulePlanningId && task.WorkflowState != Removed
-                           && text.LanguageId == danishId && text.WorkflowState != Removed
-                     select text.Name)
-                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return ControlNaming.Pick(taskName, link.WrittenName);
     }
 
     private Task<bool> RegisteredAsync(int caseId, CancellationToken ct) =>

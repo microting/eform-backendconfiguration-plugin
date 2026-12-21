@@ -208,17 +208,24 @@ internal sealed class ComplianceStatusService(
                         : null,
                     RegisteredByOffice = registrar != null,
                     RegisteredByName = registrar,
-                    Deviations = roundHits.Select(hit => new ControlRoundDeviationModel
-                    {
-                        FieldId = hit.FieldId,
-                        FieldLabel = labels.GetValueOrDefault(hit.FieldId, ""),
-                        Text = hit.Text,
-                        AdhocTaskId = hit.AdhocTaskId,
-                        Open = hit.AdhocTaskId is { } task && openTaskIds.Contains(task)
-                    }).ToList(),
-                    RemindOn = null,
+                    // A deviation is a follow-up hit (the office's, or a rule's); the other rule hits are not.
+                    Deviations = roundHits.Where(hit => hit.Action == FieldRuleAction.CreateFollowUp)
+                        .Select(hit => new ControlRoundDeviationModel
+                        {
+                            FieldId = hit.FieldId,
+                            FieldLabel = labels.GetValueOrDefault(hit.FieldId, ""),
+                            Text = hit.Text,
+                            AdhocTaskId = hit.AdhocTaskId,
+                            Open = hit.AdhocTaskId is { } task && openTaskIds.Contains(task)
+                        }).ToList(),
+                    // "påmindelse <dato>": the earliest reminder day of the round's reminder rules.
+                    RemindOn = roundHits.Where(hit => hit.Action == FieldRuleAction.SendReminder)
+                        .Min(hit => hit.RemindOn),
                     // Only a registered round: the retry is the registration's repeat (RegisteredByName is never null).
-                    FollowUpsPending = registrar != null && roundHits.Any(ControlFollowUpRules.IsOwed),
+                    // A round the app completed too (part 4b) owes none of the office's own deviation follow-ups (the
+                    // repeat makes none); an office rule's follow-up it still owes.
+                    FollowUpsPending = registrar != null && roundHits.Any(hit => ControlFollowUpRules.IsOwed(hit)
+                        && (hit.FieldRuleId > 0 || !roundHits.Any(ControlFollowUpRules.IsAppRuled))),
                     CanRegister = due && !round.Done && MayRegister(state, round.MicrotingSdkCaseId > 0,
                         !round.ComplianceRemoved, round.Deadline, today)
                 };

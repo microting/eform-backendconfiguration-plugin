@@ -35,7 +35,9 @@ public sealed class ControlRuleRunner(
     BackendConfigurationPnDbContext dbContext,
     IEFormCoreService coreHelper,
     IControlFormFields controlFormFields,
-    ILogger<ControlRuleRunner> logger) : IControlRuleRunner
+    ILogger<ControlRuleRunner> logger,
+    // Part 4b, step 4: the follow-ups and reminders of the case's hits. Null (fixtures only) writes the hits only.
+    IControlRuleConsequences? consequences = null) : IControlRuleRunner
 {
     /// <summary>The width of <see cref="ControlRuleHit.Text"/>.</summary>
     internal const int TextLength = 1000;
@@ -60,6 +62,12 @@ public sealed class ControlRuleRunner(
             }
 
             await RunSwitchedOnAsync(run, ct).ConfigureAwait(false);
+
+            // Step 4: also when this run added nothing, so a replay or an office repeat finishes what a crash left.
+            if (consequences != null)
+            {
+                await consequences.FinishAsync(run.CaseId, CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -150,8 +158,10 @@ public sealed class ControlRuleRunner(
         var comment = run.Source == ControlHitSource.Office
             ? run.OfficeNote
             : EventsGrpcService.CommentTextOf(sdkCase.Custom);
-        var evidence = new RuleEvidence(await HasPhotoAsync(sdk, run.CaseId, roundFieldIds, ct).ConfigureAwait(false),
-            !string.IsNullOrWhiteSpace(comment));
+        // The office uploads no photo: a RequirePhoto hit of an office registration is always EvidenceMissing.
+        var hasPhoto = run.Source != ControlHitSource.Office
+                       && await HasPhotoAsync(sdk, run.CaseId, roundFieldIds, ct).ConfigureAwait(false);
+        var evidence = new RuleEvidence(hasPhoto, !string.IsNullOrWhiteSpace(comment));
         var fired = ControlRuleEvaluator.Evaluate(ruleFields.Select(ToRuleField).ToList(), answers, evidence);
         if (fired.Count == 0)
         {

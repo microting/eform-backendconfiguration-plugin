@@ -140,7 +140,8 @@ public class ControlFollowUpRunTests : ControlFollowUpTestBase
     {
         var (day, round) = await ControlRoundAsync();
 
-        var response = await (await EventsSutAsync(SiteId)).CompleteEvent(Completion(day, round, "", AllFire),
+        var response = await (await EventsSutAsync(SiteId, ruleConsequences: false)).CompleteEvent(
+            Completion(day, round, "", AllFire),
             new AdhocCallContext());
 
         Assert.That(response.Event.Completed, Is.True, "a missing photo and comment never refuse the completion");

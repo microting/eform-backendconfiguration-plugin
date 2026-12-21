@@ -20,4 +20,17 @@ internal static class ControlFollowUpRules
 
     /// <summary><see cref="Owed"/> for hits already read.</summary>
     internal static readonly Func<ControlRuleHit, bool> IsOwed = Owed.Compile();
+
+    /// <summary>
+    /// Part 4b: a live follow-up rule hit of the worker's completion in the app. A round that has one was completed in
+    /// the app too (the office's reply raced it), and that rule makes the follow-up: the office makes none of its own.
+    /// An app round whose rules only asked for a photo or a comment, or sent a reminder, made no follow-up, so the
+    /// office still makes its own.
+    /// </summary>
+    internal static readonly Expression<Func<ControlRuleHit, bool>> AppRuled = x =>
+        x.WorkflowState != Constants.WorkflowStates.Removed && x.Source == ControlHitSource.App && x.FieldRuleId > 0
+        && x.Action == FieldRuleAction.CreateFollowUp;
+
+    /// <summary><see cref="AppRuled"/> for hits already read.</summary>
+    internal static readonly Func<ControlRuleHit, bool> IsAppRuled = AppRuled.Compile();
 }

@@ -172,10 +172,23 @@ internal sealed partial class ComplianceOfficeRegistrationService
         try
         {
             var pending = await dbContext.ControlRuleHits.AsNoTracking()
-                .Where(x => x.MicrotingSdkCaseId == caseId)
+                // Office deviations only: the office's rule hits (part 4b) are made, unassigned, by the rule run.
+                .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId == 0)
                 .Where(ControlFollowUpRules.Owed)
                 .OrderBy(x => x.Id)
                 .ToListAsync(ct).ConfigureAwait(false);
+            if (pending.Count > 0 && await dbContext.ControlRuleHits.AsNoTracking()
+                    .Where(x => x.MicrotingSdkCaseId == caseId)
+                    .AnyAsync(ControlFollowUpRules.AppRuled, ct).ConfigureAwait(false))
+            {
+                // Part 4b: the worker completed the round in the app too (it raced the reply), and its rule hits make
+                // the follow-ups (claimed per hit, so once): the office's would double them.
+                logger.LogInformation(
+                    "Case {CaseId} was completed in the app too; its office deviations {HitIds} get no follow-up",
+                    caseId, string.Join(",", pending.Select(x => x.Id)));
+                pending = [];
+            }
+
             if (pending.Count > 0)
             {
                 var facts = await FollowUpFactsAsync(caseId, pending, ct).ConfigureAwait(false);
@@ -189,7 +202,8 @@ internal sealed partial class ComplianceOfficeRegistrationService
             }
 
             taskIds = await dbContext.ControlRuleHits.AsNoTracking()
-                .Where(x => x.MicrotingSdkCaseId == caseId && x.WorkflowState != Removed && x.AdhocTaskId != null)
+                .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId == 0 && x.WorkflowState != Removed
+                            && x.AdhocTaskId != null)
                 .OrderBy(x => x.Id)
                 .Select(x => x.AdhocTaskId!.Value)
                 .ToListAsync(ct).ConfigureAwait(false);
@@ -267,7 +281,7 @@ internal sealed partial class ComplianceOfficeRegistrationService
         var controlNames = new Dictionary<int, string>();
         foreach (var link in links)
         {
-            controlNames[link.Id] = await ControlNameAsync(link, danishId, ct).ConfigureAwait(false);
+            controlNames[link.Id] = await ControlNaming.NameAsync(dbContext, link, danishId, ct).ConfigureAwait(false);
         }
 
         var fieldIds = hits.Select(x => x.FieldId).Distinct().ToList();
