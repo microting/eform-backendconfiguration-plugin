@@ -50,7 +50,7 @@ public class TailBiteOutbreakNotifier(BackendConfigurationPnDbContext db, ITailB
             .Select(pw => pw.WorkerId).Distinct().ToListAsync();
         // The join intentionally includes removed locations: an outbreak opened on a since-removed location still notifies.
         var opened = await db.TailBiteOutbreaks.Where(o => openedIds.Contains(o.Id))
-            .Join(db.TailBiteLocations, o => o.LocationId, l => l.Id, (o, l) => new { o.Id, l.Name }).ToListAsync();
+            .Join(TailBiteAreas.Query(db), o => o.PropertyLocationId, l => l.Id, (o, l) => new { o.Id, l.Name }).ToListAsync();
 
         foreach (var outbreak in opened)
         {

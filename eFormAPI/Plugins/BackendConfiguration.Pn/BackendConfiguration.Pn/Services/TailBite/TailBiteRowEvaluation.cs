@@ -76,7 +76,7 @@ internal static class TailBiteRowEvaluation
     private static async Task<TimeSpan> MaxWindowAsync(BackendConfigurationPnDbContext db, int propertyId)
     {
         var windows = await db.TailBiteRules.Where(r => r.WorkflowState != Constants.WorkflowStates.Removed)
-            .Join(db.TailBiteLocations.Where(l => l.PropertyId == propertyId), r => r.LocationId, l => l.Id, (r, _) => r.WindowDays)
+            .Join(TailBiteAreas.Query(db).Where(l => l.PropertyId == propertyId), r => r.PropertyLocationId, l => l.Id, (r, _) => r.WindowDays)
             .ToListAsync();
         return TimeSpan.FromDays(Math.Max(1, windows.DefaultIfEmpty(1).Max()));
     }

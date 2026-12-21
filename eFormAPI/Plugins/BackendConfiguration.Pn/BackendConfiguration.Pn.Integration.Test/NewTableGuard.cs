@@ -13,12 +13,21 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 /// because every upgrading tenant runs the same migrations; a command is exempt only if EVERY statement in it is such
 /// DDL, so a batch that also reads or writes a part 3 table is still reported. At the end of the run it fails with
 /// the offending tests and statements. It touches no existing test and no base class.
+/// Halebid keeps its places on the shared areas (part 6) and reads and writes them without the Compliance switch, so
+/// its statements are exempt too: those of Halebid's own tests (namespace
+/// <c>BackendConfiguration.Pn.Integration.Test.TailBite</c>), and, when they name no new table but the shared areas
+/// (<c>PropertyLocations</c>, <c>PropertyLocationModules</c> and their versions), those carrying the tag
+/// <c>tailbite-areas</c> (<c>TailBiteAreas.Tag</c>) and those of the one class that seeds Halebid areas with plain
+/// inserts (<c>NotificationLogOverviewTests</c>, by its full name).
 /// </summary>
 [SetUpFixture]
 public sealed class NewTableGuard
 {
     public const string PartThreeNamespace = "BackendConfiguration.Pn.Integration.Test.ControlSets";
     public const string CleanupProbeTag = "control-cleanup-probe";
+    public const string TailBiteNamespace = "BackendConfiguration.Pn.Integration.Test.TailBite";
+    public const string TailBiteAreasTag = BackendConfiguration.Pn.Services.TailBite.TailBiteAreas.Tag;
+    public const string NotificationLogOverviewClass = "BackendConfiguration.Pn.Integration.Test.NotificationLogOverviewTests";
 
     private const string CommandExecuting = "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting";
 
@@ -32,6 +41,9 @@ public sealed class NewTableGuard
         + "|ControlRolloutRuns|ControlRolloutRunVersions|ControlTaskLinks|ControlTaskLinkVersions"
         + "|ControlTemplateDrafts|ControlTemplateDraftVersions|ControlOwnPointForms|ControlOwnPointFormVersions)"
         + "(?![A-Za-z0-9_])", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly HashSet<string> SharedAreaTables =
+        ["PropertyLocations", "PropertyLocationVersions", "PropertyLocationModules", "PropertyLocationModuleVersions"];
 
     private static readonly Regex SchemaDdl = new(
         @"^(CREATE\s+(UNIQUE\s+)?(TABLE|INDEX)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX))(?![A-Za-z0-9_])",
@@ -104,8 +116,15 @@ public sealed class NewTableGuard
         var lastDot = testClass.LastIndexOf('.');
         var ns = lastDot < 0 ? "" : testClass[..lastDot];
         var name = testClass[(lastDot + 1)..];
+        if (ns == TailBiteNamespace) return false;
+        if ((testClass == NotificationLogOverviewClass || commandText.Contains(TailBiteAreasTag, StringComparison.Ordinal))
+            && NamesOnlySharedAreaTables(commandText)) return false;
         return ns != PartThreeNamespace && !PartTwoPrefixes.Any(x => name.StartsWith(x, StringComparison.Ordinal));
     }
+
+    /// <summary>Every new table the command names is one of the shared-area tables Halebid uses.</summary>
+    private static bool NamesOnlySharedAreaTables(string commandText) =>
+        NewTable.Matches(commandText).All(m => SharedAreaTables.Contains(m.Groups[1].Value));
 
     /// <summary>A statement that is empty, migration-history bookkeeping, or schema DDL. A ';' inside a string only splits it into more fragments, which can only make the guard stricter.</summary>
     private static bool IsSchemaStatement(string statement)

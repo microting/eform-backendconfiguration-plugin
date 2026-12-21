@@ -6,8 +6,11 @@ import {MatIconButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
-import {PropertyLocationKind, PropertyLocationModel} from '../../models/compliance-locations.models';
+import {finalize} from 'rxjs';
+import {LOCATION_MODULE_NAME_KEYS} from '../../../tail-bite/shared/tail-bite-tree';
+import {LocationModule, PropertyLocationKind, PropertyLocationModel} from '../../models/compliance-locations.models';
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
+import {requireAnswer} from '../../services/compliance-errors';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
 
 export interface LocationsDialogData {
@@ -25,6 +28,27 @@ export interface LocationRow {
   depth: number;
   /** Live controls on the place or on any place below it. */
   subtreeControls: number;
+}
+
+export interface ModuleBox {
+  module: LocationModule;
+  nameKey: string;
+  checked: boolean;
+  disabled: boolean;
+}
+
+/** "Bruges i": a box per module in allowedModules ∪ modules, in enum order. Unknown modules are not shown. */
+export function moduleBoxes(location: PropertyLocationModel): ModuleBox[] {
+  const allowed = location.allowedModules ?? [];
+  const used = location.modules ?? [];
+  return [...new Set([...allowed, ...used])]
+    .filter(module => !!LOCATION_MODULE_NAME_KEYS[module])
+    .sort((a, b) => a - b)
+    .map(module => ({
+      module, nameKey: LOCATION_MODULE_NAME_KEYS[module], checked: used.includes(module),
+      // The only ticked module cannot be removed (the server refuses it): the box is dead, so it is disabled.
+      disabled: !allowed.includes(module) || (used.length === 1 && used[0] === module),
+    }));
 }
 
 /** The tree depth first, as it is shown: each place followed by the places below it. */
@@ -62,6 +86,8 @@ export class ComplianceLocationsDialogComponent implements OnInit {
   loaded = false;
   changed = false;
   error: string | null = null;
+  /** A "Bruges i" change is on its way: one request runs at a time. */
+  savingModules = false;
 
   /** The open "+ Nyt sted" form: undefined when closed, null for the top of the tree. */
   addingUnder: number | null | undefined = undefined;
@@ -100,6 +126,44 @@ export class ComplianceLocationsDialogComponent implements OnInit {
     return this.rows.find(r => r.location.id === id)?.location.name ?? '';
   }
 
+  // ------------------------------------------------------------------ bruges i
+
+  readonly boxesOf = moduleBoxes;
+
+  toggleModule(location: PropertyLocationModel, box: ModuleBox, target: HTMLInputElement): void {
+    const checked = target.checked;
+    if (this.savingModules || box.disabled) {
+      target.checked = !checked;
+      return;
+    }
+    /** A refused or failed change leaves the box as it was. */
+    const restore = () => target.checked = !checked;
+    const modules = (location.modules ?? []).filter(m => m !== box.module);
+    if (checked) {
+      modules.push(box.module);
+    }
+    modules.sort((a, b) => a - b);
+    this.error = null;
+    this.savingModules = true;
+    this.service.setModules(location.id, modules).pipe(requireAnswer(), finalize(() => this.savingModules = false))
+      .subscribe({
+        next: result => {
+          if (result?.success) {
+            this.changed = true;
+          } else {
+            restore();
+            this.showError(result);
+          }
+          this.reload();
+        },
+        error: e => {
+          restore();
+          this.showError(e);
+          this.reload();
+        },
+      });
+  }
+
   // ------------------------------------------------------------------ add
 
   startAdd(parentId: number | null): void {
@@ -120,7 +184,7 @@ export class ComplianceLocationsDialogComponent implements OnInit {
       return;
     }
     this.service.create(this.data.propertyId, {parentId: this.addingUnder, kind: Number(this.newKind), name})
-      .subscribe({
+      .pipe(requireAnswer()).subscribe({
         next: result => this.afterWrite(result, () => this.addingUnder = undefined),
         error: e => this.showError(e),
       });
@@ -139,10 +203,11 @@ export class ComplianceLocationsDialogComponent implements OnInit {
     if (!name) {
       return;
     }
-    this.service.update(location.id, {parentId: location.parentId, name, sortOrder: location.sortOrder}).subscribe({
-      next: result => this.afterWrite(result, () => this.editingId = null),
-      error: e => this.showError(e),
-    });
+    this.service.update(location.id, {parentId: location.parentId, name, sortOrder: location.sortOrder})
+      .pipe(requireAnswer()).subscribe({
+        next: result => this.afterWrite(result, () => this.editingId = null),
+        error: e => this.showError(e),
+      });
   }
 
   // ------------------------------------------------------------------ delete
@@ -165,7 +230,7 @@ export class ComplianceLocationsDialogComponent implements OnInit {
   }
 
   private delete(location: PropertyLocationModel, closeControls: boolean): void {
-    this.service.delete(location.id, closeControls).subscribe({
+    this.service.delete(location.id, closeControls).pipe(requireAnswer()).subscribe({
       next: result => this.afterWrite(result),
       error: e => {
         // Controls the tree did not show yet: the server asks the same question.
@@ -212,11 +277,12 @@ export class ComplianceLocationsDialogComponent implements OnInit {
 
   private afterWrite(result: {success: boolean; message?: string} | null, done?: () => void): void {
     if (!result?.success) {
+      // A refusal (an open outbreak, a changed area) shows its reason; the tree is reloaded, it may have changed.
       this.showError(result);
-      return;
+    } else {
+      this.changed = true;
+      done?.();
     }
-    this.changed = true;
-    done?.();
     this.reload();
   }
 

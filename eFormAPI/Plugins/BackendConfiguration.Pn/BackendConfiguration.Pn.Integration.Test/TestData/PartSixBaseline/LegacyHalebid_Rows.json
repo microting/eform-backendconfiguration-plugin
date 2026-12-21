@@ -1,0 +1,167 @@
+{
+  "AreaRules": [
+    {
+      "Alarm": null,
+      "AreaId": "Area#1",
+      "ChecklistStable": null,
+      "ComplianceEnabled": null,
+      "ComplianceModifiable": false,
+      "CreatedByUserId": "CreatedByUser#1",
+      "CreatedInGuide": false,
+      "DayOfWeek": 0,
+      "EformId": "CheckList#1",
+      "EformName": "05. Halebid og risikovurdering - Halebidgården",
+      "FolderId": "Folder#1",
+      "FolderName": null,
+      "GroupItemId": 0,
+      "Id": "AreaRule#1",
+      "IsDefault": true,
+      "Notifications": null,
+      "NotificationsModifiable": false,
+      "PropertyId": "Property#1",
+      "RepeatEvery": 0,
+      "RepeatType": null,
+      "SecondaryeFormId": 0,
+      "SecondaryeFormName": null,
+      "TailBite": true,
+      "Type": null,
+      "UpdatedByUserId": "UpdatedByUser#1",
+      "Version": 1,
+      "WorkflowState": "created"
+    }
+  ],
+  "AreaRuleTranslations": [
+    {
+      "AreaRuleId": "AreaRule#1",
+      "CreatedByUserId": 0,
+      "Description": null,
+      "Id": "AreaRuleTranslation#1",
+      "LanguageId": "Language#1",
+      "Name": "01. Registrer halebid",
+      "UpdatedByUserId": 0,
+      "Version": 0,
+      "WorkflowState": null
+    },
+    {
+      "AreaRuleId": "AreaRule#1",
+      "CreatedByUserId": 0,
+      "Description": null,
+      "Id": "AreaRuleTranslation#2",
+      "LanguageId": "Language#2",
+      "Name": "01. Register tail bite",
+      "UpdatedByUserId": 0,
+      "Version": 0,
+      "WorkflowState": null
+    },
+    {
+      "AreaRuleId": "AreaRule#1",
+      "CreatedByUserId": 0,
+      "Description": null,
+      "Id": "AreaRuleTranslation#3",
+      "LanguageId": "Language#3",
+      "Name": "01. Schwanzbiss registrieren",
+      "UpdatedByUserId": 0,
+      "Version": 0,
+      "WorkflowState": null
+    }
+  ],
+  "AreaRulePlannings": [
+    {
+      "Alarm": "0",
+      "AreaId": "Area#1",
+      "AreaRuleId": "AreaRule#1",
+      "ComplianceEnabled": true,
+      "CreatedByUserId": "CreatedByUser#1",
+      "DayOfMonth": 1,
+      "DayOfWeek": 1,
+      "FieldCycleShift": null,
+      "FolderId": "Folder#1",
+      "HoursAndEnergyEnabled": false,
+      "Id": "AreaRulePlanning#1",
+      "ItemPlanningId": "Planning#1",
+      "ItemPlanningTagId": null,
+      "PropertyId": "Property#1",
+      "RepeatEndMode": null,
+      "RepeatEvery": 0,
+      "RepeatOccurrences": null,
+      "RepeatOrdinalWeek": null,
+      "RepeatType": 1,
+      "RepeatWeekdaysCsv": null,
+      "SendNotifications": true,
+      "Status": true,
+      "Type": "0",
+      "UpdatedByUserId": "UpdatedByUser#1",
+      "UseStartDateAsStartOfPeriod": false,
+      "Version": 1,
+      "WorkflowState": "created"
+    }
+  ],
+  "PlanningSites": [
+    {
+      "AreaId": "Area#1",
+      "AreaRuleId": "AreaRule#1",
+      "AreaRulePlanningsId": "AreaRulePlanning#1",
+      "CreatedByUserId": "CreatedByUser#1",
+      "Id": "PlanningSite#1",
+      "SiteId": "Site#1",
+      "Status": 33,
+      "UpdatedByUserId": "UpdatedByUser#1",
+      "Version": 1,
+      "WorkflowState": "created"
+    }
+  ],
+  "Compliances": [],
+  "AreaProperties": [
+    {
+      "AreaId": "Area#2",
+      "Checked": true,
+      "CreatedByUserId": "CreatedByUser#1",
+      "GroupMicrotingUuid": 0,
+      "Id": "AreaProperty#1",
+      "PropertyId": "Property#1",
+      "UpdatedByUserId": "UpdatedByUser#1",
+      "Version": 2,
+      "WorkflowState": "removed"
+    },
+    {
+      "AreaId": "Area#1",
+      "Checked": true,
+      "CreatedByUserId": "CreatedByUser#1",
+      "GroupMicrotingUuid": "GroupMicrotingUuid#1",
+      "Id": "AreaProperty#2",
+      "PropertyId": "Property#1",
+      "UpdatedByUserId": "UpdatedByUser#1",
+      "Version": 2,
+      "WorkflowState": "created"
+    }
+  ],
+  "Cases": [
+    {
+      "CaseUid": null,
+      "CheckListId": "CheckList#1",
+      "Custom": null,
+      "FieldValue1": null,
+      "FieldValue10": null,
+      "FieldValue2": null,
+      "FieldValue3": null,
+      "FieldValue4": null,
+      "FieldValue5": null,
+      "FieldValue6": null,
+      "FieldValue7": null,
+      "FieldValue8": null,
+      "FieldValue9": null,
+      "FolderId": null,
+      "Id": "Case#1",
+      "IsArchived": false,
+      "MicrotingCheckUid": null,
+      "MicrotingUid": null,
+      "SiteId": "Site#1",
+      "Status": 100,
+      "Type": "",
+      "UnitId": null,
+      "Version": 1,
+      "WorkerId": null,
+      "WorkflowState": "created"
+    }
+  ]
+}

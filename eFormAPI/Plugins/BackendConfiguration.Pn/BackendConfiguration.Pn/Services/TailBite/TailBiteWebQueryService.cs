@@ -32,6 +32,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Services.GrpcServices;
+using BackendConfiguration.Pn.Services.SharedAreas;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -108,11 +109,11 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
     {
         await RequireWorkerOrNoAccessAsync(callerSiteId, propertyId);
         var rules = await (from r in db.TailBiteRules.AsNoTracking()
-                           join l in db.TailBiteLocations on r.LocationId equals l.Id
+                           join l in TailBiteAreas.Query(db) on r.PropertyLocationId equals l.Id
                            where l.PropertyId == propertyId && r.WorkflowState != Removed && l.WorkflowState != Removed
                            orderby r.Id
                            select r).ToListAsync();
-        return rules.Select(r => new RuleDto(r.Id, r.LocationId, r.MinBittenPigs, r.MinSevere, r.WindowDays, r.CountDepth, r.Version,
+        return rules.Select(r => new RuleDto(r.Id, r.PropertyLocationId, r.MinBittenPigs, r.MinSevere, r.WindowDays, r.CountDepth, r.Version,
             Utc(r.UpdatedAt))).ToList();
     }
 
@@ -120,7 +121,7 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
     public async Task<IReadOnlyList<RuleVersionDto>> RuleHistoryAsync(int callerSiteId, int ruleId)
     {
         var propertyId = await (from r in db.TailBiteRules
-                                join l in db.TailBiteLocations on r.LocationId equals l.Id
+                                join l in TailBiteAreas.Query(db) on r.PropertyLocationId equals l.Id
                                 where r.Id == ruleId
                                 select (int?)l.PropertyId).SingleOrDefaultAsync()
                          ?? throw TailBiteForbiddenException.NoAccess();
@@ -129,7 +130,7 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
         var versions = await db.TailBiteRuleVersions.AsNoTracking()
             .Where(v => v.TailBiteRuleId == ruleId && v.WorkflowState != Removed)
             .OrderByDescending(v => v.Version).ThenByDescending(v => v.Id).ToListAsync();
-        return versions.Select(v => new RuleVersionDto(v.Version, v.LocationId, v.MinBittenPigs, v.MinSevere, v.WindowDays, v.CountDepth,
+        return versions.Select(v => new RuleVersionDto(v.Version, v.PropertyLocationId, v.MinBittenPigs, v.MinSevere, v.WindowDays, v.CountDepth,
             Utc(v.UpdatedAt))).ToList();
     }
 
@@ -138,7 +139,7 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
     {
         await RequireWorkerOrNoAccessAsync(callerSiteId, propertyId);
         return (await CurrentOccupancyRecordsAsync(db, propertyId, clock.GetUtcNow().UtcDateTime))
-            .Select(o => new OccupancyDto(o.LocationId, o.PigCount, o.Source, Utc(o.ValidFrom)))
+            .Select(o => new OccupancyDto(o.PropertyLocationId, o.PigCount, o.Source, Utc(o.ValidFrom)))
             .ToList();
     }
 
@@ -147,12 +148,12 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
         int propertyId, DateTime nowUtc)
     {
         var rows = await (from o in db.TailBiteOccupancies.AsNoTracking()
-                          join l in db.TailBiteLocations on o.LocationId equals l.Id
+                          join l in TailBiteAreas.Query(db) on o.PropertyLocationId equals l.Id
                           where l.PropertyId == propertyId && l.WorkflowState != Removed && o.WorkflowState != Removed && o.ValidFrom <= nowUtc
                           select o).ToListAsync();
-        return rows.GroupBy(o => o.LocationId)
+        return rows.GroupBy(o => o.PropertyLocationId)
             .Select(g => g.OrderByDescending(o => o.ValidFrom).ThenByDescending(o => o.Id).First())
-            .OrderBy(o => o.LocationId)
+            .OrderBy(o => o.PropertyLocationId)
             .ToList();
     }
 
@@ -166,7 +167,7 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
             .OrderBy(x => x.Registration.EffectiveAt).ThenBy(x => x.Row.Id).ToListAsync();
         var details = await RegistrationDetailsAsync(propertyId, rows.Select(x => x.Registration).ToList());
         return new OutbreakRegistrations(propertyId, rows.Select(x => new OutbreakRegistrationRow(
-            x.Registration.Id, x.Row.Id, x.Row.LocationId, Utc(x.Registration.EffectiveAt), x.Row.MinorCount, x.Row.SevereCount,
+            x.Registration.Id, x.Row.Id, x.Row.PropertyLocationId, Utc(x.Registration.EffectiveAt), x.Row.MinorCount, x.Row.SevereCount,
             details.ActionTypeIds[x.Registration.Id].Order().ToList(), x.Registration.SiteId, details.Names[x.Registration.SiteId],
             x.Registration.CancelledAt != null, x.Registration.CancelReason,
             details.PhotoCount.GetValueOrDefault(x.Registration.Id))).ToList(), details.ActionTypes, details.Photos);
@@ -195,7 +196,7 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
         {
             var subtree = await SubtreeAsync(propertyId, locationId);
             registrations = registrations.Where(r => db.TailBiteRegistrationLocations.Any(l =>
-                l.RegistrationId == r.Id && l.WorkflowState != Removed && subtree.Contains(l.LocationId)));
+                l.RegistrationId == r.Id && l.WorkflowState != Removed && subtree.Contains(l.PropertyLocationId)));
         }
 
         var total = await registrations.CountAsync();
@@ -217,7 +218,7 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
         var details = await RegistrationDetailsAsync(propertyId, pageRegistrations);
 
         var items = pageRegistrations.Select(r => new RegistrationListItem(r.Id, Utc(r.EffectiveAt), r.SiteId, details.Names[r.SiteId],
-            r.Comment, rows[r.Id].Select(l => new RegistrationListPen(l.LocationId, l.MinorCount, l.SevereCount)).ToList(),
+            r.Comment, rows[r.Id].Select(l => new RegistrationListPen(l.PropertyLocationId, l.MinorCount, l.SevereCount)).ToList(),
             details.ActionTypeIds[r.Id].Order().ToList(), details.PhotoCount.GetValueOrDefault(r.Id), r.CancelledAt != null,
             r.CancelReason, r.LegacyCaseId != null || rows[r.Id].Any(l => l.CountUnknown), r.LegacyRawText,
             outbreakIds[r.Id].Order().ToList())).ToList();
@@ -228,16 +229,11 @@ public class TailBiteWebQueryService(BackendConfigurationPnDbContext db, ITailBi
     // found through its barn). A location of another property, or none, is refused like a foreign id.
     private async Task<List<int>> SubtreeAsync(int propertyId, int locationId)
     {
-        var children = (await db.TailBiteLocations.AsNoTracking().Where(l => l.PropertyId == propertyId)
-                .Select(l => new { l.Id, l.ParentId }).ToListAsync())
-            .ToLookup(l => l.ParentId, l => l.Id);
-        if (!children.SelectMany(g => g).Contains(locationId)) throw TailBiteForbiddenException.NoAccess();
-        var subtree = new HashSet<int>();
-        var pending = new Stack<int>([locationId]);
-        while (pending.TryPop(out var id))
-            if (subtree.Add(id))
-                foreach (var child in children[id]) pending.Push(child);
-        return subtree.ToList();
+        var locations = await TailBiteAreas.Query(db).Where(l => l.PropertyId == propertyId)
+            .Select(l => new { l.Id, l.ParentId }).ToListAsync();
+        if (!locations.Any(l => l.Id == locationId)) throw TailBiteForbiddenException.NoAccess();
+        var children = locations.Where(l => l.ParentId != null).ToLookup(l => l.ParentId!.Value, l => l.Id);
+        return SharedAreaStore.Descendants(children, locationId);
     }
 
     private sealed record RegistrationDetails(ILookup<int, int> ActionTypeIds, IReadOnlyList<ActionTypeName> ActionTypes,

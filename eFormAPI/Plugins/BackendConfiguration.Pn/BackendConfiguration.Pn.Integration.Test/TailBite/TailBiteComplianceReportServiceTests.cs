@@ -53,7 +53,7 @@ public class TailBiteComplianceReportServiceTests : TailBiteTestBase
     {
         var o = new TailBiteOutbreak
         {
-            PropertyId = propertyId ?? PropertyId, LocationId = locationId ?? StableAId, RuleId = RuleId, RuleVersion = 1,
+            PropertyId = propertyId ?? PropertyId, PropertyLocationId = locationId ?? StableAId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = openedAt, OpenedByRegistrationId = 1, ClosedAt = closedAt, ClosedBySiteId = closedAt is null ? null : 9
         };
         await o.Create(Db);
@@ -163,10 +163,8 @@ public class TailBiteComplianceReportServiceTests : TailBiteTestBase
         var other = new Property { Name = "Eksempelgården I/S" };
         await other.Create(Db);
         await new TailBiteProperty { PropertyId = other.Id, Enabled = true, EnabledAt = InPeriod }.Create(Db);
-        var otherRoot = new TailBiteLocation { PropertyId = other.Id, Name = "Ejendom", QrCode = TailBiteDefaults.NewQrCode() };
-        await otherRoot.Create(Db);
-        var otherStable = new TailBiteLocation { PropertyId = other.Id, ParentId = otherRoot.Id, Name = "Stald C", QrCode = TailBiteDefaults.NewQrCode() };
-        await otherStable.Create(Db);
+        var otherRoot = await AddTailBiteAreaAsync(Db, other.Id, null, "Ejendom");
+        var otherStable = await AddTailBiteAreaAsync(Db, other.Id, otherRoot.Id, "Stald C");
         await new PropertyWorker { PropertyId = other.Id, WorkerId = CallerSiteId, TailBiteManager = false }.Create(Db);
         await OutbreakAsync(InPeriod, locationId: otherStable.Id, propertyId: other.Id);
 
@@ -256,7 +254,7 @@ public class TailBiteComplianceReportServiceTests : TailBiteTestBase
         var (onlyImported, _) = await SeedRegistrationAsync(InPeriod.AddHours(1), false);
         foreach (var registrationId in new[] { mixed.Id, onlyImported.Id })
         {
-            var row = new TailBiteRegistrationLocation { RegistrationId = registrationId, LocationId = Pen310Id, MinorCount = 4,
+            var row = new TailBiteRegistrationLocation { RegistrationId = registrationId, PropertyLocationId = Pen310Id, MinorCount = 4,
                 SevereCount = 2, CountUnknown = true };
             await row.Create(Db);
             await new TailBiteOutbreakLink { OutbreakId = outbreak.Id, RegistrationLocationId = row.Id }.Create(Db);

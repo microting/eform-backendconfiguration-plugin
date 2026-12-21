@@ -33,8 +33,7 @@ public class TailBiteCompareReportTests : TailBiteTestBase
         var other = new Property { Name = name };
         await other.Create(Db);
         await new TailBiteProperty { PropertyId = other.Id, Enabled = enabled, EnabledAt = LongAgo }.Create(Db);
-        var root = new TailBiteLocation { PropertyId = other.Id, Name = name, QrCode = TailBiteDefaults.NewQrCode() };
-        await root.Create(Db);
+        var root = await AddTailBiteAreaAsync(Db, other.Id, null, name);
         await new PropertyWorker { PropertyId = other.Id, WorkerId = ManagerSite, TailBiteManager = manager }.Create(Db);
         return (other.Id, root.Id);
     }
@@ -51,7 +50,7 @@ public class TailBiteCompareReportTests : TailBiteTestBase
         await reg.Create(Db);
         await new TailBiteRegistrationLocation
         {
-            RegistrationId = reg.Id, LocationId = locationId, MinorCount = minor, SevereCount = severe, CountUnknown = countUnknown
+            RegistrationId = reg.Id, PropertyLocationId = locationId, MinorCount = minor, SevereCount = severe, CountUnknown = countUnknown
         }.Create(Db);
     }
 
@@ -59,7 +58,7 @@ public class TailBiteCompareReportTests : TailBiteTestBase
     {
         var o = new TailBiteOccupancy
         {
-            LocationId = locationId, PigCount = pigCount, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom
+            PropertyLocationId = locationId, PigCount = pigCount, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom
         };
         await o.Create(Db);
         return o;
@@ -70,7 +69,7 @@ public class TailBiteCompareReportTests : TailBiteTestBase
     {
         var o = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = locationId, RuleId = RuleId, RuleVersion = 1, OpenedByRegistrationId = 1,
+            PropertyId = PropertyId, PropertyLocationId = locationId, RuleId = RuleId, RuleVersion = 1, OpenedByRegistrationId = 1,
             OpenedAt = DateTime.SpecifyKind(openedAt, DateTimeKind.Unspecified),
             ClosedAt = closedAt is { } c ? DateTime.SpecifyKind(c, DateTimeKind.Unspecified) : null
         };
