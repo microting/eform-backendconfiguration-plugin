@@ -12,7 +12,8 @@
     "live_hub",
     "task_notifications",
     "task_badge",
-    "app_version_policy"
+    "app_version_policy",
+    "entity_lists"
   ],
   "min_app_version_android": "3.4.0",
   "min_app_version_ios": "3.5.0"

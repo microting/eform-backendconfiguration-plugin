@@ -250,7 +250,9 @@ public class ControlFollowUpWireTests : ControlFollowUpTestBase
         var info = await (await EventsSutAsync(SiteId)).GetServerInfo(new GetServerInfoRequest(),
             new AdhocCallContext());
 
-        Assert.That(info.Capabilities.TakeLast(2), Is.EqualTo(new[] { "app_version_policy", "field_rules" }));
+        // Every contract capability in its order, then "field_rules" last.
+        Assert.That(info.Capabilities, Is.EqualTo(
+            Services.GrpcServices.EventsGrpcService.ContractCapabilities.Append("field_rules")));
         Assert.That(info.Capabilities.Count(x => x == "field_rules"), Is.EqualTo(1));
         Assert.That(info.ContractVersion, Is.EqualTo(2));
     }
