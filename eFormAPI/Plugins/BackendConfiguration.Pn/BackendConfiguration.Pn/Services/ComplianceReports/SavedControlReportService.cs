@@ -179,17 +179,9 @@ internal sealed class SavedControlReportService(
         await RequireOnAsync(ct).ConfigureAwait(false);
         var report = await LiveReportAsync(id, ct).ConfigureAwait(false);
         var today = Today();
-        if (on)
+        if (on && TurnOnRefusal(report, await StatesAsync([report], ct).ConfigureAwait(false), today) is { } refusal)
         {
-            if ((await StatesAsync([report], ct).ConfigureAwait(false)).BrokenReportIds.Contains(report.Id))
-            {
-                throw ComplianceRequestException.Conflict(ControlReportErrors.Stopped);
-            }
-
-            if (!ControlReportPeriods.MayAutoUpdate(report.PeriodKind, report.PeriodYear, today))
-            {
-                throw ComplianceRequestException.Conflict(ControlReportErrors.AutoUpdateNotAllowed);
-            }
+            throw ComplianceRequestException.Conflict(refusal);
         }
 
         report.AutoUpdate = on;
@@ -206,6 +198,23 @@ internal sealed class SavedControlReportService(
         report.UpdatedByUserId = userService.UserId;
         await report.Delete(dbContext).ConfigureAwait(false);
         return new OperationResult(true);
+    }
+
+    /// <summary>
+    /// Why turning auto-update on would be refused (409), or null when it is accepted: the report stopped (a deleted
+    /// open file or a missing folder), or a period that no longer grows. <see cref="SetAutoUpdateAsync"/> and the list's
+    /// <see cref="SavedControlReportModel.MayAutoUpdate"/> both read this one rule.
+    /// </summary>
+    private static string? TurnOnRefusal(ControlReport report, ReportStates states, DateTime today)
+    {
+        if (states.BrokenReportIds.Contains(report.Id))
+        {
+            return ControlReportErrors.Stopped;
+        }
+
+        return ControlReportPeriods.MayAutoUpdate(report.PeriodKind, report.PeriodYear, today)
+            ? null
+            : ControlReportErrors.AutoUpdateNotAllowed;
     }
 
     private async Task<ControlReport> LiveReportAsync(int id, CancellationToken ct) =>
@@ -263,7 +272,8 @@ internal sealed class SavedControlReportService(
             .ToDictionaryAsync(x => x.Id, x => (Name: x.Name ?? "", Chr: string.IsNullOrWhiteSpace(x.CHR) ? null : x.CHR),
                 ct).ConfigureAwait(false);
 
-        return reports.Select(r => ToModel(r, states, setNames, folderNames, properties)).ToList();
+        var today = Today();
+        return reports.Select(r => ToModel(r, states, setNames, folderNames, properties, today)).ToList();
     }
 
     private sealed record IdName(int Id, string? Name);
@@ -273,7 +283,7 @@ internal sealed class SavedControlReportService(
 
     private static SavedControlReportModel ToModel(ControlReport report, ReportStates states,
         Dictionary<int, string> setNames, Dictionary<int, string> folderNames,
-        Dictionary<int, (string Name, string? Chr)> properties)
+        Dictionary<int, (string Name, string? Chr)> properties, DateTime today)
     {
         var stopped = !report.AutoUpdate && states.BrokenReportIds.Contains(report.Id);
         return new SavedControlReportModel
@@ -285,6 +295,7 @@ internal sealed class SavedControlReportService(
             ArchiveFolderName = folderNames.GetValueOrDefault(report.ArchiveFolderId, ""),
             PeriodText = PeriodText(report),
             AutoUpdate = report.AutoUpdate,
+            MayAutoUpdate = TurnOnRefusal(report, states, today) == null,
             NextRunOn = report.NextRunOn,
             Stopped = stopped,
             StoppedText = stopped ? ControlReportTexts.Stopped : null,

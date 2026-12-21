@@ -41,6 +41,12 @@ public sealed class SavedControlReportModel
 
     public bool AutoUpdate { get; set; }
 
+    /// <summary>
+    /// Turning auto-update on would be accepted: the report is not stopped, and its period still grows (År til dato or
+    /// the current calendar year). The same rule as the 409 of <c>PUT reports/saved/{id}/auto-update</c>.
+    /// </summary>
+    public bool MayAutoUpdate { get; set; }
+
     /// <summary>The 1st of the month the next update runs; null when it does not update itself.</summary>
     public DateTime? NextRunOn { get; set; }
 

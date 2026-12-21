@@ -1,0 +1,59 @@
+<mat-card class="d-flex flex-column gap-12 p-3" id="complianceSavedReports">
+  <h3 id="complianceSavedReportsTitle">
+    {{ 'Compliance module: Saved in the archive ({{count}})' | translate: {count: reports.length} }}
+  </h3>
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="complianceSavedReportsError">{{ error | translate }}</div>
+  }
+  @for (report of reports; track report.id) {
+    <div class="card d-flex flex-column gap-4" [attr.data-report-id]="report.id">
+      <div class="d-flex flex-wrap align-items-center gap-12">
+        <b class="complianceSavedReportName">{{ report.name }}</b>
+        <span class="helper-text">{{ report.setName }} · {{ report.periodText }} · {{ report.archiveFolderName }}</span>
+        @if (report.autoUpdate && report.nextRunOn) {
+          <span class="body-text complianceSavedReportNextRun">
+            {{ 'Compliance module: Next update {{date}}' | translate: {date: formatDate(report.nextRunOn)} }}
+          </span>
+        }
+        <span class="d-flex gap-12 ml-auto">
+          @if (report.autoUpdate) {
+            <button type="button" class="btn-cancel complianceSavedReportToggle" [disabled]="busyId !== null"
+                    (click)="toggle(report)">{{ 'Compliance module: Stop updating' | translate }}</button>
+          } @else if (report.mayAutoUpdate) {
+            <button type="button" class="btn-secondary complianceSavedReportToggle" [disabled]="busyId !== null"
+                    (click)="toggle(report)">{{ 'Compliance module: Update every month' | translate }}</button>
+          }
+          <button type="button" class="btn-delete complianceSavedReportDelete" [disabled]="busyId !== null"
+                  (click)="delete(report)">{{ 'Delete' | translate }}</button>
+        </span>
+      </div>
+      @if (report.stopped) {
+        <span class="text-danger complianceSavedReportStopped" role="note">
+          {{ report.stoppedText }}
+        </span>
+      }
+      @for (file of report.files; track file.fileId) {
+        <div class="d-flex flex-wrap align-items-center gap-12 complianceSavedReportFile" [attr.data-file-id]="file.fileId">
+          <span class="body-text complianceSavedReportFileText">
+            @if (file.chr) {
+              {{ 'Compliance module: {{name}} – CHR {{chr}}' | translate: {name: file.propertyName, chr: file.chr} }}
+            } @else {
+              {{ file.propertyName }}
+            }
+            · {{ 'Compliance module: {{year}}: updated {{count}} times, up to {{date}}' | translate:
+                 {year: file.year, count: file.updateCount, date: formatDate(file.lastCutOff)} }}
+            @if (file.closed) {
+              · {{ 'Compliance module: Finished' | translate }}
+            }
+          </span>
+          @if (!file.deleted) {
+            <a class="complianceSavedReportOpen" [routerLink]="archiveUrl"
+               [queryParams]="{folderId: report.archiveFolderId, file: file.fileId}">
+              {{ 'Compliance module: Open in the archive' | translate }}
+            </a>
+          }
+        </div>
+      }
+    </div>
+  }
+</mat-card>

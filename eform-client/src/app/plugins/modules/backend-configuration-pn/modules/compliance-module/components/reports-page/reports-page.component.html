@@ -1,0 +1,149 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3">
+  <h2 class="d-flex align-items-center gap-12">
+    <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+    <span id="complianceReportsTitle">{{ 'Compliance module: Reports' | translate }}</span>
+  </h2>
+  <app-compliance-module-tabs active="reports"></app-compliance-module-tabs>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceReportsError">{{ error | translate }}</div>
+}
+
+<mat-card class="d-flex flex-column gap-12 mb-3 p-3" id="complianceReportsForm">
+  <div class="d-flex flex-wrap align-items-end gap-12">
+    <div class="field">
+      <label for="complianceReportsSet">{{ 'Compliance module: Control set' | translate }}</label>
+      <select id="complianceReportsSet" [ngModel]="setId" (ngModelChange)="selectSet($event)">
+        @for (set of form?.sets ?? []; track set.id) {
+          <option [ngValue]="set.id">{{ set.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="complianceReportsProperty">{{ 'Compliance module: Properties' | translate }}</label>
+      <select id="complianceReportsProperty" [(ngModel)]="propertyId">
+        <option [ngValue]="null">{{ 'All properties' | translate }}</option>
+        @for (property of properties; track property.id) {
+          <option [ngValue]="property.id">
+            @if (property.chr) {
+              {{ 'Compliance module: {{name}} – CHR {{chr}}' | translate: {name: property.name, chr: property.chr} }}
+            } @else {
+              {{ property.name }}
+            }
+          </option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="complianceReportsFolder">{{ 'Compliance module: Control area' | translate }}</label>
+      <select id="complianceReportsFolder" [(ngModel)]="folderId">
+        <option [ngValue]="null">{{ 'Compliance module: All control areas' | translate }}</option>
+        @for (folder of folders; track folder.id) {
+          <option [ngValue]="folder.id">{{ folder.name }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  <div class="d-flex flex-column gap-4" role="group" id="complianceReportsTemplates"
+       aria-labelledby="complianceReportsTemplatesLegend">
+    <span class="body-text" id="complianceReportsTemplatesLegend">{{ 'Compliance module: Controls in the report' | translate }}</span>
+    @for (template of templates; track template.id) {
+      <label class="complianceReportsTemplate d-flex align-items-center gap-4">
+        <input type="checkbox" [id]="'complianceReportsTemplate-' + template.id" [attr.data-template-id]="template.id"
+               [checked]="!excluded.has(template.id)" (change)="toggleTemplate(template.id)">
+        <span class="body-text">{{ template.name }}</span>
+        @if (template.folderName) {
+          <span class="helper-text">{{ template.folderName }}</span>
+        }
+      </label>
+    }
+  </div>
+
+  <div class="d-flex flex-wrap align-items-end gap-12">
+    <div class="field">
+      <label for="complianceReportsPeriod">{{ 'Compliance module: Period' | translate }}</label>
+      <select id="complianceReportsPeriod" [ngModel]="preset" (ngModelChange)="setPreset($event)">
+        <option value="ytd">{{ 'Compliance module: Year to date' | translate }}</option>
+        <option value="thisYear">{{ 'Compliance module: Calendar year {{year}}' | translate: {year: year} }}</option>
+        <option value="lastYear">{{ 'Compliance module: Calendar year {{year}}' | translate: {year: year - 1} }}</option>
+        <option value="custom">{{ 'Compliance module: Custom period' | translate }}</option>
+      </select>
+    </div>
+    @if (preset === 'custom') {
+      <div class="field">
+        <label for="complianceReportsFrom">{{ 'Compliance module: From' | translate }}</label>
+        <input type="date" id="complianceReportsFrom" [min]="earliestFrom" [max]="today" [(ngModel)]="from"
+               [attr.aria-invalid]="!validPeriod">
+      </div>
+      <div class="field">
+        <label for="complianceReportsTo">{{ 'Compliance module: To' | translate }}</label>
+        <input type="date" id="complianceReportsTo" [min]="from" [(ngModel)]="to" [attr.aria-invalid]="!validPeriod">
+      </div>
+    }
+  </div>
+
+  <div class="d-flex flex-wrap gap-12">
+    <div class="d-flex flex-column gap-4" role="group" id="complianceReportsTable" aria-labelledby="complianceReportsTableLegend">
+      <span class="body-text" id="complianceReportsTableLegend">{{ 'Compliance module: Table' | translate }}</span>
+      @for (option of tableLayoutOptions; track option.layout) {
+        <label class="d-flex align-items-center gap-4">
+          <input type="radio" name="complianceReportsTable" [id]="'complianceReportsTable-' + option.id"
+                 [checked]="tableLayout === option.layout" (change)="tableLayout = option.layout">
+          <span class="body-text">{{ option.label | translate }}</span>
+        </label>
+      }
+    </div>
+
+    <div class="d-flex flex-column gap-4" role="group" id="complianceReportsDateFormat" aria-labelledby="complianceReportsDateFormatLegend">
+      <span class="body-text" id="complianceReportsDateFormatLegend">{{ 'Compliance module: Date format' | translate }}</span>
+      @for (option of dateFormatOptions; track option.format) {
+        <div class="d-flex align-items-center gap-4">
+          <input type="radio" name="complianceReportsDateFormat" [id]="'complianceReportsDateFormat-' + option.format"
+                 [checked]="dateFormat === option.format" (change)="dateFormat = option.format">
+          <label class="body-text" [attr.for]="'complianceReportsDateFormat-' + option.format">{{ option.label | translate }}</label>
+        </div>
+      }
+    </div>
+
+    <div class="d-flex flex-column gap-4" role="group" id="complianceReportsOrientation" aria-labelledby="complianceReportsOrientationLegend">
+      <span class="body-text" id="complianceReportsOrientationLegend">{{ 'Compliance module: Page' | translate }}</span>
+      @for (option of orientationOptions; track option.orientation) {
+        <label class="d-flex align-items-center gap-4">
+          <input type="radio" name="complianceReportsOrientation" [id]="'complianceReportsOrientation-' + option.id"
+                 [checked]="orientation === option.orientation" (change)="orientation = option.orientation">
+          <span class="body-text">{{ option.label | translate }}</span>
+        </label>
+      }
+    </div>
+
+    <div class="d-flex flex-column gap-4" role="group" id="complianceReportsContent" aria-labelledby="complianceReportsContentLegend">
+      <span class="body-text" id="complianceReportsContentLegend">{{ 'Compliance module: Content' | translate }}</span>
+      @for (option of contentOptions; track option.flag) {
+        <label class="complianceReportsContent d-flex align-items-center gap-4">
+          <input type="checkbox" [id]="'complianceReportsContent-' + option.flag" [checked]="hasContent(option.flag)"
+                 (change)="toggleContent(option.flag)">
+          <span class="body-text">{{ option.label | translate }}</span>
+        </label>
+      }
+    </div>
+  </div>
+
+  <div class="alert alert--info" role="note" id="complianceReportsNote">
+    {{ 'Compliance module: One report is made per CHR. The reports only use initials.' | translate }}
+  </div>
+
+  <div class="d-flex flex-row justify-content-end gap-12">
+    <button type="button" class="btn-secondary" id="complianceReportsPdfBtn" [disabled]="rendering || !canRun"
+            (click)="savePdf()">
+      {{ 'Compliance module: Save as PDF' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceReportsArchiveBtn" [disabled]="!canRun"
+            (click)="saveToArchive()">
+      {{ 'Compliance module: Save to the archive' | translate }}
+    </button>
+  </div>
+</mat-card>
+
+<app-compliance-saved-reports-list></app-compliance-saved-reports-list>

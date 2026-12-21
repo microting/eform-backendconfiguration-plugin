@@ -365,6 +365,58 @@ public class ComplianceStatusReportSavedTests : ComplianceStatusReportTestBase
         Assert.That(saved.PeriodText, Is.EqualTo($"Kalenderår {RealToday.Year - 1}"));
     }
 
+    /// <summary>
+    /// Task 9 ruling: the list's MayAutoUpdate is true exactly when PUT auto-update {on: true} is accepted. Each report
+    /// is listed first, then switched on; the answer must agree with the flag.
+    /// </summary>
+    [Test]
+    public async Task List_MayAutoUpdate_IsTrueExactlyWhenTurningOnIsAccepted()
+    {
+        var setId = await SetForAsync();
+        var yearToDate = await SaveAsync(SaveModel(setId, autoUpdate: false));
+        var thisYearModel = SaveModel(setId, autoUpdate: false);
+        thisYearModel.PeriodKind = ControlReportPeriodKind.CalendarYear;
+        thisYearModel.PeriodYear = RealToday.Year;
+        var thisYear = await SaveAsync(thisYearModel);
+        var lastYearModel = SaveModel(setId, autoUpdate: false);
+        lastYearModel.PeriodKind = ControlReportPeriodKind.CalendarYear;
+        lastYearModel.PeriodYear = RealToday.Year - 1;
+        var lastYear = await SaveAsync(lastYearModel);
+        var stoppedReport = await SaveAsync(SaveModel(setId, autoUpdate: false));
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            var fileId = stoppedReport.Files.Single().FileId;
+            await db.Files.Where(x => x.Id == fileId).ExecuteUpdateAsync(x =>
+                x.SetProperty(f => f.WorkflowState, Constants.WorkflowStates.Removed));
+        }
+
+        // The answer of save is the list's model too.
+        Assert.That((yearToDate.MayAutoUpdate, lastYear.MayAutoUpdate), Is.EqualTo((true, false)));
+
+        var listed = (await ListAsync()).ToDictionary(x => x.Id);
+        var expected = new[]
+        {
+            (yearToDate.Id, true, 0, ""),
+            (thisYear.Id, true, 0, ""),
+            (lastYear.Id, false, 409, ControlReportErrors.AutoUpdateNotAllowed),
+            (stoppedReport.Id, false, 409, ControlReportErrors.Stopped)
+        };
+        foreach (var (id, may, status, key) in expected)
+        {
+            Assert.That(listed[id].MayAutoUpdate, Is.EqualTo(may), $"report {id}");
+            Assert.That(await RefusedAsync(async () =>
+            {
+                var on = await SavedAsync(x => x.SetAutoUpdateAsync(id, true, CancellationToken.None));
+                Assert.That(on.Success, Is.True, on.Message);
+            }), Is.EqualTo((status, key)), $"report {id}");
+        }
+
+        // Switched on, the two that may update still may (the flag does not depend on the current state).
+        var after = (await ListAsync()).ToDictionary(x => x.Id);
+        Assert.That((after[yearToDate.Id].AutoUpdate, after[yearToDate.Id].MayAutoUpdate), Is.EqualTo((true, true)));
+        Assert.That((after[lastYear.Id].AutoUpdate, after[lastYear.Id].MayAutoUpdate), Is.EqualTo((false, false)));
+    }
+
     [Test]
     public async Task Delete_KeepsArchiveFiles()
     {
