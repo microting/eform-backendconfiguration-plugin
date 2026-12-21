@@ -65,6 +65,13 @@ public abstract class SharedAreasTestBase : ControlSetsTestBase
         return ControlSetsRecording.AssertAsync(actual, "PartSixBaseline", name);
     }
 
+    /// <summary>As <see cref="AssertRecordingAsync(JsonNode?, string)"/>, with <paramref name="normalise"/> run on both
+    /// sides first.</summary>
+    protected static Task AssertRecordingAsync(JsonNode? actual, string name, Action<JsonNode> normalise)
+    {
+        return ControlSetsRecording.AssertAsync(actual, "PartSixBaseline", name, normalise);
+    }
+
     /// <summary>Replaces the <c>PluginConfigurationValues</c> row <paramref name="name"/>; null removes it.</summary>
     protected async Task SetSettingAsync(string name, string? value)
     {

@@ -212,8 +212,28 @@ public class PartSixBaselineRecordingTests : SharedAreasTestBase
         await SetSwitchStateAsync(state);
         var json = await SlurryTankAsync();
 
-        await AssertRecordingAsync(json, "SlurryTank_CreateRenameDelete");
+        await AssertRecordingAsync(json, "SlurryTank_CreateRenameDelete", WithoutTodaysDay);
         AssertNoSharedAreaAccess("the tank path");
+    }
+
+    /// <summary>
+    /// The items planning's DayOfMonth is the day of the month the planning is turned on (the step sends 0), so it is
+    /// set to one token in every step, on the result and on the recording alike.
+    /// </summary>
+    private static void WithoutTodaysDay(JsonNode recording)
+    {
+        foreach (var step in recording.AsObject())
+        {
+            if (step.Value?["Rows"]?["Plannings"] is not JsonArray plannings)
+            {
+                continue;
+            }
+
+            foreach (var planning in plannings.OfType<JsonObject>().Where(x => x.ContainsKey("DayOfMonth")))
+            {
+                planning["DayOfMonth"] = "day the planning was turned on";
+            }
+        }
     }
 
     /// <summary>

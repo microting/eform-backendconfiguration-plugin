@@ -29,6 +29,7 @@ namespace BackendConfiguration.Pn.Services.TailBite;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -37,14 +38,14 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 public interface ITailBiteSnapshotLoader
 {
     Task<EvaluationSnapshot> LoadAsync(int propertyId, DateTime from, DateTime to); // rows with EffectiveAt in (from, to]
-    Task<EvaluationSnapshot> LoadTreeAsync(int propertyId);                          // locations + rules + open outbreaks, no rows
+    Task<EvaluationSnapshot> LoadTreeAsync(int propertyId, CancellationToken ct = default); // locations + rules + open outbreaks, no rows
 }
 
 public class TailBiteSnapshotLoader(BackendConfigurationPnDbContext db) : ITailBiteSnapshotLoader
 {
-    public async Task<EvaluationSnapshot> LoadTreeAsync(int propertyId)
+    public async Task<EvaluationSnapshot> LoadTreeAsync(int propertyId, CancellationToken ct = default)
     {
-        var (locations, rules, open) = await LoadTreePartsAsync(propertyId);
+        var (locations, rules, open) = await LoadTreePartsAsync(propertyId, ct);
         return new EvaluationSnapshot(locations, rules, [], open);
     }
 
@@ -70,18 +71,19 @@ public class TailBiteSnapshotLoader(BackendConfigurationPnDbContext db) : ITailB
         return new EvaluationSnapshot(locations, rules, rows, open);
     }
 
-    private async Task<(Dictionary<int, EvalLocation>, List<EvalRule>, List<EvalOpenOutbreak>)> LoadTreePartsAsync(int propertyId)
+    private async Task<(Dictionary<int, EvalLocation>, List<EvalRule>, List<EvalOpenOutbreak>)> LoadTreePartsAsync(int propertyId,
+        CancellationToken ct = default)
     {
         var locations = await TailBiteAreas.Query(db).Where(l => l.PropertyId == propertyId)
-            .Select(l => new EvalLocation(l.Id, l.ParentId)).ToDictionaryAsync(l => l.Id);
+            .Select(l => new EvalLocation(l.Id, l.ParentId)).ToDictionaryAsync(l => l.Id, ct);
         var locIds = locations.Keys.ToList();
         var rules = await db.TailBiteRules
             .Where(r => locIds.Contains(r.PropertyLocationId) && r.WorkflowState != Constants.WorkflowStates.Removed)
             .Select(r => new EvalRule(r.Id, r.Version, r.PropertyLocationId, r.MinBittenPigs, r.MinSevere, r.WindowDays, r.CountDepth))
-            .ToListAsync();
+            .ToListAsync(ct);
         var open = await db.TailBiteOutbreaks
             .Where(o => o.PropertyId == propertyId && o.ClosedAt == null && o.WorkflowState != Constants.WorkflowStates.Removed)
-            .Select(o => new EvalOpenOutbreak(o.Id, o.PropertyLocationId)).ToListAsync();
+            .Select(o => new EvalOpenOutbreak(o.Id, o.PropertyLocationId)).ToListAsync(ct);
         return (locations, rules, open);
     }
 }

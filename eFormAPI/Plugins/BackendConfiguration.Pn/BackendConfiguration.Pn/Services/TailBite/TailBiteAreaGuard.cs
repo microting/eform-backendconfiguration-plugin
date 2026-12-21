@@ -31,6 +31,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ComplianceTemplates;
+using SharedAreas;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
@@ -43,6 +45,20 @@ public interface ITailBiteAreaGuard
     /// that was cancelled still points at its areas.
     /// </summary>
     Task<bool> InUseAsync(IReadOnlyCollection<int> areaIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Refuses (409 <see cref="SharedLocationErrors.MoveBreaksTailBiteRule"/>) a move of the Halebid area
+    /// <paramref name="areaId"/> under the stored parent <paramref name="newStoredParentId"/> (null: the top, which is
+    /// Halebid's root) that <see cref="TailBiteMoveRules.Check"/> refuses on Halebid's tree.
+    /// </summary>
+    Task RequireMovableAsync(int propertyId, int areaId, int? newStoredParentId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Before the stored <paramref name="subtree"/> (parents first) is deleted: refuses (409
+    /// <see cref="SharedLocationErrors.HasOpenOutbreak"/>) while an open outbreak sums at or under one of its areas,
+    /// and otherwise deletes the live rules on them. Registrations, pig counts and closed outbreaks are history and stay.
+    /// </summary>
+    Task PrepareDeleteAsync(int propertyId, IReadOnlyList<int> subtree, CancellationToken ct = default);
 }
 
 public class TailBiteAreaGuard(BackendConfigurationPnDbContext db) : ITailBiteAreaGuard
@@ -58,5 +74,43 @@ public class TailBiteAreaGuard(BackendConfigurationPnDbContext db) : ITailBiteAr
                                                            && x.WorkflowState != Removed, ct)
                || await db.TailBiteOccupancies.AnyAsync(x => ids.Contains(x.PropertyLocationId) && x.WorkflowState != Removed, ct)
                || await db.TailBiteRegistrationLocations.AnyAsync(x => ids.Contains(x.PropertyLocationId) && x.WorkflowState != Removed, ct);
+    }
+
+    public async Task RequireMovableAsync(int propertyId, int areaId, int? newStoredParentId, CancellationToken ct = default)
+    {
+        // Without a root Halebid was never switched on here, so no rule or outbreak can point into the tree.
+        var root = await TailBiteAreas.RootAsync(db, propertyId, ct);
+        if (root is null) return;
+        var snap = await new TailBiteSnapshotLoader(db).LoadTreeAsync(propertyId, ct);
+        var open = await TailBiteOpenOutbreaks.LoadAsync(db, propertyId, ct);
+        try
+        {
+            TailBiteMoveRules.Check(snap, open, areaId, newStoredParentId ?? root.Id);
+        }
+        catch (TailBiteConflictException)
+        {
+            throw ComplianceRequestException.Conflict(SharedLocationErrors.MoveBreaksTailBiteRule);
+        }
+    }
+
+    public async Task PrepareDeleteAsync(int propertyId, IReadOnlyList<int> subtree, CancellationToken ct = default)
+    {
+        if (subtree.Count == 0) return;
+        var open = await TailBiteOpenOutbreaks.LoadAsync(db, propertyId, ct);
+        if (open.Count > 0)
+        {
+            // As Halebid's own delete: the stored subtree can hold Halebid areas that Halebid's tree hangs under the root.
+            var snap = await new TailBiteSnapshotLoader(db).LoadTreeAsync(propertyId, ct);
+            if (open.Any(o => subtree.Contains(o.Node)) || TailBiteOpenOutbreaks.AtOrUnder(snap, open, subtree[0]))
+            {
+                throw ComplianceRequestException.Conflict(SharedLocationErrors.HasOpenOutbreak);
+            }
+        }
+        var ids = subtree.ToList();
+        foreach (var rule in await db.TailBiteRules.Where(r => ids.Contains(r.PropertyLocationId) && r.WorkflowState != Removed)
+                     .ToListAsync(ct))
+        {
+            await rule.Delete(db);
+        }
     }
 }

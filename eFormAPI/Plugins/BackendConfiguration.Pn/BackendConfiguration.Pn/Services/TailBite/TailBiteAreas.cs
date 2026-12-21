@@ -28,6 +28,7 @@ namespace BackendConfiguration.Pn.Services.TailBite;
 
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
@@ -104,12 +105,13 @@ public static class TailBiteAreas
     }
 
     /// <summary>The property's live root area, or null before Halebid was first switched on.</summary>
-    public static Task<PropertyLocation?> RootAsync(BackendConfigurationPnDbContext db, int propertyId) =>
+    public static Task<PropertyLocation?> RootAsync(BackendConfigurationPnDbContext db, int propertyId,
+        CancellationToken ct = default) =>
         db.PropertyLocations.TagWith(Tag)
             .Where(x => x.PropertyId == propertyId && x.Kind == PropertyLocationKind.PropertyRoot
                         && x.WorkflowState != Removed)
             .OrderBy(x => x.Id)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(ct);
 
     /// <summary>The parent to store for Halebid's parent <paramref name="parentId"/>: the root is stored as none.</summary>
     public static int? StoredParent(int parentId, int rootId) => parentId == rootId ? null : parentId;
