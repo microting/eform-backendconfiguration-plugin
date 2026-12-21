@@ -1,0 +1,824 @@
+{
+  "week 1": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": true,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#1",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": "Tue w1",
+        "DescriptionHtml": "<p>Ved stald 2</p>",
+        "DoneAt": "Tue w1 10:00:00",
+        "DoneByName": "Mads Medarbejder",
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w6",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": "SdkCaseId#1",
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w1",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      },
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": true,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#2",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": "Wed w1",
+        "DescriptionHtml": "",
+        "DoneAt": "Wed w1 10:00:00",
+        "DoneByName": "Mads Medarbejder",
+        "Duration": 2,
+        "EformId": "EformId#2",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": "SdkCaseId#2",
+        "StartHour": 7.5,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Wed w1",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "vandsystem – Stald 2",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#3",
+            "LanguageId": "LanguageId#2",
+            "Name": "[en-US] vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#4",
+            "LanguageId": "LanguageId#3",
+            "Name": "[de-DE] vandsystem – Stald 2"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 2": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "Læs af og skriv tallet",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w6",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w2",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      },
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": true,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#3",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday +5",
+        "Deadline": "Wed w2",
+        "DescriptionHtml": "",
+        "DoneAt": "Fri w2 11:00:00",
+        "DoneByName": "Mads Medarbejder",
+        "Duration": 2,
+        "EformId": "EformId#2",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": "SdkCaseId#3",
+        "StartHour": 7.5,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Fri w2",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "vandsystem – Stald 2",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#3",
+            "LanguageId": "LanguageId#2",
+            "Name": "[en-US] vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#4",
+            "LanguageId": "LanguageId#3",
+            "Name": "[de-DE] vandsystem – Stald 2"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 3": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "Læs af og skriv tallet",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w6",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w3",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      },
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": "ComplianceId#4",
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": "Wed w3",
+        "DescriptionHtml": "",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 2,
+        "EformId": "EformId#2",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": true,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": "SdkCaseId#4",
+        "StartHour": 7.5,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Wed w3",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "vandsystem – Stald 2",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#3",
+            "LanguageId": "LanguageId#2",
+            "Name": "[en-US] vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#4",
+            "LanguageId": "LanguageId#3",
+            "Name": "[de-DE] vandsystem – Stald 2"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 4": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "Læs af og skriv tallet",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w6",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w4",
+        "TaskIsExpired": true,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      },
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 2,
+        "EformId": "EformId#2",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": null,
+        "StartHour": 7.5,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Wed w4",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "vandsystem – Stald 2",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#3",
+            "LanguageId": "LanguageId#2",
+            "Name": "[en-US] vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#4",
+            "LanguageId": "LanguageId#3",
+            "Name": "[de-DE] vandsystem – Stald 2"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 5": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "Læs af og skriv tallet",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w6",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w5",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      },
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday +5",
+        "Deadline": null,
+        "DescriptionHtml": "",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 2,
+        "EformId": "EformId#2",
+        "ExceptionId": "ExceptionId#1",
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Fri w5",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "vandsystem – Stald 2",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#3",
+            "LanguageId": "LanguageId#2",
+            "Name": "[en-US] vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#4",
+            "LanguageId": "LanguageId#3",
+            "Name": "[de-DE] vandsystem – Stald 2"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  },
+  "week 6": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [
+          "AssigneeIds#1"
+        ],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "Læs af og skriv tallet",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 1,
+        "EformId": "EformId#1",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#1",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": "ItemPlanningTagId#1",
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#1",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": 2,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": "Tue w6",
+        "RepeatWeekdaysCsv": "2",
+        "SdkCaseId": null,
+        "StartHour": 9,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Tue w6",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [],
+        "Title": "Aflæs vandmåler",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "Læs af og skriv tallet",
+            "Id": "CommonTranslationsModel#1",
+            "LanguageId": "LanguageId#1",
+            "Name": "Aflæs vandmåler"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [
+          "Mads Medarbejder"
+        ],
+        "WorkerTagIds": [],
+        "WorkerTagNames": []
+      },
+      {
+        "$type": "CalendarTaskResponseModel",
+        "AssigneeIds": [],
+        "Attachments": [],
+        "BoardId": "BoardId#1",
+        "Color": null,
+        "Completed": false,
+        "ComplianceEnabled": true,
+        "ComplianceId": null,
+        "DayOfMonth": 0,
+        "DayOfWeek": "start weekday",
+        "Deadline": null,
+        "DescriptionHtml": "",
+        "DoneAt": null,
+        "DoneByName": null,
+        "Duration": 2,
+        "EformId": "EformId#2",
+        "ExceptionId": null,
+        "Id": "CalendarTaskResponseModel#2",
+        "IsAllDay": false,
+        "IsFromCompliance": false,
+        "ItemPlanningTagId": null,
+        "NextExecutionTime": null,
+        "PlanningId": "PlanningId#2",
+        "PropertyId": "PropertyId#1",
+        "RepeatEndMode": null,
+        "RepeatEvery": 1,
+        "RepeatOccurrences": null,
+        "RepeatOrdinalWeek": null,
+        "RepeatType": 2,
+        "RepeatUntilDate": null,
+        "RepeatWeekdaysCsv": null,
+        "SdkCaseId": null,
+        "StartHour": 7.5,
+        "Status": true,
+        "Tags": [],
+        "TaskDate": "Wed w6",
+        "TaskIsExpired": false,
+        "TeamAssigneeIds": [
+          "TeamAssigneeIds#1"
+        ],
+        "Title": "vandsystem – Stald 2",
+        "Translations": [
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#2",
+            "LanguageId": "LanguageId#1",
+            "Name": "vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#3",
+            "LanguageId": "LanguageId#2",
+            "Name": "[en-US] vandsystem – Stald 2"
+          },
+          {
+            "$type": "CommonTranslationsModel",
+            "Description": "",
+            "Id": "CommonTranslationsModel#4",
+            "LanguageId": "LanguageId#3",
+            "Name": "[de-DE] vandsystem – Stald 2"
+          }
+        ],
+        "UpcomingOccurrenceDates": null,
+        "WorkerNames": [],
+        "WorkerTagIds": [
+          "WorkerTagIds#1"
+        ],
+        "WorkerTagNames": []
+      }
+    ],
+    "Success": true
+  }
+}

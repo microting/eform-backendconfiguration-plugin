@@ -333,6 +333,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // p4s4: "Udfør fra kontoret".
         services.AddTransient<Services.ComplianceOfficeRegistration.IComplianceOfficeRegistrationService,
             Services.ComplianceOfficeRegistration.ComplianceOfficeRegistrationService>();
+        // p5s1: the shared calendar's reader.
+        Services.ComplianceSharedCalendar.SharedCalendarRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();
