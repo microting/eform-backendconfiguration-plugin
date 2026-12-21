@@ -8,7 +8,7 @@
 - A new `AreaTypeService` and `AreaTypesController` own the type list.
 - 6a's `SharedLocationService` gains two things: creating an area from a type (the type's kind, its filtered defaults and the same-name rule), and `SetTypeAsync`.
 - The tree carries `areaTypeId`.
-- In Angular, the body of 6a's "Områder" dialog becomes a `ComplianceLocationsTreeComponent`. The dialog keeps hosting it, so its specs stay green unedited. A new page `compliance-module/areas` hosts the tree with types on and a new "Typer" panel.
+- In Angular, the body of 6a's "Områder" dialog becomes a `ComplianceLocationsTreeComponent`. In Task 5 the dialog keeps hosting it, so its two specs stay green unedited; in Task 6 they move to the tree component, the dialog is deleted and the page is the only path. A new page `compliance-module/areas` hosts the tree with types on and a new "Typer" panel.
 
 **Tech Stack:** .NET 11 (net11.0), EF Core on MariaDB (Pomelo), NUnit, NSubstitute, Testcontainers, Angular 21 with Vitest specs run by `ng test`, Playwright (CI only).
 
@@ -28,7 +28,7 @@
 - Everything new is behind `ComplianceModuleFilter` plus `[Authorize(Roles = EformRole.Admin)]`, and stays invisible with the module off.
 - Migrations live only in eform-backendconfiguration-base. There is one migration, `AreaTypes`. It is additive: four new tables (`AreaTypes`, `AreaTypeVersions`, `AreaTypeModules`, `AreaTypeModuleVersions`) and the nullable column `AreaTypeId` on `PropertyLocations` and `PropertyLocationVersions`, with its index and FK. It deletes nothing and renames nothing. Any other operation is a stop.
 - New constructor dependencies are optional last parameters (`= null`). No existing class gets a required new parameter.
-- **Existing tests and recordings are never edited.** That covers every file under `INT/TestData/`, plus `locations-dialog.component.spec.ts`, `locations-dialog.used-in.spec.ts`, `backend-configuration-pn.routing.spec.ts`, `PartSixBaselineAdminTests`, `SharedLocationServiceTests`, `SharedLocationRegistrationTests`, `ComplianceModuleControllersTests`, `NewTableGuard.cs` and `zn/compliance-sets.spec.ts`. The only exceptions are René's N1 edits in Task 6 (`planning-page.component.spec.ts`, `compliance-module.routing.spec.ts`, `module-tabs.component.spec.ts`); the two Playwright specs that drive the dialog are N3 and wait for René. Any other existing test that turns red is a stop: report it.
+- **Existing tests and recordings are never edited.** That covers every file under `INT/TestData/`, plus `backend-configuration-pn.routing.spec.ts`, `PartSixBaselineAdminTests`, `SharedLocationServiceTests`, `SharedLocationRegistrationTests`, `ComplianceModuleControllersTests`, `NewTableGuard.cs` and every other Playwright spec. The only exceptions are René's N1/N3 edits (21 December: "fix them all and make it right, so it does not contradict each other"): in Task 6 `planning-page.component.spec.ts`, `compliance-module.routing.spec.ts`, `module-tabs.component.spec.ts`, and `locations-dialog.component.spec.ts` / `locations-dialog.used-in.spec.ts` (moved to the tree component, below), `zn/compliance-sets.spec.ts` and `zn/compliance-shared-areas.spec.ts` (so the push that changes the button is green); in Task 1 the `NewPlace` helper of the base `SharedAreasHalebidMigrationUTest`. Any other existing test that turns red is a stop: report it.
 - Integration tests use Testcontainers (`INT/TestBaseSetup.cs`, one container per fixture class, random port), and never port 3306. The base test project hard-codes `localhost:3306`, so it runs **in CI only**. Locally run `dotnet build` and `UNIT` only, and check CI with `gh pr checks` / `gh run view`.
 - Angular specs run locally with `npx ng test --watch=false --include=<glob>` in the scratch host (as in the binding constraints file), and in CI in the `test-angular-client` job.
 - Playwright runs in CI only and follows this repository's `CLAUDE.md`:
@@ -89,7 +89,7 @@ Anchors were checked against this worktree at `bfbfaad9d`, BASE origin/master `b
 | 3 Plugin bump; the type list (`AreaTypeService`, controller) | plugin | 0, 1 | — |
 | 4 Areas with a type (`SharedLocationService`) | plugin | 3 | 5 (contracts of 3, 4) |
 | 5 Angular: the tree component, the type column and picker, the suggestion | plugin | contracts of 4 | 6 |
-| 6 Angular: the "Områder" page, the "Typer" panel, the route and the entry (N1 decided) | plugin | 5 | — |
+| 6 Angular: the "Områder" page, the "Typer" panel, the route and the entry; deletes the dialog (N1, N3) | plugin | 5 | — |
 | 7 Playwright, the whole check, release | all | 0–6 | — |
 
 ---
@@ -135,6 +135,7 @@ Record_AreasEditorWithoutTypes   // module on
   - `BT/AreaTypesMigrationUTest.cs` (derives `MigrationTestBase`, modelled on `ControlReportsMigrationUTest`)
 - Modify:
   - `ENT/PropertyLocation.cs` and `ENT/PropertyLocationVersion.cs`: `public int? AreaTypeId { get; set; }`, with no navigation property.
+  - `BT/SharedAreasHalebidMigrationUTest.cs`: only the private `NewPlace` helper, which inserts with raw SQL at the 6a schema (N3); a duplicate key is rethrown as `DbUpdateException`, any other error is not.
   - `CTX`: four `DbSet`s after `ControlReportFileVersions` (`:333`), under the comment `// Area types (AreaTypes): the customer's types of areas and their default modules.` Then the model block after the `ControlReport` block (`:817-824`).
 
 **Interfaces:**
@@ -178,7 +179,7 @@ Down_RemovesTheNewTablesAndColumns_AndNothingElse
 
 - [ ] **Step 2: Build** `dotnet build Microting.EformBackendConfigurationBase.sln`. Expected: the tests fail to compile.
 - [ ] **Step 3: Implement** the entities and the context. Then run `dotnet ef migrations add AreaTypes`. If `Up` holds any operation other than the ones the test allows, fix the model, not the migration.
-- [ ] **Step 4: Push and open the base pull request.** CI must be green, and no existing base test is edited. Commit `feat: area types, their default modules and an optional type on each shared area`.
+- [ ] **Step 4: Push and open the base pull request.** CI must be green, and no existing base test is edited except that `NewPlace` helper. Commit `feat: area types, their default modules and an optional type on each shared area`.
 - [ ] **Step 5: Release 11.0.18.** Merge when green, release through the base's release workflow, and confirm the package version with `gh`.
 
 ### Task 2: Service bump
@@ -381,7 +382,7 @@ Routes_ThroughControllers                                    // POST locations w
   - `CM/models/compliance-locations.models.ts`: `PropertyLocationModel.areaTypeId?: number | null`, and `PropertyLocationCreateModel` gains optional `areaTypeId?: number` and `modules?: LocationModule[]`.
   - `CM/components/locations-dialog/locations-dialog.component.{ts,html}`: everything inside `mat-dialog-content` moves into the tree component.
   - The i18n files.
-- Not edited: `locations-dialog.component.spec.ts`, `locations-dialog.used-in.spec.ts`, and (until Task 6) `planning-page.component.spec.ts`.
+- Not edited in this task: `locations-dialog.component.spec.ts`, `locations-dialog.used-in.spec.ts` and `planning-page.component.spec.ts` (Task 6 moves the two dialog specs and edits the planning-page spec).
 
 **Interfaces:**
 - Consumes: Task 3's and Task 4's routes and JSON.
@@ -400,7 +401,7 @@ Routes_ThroughControllers                                    // POST locations w
   - `ComplianceLocationsTreeComponent` (selector `app-compliance-locations-tree`):
     - Inputs and outputs: `@Input({required: true}) propertyId: number`, which reloads on change, and `@Output() changed = new EventEmitter<void>()`, emitted where the dialog set `changed = true`.
     - It holds every field and method the dialog had (rows, "Bruges i", add, rename, delete, tanks, errors).
-    - `flattenLocations`, `moduleBoxes`, `LOCATION_KIND_LABELS`, `LocationRow` and `ModuleBox` move into it, and the dialog file re-exports them.
+    - `flattenLocations`, `moduleBoxes`, `LOCATION_KIND_LABELS`, `LocationRow` and `ModuleBox` move into it, and the dialog file re-exports them until Task 6 deletes the dialog; Task 6 points every importer at the tree file.
     - **Types are on** exactly when `inject(ComplianceAreaTypesService, {optional: true})` is not null. Then it loads `list()` with the tree.
   - The dialog keeps `LocationsDialogData`, its title `#complianceLocationsTitle`, `#complianceLocationsCloseBtn` and `close()` → `dialogRef.close(this.changed)`. Its content is `<app-compliance-locations-tree [propertyId]="data.propertyId" (changed)="changed = true">`. The inner `div.d-flex.flex-column` stays inside `mat-dialog-content`, and `flex-column` stays off it (the dialog spec checks this at `:158`).
   - With types on, the tree component shows:
@@ -412,7 +413,7 @@ Routes_ThroughControllers                                    // POST locations w
       - It shows `input#complianceLocationNewModule-<module>` boxes for the type's defaults, pre-ticked.
       - Submit sends `{parentId, kind, name, areaTypeId}`. It adds `modules` only when the boxes differ from the defaults.
       - A non-empty `message` in a successful typed answer shows in `div.alert#complianceLocationsNote`.
-    - With types off (the dialog host, kept but no longer opened from Planlægning after Task 6), the create body is exactly `{parentId, kind, name}`, with no `areaTypeId` or `modules` keys, and no type column or select is rendered.
+    - With types off (as hosted by the dialog in Task 5, and by the moved parity specs after Task 6), the create body is exactly `{parentId, kind, name}`, with no `areaTypeId` or `modules` keys, and no type column or select is rendered.
 - Copy *(my call)*:
 
   | Key | da |
@@ -468,7 +469,11 @@ it('renders no type column or type select without the types service')
   - `CM/compliance-module.routing.ts`: a child `{path: 'areas', component: ComplianceAreasPageComponent}` after `planning`.
   - `CM/components/module-tabs/module-tabs.component.ts`: a sixth tab `{tab: 'areas', label: 'Compliance module: Areas'}` between Planlægning and Kalender; `ComplianceModuleTab` gains `'areas'`.
   - `CM/components/planning-page/planning-page.component.{ts,html}`: inject `Router`; the existing "Områder" button `#compliancePlanningLocationsBtn` navigates to the page instead of opening the dialog.
-  - René approved (21 December, N1) editing these three existing Angular spec files to match, and no other Angular spec: `compliance-module.routing.spec.ts` (the new child), `module-tabs.component.spec.ts` (six tabs), and in `planning-page.component.spec.ts` the "Områder" test at `:329-349` (it navigates; the dialog-close reload assertions at `:345-349` go) and the module-tabs test at `:358-364` (six tabs).
+  - `CM/components/planning-page/planning-page.component.ts` drops `MatDialog` and the dialog import.
+  - `PW/zn/compliance-sets.spec.ts` (`:668-687`) and `PW/zn/compliance-shared-areas.spec.ts` (`openLocationsDialog`, ~`:116-122`): rewritten as in N3, in the same commit as the button change.
+- Delete: `CM/components/locations-dialog/locations-dialog.component.{ts,html}`, `locations-dialog.component.spec.ts` and `locations-dialog.used-in.spec.ts`.
+- Create (moved from the dialog specs, N3): `CM/components/locations-tree/locations-tree.dialog-parity.spec.ts` and `locations-tree.used-in.spec.ts`.
+  - René approved (21 December, N1) editing these three existing Angular spec files to match: `compliance-module.routing.spec.ts` (the new child), `module-tabs.component.spec.ts` (six tabs), and in `planning-page.component.spec.ts` the "Områder" test at `:329-349` (it navigates; the dialog-close reload assertions at `:345-349` go) and the module-tabs test at `:358-364` (six tabs).
   - The i18n files.
 
 **Interfaces:**
@@ -496,7 +501,7 @@ it('renders no type column or type select without the types service')
     - `#complianceAreaTypesClosedToggle` ("Afsluttede (n)") opens the closed types, each with `#complianceAreaTypeReopen-<id>` ("Genåbn") and, when unused, "Slet".
     - Every change calls the service and then `list()`; one request runs at a time. A refusal shows in `div.alert#complianceAreaTypesError`.
     - Sorting is by `sortOrder`, then name. There is no reordering UI in this release; the API keeps `sortOrder` *(my call)*.
-  - The planning page: the "Områder" button `#compliancePlanningLocationsBtn`, disabled without a property as today, calls `router.navigate([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId, tab: 'places'}})`. The dialog is no longer opened from anywhere; `ComplianceLocationsDialogComponent` and its specs stay in this release (a later cleanup removes them) *(my call: removing them deletes existing specs, which N1 did not cover)*.
+  - The planning page: the "Områder" button `#compliancePlanningLocationsBtn`, disabled without a property as today, calls `router.navigate([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId, tab: 'places'}})`. `ComplianceLocationsDialogComponent` is deleted (N3): there is one path to the tree. Its two specs become `locations-tree.dialog-parity.spec.ts` and `locations-tree.used-in.spec.ts` against `ComplianceLocationsTreeComponent` with types off: every assertion about the rows, "Bruges i", add, rename, delete, tanks and errors is kept as it was; only the dialog-shell assertions (title, close button, `dialogRef.close`, the `mat-dialog-content` layout at `:158`) go, because the shell no longer exists.
 - Copy *(my call)*:
 
   | Key | da | en |
@@ -517,6 +522,7 @@ it('renders no type column or type select without the types service')
 // compliance-module.routing.spec.ts (edited, N1): the children now include 'areas' after 'planning'
 // module-tabs.component.spec.ts (edited, N1): six tabs, "Områder" between "Planlægning" and "Kalender"
 // planning-page.component.spec.ts (edited, N1): ':329-349' and ':358-364'
+// locations-tree.dialog-parity.spec.ts and locations-tree.used-in.spec.ts (moved, N3): the dialog specs' tree assertions, unchanged, against ComplianceLocationsTreeComponent
 it('"Områder" opens compliance-module/areas for the chosen property on the Steder tab')
 it('renders the module tabs with Planlægning active (six tabs)')
 // areas-page.component.spec.ts
@@ -536,8 +542,9 @@ it('shows the server\'s refusal "Der findes allerede en type med det navn."')
 it('sends one request while busy')
 ```
 
-- [ ] **Step 2: Run** `npx ng test --watch=false --include='**/backend-configuration-pn/**/*.spec.ts'` in the scratch host. Expected: the new specs and the three edited N1 specs fail; every other existing spec passes.
-- [ ] **Step 3: Implement.**
+- [ ] **Step 2: Run** `npx ng test --watch=false --include='**/backend-configuration-pn/**/*.spec.ts'` in the scratch host. Expected: the new specs and the three edited N1 specs fail; the moved specs pass already (the tree exists since Task 5); every other existing spec passes.
+- [ ] **Step 3: Implement**, then delete the dialog and its two specs.
+- [ ] **Step 3b: Rewrite the two Playwright specs** (N3): click `#compliancePlanningLocationsBtn`, wait for `#complianceAreasTitle` and the Steder tab, and drive the same tree there; every tree assertion stays, the dialog-close reload wait goes.
 - [ ] **Step 4: Run** the same command and push. Expected: all specs pass, and `test-angular-client` is green.
 - [ ] **Step 5: Commit** `feat: the Områder page with the customer's area types and the property's places`.
 
@@ -560,18 +567,18 @@ test('a non-admin cannot reach the area-types route')
 ```
 
 - [ ] **Step 2: Push and let CI run.** Shard `zn` and every other shard must be green.
-- [ ] **Step 3: Whole check in CI:** the base tests, `UNIT`, `INT` (the guard run plus the baseline run), `test-angular-client` and the service CI. Compare the test counts with stable: nothing is removed, and no existing test or recording is edited (`git diff --stat origin/stable -- '*spec.ts' '*Tests.cs' 'eFormAPI/**/TestData/**'` lists new files plus the three N1 spec files, and the two N3 Playwright specs if René approves).
+- [ ] **Step 3: Whole check in CI:** the base tests, `UNIT`, `INT` (the guard run plus the baseline run), `test-angular-client` and the service CI. Compare the test counts with stable: nothing is removed except the dialog-shell assertions, and no other existing test or recording is edited (`git diff --stat origin/stable -- '*spec.ts' '*Tests.cs' 'eFormAPI/**/TestData/**'` lists new files; the three N1 spec files; the two dialog specs as deleted; the two moved tree specs; `zn/compliance-sets.spec.ts` and `zn/compliance-shared-areas.spec.ts`; in the base, only the `NewPlace` helper).
 - [ ] **Step 4: Release.** Release base 11.0.18 (Task 1), then the Task 2 service, then the plugin. Report the pull requests and the counts per step to the maintainer.
 
 ---
 
 ## Needs René
 
-**N1 — decided by René on 21 December: the "Områder" page replaces the dialog.** The three existing specs that pinned the dialog, the module's routes and the five tabs (`planning-page.component.spec.ts:342`, `compliance-module.routing.spec.ts`, `module-tabs.component.spec.ts`) are edited to match, and no other existing spec. The page is a child route `compliance-module/areas` with its own "Områder" tab, and the Planlægning "Områder" button opens it on "Steder på ejendommen".
+**N1 — decided by René on 21 December: the "Områder" page replaces the dialog.** The three existing specs that pinned the dialog, the module's routes and the five tabs (`planning-page.component.spec.ts:342`, `compliance-module.routing.spec.ts`, `module-tabs.component.spec.ts`) are edited to match; N3 adds the moved dialog specs and the two Playwright specs. The page is a child route `compliance-module/areas` with its own "Områder" tab, and the Planlægning "Områder" button opens it on "Steder på ejendommen".
 
 **N2 — Deviation: `PUT shared-locations/{id}/type` lives in `AreaTypesController`** (see "Routes").
 
-**N3 — needs René: two Playwright specs open the dialog from the Planlægning "Områder" button.** `zn/compliance-sets.spec.ts:668-687` and `zn/compliance-shared-areas.spec.ts:~116-122` (`openLocationsDialog`) click `#compliancePlanningLocationsBtn` and drive the dialog. Once the button opens the page they go red. The proposed edit: open `compliance-module/areas?propertyId=<id>&tab=places` (or click the button and wait for the page) and drive the same tree there, dropping the dialog-close reload wait. Task 6 does not change the button's behaviour on the pushed branch until René answers; Tasks 0-5 do not depend on it.
+**N3 — decided by René on 21 December ("fix them all and make it right, so it does not contradict each other/follow different paths").** The dialog is deleted in Task 6 and the page is the only way to the tree. Task 6 (in the same commit as the button change) rewrites `zn/compliance-sets.spec.ts:668-687` and `zn/compliance-shared-areas.spec.ts` (`openLocationsDialog`, ~116-122) to click `#compliancePlanningLocationsBtn`, wait for `#complianceAreasTitle` and the Steder tab, and drive the same tree there; the dialog-close reload wait goes, and every assertion on the tree stays. Task 1 changes only the `NewPlace` helper of the base `SharedAreasHalebidMigrationUTest` to insert with raw SQL at the 6a schema, because saving through the current model fails once `AreaTypeId` exists.
 
 ## Self-review notes
 
