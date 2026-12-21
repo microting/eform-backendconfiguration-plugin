@@ -333,6 +333,13 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // p4s4: "Udfør fra kontoret".
         services.AddTransient<Services.ComplianceOfficeRegistration.IComplianceOfficeRegistrationService,
             Services.ComplianceOfficeRegistration.ComplianceOfficeRegistrationService>();
+        // 4c: control reports per CHR. The report service behind its internal round-read interface, the set's controls
+        // as the Status tab reads them, and the report reader.
+        services.AddTransient<Services.BackendConfigurationComplianceReportService.IControlRoundReader>(sp =>
+            (Services.BackendConfigurationComplianceReportService.BackendConfigurationComplianceReportService)sp
+                .GetRequiredService<Services.BackendConfigurationComplianceReportService.IBackendConfigurationComplianceReportService>());
+        services.AddTransient<Services.ComplianceStatus.IControlScopeReader, Services.ComplianceStatus.ControlScopeReader>();
+        services.AddTransient<Services.ComplianceReports.IControlReportReader, Services.ComplianceReports.ControlReportReader>();
         services.AddTransient<IExcelService, ExcelService>();
         services.AddTransient<IWordService, WordService>();
         services.AddTransient<IGoogleDriveAuthService, GoogleDriveAuthService>();

@@ -71,8 +71,14 @@ public class BackendConfigurationComplianceReportService(
     WorkerTagMembership.IWorkerTagMembershipService workerTagMembershipService,
     // Optional so fixtures that build this class directly need not supply it; DI always does.
     IPastOccurrenceCatchUpService? pastOccurrenceCatchUpService = null)
-    : IBackendConfigurationComplianceReportService
+    : IBackendConfigurationComplianceReportService, IControlRoundReader
 {
+    /// <inheritdoc />
+    Task<IReadOnlyList<Infrastructure.Models.ComplianceStatus.ControlRound>> IControlRoundReader.ReadControlRoundsAsync(
+        IReadOnlyCollection<int> planningIds, IReadOnlyCollection<int> propertyIds, DateTime from, DateTime to, DateTime today,
+        CancellationToken ct) =>
+        ReadControlRoundsAsync(planningIds, propertyIds, from, to, today, ct);
+
     /// <summary>
     /// Hard ceiling on the number of rows one call may return. It mainly bites on
     /// the unpaged path (<c>PageSize &lt;= 0</c>), which #1167/#1169 need; the

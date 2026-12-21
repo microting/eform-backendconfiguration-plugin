@@ -6,7 +6,11 @@ namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BackendConfiguration.Pn.Services.BackendConfigurationComplianceReportService;
+using BackendConfiguration.Pn.Services.ComplianceReports;
+using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.FileArchive;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
@@ -25,6 +29,16 @@ public abstract class ComplianceStatusReportTestBase : ComplianceStatusTestBase
 
     /// <summary>The archive's object store: a <see cref="LocalArchiveStorage"/> in a temp folder of this fixture.</summary>
     protected IArchiveStorage Storage => _storage ??= new LocalArchiveStorage(_archiveRoot);
+
+    /// <summary>The 4c services as the plugin registers them (the report reader and what it reads through).</summary>
+    protected override void AddServices(IServiceCollection services)
+    {
+        base.AddServices(services);
+        services.AddTransient<IControlRoundReader>(sp =>
+            (BackendConfigurationComplianceReportService)sp.GetRequiredService<IBackendConfigurationComplianceReportService>());
+        services.AddTransient<IControlScopeReader, ControlScopeReader>();
+        services.AddTransient<IControlReportReader, ControlReportReader>();
+    }
 
     /// <summary>The same moment, marked UTC: the tests name times in UTC.</summary>
     protected static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
