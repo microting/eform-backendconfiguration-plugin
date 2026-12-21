@@ -205,12 +205,45 @@ internal static class ControlSetsRecording
         await AssertTextAsync((actual?.ToJsonString(options) ?? "null") + "\n", folder, name, testFile);
     }
 
+    /// <summary>
+    /// As <see cref="AssertAsync(JsonNode?, string, string, string)"/>, but <paramref name="normalise"/> runs on a copy
+    /// of the result and on the recording before they are compared: for values that depend on the day the test runs.
+    /// A rewrite still writes the result as it is.
+    /// </summary>
+    public static async Task AssertAsync(JsonNode? actual, string folder, string name, Action<JsonNode> normalise,
+        [CallerFilePath] string testFile = "")
+    {
+        var path = RecordingPath(folder, name, testFile);
+        if (Environment.GetEnvironmentVariable(RewriteVariable) == "1" || actual is null || !File.Exists(path))
+        {
+            await AssertAsync(actual, folder, name, testFile);
+            return;
+        }
+
+        var expected = JsonNode.Parse(await File.ReadAllTextAsync(path));
+        Assert.That(expected, Is.Not.Null, $"{folder}/{name} is an empty recording.");
+        var result = actual.DeepClone();
+        normalise(result);
+        normalise(expected!);
+        var options = new JsonSerializerOptions
+        {
+            WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, NewLine = "\n"
+        };
+        Assert.That(result.ToJsonString(options).Split('\n'), Is.EqualTo(expected!.ToJsonString(options).Split('\n')),
+            $"{folder}/{name} no longer matches its recording. Full result:\n{actual.ToJsonString(options)}");
+    }
+
+    private static string RecordingPath(string folder, string name, string testFile)
+    {
+        // The test project's root: this file lives in <root>/ControlSets/.
+        return Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(testFile))!, "TestData", folder,
+            $"{name}.json");
+    }
+
     public static async Task AssertTextAsync(
         string text, string folder, string name, [CallerFilePath] string testFile = "")
     {
-        // The test project's root: this file lives in <root>/ControlSets/.
-        var path = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(testFile))!, "TestData", folder,
-            $"{name}.json");
+        var path = RecordingPath(folder, name, testFile);
         if (Environment.GetEnvironmentVariable(RewriteVariable) == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

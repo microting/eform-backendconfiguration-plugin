@@ -392,16 +392,16 @@ test.describe.serial('Tail biting web admin', () => {
       INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (${propertyId}, ${siteId}, @now - INTERVAL 2 DAY, @now - INTERVAL 2 DAY, @now - INTERVAL 2 DAY, UUID(), ${base});
       SET @r1 = LAST_INSERT_ID();
-      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, PropertyLocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (@r1, ${pen301}, 2, 0, 0, ${base});
       SET @l1 = LAST_INSERT_ID();
       INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (${propertyId}, ${siteId}, @now - INTERVAL 1 HOUR, @now - INTERVAL 1 HOUR, @now - INTERVAL 1 HOUR, UUID(), ${base});
       SET @r2 = LAST_INSERT_ID();
-      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, PropertyLocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (@r2, ${pen302}, 2, 1, 0, ${base});
       SET @l2 = LAST_INSERT_ID();
-      INSERT INTO TailBiteOutbreaks (PropertyId, LocationId, RuleId, RuleVersion, OpenedAt, OpenedByRegistrationId, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+      INSERT INTO TailBiteOutbreaks (PropertyId, PropertyLocationId, RuleId, RuleVersion, OpenedAt, OpenedByRegistrationId, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (${propertyId}, ${stald}, ${ruleId}, ${ruleVersion}, @now - INTERVAL 1 HOUR, @r2, ${base});
       SET @o = LAST_INSERT_ID();
       INSERT INTO TailBiteOutbreakLinks (OutbreakId, RegistrationLocationId, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
@@ -475,7 +475,7 @@ test.describe.serial('Tail biting web admin', () => {
       INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, LegacyCaseId, LegacyRawText, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (${seededPropertyId}, ${siteId}, @now - INTERVAL 3 HOUR, @now - INTERVAL 3 HOUR, @now - INTERVAL 3 HOUR, UUID(), 4711, 'Gammel registrering sti 303', ${base});
       SET @r = LAST_INSERT_ID();
-      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, PropertyLocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (@r, ${pen303}, 0, 0, 1, ${base});
       SELECT @r;`, 'seed an imported registration', customerDatabase('eform-backend-configuration-plugin'))).trim()), 'imported id');
 
@@ -732,11 +732,11 @@ test.describe.serial('Tail biting web admin', () => {
     const base = "UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 'created', 0, 0, 1";
     await runMariadbSql(`
       SELECT EffectiveAt - INTERVAL 3 DAY, SiteId INTO @t, @s FROM TailBiteRegistrations WHERE Id = ${registrationIds[1]};
-      SELECT LocationId INTO @pen FROM TailBiteRegistrationLocations WHERE RegistrationId = ${registrationIds[1]} LIMIT 1;
+      SELECT PropertyLocationId INTO @pen FROM TailBiteRegistrationLocations WHERE RegistrationId = ${registrationIds[1]} LIMIT 1;
       INSERT INTO TailBiteRegistrations (PropertyId, SiteId, RegisteredAt, ReceivedAt, EffectiveAt, ClientUuid, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (${seededPropertyId}, @s, @t, @t, @t, UUID(), ${base});
       SET @r = LAST_INSERT_ID();
-      INSERT INTO TailBiteRegistrationLocations (RegistrationId, LocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
+      INSERT INTO TailBiteRegistrationLocations (RegistrationId, PropertyLocationId, MinorCount, SevereCount, CountUnknown, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (@r, @pen, 0, 0, 0, ${base});
       INSERT INTO TailBiteRegistrationActions (RegistrationId, ActionTypeId, CreatedAt, UpdatedAt, WorkflowState, CreatedByUserId, UpdatedByUserId, Version)
         VALUES (@r, ${actionTypeId}, ${base}), (${registrationIds[1]}, ${actionTypeId}, ${base});`,

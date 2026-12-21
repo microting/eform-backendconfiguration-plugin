@@ -53,7 +53,7 @@ public class TailBiteDecisionWriter(BackendConfigurationPnDbContext db) : ITailB
                     result.Add((j.OutbreakId, false));
                     break;
                 case OpenNewOutbreak o:
-                    var outbreak = new TailBiteOutbreak { PropertyId = propertyId, LocationId = o.SummingLocationId, RuleId = o.RuleId,
+                    var outbreak = new TailBiteOutbreak { PropertyId = propertyId, PropertyLocationId = o.SummingLocationId, RuleId = o.RuleId,
                         RuleVersion = o.RuleVersion, OpenedAt = o.OpenedAt, OpenedByRegistrationId = openedByRegistrationId };
                     await outbreak.Create(db);
                     await LinkAsync(outbreak.Id, o.RowIds, skipExisting: false);

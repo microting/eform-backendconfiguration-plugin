@@ -25,7 +25,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
 
     private async Task OpenOutbreakAsync(int locationId)
         => await new TailBiteOutbreak
-            { PropertyId = PropertyId, LocationId = locationId, RuleId = RuleId, RuleVersion = 1,
+            { PropertyId = PropertyId, PropertyLocationId = locationId, RuleId = RuleId, RuleVersion = 1,
               OpenedAt = Clock.GetUtcNow().UtcDateTime, OpenedByRegistrationId = 1 }.Create(Db);
 
     // `count` registrations of 2 bitten pigs in Sti 309 on consecutive days from `startDay` (relative to the clock).
@@ -44,7 +44,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         var sut = Sut();
         await sut.EnableAsync(0, PropertyId);
         await sut.EnableAsync(0, PropertyId);
-        Assert.That(await Db.TailBiteLocations.CountAsync(l => l.PropertyId == PropertyId && l.ParentId == null), Is.EqualTo(1));
+        Assert.That(await TailBiteAreas.Query(Db).CountAsync(l => l.PropertyId == PropertyId && l.ParentId == null), Is.EqualTo(1));
         var rule = await Db.TailBiteRules.SingleAsync();
         Assert.That((rule.MinBittenPigs, rule.MinSevere, rule.WindowDays, rule.CountDepth), Is.EqualTo(((int?)5, (int?)1, 7, 1)));
         Assert.That(await Db.TailBiteActionTypes.CountAsync(a => a.PropertyId == PropertyId), Is.EqualTo(TailBiteDefaults.ActionTypes.Length));
@@ -93,7 +93,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         Db.ChangeTracker.Clear();
 
         Assert.That((await Db.TailBiteProperties.SingleAsync(p => p.PropertyId == PropertyId)).Enabled, Is.True);
-        Assert.That(await Db.TailBiteLocations.CountAsync(l => l.PropertyId == PropertyId && l.ParentId == null), Is.EqualTo(1));
+        Assert.That(await TailBiteAreas.Query(Db).CountAsync(l => l.PropertyId == PropertyId && l.ParentId == null), Is.EqualTo(1));
         Assert.That(await Db.TailBiteRules.CountAsync(), Is.EqualTo(1));
         Assert.That(await Db.TailBiteActionTypes.CountAsync(a => a.PropertyId == PropertyId), Is.EqualTo(TailBiteDefaults.ActionTypes.Length));
     }
@@ -106,8 +106,8 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
     }
 
     private async Task<(int Locations, int QrCodes, int Rules, int Outbreaks, int Registrations)> CountsAsync()
-        => (await Db.TailBiteLocations.CountAsync(l => l.PropertyId == PropertyId && l.WorkflowState != Constants.WorkflowStates.Removed),
-            await Db.TailBiteLocations.Where(l => l.PropertyId == PropertyId).Select(l => l.QrCode).Distinct().CountAsync(),
+        => (await TailBiteAreas.Query(Db).CountAsync(l => l.PropertyId == PropertyId && l.WorkflowState != Constants.WorkflowStates.Removed),
+            await TailBiteAreas.Query(Db).Where(l => l.PropertyId == PropertyId).Select(l => l.QrCode).Distinct().CountAsync(),
             await Db.TailBiteRules.CountAsync(r => r.WorkflowState != Constants.WorkflowStates.Removed),
             await Db.TailBiteOutbreaks.CountAsync(o => o.PropertyId == PropertyId && o.ClosedAt == null),
             await Db.TailBiteRegistrations.CountAsync(r => r.PropertyId == PropertyId));
@@ -151,7 +151,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
     {
         await SeedManagerAsync();
         var ids = await Sut().CreatePenRangeAsync(ManagerSite, StableBId, "Sti", 601, 612);
-        var pens = await Db.TailBiteLocations.Where(l => ids.Contains(l.Id)).ToListAsync();
+        var pens = await TailBiteAreas.Query(Db).Where(l => ids.Contains(l.Id)).ToListAsync();
         Assert.That(pens.Select(p => p.Name), Does.Contain("Sti 601").And.Contain("Sti 612"));
         Assert.That(pens.Select(p => p.QrCode).Distinct().Count(), Is.EqualTo(12));
         Assert.That(pens.All(p => p.QrCode.Length == 22), Is.True);
@@ -163,7 +163,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         await SeedManagerAsync();
         var sut = Sut();
         var ids = await sut.CreatePenRangeAsync(ManagerSite, StableBId, "Sti", 8, 10);
-        Assert.That(Db.TailBiteLocations.Where(l => ids.Contains(l.Id)).Select(l => l.Name).ToList(),
+        Assert.That(TailBiteAreas.Query(Db).Where(l => ids.Contains(l.Id)).Select(l => l.Name).ToList(),
             Is.EquivalentTo(new[] { "Sti 8", "Sti 9", "Sti 10" }));
         await Assert.ThrowsAsync<TailBiteValidationException>(() => sut.CreatePenRangeAsync(ManagerSite, SectionId, "Sti", 312, 301));
         await Assert.ThrowsAsync<TailBiteValidationException>(() => sut.CreatePenRangeAsync(ManagerSite, SectionId, "Sti", 1, 501));
@@ -176,7 +176,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         await SeedManagerAsync();
         var sut = Sut();
         var id = await sut.CreateLocationAsync(ManagerSite, SectionId, "Sti 311");
-        Assert.That(Db.TailBiteLocations.Single(l => l.Id == id).ParentId, Is.EqualTo(SectionId));
+        Assert.That(TailBiteAreas.Query(Db).Single(l => l.Id == id).ParentId, Is.EqualTo(SectionId));
         await Assert.ThrowsAsync<TailBiteValidationException>(() => sut.CreateLocationAsync(ManagerSite, SectionId, " Sti 309 "));
         await Assert.ThrowsAsync<TailBiteValidationException>(() => sut.RenameLocationAsync(ManagerSite, id, "Sti 310"));
     }
@@ -201,9 +201,9 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         await Assert.ThrowsAsync<TailBiteConflictException>(() => sut.DeleteLocationAsync(ManagerSite, RootId));    // its ancestor
         await Assert.DoesNotThrowAsync(() => sut.DeleteLocationAsync(ManagerSite, SectionId));                      // inside the open subtree: allowed
         Db.ChangeTracker.Clear();
-        Assert.That(Db.TailBiteLocations.Single(l => l.Id == Pen309Id).Name, Is.EqualTo("Sti 309A"));
+        Assert.That(TailBiteAreas.Query(Db).Single(l => l.Id == Pen309Id).Name, Is.EqualTo("Sti 309A"));
         var removed = new[] { SectionId, Pen309Id, Pen310Id };
-        Assert.That(Db.TailBiteLocations.Where(l => removed.Contains(l.Id)).All(l => l.WorkflowState == Constants.WorkflowStates.Removed), Is.True);
+        Assert.That(TailBiteAreas.Query(Db).Where(l => removed.Contains(l.Id)).All(l => l.WorkflowState == Constants.WorkflowStates.Removed), Is.True);
     }
 
     [Test]
@@ -235,7 +235,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         await sut.MoveLocationAsync(ManagerSite, Pen501Id, SectionId);
         await Assert.ThrowsAsync<TailBiteValidationException>(() => sut.MoveLocationAsync(ManagerSite, StableAId, SectionId));
         Db.ChangeTracker.Clear();
-        Assert.That(Db.TailBiteLocations.Single(l => l.Id == Pen501Id).ParentId, Is.EqualTo(SectionId));
+        Assert.That(TailBiteAreas.Query(Db).Single(l => l.Id == Pen501Id).ParentId, Is.EqualTo(SectionId));
     }
 
     [Test]
@@ -243,18 +243,18 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
     {
         await SeedManagerAsync();
         var sut = Sut();
-        await new TailBiteRule { LocationId = Pen501Id, MinBittenPigs = 3, WindowDays = 7, CountDepth = 2 }.Create(Db);
+        await new TailBiteRule { PropertyLocationId = Pen501Id, MinBittenPigs = 3, WindowDays = 7, CountDepth = 2 }.Create(Db);
         // Sti 501 sits at depth 2; under Sektion 4 it would be depth 3, above which its rule (CountDepth 2) must not sum.
         await Assert.ThrowsAsync<TailBiteConflictException>(() => sut.MoveLocationAsync(ManagerSite, Pen501Id, SectionId));
         Db.ChangeTracker.Clear();
-        Assert.That(Db.TailBiteLocations.Single(l => l.Id == Pen501Id).ParentId, Is.EqualTo(StableBId));
+        Assert.That(TailBiteAreas.Query(Db).Single(l => l.Id == Pen501Id).ParentId, Is.EqualTo(StableBId));
 
-        var rule = Db.TailBiteRules.Single(r => r.LocationId == Pen501Id);
+        var rule = Db.TailBiteRules.Single(r => r.PropertyLocationId == Pen501Id);
         rule.CountDepth = 3;
         await rule.Update(Db);
         await Assert.DoesNotThrowAsync(() => sut.MoveLocationAsync(ManagerSite, Pen501Id, SectionId));
         Db.ChangeTracker.Clear();
-        Assert.That(Db.TailBiteLocations.Single(l => l.Id == Pen501Id).ParentId, Is.EqualTo(SectionId));
+        Assert.That(TailBiteAreas.Query(Db).Single(l => l.Id == Pen501Id).ParentId, Is.EqualTo(SectionId));
     }
 
     [Test]
@@ -318,7 +318,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         await sut.SetOccupancyAsync(ManagerSite, Pen309Id, 28, from);
         await Assert.ThrowsAsync<TailBiteValidationException>(() => sut.SetOccupancyAsync(ManagerSite, Pen309Id, -1, from));
         Db.ChangeTracker.Clear();
-        var occ = await Db.TailBiteOccupancies.SingleAsync(o => o.LocationId == Pen309Id);
+        var occ = await Db.TailBiteOccupancies.SingleAsync(o => o.PropertyLocationId == Pen309Id);
         Assert.That((occ.PigCount, occ.Source), Is.EqualTo((28, TailBiteOccupancySource.Manual)));
     }
 
@@ -350,7 +350,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
     {
         await SeedManagerAsync();
         // Stald A has its own rule (per pen, threshold 100): Sti 309's rows belong to it, not to the root candidate.
-        await new TailBiteRule { LocationId = StableAId, MinBittenPigs = 100, WindowDays = 7, CountDepth = 3 }.Create(Db);
+        await new TailBiteRule { PropertyLocationId = StableAId, MinBittenPigs = 100, WindowDays = 7, CountDepth = 3 }.Create(Db);
         await SeedBurstAsync(-10, 3);
         var preview = await Sut().PreviewRuleAsync(ManagerSite, new RuleInput(RootId, 5, null, 7, 1));
         Assert.That(preview.OutbreaksWouldOpen, Is.EqualTo(0));
@@ -449,8 +449,7 @@ public class TailBiteSetupServiceTests : TailBiteTestBase
         await SeedManagerAsync();
         var other = new Property { Name = "Ejendom Anden" };
         await other.Create(Db);
-        var foreignLocation = new TailBiteLocation { PropertyId = other.Id, Name = "Stald X", QrCode = TailBiteDefaults.NewQrCode() };
-        await foreignLocation.Create(Db);
+        var foreignLocation = await AddTailBiteAreaAsync(Db, other.Id, null, "Stald X");
         var foreignRule = TailBiteDefaults.DefaultRule(foreignLocation.Id);
         await foreignRule.Create(Db);
         var foreignType = new TailBiteActionType { PropertyId = other.Id, Code = "HALM", Name = "Halm" };

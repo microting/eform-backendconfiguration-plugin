@@ -47,15 +47,18 @@
       <h3 class="m-0" id="tailBiteSelectedName">{{ row.node.name }}</h3>
       <div class="d-flex flex-row flex-wrap gap-12 mt-3">
         <button id="tailBiteAddChildBtn" class="btn-secondary" [disabled]="busy" (click)="addChild()">{{ 'Add' | translate }}</button>
-        <button id="tailBiteRenameBtn" class="btn-secondary" [disabled]="busy" (click)="rename()">{{ 'Rename' | translate }}</button>
+        <button id="tailBiteRenameBtn" class="btn-secondary" [disabled]="busy || isShared(row)" [attr.title]="sharedNotice(row)"
+                (click)="rename()">{{ 'Rename' | translate }}</button>
         <button *ngIf="row.node.parentId !== null" id="tailBiteDeleteBtn" class="btn-delete" [disabled]="busy" (click)="remove()">
           {{ 'Delete' | translate }}
         </button>
       </div>
+      <p *ngIf="sharedNotice(row) as notice" id="tailBiteSharedNotice" class="mt-3 mb-0">{{ notice }}</p>
       <mat-form-field *ngIf="row.node.parentId !== null" class="mt-3 w-100" floatLabel="always">
         <mat-label>{{ 'Move to' | translate }}</mat-label>
         <mtx-select id="tailBiteMoveSelect" [items]="moveOptions" bindLabel="path" bindValue="id" appendTo="body"
-                    [(ngModel)]="moveTarget" (ngModelChange)="move($event)" [disabled]="busy"></mtx-select>
+                    [(ngModel)]="moveTarget" (ngModelChange)="move($event)" [disabled]="busy || isShared(row)"
+                    [attr.title]="sharedNotice(row)"></mtx-select>
       </mat-form-field>
     </mat-card>
     <ng-template #nothingSelected>

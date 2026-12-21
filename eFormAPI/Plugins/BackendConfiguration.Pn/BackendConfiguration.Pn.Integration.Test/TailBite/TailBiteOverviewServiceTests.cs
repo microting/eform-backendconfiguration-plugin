@@ -58,8 +58,7 @@ public class TailBiteOverviewServiceTests : TailBiteTestBase
 
     private async Task<int> LocationAsync(int parentId, string name)
     {
-        var l = new TailBiteLocation { PropertyId = PropertyId, ParentId = parentId, Name = name, QrCode = TailBiteDefaults.NewQrCode() };
-        await l.Create(Db);
+        var l = await AddTailBiteAreaAsync(Db, PropertyId, parentId, name);
         return l.Id;
     }
 
@@ -67,7 +66,7 @@ public class TailBiteOverviewServiceTests : TailBiteTestBase
     {
         var o = new TailBiteOutbreak
         {
-            PropertyId = PropertyId, LocationId = locationId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1,
+            PropertyId = PropertyId, PropertyLocationId = locationId, RuleId = RuleId, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1,
             ClosedAt = closed ? Now : null, ClosedBySiteId = closed ? ManagerSite : null
         };
         await o.Create(Db);
@@ -96,7 +95,7 @@ public class TailBiteOverviewServiceTests : TailBiteTestBase
     }
 
     private async Task OccupancyAsync(int locationId, int pigCount, DateTime validFrom)
-        => await new TailBiteOccupancy { LocationId = locationId, PigCount = pigCount, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom }
+        => await new TailBiteOccupancy { PropertyLocationId = locationId, PigCount = pigCount, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom }
             .Create(Db);
 
     // ---------- weeks ----------
@@ -176,8 +175,8 @@ public class TailBiteOverviewServiceTests : TailBiteTestBase
         await SeedRegistrationAsync(Utc(9, 29, 10), false, (Pen309Id, 2, 1), (StableAId, 0, 1), (removedPen, 1, 0));
         await SeedRegistrationAsync(Utc(9, 22, 10), false, (SectionId, 1, 0), (removedSection, 1, 1));
         await SeedRegistrationAsync(Utc(9, 15, 10), false, (Pen501Id, 3, 0));
-        await (await Db.TailBiteLocations.SingleAsync(l => l.Id == removedPen)).Delete(Db);
-        await (await Db.TailBiteLocations.SingleAsync(l => l.Id == removedSection)).Delete(Db);
+        await (await Db.PropertyLocations.SingleAsync(l => l.Id == removedPen)).Delete(Db);
+        await (await Db.PropertyLocations.SingleAsync(l => l.Id == removedSection)).Delete(Db);
         Db.ChangeTracker.Clear();
 
         var overview = await Sut().OverviewAsync(ManagerSite, PropertyId, null, null);
@@ -207,7 +206,7 @@ public class TailBiteOverviewServiceTests : TailBiteTestBase
         await SeedRegistrationAsync(Now.AddHours(-1), false, (Pen309Id, 1, 1));
         await SeedRegistrationAsync(Now.AddHours(-2), true, (Pen309Id, 5, 5));
         var (imported, _) = await SeedRegistrationAsync(Now.AddHours(-3), false);
-        await new TailBiteRegistrationLocation { RegistrationId = imported.Id, LocationId = Pen310Id, MinorCount = 4, CountUnknown = true }.Create(Db);
+        await new TailBiteRegistrationLocation { RegistrationId = imported.Id, PropertyLocationId = Pen310Id, MinorCount = 4, CountUnknown = true }.Create(Db);
 
         var overview = await Sut().OverviewAsync(ManagerSite, PropertyId, null, null);
 

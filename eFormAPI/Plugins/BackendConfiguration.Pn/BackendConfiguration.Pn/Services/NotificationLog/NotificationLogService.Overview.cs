@@ -307,14 +307,14 @@ public partial class NotificationLogService
     }
 
     /// <summary>What an outbreak alert row shows about its outbreak; null parts are unknown.</summary>
-    private sealed record OutbreakSubject(string LocationPath, int? RegisteredBySiteId, DateTime? RegisteredAtUtc);
+    internal sealed record OutbreakSubject(string LocationPath, int? RegisteredBySiteId, DateTime? RegisteredAtUtc);
 
     /// <summary>
     /// The outbreaks with these ids, removed ones too (the log is history): the pen's path (removed locations
     /// included; null when the pen is unknown) and the registration that opened the outbreak. An id that is gone is
     /// missing from the result. Three queries, whatever the number of outbreaks.
     /// </summary>
-    private async Task<Dictionary<int, OutbreakSubject>> OutbreakSubjectsAsync(IEnumerable<int> outbreakIds,
+    internal async Task<Dictionary<int, OutbreakSubject>> OutbreakSubjectsAsync(IEnumerable<int> outbreakIds,
         CancellationToken cancellationToken)
     {
         var ids = outbreakIds.Distinct().ToList();
@@ -325,10 +325,10 @@ public partial class NotificationLogService
 
         var outbreaks = await dbContext.TailBiteOutbreaks.AsNoTracking()
             .Where(o => ids.Contains(o.Id))
-            .Select(o => new { o.Id, o.PropertyId, o.LocationId, o.OpenedByRegistrationId })
+            .Select(o => new { o.Id, o.PropertyId, LocationId = o.PropertyLocationId, o.OpenedByRegistrationId })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var propertyIds = outbreaks.Select(o => o.PropertyId).Distinct().ToList();
-        var locations = await dbContext.TailBiteLocations.AsNoTracking()
+        var locations = await TailBiteAreas.Query(dbContext)
             .Where(l => propertyIds.Contains(l.PropertyId))
             .Select(l => new { l.Id, l.ParentId, l.Name })
             .ToDictionaryAsync(l => l.Id, l => (l.ParentId, l.Name), cancellationToken).ConfigureAwait(false);

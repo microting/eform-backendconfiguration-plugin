@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Time.Testing;
 using Microting.eFormApi.BasePn.Abstractions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using NSubstitute;
@@ -35,10 +36,15 @@ public abstract class TailBiteTestBase : TestBaseSetup
             "TailBiteRuleVersions","TailBiteRules","TailBiteRegistrationActionVersions","TailBiteRegistrationActions",
             "TailBiteRegistrationPhotoVersions","TailBiteRegistrationPhotos","TailBiteRegistrationLocationVersions","TailBiteRegistrationLocations",
             "TailBiteRegistrationVersions","TailBiteRegistrations","TailBiteActionTypeVersions","TailBiteActionTypes",
-            "TailBiteOccupancyVersions","TailBiteOccupancies","TailBiteLocationVersions","TailBiteLocations",
+            "TailBiteOccupancyVersions","TailBiteOccupancies","PropertyLocationModuleVersions","PropertyLocationModules",
+            "PropertyLocationVersions","PropertyLocations",
             "TailBitePropertyVersions","TailBiteProperties",
             "PropertyWorkerVersions","PropertyWorkers","PropertieVersions","Properties" })
+        {
+            // The areas' parent key is restricted: unhook the children before the rows go.
+            if (table == "PropertyLocations") await db.Database.ExecuteSqlRawAsync("UPDATE `PropertyLocations` SET `ParentId` = NULL");
             await db.Database.ExecuteSqlRawAsync($"DELETE FROM `{table}`");
+        }
         db.ChangeTracker.Clear();
         var p = new Property { Name = "Ejendom Test" };
         await p.Create(db);
@@ -86,22 +92,36 @@ public abstract class TailBiteTestBase : TestBaseSetup
     }
 
     // Builds: root > Stald A > Sektion 4 > Sti 309, Sti 310 ; root > Stald B > Sti 501
+    // The root is the property's PropertyRoot area; Stald A and Stald B are stored without a parent.
     protected async Task SeedTreeAsync(bool enabled = true)
     {
         var db = BackendConfigurationPnDbContext!;
         await new TailBiteProperty { PropertyId = PropertyId, Enabled = enabled, EnabledAt = Clock.GetUtcNow().UtcDateTime }.Create(db);
-        async Task<int> Loc(int? parent, string name)
-        {
-            var l = new TailBiteLocation { PropertyId = PropertyId, ParentId = parent, Name = name, QrCode = TailBiteDefaults.NewQrCode() };
-            await l.Create(db);
-            return l.Id;
-        }
+        async Task<int> Loc(int? parent, string name) => (await AddTailBiteAreaAsync(db, PropertyId, parent, name)).Id;
         RootId = await Loc(null, "Ejendom"); StableAId = await Loc(RootId, "Stald A"); SectionId = await Loc(StableAId, "Sektion 4");
         Pen309Id = await Loc(SectionId, "Sti 309"); Pen310Id = await Loc(SectionId, "Sti 310");
         StableBId = await Loc(RootId, "Stald B"); Pen501Id = await Loc(StableBId, "Sti 501");
         var rule = TailBiteDefaults.DefaultRule(RootId);
         await rule.Create(db);
         RuleId = rule.Id;
+    }
+
+    /// <summary>
+    /// A Halebid area as the plugin stores it: a shared area with a TailBite row. No parent makes the property's root;
+    /// an area directly under a root is stored without a parent.
+    /// </summary>
+    protected static async Task<PropertyLocation> AddTailBiteAreaAsync(BackendConfigurationPnDbContext db, int propertyId, int? parentId, string name)
+    {
+        var underRoot = parentId is { } p && await db.PropertyLocations.AnyAsync(x => x.Id == p && x.Kind == PropertyLocationKind.PropertyRoot);
+        int? stored = underRoot ? null : parentId;
+        var area = new PropertyLocation
+        {
+            PropertyId = propertyId, ParentId = stored, Name = name, QrCode = TailBiteDefaults.NewQrCode(),
+            Kind = parentId is null ? PropertyLocationKind.PropertyRoot : TailBiteAreas.KindFor(stored)
+        };
+        await area.Create(db);
+        await new PropertyLocationModule { PropertyLocationId = area.Id, Module = LocationModule.TailBite }.Create(db);
+        return area;
     }
 
     // The SDK site + worker + site-worker triple device-user creation leaves behind; seeded through a post-migration SDK context.
@@ -153,7 +173,7 @@ public abstract class TailBiteTestBase : TestBaseSetup
         var ids = new List<int>();
         foreach (var (locationId, minor, severe) in rows)
         {
-            var row = new TailBiteRegistrationLocation { RegistrationId = reg.Id, LocationId = locationId, MinorCount = minor, SevereCount = severe };
+            var row = new TailBiteRegistrationLocation { RegistrationId = reg.Id, PropertyLocationId = locationId, MinorCount = minor, SevereCount = severe };
             await row.Create(db);
             ids.Add(row.Id);
         }

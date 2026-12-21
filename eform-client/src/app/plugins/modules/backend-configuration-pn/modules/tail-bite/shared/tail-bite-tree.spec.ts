@@ -12,6 +12,8 @@ import {
   orderedNodes,
   pathOptions,
 } from './tail-bite-tree';
+import {isShared, sharedModuleNames} from './tail-bite-tree';
+import {da} from '../../../i18n/da';
 
 // Ejendom > Stald A > Sektion 4 > Sti 10, Sti 9 ; Ejendom > Stald B ; a removed "Gammel stald".
 const node = (id: number, parentId: number | null, name: string, depth: number, sortOrder = 0, removed = false): TailBiteLocationNode =>
@@ -99,5 +101,23 @@ describe('tail-bite tree helpers', () => {
     expect(countingOccupancy(tree, occupancy, 1).map((o) => o.locationId)).toEqual([3, 6]);
     expect(countingOccupancy(tree, occupancy, 5)).toEqual([]);
     expect(countingOccupancy(tree, occupancy, 7)).toEqual([]);
+  });
+  describe('shared areas', () => {
+    const daText = {instant: (k: string) => String((da as Record<string, unknown>)[k] ?? k)};
+
+    it('is not shared without alsoUsedIn', () => {
+      expect(isShared(nodes[2])).toBe(false);
+      expect(isShared(null)).toBe(false);
+    });
+
+    it('is not shared with an empty alsoUsedIn', () => {
+      expect(isShared({...nodes[2], alsoUsedIn: []})).toBe(false);
+      expect(isShared({...nodes[2], alsoUsedIn: [1]})).toBe(true);
+    });
+
+    it('names the modules in enum order, joined with ", "', () => {
+      expect(sharedModuleNames({...nodes[2], alsoUsedIn: [6, 1, 3, 5, 1]}, daText)).toBe('Compliance, Kemi, Adhoc, Flydelag');
+      expect(sharedModuleNames({...nodes[2], alsoUsedIn: [2]}, daText)).toBe('Halebid');
+    });
   });
 });
