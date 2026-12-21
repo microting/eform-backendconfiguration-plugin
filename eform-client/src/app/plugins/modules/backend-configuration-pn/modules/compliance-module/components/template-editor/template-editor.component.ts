@@ -26,6 +26,7 @@ import {
   FIELD_TYPE_LABELS,
   fieldErrors,
   hasOptions,
+  hasPictureFieldShownAlways,
   normalizeLimit,
 } from '../field-editor/field-editor.component';
 import {ComplianceFolderRow, flattenFolders} from '../folder-tree/folder-tree.component';
@@ -219,7 +220,12 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
     this.loadPreview();
   }
 
-  private loadPreview(): void {
+  /** A "Kræv foto" rule is met only by a live Picture field shown "Altid"; without one the rules warn (never block). */
+  get photoFieldAlways(): boolean {
+    return hasPictureFieldShownAlways(this.model?.fields ?? []);
+  }
+
+  loadPreview(): void {
     if (!this.model) {
       return;
     }

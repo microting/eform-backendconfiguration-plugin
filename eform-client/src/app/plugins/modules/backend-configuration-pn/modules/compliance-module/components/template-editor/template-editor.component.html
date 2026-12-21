@@ -123,7 +123,10 @@
                 [fallbackLanguageId]="danishLanguageId"
                 [readOnly]="readOnly"
                 [idPrefix]="'complianceField-' + i"
+                [templateId]="model.id"
+                [photoFieldAlways]="photoFieldAlways"
                 (remove)="removeField(i)"
+                (sopChange)="loadPreview()"
               ></app-compliance-field-editor>
             }
           </li>

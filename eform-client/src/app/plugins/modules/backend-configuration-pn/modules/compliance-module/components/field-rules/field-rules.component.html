@@ -46,6 +46,9 @@
           </button>
         }
       </div>
+      @if (warnsPhoto(rule)) {
+        <div class="alert alert--warning" [id]="idPrefix + 'PhotoWarning-' + i">{{ photoWarning | translate }}</div>
+      }
     }
     @if (!readOnly) {
       <div>

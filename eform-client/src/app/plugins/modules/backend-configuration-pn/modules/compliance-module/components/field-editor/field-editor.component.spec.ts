@@ -47,13 +47,13 @@ describe('ComplianceFieldEditorComponent', () => {
   const optionTexts = (selector: string): string[] =>
     Array.from(q<HTMLSelectElement>(selector)!.options).map(o => o.textContent!.trim());
 
-  it('offers exactly the eight field types', async () => {
+  it('offers exactly the eleven field types', async () => {
     await render(field());
 
-    expect(COMPLIANCE_FIELD_TYPES).toEqual(
-      ['Text', 'Number', 'CheckBox', 'SingleSelect', 'MultiSelect', 'Date', 'Comment', 'Picture']);
-    expect(optionTexts('#fType')).toEqual(
-      ['Tekst', 'Tal', 'Ja/Nej', 'Enkeltvalg', 'Flervalg', 'Dato', 'Kommentar', 'Billede']);
+    expect(COMPLIANCE_FIELD_TYPES).toEqual(['Text', 'Number', 'CheckBox', 'SingleSelect', 'MultiSelect', 'Date',
+      'Comment', 'Picture', 'Signature', 'ShowPdf', 'None']);
+    expect(optionTexts('#fType')).toEqual(['Tekst', 'Tal', 'Ja/Nej', 'Enkeltvalg', 'Flervalg', 'Dato', 'Kommentar',
+      'Billede', 'Underskrift', 'SOP (PDF)', 'Infotekst']);
   });
 
   it('offers the ten frequency values of part 1 in order, Altid first', async () => {

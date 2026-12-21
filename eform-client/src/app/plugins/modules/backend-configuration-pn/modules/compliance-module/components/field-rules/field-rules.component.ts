@@ -36,6 +36,9 @@ export const RULE_ACTIONS: {action: FieldRuleAction; label: string}[] = [
 export const RULE_DAYS_ERROR = 'Compliance module: Enter a number of days from 1 to 365';
 export const RULE_ANSWER_ERROR = 'Compliance module: Choose the answer the condition tests';
 export const RULE_LIMIT_ERROR = 'Compliance module: The condition needs the limit it tests';
+/** Shown under "Kræv foto" when the template has no Picture field shown "Altid". A warning only: it never blocks "Gem". */
+export const RULE_PHOTO_WARNING =
+  'Compliance module: Require a photo works only when the template has a picture field shown Always';
 
 /** A condition answer: an option key, or checked/unchecked for a CheckBox. */
 export interface RuleAnswer {
@@ -113,6 +116,10 @@ export class ComplianceFieldRulesComponent {
   @Input() readOnly = false;
   /** Prefix of the element ids, unique per field. */
   @Input() idPrefix = 'complianceRule';
+  /** The template has a live Picture field shown "Altid"; without one a "Kræv foto" rule is warned about. */
+  @Input() photoFieldAlways = true;
+
+  readonly photoWarning = RULE_PHOTO_WARNING;
 
   readonly actions = RULE_ACTIONS;
   readonly minDays = RULE_MIN_DAYS;
@@ -132,6 +139,10 @@ export class ComplianceFieldRulesComponent {
 
   takesDays(rule: ComplianceFieldRuleModel): boolean {
     return actionTakesDays(rule.action);
+  }
+
+  warnsPhoto(rule: ComplianceFieldRuleModel): boolean {
+    return rule.action === FieldRuleAction.RequirePhoto && !this.photoFieldAlways;
   }
 
   add(): void {

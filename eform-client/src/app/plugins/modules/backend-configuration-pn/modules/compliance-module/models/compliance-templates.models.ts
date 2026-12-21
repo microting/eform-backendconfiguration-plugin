@@ -117,7 +117,7 @@ export interface ComplianceFieldModel {
   fieldId: number | null;
   /** Given by the server. */
   fieldKey: string | null;
-  /** One of the eight SDK field type names the app renders. */
+  /** One of the eleven SDK field type names the editor offers (COMPLIANCE_FIELD_TYPES). */
   fieldType: string;
   required: boolean;
   displayIndex: number;
@@ -137,6 +137,14 @@ export interface ComplianceFieldModel {
   /** Dropped by a later version of a locked template ("udgået"); read only. */
   retired: boolean;
   rules: ComplianceFieldRuleModel[];
+  /** ShowPdf only: the PDF attached through the SOP routes; absent or null when there is none. Read only: a save ignores it. */
+  sop?: ComplianceSopModel | null;
+}
+
+/** The PDF (SOP) of a ShowPdf field: the name it was uploaded with and when (ComplianceSopModels.cs). */
+export interface ComplianceSopModel {
+  fileName: string;
+  uploadedAt: string | null;
 }
 
 export interface ComplianceFieldTextModel {
@@ -181,6 +189,8 @@ export interface CompliancePreviewFieldModel {
   minValue: string | null;
   maxValue: string | null;
   decimalCount: number | null;
+  /** ShowPdf only: whether a PDF (SOP) is attached; absent for every other type. */
+  hasSop?: boolean;
   /** The label with the unit in brackets when the field has a unit. */
   displayLabel: string;
 }
