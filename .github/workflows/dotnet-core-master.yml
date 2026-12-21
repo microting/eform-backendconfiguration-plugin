@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm,zn]
+        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm,zn,zo]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -169,6 +169,22 @@ jobs:
       id: docker-run
       # InboundMailHub__HubUrl: the stub hub runs only during shard i (inbox.spec.ts beforeAll); other shards get "hub unavailable" from the Indbakke settings.
       run: docker run --name my-container -p 4200:5000 --network data --add-host=host.docker.internal:host-gateway -e ALLOW_FAKE_TRANSLATE=true -e InboundMailHub__TenantSigningKey=ci-only-inbox-signing-key-0123456789abcdef -e InboundMailHub__HubUrl=http://host.docker.internal:4399 microtingas/work-items-planning-container:latest "/ConnectionString=host=mariadbtest;Database=420_Angular;user=root;password=secretpassword;port=3306;Convert Zero Datetime = true;SslMode=none;" "/api-key=FAKE_TRANSLATE_E2E" > docker_run_log 2>&1 &
+    - name: Install LibreOffice in the app container
+      # Shard zo renders real control-report PDFs: the app image has no soffice (Dockerfile aspnet:11.0-resolute).
+      # `docker run` above is backgrounded, so wait (bounded) for the container to exist first. The install lives in the
+      # container's filesystem and survives the `docker restart` of "Enable plugins".
+      if: matrix.test == 'zo'
+      # A stalled mirror is named here instead of burning the job's 45 minutes.
+      timeout-minutes: 10
+      run: |
+        timeout 120 bash -c 'until [ "$(docker inspect -f "{{.State.Running}}" my-container 2>/dev/null)" = "true" ]; do sleep 2; done' || {
+          echo "::error::my-container was not running 120 s after docker run; LibreOffice cannot be installed"
+          cat docker_run_log
+          docker logs my-container 2>&1 | tail -50 || true
+          exit 1
+        }
+        docker exec -u root -e DEBIAN_FRONTEND=noninteractive my-container bash -c "apt-get update && apt-get install -y --no-install-recommends libreoffice-writer-nogui fonts-dejavu-core"
+        docker exec my-container soffice --version
     - name: Use Node.js
       uses: actions/setup-node@v3
       with:
