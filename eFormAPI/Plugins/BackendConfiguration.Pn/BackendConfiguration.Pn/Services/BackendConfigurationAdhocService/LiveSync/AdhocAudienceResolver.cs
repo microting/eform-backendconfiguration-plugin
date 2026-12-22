@@ -42,6 +42,8 @@ public sealed class AdhocAudienceResolver(
         }
 
         var removed = Constants.WorkflowStates.Removed;
+        // Every query here (and in AdhocPropertyWorkers) must stay AsNoTracking: this resolver shares the write's
+        // scoped DbContext, so a tracked entity would leak into the write's change tracker and its SaveChanges.
         var tasks = await db.AdhocTasks.AsNoTracking()
             .Where(t => ids.Contains(t.Id))
             .Select(t => new
@@ -129,6 +131,7 @@ public sealed class AdhocAudienceResolver(
             return result;
         }
 
+        // No tracking, as above: BaseDbContext is the request's scoped one too.
         var emails = (await baseDb.Users.AsNoTracking()
                 .Where(u => userIds.Contains(u.Id))
                 .Select(u => new { u.Id, u.Email })

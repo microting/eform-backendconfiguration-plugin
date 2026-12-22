@@ -57,8 +57,9 @@ public class AdhocLiveSyncEndToEndTests : TestBaseSetup
     private const int WorkerUserId = 8202;
 
     /// <summary>
-    /// How long a connection is watched for a second (or any) message. The hub write happens inside the request,
-    /// before UpdateTask returns, so a duplicate would follow the first within milliseconds.
+    /// How long a connection is watched for a second (or any) message. The hub send is started by the request and runs
+    /// on the thread pool right after it (the write does not wait for it), so a duplicate would follow the first within
+    /// milliseconds, and the first itself is awaited with a bound (<c>NextRecordAsync</c>).
     /// </summary>
     private static readonly TimeSpan QuietWindow = TimeSpan.FromSeconds(2);
 
