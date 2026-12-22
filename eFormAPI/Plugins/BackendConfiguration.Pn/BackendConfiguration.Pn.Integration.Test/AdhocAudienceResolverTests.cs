@@ -160,12 +160,34 @@ public class AdhocAudienceResolverTests : TestBaseSetup
     }
 
     [Test]
-    public async Task Parity_with_ListTasksDelta()
+    public Task Parity_with_ListTasksDelta() => AssertParityAsync(_a, _b, _c, _d, _e, _f);
+
+    /// <summary>
+    /// Under enforcement a leader site with TaskManagementEnabled = false still has the app's Employee-or-higher role
+    /// on the property (AdhocAccessResolver), so it sees an everyone task and must hear about it.
+    /// </summary>
+    [Test]
+    public async Task Enforced_leader_without_task_management_is_in_the_audience()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        var leader = AdhocTestKit.NextSiteId();
+        await AdhocTestKit.GrantPropertyAccessAsync(db, _property, leader, taskManagementEnabled: false);
+        await AdhocTestKit.MakeLeaderAsync(db, leader);
+        await AdhocTestKit.SetAccessEnforcedAsync(db, true);
+
+        var audience = await ResolveAllAsync();
+
+        Assert.That(audience[_t2].SiteIds, Does.Contain(leader));
+        await AssertParityAsync(_a, _b, _c, _d, _e, _f, leader);
+    }
+
+    /// <summary>For every live task and every site: in the audience exactly when the site's app list shows it.</summary>
+    private async Task AssertParityAsync(params int[] sites)
     {
         var audience = await ResolveAllAsync();
         var sut = Service();
 
-        foreach (var site in new[] { _a, _b, _c, _d, _e, _f })
+        foreach (var site in sites)
         {
             var visible = (await sut.ListTasksDelta(await AppActorAsync(site), TaskScopeFilter.All, null, ""))
                 .VisibleTaskIds;

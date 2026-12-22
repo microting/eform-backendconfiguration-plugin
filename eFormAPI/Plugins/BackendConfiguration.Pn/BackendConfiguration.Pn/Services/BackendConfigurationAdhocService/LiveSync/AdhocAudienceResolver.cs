@@ -16,9 +16,10 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using WorkerTagMembership;
 
 /// <summary>
-/// The App branch of <c>VisibleTasksAsync</c> inverted. For a task on property p with W = the property's workers
-/// (<see cref="AdhocPropertyWorkers"/>), the audience is W ∩ (W when the rule is everyone ∪ explicit sites ∪ live group
-/// members on p ∪ the creator's site ∪, for a web-created task, the live sites of the creating login). The last term is
+/// The App branch of <c>VisibleTasksAsync</c> inverted. For a task on property p with W = the sites holding the app's
+/// Employee-or-higher role on p (<see cref="AdhocPropertyWorkers.AppRoleSiteIdsAsync"/>), the audience is W ∩ (W when
+/// the rule is everyone ∪ explicit sites ∪ live group members on p ∪ the creator's site ∪, for a web-created task, the
+/// live sites of the creating login). The last term is
 /// there because the app actor carries its login's user id (<see cref="AdhocActorResolver.ResolveGrpcAsync"/>), so a
 /// worker sees what its login created on the web.
 /// </summary>
@@ -80,7 +81,7 @@ public sealed class AdhocAudienceResolver(
         {
             if (!workersByProperty.TryGetValue(task.PropertyId, out var workers))
             {
-                workers = await AdhocPropertyWorkers.SiteIdsAsync(db, task.PropertyId, ct);
+                workers = await AdhocPropertyWorkers.AppRoleSiteIdsAsync(db, task.PropertyId, ct);
                 workersByProperty[task.PropertyId] = workers;
             }
 
