@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
+using BackendConfiguration.Pn.Services.ControlRules;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using FieldTypes = Microting.eForm.Infrastructure.Constants.Constants.FieldTypes;
 
@@ -25,13 +26,14 @@ public static class ComplianceTemplateValidator
     public const string CheckBoxUnchecked = "unchecked";
 
     /// <summary>
-    /// The field types offered: exactly the eight the app renders. Signature, ShowPdf, info text ("None") and the
-    /// rest are refused until part 4.
+    /// The field types offered: the eight of part 1 and, from part 4, Signature, ShowPdf (a SOP) and info text
+    /// ("None"). Every other type (FieldGroup and the rest) is refused.
     /// </summary>
     public static readonly IReadOnlyList<string> OfferedFieldTypes =
     [
         FieldTypes.Text, FieldTypes.Number, FieldTypes.CheckBox, FieldTypes.SingleSelect, FieldTypes.MultiSelect,
-        FieldTypes.Date, FieldTypes.Comment, FieldTypes.Picture
+        FieldTypes.Date, FieldTypes.Comment, FieldTypes.Picture, FieldTypes.Signature, FieldTypes.ShowPdf,
+        FieldTypes.None
     ];
 
     private static readonly HashSet<string> AnswerFieldTypes =
@@ -39,6 +41,9 @@ public static class ComplianceTemplateValidator
 
     public static bool HasOptions(string fieldType) =>
         fieldType is FieldTypes.SingleSelect or FieldTypes.MultiSelect;
+
+    /// <summary>ShowPdf and info text: shown to the worker, never answered, so never required.</summary>
+    public static bool IsAnswerable(string fieldType) => fieldType is not (FieldTypes.ShowPdf or FieldTypes.None);
 
     /// <summary>The name (in Danish) and every field.</summary>
     public static IReadOnlyList<string> Validate(ComplianceTemplateModel model, int danishLanguageId)
@@ -52,6 +57,17 @@ public static class ComplianceTemplateValidator
 
         return errors.Distinct().ToList();
     }
+
+    /// <summary>
+    /// The worker tags named by the CreateFollowUp rules ("g="), for a model <see cref="Validate"/> accepted. Whether
+    /// each is a live worker tag needs the database: the template service checks it.
+    /// </summary>
+    public static IReadOnlySet<int> FollowUpGroupIds(ComplianceTemplateModel model) =>
+        model.Fields.SelectMany(x => x.Rules)
+            .Where(x => x.Action == FieldRuleAction.CreateFollowUp)
+            .Select(x => RuleActionValue.TryParse(x.ActionValue, out var value) ? value.WorkerTagId : null)
+            .OfType<int>()
+            .ToHashSet();
 
     /// <summary>A template name: required, at most <see cref="MaxNameLength"/> characters.</summary>
     public static IReadOnlyList<string> ValidateName(string? name) =>
@@ -68,6 +84,11 @@ public static class ComplianceTemplateValidator
         }
 
         var errors = new List<string>();
+        if (field.Required && !IsAnswerable(field.FieldType))
+        {
+            errors.Add(ComplianceTemplateErrors.FieldNotAnswerable);
+        }
+
         if (!ComplianceFrequencyOptions.IsAllowed(field.FrequencyUnit, field.FrequencyEvery))
         {
             errors.Add(ComplianceTemplateErrors.FrequencyNotOffered);
@@ -163,10 +184,14 @@ public static class ComplianceTemplateValidator
 
         if (rule.Action is FieldRuleAction.CreateFollowUp or FieldRuleAction.SendReminder)
         {
-            if (!int.TryParse(rule.ActionValue, NumberStyles.None, CultureInfo.InvariantCulture, out var days)
-                || days is < MinDays or > MaxDays)
+            // Days as today ("7"); a follow-up may add a group and urgency ("7;g=12;u=1"), a reminder may not.
+            if (!RuleActionValue.TryParse(rule.ActionValue, out var value))
             {
                 yield return ComplianceTemplateErrors.RuleDaysOutOfRange;
+            }
+            else if (rule.Action == FieldRuleAction.SendReminder && (value.WorkerTagId != null || value.Urgent))
+            {
+                yield return ComplianceTemplateErrors.RuleOptionsOnlyForFollowUp;
             }
         }
         else if (!string.IsNullOrEmpty(rule.ActionValue))

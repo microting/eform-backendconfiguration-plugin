@@ -18,13 +18,26 @@
       "Fields": [
         {
           "$type": "FormField",
+          "Control": false,
+          "Decimals": 0,
           "Description": "",
           "EntityGroupId": 0,
           "FieldType": "Number",
+          "HasControl": false,
+          "HasDecimals": false,
+          "HasMaxValue": false,
+          "HasMinValue": false,
+          "HasRulesRequired": false,
+          "HasUnit": false,
           "Id": "FormField#1",
           "Label": "Aflæst",
+          "MaxValue": "",
+          "MinValue": "",
           "Options": [],
           "Required": false,
+          "Rules": [],
+          "RulesRequired": false,
+          "Unit": "",
           "Value": "",
           "ValueReadable": ""
         }
@@ -57,13 +70,26 @@
       "Fields": [
         {
           "$type": "FormField",
+          "Control": false,
+          "Decimals": 0,
           "Description": "",
           "EntityGroupId": 0,
           "FieldType": "Number",
+          "HasControl": false,
+          "HasDecimals": false,
+          "HasMaxValue": false,
+          "HasMinValue": false,
+          "HasRulesRequired": false,
+          "HasUnit": false,
           "Id": "FormField#1",
           "Label": "Aflæst",
+          "MaxValue": "",
+          "MinValue": "",
           "Options": [],
           "Required": false,
+          "Rules": [],
+          "RulesRequired": false,
+          "Unit": "",
           "Value": "",
           "ValueReadable": ""
         }

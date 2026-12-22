@@ -18,6 +18,12 @@ public static class ComplianceTemplateErrors
     public const string RuleLimitMissing = "ComplianceRuleLimitMissing";
     public const string RuleDaysOutOfRange = "ComplianceRuleDaysOutOfRange";
     public const string RuleValueNotAllowed = "ComplianceRuleValueNotAllowed";
+    public const string RuleOptionsOnlyForFollowUp = "ComplianceRuleOptionsOnlyForFollowUp";
+    public const string RuleGroupUnknown = "ComplianceRuleGroupUnknown";
+    public const string FieldNotAnswerable = "ComplianceFieldNotAnswerable";
+    public const string SopNotPdf = "ComplianceSopNotPdf";
+    public const string SopNotFound = "ComplianceSopNotFound";
+    public const string SopStorageUnavailable = "ComplianceSopStorageUnavailable";
     public const string TemplateTypeNotCreatable = "ComplianceTemplateTypeNotCreatable";
     public const string TemplateLocked = "ComplianceTemplateLocked";
     public const string FolderLocked = "ComplianceFolderLocked";

@@ -185,7 +185,12 @@ internal sealed class ControlScopeReader(BackendConfigurationPnDbContext dbConte
                                                       && x.Status != AdhocTaskStatus.Archived
                                                       && !x.Completed && !x.Archived);
 
-    /// <summary>The control's fields (the template form's top-level fields, minus retired ones), labels in the language.</summary>
+    /// <summary>Field types that are not checks (info text, a PDF to read, the signature): never a sub-control.</summary>
+    private static readonly string[] NotChecks =
+        [Constants.FieldTypes.None, Constants.FieldTypes.ShowPdf, Constants.FieldTypes.Signature];
+
+    /// <summary>The control's checks (the template form's top-level fields, minus retired ones and the
+    /// <see cref="NotChecks"/> types), labels in the language.</summary>
     public async Task<List<ControlSubControlModel>> SubControlsAsync(MicrotingDbContext sdk, int templateId,
         int languageId, CancellationToken ct)
     {
@@ -200,6 +205,7 @@ internal sealed class ControlScopeReader(BackendConfigurationPnDbContext dbConte
                             join page in sdk.CheckLists.AsNoTracking() on field.CheckListId equals page.Id
                             where page.ParentId == checkListId && page.WorkflowState != Removed
                                   && field.WorkflowState != Removed && field.ParentFieldId == null
+                                  && (field.FieldType == null || !NotChecks.Contains(field.FieldType.Type))
                             orderby page.DisplayIndex, field.DisplayIndex, field.Id
                             select field.Id)
             .ToListAsync(ct).ConfigureAwait(false);

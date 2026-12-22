@@ -53,9 +53,6 @@ public class ComplianceTemplateValidatorTests
     private static IReadOnlyList<string> Errors(ComplianceFieldModel field) =>
         ComplianceTemplateValidator.ValidateField(field);
 
-    [TestCase(Constants.FieldTypes.Signature)]
-    [TestCase(Constants.FieldTypes.ShowPdf)]
-    [TestCase(Constants.FieldTypes.None)]
     [TestCase(Constants.FieldTypes.FieldGroup)]
     public void Validate_RefusesFieldType(string type)
     {
@@ -63,17 +60,18 @@ public class ComplianceTemplateValidatorTests
     }
 
     [Test]
-    public void Validate_AcceptsEveryOneOfTheEightTypes()
+    public void Validate_AcceptsEveryOneOfTheElevenTypes()
     {
-        var eight = new[]
+        var eleven = new[]
         {
             Constants.FieldTypes.Text, Constants.FieldTypes.Number, Constants.FieldTypes.CheckBox,
             Constants.FieldTypes.SingleSelect, Constants.FieldTypes.MultiSelect, Constants.FieldTypes.Date,
-            Constants.FieldTypes.Comment, Constants.FieldTypes.Picture
+            Constants.FieldTypes.Comment, Constants.FieldTypes.Picture, Constants.FieldTypes.Signature,
+            Constants.FieldTypes.ShowPdf, Constants.FieldTypes.None
         };
 
-        Assert.That(ComplianceTemplateValidator.OfferedFieldTypes, Is.EquivalentTo(eight));
-        foreach (var type in eight)
+        Assert.That(ComplianceTemplateValidator.OfferedFieldTypes, Is.EquivalentTo(eleven));
+        foreach (var type in eleven)
         {
             Assert.That(Errors(Field(type)), Is.Empty, type);
         }

@@ -142,6 +142,12 @@ public partial class EventsGrpcService
 
         var response = new GetServerInfoResponse { ContractVersion = ContractVersion };
         response.Capabilities.AddRange(ContractCapabilities);
+        // Part 4b, after the contract's own capabilities: only while the compliance module is on.
+        if (await AdvertisesFieldRulesAsync(context.CancellationToken).ConfigureAwait(false))
+        {
+            response.Capabilities.Add(FieldRulesCapability);
+        }
+
         var settings = appSettings?.Value;
         response.MinAppVersionAndroid = (settings?.MinAppVersionAndroid ?? "").Trim();
         response.MinAppVersionIos = (settings?.MinAppVersionIos ?? "").Trim();
@@ -767,6 +773,8 @@ public partial class EventsGrpcService
                 propertyId, eventId, dayKey, sdkSiteId, request.CompletedBy, ct)
             .ConfigureAwait(false);
         await StampWriteReplyAsync(evt, candidate.Id, candidate.MicrotingSdkCaseId, task).ConfigureAwait(false);
+        // Part 4b: a repeat adds no hit; it finishes what a crash after the completion left.
+        await RunControlRulesAsync(candidate.MicrotingSdkCaseId, candidate.Id).ConfigureAwait(false);
         return new CompleteEventResponse { Event = evt, Replayed = true };
     }
 

@@ -129,7 +129,8 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The optional fields of a new follow-up, checked before anything is written: the creator name (1..250 characters
-    /// after trim) and the assignee (a live worker of the property).
+    /// after trim), the assignee (a live worker of the property) and the worker group (at least one live member on the
+    /// property).
     /// </summary>
     private async Task ValidateFollowUpOptionalsAsync(AdhocFollowUpCreateModel model)
     {
@@ -139,9 +140,11 @@ public partial class BackendConfigurationAdhocService
                 AdhocFollowUp.CreatorNameMaxLength);
         }
 
-        if (model.AssigneeSiteId is { } siteId)
+        if (model.AssigneeSiteId is not null || model.WorkerTagId is not null)
         {
-            await ValidateRecipientsAsync(model.PropertyId, [siteId], [], false);
+            await ValidateRecipientsAsync(model.PropertyId,
+                model.AssigneeSiteId is { } siteId ? [siteId] : [],
+                model.WorkerTagId is { } tagId ? [tagId] : [], false);
         }
     }
 
@@ -162,13 +165,18 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The task (Til fordeling, no deadline, system creator), its photos and the Created event on channel System. No
-    /// push: a task without recipients notifies nobody, as a web create without recipients does. With an assignee the
-    /// task is New with one assignment, its Created and Dispatched events and the Assigned push of a web create with
-    /// recipients; with a deadline date it carries the deadline columns an ordinary create writes.
+    /// push: a task without recipients notifies nobody, as a web create without recipients does. With an assignee and/or
+    /// a worker group the task is New with its assignment rows, its Created and Dispatched events and the Assigned
+    /// pushes of a web create with recipients. <c>Urgent</c> is set only when true. With a deadline date it carries the
+    /// deadline columns an ordinary create writes.
     /// </summary>
     private async Task<AdhocTaskEntity> InsertFollowUpAsync(AdhocFollowUpCreateModel model, string sourceRef,
         string title, string creatorName, List<(StoredUpload Upload, string ContentType)> uploads)
     {
+        List<int> siteIds = model.AssigneeSiteId is { } siteId ? [siteId] : [];
+        List<int> groupIds = model.WorkerTagId is { } tagId ? [tagId] : [];
+        var hasRecipients = siteIds.Count > 0 || groupIds.Count > 0;
+
         var task = new AdhocTaskEntity
         {
             Title = title,
@@ -179,22 +187,31 @@ public partial class BackendConfigurationAdhocService
             SourceRef = sourceRef,
             CreatedByKind = AdhocActorKind.System,
             CreatedByName = creatorName,
+            Urgent = model.Urgent == true,
         };
         if (model.DeadlineDate is { } date)
         {
             ApplyDeadline(task, DeadlineForDate(date, null, await TenantZoneAsync()));
         }
 
-        var assignee = model.AssigneeSiteId;
         var transition = AdhocTransition.CreateWebWithRecipients;
         AdhocTransitions.ApplyStatus(task,
-            assignee.HasValue ? await CreateStatusAsync(transition) : AdhocTaskStatus.ToDistribute);
+            hasRecipients ? await CreateStatusAsync(transition) : AdhocTaskStatus.ToDistribute);
         await task.Create(dbContext);
 
-        if (assignee.HasValue)
+        foreach (var id in siteIds)
         {
-            await new AdhocTaskAssignment { AdhocTaskId = task.Id, WorkerId = assignee.Value }.Create(dbContext);
-            await AppendAssignmentLogAsync(task.Id, 0, [], [assignee.Value]);
+            await new AdhocTaskAssignment { AdhocTaskId = task.Id, WorkerId = id }.Create(dbContext);
+        }
+
+        if (siteIds.Count > 0)
+        {
+            await AppendAssignmentLogAsync(task.Id, 0, [], siteIds);
+        }
+
+        foreach (var id in groupIds)
+        {
+            await new AdhocTaskGroupAssignment { AdhocTaskId = task.Id, WorkerTagId = id }.Create(dbContext);
         }
 
         foreach (var (upload, contentType) in uploads)
@@ -209,9 +226,9 @@ public partial class BackendConfigurationAdhocService
 
         var system = new AdhocAccess(AdhocActor.System(creatorName), false, new HashSet<int>(),
             new HashSet<int>(), new Dictionary<int, IReadOnlyList<int>>());
-        if (assignee.HasValue)
+        if (hasRecipients)
         {
-            await AppendCreatedAsync(system, task, transition, [assignee.Value], []);
+            await AppendCreatedAsync(system, task, transition, siteIds, groupIds);
         }
         else
         {

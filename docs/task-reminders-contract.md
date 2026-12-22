@@ -133,6 +133,39 @@ apns: { headers: { apns-push-type: "background", apns-priority: "5",
 
 The service's report ("Payloads (final)") is the source of these shapes.
 
+## Control reminders (`control_reminder`)
+
+A rule on a control task can ask for a reminder on a later day (a follow-up). The web host plans it
+as an outbox row of kind `control_reminder`; the service sends it through the same sender as
+`task_due`.
+
+- **Who:** every worker's token that opted in to task reminders (`task_reminders = true`).
+- **Window:** from **07:00** on the reminder's day to **20:00**, in the property's local time (the
+  same zone rule as above). The row's planned start is the 20:00 cutoff; the service never sends
+  at or after it, and the transport expires there.
+- **No withdraw:** a control reminder is never withdrawn (no `task_withdrawn` is sent for it).
+- **No badge:** it carries no `aps.badge` / `notification_count`.
+- **Tag:** `tag = control:<event_id>:<plan_day_key>:<planned start in UTC as yyyyMMdd'T'HHmm'Z'>`,
+  for example `control:7:2026-11-23:20261123T1900Z` (at most 44 bytes). It is the Android
+  notification tag, the APNs collapse id and the `tag` data field.
+
+```
+notification: { title: <from the rule>, body: <from the rule> }
+data: {
+  type: "control_reminder", v: "1",
+  event_id: "<AreaRulePlanningId>", plan_day_key: "yyyy-MM-dd", property_id: "<PropertyId>",
+  tag: "<tag>"
+}
+android: { priority: high, ttl: (planned start - now, minimum 1 s),
+           notification: { channel_id: "tasks", tag: "<tag>" } }
+apns: { headers: { apns-collapse-id: "<tag>", apns-expiration: "<planned start as epoch seconds>" },
+        aps: { thread-id: "tasks" } }
+```
+
+- **Older apps:** apps that do not know a type ignore its data. Such an app shows the visible
+  notification only when it is in the background.
+- In the notification log it appears as a task reminder; the title tells it apart.
+
 ## Privacy
 
 What leaves the server to Google and Apple: the task name, the local start time, the property

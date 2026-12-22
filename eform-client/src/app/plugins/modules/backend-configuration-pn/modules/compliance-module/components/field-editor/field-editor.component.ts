@@ -1,4 +1,4 @@
-import {Component, EventEmitter, Input, Output} from '@angular/core';
+import {Component, EventEmitter, Injector, Input, Output, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatIconButton} from '@angular/material/button';
 import {MatCheckbox} from '@angular/material/checkbox';
@@ -6,6 +6,7 @@ import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {EformFieldTypesEnum} from 'src/app/common/const';
+import {Observable} from 'rxjs';
 import {FREQUENCY_OPTIONS, frequencyOptionOf} from '../../consts/frequency-options';
 import {
   ComplianceFieldModel,
@@ -13,9 +14,14 @@ import {
   ComplianceOptionModel,
   ComplianceOptionTextModel,
 } from '../../models/compliance-templates.models';
-import {ComplianceFieldRulesComponent, RuleAnswer, conditionsFor, ruleError} from '../field-rules/field-rules.component';
+import {complianceErrorText, requireAnswer} from '../../services/compliance-errors';
+import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
+import {ComplianceFieldRulesComponent, RuleAnswer, WorkerTagOption, conditionsFor, ruleError} from '../field-rules/field-rules.component';
 
-/** The eight field types the app renders, in the order the editor offers them (ComplianceTemplateValidator). */
+/**
+ * The field types the editor offers, in its order (ComplianceTemplateValidator.OfferedFieldTypes): the eight of part 1,
+ * then Signature, ShowPdf (a SOP) and None (an info text).
+ */
 export const COMPLIANCE_FIELD_TYPES: string[] = [
   EformFieldTypesEnum.Text,
   EformFieldTypesEnum.Number,
@@ -25,6 +31,9 @@ export const COMPLIANCE_FIELD_TYPES: string[] = [
   EformFieldTypesEnum.Date,
   EformFieldTypesEnum.Comment,
   EformFieldTypesEnum.Picture,
+  EformFieldTypesEnum.Signature,
+  EformFieldTypesEnum.ShowPdf,
+  EformFieldTypesEnum.None,
 ].map(type => EformFieldTypesEnum[type]);
 
 export const FIELD_TYPE_LABELS: Record<string, string> = {
@@ -36,15 +45,44 @@ export const FIELD_TYPE_LABELS: Record<string, string> = {
   Date: 'Date',
   Comment: 'Compliance module: Comment',
   Picture: 'Compliance module: Picture',
+  Signature: 'Compliance module: Signature',
+  ShowPdf: 'Compliance module: SOP (PDF)',
+  None: 'Compliance module: Info text',
 };
 
 export const LIMIT_NOT_A_NUMBER = 'Compliance module: Min and max must be numbers';
 export const MIN_ABOVE_MAX = 'Compliance module: Min must not be above max';
 
+/** The largest SOP the server takes (ComplianceTemplateSopService.MaxBytes). */
+export const SOP_MAX_BYTES = 20 * 1024 * 1024;
+export const SOP_FILE_ERROR = 'Compliance module: Only PDF files of at most 20 MB';
+
+/** How long an opened SOP's blob URL lives, so the new tab can read it before it is revoked. */
+const SOP_URL_LIFETIME_MS = 60_000;
+
+const SHOW_PDF = 'ShowPdf';
+const INFO_TEXT = 'None';
+
 const LIMIT_PATTERN = /^[-+]?(\d+\.?\d*|\.\d+)$/;
 
 export function hasOptions(fieldType: string): boolean {
   return fieldType === 'SingleSelect' || fieldType === 'MultiSelect';
+}
+
+/** ShowPdf and an info text are shown to the worker, never answered, so never required (ComplianceTemplateValidator). */
+export function isAnswerable(fieldType: string): boolean {
+  return fieldType !== SHOW_PDF && fieldType !== INFO_TEXT;
+}
+
+/** A file the server would take as a SOP: a PDF of at most 20 MB (the server also checks that it starts with %PDF-). */
+export function isSopFile(file: File): boolean {
+  const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  return pdf && file.size > 0 && file.size <= SOP_MAX_BYTES;
+}
+
+/** The template has a live Picture field shown "Altid", which a "Kræv foto" rule needs to be met in every round. */
+export function hasPictureFieldShownAlways(fields: ComplianceFieldModel[]): boolean {
+  return fields.some(f => f.fieldType === 'Picture' && !f.retired && f.frequencyUnit == null);
 }
 
 /** A limit as the server stores it: trimmed, a decimal comma as a point ("2,5" is "2.5"), null when empty. */
@@ -95,6 +133,8 @@ export function fieldErrors(field: ComplianceFieldModel): string[] {
  * One field of a template: type, text and description in the chosen language, required, options, unit and limits
  * (Number), "Vis feltet" and "Betingelser". Edits the field in place. A stored field keeps its type (the server
  * refuses a change: ComplianceFieldTypeChanged); a retired field ("udgået") and a locked template are read-only.
+ * A ShowPdf field ("SOP (PDF)") has its PDF attached, opened and removed here, straight through the SOP routes, once
+ * the field is saved. The service is looked up only then, so the editor needs no HTTP stack until a PDF is handled.
  */
 @Component({
   selector: 'app-compliance-field-editor',
@@ -109,8 +149,23 @@ export class ComplianceFieldEditorComponent {
   @Input() readOnly = false;
   /** Prefix of the element ids, unique per field. */
   @Input() idPrefix = 'complianceField';
+  /** The template the field belongs to; the SOP routes need it. */
+  @Input() templateId: number | null = null;
+  /** The template has a live Picture field shown "Altid" (hasPictureFieldShownAlways); else "Kræv foto" is warned about. */
+  @Input() photoFieldAlways = true;
+  /** The worker tags a follow-up rule can be given to. */
+  @Input() workerTags: WorkerTagOption[] = [];
 
   @Output() remove = new EventEmitter<void>();
+  /** A PDF was attached or removed: the saved form changed, so the preview is stale. */
+  @Output() sopChange = new EventEmitter<void>();
+
+  private injector = inject(Injector);
+
+  /** The SOP call running. */
+  sopBusy = false;
+  /** Why the last SOP call or chosen file was refused. */
+  sopError: string | null = null;
 
   readonly fieldTypes = COMPLIANCE_FIELD_TYPES;
   readonly fieldTypeLabels = FIELD_TYPE_LABELS;
@@ -135,6 +190,23 @@ export class ComplianceFieldEditorComponent {
 
   get hasConditions(): boolean {
     return conditionsFor(this.field.fieldType).length > 0;
+  }
+
+  get answerable(): boolean {
+    return isAnswerable(this.field.fieldType);
+  }
+
+  get isSop(): boolean {
+    return this.field.fieldType === SHOW_PDF;
+  }
+
+  get isInfo(): boolean {
+    return this.field.fieldType === INFO_TEXT;
+  }
+
+  /** A PDF can be attached once the field is saved: the SOP routes name it by its id. */
+  get sopSaved(): boolean {
+    return this.sopTarget() !== null;
   }
 
   get answers(): RuleAnswer[] {
@@ -172,6 +244,97 @@ export class ComplianceFieldEditorComponent {
     if (!keepsAnswers) {
       this.field.rules = [];
     }
+    if (!isAnswerable(fieldType)) {
+      this.field.required = false;
+    }
+  }
+
+  /** "Vælg PDF": a PDF of at most 20 MB is attached; any other file is refused here, before anything is sent. */
+  onSopChosen(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = '';
+    const target = this.sopTarget();
+    if (!file || !target || this.sopBusy) {
+      return;
+    }
+    if (!isSopFile(file)) {
+      this.sopError = SOP_FILE_ERROR;
+      return;
+    }
+    this.runSop(service => service.uploadSop(target.templateId, target.fieldId, file), result => {
+      this.field.sop = result.model ?? null;
+    });
+  }
+
+  /** "Fjern PDF". */
+  removeSop(): void {
+    const target = this.sopTarget();
+    if (!target) {
+      return;
+    }
+    this.runSop(service => service.deleteSop(target.templateId, target.fieldId), () => {
+      this.field.sop = null;
+    });
+  }
+
+  /**
+   * Opens the attached PDF in a new tab (read with the bearer token). The tab is opened at once, inside the click, so
+   * a popup blocker lets it through; it gets the PDF when the download arrives and is closed if the download fails.
+   * Where no tab could be opened, the PDF is opened in a new tab when it arrives.
+   */
+  openSop(): void {
+    const target = this.sopTarget();
+    if (!target) {
+      return;
+    }
+    const tab = window.open('', '_blank');
+    this.sopError = null;
+    this.templates().downloadSop(target.templateId, target.fieldId).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        if (tab) {
+          tab.location.href = url;
+        } else {
+          window.open(url, '_blank');
+        }
+        setTimeout(() => URL.revokeObjectURL(url), SOP_URL_LIFETIME_MS);
+      },
+      error: error => {
+        tab?.close();
+        this.sopError = complianceErrorText(error);
+      },
+    });
+  }
+
+  /** The ids the SOP routes take; null while the field or its template is unsaved. */
+  private sopTarget(): {templateId: number; fieldId: number} | null {
+    const fieldId = this.field.fieldId;
+    return fieldId != null && this.templateId != null ? {templateId: this.templateId, fieldId} : null;
+  }
+
+  private runSop<T extends {success: boolean; message: string}>(
+    call: (service: ComplianceTemplatesService) => Observable<T>, done: (result: T) => void): void {
+    this.sopBusy = true;
+    this.sopError = null;
+    call(this.templates()).pipe(requireAnswer()).subscribe({
+      next: result => {
+        this.sopBusy = false;
+        if (result?.success) {
+          done(result);
+          this.sopChange.emit();
+        } else {
+          this.sopError = complianceErrorText(result);
+        }
+      },
+      error: error => {
+        this.sopBusy = false;
+        this.sopError = complianceErrorText(error);
+      },
+    });
+  }
+
+  private templates(): ComplianceTemplatesService {
+    return this.injector.get(ComplianceTemplatesService);
   }
 
   text(): ComplianceFieldTextModel {

@@ -20,6 +20,12 @@ public sealed class CompliancePreviewFieldModel
     public string? MaxValue { get; set; }
     public int? DecimalCount { get; set; }
 
+    /// <summary>ShowPdf only: whether a PDF (SOP) is attached; left out for every other type.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public bool? HasSop { get; set; }
+
     /// <summary>The label with the unit in brackets when the field has a unit.</summary>
     public string DisplayLabel { get; set; } = string.Empty;
 }

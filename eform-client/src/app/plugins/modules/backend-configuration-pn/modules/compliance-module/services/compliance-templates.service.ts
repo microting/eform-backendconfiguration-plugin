@@ -6,6 +6,7 @@ import {
   ComplianceFolderCreateModel,
   ComplianceFolderModel,
   CompliancePreviewFieldModel,
+  ComplianceSopModel,
   ComplianceTemplateCopyModel,
   ComplianceTemplateCreateModel,
   ComplianceTemplateListItemModel,
@@ -64,6 +65,24 @@ export class ComplianceTemplatesService {
 
   getPreview(id: number, languageId: number): Observable<OperationDataResult<CompliancePreviewFieldModel[]>> {
     return this.apiBaseService.get(`${ComplianceTemplatesMethods.Templates}/${id}/preview`, {languageId});
+  }
+
+  /** Attaches a PDF (SOP) to a saved ShowPdf field, replacing the one it has (ComplianceTemplateSopController). */
+  uploadSop(templateId: number, fieldId: number, file: File): Observable<OperationDataResult<ComplianceSopModel>> {
+    return this.apiBaseService.postFormData(this.sopUrl(templateId, fieldId), {file});
+  }
+
+  /** The field's PDF, read with the bearer token (a plain link would answer 401). */
+  downloadSop(templateId: number, fieldId: number): Observable<Blob> {
+    return this.apiBaseService.getBlobData(this.sopUrl(templateId, fieldId));
+  }
+
+  deleteSop(templateId: number, fieldId: number): Observable<OperationResult> {
+    return this.apiBaseService.delete(this.sopUrl(templateId, fieldId));
+  }
+
+  private sopUrl(templateId: number, fieldId: number): string {
+    return `${ComplianceTemplatesMethods.Templates}/${templateId}/fields/${fieldId}/sop`;
   }
 }
 

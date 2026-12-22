@@ -35,7 +35,30 @@
           <div class="field">
             <label [for]="idPrefix + 'Days-' + i">{{ 'Compliance module: Days (1 to 365)' | translate }}</label>
             <input type="number" [id]="idPrefix + 'Days-' + i" [min]="minDays" [max]="maxDays" step="1"
-                   [disabled]="readOnly" [ngModel]="rule.actionValue" (ngModelChange)="onDaysChange(rule, $event)">
+                   [disabled]="readOnly" [ngModel]="daysText(rule)" (ngModelChange)="onDaysChange(rule, $event)">
+          </div>
+        }
+        @if (followsUp(rule)) {
+          @if (!readOnly) {
+            <div class="field">
+              <label [for]="idPrefix + 'Group-' + i">{{ 'Compliance module: Group' | translate }}</label>
+              <select [id]="idPrefix + 'Group-' + i"
+                      [ngModel]="groupOf(rule)" (ngModelChange)="onGroupChange(rule, $event)">
+                <option [ngValue]="null">{{ 'Compliance module: No group (to be distributed)' | translate }}</option>
+                @for (t of workerTags; track t.id) {
+                  <option [ngValue]="t.id">{{ t.name }}</option>
+                }
+                @if (groupMissing(rule)) {
+                  <option [ngValue]="groupOf(rule)">#{{ groupOf(rule) }}</option>
+                }
+              </select>
+            </div>
+          }
+          <div class="field">
+            <mat-checkbox [id]="idPrefix + 'Urgent-' + i" [disabled]="readOnly"
+                          [ngModel]="urgentOf(rule)" (ngModelChange)="onUrgentChange(rule, $event)">
+              {{ 'Compliance module: Urgent' | translate }}
+            </mat-checkbox>
           </div>
         }
         @if (!readOnly) {
@@ -46,6 +69,9 @@
           </button>
         }
       </div>
+      @if (warnsPhoto(rule)) {
+        <div class="alert alert--warning" [id]="idPrefix + 'PhotoWarning-' + i">{{ photoWarning | translate }}</div>
+      }
     }
     @if (!readOnly) {
       <div>

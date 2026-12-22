@@ -33,6 +33,16 @@ public sealed class AdhocFollowUpCreateModel
 
     /// <summary>Optional: who created it (1..250 characters after trim); null keeps "Kontrol i AppM6".</summary>
     public string? CreatorName { get; set; }
+
+    /// <summary>
+    /// Optional: a worker group (tag) the follow-up is sent to. It must have a live member on the property; the task
+    /// then starts as New with one group assignment and the group's members get the Assigned push of a web create
+    /// with a group. Null keeps today's behaviour.
+    /// </summary>
+    public int? WorkerTagId { get; set; }
+
+    /// <summary>Optional: true marks the task urgent; false or null keeps the default.</summary>
+    public bool? Urgent { get; set; }
 }
 
 /// <summary>One photo of a follow-up: JPEG or PNG bytes (base64 in JSON).</summary>

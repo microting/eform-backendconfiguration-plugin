@@ -18,6 +18,9 @@ enum AttachmentSource {
   GDRIVE = 1;
   ONEDRIVE = 2;
   CALENDAR_FILE = 3;
+  // The SOP of a ShowPdf field of a control-template form; index = the SDK
+  // field id of the ShowPdf field.
+  FIELD_PDF = 4;
 }
 
 message GetAttachmentResponse {

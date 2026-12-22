@@ -19,9 +19,11 @@
       <label [for]="idPrefix + 'Label'">{{ 'Compliance module: Text' | translate }}</label>
       <input type="text" [id]="idPrefix + 'Label'" maxlength="250" [disabled]="locked" [(ngModel)]="text().label">
     </div>
-    <mat-checkbox [id]="idPrefix + 'Required'" [disabled]="locked" [(ngModel)]="field.required">
-      {{ 'Required' | translate }}
-    </mat-checkbox>
+    @if (answerable) {
+      <mat-checkbox [id]="idPrefix + 'Required'" [disabled]="locked" [(ngModel)]="field.required">
+        {{ 'Required' | translate }}
+      </mat-checkbox>
+    }
     @if (!locked) {
       <button mat-icon-button type="button" [id]="idPrefix + 'Remove'"
               [matTooltip]="'Compliance module: Remove the field' | translate"
@@ -35,6 +37,49 @@
     <label [for]="idPrefix + 'Description'">{{ 'Description' | translate }}</label>
     <textarea [id]="idPrefix + 'Description'" rows="2" [disabled]="locked" [(ngModel)]="text().description"></textarea>
   </div>
+
+  @if (isInfo) {
+    <span class="helper-text" [id]="idPrefix + 'InfoHint'">{{ 'Compliance module: The info text is shown as a card in the app' | translate }}</span>
+  }
+
+  @if (isSop) {
+    <div class="d-flex flex-column gap-12" [id]="idPrefix + 'Sop'">
+      <span class="card-title">{{ 'Compliance module: SOP (PDF)' | translate }}</span>
+      @if (!sopSaved) {
+        <span class="helper-text" [id]="idPrefix + 'SopUnsaved'">
+          {{ 'Compliance module: Save the template before you attach a PDF' | translate }}
+        </span>
+      } @else {
+        <div class="d-flex flex-wrap align-items-center gap-12">
+          @if (field.sop) {
+            <button type="button" class="adhoc-link-btn" [id]="idPrefix + 'SopFile'" (click)="openSop()">
+              {{ field.sop.fileName }}
+            </button>
+          } @else {
+            <span class="helper-text" [id]="idPrefix + 'SopNone'">{{ 'Compliance module: No PDF attached' | translate }}</span>
+          }
+          @if (!locked) {
+            <input #sopInput type="file" accept="application/pdf,.pdf" hidden [id]="idPrefix + 'SopInput'"
+                   (change)="onSopChosen(sopInput)">
+            <button type="button" class="btn-secondary" [id]="idPrefix + 'SopChoose'" [disabled]="sopBusy"
+                    (click)="sopInput.click()">
+              {{ 'Compliance module: Choose a PDF' | translate }}
+            </button>
+            @if (field.sop) {
+              <button type="button" class="btn-quiet" [id]="idPrefix + 'SopRemove'" [disabled]="sopBusy"
+                      (click)="removeSop()">
+                {{ 'Compliance module: Remove the PDF' | translate }}
+              </button>
+            }
+          }
+        </div>
+        <span class="helper-text">{{ 'Compliance module: Only PDF files of at most 20 MB' | translate }}</span>
+      }
+      @if (sopError) {
+        <div class="alert alert--error" role="alert" [id]="idPrefix + 'SopError'">{{ sopError | translate }}</div>
+      }
+    </div>
+  }
 
   @if (hasOptions) {
     <div class="d-flex flex-column gap-12" [id]="idPrefix + 'Options'">
@@ -103,6 +148,8 @@
       [options]="answers"
       [readOnly]="locked"
       [idPrefix]="idPrefix + 'Rule'"
+      [photoFieldAlways]="photoFieldAlways"
+      [workerTags]="workerTags"
     ></app-compliance-field-rules>
   }
 

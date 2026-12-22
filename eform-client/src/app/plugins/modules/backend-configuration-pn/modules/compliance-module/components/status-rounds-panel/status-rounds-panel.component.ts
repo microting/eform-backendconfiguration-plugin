@@ -10,8 +10,9 @@ import {ADHOC_TASKS_URL, ControlRoundsModel} from '../../models/compliance-statu
  * period, newest first, each with its date, chip, the worker's initials, "reg. af kontoret", "påmindelse <dato>" and
  * its deviations with "Åbn i Adhoc". The red "Ikke udført" chip is a button only on a round the server lets the office
  * register (`canRegister`); it emits `register` with the round's compliance id ("Udfør fra kontoret"). A round whose
- * follow-ups are still owed (`followUpsPending`, only on a round the office registered) has "Opret opfølgninger igen", which emits
- * `retryFollowUps`; it is disabled while `retryingId` is that round.
+ * follow-ups are still owed (`followUpsPending`: a round the office registered, or a done round with an app rule's
+ * follow-up owed) has "Opret opfølgninger igen", which emits `retryFollowUps`; it is disabled while `retryingId` is that
+ * round.
  */
 @Component({
   selector: 'app-compliance-status-rounds-panel',

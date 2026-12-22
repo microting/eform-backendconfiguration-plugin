@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microting.eForm.Infrastructure;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Microting.eFormApi.BasePn.Abstractions;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
@@ -148,7 +149,10 @@ internal sealed class ControlReportReader(
                 }
 
                 var roundHits = hitsByCase[round.MicrotingSdkCaseId].ToList();
-                foreach (var hit in roundHits)
+                // A deviation is a follow-up hit (the office's, or a rule's), as on the Status tab; the other rule hits
+                // (photo, comment, reminder) are not. The reminder date below still reads every hit.
+                var followUpHits = roundHits.Where(x => x.Action == FieldRuleAction.CreateFollowUp).ToList();
+                foreach (var hit in followUpHits)
                 {
                     deviations.Add((round.Deadline.Date, control.Name, hit.Id, new ControlReportDeviation(
                         round.Deadline.Date, control.Name, labels.Label(hit.FieldId, date), hit.Text,
@@ -177,8 +181,8 @@ internal sealed class ControlReportReader(
                     round.Done && round.WorkerSiteId is { } site
                         ? ControlNaming.Initials(siteNames.GetValueOrDefault(site))
                         : null,
-                    cells, roundHits.Select(x => x.FieldId).ToHashSet(),
-                    roundHits.Where(x => x.AdhocTaskId != null).GroupBy(x => x.FieldId)
+                    cells, followUpHits.Select(x => x.FieldId).ToHashSet(),
+                    followUpHits.Where(x => x.AdhocTaskId != null).GroupBy(x => x.FieldId)
                         .ToDictionary(g => g.Key, g => g.First().AdhocTaskId!.Value),
                     noteNo, imageNumber, images));
             }
