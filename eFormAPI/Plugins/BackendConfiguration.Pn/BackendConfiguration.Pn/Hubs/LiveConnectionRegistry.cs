@@ -96,16 +96,31 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
     }
 
     /// <summary>
-    /// Records the login's live sites (resolved server-side by an adhoc join,
-    /// replacing the earlier set): a per-site adhoc revoke
-    /// (<see cref="RevokeAdhocProperty"/>) matches on them, so a multi-site
-    /// web login loses a property when any of its sites loses it.
+    /// Records the login's live sites (resolved server-side by an adhoc join):
+    /// a per-site adhoc revoke (<see cref="RevokeAdhocProperty"/>) matches on
+    /// them, so a multi-site web login loses a property when any of its sites
+    /// loses it. While the connection holds any adhoc group the set only grows
+    /// (a site that granted a held membership must keep matching its revoke);
+    /// holding none, the new set replaces it.
     /// </summary>
     public void SetLoginSites(string connectionId, IEnumerable<int> sdkSiteIds)
     {
         lock (_gate)
-            if (_connections.TryGetValue(connectionId, out var c)) c.LoginSites = [..sdkSiteIds];
+        {
+            if (!_connections.TryGetValue(connectionId, out var c)) return;
+            if (c.Groups.Any(IsAdhocGroup))
+                c.LoginSites.UnionWith(sdkSiteIds);
+            else
+                c.LoginSites = [..sdkSiteIds];
+        }
     }
+
+    /// <summary>What <see cref="LiveHubContract.AdhocSiteGroup"/> names start with.</summary>
+    private const string AdhocSiteGroupPrefix = "adhoc-site-";
+
+    private static bool IsAdhocGroup(string group) =>
+        group.StartsWith(LiveHubContract.AdhocPropertyGroupPrefix, StringComparison.Ordinal)
+        || group.StartsWith(AdhocSiteGroupPrefix, StringComparison.Ordinal);
 
     /// <summary>The site the connection was opened for, or null when it is not registered.</summary>
     public int? SiteOf(string connectionId)
