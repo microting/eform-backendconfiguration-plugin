@@ -1052,6 +1052,9 @@ public partial class EventsGrpcService(
         }
     }
 
+    /// <summary>The event comment text of a <c>Case.Custom</c> value (null when there is none or the value is not an envelope).</summary>
+    internal static string? ReadEventComment(string? customJson) => TryParseEnvelope(customJson ?? "")?.EventComment?.Text;
+
     /// <summary>
     /// Returns the parsed envelope from a <c>Case.Custom</c> string, or
     /// <c>null</c> if the value is missing, empty, or not in the expected

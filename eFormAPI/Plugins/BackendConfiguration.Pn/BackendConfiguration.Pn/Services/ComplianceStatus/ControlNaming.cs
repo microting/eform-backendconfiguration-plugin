@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,4 +21,17 @@ internal static class ControlNaming
     /// <summary>The SDK id of Danish (0 when the tenant has no Danish language row).</summary>
     internal static Task<int> DanishLanguageIdAsync(MicrotingDbContext sdk, CancellationToken ct) =>
         sdk.Languages.AsNoTracking().Where(x => x.LanguageCode == "da").Select(x => x.Id).FirstOrDefaultAsync(ct);
+
+    /// <summary>The first letter of the first and of the last word of the name, upper case; one word gives one.</summary>
+    internal static string? Initials(string? name)
+    {
+        var words = (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return null;
+        }
+
+        var initials = words.Length == 1 ? $"{words[0][0]}" : $"{words[0][0]}{words[^1][0]}";
+        return initials.ToUpperInvariant();
+    }
 }

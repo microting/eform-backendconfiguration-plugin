@@ -1,0 +1,18 @@
+{
+  "File": {
+    "Result": "FileStreamResult",
+    "Status": 200,
+    "ContentType": "application/pdf",
+    "ContentDisposition": "attachment; filename=<staged name>; filename*=UTF-8''<staged name>",
+    "Bytes": "JVBERi0xLjcga29udHJvbHJhcHBvcnQgYmFzZWxpbmUKJSVFT0YK",
+    "BytesAreTheArchivedFile": true
+  },
+  "Unknown id": {
+    "Result": "NotFoundResult",
+    "Status": 404,
+    "ContentType": null,
+    "ContentDisposition": "",
+    "Bytes": "",
+    "BytesAreTheArchivedFile": false
+  }
+}

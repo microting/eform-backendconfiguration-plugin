@@ -106,6 +106,7 @@ using Services.ComplianceModule;
 using Services.LiveChanges;
 using Services.LiveFeed;
 using Services.TaskReminders;
+using Services.ComplianceReports;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -139,6 +140,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddBackendConfigurationLiveFeed();
         // Task reminders (package 12): the planner that fills the outbox the service delivers.
         services.AddBackendConfigurationTaskReminders();
+        // 4c, p4s6: the monthly update of saved control reports (a hosted service; idle while the module is off).
+        services.AddBackendConfigurationControlReports();
         Services.BackendConfigurationAdhocService.LegacyMigration.AdhocLegacyMigrationRegistration
             .AddAdhocLegacyMigrationWorker(services);
         services.AddTransient<Services.UserPropertyAccess.IBackendConfigurationUserPropertyAccess,
@@ -261,6 +264,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.InboundMail.ICustomerNoProvider, Services.InboundMail.CustomerNoProvider>();
         services.AddTransient<Services.FileArchive.IArchiveStorage, Services.FileArchive.CoreArchiveStorage>();
         services.AddTransient<Services.FileArchive.IFileArchiver, Services.FileArchive.FileArchiver>();
+        services.AddTransient<Services.FileArchive.IArchiveReplacer, Services.FileArchive.ArchiveReplacer>();
         services.AddTransient<Services.InboundMail.SenderVerdictResolver>();
         services.AddTransient<Services.InboundMail.IInboxHubService, Services.InboundMail.InboxHubService>();
         services.AddTransient<Services.InboundMail.IInboxService, Services.InboundMail.InboxService>();
@@ -337,6 +341,21 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // p4s4: "Udfør fra kontoret".
         services.AddTransient<Services.ComplianceOfficeRegistration.IComplianceOfficeRegistrationService,
             Services.ComplianceOfficeRegistration.ComplianceOfficeRegistrationService>();
+        // 4c: control reports per CHR. The report service behind its internal round-read interface, the set's controls
+        // as the Status tab reads them, and the report reader.
+        services.AddTransient<Services.BackendConfigurationComplianceReportService.IControlRoundReader>(sp =>
+            (Services.BackendConfigurationComplianceReportService.BackendConfigurationComplianceReportService)sp
+                .GetRequiredService<Services.BackendConfigurationComplianceReportService.IBackendConfigurationComplianceReportService>());
+        services.AddTransient<Services.ComplianceStatus.IControlScopeReader, Services.ComplianceStatus.ControlScopeReader>();
+        services.AddTransient<Services.ComplianceReports.IControlReportReader, Services.ComplianceReports.ControlReportReader>();
+        // The soffice seam (a test registers its fake first, and TryAdd keeps it), the renderer and the tab's service.
+        services.TryAddSingleton<Services.ComplianceReports.IControlReportPdfConverter,
+            Services.ComplianceReports.ControlReportPdfConverter>();
+        services.AddTransient<Services.ComplianceReports.IControlReportRenderer, Services.ComplianceReports.ControlReportRenderer>();
+        services.AddTransient<Services.ComplianceReports.IControlReportService, Services.ComplianceReports.ControlReportService>();
+        // p4s6: reports saved to the archive.
+        services.AddTransient<Services.ComplianceReports.ISavedControlReportService,
+            Services.ComplianceReports.SavedControlReportService>();
         // p5s1: the shared calendar's reader.
         Services.ComplianceSharedCalendar.SharedCalendarRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();

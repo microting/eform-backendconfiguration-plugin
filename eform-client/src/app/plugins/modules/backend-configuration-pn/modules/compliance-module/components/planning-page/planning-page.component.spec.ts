@@ -437,13 +437,13 @@ describe('CompliancePlanningPageComponent', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it('renders the module tabs with Planlægning active (six tabs)', async () => {
+  it('renders the module tabs with Planlægning active (seven tabs)', async () => {
     await render();
 
     const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a.tab')) as HTMLAnchorElement[];
     expect(links.map(a => a.textContent!.trim()))
-      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status']);
-    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false, false]);
+      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status', 'Rapporter']);
+    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false, false, false]);
     expect(q('#complianceModuleTab-planning')!.getAttribute('aria-current')).toBe('page');
   });
 

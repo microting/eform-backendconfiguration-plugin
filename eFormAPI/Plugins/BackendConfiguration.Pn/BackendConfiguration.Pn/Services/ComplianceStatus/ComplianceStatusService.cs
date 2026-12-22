@@ -36,15 +36,15 @@ namespace BackendConfiguration.Pn.Services.ComplianceStatus;
 internal sealed class ComplianceStatusService(
     BackendConfigurationPnDbContext dbContext,
     IEFormCoreService coreHelper,
-    ReportService reports) : IComplianceStatusService
+    ReportService reports,
+    IControlScopeReader? controlScope = null) : IComplianceStatusService
 {
+    private readonly IControlScopeReader scope = controlScope ?? new ControlScopeReader(dbContext, coreHelper);
+
     private const string Removed = Constants.WorkflowStates.Removed;
 
     /// <summary>A period may not start before this day.</summary>
     internal static readonly DateTime EarliestFrom = new(2000, 1, 1);
-
-    /// <summary>Folders deeper than this are not walked further (a cycle in the data cannot hang a read).</summary>
-    private const int FolderDepthLimit = 32;
 
     /// <summary>Clock seam, as the report service's: a test pins "today".</summary>
     internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
@@ -53,7 +53,9 @@ internal sealed class ComplianceStatusService(
     internal static ComplianceStatusService Create(IServiceProvider services) =>
         ActivatorUtilities.CreateInstance<ComplianceStatusService>(services,
             (ReportService)services
-                .GetRequiredService<IBackendConfigurationComplianceReportService>());
+                .GetRequiredService<IBackendConfigurationComplianceReportService>(),
+            services.GetService<IControlScopeReader>()
+            ?? ActivatorUtilities.CreateInstance<ControlScopeReader>(services));
 
     /// <summary>
     /// Whether the office may register the round at all: the control is not closed or deleted outside, the round has
@@ -137,14 +139,15 @@ internal sealed class ComplianceStatusService(
                                     && link.LocationKey == asked.Link.LocationKey
                               select link)
             .ToListAsync(ct).ConfigureAwait(false);
-        var control = CurrentMain(keyLinks)
+        var control = ControlScopeReader.CurrentMain(keyLinks)
                       ?? throw ComplianceRequestException.NotFound(ComplianceStatusErrors.ControlNotFound);
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         await using var sdk = core.DbContextHelper.GetDbContext();
-        var facts = await ControlFactsAsync([control], sdk, ct).ConfigureAwait(false);
+        var facts = await scope.FactsAsync([control], sdk, ct).ConfigureAwait(false);
         var state = facts.States[control.Id];
 
-        var rounds = Counted(await reports.ReadControlRoundsAsync(PlanningIdsOf(keyLinks), [control.PropertyId],
+        var rounds = ControlScopeReader.Counted(await reports.ReadControlRoundsAsync(
+                ControlScopeReader.PlanningIdsOf(keyLinks), [control.PropertyId],
                 from, to, today, ct).ConfigureAwait(false))
             .OrderByDescending(x => x.Deadline).ThenByDescending(x => x.ComplianceId)
             .ToList();
@@ -164,21 +167,18 @@ internal sealed class ComplianceStatusService(
                 .OrderBy(x => x.Id)
                 .ToListAsync(ct).ConfigureAwait(false);
         var hitTaskIds = hits.Where(x => x.AdhocTaskId != null).Select(x => x.AdhocTaskId!.Value).Distinct().ToList();
-        var openTaskIds = hitTaskIds.Count == 0
-            ? []
-            : (await OpenAdhocTasks().Where(x => hitTaskIds.Contains(x.Id)).Select(x => x.Id)
-                .ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var openTaskIds = await scope.OpenTaskIdsAsync(hitTaskIds, ct).ConfigureAwait(false);
 
         var siteIds = rounds.Where(x => x.WorkerSiteId != null).Select(x => x.WorkerSiteId!.Value).Distinct().ToList();
         var siteNames = siteIds.Count == 0
             ? []
             : await sdk.Sites.AsNoTracking().Where(x => siteIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name, ct).ConfigureAwait(false);
-        var subControls = await SubControlsAsync(sdk, control.ControlTemplateId, facts.DanishLanguageId, ct)
+        var subControls = await scope.SubControlsAsync(sdk, control.ControlTemplateId, facts.DanishLanguageId, ct)
             .ConfigureAwait(false);
         var labels = subControls.ToDictionary(x => x.FieldId, x => x.Label);
         var otherFieldIds = hits.Select(x => x.FieldId).Where(x => !labels.ContainsKey(x)).Distinct().ToList();
-        foreach (var (fieldId, text) in await FieldLabelsAsync(sdk, otherFieldIds, facts.DanishLanguageId, ct)
+        foreach (var (fieldId, text) in await scope.FieldLabelsAsync(sdk, otherFieldIds, facts.DanishLanguageId, ct)
                      .ConfigureAwait(false))
         {
             labels[fieldId] = text;
@@ -204,7 +204,7 @@ internal sealed class ComplianceStatusService(
                     Done = round.Done,
                     DoneDate = round.DoneDate,
                     WorkerInitials = round.Done && round.WorkerSiteId is { } site
-                        ? Initials(siteNames.GetValueOrDefault(site))
+                        ? ControlNaming.Initials(siteNames.GetValueOrDefault(site))
                         : null,
                     RegisteredByOffice = registrar != null,
                     RegisteredByName = registrar,
@@ -252,20 +252,11 @@ internal sealed class ComplianceStatusService(
             .ToList();
         var propertyCounts = rolloutProperties.GroupBy(x => x.SetId).ToDictionary(g => g.Key, g => g.Count());
 
-        var links = (await dbContext.ControlTaskLinks.AsNoTracking()
-                .Where(x => rolloutIds.Contains(x.ControlRolloutId) && x.WorkflowState != Removed)
-                .ToListAsync(ct).ConfigureAwait(false))
-            .Where(x => properties.ContainsKey(x.PropertyId))
-            .ToList();
-        var keys = links
-            .GroupBy(x => (SetId: setOfRollout[x.ControlRolloutId], x.PropertyId, x.ControlTemplateId, x.LocationKey))
-            .Select(g => CurrentMain(g) is { } main ? new ControlKey(g.Key.SetId, main, g.ToList()) : null)
-            .OfType<ControlKey>()
-            .ToList();
+        var keys = await scope.KeysAsync(setIds, null, ct).ConfigureAwait(false);
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         await using var sdk = core.DbContextHelper.GetDbContext();
-        var facts = await ControlFactsAsync(keys.Select(x => x.Main).ToList(), sdk, ct).ConfigureAwait(false);
+        var facts = await scope.FactsAsync(keys.Select(x => x.Main).ToList(), sdk, ct).ConfigureAwait(false);
         var templateIds = keys.Select(x => x.Main.ControlTemplateId).ToList();
         var setTemplates = await (from row in dbContext.ControlSetTemplates.AsNoTracking()
                                   join template in dbContext.ControlTemplates.AsNoTracking()
@@ -276,32 +267,12 @@ internal sealed class ComplianceStatusService(
                                   select new { row.ControlSetId, row.ControlTemplateId, row.AppliesTo })
             .ToListAsync(ct).ConfigureAwait(false);
         var allTemplateIds = templateIds.Concat(setTemplates.Select(x => x.ControlTemplateId)).Distinct().ToList();
-        var folderOfTemplate = await dbContext.ControlTemplates.AsNoTracking()
-            .Where(x => allTemplateIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.ControlFolderId, ct).ConfigureAwait(false);
-        var folders = await dbContext.ControlFolders.AsNoTracking().Where(x => x.WorkflowState != Removed)
-            .Select(x => new { x.Id, x.ParentId, x.Name })
-            .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-
-        int TopFolder(int templateId)
-        {
-            if (folderOfTemplate.GetValueOrDefault(templateId) is not { } folderId || !folders.ContainsKey(folderId))
-            {
-                return 0;
-            }
-
-            for (var depth = 0; depth < FolderDepthLimit && folders[folderId].ParentId is { } parent
-                                && folders.ContainsKey(parent); depth++)
-            {
-                folderId = parent;
-            }
-
-            return folderId;
-        }
+        var folders = await scope.FoldersAsync(allTemplateIds, ct).ConfigureAwait(false);
+        var topFolder = folders.Top;
 
         var controls = keys.Select(x => new StatusControl(x.Main.Id, x.SetId, x.Main.PropertyId,
-                TopFolder(x.Main.ControlTemplateId), x.Main.LocationKey, facts.Names[x.Main.Id],
-                facts.States[x.Main.Id], PlanningIdsOf(x.Links)))
+                topFolder(x.Main.ControlTemplateId), x.Main.LocationKey, facts.Names[x.Main.Id],
+                facts.States[x.Main.Id], ControlScopeReader.PlanningIdsOf(x.Links)))
             .ToList();
 
         // An "each stable / room / outdoor" template on a rollout property without a live Compliance place of the kind.
@@ -321,7 +292,7 @@ internal sealed class ComplianceStatusService(
                        let kind = KindOf(template.AppliesTo)
                        where kind != null && !placeKinds.Contains((property.PropertyId, kind.Value))
                        select new MissingArea(template.ControlSetId, property.PropertyId,
-                           TopFolder(template.ControlTemplateId), kind.Value))
+                           topFolder(template.ControlTemplateId), kind.Value))
             .Distinct()
             .ToList();
 
@@ -332,10 +303,11 @@ internal sealed class ComplianceStatusService(
                 .ToDictionaryAsync(x => x.Id, x => x.Name, ct).ConfigureAwait(false);
         var folderNames = controls.Select(x => x.FolderId).Concat(missing.Select(x => x.FolderId))
             .Where(x => x != 0).Distinct()
-            .ToDictionary(x => x, x => folders[x].Name ?? "");
+            .ToDictionary(x => x, x => folders.Name(x));
 
-        var openFollowUps = await OpenFollowUpsAsync(keys, ct).ConfigureAwait(false);
-        var rounds = Counted(await reports.ReadControlRoundsAsync(controls.SelectMany(x => x.PlanningIds).ToHashSet(),
+        var openFollowUps = await scope.OpenFollowUpsAsync(ControlScopeReader.ControlOfLink(keys), ct)
+            .ConfigureAwait(false);
+        var rounds = ControlScopeReader.Counted(await reports.ReadControlRoundsAsync(controls.SelectMany(x => x.PlanningIds).ToHashSet(),
             controls.Select(x => x.PropertyId).Distinct().ToList(), from, to, today, ct).ConfigureAwait(false));
 
         var shownProperties = propertyIds.ToDictionary(x => x, x => properties[x]);
@@ -343,133 +315,11 @@ internal sealed class ComplianceStatusService(
             today), propertyCounts);
     }
 
-    /// <summary>
-    /// Open follow-ups per control, now (not per period), in one query: hits with an Adhoc task that is still open.
-    /// A follow-up M6 made has no hit and is never counted.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<int, int>> OpenFollowUpsAsync(IReadOnlyList<ControlKey> keys,
-        CancellationToken ct)
-    {
-        var controlOf = keys.SelectMany(k => k.Links.Select(l => (LinkId: l.Id, ControlLinkId: k.Main.Id)))
-            .ToDictionary(x => x.LinkId, x => x.ControlLinkId);
-        if (controlOf.Count == 0)
-        {
-            return new Dictionary<int, int>();
-        }
-
-        var linkIds = controlOf.Keys.ToList();
-        var open = await (from hit in dbContext.ControlRuleHits.AsNoTracking()
-                          join task in OpenAdhocTasks() on hit.AdhocTaskId equals task.Id
-                          where linkIds.Contains(hit.ControlTaskLinkId) && hit.WorkflowState != Removed
-                          select new { hit.ControlTaskLinkId, TaskId = task.Id })
-            .ToListAsync(ct).ConfigureAwait(false);
-        return open.GroupBy(x => controlOf[x.ControlTaskLinkId])
-            .ToDictionary(g => g.Key, g => g.Select(x => x.TaskId).Distinct().Count());
-    }
-
-    /// <summary>An Adhoc task that is live and neither Done nor Archived, by its status and by its flags.</summary>
-    private IQueryable<AdhocTaskEntity> OpenAdhocTasks() =>
-        dbContext.AdhocTasks.AsNoTracking().Where(x => x.WorkflowState != Removed
-                                                      && x.Status != AdhocTaskStatus.Done
-                                                      && x.Status != AdhocTaskStatus.Archived
-                                                      && !x.Completed && !x.Archived);
-
-    /// <summary>One control of a set: its key's links (all generations, own points) and its current Main link.</summary>
-    private sealed record ControlKey(int SetId, ControlTaskLink Main, List<ControlTaskLink> Links);
-
-    /// <summary>Name (the task's Danish name, else the written one) and state of each control.</summary>
-    private sealed record ControlFacts(
-        Dictionary<int, string> Names, Dictionary<int, ControlEffectiveState> States, int DanishLanguageId);
-
-    private async Task<ControlFacts> ControlFactsAsync(IReadOnlyList<ControlTaskLink> mains,
-        Microting.eForm.Infrastructure.MicrotingDbContext sdk, CancellationToken ct)
-    {
-        var taskIds = mains.Select(x => x.AreaRulePlanningId).Where(x => x != 0).Distinct().ToList();
-        var tasks = taskIds.Count == 0
-            ? []
-            : await dbContext.AreaRulePlannings.AsNoTracking()
-                .Where(x => taskIds.Contains(x.Id) && x.WorkflowState != Removed)
-                .Select(x => new { x.Id, x.Status, x.AreaRuleId })
-                .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var danishId = await ControlNaming.DanishLanguageIdAsync(sdk, ct).ConfigureAwait(false);
-        var ruleIds = tasks.Values.Select(x => x.AreaRuleId).Distinct().ToList();
-        var names = ruleIds.Count == 0
-            ? []
-            : (await dbContext.AreaRuleTranslations.AsNoTracking()
-                    .Where(x => ruleIds.Contains(x.AreaRuleId) && x.LanguageId == danishId && x.WorkflowState != Removed)
-                    .Select(x => new { x.AreaRuleId, x.Name })
-                    .ToListAsync(ct).ConfigureAwait(false))
-                .GroupBy(x => x.AreaRuleId)
-                .ToDictionary(g => g.Key, g => g.First().Name);
-        var nameOf = new Dictionary<int, string>();
-        var stateOf = new Dictionary<int, ControlEffectiveState>();
-        foreach (var link in mains)
-        {
-            var task = tasks.GetValueOrDefault(link.AreaRulePlanningId);
-            nameOf[link.Id] = ControlNaming.Pick(task == null ? null : names.GetValueOrDefault(task.AreaRuleId),
-                link.WrittenName);
-            stateOf[link.Id] = ControlEffectiveStateReader.Read(link.State, task?.Status, link.AreaRulePlanningId != 0);
-        }
-
-        return new ControlFacts(nameOf, stateOf, danishId);
-    }
-
-    /// <summary>The control's fields (the template form's top-level fields, minus retired ones), Danish labels.</summary>
-    private async Task<List<ControlSubControlModel>> SubControlsAsync(Microting.eForm.Infrastructure.MicrotingDbContext sdk,
-        int templateId, int danishId, CancellationToken ct)
-    {
-        var checkListId = await dbContext.ControlTemplates.AsNoTracking().Where(x => x.Id == templateId)
-            .Select(x => x.CheckListId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var retired = (await dbContext.ControlTemplateFields.AsNoTracking()
-                .Where(x => x.ControlTemplateId == templateId && x.WorkflowState != Removed && x.RetiredInVersion != null)
-                .Select(x => x.FieldId)
-                .ToListAsync(ct).ConfigureAwait(false))
-            .ToHashSet();
-        var fields = await (from field in sdk.Fields.AsNoTracking()
-                            join page in sdk.CheckLists.AsNoTracking() on field.CheckListId equals page.Id
-                            where page.ParentId == checkListId && page.WorkflowState != Removed
-                                  && field.WorkflowState != Removed && field.ParentFieldId == null
-                            orderby page.DisplayIndex, field.DisplayIndex, field.Id
-                            select field.Id)
-            .ToListAsync(ct).ConfigureAwait(false);
-        fields = fields.Where(x => !retired.Contains(x)).ToList();
-        var labels = await FieldLabelsAsync(sdk, fields, danishId, ct).ConfigureAwait(false);
-        return fields.Select(x => new ControlSubControlModel { FieldId = x, Label = labels.GetValueOrDefault(x, "") })
-            .ToList();
-    }
-
-    private static async Task<Dictionary<int, string>> FieldLabelsAsync(
-        Microting.eForm.Infrastructure.MicrotingDbContext sdk, IReadOnlyCollection<int> fieldIds, int danishId,
-        CancellationToken ct) =>
-        fieldIds.Count == 0
-            ? []
-            : (await sdk.FieldTranslations.AsNoTracking()
-                    .Where(x => fieldIds.Contains(x.FieldId) && x.LanguageId == danishId && x.WorkflowState != Removed)
-                    .OrderBy(x => x.Id)
-                    .Select(x => new { x.FieldId, x.Text })
-                    .ToListAsync(ct).ConfigureAwait(false))
-                .GroupBy(x => x.FieldId)
-                .ToDictionary(g => g.Key, g => g.First().Text ?? "");
-
     // ------------------------------------------------------------------ small rules
 
     private IQueryable<ControlRollout> LiveRollouts(IReadOnlyCollection<int> setIds) =>
         dbContext.ControlRollouts.AsNoTracking()
             .Where(x => setIds.Contains(x.ControlSetId) && x.WorkflowState != Removed);
-
-    /// <summary>The key's control: its highest-generation Main link (null when the key has none).</summary>
-    private static ControlTaskLink? CurrentMain(IEnumerable<ControlTaskLink> keyLinks) =>
-        keyLinks.Where(x => x.Part == ControlTaskPart.Main)
-            .OrderByDescending(x => x.Generation).ThenByDescending(x => x.Id)
-            .FirstOrDefault();
-
-    /// <summary>Every planning of the key: all generations, Main and own points.</summary>
-    private static IReadOnlyCollection<int> PlanningIdsOf(IEnumerable<ControlTaskLink> keyLinks) =>
-        keyLinks.Select(x => x.ItemPlanningId).Where(x => x > 0).Distinct().ToList();
-
-    /// <summary>A retracted round (Compliance row removed, never done) is not a round; a done one stays.</summary>
-    private static List<ControlRound> Counted(IEnumerable<ControlRound> rounds) =>
-        rounds.Where(x => x.Done || !x.ComplianceRemoved).ToList();
 
     private static PropertyLocationKind? KindOf(ControlAppliesTo appliesTo) => appliesTo switch
     {
@@ -478,19 +328,6 @@ internal sealed class ComplianceStatusService(
         ControlAppliesTo.EachOutdoor => PropertyLocationKind.Outdoor,
         _ => null
     };
-
-    /// <summary>The first letter of the first and of the last word of the name, upper case; one word gives one.</summary>
-    private static string? Initials(string? name)
-    {
-        var words = (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return null;
-        }
-
-        var initials = words.Length == 1 ? $"{words[0][0]}" : $"{words[0][0]}{words[^1][0]}";
-        return initials.ToUpperInvariant();
-    }
 
     private DateTime Today() => ComplianceFutureTaskGuard.TodayInCopenhagen(UtcNow());
 

@@ -4,6 +4,7 @@ import {CompliancePlanningPageComponent} from './components/planning-page/planni
 import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
 import {ComplianceSharedCalendarViewerComponent} from './components/shared-calendar-viewer/shared-calendar-viewer.component';
 import {ComplianceSharedCalendarsPageComponent} from './components/shared-calendars-page/shared-calendars-page.component';
+import {ComplianceReportsPageComponent} from './components/reports-page/reports-page.component';
 import {ComplianceStatusPageComponent} from './components/status-page/status-page.component';
 import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
 import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
@@ -28,6 +29,7 @@ export const routes: Routes = [
       {path: 'calendar', component: ComplianceSharedCalendarsPageComponent},
       {path: 'calendar/:propertyId', component: ComplianceSharedCalendarViewerComponent},
       {path: 'status', component: ComplianceStatusPageComponent},
+      {path: 'reports', component: ComplianceReportsPageComponent},
     ],
   },
 ];

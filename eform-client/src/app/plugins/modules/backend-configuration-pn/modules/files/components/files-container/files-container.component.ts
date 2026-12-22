@@ -1,7 +1,7 @@
 import {Component, OnDestroy, OnInit, ViewChild, inject} from '@angular/core';
 import {Overlay} from '@angular/cdk/overlay';
 import {MatDialog} from '@angular/material/dialog';
-import {Router, RouterLink} from '@angular/router';
+import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {Store} from '@ngrx/store';
 import {TranslateService, TranslatePipe} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
@@ -89,6 +89,7 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private appMenuStateService = inject(AppMenuStateService);
   private capabilities = inject(ArchiveCapabilitiesService);
+  private route = inject(ActivatedRoute);
 
   readonly selectedKey = '{{count}} selected';
 
@@ -117,6 +118,10 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
   private draggingFileIds: number[] = [];
   /** Set by a panel save: the document to show once the list has reloaded (undefined = keep as is). */
   private pendingCurrentId: number | null | undefined = undefined;
+  /** The document `?file=` opened: it stays open though it is not on the listed page (ruling R-8). */
+  private deepLinkedFileId: number | null = null;
+  /** Counts the list requests: while a `?file=` document is pinned, only the newest request's answer is shown. */
+  private filesRequest = 0;
   private highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
   titleSub$: Subscription;
@@ -149,6 +154,28 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
     this.getTags();
     this.getProperties();
     this.refresh();
+    const fileId = Number(this.route.snapshot.queryParamMap.get('file'));
+    if (Number.isInteger(fileId) && fileId > 0) {
+      this.openDeepLinkedFile(fileId);
+    }
+  }
+
+  /**
+   * `?file=<id>` ("Åbn i Arkivet"): reads the document once, selects its folder and opens its panel, wherever the row
+   * is in the list. A document the caller cannot read answers 404, which the host completes without a value: then
+   * nothing opens.
+   */
+  private openDeepLinkedFile(fileId: number): void {
+    this.filesService.getFile(fileId).subscribe(res => {
+      if (!res?.success || !res.model) {
+        return;
+      }
+      // Pinned first, so the list request selectFolder makes outranks one refresh() still has in flight.
+      this.deepLinkedFileId = fileId;
+      this.selectFolder(res.model.folderId);
+      this.pendingCurrentId = undefined;
+      this.currentFileId = fileId;
+    });
   }
 
   // Also required by @AutoUnsubscribe: Angular only calls a destroy hook the class declares.
@@ -242,7 +269,13 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
   }
 
   getFiles(): void {
+    const request = ++this.filesRequest;
     this.filesStateService.getFiles().subscribe(res => {
+      // Only with a pinned `?file=` document: an older folder's answer arriving last must not replace the deep-linked
+      // folder's rows. Without the parameter every answer is applied, as before.
+      if (this.deepLinkedFileId !== null && request !== this.filesRequest) {
+        return;
+      }
       if (!res?.success || !res.model) {
         return;
       }
@@ -251,12 +284,18 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
       const ids = new Set(res.model.entities.map(f => f.id));
       this.selectedFileIds = this.selectedFileIds.filter(id => ids.has(id));
       if (this.pendingCurrentId !== undefined) {
-        this.currentFileId = this.pendingCurrentId !== null && ids.has(this.pendingCurrentId) ? this.pendingCurrentId : null;
+        this.currentFileId = this.pendingCurrentId !== null && this.isListed(ids, this.pendingCurrentId)
+          ? this.pendingCurrentId : null;
         this.pendingCurrentId = undefined;
-      } else if (this.currentFileId !== null && !ids.has(this.currentFileId)) {
+      } else if (this.currentFileId !== null && !this.isListed(ids, this.currentFileId)) {
         this.currentFileId = null;
       }
     });
+  }
+
+  /** On the listed page, or the deep-linked document (which may lie on another page). */
+  private isListed(ids: Set<number>, fileId: number): boolean {
+    return ids.has(fileId) || fileId === this.deepLinkedFileId;
   }
 
   getDateCheckCount(): void {
@@ -309,13 +348,15 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
     this.getFiles();
   }
 
-  /** The user's choice wins over a save that is still reloading the list. */
+  /** The user's choice wins over a save that is still reloading the list (and over the `?file=` document). */
   openFile(row: FilesModel): void {
     this.pendingCurrentId = undefined;
+    this.deepLinkedFileId = null;
     this.currentFileId = row.id;
   }
 
   closePanel(): void {
+    this.deepLinkedFileId = null;
     this.currentFileId = null;
   }
 
@@ -454,6 +495,9 @@ export class FilesContainerComponent implements OnInit, OnDestroy {
       onDelete: close => this.filesService.deleteFile(file.id).subscribe(operation => {
         if (operation?.success) {
           close();
+          if (file.id === this.deepLinkedFileId) {
+            this.deepLinkedFileId = null;
+          }
           this.refresh();
         }
       }),
