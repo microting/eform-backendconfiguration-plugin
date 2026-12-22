@@ -216,6 +216,25 @@ The worker's property assignments or worker tags changed.
 - A connection in several target groups receives the message once.
 - `v` is this message's own version (1). `LiveHubContract.Version` and the `v` of every existing
   message are unchanged.
+- **Is live sync on?** The server sends `AdhocChanged` only while the tenant setting
+  `BackendConfigurationSettings:AdhocLiveSyncEnabled` is `true` (absent or unparsable means off; a change takes
+  effect within 60 s, no restart). A client learns it from `CurrentWorker.live_sync` (gRPC, app) or
+  `AdhocMeModel.LiveSync` / `adhoc/me` `liveSync` (REST, web). When it is `false`, the client keeps its normal
+  polling and need not join. The adhoc joins are accepted while the setting is off, but nothing is sent to them, so
+  a client must not treat a successful join as "live sync is on".
+- `property_id` is the task's **current** property. A task moved to another property (an edit that
+  changes `PropertyId`) gives two messages, `removed` first:
+  1. `kind: removed`, `property_id` = the **old** property, to `adhoc-property-{old}` and to the
+     `adhoc-site-` groups of the sites that saw the task before and no longer see it. The task has left
+     that property's view: a web list filtered to the old property drops it.
+  2. The edit's own hint (`changed`), `property_id` = the **new** property, to `adhoc-property-{new}`
+     and to every site that saw it before or sees it now.
+
+  A connection in both audiences gets both, in that order, and so ends on the new property's hint. A client
+  that keys tasks by id alone should treat `removed` as "gone from `property_id`" (or simply refetch), not as
+  "deleted everywhere".
+- Hints are sent after the write and off its request path: the write's response never waits for the hub, and
+  a lost hint is covered by the safety poll.
 
 #### Joins
 

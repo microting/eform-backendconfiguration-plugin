@@ -111,6 +111,60 @@ public class AdhocChangeSignalTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Move_to_another_property_reaches_the_old_and_the_new_property()
+    {
+        var sut = Service();
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), Model(_property, _a));
+        var sink = new RecordingAdhocChangeSink();
+        var signal = Signal(Gate(true), Resolver(), null, sink);
+
+        await signal.BeforeAsync([task.Id]);
+        var move = Model(_other, _d);
+        move.Title = task.Title;
+        move.ExpectedEditVersion = task.EditVersion;
+        await sut.UpdateTask(AdhocTestKit.Owner(), task.Id, move);
+        signal.Changed([task.Id]);
+        await signal.FlushAsync();
+
+        Assert.That(sink.Batches, Has.Count.EqualTo(2));
+        var (old, @new) = (sink.Batches[0], sink.Batches[1]);
+        Assert.Multiple(() =>
+        {
+            // The old property's web group and A (who lost it) hear "removed"; it is sent first.
+            Assert.That(old.PropertyId, Is.EqualTo(_property));
+            Assert.That(old.Kind, Is.EqualTo(AdhocChangeKinds.Removed));
+            Assert.That(old.TaskIds, Is.EqualTo(new[] { task.Id }));
+            Assert.That(old.SiteIds, Is.EquivalentTo(new[] { _a }));
+            // The new property's web group, and before ∪ after on the app side.
+            Assert.That(@new.PropertyId, Is.EqualTo(_other));
+            Assert.That(@new.Kind, Is.EqualTo(AdhocChangeKinds.Changed));
+            Assert.That(@new.TaskIds, Is.EqualTo(new[] { task.Id }));
+            Assert.That(@new.SiteIds, Is.EquivalentTo(new[] { _a, _d }));
+        });
+    }
+
+    [Test]
+    public async Task Update_on_the_same_property_sends_exactly_one_batch()
+    {
+        var sut = Service();
+        var task = await sut.CreateTask(AdhocTestKit.Owner(), Model(_property, _a));
+        var sink = new RecordingAdhocChangeSink();
+        var signal = Signal(Gate(true), Resolver(), null, sink);
+
+        await signal.BeforeAsync([task.Id]);
+        var edit = Model(_property, _a);
+        edit.ExpectedEditVersion = task.EditVersion;
+        await sut.UpdateTask(AdhocTestKit.Owner(), task.Id, edit);
+        signal.Changed([task.Id]);
+        await signal.FlushAsync();
+
+        var batch = sink.Batches.Single();
+        Assert.That(batch.PropertyId, Is.EqualTo(_property));
+        Assert.That(batch.Kind, Is.EqualTo(AdhocChangeKinds.Changed));
+        Assert.That(batch.SiteIds, Is.EquivalentTo(new[] { _a }));
+    }
+
+    [Test]
     public async Task Delete_sends_removed_to_before_audience()
     {
         var sut = Service();

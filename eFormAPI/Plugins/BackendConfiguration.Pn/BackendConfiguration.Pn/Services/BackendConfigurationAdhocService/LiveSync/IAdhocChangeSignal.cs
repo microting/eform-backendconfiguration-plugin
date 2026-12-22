@@ -18,6 +18,9 @@ public interface IAdhocChangeSignal
     /// <summary>Marks <paramref name="taskIds"/> as changed; <see cref="AdhocChangeKinds.Removed"/> wins over Changed.</summary>
     void Changed(IReadOnlyCollection<int> taskIds, string kind = AdhocChangeKinds.Changed);
 
-    /// <summary>Sends one batch per property and kind to every sink and clears the state.</summary>
+    /// <summary>
+    /// Sends one batch per property and kind to every sink and clears the state; a task moved to another property is
+    /// also sent as <see cref="AdhocChangeKinds.Removed"/> for its old property.
+    /// </summary>
     Task FlushAsync();
 }
