@@ -148,10 +148,13 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.UserPropertyAccess.BackendConfigurationUserPropertyAccess>();
         services.AddTransient<Services.GrpcServices.IGrpcSiteResolver,
             Services.GrpcServices.GrpcSiteResolver>();
+        // Live sync phase 1: the interfaces resolve to decorators that send a live hint after every task write.
+        services.AddTransient<Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IBackendConfigurationAdhocService,
-            Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
+            Services.BackendConfigurationAdhocService.LiveSync.SignallingAdhocService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
-            Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+            Services.BackendConfigurationAdhocService.LiveSync.SignallingAdhocFolderService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Kpis.IAdhocKpiService,
             Services.BackendConfigurationAdhocService.Kpis.AdhocKpiService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
@@ -168,6 +171,12 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // Live sync phase 1: the app sites that see a task, before and after each write.
         services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocAudienceResolver,
             Services.BackendConfigurationAdhocService.LiveSync.AdhocAudienceResolver>();
+        // ... and the scoped signal that collects it per request, delivered to every sink (the hub now).
+        services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSignal,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocChangeSignal>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<
+            Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
+            Services.BackendConfigurationAdhocService.LiveSync.LiveHubAdhocChangeSink>());
         // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
         services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
             Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
