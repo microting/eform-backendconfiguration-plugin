@@ -3,7 +3,9 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
@@ -27,7 +29,7 @@ public class AdhocAdminServiceTests : TestBaseSetup
         _property = await AdhocTestKit.CreatePropertyAsync(db);
     }
 
-    private AdhocAdminService Sut() => new(BackendConfigurationPnDbContext!);
+    private AdhocAdminService Sut(IAdhocChangeSignal? signal = null) => new(BackendConfigurationPnDbContext!, signal);
 
     private async Task<AdhocTaskEntity> SeedAsync(DateTime? deadline = null, AdhocTaskStatus status = AdhocTaskStatus.New,
         bool completed = false, bool archived = false, DateOnly? deadlineDate = null)
@@ -75,8 +77,8 @@ public class AdhocAdminServiceTests : TestBaseSetup
         Assert.That((await RowAsync(midnight.Id)).DeadlineDate, Is.EqualTo(new DateOnly(2027, 1, 15)));
         var after = await RowAsync(instant.Id);
         Assert.That(after.DeadlineDate, Is.EqualTo(new DateOnly(2027, 1, 15)));
-        Assert.That((after.Version, after.UpdatedAt, after.EditVersion, after.Deadline),
-            Is.EqualTo((before.Version, before.UpdatedAt, before.EditVersion, before.Deadline)), "a direct column update");
+        Assert.That((after.Version, after.EditVersion, after.Deadline),
+            Is.EqualTo((before.Version, before.EditVersion, before.Deadline)), "a direct column update");
     }
 
     [Test]
@@ -123,5 +125,65 @@ public class AdhocAdminServiceTests : TestBaseSetup
         Assert.That((await RowAsync(inProgress.Id)).Status, Is.EqualTo(AdhocTaskStatus.InProgress), "rows off New are untouched");
         Assert.That(await BackendConfigurationPnDbContext!.AdhocTaskVersions
             .CountAsync(v => v.Status == AdhocTaskStatus.New && (v.Completed || v.Archived)), Is.Zero);
+    }
+
+    private async Task AgeAsync(params int[] ids) =>
+        await BackendConfigurationPnDbContext!.AdhocTasks.Where(t => ids.Contains(t.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UpdatedAt, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+
+    [Test]
+    public async Task Backfill_touches_updated_at()
+    {
+        var a = await SeedAsync(new DateTime(2027, 1, 16, 9, 0, 0, DateTimeKind.Utc));
+        var skipped = await SeedAsync();
+        await AgeAsync(a.Id, skipped.Id);
+        var before = (await RowAsync(a.Id)).UpdatedAt;
+
+        await Sut().BackfillDeadlinesAsync(true);
+        Assert.That((await RowAsync(a.Id)).UpdatedAt, Is.EqualTo(before), "a dry run touches nothing");
+
+        await Sut().BackfillDeadlinesAsync(false);
+        Assert.That((await RowAsync(a.Id)).UpdatedAt, Is.GreaterThan(before));
+        Assert.That((await RowAsync(skipped.Id)).UpdatedAt, Is.EqualTo(before), "an untouched task keeps its UpdatedAt");
+    }
+
+    [Test]
+    public async Task Resync_touches_updated_at()
+    {
+        var drifted = await SeedAsync(completed: true);
+        var open = await SeedAsync();
+        await AgeAsync(drifted.Id, open.Id);
+        var before = (await RowAsync(drifted.Id)).UpdatedAt;
+
+        await Sut().ResyncStatusAsync(true);
+        Assert.That((await RowAsync(drifted.Id)).UpdatedAt, Is.EqualTo(before), "a dry run touches nothing");
+
+        await Sut().ResyncStatusAsync(false);
+        Assert.That((await RowAsync(drifted.Id)).UpdatedAt, Is.GreaterThan(before));
+        Assert.That((await RowAsync(open.Id)).UpdatedAt, Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Backfill_and_resync_signal_their_ids()
+    {
+        var withDeadline = await SeedAsync(new DateTime(2027, 1, 16, 9, 0, 0, DateTimeKind.Utc));
+        var drifted = await SeedAsync(completed: true);
+        await SeedAsync();
+        var signal = Substitute.For<IAdhocChangeSignal>();
+
+        await Sut(signal).BackfillDeadlinesAsync(true);
+        await Sut(signal).ResyncStatusAsync(true);
+        signal.DidNotReceiveWithAnyArgs().Changed(default!);
+        await signal.DidNotReceive().FlushAsync();
+
+        await Sut(signal).BackfillDeadlinesAsync(false);
+        signal.Received(1).Changed(Arg.Is<IReadOnlyCollection<int>>(c => c.SequenceEqual(new[] { withDeadline.Id })),
+            Arg.Any<string>());
+        await signal.Received(1).FlushAsync();
+
+        await Sut(signal).ResyncStatusAsync(false);
+        signal.Received(1).Changed(Arg.Is<IReadOnlyCollection<int>>(c => c.SequenceEqual(new[] { drifted.Id })),
+            Arg.Any<string>());
+        await signal.Received(2).FlushAsync();
     }
 }
