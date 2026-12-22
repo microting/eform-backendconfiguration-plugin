@@ -351,6 +351,65 @@ public class ComplianceStatusReportSavedTests : ComplianceStatusReportTestBase
             CancellationToken.None))), Is.EqualTo((404, ControlReportErrors.ReportNotFound)));
     }
 
+    /// <summary>
+    /// Final review M2: this month's run failed on the 1st (NextRunOn still this month); off and on again in the same
+    /// month keeps it due instead of moving it a month on.
+    /// </summary>
+    [Test]
+    public async Task SetAutoUpdate_OffAndOnInSameMonth_KeepsPendingRun()
+    {
+        var setId = await SetForAsync();
+        var saved = await SaveAsync(SaveModel(setId));
+        var today = RealToday;
+        var thisMonth = new DateTime(today.Year, today.Month, 1);
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.ControlReports.Where(x => x.Id == saved.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(r => r.NextRunOn, thisMonth));
+        }
+
+        var off = await SavedAsync(x => x.SetAutoUpdateAsync(saved.Id, false, CancellationToken.None));
+        Assert.That(off.Success, Is.True, off.Message);
+        Assert.That((await ListAsync()).Single().NextRunOn, Is.Null, "the list shows no next update while off");
+        var on = await SavedAsync(x => x.SetAutoUpdateAsync(saved.Id, true, CancellationToken.None));
+        Assert.That(on.Success, Is.True, on.Message);
+
+        await using var check = CreateFreshBackendConfigurationDbContext();
+        var report = await check.ControlReports.AsNoTracking().SingleAsync(x => x.Id == saved.Id);
+        Assert.That((report.AutoUpdate, report.NextRunOn), Is.EqualTo((true, (DateTime?)thisMonth)),
+            "this month's pending run is still due");
+        Assert.That((await ListAsync()).Single().NextRunOn, Is.EqualTo(thisMonth));
+    }
+
+    /// <summary>
+    /// Final review I2: a save cut short leaves fewer files than in-scope properties, and the list says so with the
+    /// counts from the same scope the monthly run reads.
+    /// </summary>
+    [Test]
+    public async Task List_FewerFilesThanProperties_ArchivedOfExpected()
+    {
+        var second = await SeedPropertyAsync("Østergården");
+        await SetChrAsync(second, null);
+        var setId = await SetForAsync(second);
+        var whole = await SaveAsync(SaveModel(setId));
+        var one = await SaveAsync(SaveModel(setId, true, PropertyId));
+        FakePdf.FailFor("Østergården");
+        Assert.That(await RefusedAsync(() => SavedAsync(x => x.SaveAsync(SaveModel(setId), CancellationToken.None))),
+            Is.EqualTo((400, ControlReportErrors.RenderFailed)));
+
+        var listed = (await ListAsync()).ToDictionary(x => x.Id);
+        var cut = listed.Values.Single(x => x.Id != whole.Id && x.Id != one.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That((whole.ExpectedFiles, whole.ArchivedFiles), Is.EqualTo((2, 2)), "save's answer");
+            Assert.That((listed[whole.Id].ExpectedFiles, listed[whole.Id].ArchivedFiles), Is.EqualTo((2, 2)));
+            Assert.That((listed[one.Id].ExpectedFiles, listed[one.Id].ArchivedFiles), Is.EqualTo((1, 1)),
+                "a chosen property only");
+            Assert.That((cut.ExpectedFiles, cut.ArchivedFiles), Is.EqualTo((2, cut.Files.Count)));
+            Assert.That(cut.ArchivedFiles, Is.LessThan(cut.ExpectedFiles), "the cut-short save shows its gap");
+        });
+    }
+
     [Test]
     public async Task SetAutoUpdate_FixedPeriod_Refused()
     {

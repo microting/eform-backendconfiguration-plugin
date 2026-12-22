@@ -502,6 +502,102 @@ public class ComplianceStatusReportMonthlyRunTests : ComplianceStatusReportTestB
         Assert.That(await RunAsync(April1.AddMonths(1)), Is.Zero, "never again");
     }
 
+    /// <summary>The stored bytes and object key of an archive file.</summary>
+    private async Task<(byte[] Bytes, string? Checksum, int Version)> StoredAsync(int fileId)
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var file = await db.Files.AsNoTracking().Include(x => x.UploadedData).SingleAsync(x => x.Id == fileId);
+        await using var stored = (await Storage.GetAsync(FileArchiver.ObjectName(file.UploadedData.Checksum, "pdf")))!;
+        using var copy = new MemoryStream();
+        await stored.CopyToAsync(copy);
+        return (copy.ToArray(), file.UploadedData.Checksum, file.UploadedData.Version);
+    }
+
+    /// <summary>
+    /// Final review I1: the saved area no longer holds the set's template (it was moved to another folder). The run
+    /// does not render an empty report over the year file: the file row is untouched (file, count, cut-off), so the
+    /// list never shows a date the PDF does not cover, and the report moves on to next month.
+    /// </summary>
+    [Test]
+    public async Task Run_NoControlsLeftInArea_FileAndRowUnchanged()
+    {
+        var setId = await SetForAsync();
+        int area, elsewhere, templateId;
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            var inArea = new ControlFolder { Name = "Tilsyn", SortOrder = 1, CreatedByUserId = 1, UpdatedByUserId = 1 };
+            await inArea.Create(db);
+            var other = new ControlFolder { Name = "Andet", SortOrder = 2, CreatedByUserId = 1, UpdatedByUserId = 1 };
+            await other.Create(db);
+            (area, elsewhere) = (inArea.Id, other.Id);
+            templateId = await db.ControlSetTemplates.Where(x => x.ControlSetId == setId)
+                .Select(x => x.ControlTemplateId).SingleAsync();
+            await db.ControlTemplates.Where(x => x.Id == templateId)
+                .ExecuteUpdateAsync(x => x.SetProperty(t => t.ControlFolderId, area));
+        }
+
+        var reportId = await SeedReportAsync(setId, new DateTime(2026, 4, 1));
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.ControlReports.Where(x => x.Id == reportId)
+                .ExecuteUpdateAsync(x => x.SetProperty(r => r.ControlFolderId, area));
+            // The template leaves the saved area.
+            await db.ControlTemplates.Where(x => x.Id == templateId)
+                .ExecuteUpdateAsync(x => x.SetProperty(t => t.ControlFolderId, elsewhere));
+        }
+
+        var fileId = await SeedFileAsync(reportId, PropertyId, 2026, EndOfFebruary, updateCount: 2);
+        var before = await StoredAsync(fileId);
+
+        Assert.That(await RunAsync(April1), Is.EqualTo(1));
+
+        var after = await StoredAsync(fileId);
+        var row = (await RowsAsync(reportId)).Single();
+        var report = await ReportAsync(reportId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FakePdf.Converted, Is.Empty, "nothing rendered");
+            Assert.That(after.Bytes, Is.EqualTo(before.Bytes), "the year file's bytes are unchanged");
+            Assert.That((after.Checksum, after.Version), Is.EqualTo((before.Checksum, before.Version)), "not replaced");
+            Assert.That((row.FileId, row.UpdateCount, row.ClosedAt), Is.EqualTo((fileId, 2, (DateTime?)null)),
+                "UpdateCount unchanged");
+            Assert.That(row.LastCutOff, Is.EqualTo(EndOfFebruary), "LastCutOff unchanged: the PDF still ends there");
+            Assert.That((report.NextRunOn, report.ClaimedAt, report.AutoUpdate),
+                Is.EqualTo(((DateTime?)new DateTime(2026, 5, 1), (DateTime?)null, true)), "the run completes as usual");
+        });
+        Assert.That(await RunAsync(April1.AddHours(1)), Is.Zero, "not tried again this month");
+    }
+
+    /// <summary>Final review M1: "Slet" while the run is inside a property stops the run at the next refresh.</summary>
+    [Test]
+    public async Task Run_ReportDeletedMidRun_Stops()
+    {
+        var second = await SecondAsync();
+        var setId = await SetForAsync(second);
+        var reportId = await SeedReportAsync(setId, new DateTime(2026, 4, 1));
+        await SeedFileAsync(reportId, PropertyId, 2026, EndOfFebruary);
+        await SeedFileAsync(reportId, second, 2026, EndOfFebruary);
+
+        FakePdf.BeforeNextReturn(async () =>
+        {
+            var deleted = await RequestAsync((ISavedControlReportService x) =>
+                x.DeleteAsync(reportId, CancellationToken.None));
+            Assert.That(deleted.Success, Is.True, deleted.Message);
+        });
+        Assert.That(await RunAsync(April1), Is.EqualTo(1));
+
+        var rows = await RowsAsync(reportId);
+        var report = await ReportAsync(reportId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FakePdf.Converted, Has.Count.EqualTo(1), "the property in progress finishes, no other starts");
+            Assert.That(rows.Select(x => x.UpdateCount).Order(), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(report.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed));
+            Assert.That(report.NextRunOn, Is.EqualTo(new DateTime(2026, 4, 1)), "the run's end is not written");
+        });
+        Assert.That(await RunAsync(April1.AddHours(2)), Is.Zero, "a deleted report never runs again");
+    }
+
     [Test]
     public async Task Run_SwitchOff_TouchesNothing()
     {

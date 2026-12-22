@@ -2012,6 +2012,7 @@ export const deDE = {
   'Compliance module: Stop updating': 'Aktualisierung stoppen',
   'Compliance module: Update every month': 'Jeden Monat aktualisieren',
   'Compliance module: Open in the archive': 'Im Archiv öffnen',
+  'Compliance module: {{count}} of {{total}} properties': '{{count}} von {{total}} Betrieben',
   'Compliance module: The report could not be made': 'Der Bericht konnte nicht erstellt werden',
   'Compliance module: Reports could not be loaded': 'Die Berichte konnten nicht geladen werden',
 };

@@ -15,6 +15,12 @@
             {{ 'Compliance module: Next update {{date}}' | translate: {date: formatDate(report.nextRunOn)} }}
           </span>
         }
+        @if (isMissingFiles(report)) {
+          <span class="text-danger complianceSavedReportMissing" role="note">
+            {{ 'Compliance module: {{count}} of {{total}} properties' | translate:
+                 {count: report.archivedFiles, total: report.expectedFiles} }}
+          </span>
+        }
         <span class="d-flex gap-12 ml-auto">
           @if (report.autoUpdate) {
             <button type="button" class="btn-cancel complianceSavedReportToggle" [disabled]="busyId !== null"

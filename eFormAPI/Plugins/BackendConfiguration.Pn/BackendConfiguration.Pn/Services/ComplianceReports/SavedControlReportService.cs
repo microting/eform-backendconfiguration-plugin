@@ -11,6 +11,7 @@ using BackendConfiguration.Pn.Infrastructure.Models.ComplianceReports;
 using BackendConfiguration.Pn.Services.ArchiveAccess;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ComplianceRollouts;
+using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.FileArchive;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,8 @@ internal sealed class SavedControlReportService(
     IControlReportRenderer renderer,
     IFileArchiver archiver,
     IArchiveAccessService archiveAccess,
-    IUserService userService) : ISavedControlReportService
+    IUserService userService,
+    IControlScopeReader? controlScope = null) : ISavedControlReportService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const int NameMaxLength = 250;
@@ -185,7 +187,13 @@ internal sealed class SavedControlReportService(
         }
 
         report.AutoUpdate = on;
-        report.NextRunOn = on ? ControlReportPeriods.NextRunOn(today) : null;
+        if (on)
+        {
+            // Final review M2: off kept NextRunOn, so off and on again keeps a pending run (one failed on the 1st) due.
+            var next = ControlReportPeriods.NextRunOn(today);
+            report.NextRunOn = report.NextRunOn is { } earlier && earlier < next ? earlier : next;
+        }
+
         report.UpdatedByUserId = userService.UserId;
         await report.Update(dbContext).ConfigureAwait(false);
         return new OperationResult(true);
@@ -272,8 +280,37 @@ internal sealed class SavedControlReportService(
             .ToDictionaryAsync(x => x.Id, x => (Name: x.Name ?? "", Chr: string.IsNullOrWhiteSpace(x.CHR) ? null : x.CHR),
                 ct).ConfigureAwait(false);
 
+        var inScope = await InScopeAsync(reports, ct).ConfigureAwait(false);
         var today = Today();
-        return reports.Select(r => ToModel(r, states, setNames, folderNames, properties, today)).ToList();
+        return reports.Select(r => ToModel(r, states, setNames, folderNames, properties, inScope, today)).ToList();
+    }
+
+    /// <summary>
+    /// Each report's in-scope properties as the monthly run reads them (the set's live properties, less the unchosen),
+    /// or null without a scope reader.
+    /// </summary>
+    private async Task<Dictionary<int, IReadOnlyList<int>>?> InScopeAsync(IReadOnlyCollection<ControlReport> reports,
+        CancellationToken ct)
+    {
+        if (controlScope == null)
+        {
+            return null;
+        }
+
+        var liveOfSet = new Dictionary<int, IReadOnlyList<int>>();
+        foreach (var setId in reports.Select(x => x.ControlSetId).Distinct())
+        {
+            liveOfSet[setId] = await controlScope.LivePropertiesAsync(setId, ct).ConfigureAwait(false);
+        }
+
+        return reports.ToDictionary(r => r.Id, r =>
+        {
+            var live = liveOfSet[r.ControlSetId];
+            var chosen = string.IsNullOrWhiteSpace(r.PropertyIdsJson)
+                ? null
+                : JsonSerializer.Deserialize<List<int>>(r.PropertyIdsJson)!.ToHashSet();
+            return chosen == null ? live : live.Where(chosen.Contains).ToList();
+        });
     }
 
     private sealed record IdName(int Id, string? Name);
@@ -283,9 +320,14 @@ internal sealed class SavedControlReportService(
 
     private static SavedControlReportModel ToModel(ControlReport report, ReportStates states,
         Dictionary<int, string> setNames, Dictionary<int, string> folderNames,
-        Dictionary<int, (string Name, string? Chr)> properties, DateTime today)
+        Dictionary<int, (string Name, string? Chr)> properties, Dictionary<int, IReadOnlyList<int>>? inScope,
+        DateTime today)
     {
         var stopped = !report.AutoUpdate && states.BrokenReportIds.Contains(report.Id);
+        var files = states.Files.Where(f => f.ControlReportId == report.Id).ToList();
+        // Final review I2: a save cut short (or a property not reached yet) leaves fewer files than properties.
+        var expected = inScope?[report.Id];
+        var archived = expected?.Count(p => files.Any(f => f.PropertyId == p));
         return new SavedControlReportModel
         {
             Id = report.Id,
@@ -296,10 +338,13 @@ internal sealed class SavedControlReportService(
             PeriodText = PeriodText(report),
             AutoUpdate = report.AutoUpdate,
             MayAutoUpdate = TurnOnRefusal(report, states, today) == null,
-            NextRunOn = report.NextRunOn,
+            // Off keeps NextRunOn for a later on (final review M2); the list shows none while off.
+            NextRunOn = report.AutoUpdate ? report.NextRunOn : null,
             Stopped = stopped,
             StoppedText = stopped ? ControlReportTexts.Stopped : null,
-            Files = states.Files.Where(f => f.ControlReportId == report.Id)
+            ExpectedFiles = expected?.Count ?? 0,
+            ArchivedFiles = archived ?? 0,
+            Files = files
                 .Select(f => ToFileModel(f, properties.GetValueOrDefault(f.PropertyId, ("", null)),
                     states.DeletedFileIds.Contains(f.FileId)))
                 .OrderBy(f => f.PropertyName, StringComparer.CurrentCultureIgnoreCase)

@@ -2096,6 +2096,7 @@ export const enUS= {
   'Compliance module: Stop updating': 'Stop updating',
   'Compliance module: Update every month': 'Update every month',
   'Compliance module: Open in the archive': 'Open in the archive',
+  'Compliance module: {{count}} of {{total}} properties': '{{count}} of {{total}} properties',
   'Compliance module: The report could not be made': 'The report could not be made',
   'Compliance module: Reports could not be loaded': 'The reports could not be loaded',
 };

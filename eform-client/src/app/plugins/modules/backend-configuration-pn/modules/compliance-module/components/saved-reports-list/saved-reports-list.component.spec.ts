@@ -141,6 +141,27 @@ describe('ComplianceSavedReportsListComponent', () => {
     expect(service.setAutoUpdate).not.toHaveBeenCalled();
   });
 
+  it('shows "n af m ejendomme" only when a report has fewer files than in-scope properties', async () => {
+    const base = reports()[0];
+    list = [
+      {...base, id: 21, name: 'Afbrudt', expectedFiles: 3, archivedFiles: 1},
+      {...base, id: 22, name: 'Hel', expectedFiles: 2, archivedFiles: 2},
+      {...base, id: 23, name: 'Ingen filer', expectedFiles: 2, archivedFiles: 0, files: []},
+    ];
+    fixture = TestBed.createComponent(ComplianceSavedReportsListComponent);
+    await settle();
+
+    expect(clean(q(`${row(21)} .complianceSavedReportMissing`))).toBe('1 af 3 ejendomme');
+    expect(q(`${row(22)} .complianceSavedReportMissing`)).toBeNull();
+    expect(clean(q(`${row(23)} .complianceSavedReportMissing`))).toBe('0 af 2 ejendomme');
+    // Without the counts (as in the other cases) nothing is shown.
+    list = reports();
+    fixture.destroy();
+    fixture = TestBed.createComponent(ComplianceSavedReportsListComponent);
+    await settle();
+    expect(all('.complianceSavedReportMissing')).toEqual([]);
+  });
+
   it('puts a report the page saved first, replacing one with the same id', async () => {
     fixture = TestBed.createComponent(ComplianceSavedReportsListComponent);
     await settle();

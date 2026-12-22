@@ -121,11 +121,14 @@ internal sealed class ControlReportMonthlyRun(
         return claimed == 1 ? new Claim(now) : null;
     }
 
-    /// <summary>The report, only while this run's claim <paramref name="held"/> is still on it.</summary>
+    /// <summary>
+    /// The report, only while this run's claim <paramref name="held"/> is still on it and it is not deleted ("Slet"
+    /// mid-run fails the next refresh, and the run stops).
+    /// </summary>
     private IQueryable<ControlReport> Owned(int id, DateTime held) =>
-        dbContext.ControlReports.Where(x => x.Id == id && x.ClaimedAt == held);
+        dbContext.ControlReports.Where(x => x.Id == id && x.ClaimedAt == held && x.WorkflowState != Removed);
 
-    /// <summary>Refreshes the claim; false when another runner took it over.</summary>
+    /// <summary>Refreshes the claim; false when another runner took it over or the report was deleted.</summary>
     private async Task<bool> RefreshAsync(int id, Claim claim, ClaimClock clock)
     {
         var now = clock.Next();
@@ -172,12 +175,13 @@ internal sealed class ControlReportMonthlyRun(
             var leaving = rows.Where(x => x.ClosedAt == null && !inScopeSet.Contains(x.PropertyId))
                 .Select(x => x.PropertyId).Distinct().Order().ToList();
             var spec = SpecOf(report, inScope);
+            var noControls = await HasNoControlsAsync(spec, ct).ConfigureAwait(false);
 
             var allDone = true;
             foreach (var propertyId in inScope.Concat(leaving))
             {
                 var outcome = await PropertyAsync(report, spec, propertyId, inScopeSet.Contains(propertyId),
-                    rowsOf[propertyId].ToList(), cut, language, utcNow, ct)
+                    noControls, rowsOf[propertyId].ToList(), cut, language, utcNow, ct)
                     .ConfigureAwait(false);
                 if (outcome == Outcome.Stopped)
                 {
@@ -189,7 +193,9 @@ internal sealed class ControlReportMonthlyRun(
                 allDone &= outcome == Outcome.Done;
                 if (!await RefreshAsync(id, claim, clock).ConfigureAwait(false))
                 {
-                    logger.LogWarning("Control report {ReportId}: the claim was taken over; this run stops", id);
+                    logger.LogWarning(
+                        "Control report {ReportId}: the claim was taken over or the report was deleted; this run stops",
+                        id);
                     released = true; // not ours any more
                     return;
                 }
@@ -200,7 +206,7 @@ internal sealed class ControlReportMonthlyRun(
             await Owned(id, held)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.ClaimedAt, (DateTime?)null)
-                    // Auto-update turned off meanwhile keeps its NextRunOn null.
+                    // Auto-update turned off meanwhile keeps its NextRunOn as it was (off no longer clears it).
                     .SetProperty(x => x.NextRunOn, x => x.AutoUpdate ? nextRunOn : x.NextRunOn),
                     CancellationToken.None)
                 .ConfigureAwait(false);
@@ -236,7 +242,7 @@ internal sealed class ControlReportMonthlyRun(
     /// an earlier year is finished first. Out of scope: its open rows are closed, nothing is rendered.
     /// </summary>
     private async Task<Outcome> PropertyAsync(ControlReport report, ControlReportSpecModel spec, int propertyId,
-        bool isInScope, List<ControlReportFile> rows, DateTime cut, Language language, DateTime utcNow,
+        bool isInScope, bool noControls, List<ControlReportFile> rows, DateTime cut, Language language, DateTime utcNow,
         CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -252,6 +258,18 @@ internal sealed class ControlReportMonthlyRun(
                         .SetProperty(x => x.ClosedAt, utcNow)
                         .SetProperty(x => x.UpdatedAt, utcNow), timeout.Token)
                     .ConfigureAwait(false);
+                return Outcome.Done;
+            }
+
+            if (noControls)
+            {
+                // Final review I1: nothing left after the saved area and the unticked templates. An empty report never
+                // replaces the auditor's year file: no render, and the row is untouched (file, count and cut-off), so
+                // the list never shows a date the PDF does not cover. Done for this run: the report's next run moves
+                // on as usual; an hourly retry for another property only logs this again.
+                logger.LogWarning(
+                    "Control report {ReportId}: no controls are left in the report's area and ticked templates; the archive file of property {PropertyId} is left unchanged",
+                    report.Id, propertyId);
                 return Outcome.Done;
             }
 
@@ -296,6 +314,26 @@ internal sealed class ControlReportMonthlyRun(
             logger.LogError(e, "Control report {ReportId}: property {PropertyId} failed", report.Id, propertyId);
             return Outcome.Failed;
         }
+    }
+
+    /// <summary>
+    /// Whether nothing is left of the set after the saved area and the unticked templates: the rule by which the
+    /// interactive render and the save refuse with ControlReportNoControls (ControlReportRenderer.ResolvePropertiesAsync).
+    /// </summary>
+    private async Task<bool> HasNoControlsAsync(ControlReportSpecModel spec, CancellationToken ct)
+    {
+        var excluded = spec.ExcludedTemplateIds.ToHashSet();
+        var templateIds = (await dbContext.ControlSetTemplates.AsNoTracking()
+                .Where(x => x.ControlSetId == spec.SetId && x.WorkflowState != Removed)
+                .Select(x => x.ControlTemplateId).Distinct().ToListAsync(ct).ConfigureAwait(false))
+            .Where(x => !excluded.Contains(x)).ToList();
+        if (spec.ControlFolderId is { } folderId && templateIds.Count > 0)
+        {
+            var folders = await scope.FoldersAsync(templateIds, ct).ConfigureAwait(false);
+            templateIds = templateIds.Where(x => folders.IsAtOrBelow(x, folderId)).ToList();
+        }
+
+        return templateIds.Count == 0;
     }
 
     /// <summary>

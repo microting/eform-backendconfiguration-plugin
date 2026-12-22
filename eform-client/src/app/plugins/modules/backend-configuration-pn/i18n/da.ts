@@ -1994,6 +1994,7 @@ export const da = {
   'Compliance module: Stop updating': 'Stop opdatering',
   'Compliance module: Update every month': 'Opdater hver måned',
   'Compliance module: Open in the archive': 'Åbn i Arkivet',
+  'Compliance module: {{count}} of {{total}} properties': '{{count}} af {{total}} ejendomme',
   'Compliance module: The report could not be made': 'Rapporten kunne ikke laves',
   'Compliance module: Reports could not be loaded': 'Rapporterne kunne ikke hentes',
 };

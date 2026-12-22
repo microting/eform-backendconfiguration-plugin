@@ -56,6 +56,17 @@ public sealed class SavedControlReportModel
     /// <summary>"Opdateres ikke længere: filen er slettet" when <see cref="Stopped"/>, else null.</summary>
     public string? StoppedText { get; set; }
 
+    /// <summary>
+    /// The report's in-scope properties now (the set's live properties, less the unchosen): one file each is expected.
+    /// </summary>
+    public int ExpectedFiles { get; set; }
+
+    /// <summary>
+    /// How many of the <see cref="ExpectedFiles"/> properties have a file. Fewer means a save was cut short or a
+    /// property was not reached yet; the list then shows "n af m ejendomme".
+    /// </summary>
+    public int ArchivedFiles { get; set; }
+
     /// <summary>One per property and year, by property name and year.</summary>
     public List<SavedControlReportFileModel> Files { get; set; } = [];
 }

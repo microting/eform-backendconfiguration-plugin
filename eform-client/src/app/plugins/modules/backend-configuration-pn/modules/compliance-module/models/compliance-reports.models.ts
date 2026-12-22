@@ -139,6 +139,10 @@ export interface SavedControlReportModel {
   stopped: boolean;
   /** "Opdateres ikke længere: filen er slettet" when stopped. */
   stoppedText: string | null;
+  /** The report's in-scope properties now: one file each is expected (the server's scope, as the monthly run's). */
+  expectedFiles?: number;
+  /** How many of those properties have a file; fewer shows "n af m ejendomme" (a save cut short). */
+  archivedFiles?: number;
   /** One per property and year, by property name and year. */
   files: SavedControlReportFileModel[];
 }

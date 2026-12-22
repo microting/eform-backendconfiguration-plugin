@@ -55,7 +55,7 @@ import {
  * "Vandsystem" with past rounds there (zn/compliance-status.helpers seedRunningControl), registers one round of the
  * first property from the office (so its report has a done round with initials), and makes an archive folder for "Gem
  * i Arkivet". Teardown removes the saved reports this spec made, their archive files and the folder, and turns the
- * switch off again. The properties, workers and rollout stay, as the zn compliance specs leave theirs.
+ * switch off again, each only when the spec got as far as making it. The properties, workers and rollout stay, as the zn compliance specs leave theirs.
  *
  * Every PDF and zip received is kept in playwright-results/compliance-reports/ (artifact compliance-report-pdfs).
  *
@@ -64,24 +64,25 @@ import {
  * those two days differ, or when the day would end before the file is done.
  */
 
-// Each budget is the sum of the worst bounds of what the hook or test does (sign-in up to a minute; API_TIMEOUT 30 s;
-// SLOW_API_TIMEOUT 60 s for SDK-backed calls; RENDER_TIMEOUT 3 min for soffice), so a hang is named by its own wait
-// long before the budget ends.
+// Each budget is the larger of about 10x its measured share (with a generous floor) and its single largest wait bound
+// plus 1 minute, so the slowest one wait can still name itself before the budget ends.
+// Measured basis: CI run 50929245315 (job 157224934090, after midnight UTC) ran the whole zo shard, both specs and
+// this setup hook included, in 36.0 s; the reporter prints dots only, so there is no per-test split. This spec's
+// part (setup, the two tests, teardown) came after the off spec's dot, in about 20 s, so each share below is at most
+// that. The waits: sign-in up to a minute, API_TIMEOUT 30 s, SLOW_API_TIMEOUT 60 s, RENDER_TIMEOUT 3 min.
 const BUDGET = {
-  // Sign-in 1 min; two properties, a group and two workers through the pages 12 min (zn's status setup gives one of
-  // each 8 min); seedRunningControl twice, about twelve SDK-backed calls each, 13 min each; the office registration
-  // (three SLOW_API_TIMEOUT) 3 min; the folder 30 s: 42 min.
-  SETUP: 2520000,
-  // Token, the saved list, a delete of the report, of each of its files and of the folder (API_TIMEOUT each), and the
-  // switch (SLOW_API_TIMEOUT) with its read-back: 5 min.
-  TEARDOWN: 300000,
-  // Sign-in 1 min, the page (three calls) 2 min, two renders and their downloads (RENDER_TIMEOUT each) 6 min: 9 min.
-  PDF: 540000,
-  // Sign-in 1 min, the page 2 min, the dialog's folder tree 30 s, the save (two soffice runs and the archive,
-  // RENDER_TIMEOUT + SLOW_API_TIMEOUT) 4 min, two toggles (a PUT and the list each) 2 min, the archive page 1 min:
-  // 11 min.
-  ARCHIVE: 660000,
+  // Share at most 20 s (10x: under 4 min); largest wait SLOW_API_TIMEOUT or the sign-in, 1 min (+1 min: 2 min). The
+  // seeding through the pages is the most variable part, so the floor is generous: 6 min.
+  SETUP: 360000,
+  // Share a few seconds (10x: under 1 min); largest wait SLOW_API_TIMEOUT for the switch, 1 min (+1 min: 2 min). Floor:
+  // 3 min. Not part of the time-left gate.
+  TEARDOWN: 180000,
+  // Share at most 20 s (10x: under 4 min); largest wait one render, RENDER_TIMEOUT 3 min (+1 min): 4 min.
+  PDF: 240000,
+  // Share at most 20 s (10x: under 4 min); largest wait the save's POST, RENDER_TIMEOUT 3 min (+1 min): 4 min.
+  ARCHIVE: 240000,
 } as const;
+// The time-left gate is SETUP + PDF + ARCHIVE = 14 min, well under the job's timeout-minutes of 45.
 
 const rand = generateRandmString(6);
 const properties = [
@@ -103,6 +104,12 @@ const reportName = `KS Kontrolrapport ${rand}`;
 let token = '';
 let folderId = 0;
 const propertyIds: number[] = [];
+/**
+ * What this spec actually made, so the teardown undoes only that: a beforeAll that fails early made less, and
+ * listing saved reports while the switch is still off answers 404. Each flag is set before its call, because a call
+ * that fails (a timeout, a lost answer) may still have done its work on the server.
+ */
+const made = { switchOn: false, savedReport: false };
 
 /** Copenhagen's today and its year: the server's for every date of a report. */
 function cph(): { today: string; year: number } {
@@ -121,6 +128,7 @@ test.describe('The Rapporter tab, switched on', () => {
     const page = await browser.newPage();
     try {
       token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
+      made.switchOn = true;
       await setComplianceModule(page.request, token, true);
       await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD);
       await waitForSidebar(page);
@@ -143,7 +151,8 @@ test.describe('The Rapporter tab, switched on', () => {
 
   test.afterAll(async ({ request }) => {
     test.setTimeout(BUDGET.TEARDOWN);
-    // Every step runs whatever an earlier one did; the failures are reported together at the end.
+    // Every step runs whatever an earlier one did, and only for what the spec made; the failures are reported
+    // together at the end.
     const failures: string[] = [];
     const step = async (what: string, run: () => Promise<void>) => {
       try {
@@ -152,22 +161,26 @@ test.describe('The Rapporter tab, switched on', () => {
         failures.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
       }
     };
-    await step('the saved reports and their archive files', async () => {
-      token ||= await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
-      // By name: a save that answered too late for the test to read its id is removed too.
-      const mine = (await savedReportsViaApi(request, token)).filter(r => r.name === reportName);
-      for (const report of mine) {
-        // The delete keeps the files (SavedControlReportService.DeleteAsync), so they go one by one.
-        await deleteSavedReport(request, token, report.id);
-        for (const file of report.files.filter(f => !f.deleted)) {
-          await deleteArchiveFile(request, token, file.fileId);
+    if (made.savedReport) {
+      await step('the saved reports and their archive files', async () => {
+        token ||= await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
+        // By name: a save that answered too late for the test to read its id is removed too.
+        const mine = (await savedReportsViaApi(request, token)).filter(r => r.name === reportName);
+        for (const report of mine) {
+          // The delete keeps the files (SavedControlReportService.DeleteAsync), so they go one by one.
+          await deleteSavedReport(request, token, report.id);
+          for (const file of report.files.filter(f => !f.deleted)) {
+            await deleteArchiveFile(request, token, file.fileId);
+          }
         }
-      }
-    });
+      });
+    }
     if (folderId) {
       await step('the archive folder', () => deleteArchiveFolder(request, token, folderId));
     }
-    await step('the switch', () => setComplianceModule(request, token, false));
+    if (made.switchOn) {
+      await step('the switch', () => setComplianceModule(request, token, false));
+    }
     expect(failures, 'the teardown removed everything the spec made').toEqual([]);
   });
 
@@ -247,6 +260,7 @@ test.describe('The Rapporter tab, switched on', () => {
         const post = waitForApiResponse(page, 'POST compliance-module/reports/saved',
           r => isApi(r, 'POST', SAVED_API), RENDER_TIMEOUT);
         ignoreUnhandledRejections(post);
+        made.savedReport = true;
         await dialog.locator('#complianceReportSaveBtn').click({ timeout: UI_TIMEOUT });
         const response = await post;
         expect(response.request().postDataJSON(), 'the save posts the name, the folder and auto-update').toMatchObject({

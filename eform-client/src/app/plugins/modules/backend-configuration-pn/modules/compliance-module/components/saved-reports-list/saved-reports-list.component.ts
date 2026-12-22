@@ -15,7 +15,8 @@ import {ComplianceReportsService, REPORTS_LOAD_ERROR} from '../../services/compl
  * the file was updated and up to which day, "Afsluttet" for a finished year, and "Åbn i Arkivet" (the archive's
  * `?file=` deep link). "Stop opdatering" / "Opdater hver måned" reads the list again. "Opdater hver måned" is offered
  * only when the server says it would accept it (`mayAutoUpdate`). A stopped report shows the server's text. "Slet"
- * stops the updates and keeps the files. Refusals are shown as they come.
+ * stops the updates and keeps the files. A report with fewer files than in-scope properties says "n af m ejendomme".
+ * Refusals are shown as they come.
  */
 @Component({
   selector: 'app-compliance-saved-reports-list',
@@ -41,6 +42,11 @@ export class ComplianceSavedReportsListComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.loadSub?.unsubscribe();
+  }
+
+  /** Fewer files than in-scope properties: a save was cut short, or a property was not reached yet. */
+  isMissingFiles(report: SavedControlReportModel): boolean {
+    return report.archivedFiles != null && report.expectedFiles != null && report.archivedFiles < report.expectedFiles;
   }
 
   /** A report the page just saved goes first; one with the same id is replaced. */

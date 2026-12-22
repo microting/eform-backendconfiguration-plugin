@@ -1716,6 +1716,7 @@ export const ukUA = {
   'Compliance module: Stop updating': 'Зупинити оновлення',
   'Compliance module: Update every month': 'Оновлювати щомісяця',
   'Compliance module: Open in the archive': 'Відкрити в архіві',
+  'Compliance module: {{count}} of {{total}} properties': '{{count}} з {{total}} об’єктів',
   'Compliance module: The report could not be made': 'Не вдалося створити звіт',
   'Compliance module: Reports could not be loaded': 'Не вдалося завантажити звіти',
 };
