@@ -319,16 +319,23 @@ public class LiveNotifierTests
     public async Task RevokePropertyAccess_takes_that_sites_logins_out_of_the_adhoc_property_group()
     {
         Member("mine", 11, LiveHubContract.AdhocPropertyGroup(42));
-        // Opened for site 13, but its login also has site 11 (it joined site 11's adhoc group).
+        // Opened for site 13, but its login also has site 11 (recorded server-side by the join).
         Member("multi", 13, LiveHubContract.AdhocPropertyGroup(42), userId: 5);
-        _registry.Joined("multi", LiveHubContract.AdhocSiteGroup(11));
+        _registry.SetLoginSites("multi", [13, 11]);
+        // A web connection (no site) whose login has site 11.
+        Member("web", 0, LiveHubContract.AdhocPropertyGroup(42), userId: 7);
+        _registry.SetLoginSites("web", [11]);
+        // Only in site 11's adhoc group: group membership alone does not count as a login site.
+        Member("grouponly", 14, LiveHubContract.AdhocPropertyGroup(42), userId: 8);
+        _registry.Joined("grouponly", LiveHubContract.AdhocSiteGroup(11));
         Member("other", 12, LiveHubContract.AdhocPropertyGroup(42));
 
         await _notifier.RevokePropertyAccessAsync(11, 42);
 
         Assert.Multiple(() =>
         {
-            Assert.That(_registry.EligibleMembers(LiveHubContract.AdhocPropertyGroup(42)), Is.EqualTo(new[] { "other" }));
+            Assert.That(_registry.EligibleMembers(LiveHubContract.AdhocPropertyGroup(42)),
+                Is.EquivalentTo(new[] { "grouponly", "other" }));
             Assert.That(_registry.RevocationCount(11, 42), Is.EqualTo(1), "one revoke, counted once");
             Assert.That(_aborted, Is.Empty);
         });

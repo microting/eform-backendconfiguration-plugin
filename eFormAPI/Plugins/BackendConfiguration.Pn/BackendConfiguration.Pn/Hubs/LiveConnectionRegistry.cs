@@ -43,6 +43,9 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
         public Action Abort { get; } = abort;
         public int SdkSiteId { get; set; }
         public HashSet<string> Groups { get; } = [];
+
+        /// <summary>The login's live sites, resolved server-side by the adhoc joins; empty until one ran.</summary>
+        public HashSet<int> LoginSites { get; set; } = [];
     }
 
     /// <summary>A connection taken out of the registry (it receives nothing from now on); the caller ends it.</summary>
@@ -90,6 +93,18 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
             _connections.Remove(connectionId);
             _count = _connections.Count;
         }
+    }
+
+    /// <summary>
+    /// Records the login's live sites (resolved server-side by an adhoc join,
+    /// replacing the earlier set): a per-site adhoc revoke
+    /// (<see cref="RevokeAdhocProperty"/>) matches on them, so a multi-site
+    /// web login loses a property when any of its sites loses it.
+    /// </summary>
+    public void SetLoginSites(string connectionId, IEnumerable<int> sdkSiteIds)
+    {
+        lock (_gate)
+            if (_connections.TryGetValue(connectionId, out var c)) c.LoginSites = [..sdkSiteIds];
     }
 
     /// <summary>The site the connection was opened for, or null when it is not registered.</summary>
@@ -155,6 +170,18 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
     /// connection to the group: a different value means a revoke ran in
     /// between, so the join undoes its add.
     /// </summary>
+    /// <summary>
+    /// <see cref="RevocationCount(int, int)"/> over several sites (a login's
+    /// sites, for the adhoc join's revoke-race guard): changes when any of
+    /// them, or the property for everyone, is revoked.
+    /// </summary>
+    public long RevocationCount(IReadOnlyCollection<int> sdkSiteIds, int propertyId)
+    {
+        lock (_gate)
+            return sdkSiteIds.Distinct().Sum(site => _revocations.GetValueOrDefault((site, propertyId)))
+                   + _propertyRevocations.GetValueOrDefault(propertyId);
+    }
+
     public long RevocationCount(int sdkSiteId, int propertyId)
     {
         // A revoke of the property for everyone counts for every site (and for web users, site 0).
@@ -239,16 +266,15 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
     /// <summary>
     /// Adhoc: takes the connections of the site's logins out of the property's
     /// adhoc group (<paramref name="group"/>): those opened for the site, and
-    /// those that joined the site's adhoc group (<paramref name="siteGroup"/>,
-    /// a second site of the login). The registry knows no other link from a
-    /// connection to a site. Counts nothing: call it right after
-    /// <see cref="Revoke"/> for the same site and property, whose count the
-    /// adhoc join's revoke-race guard reads too.
+    /// those whose login has it among its server-resolved sites
+    /// (<see cref="SetLoginSites"/>, e.g. a multi-site web login's second site).
+    /// Counts nothing: call it right after <see cref="Revoke"/> for the same
+    /// site and property, whose count the adhoc join's revoke-race guard reads.
     /// </summary>
-    public IReadOnlyList<string> RevokeAdhocProperty(int sdkSiteId, string group, string siteGroup)
+    public IReadOnlyList<string> RevokeAdhocProperty(int sdkSiteId, string group)
     {
         lock (_gate)
-            return RemoveFromGroup(group, c => c.SdkSiteId == sdkSiteId || c.Groups.Contains(siteGroup));
+            return RemoveFromGroup(group, c => c.SdkSiteId == sdkSiteId || c.LoginSites.Contains(sdkSiteId));
     }
 
     /// <summary>

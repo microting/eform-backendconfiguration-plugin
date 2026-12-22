@@ -205,7 +205,20 @@ public class BackendConfigurationHub(
     /// </summary>
     public Task<JoinPropertyResult> JoinAdhocProperty(string propertyId) =>
         JoinAsync(propertyId, CanJoinAdhocPropertyAsync, LiveHubContract.AdhocPropertyGroup,
-            LiveHubContract.AdhocPropertyGroupPrefix);
+            LiveHubContract.AdhocPropertyGroupPrefix, RecordLoginSitesAsync);
+
+    /// <summary>
+    /// The login's live sites (server-side, <see cref="ILiveCallerSites"/>) plus
+    /// the connection's own site, recorded on the connection: per-site adhoc
+    /// revokes and the adhoc revoke-race guard match on this set.
+    /// </summary>
+    private async Task<IReadOnlyList<int>> RecordLoginSitesAsync(LiveCaller caller)
+    {
+        var sites = (await callerSites.GetLiveSiteIdsAsync(caller.UserId))
+            .Append(caller.SdkSiteId).Where(site => site > 0).Distinct().Order().ToList();
+        registry.SetLoginSites(Context.ConnectionId, sites);
+        return sites;
+    }
 
     /// <summary>Leaves the property's adhoc group. Idempotent; a malformed or unknown id is a no-op.</summary>
     public Task LeaveAdhocProperty(string propertyId)
@@ -235,8 +248,7 @@ public class BackendConfigurationHub(
         // Read BEFORE resolving the sites: a site revoked between the lookup and
         // the add is undone below (as JoinAsync's revoke-race guard).
         var revocationStamp = registry.AdhocSiteRevocationStamp;
-        var sites = (await callerSites.GetLiveSiteIdsAsync(caller.UserId))
-            .Append(caller.SdkSiteId).Distinct().Order().ToList();
+        var sites = (await RecordLoginSitesAsync(caller)).ToList();
         // Join the new set before leaving the old one, so no hint is missed in between.
         foreach (var site in sites)
             registry.Joined(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
@@ -272,10 +284,12 @@ public class BackendConfigurationHub(
     /// The shared property join: expiry, caller, id, cap, the rule, and the
     /// revoke-race guard. <paramref name="groupOf"/> names the group and
     /// <paramref name="capPrefix"/> is what the cap counts (eform and adhoc
-    /// property groups are capped separately).
+    /// property groups are capped separately). <paramref name="loginSitesOf"/>
+    /// (adhoc only) gives the sites the revoke-race guard watches; without it,
+    /// the connection's own site, as eform always did.
     /// </summary>
     private async Task<JoinPropertyResult> JoinAsync(string propertyId, Func<LiveCaller, int, Task<bool>> allowed,
-        Func<int, string> groupOf, string capPrefix)
+        Func<int, string> groupOf, string capPrefix, Func<LiveCaller, Task<IReadOnlyList<int>>>? loginSitesOf = null)
     {
         var (caller, refusal) = await JoinCallerAsync();
         if (caller is null)
@@ -291,12 +305,16 @@ public class BackendConfigurationHub(
 
         // Read BEFORE the access check: a revoke between the check and the
         // add changes it, and the join is undone (kanban's KanbanHub.Join).
-        var revocationsBefore = registry.RevocationCount(caller.SdkSiteId, id);
+        var guardSites = loginSitesOf is null ? null : await loginSitesOf(caller);
+        long Revocations() => guardSites is null
+            ? registry.RevocationCount(caller.SdkSiteId, id)
+            : registry.RevocationCount([..guardSites, caller.SdkSiteId], id);
+        var revocationsBefore = Revocations();
         if (!await allowed(caller, id))
             return Result(LiveHubContract.Errors.PropertyNotAvailable);
 
         registry.Joined(Context.ConnectionId, group);
-        if (registry.RevocationCount(caller.SdkSiteId, id) != revocationsBefore)
+        if (Revocations() != revocationsBefore)
         {
             registry.Left(Context.ConnectionId, group);
             return Result(LiveHubContract.Errors.PropertyNotAvailable);

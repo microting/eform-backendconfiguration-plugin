@@ -405,6 +405,53 @@ public class LiveHubAdhocTests : TestBaseSetup
         Assert.That(_registry.EligibleMembers(LiveHubContract.AdhocPropertyGroup(property)), Is.Empty);
     }
 
+    /// <summary>A property assigned to the two-site login's SECOND site only, where that site is Leder (a web role).</summary>
+    private async Task<int> SecondSiteLeaderPropertyAsync()
+    {
+        var property = await AdhocTestKit.PropertyWithAsync(BackendConfigurationPnDbContext!, TwoSiteSecond);
+        await AdhocTestKit.MakeLeaderAsync(BackendConfigurationPnDbContext!, TwoSiteSecond);
+        return property;
+    }
+
+    [Test]
+    public async Task A_multi_site_web_login_losing_a_secondary_sites_assignment_leaves_the_adhoc_property()
+    {
+        var property = await SecondSiteLeaderPropertyAsync();
+        var hub = await ConnectedAsync("two-site-token", "web2");
+        Assert.That(await CodeOf(hub.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Results.Ok));
+        Assert.That(_registry.CountGroups("web2", "adhoc-site-"), Is.Zero, "the web page never joins adhoc site groups");
+
+        await Notifier().RevokePropertyAccessAsync(TwoSiteSecond, property);
+
+        Assert.That(_registry.IsIn("web2", LiveHubContract.AdhocPropertyGroup(property)), Is.False);
+    }
+
+    [Test]
+    public async Task JoinAdhocProperty_racing_a_secondary_sites_revocation_is_undone()
+    {
+        var property = await SecondSiteLeaderPropertyAsync();
+        var hub = await ConnectedAsync("two-site-token", "web2");
+        var notifier = Notifier();
+        var access = Substitute.For<ILiveAdhocPropertyAccess>();
+        access.CanJoinAdhocPropertyAsync(Arg.Any<LiveCaller>(), Arg.Any<ClaimsPrincipal>(), property).Returns(async _ =>
+        {
+            // The second site's assignment is removed after the join read the revocations.
+            await notifier.RevokePropertyAccessAsync(TwoSiteSecond, property);
+            return true;
+        });
+        var racing = new BackendConfigurationHub(_authenticator, new LiveCallerResolver(_users, _sites),
+            new WorkerLivePropertyAccess(new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!)),
+            _registry, NullLogger<BackendConfigurationHub>.Instance,
+            new CalendarLivePropertyAccess(BackendConfigurationPnDbContext!), access, _callerSites)
+        {
+            Context = _contexts["web2"],
+            Clients = hub.Clients,
+        };
+
+        Assert.That(await CodeOf(racing.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Errors.PropertyNotAvailable));
+        Assert.That(_registry.IsIn("web2", LiveHubContract.AdhocPropertyGroup(property)), Is.False);
+    }
+
     [Test]
     public async Task JoinAdhocSite_racing_a_site_revocation_is_undone_for_that_site()
     {

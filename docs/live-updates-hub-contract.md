@@ -260,8 +260,10 @@ The worker's property assignments or worker tags changed.
   - a removed or resigned site (`RevokeSite`): its own connections end, and every other
     connection leaves `adhoc-site-{site}` (a second site of a multi-site login);
   - a removed assignment (`RevokePropertyAccess(site, property)`): the site's logins leave
-    `adhoc-property-{property}`: the connections opened for that site and those that joined
-    `adhoc-site-{site}`;
+    `adhoc-property-{property}`: the connections opened for that site and those whose login has
+    it among the live sites the server resolved at their last adhoc join (a multi-site web
+    login's second site included). The `JoinAdhocProperty` revoke race guard watches the same
+    set of sites;
   - a removed property: every connection leaves `adhoc-property-{property}`.
 - The roles of the web join are read from the connection's token, as the REST endpoints read
   them, for the token's lifetime. A Leder flag or `TaskManagementEnabled` withdrawn later does

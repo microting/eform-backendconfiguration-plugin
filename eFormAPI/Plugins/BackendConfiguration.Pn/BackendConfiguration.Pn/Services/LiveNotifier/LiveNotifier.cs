@@ -129,8 +129,7 @@ public class LiveNotifier(
         }
 
         var adhocGroup = LiveHubContract.AdhocPropertyGroup(propertyId);
-        RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocProperty(sdkSiteId, adhocGroup,
-            LiveHubContract.AdhocSiteGroup(sdkSiteId)));
+        RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocProperty(sdkSiteId, adhocGroup));
         return Task.CompletedTask;
     }
 
