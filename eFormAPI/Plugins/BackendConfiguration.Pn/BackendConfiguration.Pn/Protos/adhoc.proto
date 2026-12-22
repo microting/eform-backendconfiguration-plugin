@@ -114,6 +114,7 @@ message CurrentWorker {
   string min_client_version = 6; // "" = no minimum (§10.5)
   google.protobuf.Timestamp client_unsupported_after = 7; // unset = no cutoff (§10.5)
   string time_zone = 8; // IANA tenant zone (§8); "" = not sent yet
+  bool live_sync = 9; // true = AdhocChanged hints + JoinAdhocSite available (phase 1); false = poll
 }
 
 message ListTasksRequest {

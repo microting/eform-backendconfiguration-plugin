@@ -451,6 +451,7 @@ public partial class BackendConfigurationAdhocService
             TimeZone = (await TenantZoneAsync()).Id,
             MinClientVersion = minVersion,
             ClientUnsupportedAfter = cutoffUtc,
+            LiveSync = liveSync != null && await liveSync.IsEnabledAsync(),
         };
     }
 

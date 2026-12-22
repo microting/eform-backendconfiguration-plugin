@@ -354,6 +354,17 @@ public class AdhocServiceActorTests : TestBaseSetup
     // ------------------------------------------------------------------
 
     [Test]
+    public async Task Me_reports_live_sync_from_the_gate()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LiveSyncEnabledName, null);
+        Assert.That((await Sut().GetMe(AdhocTestKit.Owner())).LiveSync, Is.False, "off by default");
+
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LiveSyncEnabledName, "true");
+        Assert.That((await Sut().GetMe(AdhocTestKit.Owner())).LiveSync, Is.True);
+    }
+
+    [Test]
     public async Task GetMe_ReportsRoleAndProperties()
     {
         await Enforce(true);
