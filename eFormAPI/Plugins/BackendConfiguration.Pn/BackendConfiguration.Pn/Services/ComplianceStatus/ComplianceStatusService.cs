@@ -221,11 +221,14 @@ internal sealed class ComplianceStatusService(
                     // "påmindelse <dato>": the earliest reminder day of the round's reminder rules.
                     RemindOn = roundHits.Where(hit => hit.Action == FieldRuleAction.SendReminder)
                         .Min(hit => hit.RemindOn),
-                    // Only a registered round: the retry is the registration's repeat (RegisteredByName is never null).
+                    // A registered round: the retry is the registration's repeat (RegisteredByName is never null).
                     // A round the app completed too (part 4b) owes none of the office's own deviation follow-ups (the
                     // repeat makes none); an office rule's follow-up it still owes.
-                    FollowUpsPending = registrar != null && roundHits.Any(hit => ControlFollowUpRules.IsOwed(hit)
-                        && (hit.FieldRuleId > 0 || !roundHits.Any(ControlFollowUpRules.IsAppRuled))),
+                    // Part 4b (final review I2): a done round with an app rule's follow-up still owed has the retry
+                    // too, registered or not; the retry finishes it through the rule consequences.
+                    FollowUpsPending = (registrar != null && roundHits.Any(hit => ControlFollowUpRules.IsOwed(hit)
+                                           && (hit.FieldRuleId > 0 || !roundHits.Any(ControlFollowUpRules.IsAppRuled))))
+                                       || (round.Done && roundHits.Any(ControlFollowUpRules.IsAppOwed)),
                     CanRegister = due && !round.Done && MayRegister(state, round.MicrotingSdkCaseId > 0,
                         !round.ComplianceRemoved, round.Deadline, today)
                 };

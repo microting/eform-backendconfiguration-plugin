@@ -48,8 +48,9 @@ public sealed class ControlRoundModel
     public bool CanRegister { get; init; }
 
     /// <summary>
-    /// The office registered the round but a deviation's follow-up is not made yet (its creation failed): "Opret
-    /// opfølgninger igen" may make it. The same hits the registration's repeat makes follow-ups for.
+    /// The office registered the round but a deviation's follow-up is not made yet (its creation failed), or (part 4b)
+    /// a done round's app rule follow-up is not made yet: "Opret opfølgninger igen" may make it. The same hits the
+    /// registration's repeat, or the app round's retry, makes follow-ups for.
     /// </summary>
     public bool FollowUpsPending { get; init; }
 }

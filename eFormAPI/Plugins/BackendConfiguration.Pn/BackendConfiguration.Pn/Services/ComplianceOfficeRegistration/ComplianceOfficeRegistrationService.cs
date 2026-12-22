@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
@@ -21,6 +22,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application.Case.CaseEdit;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.ItemsPlanningBase.Infrastructure.Data;
 using Sentry;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
@@ -48,7 +50,10 @@ internal sealed partial class ComplianceOfficeRegistrationService(
     IBackendConfigurationLocalizationService localization,
     ILogger<ComplianceOfficeRegistrationService> logger,
     // Part 4b: the answer rules run on the registered answers. Null (fixtures only) runs no rules, as in 4a.
-    IControlRuleRunner? controlRuleRunner = null) : IComplianceOfficeRegistrationService
+    IControlRuleRunner? controlRuleRunner = null,
+    // Part 4b (final review I2): the retry of a round the app completed finishes its owed rule follow-ups. Null
+    // (fixtures only) refuses that retry as before (409 "already done").
+    IControlRuleConsequences? controlRuleConsequences = null) : IComplianceOfficeRegistrationService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
@@ -112,6 +117,13 @@ internal sealed partial class ComplianceOfficeRegistrationService(
         if (caseId > 0 && await RegisteredAsync(caseId, ct).ConfigureAwait(false))
         {
             return await FinishRegisteredAsync(caseId, compliance.Id, ct).ConfigureAwait(false);
+        }
+
+        // Part 4b (final review I2): a round the app completed, with a rule follow-up still owed. The app never sends
+        // a completion that succeeded again, so "Opret opfølgninger igen" is the hit's retry.
+        if (await AppFollowUpsRetryableAsync(compliance, ct).ConfigureAwait(false))
+        {
+            return await FinishAppRoundAsync(caseId, ct).ConfigureAwait(false);
         }
 
         var core = await coreHelper.GetCore().ConfigureAwait(false);
@@ -248,7 +260,7 @@ internal sealed partial class ComplianceOfficeRegistrationService(
             logger.LogError(e, "The control rule run of the office registration of case {CaseId} failed", caseId);
         }
 
-        if (await RuleFollowUpsOwedAsync(caseId).ConfigureAwait(false))
+        if (await RuleFollowUpsOwedAsync(caseId, ControlFollowUpRules.Owed).ConfigureAwait(false))
         {
             var warning = localization.GetString(Errors.FollowUpFailed);
             if (!finished.Model.Warnings.Contains(warning))
@@ -261,11 +273,11 @@ internal sealed partial class ComplianceOfficeRegistrationService(
     }
 
     /// <summary>
-    /// True when an office rule hit of the case still has no follow-up and no finisher is making it (or that could not
-    /// be read). A hit whose claim is fresh (<see cref="ControlRuleConsequences.StaleClaimAfter"/>) is being made by
+    /// True when a rule hit of the case that <paramref name="owed"/> picks (the office's, or the app's) still has no
+    /// follow-up and no finisher is making it (or that could not be read). A hit whose claim is fresh (<see cref="ControlRuleConsequences.StaleClaimAfter"/>) is being made by
     /// another request; one at version 1 is unclaimed, and a released or stale claim waits for the next finish.
     /// </summary>
-    private async Task<bool> RuleFollowUpsOwedAsync(int caseId)
+    private async Task<bool> RuleFollowUpsOwedAsync(int caseId, Expression<Func<ControlRuleHit, bool>> owed)
     {
         try
         {
@@ -273,7 +285,7 @@ internal sealed partial class ComplianceOfficeRegistrationService(
             return await dbContext.ControlRuleHits.AsNoTracking()
                 .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId > 0
                             && (x.Version == 1 || x.UpdatedAt < staleBefore))
-                .AnyAsync(ControlFollowUpRules.Owed, CancellationToken.None).ConfigureAwait(false);
+                .AnyAsync(owed, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -300,6 +312,65 @@ internal sealed partial class ComplianceOfficeRegistrationService(
             }
         }, ct).ConfigureAwait(false);
         return finished!;
+    }
+
+    /// <summary>
+    /// True for a round that is done (its Compliance row removed, or its case answered) and has an app rule hit whose
+    /// follow-up is owed (<see cref="ControlFollowUpRules.AppOwed"/>), when there are consequences to finish it with.
+    /// </summary>
+    private async Task<bool> AppFollowUpsRetryableAsync(Compliance compliance, CancellationToken ct)
+    {
+        var caseId = compliance.MicrotingSdkCaseId;
+        if (caseId <= 0 || controlRuleConsequences == null
+            || !await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.MicrotingSdkCaseId == caseId)
+                .AnyAsync(ControlFollowUpRules.AppOwed, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (compliance.WorkflowState == Removed)
+        {
+            return true;
+        }
+
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        await using var sdk = core.DbContextHelper.GetDbContext();
+        return await sdk.Cases.AsNoTracking().AnyAsync(x => x.Id == caseId && x.Status == 100, ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The retry of an app round: the rule consequences' own finish (each follow-up claimed per hit, so made once),
+    /// under the round's lock as the registered repeat is. Never fails: a follow-up still owed afterwards is 4a's
+    /// "follow-up failed" warning. The answer lists the round's rule follow-ups; nothing was registered.
+    /// </summary>
+    private async Task<OperationDataResult<OfficeRegistrationResultModel>> FinishAppRoundAsync(int caseId,
+        CancellationToken ct)
+    {
+        await WithOfficeLockAsync(caseId,
+            () => controlRuleConsequences!.FinishAsync(caseId, CancellationToken.None), ct).ConfigureAwait(false);
+
+        var result = new OfficeRegistrationResultModel { CaseId = caseId, AlreadyRegistered = true };
+        try
+        {
+            result.FollowUpTaskIds = await dbContext.ControlRuleHits.AsNoTracking()
+                .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId > 0 && x.WorkflowState != Removed
+                            && x.Action == FieldRuleAction.CreateFollowUp && x.AdhocTaskId != null)
+                .OrderBy(x => x.Id)
+                .Select(x => x.AdhocTaskId!.Value)
+                .ToListAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "The rule follow-ups of case {CaseId} could not be read", caseId);
+        }
+
+        if (await RuleFollowUpsOwedAsync(caseId, ControlFollowUpRules.AppOwed).ConfigureAwait(false))
+        {
+            result.Warnings.Add(localization.GetString(Errors.FollowUpFailed));
+        }
+
+        return new OperationDataResult<OfficeRegistrationResultModel>(true, result);
     }
 
     /// <summary>The note the registration stored (the comment evidence of its rules); null when it has none.</summary>

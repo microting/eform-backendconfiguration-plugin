@@ -19,6 +19,7 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
+using MySqlConnector;
 using Sentry;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
@@ -61,6 +62,12 @@ public sealed class ControlRuleConsequences(
 
     /// <summary>Clock seam: a test pins "now".</summary>
     internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+    /// <summary>
+    /// Test seam: one attempt of a hit's claim (the conditional update), given the hit and the claim's time; true when
+    /// it changed the row. A test makes it throw to stand in for a Galera certification failure.
+    /// </summary>
+    internal Func<ControlRuleHit, DateTime, Task<bool>>? ClaimAttempt { get; set; }
 
     public async Task FinishAsync(int caseId, CancellationToken ct = default)
     {
@@ -160,28 +167,59 @@ public sealed class ControlRuleConsequences(
     /// <summary>
     /// One conditional update: true when it moved the hit from the version read to the next one, i.e. this finisher
     /// owns the follow-up. An unclaimed hit is at version 1; a claimed one is taken over only when its claim is stale.
-    /// A certification failure or deadlock (Galera) is a lost claim.
+    /// A certification failure or deadlock (Galera, <see cref="IsWriteConflict"/>) can come with no rival, so the
+    /// update is tried once more; a second failure, or any other, is a lost claim (the hit waits for the next finish).
     /// </summary>
-    private async Task<bool> TryClaimAsync(ControlRuleHit hit, DateTime now)
+    internal async Task<bool> TryClaimAsync(ControlRuleHit hit, DateTime now)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await (ClaimAttempt ?? ClaimOnceAsync)(hit, now).ConfigureAwait(false);
+            }
+            catch (Exception e) when (attempt == 1 && IsWriteConflict(e))
+            {
+                logger.LogWarning(e, "The claim of rule hit {HitId} (case {CaseId}) hit a write conflict; tried again",
+                    hit.Id, hit.MicrotingSdkCaseId);
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "The claim of rule hit {HitId} (case {CaseId}) failed; another request has it",
+                    hit.Id, hit.MicrotingSdkCaseId);
+                return false;
+            }
+        }
+    }
+
+    private async Task<bool> ClaimOnceAsync(ControlRuleHit hit, DateTime now)
     {
         var read = hit.Version;
         var staleBefore = now - StaleClaimAfter;
-        try
+        return await dbContext.ControlRuleHits
+            .Where(x => x.Id == hit.Id && x.AdhocTaskId == null && x.Version == read
+                        && (x.Version == 1 || x.UpdatedAt < staleBefore))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Version, read + 1)
+                .SetProperty(x => x.UpdatedAt, now), CancellationToken.None)
+            .ConfigureAwait(false) == 1;
+    }
+
+    /// <summary>
+    /// MariaDB 1213 anywhere in the chain (the execution strategy wraps what it gave up on): a deadlock, or a Galera
+    /// certification failure, which the server reports as the same error.
+    /// </summary>
+    internal static bool IsWriteConflict(Exception? e)
+    {
+        for (; e != null; e = e.InnerException)
         {
-            return await dbContext.ControlRuleHits
-                .Where(x => x.Id == hit.Id && x.AdhocTaskId == null && x.Version == read
-                            && (x.Version == 1 || x.UpdatedAt < staleBefore))
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(x => x.Version, read + 1)
-                    .SetProperty(x => x.UpdatedAt, now), CancellationToken.None)
-                .ConfigureAwait(false) == 1;
+            if (e is MySqlException { ErrorCode: MySqlErrorCode.LockDeadlock })
+            {
+                return true;
+            }
         }
-        catch (Exception e)
-        {
-            logger.LogWarning(e, "The claim of rule hit {HitId} (case {CaseId}) failed; another request has it",
-                hit.Id, hit.MicrotingSdkCaseId);
-            return false;
-        }
+
+        return false;
     }
 
     /// <summary>After a failed follow-up: this finisher's claim is made stale, so the next finish takes it over.</summary>

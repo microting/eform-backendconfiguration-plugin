@@ -91,8 +91,8 @@ export interface ControlRoundModel {
   /** The red "Ikke udført" chip may open "Udfør fra kontoret". */
   canRegister: boolean;
   /**
-   * The office registered the round but a deviation's follow-up is not made yet: "Opret opfølgninger igen". The
-   * server always sends it; optional so a round written before it existed reads as false.
+   * The office registered the round but a deviation's follow-up is not made yet, or (part 4b) a done round's app rule
+   * follow-up is not made yet: "Opret opfølgninger igen". The server always sends it; optional so a round written before it existed reads as false.
    */
   followUpsPending?: boolean;
 }

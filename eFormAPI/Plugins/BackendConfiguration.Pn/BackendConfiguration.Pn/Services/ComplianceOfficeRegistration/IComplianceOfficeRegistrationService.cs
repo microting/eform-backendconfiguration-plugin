@@ -20,7 +20,8 @@ public interface IComplianceOfficeRegistrationService
     /// Registers the round as the chosen worker through the compliance page's own completion, then records the
     /// registrar and the deviations and makes their follow-ups. A round the office registered before answers 200
     /// with <see cref="OfficeRegistrationResultModel.AlreadyRegistered"/> and only finishes follow-ups still missing,
-    /// under the round's lock (409 "busy" while another holds it); "Opret opfølgninger igen" posts that repeat.
+    /// under the round's lock (409 "busy" while another holds it); "Opret opfølgninger igen" posts that repeat. Part 4b:
+    /// a done round the app completed whose rule follow-ups are owed answers the same way and finishes only those.
     /// </summary>
     Task<OperationDataResult<OfficeRegistrationResultModel>> RegisterAsync(int complianceId,
         OfficeRegistrationModel model, CancellationToken ct = default);
