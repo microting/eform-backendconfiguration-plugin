@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text;
 using BackendConfiguration.Pn.Hubs;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using BackendConfiguration.Pn.Services.LiveNotifier;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
@@ -21,6 +22,7 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Tokens;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
+using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -91,6 +93,11 @@ public class LiveHubWireTests : TestBaseSetup
         var bc = ConnectionStringFor("420_eform-backend-configuration-plugin");
         builder.Services.AddDbContext<BackendConfigurationPnDbContext>(o => o.UseMySql(bc, ServerVersion.AutoDetect(bc)));
         builder.Services.AddTransient<IBackendConfigurationUserPropertyAccess, BackendConfigurationUserPropertyAccess>();
+        // What the plugin and host register for the adhoc joins' access rule (the hub needs them to activate).
+        var angular = ConnectionStringFor("420_Angular");
+        builder.Services.AddDbContext<BaseDbContext>(o => o.UseMySql(angular, ServerVersion.AutoDetect(angular)));
+        builder.Services.AddScoped<IAdhocAccessResolver, AdhocAccessResolver>();
+        builder.Services.AddSingleton(Substitute.For<IEFormCoreService>());
         var users = Substitute.For<IUserService>();
         users.GetByIdAsync(UserId).Returns(_ => Task.FromResult(new EformUser { Id = UserId, Email = "w@example.test", IsActive = true }));
         builder.Services.AddSingleton(users);

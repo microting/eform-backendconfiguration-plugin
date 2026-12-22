@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync;
 using BackendConfiguration.Pn.Services.LiveNotifier;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -36,6 +37,8 @@ public static class LiveHubRegistration
         services.TryAddTransient<ILiveCallerResolver, LiveCallerResolver>();
         services.TryAddTransient<ILivePropertyAccess, WorkerLivePropertyAccess>();
         services.TryAddTransient<ILiveCalendarPropertyAccess, CalendarLivePropertyAccess>();
+        services.TryAddTransient<ILiveCallerSites, LiveCallerSites>();
+        services.TryAddTransient<ILiveAdhocPropertyAccess, AdhocLivePropertyAccess>();
         return services;
     }
 

@@ -5,6 +5,7 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Acce
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using ArchiveAccess;
 using GrpcServices;
@@ -53,8 +54,6 @@ public sealed class AdhocActorResolver(
         var sites = await LiveSitesOfCurrentUserAsync();
         var isAdmin = userService.IsAdmin()
                       || await BackendConfigurationAssignmentWorkerServiceHelper.IsAdminAsync(baseDbContext, userId);
-        var hasClaim = httpContextAccessor.HttpContext?.User.HasClaim(AdhocEnableClaim, AuthConsts.ClaimDefaultValue)
-                       ?? false;
 
         var name = sites.Count > 0 ? await SiteNameAsync(sites.Min()) : "";
         if (string.IsNullOrWhiteSpace(name))
@@ -62,8 +61,19 @@ public sealed class AdhocActorResolver(
             name = await userService.GetCurrentUserFullName() ?? "";
         }
 
-        return AdhocActor.WebUser(userId, name.Trim(), isAdmin, hasClaim, sites);
+        return BuildWebActor(httpContextAccessor.HttpContext?.User, userId, name, sites, isAdmin);
     }
+
+    /// <summary>
+    /// The web actor from what the request (or a live hub connection) already resolved: the token's
+    /// <see cref="AdhocEnableClaim"/> is read from <paramref name="principal"/>. Shared by <see cref="ResolveWebAsync"/>
+    /// and the live hub's adhoc join (<see cref="LiveSync.AdhocLivePropertyAccess"/>), so both see the same roles.
+    /// </summary>
+    /// <param name="isTenantAdmin">The admin role of the token, or <c>Helper.IsAdminAsync</c>.</param>
+    internal static AdhocActor BuildWebActor(ClaimsPrincipal? principal, int userId, string name,
+        IReadOnlyList<int> siteIds, bool isTenantAdmin) =>
+        AdhocActor.WebUser(userId, name.Trim(), isTenantAdmin,
+            principal?.HasClaim(AdhocEnableClaim, AuthConsts.ClaimDefaultValue) ?? false, siteIds);
 
     public async Task<AdhocActor> ResolveGrpcAsync(ServerCallContext context)
     {

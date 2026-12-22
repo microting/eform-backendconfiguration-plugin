@@ -217,6 +217,43 @@ The worker's property assignments or worker tags changed.
 - `v` is this message's own version (1). `LiveHubContract.Version` and the `v` of every existing
   message are unchanged.
 
+#### Joins
+
+| Method | Argument | Result |
+|---|---|---|
+| `JoinAdhocProperty` | `propertyId` (decimal string) | `{"v":1,"code":"ok"}` or a refusal code, as `JoinProperty` |
+| `LeaveAdhocProperty` | `propertyId` | No result. Always completes, idempotent; a malformed id is a no-op. |
+| `JoinAdhocSite` | none | `{"v":1,"code":"ok"}` or a refusal code, as `JoinProperty` |
+| `LeaveAdhocSite` | none | No result. Always completes, idempotent. |
+
+- **`JoinAdhocProperty` (web adhoc list).** Joins `adhoc-property-{propertyId}`, never eform's
+  `property-{id}`.
+  - Web callers only: a connection whose login resolves to an SDK site (a worker) gets
+    `property_not_available`.
+  - The caller needs an adhoc role, read from the connection's token and the database exactly as
+    the adhoc REST endpoints read it (admin role or "eForm admins", `adhoc_enable` claim, the
+    login's Leder / employee sites), and the property must be one of `adhoc/me`'s
+    `property_ids`: every live property for Owner / Web Adhoc, otherwise the Leder's and
+    employee's properties.
+  - Uniform `property_not_available` for no role, a property outside that set, a removed,
+    non-existent or malformed id.
+  - Same per-join checks as `JoinProperty`: expiry (`not_authenticated` + close), the caller
+    resolved again (`account_disabled` + close), the revoke race guard.
+  - Its own cap: at most 200 adhoc property groups (`too_many_properties`), counted apart from
+    the eform property groups.
+- **`JoinAdhocSite` (app).** Joins `adhoc-site-{sdkSiteId}` for **every** live site of the
+  caller's login (the login's e-mail → live SDK workers → live sites, as the adhoc actor
+  resolver does for gRPC), plus the connection's own site. A login with several sites therefore
+  hears of tasks assigned to any of them.
+  - Workers only: a web user gets `property_not_available`.
+  - Same expiry and caller checks as `JoinProperty`.
+  - Calling it again replaces the joined set with the login's current sites.
+- **`LeaveAdhocSite`** leaves every adhoc site group `JoinAdhocSite` joined.
+- Revocation is eform's: when the plugin ends a connection (resign, delete, removed site; see
+  "Client → server") all its groups end with it, adhoc ones included. A site removed from a
+  multi-site login whose connection was opened for another site keeps its `adhoc-site-` group
+  until the next `JoinAdhocSite`, reconnect or token expiry.
+
 ### `Refused` (to one connection, right before the server closes it)
 
 ```json

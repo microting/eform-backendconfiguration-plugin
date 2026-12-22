@@ -95,7 +95,8 @@ public class LiveHubCalendarTests : TestBaseSetup
         return new BackendConfigurationHub(_authenticator, new LiveCallerResolver(_users, _sites),
             new WorkerLivePropertyAccess(new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!)),
             _registry, NullLogger<BackendConfigurationHub>.Instance,
-            new CalendarLivePropertyAccess(BackendConfigurationPnDbContext!))
+            new CalendarLivePropertyAccess(BackendConfigurationPnDbContext!), Substitute.For<ILiveAdhocPropertyAccess>(),
+            Substitute.For<ILiveCallerSites>())
         {
             Context = context,
             Clients = clients,
@@ -296,7 +297,8 @@ public class LiveHubCalendarTests : TestBaseSetup
         });
         var racing = new BackendConfigurationHub(_authenticator, new LiveCallerResolver(_users, _sites),
             new WorkerLivePropertyAccess(new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!)),
-            _registry, NullLogger<BackendConfigurationHub>.Instance, calendar)
+            _registry, NullLogger<BackendConfigurationHub>.Instance, calendar, Substitute.For<ILiveAdhocPropertyAccess>(),
+            Substitute.For<ILiveCallerSites>())
         {
             Context = _contexts["web1"],
             Clients = hub.Clients,

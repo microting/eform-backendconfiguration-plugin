@@ -1,6 +1,9 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
@@ -34,6 +37,12 @@ namespace BackendConfiguration.Pn.Hubs;
 /// (<see cref="Services.LiveNotifier.LiveNotifier"/>), so an expired token
 /// receives no further hints. The client reconnects with a fresh token.
 /// </para>
+/// <para>
+/// Adhoc live sync adds adhoc-only groups, never mixed with the eform ones
+/// above: <see cref="JoinAdhocProperty"/> (a web user with an adhoc role, group
+/// <c>adhoc-property-{id}</c>) and <see cref="JoinAdhocSite"/> (a worker, group
+/// <c>adhoc-site-{id}</c> for every live site of its login).
+/// </para>
 /// <para>Logs carry connection, user and site ids only (no email, no token).</para>
 /// </summary>
 public class BackendConfigurationHub(
@@ -42,10 +51,14 @@ public class BackendConfigurationHub(
     ILivePropertyAccess propertyAccess,
     LiveConnectionRegistry registry,
     ILogger<BackendConfigurationHub> logger,
-    ILiveCalendarPropertyAccess calendarAccess) : Hub
+    ILiveCalendarPropertyAccess calendarAccess,
+    ILiveAdhocPropertyAccess adhocAccess,
+    ILiveCallerSites callerSites) : Hub
 {
     internal const string UserIdKey = "backend-configuration.live.user-id";
     internal const string ValidUntilKey = "backend-configuration.live.valid-until";
+    internal const string PrincipalKey = "backend-configuration.live.principal";
+    internal const string AdhocSitesKey = "backend-configuration.live.adhoc-sites";
 
     /// <summary>
     /// Authenticates the connection. A refusal does not throw (SignalR would
@@ -90,6 +103,8 @@ public class BackendConfigurationHub(
             registry.SetSite(Context.ConnectionId, caller.SdkSiteId);
             Context.Items[UserIdKey] = userId.Value;
             Context.Items[ValidUntilKey] = validUntil.Value;
+            // The token's claims, for the adhoc join's role check (adhoc_enable, admin role).
+            Context.Items[PrincipalKey] = auth!.Principal;
             if (caller.IsWorker)
             {
                 registry.Joined(Context.ConnectionId, LiveHubContract.SiteGroup(caller.SdkSiteId));
@@ -147,7 +162,8 @@ public class BackendConfigurationHub(
     /// is closed.
     /// </summary>
     public Task<JoinPropertyResult> JoinProperty(string propertyId) =>
-        JoinAsync(propertyId, propertyAccess.CanJoinPropertyAsync);
+        JoinAsync(propertyId, propertyAccess.CanJoinPropertyAsync, LiveHubContract.PropertyGroup,
+            LiveHubContract.PropertyGroupPrefix);
 
     /// <summary>Leaves the property's group. Idempotent; a malformed or unknown id is a no-op.</summary>
     public Task LeaveProperty(string propertyId)
@@ -167,7 +183,8 @@ public class BackendConfigurationHub(
     /// revoke-race guard as <see cref="JoinProperty"/>.
     /// </summary>
     public Task<JoinPropertyResult> JoinCalendarProperty(string propertyId) =>
-        JoinAsync(propertyId, calendarAccess.CanJoinCalendarPropertyAsync);
+        JoinAsync(propertyId, calendarAccess.CanJoinCalendarPropertyAsync, LiveHubContract.PropertyGroup,
+            LiveHubContract.PropertyGroupPrefix);
 
     /// <summary>
     /// Leaves the property's group: one membership per (connection, property),
@@ -175,41 +192,93 @@ public class BackendConfigurationHub(
     /// </summary>
     public Task LeaveCalendarProperty(string propertyId) => LeaveProperty(propertyId);
 
-    /// <summary>The shared join: expiry, caller, id, cap, the rule, and the revoke-race guard.</summary>
-    private async Task<JoinPropertyResult> JoinAsync(string propertyId, Func<LiveCaller, int, Task<bool>> allowed)
-    {
-        if (!Context.Items.TryGetValue(UserIdKey, out var item) || item is not int userId)
-            return Result(LiveHubContract.Errors.NotAuthenticated);
-        if (Context.Items.TryGetValue(ValidUntilKey, out var until) && until is DateTimeOffset validUntil
-            && validUntil <= registry.UtcNow)
-        {
-            // The client must reconnect with a fresh token.
-            Context.Abort();
-            return Result(LiveHubContract.Errors.NotAuthenticated);
-        }
+    /// <summary>
+    /// Adhoc live sync: joins the property's ADHOC group
+    /// (<see cref="LiveHubContract.AdhocPropertyGroup"/>), never eform's
+    /// <c>property-{id}</c>. Web users only (a worker gets the uniform
+    /// refusal; the app joins <see cref="JoinAdhocSite"/>), and only with an
+    /// adhoc role on the property (<see cref="ILiveAdhocPropertyAccess"/>, read
+    /// from the connection's token). Same result codes, per-join checks and
+    /// revoke-race guard as <see cref="JoinProperty"/>; its own cap of
+    /// <see cref="LiveHubLimits.MaxPropertyGroupsPerConnection"/> adhoc groups.
+    /// </summary>
+    public Task<JoinPropertyResult> JoinAdhocProperty(string propertyId) =>
+        JoinAsync(propertyId, CanJoinAdhocPropertyAsync, LiveHubContract.AdhocPropertyGroup,
+            LiveHubContract.AdhocPropertyGroupPrefix);
 
-        LiveCaller caller;
-        try
-        {
-            caller = await callers.ResolveAsync(userId);
-        }
-        catch (HubException e)
-        {
-            // The caller is disabled, resigned or gone since connect (possibly in the
-            // host's user admin, which revokes nothing itself): end the connection, so
-            // it also stops receiving the groups it had joined.
-            registry.Disconnected(Context.ConnectionId);
-            Context.Items.Remove(UserIdKey);
-            await RefuseAsync(e.Message, userId);
-            return Result(e.Message);
-        }
+    /// <summary>Leaves the property's adhoc group. Idempotent; a malformed or unknown id is a no-op.</summary>
+    public Task LeaveAdhocProperty(string propertyId)
+    {
+        if (TryParseId(propertyId, out var id))
+            registry.Left(Context.ConnectionId, LiveHubContract.AdhocPropertyGroup(id));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Adhoc live sync, the app: joins <see cref="LiveHubContract.AdhocSiteGroup"/>
+    /// for every live site of the caller's login (<see cref="ILiveCallerSites"/>,
+    /// plus the connection's own site), so a login with several sites hears of
+    /// tasks for any of them. Workers only; a web user gets
+    /// <see cref="LiveHubContract.Errors.PropertyNotAvailable"/>. Same per-join
+    /// checks as <see cref="JoinProperty"/> (expiry, caller re-resolved). Calling
+    /// it again replaces the set with the login's current sites.
+    /// </summary>
+    public async Task<JoinPropertyResult> JoinAdhocSite()
+    {
+        var (caller, refusal) = await JoinCallerAsync();
+        if (caller is null)
+            return refusal!;
+        if (!caller.IsWorker || registry.SiteOf(Context.ConnectionId) != caller.SdkSiteId)
+            return Result(LiveHubContract.Errors.PropertyNotAvailable);
+
+        var sites = (await callerSites.GetLiveSiteIdsAsync(caller.UserId))
+            .Append(caller.SdkSiteId).Distinct().Order().ToList();
+        // Join the new set before leaving the old one, so no hint is missed in between.
+        foreach (var site in sites)
+            registry.Joined(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
+        foreach (var site in JoinedAdhocSites().Except(sites))
+            registry.Left(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
+        Context.Items[AdhocSitesKey] = sites;
+
+        return Result(LiveHubContract.Results.Ok);
+    }
+
+    /// <summary>Leaves every adhoc site group <see cref="JoinAdhocSite"/> joined. Idempotent.</summary>
+    public Task LeaveAdhocSite()
+    {
+        foreach (var site in JoinedAdhocSites())
+            registry.Left(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
+        Context.Items.Remove(AdhocSitesKey);
+        return Task.CompletedTask;
+    }
+
+    private IReadOnlyList<int> JoinedAdhocSites() =>
+        Context.Items.TryGetValue(AdhocSitesKey, out var item) && item is IReadOnlyList<int> sites ? sites : [];
+
+    private Task<bool> CanJoinAdhocPropertyAsync(LiveCaller caller, int propertyId) =>
+        !caller.IsWorker && Context.Items.TryGetValue(PrincipalKey, out var item) && item is ClaimsPrincipal principal
+            ? adhocAccess.CanJoinAdhocPropertyAsync(caller, principal, propertyId)
+            : Task.FromResult(false);
+
+    /// <summary>
+    /// The shared property join: expiry, caller, id, cap, the rule, and the
+    /// revoke-race guard. <paramref name="groupOf"/> names the group and
+    /// <paramref name="capPrefix"/> is what the cap counts (eform and adhoc
+    /// property groups are capped separately).
+    /// </summary>
+    private async Task<JoinPropertyResult> JoinAsync(string propertyId, Func<LiveCaller, int, Task<bool>> allowed,
+        Func<int, string> groupOf, string capPrefix)
+    {
+        var (caller, refusal) = await JoinCallerAsync();
+        if (caller is null)
+            return refusal!;
 
         if (!TryParseId(propertyId, out var id) || registry.SiteOf(Context.ConnectionId) != caller.SdkSiteId)
             return Result(LiveHubContract.Errors.PropertyNotAvailable);
 
-        var group = LiveHubContract.PropertyGroup(id);
+        var group = groupOf(id);
         if (!registry.IsIn(Context.ConnectionId, group)
-            && registry.CountGroups(Context.ConnectionId, LiveHubContract.PropertyGroupPrefix) >= LiveHubLimits.MaxPropertyGroupsPerConnection)
+            && registry.CountGroups(Context.ConnectionId, capPrefix) >= LiveHubLimits.MaxPropertyGroupsPerConnection)
             return Result(LiveHubContract.Errors.TooManyProperties);
 
         // Read BEFORE the access check: a revoke between the check and the
@@ -226,6 +295,39 @@ public class BackendConfigurationHub(
         }
 
         return Result(LiveHubContract.Results.Ok);
+    }
+
+    /// <summary>
+    /// Every join's first checks: connected, token not expired (else the
+    /// connection is aborted), and the caller resolved again (a disabled or
+    /// resigned caller's connection is ended). Either the caller or the refusal.
+    /// </summary>
+    private async Task<(LiveCaller? Caller, JoinPropertyResult? Refusal)> JoinCallerAsync()
+    {
+        if (!Context.Items.TryGetValue(UserIdKey, out var item) || item is not int userId)
+            return (null, Result(LiveHubContract.Errors.NotAuthenticated));
+        if (Context.Items.TryGetValue(ValidUntilKey, out var until) && until is DateTimeOffset validUntil
+            && validUntil <= registry.UtcNow)
+        {
+            // The client must reconnect with a fresh token.
+            Context.Abort();
+            return (null, Result(LiveHubContract.Errors.NotAuthenticated));
+        }
+
+        try
+        {
+            return (await callers.ResolveAsync(userId), null);
+        }
+        catch (HubException e)
+        {
+            // The caller is disabled, resigned or gone since connect (possibly in the
+            // host's user admin, which revokes nothing itself): end the connection, so
+            // it also stops receiving the groups it had joined.
+            registry.Disconnected(Context.ConnectionId);
+            Context.Items.Remove(UserIdKey);
+            await RefuseAsync(e.Message, userId);
+            return (null, Result(e.Message));
+        }
     }
 
     private static JoinPropertyResult Result(string code) => new() { Code = code };
