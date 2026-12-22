@@ -476,4 +476,38 @@ public class ComplianceStatusReportReaderTests : ComplianceStatusReportTestBase
             Is.EqualTo(new[] { (1, (string?)"Pumpen larmer", (DateTime?)null), (2, null, (DateTime?)D(2025, 2, 1)) }));
         Assert.That(rounds.Select(x => x.ImageNo), Is.EqualTo(new int?[] { null, null, null }));
     }
+
+    [Test]
+    public async Task Reader_RuleHitsOtherThanFollowUp_AreNoDeviationNorMark_ButKeepTheReminder()
+    {
+        var control = await ControlAsync("Kontrol", withPhoto: true);
+        var round = await AnsweredAsync(control, D(2025, 1, 8), D(2025, 1, 8).AddHours(9), "1");
+        var task = await OpenAdhocTaskAsync();
+        await HitAsync(control, round, task);
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            foreach (var (action, remindOn) in new[]
+                     {
+                         (FieldRuleAction.RequirePhoto, (DateTime?)null),
+                         (FieldRuleAction.SendReminder, (DateTime?)D(2025, 2, 1))
+                     })
+            {
+                await new ControlRuleHit
+                {
+                    ControlTaskLinkId = control.LinkId, PropertyId = PropertyId, ComplianceId = round.ComplianceId,
+                    MicrotingSdkCaseId = round.CaseId, FieldId = control.PhotoFieldId!.Value, FieldRuleId = (int)action + 1,
+                    Action = action, Source = ControlHitSource.App, RemindOn = remindOn, Text = "Regel",
+                    CreatedByUserId = 1, UpdatedByUserId = 1
+                }.Create(db);
+            }
+        }
+
+        var data = await ReadAsync(control);
+
+        var reportRound = data.Controls.Single().Rounds.Single();
+        Assert.That(data.Deviations.Select(x => x.AdhocTaskId), Is.EqualTo(new[] { (int?)task }));
+        Assert.That(reportRound.DeviationFieldIds, Is.EqualTo(new[] { control.FieldId }));
+        Assert.That(reportRound.AdhocTaskIdByFieldId, Is.EqualTo(new Dictionary<int, int> { [control.FieldId] = task }));
+        Assert.That(data.Notes.Select(x => x.RemindOn), Is.EqualTo(new[] { (DateTime?)D(2025, 2, 1) }));
+    }
 }
