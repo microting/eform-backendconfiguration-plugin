@@ -165,6 +165,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
         services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocLiveSyncGate,
             Services.BackendConfigurationAdhocService.LiveSync.AdhocLiveSyncGate>();
+        // Live sync phase 1: the app sites that see a task, before and after each write.
+        services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocAudienceResolver,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocAudienceResolver>();
         // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
         services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
             Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
