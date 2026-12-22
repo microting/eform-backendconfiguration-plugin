@@ -74,14 +74,14 @@ public partial class TailBiteReportsService
                 .ToListAsync())
             .ToLookup(o => o.PropertyId);
         // Removed locations are loaded too: the rollup leaves them out, and their counts never reach a parent.
-        var nodes = (await db.TailBiteLocations.AsNoTracking().Where(l => propertyIds.Contains(l.PropertyId))
+        var nodes = (await TailBiteAreas.Query(db).Where(l => propertyIds.Contains(l.PropertyId))
                 .Select(l => new { l.PropertyId, l.Id, l.ParentId, l.WorkflowState }).ToListAsync())
             .ToLookup(l => l.PropertyId, l => new TailBiteTreeNode(l.Id, l.ParentId, l.WorkflowState == Removed));
         var counts = (await (from o in db.TailBiteOccupancies.AsNoTracking()
-                             join l in db.TailBiteLocations on o.LocationId equals l.Id
+                             join l in TailBiteAreas.Query(db) on o.PropertyLocationId equals l.Id
                              where propertyIds.Contains(l.PropertyId) && o.WorkflowState != Removed && o.ValidFrom < periodEnd
-                             select new { l.PropertyId, o.Id, o.LocationId, o.PigCount, o.ValidFrom }).ToListAsync())
-            .ToLookup(o => o.PropertyId, o => new ComparedCount(o.Id, o.LocationId, o.PigCount, o.ValidFrom));
+                             select new { l.PropertyId, o.Id, o.PropertyLocationId, o.PigCount, o.ValidFrom }).ToListAsync())
+            .ToLookup(o => o.PropertyId, o => new ComparedCount(o.Id, o.PropertyLocationId, o.PigCount, o.ValidFrom));
 
         // A week's pig count is the one valid at its end: the start of the next week, or now for the current week.
         var weekEnds = starts.Skip(1).Append(now).ToList();

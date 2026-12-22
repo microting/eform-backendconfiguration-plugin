@@ -1,0 +1,604 @@
+#nullable enable
+namespace BackendConfiguration.Pn.Services.SharedAreas;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using ComplianceLocations;
+using ComplianceTemplates;
+using Infrastructure.Models.ComplianceLocations;
+using Microsoft.EntityFrameworkCore;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using TailBite;
+using Constants = Microting.eForm.Infrastructure.Constants.Constants;
+
+/// <summary>
+/// "Compliance (ny)" › "Områder": every live area of a property, whichever module uses it, with "Bruges i" (spec §2,
+/// §3). Part 3's four place routes call it. Rename, move and delete apply to every module; ticking follows "closed
+/// upward" (<see cref="AllowedModules"/>), and unticking is refused while the module still points at the area.
+/// The property's <see cref="PropertyLocationKind.PropertyRoot"/> belongs to Halebid and is invisible here.
+/// </summary>
+/// <remarks>
+/// On a property with a <c>TailBiteProperties</c> row every write's database part runs inside Halebid's property lock,
+/// so a tick here and a Halebid create of the same name make one area and one row; on any other property it runs in
+/// one transaction. Closing controls (<paramref name="closeLinks"/>) runs before, outside both, as part 3 does.
+/// </remarks>
+public sealed class SharedLocationService(
+    BackendConfigurationPnDbContext db,
+    ITailBiteAreaGuard tailBite,
+    ITailBitePropertyLock tailBiteLock,
+    CloseLinksAtLocation? closeLinks = null,
+    AreaTypeService? areaTypes = null)
+{
+    private const string Removed = Constants.WorkflowStates.Removed;
+    private const int SortStep = 1024;
+    private const int MaxNameLength = 250;
+
+    /// <summary>
+    /// The modules a property offers: Compliance always, Halebid once it was set up there, Adhoc and tank tasks only
+    /// with the shared-areas switch on (never in 6a). Kemi waits for 6b, and eBoard is never offered.
+    /// </summary>
+    public static IReadOnlyList<LocationModule> AvailableModules(bool tailBiteSetUp, bool sharedAreasOn)
+    {
+        var modules = new List<LocationModule> { LocationModule.Compliance };
+        if (tailBiteSetUp)
+        {
+            modules.Add(LocationModule.TailBite);
+        }
+
+        if (sharedAreasOn)
+        {
+            modules.AddRange([LocationModule.Adhoc, LocationModule.TankTasks]);
+        }
+
+        return modules;
+    }
+
+    /// <summary>
+    /// Closed upward: at the top what the property offers, below that only what the parent also uses; then the area's
+    /// own modules, so they can be kept or unticked. In enum order.
+    /// </summary>
+    public static IReadOnlyList<LocationModule> AllowedModules(IReadOnlyCollection<LocationModule> available,
+        IReadOnlyCollection<LocationModule>? parentModules, IReadOnlyCollection<LocationModule> own) =>
+        available.Where(m => parentModules is null || parentModules.Contains(m)).Union(own).Order().ToList();
+
+    public async Task<OperationDataResult<List<SharedLocationModel>>> GetTreeAsync(int propertyId,
+        CancellationToken ct = default)
+    {
+        await RequirePropertyAsync(propertyId, ct).ConfigureAwait(false);
+        var available = AvailableModules(await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false),
+            await SharedAreasSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false));
+        var areas = await LiveAreas(propertyId).AsNoTracking()
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ThenBy(x => x.Id)
+            .Select(x => new SharedLocationModel
+            {
+                Id = x.Id, ParentId = x.ParentId, Kind = x.Kind, Name = x.Name, SortOrder = x.SortOrder,
+                AreaTypeId = x.AreaTypeId,
+                Modules = x.Modules.Where(m => m.WorkflowState != Removed).OrderBy(m => m.Module)
+                    .Select(m => m.Module).ToList()
+            })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var liveControls = await LiveLinks(areas.Select(x => x.Id).ToList())
+            .GroupBy(x => x.PropertyLocationId!.Value)
+            .Select(g => new { AreaId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.AreaId, x => x.Count, ct).ConfigureAwait(false);
+
+        var byId = areas.ToDictionary(x => x.Id);
+        var roots = new List<SharedLocationModel>();
+        foreach (var area in areas)
+        {
+            area.LiveControlCount = liveControls.GetValueOrDefault(area.Id);
+            // An area under one that is not live has no visible parent; it is shown, and offered modules, at the top.
+            var parent = area.ParentId is { } parentId ? byId.GetValueOrDefault(parentId) : null;
+            area.AllowedModules = AllowedModules(available, parent?.Modules, area.Modules).ToList();
+            (parent?.Children ?? roots).Add(area);
+        }
+
+        return new OperationDataResult<List<SharedLocationModel>>(true, roots);
+    }
+
+    public async Task<OperationDataResult<int>> CreateAsync(int propertyId, SharedLocationCreateModel model,
+        CancellationToken ct = default)
+    {
+        await RequirePropertyAsync(propertyId, ct).ConfigureAwait(false);
+        if (model.AreaTypeId is { } typeId)
+        {
+            return await CreateFromTypeAsync(propertyId, typeId, model, ct).ConfigureAwait(false);
+        }
+
+        // The property's root belongs to Halebid; "Områder" never makes one.
+        if (!Enum.IsDefined(model.Kind) || model.Kind == PropertyLocationKind.PropertyRoot)
+        {
+            throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.KindInvalid);
+        }
+
+        var name = ValidName(model.Name);
+        var id = await WriteAsync(propertyId, async () =>
+        {
+            var parentModules = await ParentModulesAsync(propertyId, model.ParentId, ct).ConfigureAwait(false);
+            var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
+            var wanted = model.Modules?.Distinct().Order().ToList() ?? DefaultModules(available, parentModules);
+            RequireAllowed(wanted, AllowedModules(available, parentModules, []));
+
+            // Same name, same area (Decided 10): the sibling gets the rows it lacks.
+            var sibling = await SharedAreaStore.FindSiblingAsync(db, propertyId, model.ParentId, name, null, ct)
+                .ConfigureAwait(false);
+            if (sibling is not null)
+            {
+                var own = await LiveModulesAsync(propertyId, sibling.Id, ct).ConfigureAwait(false) ?? [];
+                var missing = wanted.Except(own).ToList();
+                if (missing.Count == 0)
+                {
+                    throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameTaken);
+                }
+
+                await AddModulesAsync(sibling.Id, missing, ct).ConfigureAwait(false);
+                return sibling.Id;
+            }
+
+            return await CreateAreaAsync(propertyId, model.ParentId, model.Kind, null, name, wanted, ct)
+                .ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+        return new OperationDataResult<int>(true, id);
+    }
+
+    /// <summary>
+    /// An area from one of the customer's types (spec §2): the type's kind, and the requested modules (else the type's
+    /// defaults) that closed upward allows. An explicit empty list is refused. Each one left out is named in the
+    /// answer's message ("" for none); when none is kept the area takes 6a's default. A same-name sibling gets the type
+    /// and the missing rows when it has no type and the same kind; a sibling of the same type gets only the missing
+    /// rows; any other sibling is the name taken.
+    /// </summary>
+    private async Task<OperationDataResult<int>> CreateFromTypeAsync(int propertyId, int typeId,
+        SharedLocationCreateModel model, CancellationToken ct)
+    {
+        var types = RequireAreaTypes();
+        var name = ValidName(model.Name);
+        var (id, skipped) = await WriteAsync(propertyId, async () =>
+        {
+            var type = await types.RequireChoosableAsync(typeId, ct).ConfigureAwait(false);
+            var parentModules = await ParentModulesAsync(propertyId, model.ParentId, ct).ConfigureAwait(false);
+            var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
+            var allowed = AllowedModules(available, parentModules, []);
+            // An explicit empty list is refused, as on the untyped path; only a list that the filter below empties
+            // falls back to 6a's default.
+            if (model.Modules is { Count: 0 })
+            {
+                throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
+            }
+
+            var requested = model.Modules?.Distinct().Order().ToList()
+                            ?? await types.DefaultsAsync(type.Id, ct).ConfigureAwait(false);
+            var skipped = requested.Where(m => !allowed.Contains(m))
+                .Select(m => new SkippedDefault(m,
+                    available.Contains(m) ? DefaultSkip.NotOnParent : DefaultSkip.NotOnProperty))
+                .ToList();
+            var kept = requested.Where(allowed.Contains).ToList();
+            var wanted = kept.Count > 0 ? kept : DefaultModules(available, parentModules);
+            RequireAllowed(wanted, allowed);
+
+            var sibling = await SharedAreaStore.FindSiblingAsync(db, propertyId, model.ParentId, name, null, ct)
+                .ConfigureAwait(false);
+            if (sibling is not null)
+            {
+                var takesType = sibling.AreaTypeId is null && sibling.Kind == type.Kind;
+                var own = await LiveModulesAsync(propertyId, sibling.Id, ct).ConfigureAwait(false) ?? [];
+                var missing = wanted.Except(own).ToList();
+                if (!takesType && (sibling.AreaTypeId != type.Id || missing.Count == 0))
+                {
+                    throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameTaken);
+                }
+
+                if (takesType)
+                {
+                    var tracked = await db.PropertyLocations.SingleAsync(x => x.Id == sibling.Id, ct)
+                        .ConfigureAwait(false);
+                    tracked.AreaTypeId = type.Id;
+                    await tracked.Update(db).ConfigureAwait(false);
+                }
+
+                await AddModulesAsync(sibling.Id, missing, ct).ConfigureAwait(false);
+                return (sibling.Id, skipped);
+            }
+
+            var id = await CreateAreaAsync(propertyId, model.ParentId, type.Kind, type.Id, name, wanted, ct)
+                .ConfigureAwait(false);
+            return (id, skipped);
+        }, ct).ConfigureAwait(false);
+        return new OperationDataResult<int>(true, types.DescribeSkipped(skipped), id);
+    }
+
+    /// <summary>
+    /// Gives the area one of the customer's types, or none (null, which keeps the kind). The type it has is a no-op,
+    /// even when closed; another must be choosable. A type of another kind changes the area's kind, which is refused
+    /// while Compliance uses the area. Module rows, name, parent and QR code are never touched.
+    /// </summary>
+    public async Task<OperationResult> SetTypeAsync(int id, SharedLocationTypeModel model, CancellationToken ct = default)
+    {
+        var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
+        await WriteAsync(propertyId, async () =>
+        {
+            var area = await LiveAreaAsync(id, ct).ConfigureAwait(false);
+            // The type the area has needs no lookup, so this no-op runs before the area-type service is required.
+            if (model.AreaTypeId == area.AreaTypeId)
+            {
+                return;
+            }
+
+            if (model.AreaTypeId is { } typeId)
+            {
+                var type = await RequireAreaTypes().RequireChoosableAsync(typeId, ct).ConfigureAwait(false);
+                var usesCompliance = (await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [])
+                    .Contains(LocationModule.Compliance);
+                if (type.Kind != area.Kind && usesCompliance)
+                {
+                    throw ComplianceRequestException.BadRequest(AreaTypeErrors.KindLockedByCompliance);
+                }
+
+                area.Kind = type.Kind;
+            }
+
+            area.AreaTypeId = model.AreaTypeId;
+            await area.Update(db).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
+    public async Task<OperationResult> UpdateAsync(int id, PropertyLocationUpdateModel model,
+        CancellationToken ct = default)
+    {
+        var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
+        var name = ValidName(model.Name);
+        await WriteAsync(propertyId, async () =>
+        {
+            var area = await LiveAreaAsync(id, ct).ConfigureAwait(false);
+            var moved = model.ParentId != area.ParentId;
+            if (moved && model.ParentId is { } parentId)
+            {
+                var parentModules = await LiveModulesAsync(propertyId, parentId, ct).ConfigureAwait(false);
+                var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, area.Id, ct).ConfigureAwait(false);
+                if (parentModules is null || subtree.Contains(parentId))
+                {
+                    throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.ParentInvalid);
+                }
+
+                if ((await ModulesUsedInAsync(subtree, ct).ConfigureAwait(false)).Except(parentModules).Any())
+                {
+                    throw ComplianceRequestException.BadRequest(SharedLocationErrors.ParentLacksModule);
+                }
+            }
+
+            if (await SharedAreaStore.FindSiblingAsync(db, propertyId, model.ParentId, name, area.Id, ct)
+                    .ConfigureAwait(false) is not null)
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameTaken);
+            }
+
+            if (moved && (await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [])
+                .Contains(LocationModule.TailBite))
+            {
+                await tailBite.RequireMovableAsync(propertyId, area.Id, model.ParentId, ct).ConfigureAwait(false);
+            }
+
+            area.ParentId = model.ParentId;
+            area.Name = name;
+            area.SortOrder = model.SortOrder;
+            await area.Update(db).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
+    public async Task<OperationResult> SetModulesAsync(int id, SharedLocationModulesModel model,
+        CancellationToken ct = default)
+    {
+        var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
+        var wanted = (model.Modules ?? []).Distinct().Order().ToList();
+        if (wanted.Count == 0)
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
+        }
+
+        await WriteAsync(propertyId, async () =>
+        {
+            var area = await LiveAreaAsync(id, ct).ConfigureAwait(false);
+            var own = await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [];
+            var parentModules = area.ParentId is { } parentId
+                ? await LiveModulesAsync(propertyId, parentId, ct).ConfigureAwait(false)
+                : null;
+            var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
+            RequireAllowed(wanted, AllowedModules(available, parentModules, own));
+
+            var removing = own.Except(wanted).ToList();
+            if (removing.Count > 0)
+            {
+                await RequireUntickableAsync(propertyId, area.Id, removing, ct).ConfigureAwait(false);
+                foreach (var row in await db.PropertyLocationModules
+                             .Where(x => x.PropertyLocationId == area.Id && x.WorkflowState != Removed
+                                         && removing.Contains(x.Module))
+                             .ToListAsync(ct).ConfigureAwait(false))
+                {
+                    await row.Delete(db).ConfigureAwait(false);
+                }
+            }
+
+            await AddModulesAsync(area.Id, wanted.Except(own).ToList(), ct).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
+    /// <summary>
+    /// Deletes the area and every area below it, in every module. Live controls answer part 3's 409 unless
+    /// <paramref name="closeControls"/>; an open Halebid outbreak in the subtree always answers 409. Halebid's live
+    /// rules there go with the areas; its registrations, pig counts and closed outbreaks keep pointing at them as history.
+    /// </summary>
+    public async Task<OperationResult> DeleteAsync(int id, bool closeControls, CancellationToken ct = default)
+    {
+        var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
+        var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, id, ct).ConfigureAwait(false);
+        var withLiveControls = await LiveLinks(subtree)
+            .Select(x => x.PropertyLocationId!.Value).Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (withLiveControls.Count > 0)
+        {
+            if (!closeControls)
+            {
+                throw ComplianceRequestException.Conflict(ComplianceLocationErrors.HasLiveControls);
+            }
+
+            // ITailBiteAreaGuard.PrepareDeleteAsync asks this again under the lock; asked here first too, so no control
+            // is closed for a delete that is then refused.
+            if (await HasOpenOutbreakAsync(subtree, ct).ConfigureAwait(false))
+            {
+                throw ComplianceRequestException.Conflict(SharedLocationErrors.HasOpenOutbreak);
+            }
+
+            var close = closeLinks ?? throw new InvalidOperationException(
+                "No close action for controls is registered; an area with live controls cannot be deleted yet.");
+            // In tree order, the area itself first, outside the lock and any transaction (as part 3).
+            foreach (var areaId in subtree.Where(withLiveControls.Contains))
+            {
+                await close(areaId).ConfigureAwait(false);
+            }
+        }
+
+        await WriteAsync(propertyId, async () =>
+        {
+            await LiveAreaAsync(id, ct).ConfigureAwait(false);
+            // Read again: a Halebid manager may have added an area below it meanwhile.
+            var now = await SharedAreaStore.SubtreeAsync(db, propertyId, id, ct).ConfigureAwait(false);
+            await tailBite.PrepareDeleteAsync(propertyId, now, ct).ConfigureAwait(false);
+            await SharedAreaStore.SoftDeleteAsync(db, now, module: null, ct).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
+    // ------------------------------------------------------------------ rules
+
+    private static void RequireAllowed(IReadOnlyCollection<LocationModule> wanted,
+        IReadOnlyCollection<LocationModule> allowed)
+    {
+        if (wanted.Count == 0)
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
+        }
+
+        if (wanted.Except(allowed).Any())
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.ModuleNotAllowed);
+        }
+    }
+
+    /// <summary>6a's default: the parent's modules that the property offers; at the top, Compliance.</summary>
+    private static List<LocationModule> DefaultModules(IReadOnlyCollection<LocationModule> available,
+        IReadOnlyCollection<LocationModule>? parentModules) =>
+        parentModules is null ? [LocationModule.Compliance] : parentModules.Where(available.Contains).ToList();
+
+    /// <summary>
+    /// Unticking is refused while an area below keeps the module (closed upward), and while the module still points at
+    /// the area: Compliance by a control that is not closed, Halebid by a rule, open outbreak, pig count or registration.
+    /// </summary>
+    private async Task RequireUntickableAsync(int propertyId, int areaId, IReadOnlyCollection<LocationModule> removing,
+        CancellationToken ct)
+    {
+        var below = (await SharedAreaStore.SubtreeAsync(db, propertyId, areaId, ct).ConfigureAwait(false)).Skip(1).ToList();
+        if ((await ModulesUsedInAsync(below, ct).ConfigureAwait(false)).Intersect(removing).Any())
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.ModuleKeptBelow);
+        }
+
+        if ((removing.Contains(LocationModule.Compliance)
+             && await LiveLinks([areaId]).AnyAsync(ct).ConfigureAwait(false))
+            || (removing.Contains(LocationModule.TailBite)
+                && await tailBite.InUseAsync([areaId], ct).ConfigureAwait(false)))
+        {
+            throw ComplianceRequestException.Conflict(SharedLocationErrors.ModuleInUse);
+        }
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    /// <summary>The live areas of the property, the root aside.</summary>
+    private IQueryable<PropertyLocation> LiveAreas(int propertyId) =>
+        db.PropertyLocations.Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed
+                                        && x.Kind != PropertyLocationKind.PropertyRoot);
+
+    /// <summary>The live module rows of a live area of the property, in enum order; null when it is none (or the root).</summary>
+    private async Task<List<LocationModule>?> LiveModulesAsync(int propertyId, int areaId, CancellationToken ct) =>
+        (await LiveAreas(propertyId).AsNoTracking().Where(x => x.Id == areaId)
+            .Select(x => new
+            {
+                Modules = x.Modules.Where(m => m.WorkflowState != Removed).OrderBy(m => m.Module)
+                    .Select(m => m.Module).ToList()
+            })
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false))?.Modules;
+
+    /// <summary>The live modules of the parent; null at the top. A parent that is no live area is invalid.</summary>
+    private async Task<List<LocationModule>?> ParentModulesAsync(int propertyId, int? parentId, CancellationToken ct)
+    {
+        if (parentId is not { } id)
+        {
+            return null;
+        }
+
+        return await LiveModulesAsync(propertyId, id, ct).ConfigureAwait(false)
+               ?? throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.ParentInvalid);
+    }
+
+    /// <summary>The customer's area types, or 404 for the type while they are not registered.</summary>
+    private AreaTypeService RequireAreaTypes() =>
+        areaTypes ?? throw ComplianceRequestException.NotFound(AreaTypeErrors.NotFound);
+
+    /// <summary>Every module with a live row on any of the areas.</summary>
+    private async Task<List<LocationModule>> ModulesUsedInAsync(IReadOnlyCollection<int> areaIds, CancellationToken ct)
+    {
+        if (areaIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = areaIds.ToList();
+        return await db.PropertyLocationModules.AsNoTracking()
+            .Where(x => ids.Contains(x.PropertyLocationId) && x.WorkflowState != Removed)
+            .Select(x => x.Module).Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Live links on the areas that are not closed (part 3's).</summary>
+    private IQueryable<ControlTaskLink> LiveLinks(IReadOnlyCollection<int> areaIds) =>
+        db.ControlTaskLinks.Where(x => x.PropertyLocationId != null
+            && areaIds.Contains(x.PropertyLocationId.Value)
+            && x.State != ControlState.Closed && x.WorkflowState != Removed);
+
+    private Task<bool> HasOpenOutbreakAsync(IReadOnlyCollection<int> areaIds, CancellationToken ct) =>
+        db.TailBiteOutbreaks.AnyAsync(x => areaIds.Contains(x.PropertyLocationId) && x.ClosedAt == null
+                                           && x.WorkflowState != Removed, ct);
+
+    private Task<bool> HasTailBiteAsync(int propertyId, CancellationToken ct) =>
+        db.TailBiteProperties.AnyAsync(x => x.PropertyId == propertyId, ct);
+
+    /// <summary>What a write may tick. Only the tree reads the shared-areas switch in 6a, so writes never offer its modules.</summary>
+    private async Task<IReadOnlyList<LocationModule>> WriteAvailableAsync(int propertyId, CancellationToken ct) =>
+        AvailableModules(await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false), sharedAreasOn: false);
+
+    /// <summary>The property of a live area (the root aside), or 404.</summary>
+    private async Task<int> PropertyOfAsync(int id, CancellationToken ct) =>
+        await db.PropertyLocations.AsNoTracking()
+            .Where(x => x.Id == id && x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot)
+            .Select(x => (int?)x.PropertyId)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false)
+        ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
+
+    /// <summary>A live area (tracked; the root aside), or 404.</summary>
+    private async Task<PropertyLocation> LiveAreaAsync(int id, CancellationToken ct) =>
+        await db.PropertyLocations.FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed
+                                                            && x.Kind != PropertyLocationKind.PropertyRoot, ct)
+            .ConfigureAwait(false)
+        ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
+
+    private async Task RequirePropertyAsync(int propertyId, CancellationToken ct)
+    {
+        if (!await db.Properties.AnyAsync(x => x.Id == propertyId && x.WorkflowState != Removed, ct)
+                .ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.NotFound(ComplianceLocationErrors.PropertyNotFound);
+        }
+    }
+
+    // ------------------------------------------------------------------ writes
+
+    /// <summary>Adds (or revives) the rows; an area that Halebid now uses gets a QR code if it has none.</summary>
+    private async Task AddModulesAsync(int areaId, IReadOnlyCollection<LocationModule> modules, CancellationToken ct)
+    {
+        foreach (var module in modules)
+        {
+            await SharedAreaStore.AddModuleAsync(db, areaId, module, ct).ConfigureAwait(false);
+        }
+
+        if (modules.Contains(LocationModule.TailBite))
+        {
+            var area = await db.PropertyLocations.SingleAsync(x => x.Id == areaId, ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(area.QrCode))
+            {
+                area.QrCode = TailBiteDefaults.NewQrCode();
+                await area.Update(db).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>A new area at the end of its siblings, with its module rows.</summary>
+    private async Task<int> CreateAreaAsync(int propertyId, int? parentId, PropertyLocationKind kind, int? areaTypeId,
+        string name, IReadOnlyCollection<LocationModule> modules, CancellationToken ct)
+    {
+        var area = new PropertyLocation
+        {
+            PropertyId = propertyId, ParentId = parentId, Kind = kind, AreaTypeId = areaTypeId, Name = name,
+            SortOrder = await NextSortOrderAsync(propertyId, parentId, ct).ConfigureAwait(false)
+        };
+        await area.Create(db).ConfigureAwait(false);
+        await AddModulesAsync(area.Id, modules, ct).ConfigureAwait(false);
+        return area.Id;
+    }
+
+    private async Task<int> NextSortOrderAsync(int propertyId, int? parentId, CancellationToken ct)
+    {
+        var last = await LiveAreas(propertyId).Where(x => x.ParentId == parentId)
+            .MaxAsync(x => (int?)x.SortOrder, ct).ConfigureAwait(false);
+        return (last ?? 0) + SortStep;
+    }
+
+    /// <summary>
+    /// The database part of a write: inside Halebid's property lock where Halebid was set up, else one transaction.
+    /// Both may run <paramref name="work"/> again on a transient failure, on a clean change tracker. The lock's own
+    /// refusals answer as the screen's: a commit that may or may not have landed is a 409 that asks for a refresh, and
+    /// a Halebid setup removed meanwhile is the location not found.
+    /// </summary>
+    private async Task<T> WriteAsync<T>(int propertyId, Func<Task<T>> work, CancellationToken ct)
+    {
+        if (await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false))
+        {
+            try
+            {
+                return await tailBiteLock.RunLockedAsync(propertyId, work).ConfigureAwait(false);
+            }
+            catch (TailBiteConflictException)
+            {
+                throw ComplianceRequestException.Conflict(SharedLocationErrors.ChangedRefresh);
+            }
+            catch (TailBiteNotFoundException)
+            {
+                throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
+            }
+        }
+
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            var result = await work().ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return result;
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>As <see cref="WriteAsync{T}"/>, for a write that answers nothing.</summary>
+    private Task WriteAsync(int propertyId, Func<Task> work, CancellationToken ct) =>
+        WriteAsync(propertyId, async () =>
+        {
+            await work().ConfigureAwait(false);
+            return true;
+        }, ct);
+
+    private static string ValidName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name.Trim().Length <= MaxNameLength
+            ? name.Trim()
+            : throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameInvalid);
+}

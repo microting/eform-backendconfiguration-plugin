@@ -111,7 +111,7 @@ public class TailBiteRegistrationService(
         try
         {
             names = await (from o in db.TailBiteOutbreaks.AsNoTracking()
-                           join l in db.TailBiteLocations.AsNoTracking() on o.LocationId equals l.Id
+                           join l in TailBiteAreas.Query(db) on o.PropertyLocationId equals l.Id
                            where ids.Contains(o.Id)
                            select new { o.Id, l.Name }).ToDictionaryAsync(x => x.Id, x => x.Name);
         }
@@ -171,7 +171,7 @@ public class TailBiteRegistrationService(
         var newRowIds = new List<int>();
         foreach (var l in cmd.Locations.Where(l => l.Minor + l.Severe > 0))
         {
-            var row = new TailBiteRegistrationLocation { RegistrationId = reg.Id, LocationId = l.LocationId, MinorCount = l.Minor, SevereCount = l.Severe };
+            var row = new TailBiteRegistrationLocation { RegistrationId = reg.Id, PropertyLocationId = l.LocationId, MinorCount = l.Minor, SevereCount = l.Severe };
             await row.Create(db);
             newRowIds.Add(row.Id);
         }
@@ -187,7 +187,7 @@ public class TailBiteRegistrationService(
         // Soft-deleted locations of the property are accepted (§7.2): a stable removed after the worker
         // synced offline must not lose the registration. Ownership is by PropertyId only.
         var locIds = cmd.Locations.Select(l => l.LocationId).ToList();
-        if (await db.TailBiteLocations.CountAsync(l => locIds.Contains(l.Id) && l.PropertyId == cmd.PropertyId) != locIds.Count)
+        if (await TailBiteAreas.Query(db).CountAsync(l => locIds.Contains(l.Id) && l.PropertyId == cmd.PropertyId) != locIds.Count)
             throw new TailBiteValidationException("A location does not belong to this property.");
         // Unlike locations, a deleted action type is not accepted: the farm removed it from the list, so nothing new may use it.
         var actionIds = cmd.ActionTypeIds.Distinct().ToList();
@@ -404,7 +404,7 @@ public class TailBiteRegistrationService(
         var ids = regs.Select(r => r.Id).ToList();
         var rows = await db.TailBiteRegistrationLocations.AsNoTracking().Where(x => ids.Contains(x.RegistrationId)).ToListAsync();
         return regs.Select(r => new RecentRegistration(r.Id, r.EffectiveAt,
-            rows.Where(x => x.RegistrationId == r.Id).Select(x => new RegistrationLocationInput(x.LocationId, x.MinorCount, x.SevereCount)).ToList(),
+            rows.Where(x => x.RegistrationId == r.Id).Select(x => new RegistrationLocationInput(x.PropertyLocationId, x.MinorCount, x.SevereCount)).ToList(),
             r.CancelledAt != null)).ToList();
     }
 }

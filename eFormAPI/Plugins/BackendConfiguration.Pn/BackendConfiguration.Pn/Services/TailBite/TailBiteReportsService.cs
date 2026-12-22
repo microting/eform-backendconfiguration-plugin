@@ -101,7 +101,7 @@ public partial class TailBiteReportsService(BackendConfigurationPnDbContext db, 
         var rows = await CountedRowsOf(windowRegistrations)
             .Select(x => new
             {
-                x.Registration.Id, x.Row.LocationId, x.Registration.EffectiveAt,
+                x.Registration.Id, LocationId = x.Row.PropertyLocationId, x.Registration.EffectiveAt,
                 Bitten = x.Row.MinorCount + x.Row.SevereCount > 0
             })
             .ToListAsync();

@@ -19,7 +19,7 @@ public class TailBiteSnapshotLoaderTests : TailBiteTestBase
         var t = Clock.GetUtcNow().UtcDateTime;
         // one registration with two rows; the Sti 309 row was consumed by a closed outbreak
         var (reg, rows) = await SeedRegistrationAsync(t.AddDays(-2), false, (Pen309Id, 2, 0), (Pen310Id, 1, 0));
-        var closed = new TailBiteOutbreak { PropertyId = PropertyId, LocationId = StableAId, RuleId = RuleId, RuleVersion = 1,
+        var closed = new TailBiteOutbreak { PropertyId = PropertyId, PropertyLocationId = StableAId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = t.AddDays(-2), OpenedByRegistrationId = reg.Id, ClosedAt = t.AddDays(-1), ClosedBySiteId = 7 };
         await closed.Create(db);
         await new TailBiteOutbreakLink { OutbreakId = closed.Id, RegistrationLocationId = rows[0] }.Create(db);
@@ -73,8 +73,8 @@ public class TailBiteSnapshotLoaderTests : TailBiteTestBase
         var (_, inside) = await SeedRegistrationAsync(t.AddDays(-3), false, (Pen309Id, 1, 0));
         var (_, atTo) = await SeedRegistrationAsync(t, false, (Pen309Id, 1, 0));
         var (unknownReg, _) = await SeedRegistrationAsync(t.AddDays(-2), false);
-        await new TailBiteRegistrationLocation { RegistrationId = unknownReg.Id, LocationId = Pen310Id, CountUnknown = true }.Create(Db);
-        var gone = await Db.TailBiteLocations.SingleAsync(l => l.Id == Pen501Id);
+        await new TailBiteRegistrationLocation { RegistrationId = unknownReg.Id, PropertyLocationId = Pen310Id, CountUnknown = true }.Create(Db);
+        var gone = await Db.PropertyLocations.SingleAsync(l => l.Id == Pen501Id);
         await gone.Delete(Db);
 
         var snap = await new TailBiteSnapshotLoader(Db).LoadAsync(PropertyId, from, t);
@@ -92,7 +92,7 @@ public class TailBiteSnapshotLoaderTests : TailBiteTestBase
         var (reg, rows) = await SeedRegistrationAsync(t.AddDays(-2), false, (Pen309Id, 2, 0));
         TailBiteOutbreak Outbreak(DateTime? closedAt, int locationId = 0) => new()
         {
-            PropertyId = PropertyId, LocationId = locationId == 0 ? StableAId : locationId, RuleId = RuleId, RuleVersion = 1,
+            PropertyId = PropertyId, PropertyLocationId = locationId == 0 ? StableAId : locationId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = t.AddDays(-2), OpenedByRegistrationId = reg.Id, ClosedAt = closedAt, ClosedBySiteId = closedAt == null ? null : 7
         };
         var open = Outbreak(null); await open.Create(Db);
@@ -114,7 +114,7 @@ public class TailBiteSnapshotLoaderTests : TailBiteTestBase
         await SeedTreeAsync();
         var t = Clock.GetUtcNow().UtcDateTime;
         var (reg, rows) = await SeedRegistrationAsync(t.AddDays(-2), false, (Pen309Id, 2, 0), (Pen310Id, 1, 0));
-        var closed = new TailBiteOutbreak { PropertyId = PropertyId, LocationId = StableAId, RuleId = RuleId, RuleVersion = 1,
+        var closed = new TailBiteOutbreak { PropertyId = PropertyId, PropertyLocationId = StableAId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = t.AddDays(-2), OpenedByRegistrationId = reg.Id, ClosedAt = t.AddDays(-1), ClosedBySiteId = 7 };
         await closed.Create(Db);
         var removedLink = new TailBiteOutbreakLink { OutbreakId = closed.Id, RegistrationLocationId = rows[0] };

@@ -29,7 +29,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
 
     private async Task<int> OpenOutbreakAsync(int? locationId = null)
     {
-        var o = new TailBiteOutbreak { PropertyId = PropertyId, LocationId = locationId ?? StableAId, RuleId = RuleId,
+        var o = new TailBiteOutbreak { PropertyId = PropertyId, PropertyLocationId = locationId ?? StableAId, RuleId = RuleId,
             RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1 };
         await o.Create(BackendConfigurationPnDbContext!);
         return o.Id;
@@ -60,7 +60,9 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
 
     private async Task<TailBiteOutbreak> NewForeignOutbreakAsync()
     {
-        var foreign = new TailBiteOutbreak { PropertyId = PropertyId + 1000, LocationId = 999, RuleId = 1, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1 };
+        // An area of another property: the outbreak's area key is a real FK.
+        var area = await AddTailBiteAreaAsync(BackendConfigurationPnDbContext!, PropertyId + 1000, null, "Fremmed");
+        var foreign = new TailBiteOutbreak { PropertyId = PropertyId + 1000, PropertyLocationId = area.Id, RuleId = 1, RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1 };
         await foreign.Create(BackendConfigurationPnDbContext!);
         return foreign;
     }
@@ -602,7 +604,7 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         var (_, liveRows) = await SeedRegistrationAsync(Now, false, (Pen309Id, 2, 1), (Pen310Id, 3, 0));
         // (RegistrationId, LocationId) is unique: the imported row needs its own registration.
         var (importedReg, _) = await SeedRegistrationAsync(Now, false);
-        var imported = new TailBiteRegistrationLocation { RegistrationId = importedReg.Id, LocationId = Pen309Id,
+        var imported = new TailBiteRegistrationLocation { RegistrationId = importedReg.Id, PropertyLocationId = Pen309Id,
             MinorCount = 4, SevereCount = 2, CountUnknown = true };
         await imported.Create(Db);
         var (_, cancelledRows) = await SeedRegistrationAsync(Now, true, (Pen309Id, 5, 5));
@@ -697,11 +699,10 @@ public class TailBiteOutbreakServiceTests : TailBiteTestBase
         var other = new Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities.Property { Name = "Ejendom Anden" };
         await other.Create(db);
         await new TailBiteProperty { PropertyId = other.Id, Enabled = true, EnabledAt = Now }.Create(db);
-        var root = new TailBiteLocation { PropertyId = other.Id, Name = "Ejendom Anden", QrCode = TailBiteDefaults.NewQrCode() };
-        await root.Create(db);
+        var root = await AddTailBiteAreaAsync(db, other.Id, null, "Ejendom Anden");
         var rule = TailBiteDefaults.DefaultRule(root.Id);
         await rule.Create(db);
-        var outbreak = new TailBiteOutbreak { PropertyId = other.Id, LocationId = root.Id, RuleId = rule.Id,
+        var outbreak = new TailBiteOutbreak { PropertyId = other.Id, PropertyLocationId = root.Id, RuleId = rule.Id,
             RuleVersion = 1, OpenedAt = Now, OpenedByRegistrationId = 1 };
         await outbreak.Create(db);
         await new PropertyWorker { PropertyId = other.Id, WorkerId = managerSiteId, TailBiteManager = true }.Create(db);

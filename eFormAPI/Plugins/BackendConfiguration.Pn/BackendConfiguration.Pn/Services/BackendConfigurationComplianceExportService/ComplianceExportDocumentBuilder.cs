@@ -30,7 +30,7 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationComplianceExportS
 /// container.
 /// </para>
 /// </summary>
-public static class ComplianceExportDocumentBuilder
+public static partial class ComplianceExportDocumentBuilder
 {
     /// <summary>
     /// Oversigt (#1169 §2). Three columns — property name, overdue count,

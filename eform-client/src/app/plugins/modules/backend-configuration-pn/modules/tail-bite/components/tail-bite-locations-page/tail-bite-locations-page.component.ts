@@ -15,20 +15,25 @@ import {MtxSelectModule} from '@ng-matero/extensions/select';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
 import {Observable, Subscription, finalize, forkJoin, tap} from 'rxjs';
-import {OperationResult} from 'src/app/common/models';
+import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {TailBiteLocationTree} from '../../../../models';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {openConfirm, whenRefused} from '../../shared/tail-bite-confirm';
 import {occupancyValidFrom, toDateOnly} from '../../shared/tail-bite-dates';
 import {propertyIdParam} from '../../shared/tail-bite-route';
 import {describeRule} from '../../shared/tail-bite-rule-text';
-import {TailBiteLocationOption, TailBiteTreeRow, buildTreeRows, liveNodes, moveTargets, pathOptions} from '../../shared/tail-bite-tree';
+import {
+  TailBiteLocationOption, TailBiteTreeRow, buildTreeRows, isShared, liveNodes, moveTargets, pathOptions, sharedModuleNames,
+} from '../../shared/tail-bite-tree';
 import {memoize} from '../../shared/tail-bite-memo';
 import {askText} from '../tail-bite-text-dialog/tail-bite-text-dialog.component';
 import {buildQrSheetPdf, qrLabels} from './tail-bite-qr-pdf';
 
 /** The server's limit for one pen range (TailBiteSetupService.MaxPenRange). */
 const MAX_PEN_RANGE = 500;
+
+/** Shown on an area another module also uses: only "Compliance (ny)" › "Områder" renames or deletes it (spec §2). */
+const SHARED_NOTICE = 'Tail biting: The area is also used in {{modules}}. Rename or delete it under Compliance (ny) › Områder.';
 
 /**
  * "Lokationer og QR": the property's location tree with pig counts and the rule each location follows;
@@ -65,6 +70,8 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
   private sub?: Subscription;
   private request?: Subscription;
   private requestSeq = 0;
+  /** The id the last create answered; the next reload selects it only when it is a linked (shared) area. */
+  private createdId: number | null = null;
 
   ngOnInit(): void {
     this.penPrefix = this.translate.instant('Pen');
@@ -85,6 +92,7 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
     this.tree = null;
     this.rows = [];
     this.selectedId = null;
+    this.createdId = null;
     this.checked = new Set();
     this.penFrom = null;
     this.penTo = null;
@@ -112,7 +120,10 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
           this.rows = buildTreeRows(this.tree, rules.model, occupancy.model);
           const ids = new Set(this.rows.map((r) => r.node.id));
           this.checked = new Set([...this.checked].filter((id) => ids.has(id)));
-          const keep = this.rows.find((r) => r.node.id === this.selectedId) ?? this.rows[0];
+          // A create keeps the parent selected, unless it linked an area another module already had.
+          const linked = this.rows.find((r) => r.node.id === this.createdId && isShared(r.node));
+          this.createdId = null;
+          const keep = linked ?? this.rows.find((r) => r.node.id === this.selectedId) ?? this.rows[0];
           if (keep) {
             this.select(keep);
           } else {
@@ -199,6 +210,18 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
 
   // ---------- editing the tree ----------
 
+  /** Another module also uses the row's area: rename and move happen under "Compliance (ny)" › "Områder". */
+  isShared(row: TailBiteTreeRow | null): boolean {
+    return isShared(row?.node);
+  }
+
+  /** The notice for a shared area, or null. */
+  sharedNotice(row: TailBiteTreeRow | null): string | null {
+    return row && this.isShared(row)
+      ? this.translate.instant(SHARED_NOTICE, {modules: sharedModuleNames(row.node, this.translate)})
+      : null;
+  }
+
   /** Labelled with full paths: a "Sektion 1" may exist under several parents. */
   get moveOptions(): TailBiteLocationOption[] {
     return this.moveOptionsOf(this.tree, this.selectedId);
@@ -217,13 +240,13 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
     const row = this.selected;
     if (row) {
       this.askName(this.translate.instant('Add location under {{location}}', {location: row.node.name}), '',
-        (name) => this.service.createLocation(row.node.id, name));
+        (name) => this.service.createLocation(row.node.id, name).pipe(tap((res: OperationDataResult<number>) => this.selectCreated(res))));
     }
   }
 
   rename(): void {
     const row = this.selected;
-    if (row) {
+    if (row && !this.isShared(row)) {
       this.askName(this.translate.instant('Rename location'), row.node.name, (name) => this.service.renameLocation(row.node.id, name));
     }
   }
@@ -231,7 +254,7 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
   move(newParentId: number | null): void {
     const row = this.selected;
     this.moveTarget = null;
-    if (row && newParentId !== null) {
+    if (row && newParentId !== null && !this.isShared(row)) {
       this.run(this.service.moveLocation(row.node.id, newParentId));
     }
   }
@@ -240,10 +263,16 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
     const row = this.selected;
     const parentId = row?.node.parentId ?? null;
     if (!this.busy && row && parentId !== null) {
+      // A shared area is only taken out of Halebid; the other modules keep it. The request is the same.
+      const shared = this.isShared(row);
       openConfirm(this.dialog, this.overlay, {
-        headerText: this.translate.instant('Delete {{location}} and everything under it?', {location: row.node.name}),
+        headerText: shared
+          ? this.translate.instant('Tail biting: Remove the area from Halebid? It stays in {{modules}}.',
+            {modules: sharedModuleNames(row.node, this.translate)})
+          : this.translate.instant('Delete {{location}} and everything under it?', {location: row.node.name}),
         itemLabel: this.translate.instant('Location'), itemName: row.node.name,
-        confirmText: this.translate.instant('Delete location'), confirmId: 'tailBiteDeleteLocationConfirm',
+        confirmText: this.translate.instant(shared ? 'Tail biting: Remove from Halebid' : 'Delete location'),
+        confirmId: 'tailBiteDeleteLocationConfirm',
       }, () => {
         this.busy = true;
         return this.service.deleteLocation(row.node.id).pipe(
@@ -290,6 +319,11 @@ export class TailBiteLocationsPageComponent implements OnInit, OnDestroy {
     if (row && this.pigCountValid) {
       this.run(this.service.setOccupancy(row.node.id, this.pigCount!, occupancyValidFrom(this.validFrom)));
     }
+  }
+
+  /** Remembers the id a create answered: for a name another module already used, it is that area, linked. */
+  private selectCreated(res: OperationDataResult<number>): void {
+    this.createdId = res?.success && typeof res.model === 'number' ? res.model : null;
   }
 
   private askName(title: string, value: string, call: (name: string) => Observable<OperationResult>): void {

@@ -2,6 +2,7 @@ import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatDialog} from '@angular/material/dialog';
 import {MatCard} from '@angular/material/card';
+import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, concatMap, map, of} from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
@@ -18,8 +19,7 @@ import {
 } from '../../models/compliance-planning.models';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
-import {ComplianceLocationsDialogComponent, LocationsDialogData} from '../locations-dialog/locations-dialog.component';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceOwnPointsRowComponent} from '../own-points-row/own-points-row.component';
 import {
   ComplianceStartDialogComponent,
@@ -95,6 +95,8 @@ export class CompliancePlanningPageComponent implements OnInit {
   private service = inject(CompliancePlanningService);
   private propertiesService = inject(BackendConfigurationPnPropertiesService);
   private dialog = inject(MatDialog);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
 
   readonly stateLabels = CONTROL_STATE_LABELS;
   readonly stateBadges = CONTROL_STATE_BADGES;
@@ -117,12 +119,26 @@ export class CompliancePlanningPageComponent implements OnInit {
   error: string | null = null;
 
   ngOnInit(): void {
+    // `?propertyId=` (the way back from "Områder") opens that property; none, or an unknown one, opens the first.
+    const wanted = Number(this.route.snapshot.queryParamMap.get('propertyId'));
     this.propertiesService.getAllPropertiesDictionary().subscribe(result => {
       this.properties = result?.success ? result.model ?? [] : [];
-      if (this.properties.length) {
-        this.onPropertyChange(this.properties[0].id);
+      const property = this.properties.find(p => p.id === wanted) ?? this.properties[0];
+      if (property) {
+        this.onPropertyChange(property.id);
       }
     });
+  }
+
+  /**
+   * The admin picks a property. An address that already names one (`?propertyId=`, written by "Områder") is kept in
+   * step, replacing its history entry, so a refresh opens the picked property; an address without one is left alone.
+   */
+  pickProperty(propertyId: number | string): void {
+    this.onPropertyChange(propertyId);
+    if (this.route.snapshot.queryParamMap.has('propertyId')) {
+      this.router.navigate([], {queryParams: {propertyId: this.propertyId}, replaceUrl: true}).catch(() => false);
+    }
   }
 
   onPropertyChange(propertyId: number | string): void {
@@ -249,18 +265,19 @@ export class CompliancePlanningPageComponent implements OnInit {
     }
   }
 
+  /**
+   * "Områder": the property's places, on the Steder tab of the module's "Områder" page. The property is written to
+   * this page's address first (picking a property only keeps a property already there in step), so Back from
+   * "Områder" returns to it. The second navigation waits for the first: started at once, it would cancel it.
+   */
   openLocations(): void {
-    if (this.propertyId == null) {
+    const propertyId = this.propertyId;
+    if (propertyId == null) {
       return;
     }
-    const data: LocationsDialogData = {propertyId: this.propertyId};
-    this.dialog.open(ComplianceLocationsDialogComponent, {data, minWidth: 560})
-      .afterClosed().subscribe(changed => {
-        // Esc or the backdrop closes with undefined, so only an explicit "nothing changed" skips the reload.
-        if (changed !== false) {
-          this.reload();
-        }
-      });
+    this.router.navigate([], {queryParams: {propertyId}, replaceUrl: true})
+      .catch(() => false)
+      .then(() => this.router.navigate([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId, tab: 'places'}}));
   }
 
   private act(action: ControlPlanningAction, linkIds: number[]): void {

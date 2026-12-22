@@ -42,7 +42,7 @@ public class TailBiteCancelReleaseTests : TailBiteTestBase
     // An open outbreak on Stald A, opened by the first registration given, with each registration's row linked to it.
     private async Task<int> OutbreakBehindAsync(params TailBiteRegistration[] regs)
     {
-        var o = new TailBiteOutbreak { PropertyId = PropertyId, LocationId = StableAId, RuleId = RuleId, RuleVersion = 1,
+        var o = new TailBiteOutbreak { PropertyId = PropertyId, PropertyLocationId = StableAId, RuleId = RuleId, RuleVersion = 1,
             OpenedAt = Now, OpenedByRegistrationId = regs[0].Id };
         await o.Create(Db);
         var regIds = regs.Select(r => r.Id).ToList();
@@ -194,7 +194,7 @@ public class TailBiteCancelReleaseTests : TailBiteTestBase
         Assert.That(outbreaks.Single(o => o.Id == closedId).ClosedAt, Is.Not.Null);
         var reopened = outbreaks.Single(o => o.Id != closedId);
         Assert.That(reopened.ClosedAt, Is.Null);
-        Assert.That(reopened.LocationId, Is.EqualTo(StableAId));
+        Assert.That(reopened.PropertyLocationId, Is.EqualTo(StableAId));
         Assert.That(reopened.RuleVersion, Is.EqualTo(2));
         Assert.That(reopened.OpenedByRegistrationId, Is.EqualTo(b.Id));
         Assert.That(await LiveLinkedRegistrationIdsAsync(reopened.Id), Is.EqualTo(new[] { b.Id, c.Id }));
