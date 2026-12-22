@@ -202,6 +202,21 @@ Every payload is one JSON object with `"v": 1`. Fields that the server does not 
 
 The worker's property assignments or worker tags changed.
 
+### `AdhocChanged` (to adhoc groups only)
+
+```json
+{"v":1,"property_id":"7","task_ids":["101","102"],"kind":"changed"}
+```
+
+- Adhoc tasks only. Sent to the property's adhoc group `adhoc-property-{propertyId}` (web adhoc list) and to
+  each affected worker's adhoc site group `adhoc-site-{sdkSiteId}` (app). eform's `property-{id}` and
+  `site-{id}` groups never receive it, so eform clients never see it.
+- `property_id` and `task_ids` are decimal strings; `kind` is `changed` or `removed`.
+- Ids only, never titles, text or names: refetch with `ListTasksDelta` (app) / `adhoc/index` (web).
+- A connection in several target groups receives the message once.
+- `v` is this message's own version (1). `LiveHubContract.Version` and the `v` of every existing
+  message are unchanged.
+
 ### `Refused` (to one connection, right before the server closes it)
 
 ```json

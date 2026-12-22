@@ -126,6 +126,42 @@ public class LiveNotifierTests
     }
 
     [Test]
+    public async Task AdhocChanged_goes_to_the_web_property_group_and_each_site_group()
+    {
+        Member("c1", 1, LiveHubContract.AdhocPropertyGroup(7));
+        Member("c2", 2, LiveHubContract.AdhocSiteGroup(11));
+        Member("c3", 3, LiveHubContract.AdhocSiteGroup(12));
+        Member("c4", 4, LiveHubContract.PropertyGroup(7));
+        Member("c5", 5, LiveHubContract.SiteGroup(11));
+
+        await _notifier.AdhocChangedAsync(7, [11, 12], [101, 102], AdhocChangeKinds.Changed);
+
+        var sent = SentOf(LiveHubContract.ServerMethods.AdhocChanged);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0].Ids, Is.EquivalentTo(new[] { "c1", "c2", "c3" }));
+        Assert.That(Json(sent[0].Payload), Is.EqualTo(
+            """{"v":1,"property_id":"7","task_ids":["101","102"],"kind":"changed"}"""));
+    }
+
+    [Test]
+    public async Task A_connection_in_two_target_groups_gets_one_message()
+    {
+        Member("c1", 1, LiveHubContract.AdhocPropertyGroup(7));
+        _registry.Joined("c1", LiveHubContract.AdhocSiteGroup(11));
+
+        await _notifier.AdhocChangedAsync(7, [11], [101], AdhocChangeKinds.Changed);
+
+        Assert.That(RecipientsOf(LiveHubContract.ServerMethods.AdhocChanged), Is.EqualTo(new[] { "c1" }));
+    }
+
+    [Test]
+    public void Serialised_payload_is_snake_case()
+    {
+        Assert.That(JsonSerializer.Serialize(new AdhocChangedMessage(1, "7", ["101"], "removed")),
+            Is.EqualTo("""{"v":1,"property_id":"7","task_ids":["101"],"kind":"removed"}"""));
+    }
+
+    [Test]
     public async Task AssignmentsChanged_GoesToTheSiteGroupsMembersOnly()
     {
         Member("c1", 11, LiveHubContract.SiteGroup(11));

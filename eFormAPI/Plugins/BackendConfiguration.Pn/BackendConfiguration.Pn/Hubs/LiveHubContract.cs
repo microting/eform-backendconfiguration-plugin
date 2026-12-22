@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace BackendConfiguration.Pn.Hubs;
@@ -50,6 +51,18 @@ public static class LiveHubContract
 
         /// <summary><c>LeaveProperty(string propertyId)</c>; idempotent, never fails.</summary>
         public const string LeaveProperty = "LeaveProperty";
+
+        /// <summary><c>JoinAdhocProperty(string propertyId)</c>: web adhoc group of a property (rules in docs/live-updates-hub-contract.md).</summary>
+        public const string JoinAdhocProperty = "JoinAdhocProperty";
+
+        /// <summary><c>LeaveAdhocProperty(string propertyId)</c>; idempotent, never fails.</summary>
+        public const string LeaveAdhocProperty = "LeaveAdhocProperty";
+
+        /// <summary><c>JoinAdhocSite(...)</c>: the worker's own adhoc site group.</summary>
+        public const string JoinAdhocSite = "JoinAdhocSite";
+
+        /// <summary><c>LeaveAdhocSite(...)</c>; idempotent, never fails.</summary>
+        public const string LeaveAdhocSite = "LeaveAdhocSite";
     }
 
     /// <summary>Server to client: the methods a client subscribes to (<c>connection.on(...)</c>).</summary>
@@ -60,6 +73,9 @@ public static class LiveHubContract
 
         /// <summary>One <see cref="AssignmentsChangedMessage"/>, sent to the caller's own site group.</summary>
         public const string AssignmentsChanged = "AssignmentsChanged";
+
+        /// <summary>One <see cref="AdhocChangedMessage"/>, sent to adhoc groups only (never to eform's property/site groups).</summary>
+        public const string AdhocChanged = "AdhocChanged";
 
         /// <summary>
         /// One <see cref="RefusedMessage"/>, sent to a connection the server is
@@ -107,6 +123,15 @@ public static class LiveHubContract
 
     /// <summary>The worker's own SDK site group. Joined automatically on connect.</summary>
     public static string SiteGroup(int sdkSiteId) => $"site-{sdkSiteId}";
+
+    /// <summary>What every adhoc property group name starts with.</summary>
+    public const string AdhocPropertyGroupPrefix = "adhoc-property-";
+
+    /// <summary>The property's adhoc group (web adhoc list). Separate from <see cref="PropertyGroup"/>.</summary>
+    public static string AdhocPropertyGroup(int propertyId) => AdhocPropertyGroupPrefix + propertyId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The worker's own adhoc site group (app). Separate from <see cref="SiteGroup"/>.</summary>
+    public static string AdhocSiteGroup(int sdkSiteId) => $"adhoc-site-{sdkSiteId}";
 }
 
 /// <summary>Values of <see cref="TaskChangedMessage.Kind"/>. Clients treat an unknown value as <see cref="Changed"/>.</summary>
@@ -121,6 +146,24 @@ public static class TaskChangeKinds
     /// <summary>Anything in the property may have changed (no key): resync the property.</summary>
     public const string Property = "property";
 }
+
+/// <summary>Values of <see cref="AdhocChangedMessage.Kind"/>.</summary>
+public static class AdhocChangeKinds
+{
+    public const string Changed = "changed";
+    public const string Removed = "removed";
+}
+
+/// <summary>
+/// <c>AdhocChanged</c> payload: ids only. The client refetches (app:
+/// <c>ListTasksDelta</c>, web: <c>adhoc/index</c>). <c>v</c> is this message's
+/// own version, not <see cref="LiveHubContract.Version"/>.
+/// </summary>
+public sealed record AdhocChangedMessage(
+    [property: JsonPropertyName("v")] int V,
+    [property: JsonPropertyName("property_id")] string PropertyId,
+    [property: JsonPropertyName("task_ids")] IReadOnlyList<string> TaskIds,
+    [property: JsonPropertyName("kind")] string Kind);
 
 /// <summary>
 /// <c>TaskChanged</c> payload. The key fields mirror gRPC <c>EventKey</c>
