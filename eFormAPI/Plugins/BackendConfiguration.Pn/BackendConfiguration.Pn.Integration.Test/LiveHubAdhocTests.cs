@@ -4,6 +4,7 @@ using BackendConfiguration.Pn.Hubs;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync;
 using BackendConfiguration.Pn.Services.GrpcServices;
+using BackendConfiguration.Pn.Services.LiveNotifier;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -19,6 +20,7 @@ using Microting.eForm.Infrastructure.Constants;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using BackendConfigurationClaims = Microting.EformBackendConfigurationBase.Infrastructure.Const.BackendConfigurationClaims;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using NSubstitute;
 
@@ -222,6 +224,29 @@ public class LiveHubAdhocTests : TestBaseSetup
     }
 
     [Test]
+    public async Task Worker_login_without_plugin_permission_is_refused_with_enforcement_off()
+    {
+        // Enforcement off makes every web actor Owner; the plugin permission still has to be there.
+        await AdhocTestKit.SetAccessEnforcedAsync(BackendConfigurationPnDbContext!, false);
+        var property = await AdhocTestKit.PropertyWithAsync(BackendConfigurationPnDbContext!, WorkerSite);
+        var hub = await ConnectedAsync("app-worker-token", "w1");
+
+        Assert.That(await CodeOf(hub.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Errors.PropertyNotAvailable));
+        Assert.That(_registry.CountGroups("w1", LiveHubContract.AdhocPropertyGroupPrefix), Is.Zero);
+    }
+
+    [Test]
+    public async Task Access_without_the_plugin_permission_is_refused_even_with_the_adhoc_claim()
+    {
+        var live = await PropertyAsync();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(AdhocActorResolver.AdhocEnableClaim, AuthConsts.ClaimDefaultValue),
+             new Claim(ClaimTypes.Role, EformRole.Admin)], "test"));
+
+        Assert.That(await AdhocAccess().CanJoinAdhocPropertyAsync(new LiveCaller(79, 0), principal, live), Is.False);
+    }
+
+    [Test]
     public async Task Worker_login_is_refused_a_property_outside_its_web_access()
     {
         var property = await PropertyAsync();
@@ -344,6 +369,88 @@ public class LiveHubAdhocTests : TestBaseSetup
     }
 
     // ------------------------------------------------------------------
+    // Revocation of the adhoc groups
+    // ------------------------------------------------------------------
+
+    private LiveNotifier Notifier() =>
+        new(Substitute.For<IHubContext<BackendConfigurationHub>>(), _registry, NullLogger<LiveNotifier>.Instance);
+
+    [Test]
+    public async Task A_removed_secondary_site_leaves_its_adhoc_site_group()
+    {
+        var hub = await ConnectedAsync("two-site-token", "w2");
+        Assert.That(await CodeOf(hub.JoinAdhocSite()), Is.EqualTo(LiveHubContract.Results.Ok));
+
+        await Notifier().RevokeSiteAsync(TwoSiteSecond);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_registry.IsIn("w2", LiveHubContract.AdhocSiteGroup(TwoSiteSecond)), Is.False);
+            Assert.That(_registry.IsIn("w2", LiveHubContract.AdhocSiteGroup(TwoSitePrimary)), Is.True);
+            Assert.That(_contexts["w2"].Aborted, Is.False, "the connection was opened for the other site");
+        });
+    }
+
+    [Test]
+    public async Task A_property_revoked_for_everyone_has_no_adhoc_members()
+    {
+        var property = await PropertyAsync();
+        var web = await ConnectedAsync("adhoc-web-token", "web1");
+        var admin = await ConnectedAsync("admin-web-token", "web2");
+        Assert.That(await CodeOf(web.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Results.Ok));
+        Assert.That(await CodeOf(admin.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Results.Ok));
+
+        await Notifier().RevokePropertyForEveryoneAsync(property);
+
+        Assert.That(_registry.EligibleMembers(LiveHubContract.AdhocPropertyGroup(property)), Is.Empty);
+    }
+
+    [Test]
+    public async Task JoinAdhocSite_racing_a_site_revocation_is_undone_for_that_site()
+    {
+        var hub = await ConnectedAsync("two-site-token", "w2");
+        var notifier = Notifier();
+        _callerSites.GetLiveSiteIdsAsync(TwoSiteUserId).Returns(async _ =>
+        {
+            // The second site is removed after the join read the revocations, before it joins.
+            await notifier.RevokeSiteAsync(TwoSiteSecond);
+            return (IReadOnlyList<int>)[TwoSitePrimary, TwoSiteSecond];
+        });
+
+        Assert.That(await CodeOf(hub.JoinAdhocSite()), Is.EqualTo(LiveHubContract.Results.Ok));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_registry.IsIn("w2", LiveHubContract.AdhocSiteGroup(TwoSiteSecond)), Is.False);
+            Assert.That(_registry.IsIn("w2", LiveHubContract.AdhocSiteGroup(TwoSitePrimary)), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task JoinAdhocProperty_racing_a_property_removal_is_undone()
+    {
+        var property = await PropertyAsync();
+        var hub = await ConnectedAsync("adhoc-web-token", "web1");
+        var notifier = Notifier();
+        var access = Substitute.For<ILiveAdhocPropertyAccess>();
+        access.CanJoinAdhocPropertyAsync(Arg.Any<LiveCaller>(), Arg.Any<ClaimsPrincipal>(), property).Returns(async _ =>
+        {
+            await notifier.RevokePropertyForEveryoneAsync(property);
+            return true;
+        });
+        var racing = new BackendConfigurationHub(_authenticator, new LiveCallerResolver(_users, _sites),
+            new WorkerLivePropertyAccess(new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!)),
+            _registry, NullLogger<BackendConfigurationHub>.Instance,
+            new CalendarLivePropertyAccess(BackendConfigurationPnDbContext!), access, _callerSites)
+        {
+            Context = _contexts["web1"],
+            Clients = hub.Clients,
+        };
+
+        Assert.That(await CodeOf(racing.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Errors.PropertyNotAvailable));
+        Assert.That(_registry.IsIn("web1", LiveHubContract.AdhocPropertyGroup(property)), Is.False);
+    }
+
+    // ------------------------------------------------------------------
     // Shared per-join checks
     // ------------------------------------------------------------------
 
@@ -382,7 +489,7 @@ public class LiveHubAdhocTests : TestBaseSetup
         var own = await AdhocTestKit.PropertyWithAsync(BackendConfigurationPnDbContext!, site);
         var other = await PropertyAsync();
         _callerSites.GetLiveSiteIdsAsync(77).Returns(Task.FromResult<IReadOnlyList<int>>([site]));
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([], "test"));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([PluginClaim], "test"));
         var caller = new LiveCaller(77, 0);
 
         Assert.That(await AdhocAccess().CanJoinAdhocPropertyAsync(caller, principal, own), Is.True);
@@ -395,7 +502,7 @@ public class LiveHubAdhocTests : TestBaseSetup
         var live = await PropertyAsync();
         var removed = await PropertyAsync(Constants.WorkflowStates.Removed);
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(AdhocActorResolver.AdhocEnableClaim, AuthConsts.ClaimDefaultValue)], "test"));
+            [PluginClaim, new Claim(AdhocActorResolver.AdhocEnableClaim, AuthConsts.ClaimDefaultValue)], "test"));
         var caller = new LiveCaller(78, 0);
 
         Assert.That(await AdhocAccess().CanJoinAdhocPropertyAsync(caller, principal, live), Is.True);
@@ -405,6 +512,10 @@ public class LiveHubAdhocTests : TestBaseSetup
     // ------------------------------------------------------------------
     // Fakes (as LiveHubCalendarTests)
     // ------------------------------------------------------------------
+
+    /// <summary>The backend-configuration plugin permission AdhocController's policy requires.</summary>
+    private static readonly Claim PluginClaim =
+        new(BackendConfigurationClaims.AccessBackendConfigurationPlugin, AuthConsts.ClaimDefaultValue);
 
     private static Claim Exp(DateTimeOffset at) =>
         new("exp", at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -452,12 +563,13 @@ public class LiveHubAdhocTests : TestBaseSetup
 
         private static readonly Dictionary<string, Claim[]> Tokens = new()
         {
-            ["worker-token"] = For(WorkerUserId),
-            ["two-site-token"] = For(TwoSiteUserId),
-            ["adhoc-web-token"] = For(AdhocWebUserId,
+            ["worker-token"] = For(WorkerUserId, PluginClaim),
+            ["app-worker-token"] = For(WorkerUserId),
+            ["two-site-token"] = For(TwoSiteUserId, PluginClaim),
+            ["adhoc-web-token"] = For(AdhocWebUserId, PluginClaim,
                 new Claim(AdhocActorResolver.AdhocEnableClaim, AuthConsts.ClaimDefaultValue)),
-            ["admin-web-token"] = For(AdminWebUserId, new Claim(ClaimTypes.Role, EformRole.Admin)),
-            ["plain-web-token"] = For(PlainWebUserId),
+            ["admin-web-token"] = For(AdminWebUserId, PluginClaim, new Claim(ClaimTypes.Role, EformRole.Admin)),
+            ["plain-web-token"] = For(PlainWebUserId, PluginClaim),
         };
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()

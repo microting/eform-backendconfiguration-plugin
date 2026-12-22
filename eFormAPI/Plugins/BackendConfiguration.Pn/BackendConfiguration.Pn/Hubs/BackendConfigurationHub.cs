@@ -232,16 +232,23 @@ public class BackendConfigurationHub(
         if (!caller.IsWorker || registry.SiteOf(Context.ConnectionId) != caller.SdkSiteId)
             return Result(LiveHubContract.Errors.PropertyNotAvailable);
 
+        // Read BEFORE resolving the sites: a site revoked between the lookup and
+        // the add is undone below (as JoinAsync's revoke-race guard).
+        var revocationStamp = registry.AdhocSiteRevocationStamp;
         var sites = (await callerSites.GetLiveSiteIdsAsync(caller.UserId))
             .Append(caller.SdkSiteId).Distinct().Order().ToList();
         // Join the new set before leaving the old one, so no hint is missed in between.
         foreach (var site in sites)
             registry.Joined(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
+        var revoked = sites.Where(site => registry.AdhocSiteRevokedSince(site, revocationStamp)).ToList();
+        foreach (var site in revoked)
+            registry.Left(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
+        sites = sites.Except(revoked).ToList();
         foreach (var site in JoinedAdhocSites().Except(sites))
             registry.Left(Context.ConnectionId, LiveHubContract.AdhocSiteGroup(site));
         Context.Items[AdhocSitesKey] = sites;
 
-        return Result(LiveHubContract.Results.Ok);
+        return Result(sites.Count > 0 ? LiveHubContract.Results.Ok : LiveHubContract.Errors.PropertyNotAvailable);
     }
 
     /// <summary>Leaves every adhoc site group <see cref="JoinAdhocSite"/> joined. Idempotent.</summary>

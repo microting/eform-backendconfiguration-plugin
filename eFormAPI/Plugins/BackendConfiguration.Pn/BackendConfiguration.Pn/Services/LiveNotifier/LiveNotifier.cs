@@ -128,6 +128,9 @@ public class LiveNotifier(
             logger.LogWarning(e, "Live hub: revoking site {SdkSiteId} from {Group} failed", sdkSiteId, group);
         }
 
+        var adhocGroup = LiveHubContract.AdhocPropertyGroup(propertyId);
+        RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocProperty(sdkSiteId, adhocGroup,
+            LiveHubContract.AdhocSiteGroup(sdkSiteId)));
         return Task.CompletedTask;
     }
 
@@ -146,7 +149,24 @@ public class LiveNotifier(
             logger.LogWarning(e, "Live hub: revoking {Group} for everyone failed", group);
         }
 
+        var adhocGroup = LiveHubContract.AdhocPropertyGroup(propertyId);
+        RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocPropertyForEveryone(adhocGroup));
         return Task.CompletedTask;
+    }
+
+    /// <summary>The adhoc half of a revoke, after the eform half: its own log line, never throws.</summary>
+    private void RevokeAdhoc(string group, Func<IReadOnlyList<string>> revoke)
+    {
+        try
+        {
+            var taken = revoke();
+            if (taken.Count > 0)
+                logger.LogInformation("Live hub: took {Count} connection(s) out of {Group}", taken.Count, group);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Live hub: revoking {Group} failed", group);
+        }
     }
 
     public async Task RevokeUserAsync(int userId)
@@ -177,7 +197,12 @@ public class LiveNotifier(
     {
         try
         {
-            await EndAsync(registry.TakeSite(sdkSiteId), LiveHubContract.Errors.Revoked).ConfigureAwait(false);
+            var taken = registry.TakeSite(sdkSiteId);
+            // Other connections whose login has this site as a second one: out of its adhoc group, before
+            // the (awaited) tear-down of the site's own connections.
+            var adhocGroup = LiveHubContract.AdhocSiteGroup(sdkSiteId);
+            RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocSite(sdkSiteId, adhocGroup));
+            await EndAsync(taken, LiveHubContract.Errors.Revoked).ConfigureAwait(false);
         }
         catch (Exception e)
         {

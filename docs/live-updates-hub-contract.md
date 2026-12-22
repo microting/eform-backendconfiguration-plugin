@@ -232,7 +232,11 @@ The worker's property assignments or worker tags changed.
     hub cannot tell a login's web connection from its app one. What decides is the web adhoc
     rule below. An employee may therefore join its own properties and receive their task ids
     (ids only, no content).
-  - The caller needs an adhoc role, read from the connection's token and the database exactly as
+  - First the web adhoc page's own authorization: the backend-configuration plugin permission
+    claim (`AdhocController`'s policy). Without it the join is refused, also with
+    `AdhocAccessEnforced` off (where every web actor would otherwise be Owner), so an app-only
+    worker never joins.
+  - Then the caller needs an adhoc role, read from the connection's token and the database exactly as
     the adhoc REST endpoints read it (admin role or "eForm admins", `adhoc_enable` claim, the
     login's Leder / employee sites), and the property must be one of `adhoc/me`'s
     `property_ids`: every live property for Owner / Web Adhoc, otherwise the Leder's and
@@ -248,13 +252,24 @@ The worker's property assignments or worker tags changed.
   resolver does for gRPC), plus the connection's own site. A login with several sites therefore
   hears of tasks assigned to any of them.
   - Workers only: a web user gets `property_not_available`.
-  - Same expiry and caller checks as `JoinProperty`.
+  - Same expiry and caller checks as `JoinProperty`, and a revoke race guard: a site revoked
+    while the join runs is left again (`property_not_available` when none remains).
   - Calling it again replaces the joined set with the login's current sites.
 - **`LeaveAdhocSite`** leaves every adhoc site group `JoinAdhocSite` joined.
-- Revocation is eform's: when the plugin ends a connection (resign, delete, removed site; see
-  "Client → server") all its groups end with it, adhoc ones included. A site removed from a
-  multi-site login whose connection was opened for another site keeps its `adhoc-site-` group
-  until the next `JoinAdhocSite`, reconnect or token expiry.
+- Revocation covers the adhoc groups too, in the same notifier calls as eform:
+  - a removed or resigned site (`RevokeSite`): its own connections end, and every other
+    connection leaves `adhoc-site-{site}` (a second site of a multi-site login);
+  - a removed assignment (`RevokePropertyAccess(site, property)`): the site's logins leave
+    `adhoc-property-{property}`: the connections opened for that site and those that joined
+    `adhoc-site-{site}`;
+  - a removed property: every connection leaves `adhoc-property-{property}`.
+- The roles of the web join are read from the connection's token, as the REST endpoints read
+  them, for the token's lifetime. A Leder flag or `TaskManagementEnabled` withdrawn later does
+  not end an `adhoc-property-` membership (there is no revocation hook for them) until the
+  connection ends (reconnect or token expiry); hints carry ids only.
+- `adhoc-site-` groups need no per-property revoke: which sites a hint goes to is resolved per
+  change from the current assignments, so a site whose `PropertyWorker` row was removed is no
+  longer addressed for that property's tasks.
 
 ### `Refused` (to one connection, right before the server closes it)
 

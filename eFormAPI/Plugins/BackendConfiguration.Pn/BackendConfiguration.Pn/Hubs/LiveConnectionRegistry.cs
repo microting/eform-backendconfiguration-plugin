@@ -33,6 +33,8 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
     private readonly Dictionary<string, Connection> _connections = new();
     private readonly Dictionary<(int SdkSiteId, int PropertyId), long> _revocations = new();
     private readonly Dictionary<int, long> _propertyRevocations = new();
+    private readonly Dictionary<int, long> _adhocSiteRevokedAt = new();
+    private long _adhocSiteRevocations;
 
     private sealed class Connection(int userId, DateTimeOffset expiresAt, Action abort)
     {
@@ -195,6 +197,78 @@ public class LiveConnectionRegistry(TimeProvider timeProvider)
                 if (c.Groups.Remove(group))
                     taken.Add(id);
         }
+        return taken;
+    }
+
+    /// <summary>
+    /// Adhoc: takes every connection, whatever site it was opened for, out of
+    /// the site's adhoc group (<paramref name="group"/>), and stamps the site
+    /// as revoked for <see cref="AdhocSiteRevokedSince"/>. Covers a second
+    /// site of a multi-site login, whose connection <see cref="TakeSite"/>
+    /// does not end. Returns their ids; the connections stay open.
+    /// </summary>
+    public IReadOnlyList<string> RevokeAdhocSite(int sdkSiteId, string group)
+    {
+        lock (_gate)
+        {
+            _adhocSiteRevokedAt[sdkSiteId] = ++_adhocSiteRevocations;
+            return RemoveFromGroup(group, _ => true);
+        }
+    }
+
+    /// <summary>
+    /// A stamp to read BEFORE a <c>JoinAdhocSite</c> resolves the login's
+    /// sites; after joining, <see cref="AdhocSiteRevokedSince"/> tells which
+    /// of them were revoked in between, so the join undoes those.
+    /// </summary>
+    public long AdhocSiteRevocationStamp
+    {
+        get
+        {
+            lock (_gate)
+                return _adhocSiteRevocations;
+        }
+    }
+
+    public bool AdhocSiteRevokedSince(int sdkSiteId, long stamp)
+    {
+        lock (_gate)
+            return _adhocSiteRevokedAt.TryGetValue(sdkSiteId, out var at) && at > stamp;
+    }
+
+    /// <summary>
+    /// Adhoc: takes the connections of the site's logins out of the property's
+    /// adhoc group (<paramref name="group"/>): those opened for the site, and
+    /// those that joined the site's adhoc group (<paramref name="siteGroup"/>,
+    /// a second site of the login). The registry knows no other link from a
+    /// connection to a site. Counts nothing: call it right after
+    /// <see cref="Revoke"/> for the same site and property, whose count the
+    /// adhoc join's revoke-race guard reads too.
+    /// </summary>
+    public IReadOnlyList<string> RevokeAdhocProperty(int sdkSiteId, string group, string siteGroup)
+    {
+        lock (_gate)
+            return RemoveFromGroup(group, c => c.SdkSiteId == sdkSiteId || c.Groups.Contains(siteGroup));
+    }
+
+    /// <summary>
+    /// Adhoc: takes every connection out of the property's adhoc group (the
+    /// property was removed). Counts nothing: call it right after
+    /// <see cref="RevokePropertyForEveryone"/> for the same property.
+    /// </summary>
+    public IReadOnlyList<string> RevokeAdhocPropertyForEveryone(string group)
+    {
+        lock (_gate)
+            return RemoveFromGroup(group, _ => true);
+    }
+
+    /// <summary>Under <see cref="_gate"/>: removes <paramref name="group"/> from the matching connections.</summary>
+    private List<string> RemoveFromGroup(string group, Func<Connection, bool> match)
+    {
+        var taken = new List<string>();
+        foreach (var (id, c) in _connections)
+            if (match(c) && c.Groups.Remove(group))
+                taken.Add(id);
         return taken;
     }
 
