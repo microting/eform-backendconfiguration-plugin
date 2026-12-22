@@ -228,8 +228,10 @@ The worker's property assignments or worker tags changed.
 
 - **`JoinAdhocProperty` (web adhoc list).** Joins `adhoc-property-{propertyId}`, never eform's
   `property-{id}`.
-  - Web callers only: a connection whose login resolves to an SDK site (a worker) gets
-    `property_not_available`.
+  - Any caller, worker logins included: a Leder on the web is usually also a worker, and the
+    hub cannot tell a login's web connection from its app one. What decides is the web adhoc
+    rule below. An employee may therefore join its own properties and receive their task ids
+    (ids only, no content).
   - The caller needs an adhoc role, read from the connection's token and the database exactly as
     the adhoc REST endpoints read it (admin role or "eForm admins", `adhoc_enable` claim, the
     login's Leder / employee sites), and the property must be one of `adhoc/me`'s

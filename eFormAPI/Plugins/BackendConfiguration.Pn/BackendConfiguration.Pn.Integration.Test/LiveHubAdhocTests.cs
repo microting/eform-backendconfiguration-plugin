@@ -25,8 +25,8 @@ using NSubstitute;
 namespace BackendConfiguration.Pn.Integration.Test;
 
 /// <summary>
-/// Adhoc live sync, phase 1: the adhoc-only joins of the live hub. A web user
-/// with an adhoc role joins <c>adhoc-property-{id}</c> through
+/// Adhoc live sync, phase 1: the adhoc-only joins of the live hub. A caller
+/// with a web adhoc role (worker logins included) joins <c>adhoc-property-{id}</c> through
 /// <c>JoinAdhocProperty</c> (never eform's <c>property-{id}</c>); an app worker
 /// joins <c>adhoc-site-{id}</c> for every live site of its login through
 /// <c>JoinAdhocSite</c>. The hub is called directly with fake caller contexts
@@ -207,9 +207,24 @@ public class LiveHubAdhocTests : TestBaseSetup
     }
 
     [Test]
-    public async Task Worker_cannot_join_adhoc_property()
+    public async Task Leader_with_a_worker_login_joins_adhoc_property()
     {
         var property = await AdhocTestKit.PropertyWithAsync(BackendConfigurationPnDbContext!, WorkerSite);
+        await AdhocTestKit.MakeLeaderAsync(BackendConfigurationPnDbContext!, WorkerSite);
+        var hub = await ConnectedAsync("worker-token", "w1");
+
+        Assert.That(await CodeOf(hub.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Results.Ok));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_registry.IsIn("w1", LiveHubContract.AdhocPropertyGroup(property)), Is.True);
+            Assert.That(_registry.IsIn("w1", LiveHubContract.PropertyGroup(property)), Is.False, "never eform's group");
+        });
+    }
+
+    [Test]
+    public async Task Worker_login_is_refused_a_property_outside_its_web_access()
+    {
+        var property = await PropertyAsync();
         var hub = await ConnectedAsync("worker-token", "w1");
 
         Assert.That(await CodeOf(hub.JoinAdhocProperty(Id(property))), Is.EqualTo(LiveHubContract.Errors.PropertyNotAvailable));

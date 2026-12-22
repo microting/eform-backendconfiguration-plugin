@@ -39,7 +39,7 @@ namespace BackendConfiguration.Pn.Hubs;
 /// </para>
 /// <para>
 /// Adhoc live sync adds adhoc-only groups, never mixed with the eform ones
-/// above: <see cref="JoinAdhocProperty"/> (a web user with an adhoc role, group
+/// above: <see cref="JoinAdhocProperty"/> (a caller with a web adhoc role, group
 /// <c>adhoc-property-{id}</c>) and <see cref="JoinAdhocSite"/> (a worker, group
 /// <c>adhoc-site-{id}</c> for every live site of its login).
 /// </para>
@@ -195,10 +195,11 @@ public class BackendConfigurationHub(
     /// <summary>
     /// Adhoc live sync: joins the property's ADHOC group
     /// (<see cref="LiveHubContract.AdhocPropertyGroup"/>), never eform's
-    /// <c>property-{id}</c>. Web users only (a worker gets the uniform
-    /// refusal; the app joins <see cref="JoinAdhocSite"/>), and only with an
-    /// adhoc role on the property (<see cref="ILiveAdhocPropertyAccess"/>, read
-    /// from the connection's token). Same result codes, per-join checks and
+    /// <c>property-{id}</c>. Any caller, worker logins included (a Leder on
+    /// the web is usually also a worker: one login, so the hub cannot tell its
+    /// web connection from its app one), for whom the web adhoc rule passes
+    /// (<see cref="ILiveAdhocPropertyAccess"/>, read from the connection's
+    /// token). Same result codes, per-join checks and
     /// revoke-race guard as <see cref="JoinProperty"/>; its own cap of
     /// <see cref="LiveHubLimits.MaxPropertyGroupsPerConnection"/> adhoc groups.
     /// </summary>
@@ -256,7 +257,7 @@ public class BackendConfigurationHub(
         Context.Items.TryGetValue(AdhocSitesKey, out var item) && item is IReadOnlyList<int> sites ? sites : [];
 
     private Task<bool> CanJoinAdhocPropertyAsync(LiveCaller caller, int propertyId) =>
-        !caller.IsWorker && Context.Items.TryGetValue(PrincipalKey, out var item) && item is ClaimsPrincipal principal
+        Context.Items.TryGetValue(PrincipalKey, out var item) && item is ClaimsPrincipal principal
             ? adhocAccess.CanJoinAdhocPropertyAsync(caller, principal, propertyId)
             : Task.FromResult(false);
 
