@@ -1,0 +1,640 @@
+{
+  "1 create Stald A": {
+    "AreaRow": [
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#1",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#2",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      }
+    ],
+    "ModuleRow": [
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#1",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#2",
+        "WorkflowState": "created"
+      }
+    ],
+    "AreaVersionRow": [
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyLocationId": "Area#1",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyLocationId": "Area#2",
+        "Version": 1
+      }
+    ]
+  },
+  "2 pen range of 3": {
+    "AreaRow": [
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#1",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#2",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#3",
+        "Kind": "Room",
+        "Name": "Sti 1",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#4",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#5",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 2,
+        "WorkflowState": "created"
+      }
+    ],
+    "ModuleRow": [
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#1",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#2",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#3",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#4",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#5",
+        "WorkflowState": "created"
+      }
+    ],
+    "AreaVersionRow": [
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyLocationId": "Area#1",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyLocationId": "Area#2",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#4",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#5",
+        "Version": 1
+      }
+    ]
+  },
+  "3 rename a pen": {
+    "AreaRow": [
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#1",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#2",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#3",
+        "Kind": "Room",
+        "Name": "Sti 1 omdøbt",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#4",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#5",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 2,
+        "WorkflowState": "created"
+      }
+    ],
+    "ModuleRow": [
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#1",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#2",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#3",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#4",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#5",
+        "WorkflowState": "created"
+      }
+    ],
+    "AreaVersionRow": [
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyLocationId": "Area#1",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyLocationId": "Area#2",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#4",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#5",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1 omdøbt",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 2
+      }
+    ]
+  },
+  "4 move a pen to the root": {
+    "AreaRow": [
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#1",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#2",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#3",
+        "Kind": "Room",
+        "Name": "Sti 1 omdøbt",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#4",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#5",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 2,
+        "WorkflowState": "created"
+      }
+    ],
+    "ModuleRow": [
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#1",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#2",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#3",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#4",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#5",
+        "WorkflowState": "created"
+      }
+    ],
+    "AreaVersionRow": [
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyLocationId": "Area#1",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyLocationId": "Area#2",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#4",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#5",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1 omdøbt",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 2
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": null,
+        "PropertyLocationId": "Area#4",
+        "Version": 2
+      }
+    ]
+  },
+  "5 delete a pen": {
+    "AreaRow": [
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#1",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#2",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#3",
+        "Kind": "Room",
+        "Name": "Sti 1 omdøbt",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 0,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#4",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": null,
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 1,
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "AreaRow",
+        "HasQr": true,
+        "Id": "Area#5",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyId": "PropertyId#1",
+        "SortOrder": 2,
+        "WorkflowState": "removed"
+      }
+    ],
+    "ModuleRow": [
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#1",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#2",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#3",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#4",
+        "WorkflowState": "created"
+      },
+      {
+        "$type": "ModuleRow",
+        "Module": "TailBite",
+        "PropertyLocationId": "Area#5",
+        "WorkflowState": "removed"
+      }
+    ],
+    "AreaVersionRow": [
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "PropertyRoot",
+        "Name": "Staldgården",
+        "ParentId": null,
+        "PropertyLocationId": "Area#1",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Stable",
+        "Name": "Stald A",
+        "ParentId": null,
+        "PropertyLocationId": "Area#2",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#4",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#5",
+        "Version": 1
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 1 omdøbt",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#3",
+        "Version": 2
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 2",
+        "ParentId": null,
+        "PropertyLocationId": "Area#4",
+        "Version": 2
+      },
+      {
+        "$type": "AreaVersionRow",
+        "Kind": "Room",
+        "Name": "Sti 3",
+        "ParentId": "Area#2",
+        "PropertyLocationId": "Area#5",
+        "Version": 2
+      }
+    ]
+  }
+}

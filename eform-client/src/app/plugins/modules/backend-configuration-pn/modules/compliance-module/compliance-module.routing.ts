@@ -1,4 +1,5 @@
 import {Routes} from '@angular/router';
+import {ComplianceAreasPageComponent} from './components/areas-page/areas-page.component';
 import {CompliancePlanningPageComponent} from './components/planning-page/planning-page.component';
 import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
 import {ComplianceSharedCalendarViewerComponent} from './components/shared-calendar-viewer/shared-calendar-viewer.component';
@@ -23,6 +24,7 @@ export const routes: Routes = [
       {path: 'templates/:id', component: ComplianceTemplateEditorComponent},
       {path: 'program', component: ComplianceProgramPageComponent},
       {path: 'planning', component: CompliancePlanningPageComponent},
+      {path: 'areas', component: ComplianceAreasPageComponent},
       {path: 'calendar', component: ComplianceSharedCalendarsPageComponent},
       {path: 'calendar/:propertyId', component: ComplianceSharedCalendarViewerComponent},
       {path: 'status', component: ComplianceStatusPageComponent},

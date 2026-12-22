@@ -1,0 +1,43 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-end gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="complianceAreasTitle">{{ 'Compliance module: Areas' | translate }}</span>
+    </h2>
+    <div class="field">
+      <label for="complianceAreasProperty">{{ 'Property' | translate }}</label>
+      <select id="complianceAreasProperty" [ngModel]="propertyId" (ngModelChange)="onPropertyChange($event)">
+        @for (property of properties; track property.id) {
+          <option [ngValue]="property.id">{{ property.name }}</option>
+        }
+      </select>
+    </div>
+  </div>
+  <app-compliance-module-tabs active="areas" [propertyId]="propertyId"></app-compliance-module-tabs>
+</mat-card>
+
+@if (propertiesFailed) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceAreasPropertiesError">
+    {{ 'Compliance module: Could not load properties' | translate }}
+  </div>
+}
+
+<div class="tabs mb-3" role="tablist" id="complianceAreasTabs" [attr.aria-label]="'Compliance module: Areas' | translate">
+  @for (t of tabs; track t.tab) {
+    <button type="button" role="tab" class="tab" [id]="t.id"
+            aria-controls="complianceAreasTabPanel" [class.tab--active]="tab === t.tab"
+            [attr.aria-selected]="tab === t.tab" (click)="selectTab(t.tab)">
+      {{ t.label | translate }}
+    </button>
+  }
+</div>
+
+<div role="tabpanel" id="complianceAreasTabPanel">
+  @if (tab === 'types') {
+    <app-compliance-area-types-panel></app-compliance-area-types-panel>
+  } @else if (propertyId != null) {
+    <app-compliance-locations-tree [propertyId]="propertyId"></app-compliance-locations-tree>
+  } @else if (propertiesLoaded && !propertiesFailed) {
+    <p class="helper-text" id="complianceAreasNoProperties">{{ 'Compliance module: No properties' | translate }}</p>
+  }
+</div>

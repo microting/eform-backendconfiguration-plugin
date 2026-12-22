@@ -1,7 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {HttpErrorResponse} from '@angular/common/http';
-import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of, throwError} from 'rxjs';
 import {da} from '../../../../i18n/da';
@@ -12,7 +11,7 @@ import {
   PropertyLocationModel,
 } from '../../models/compliance-locations.models';
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
-import {ComplianceLocationsDialogComponent} from './locations-dialog.component';
+import {ComplianceLocationsTreeComponent} from './locations-tree.component';
 
 function place(id: number, kind: PropertyLocationKind, name: string, children: PropertyLocationModel[] = [],
                liveControlCount = 0, parentId: number | null = null): PropertyLocationModel {
@@ -27,13 +26,16 @@ const TREE: PropertyLocationModel[] = [
   place(4, PropertyLocationKind.Outdoor, 'Tank 1'),
 ];
 
-describe('ComplianceLocationsDialogComponent', () => {
-  let fixture: ComponentFixture<ComplianceLocationsDialogComponent>;
+/**
+ * The assertions of the former "Områder" dialog (locations-dialog.component.spec.ts), against the tree it hosted,
+ * with types off (no ComplianceAreaTypesService). The dialog shell (title, "Luk", the mat-dialog-content layout) went
+ * with the dialog: the tree now lives on the "Områder" page.
+ */
+describe('ComplianceLocationsTreeComponent (the former dialog\'s tree)', () => {
+  let fixture: ComponentFixture<ComplianceLocationsTreeComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
-  let dialogRef: {close: ReturnType<typeof vi.fn>};
 
   beforeEach(() => {
-    dialogRef = {close: vi.fn()};
     service = {
       getTree: vi.fn(() => of({success: true, message: '', model: structuredClone(TREE)})),
       create: vi.fn(() => of({success: true, message: '', model: 20})),
@@ -43,12 +45,8 @@ describe('ComplianceLocationsDialogComponent', () => {
       importTanks: vi.fn(() => of({success: true, message: '', model: 1})),
     };
     TestBed.configureTestingModule({
-      imports: [ComplianceLocationsDialogComponent, TranslateModule.forRoot()],
-      providers: [
-        {provide: ComplianceLocationsService, useValue: service},
-        {provide: MatDialogRef, useValue: dialogRef},
-        {provide: MAT_DIALOG_DATA, useValue: {propertyId: 11}},
-      ],
+      imports: [ComplianceLocationsTreeComponent, TranslateModule.forRoot()],
+      providers: [{provide: ComplianceLocationsService, useValue: service}],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', da);
@@ -61,7 +59,8 @@ describe('ComplianceLocationsDialogComponent', () => {
   });
 
   async function render(): Promise<void> {
-    fixture = TestBed.createComponent(ComplianceLocationsDialogComponent);
+    fixture = TestBed.createComponent(ComplianceLocationsTreeComponent);
+    fixture.componentRef.setInput('propertyId', 11);
     detectChanges(fixture);
     await fixture.whenStable();
     detectChanges(fixture);
@@ -87,7 +86,6 @@ describe('ComplianceLocationsDialogComponent', () => {
       await render();
 
       expect(service.getTree).toHaveBeenCalledWith(11);
-      expect(text('#complianceLocationsTitle')).toBe('Områder');
       const rows = Array.from(fixture.nativeElement.querySelectorAll('[data-location-id]')) as HTMLElement[];
       expect(rows.map(r => [r.dataset.depth, r.querySelector('.location-kind')!.textContent!.trim(),
         r.querySelector('.location-name')!.textContent!.trim()])).toEqual([
@@ -134,6 +132,8 @@ describe('ComplianceLocationsDialogComponent', () => {
 
   it('offers the tank names from Hent gyllebeholdere and imports the chosen ones', async () => {
     await render();
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
 
     expect(text('#complianceLocationTanksBtn')).toBe('Hent gyllebeholdere');
     click('#complianceLocationTanksBtn');
@@ -148,19 +148,7 @@ describe('ComplianceLocationsDialogComponent', () => {
     expect(service.importTanks).toHaveBeenCalledWith(11, ['Tank 3']);
     expect(q('#complianceLocationTanks')).toBeNull();
     expect(service.getTree).toHaveBeenCalledTimes(2);
-
-    click('#complianceLocationsCloseBtn');
-    expect(dialogRef.close).toHaveBeenCalledWith(true);
-  });
-
-  // The global `.flex-column` (styles.scss) sets `flex: 1 0 0`; on mat-dialog-content, a scrolling flex item of the
-  // dialog surface, that collapses the body to 0 px (zn shard: an empty dialog). The column lives one level down.
-  it('keeps flex-column off mat-dialog-content, so the body is not collapsed to 0 px', async () => {
-    await render();
-    const content = q<HTMLElement>('[mat-dialog-content]')!;
-    expect(content).not.toBeNull();
-    expect(content.classList.contains('flex-column')).toBe(false);
-    expect(Array.from(content.children).some(child => child.classList.contains('flex-column')), 'the inner column')
-      .toBe(true);
+    // What made the dialog close with true: the host hears that the places changed.
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });

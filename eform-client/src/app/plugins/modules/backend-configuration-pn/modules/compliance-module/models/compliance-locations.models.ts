@@ -27,6 +27,8 @@ export interface PropertyLocationModel {
   kind: PropertyLocationKind;
   name: string;
   sortOrder: number;
+  /** The customer's area type of the area; null when it has none. Absent from older servers. */
+  areaTypeId?: number | null;
   modules: LocationModule[];
   /** The modules the area may be used in (Halebid-only areas included). Absent from older servers. */
   allowedModules?: LocationModule[];
@@ -39,6 +41,10 @@ export interface PropertyLocationCreateModel {
   parentId: number | null;
   kind: PropertyLocationKind;
   name: string;
+  /** The type to create the area from: the server takes its kind and, without modules, its default modules. */
+  areaTypeId?: number;
+  /** Absent: the type's defaults, or without a type the parent's modules (at the top, Compliance). */
+  modules?: LocationModule[];
 }
 
 export interface PropertyLocationUpdateModel {

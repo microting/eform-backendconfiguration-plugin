@@ -1,0 +1,639 @@
+{
+  "1 create Stald 1 at the top": {
+    "Result": {
+      "$type": "Answer",
+      "Message": "Success",
+      "ModelId": "Area#2",
+      "Success": true
+    },
+    "Rows": {
+      "AreaRow": [
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#1",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 0,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": false,
+          "Id": "Area#2",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        }
+      ],
+      "ModuleRow": [
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#1",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaVersionRow": [
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyLocationId": "Area#1",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 1
+        }
+      ]
+    }
+  },
+  "2 create Rum A under it": {
+    "Result": {
+      "$type": "Answer",
+      "Message": "Success",
+      "ModelId": "Area#3",
+      "Success": true
+    },
+    "Rows": {
+      "AreaRow": [
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#1",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 0,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": false,
+          "Id": "Area#2",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": false,
+          "Id": "Area#3",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        }
+      ],
+      "ModuleRow": [
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#1",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaVersionRow": [
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyLocationId": "Area#1",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 1
+        }
+      ]
+    }
+  },
+  "3 same-name link with Compliance and TailBite": {
+    "Result": {
+      "$type": "Answer",
+      "Message": "Success",
+      "ModelId": "Area#2",
+      "Success": true
+    },
+    "Rows": {
+      "AreaRow": [
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#1",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 0,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#2",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": false,
+          "Id": "Area#3",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        }
+      ],
+      "ModuleRow": [
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#1",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaVersionRow": [
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyLocationId": "Area#1",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 2
+        }
+      ]
+    }
+  },
+  "4 rename Rum A": {
+    "Result": {
+      "$type": "Answer",
+      "Message": "Success",
+      "ModelId": 0,
+      "Success": true
+    },
+    "Rows": {
+      "AreaRow": [
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#1",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 0,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#2",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": false,
+          "Id": "Area#3",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "ModuleRow": [
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#1",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaVersionRow": [
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyLocationId": "Area#1",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 2
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 2
+        }
+      ]
+    }
+  },
+  "5 set modules of Rum B": {
+    "Result": {
+      "$type": "Answer",
+      "Message": "Success",
+      "ModelId": 0,
+      "Success": true
+    },
+    "Rows": {
+      "AreaRow": [
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#1",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 0,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#2",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#3",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1,
+          "WorkflowState": "created"
+        }
+      ],
+      "ModuleRow": [
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#1",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "created"
+        }
+      ],
+      "AreaVersionRow": [
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyLocationId": "Area#1",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 2
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 2
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 3
+        }
+      ]
+    }
+  },
+  "6 delete Rum B": {
+    "Result": {
+      "$type": "Answer",
+      "Message": "Success",
+      "ModelId": 0,
+      "Success": true
+    },
+    "Rows": {
+      "AreaRow": [
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#1",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 0,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#2",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1024,
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "AreaRow",
+          "HasQr": true,
+          "Id": "Area#3",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyId": "PropertyId#1",
+          "SortOrder": 1,
+          "WorkflowState": "removed"
+        }
+      ],
+      "ModuleRow": [
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#1",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "Compliance",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "removed"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#2",
+          "WorkflowState": "created"
+        },
+        {
+          "$type": "ModuleRow",
+          "Module": "TailBite",
+          "PropertyLocationId": "Area#3",
+          "WorkflowState": "removed"
+        }
+      ],
+      "AreaVersionRow": [
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "PropertyRoot",
+          "Name": "Områdegården",
+          "ParentId": null,
+          "PropertyLocationId": "Area#1",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum A",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 1
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Stable",
+          "Name": "Stald 1",
+          "ParentId": null,
+          "PropertyLocationId": "Area#2",
+          "Version": 2
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 2
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 3
+        },
+        {
+          "$type": "AreaVersionRow",
+          "Kind": "Room",
+          "Name": "Rum B",
+          "ParentId": "Area#2",
+          "PropertyLocationId": "Area#3",
+          "Version": 4
+        }
+      ]
+    }
+  }
+}
