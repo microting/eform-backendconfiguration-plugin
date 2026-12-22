@@ -1,6 +1,6 @@
 <nav class="tabs" id="complianceModuleTabs" [attr.aria-label]="'Compliance module: Compliance (new)' | translate">
   @for (t of tabs; track t.tab) {
-    <a class="tab" [id]="'complianceModuleTab-' + t.tab" [href]="url(t.tab)" [class.tab--active]="active === t.tab"
+    <a class="tab" [id]="'complianceModuleTab-' + t.tab" [href]="href(t.tab)" [class.tab--active]="active === t.tab"
        [attr.aria-current]="active === t.tab ? 'page' : null" (click)="open($event, t.tab)">
       {{ t.label | translate }}
     </a>

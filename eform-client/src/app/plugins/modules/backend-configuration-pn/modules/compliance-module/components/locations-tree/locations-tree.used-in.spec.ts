@@ -1,6 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {Subject, of, throwError} from 'rxjs';
 import {da} from '../../../../i18n/da';
@@ -11,7 +10,7 @@ import {
   PropertyLocationModel,
 } from '../../models/compliance-locations.models';
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
-import {ComplianceLocationsDialogComponent} from './locations-dialog.component';
+import {ComplianceLocationsTreeComponent} from './locations-tree.component';
 
 const C = LocationModule.Compliance;
 const T = LocationModule.TailBite;
@@ -21,8 +20,9 @@ function area(id: number, name: string, modules: LocationModule[], allowedModule
   return {id, parentId: null, kind, name, sortOrder: id, modules, allowedModules, liveControlCount: 0, children};
 }
 
-describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
-  let fixture: ComponentFixture<ComplianceLocationsDialogComponent>;
+/** "Bruges i" of the former "Områder" dialog (locations-dialog.used-in.spec.ts), against the tree, types off. */
+describe('ComplianceLocationsTreeComponent "Bruges i"', () => {
+  let fixture: ComponentFixture<ComplianceLocationsTreeComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let tree: PropertyLocationModel[];
 
@@ -37,12 +37,8 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
       setModules: vi.fn(() => of({success: true, message: ''})),
     };
     TestBed.configureTestingModule({
-      imports: [ComplianceLocationsDialogComponent, TranslateModule.forRoot()],
-      providers: [
-        {provide: ComplianceLocationsService, useValue: service},
-        {provide: MatDialogRef, useValue: {close: vi.fn()}},
-        {provide: MAT_DIALOG_DATA, useValue: {propertyId: 11}},
-      ],
+      imports: [ComplianceLocationsTreeComponent, TranslateModule.forRoot()],
+      providers: [{provide: ComplianceLocationsService, useValue: service}],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', da);
@@ -55,7 +51,8 @@ describe('ComplianceLocationsDialogComponent "Bruges i"', () => {
   });
 
   async function render(): Promise<void> {
-    fixture = TestBed.createComponent(ComplianceLocationsDialogComponent);
+    fixture = TestBed.createComponent(ComplianceLocationsTreeComponent);
+    fixture.componentRef.setInput('propertyId', 11);
     detectChanges(fixture);
     await fixture.whenStable();
     detectChanges(fixture);
