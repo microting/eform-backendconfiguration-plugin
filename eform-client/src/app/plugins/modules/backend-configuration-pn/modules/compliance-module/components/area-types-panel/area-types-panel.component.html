@@ -48,6 +48,7 @@
                       @for (color of palette; track color; let i = $index) {
                         <button type="button" class="chip" [id]="'complianceAreaTypeColor-' + type.id + '-' + i"
                                 [class.chip-selected]="type.color === color" [style.background]="color"
+                                [style.box-shadow]="type.color === color ? selectedColorRing : null"
                                 [attr.aria-label]="('Compliance module: Colour' | translate) + ' ' + color"
                                 [attr.aria-pressed]="type.color === color" [disabled]="busy"
                                 (click)="setColor(type, color)">&nbsp;</button>

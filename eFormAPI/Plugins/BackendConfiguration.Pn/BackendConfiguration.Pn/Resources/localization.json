@@ -13547,6 +13547,37 @@
     }
   },
   {
+    "Key": "ComplianceLocationChangedMeanwhile",
+    "LocalizedValue": {
+      "da": "Der er kommet et område under stedet imens. Genindlæs siden, og prøv igen.",
+      "de": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "en-US": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "uk-UA": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "pl-PL": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "no-NO": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "sv-SE": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "es-ES": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "fr-FR": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "it-IT": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "nl-NL": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "pt-BR": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "pt-PT": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "fi-FI": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "et-ET": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "lv-LV": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "lt-LT": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "ro-RO": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "hr-HR": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "sl-SL": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "cs-CZ": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "sk-SK": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "hu-HU": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "bg-BG": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "el-GR": "An area was added below the place meanwhile. Refresh the page and try again.",
+      "is-IS": "An area was added below the place meanwhile. Refresh the page and try again."
+    }
+  },
+  {
     "Key": "SharedLocationModuleNotAllowed",
     "LocalizedValue": {
       "da": "Modulet kan ikke vælges for dette område.",
@@ -14102,6 +14133,37 @@
       "bg-BG": "{0} is not used in the parent area and was not chosen",
       "el-GR": "{0} is not used in the parent area and was not chosen",
       "is-IS": "{0} is not used in the parent area and was not chosen"
+    }
+  },
+  {
+    "Key": "AreaTypeDefaultNotForKind",
+    "LocalizedValue": {
+      "da": "{0} kan ikke bruges på denne slags område og blev ikke valgt",
+      "de": "{0} cannot be used on this kind of area and was not chosen",
+      "en-US": "{0} cannot be used on this kind of area and was not chosen",
+      "uk-UA": "{0} cannot be used on this kind of area and was not chosen",
+      "pl-PL": "{0} cannot be used on this kind of area and was not chosen",
+      "no-NO": "{0} cannot be used on this kind of area and was not chosen",
+      "sv-SE": "{0} cannot be used on this kind of area and was not chosen",
+      "es-ES": "{0} cannot be used on this kind of area and was not chosen",
+      "fr-FR": "{0} cannot be used on this kind of area and was not chosen",
+      "it-IT": "{0} cannot be used on this kind of area and was not chosen",
+      "nl-NL": "{0} cannot be used on this kind of area and was not chosen",
+      "pt-BR": "{0} cannot be used on this kind of area and was not chosen",
+      "pt-PT": "{0} cannot be used on this kind of area and was not chosen",
+      "fi-FI": "{0} cannot be used on this kind of area and was not chosen",
+      "et-ET": "{0} cannot be used on this kind of area and was not chosen",
+      "lv-LV": "{0} cannot be used on this kind of area and was not chosen",
+      "lt-LT": "{0} cannot be used on this kind of area and was not chosen",
+      "ro-RO": "{0} cannot be used on this kind of area and was not chosen",
+      "hr-HR": "{0} cannot be used on this kind of area and was not chosen",
+      "sl-SL": "{0} cannot be used on this kind of area and was not chosen",
+      "cs-CZ": "{0} cannot be used on this kind of area and was not chosen",
+      "sk-SK": "{0} cannot be used on this kind of area and was not chosen",
+      "hu-HU": "{0} cannot be used on this kind of area and was not chosen",
+      "bg-BG": "{0} cannot be used on this kind of area and was not chosen",
+      "el-GR": "{0} cannot be used on this kind of area and was not chosen",
+      "is-IS": "{0} cannot be used on this kind of area and was not chosen"
     }
   },
   {

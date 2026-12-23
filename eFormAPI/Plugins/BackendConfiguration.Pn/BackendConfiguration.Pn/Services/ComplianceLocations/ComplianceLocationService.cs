@@ -141,8 +141,18 @@ public sealed class ComplianceLocationService(
             }
         }
 
-        await InTransactionAsync(
-            () => SharedAreaStore.SoftDeleteAsync(dbContext, subtree, LocationModule.Compliance, ct), ct).ConfigureAwait(false);
+        await InTransactionAsync(async () =>
+        {
+            // Read again: an area added below meanwhile is not in the list the delete judges "nothing below" by, so
+            // it could be left live under a removed place.
+            var now = await SharedAreaStore.SubtreeAsync(dbContext, place.PropertyId, place.Id, ct).ConfigureAwait(false);
+            if (now.Except(subtree).Any())
+            {
+                throw ComplianceRequestException.Conflict(ComplianceLocationErrors.ChangedMeanwhile);
+            }
+
+            await SharedAreaStore.SoftDeleteAsync(dbContext, subtree, LocationModule.Compliance, ct).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
         return new OperationResult(true);
     }
 

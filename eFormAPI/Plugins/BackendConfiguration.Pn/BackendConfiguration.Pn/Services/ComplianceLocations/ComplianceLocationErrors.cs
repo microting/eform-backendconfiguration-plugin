@@ -12,4 +12,5 @@ public static class ComplianceLocationErrors
     public const string ParentInvalid = "ComplianceLocationParentInvalid";
     public const string HasLiveControls = "ComplianceLocationHasLiveControls";
     public const string TankNotOffered = "ComplianceLocationTankNotOffered";
+    public const string ChangedMeanwhile = "ComplianceLocationChangedMeanwhile";
 }

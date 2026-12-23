@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
-import {Subject, of} from 'rxjs';
+import {Subject, of, throwError} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {AreaTypeModel} from '../../models/compliance-area-types.models';
@@ -285,4 +285,145 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     click('#complianceAreaTypeClose-3');
     expect(service.close).toHaveBeenCalledTimes(1);
   });
+
+  it('marks the chosen colour with a ring, which the chip\'s own background cannot hide', async () => {
+    await render();
+
+    const ringed = all('[id^="complianceAreaTypeColor-2-"]').filter(c => c.style.boxShadow !== '').map(c => c.id);
+    expect(ringed).toEqual(['complianceAreaTypeColor-2-1']);
+    expect(all('[id^="complianceAreaTypeColor-1-"]').filter(c => c.style.boxShadow !== '')).toEqual([]);
+  });
+
+  it('sends a rename made while another change is on its way once that change is over, and keeps what was typed',
+    async () => {
+      const pending = new Subject<{success: boolean; message: string}>();
+      service.close.mockReturnValueOnce(pending);
+      await render();
+
+      click('#complianceAreaTypeClose-1');
+      const input = q<HTMLInputElement>('#complianceAreaTypeName-3')!;
+      expect(input.disabled).toBe(false);
+      input.value = 'Klimarum 2';
+      input.dispatchEvent(new Event('blur'));
+      detectChanges(fixture);
+      expect(service.update).not.toHaveBeenCalled();
+      expect(input.value).toBe('Klimarum 2');
+
+      pending.next({success: true, message: ''});
+      pending.complete();
+      detectChanges(fixture);
+      expect(service.update).toHaveBeenCalledWith(3, {name: 'Klimarum 2', color: null, modules: [C], sortOrder: 1});
+      expect(q<HTMLInputElement>('#complianceAreaTypeName-3')!.value).toBe('Klimarum 2');
+    });
+
+  it('keeps the controls enabled while a rename saved on blur runs, and sends the click that followed it after it',
+    async () => {
+      const pending = new Subject<{success: boolean; message: string}>();
+      service.update.mockReturnValueOnce(pending);
+      await render();
+
+      q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Klimarum 2';
+      q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
+      detectChanges(fixture);
+      expect(service.update).toHaveBeenCalledTimes(1);
+      expect(q<HTMLButtonElement>('#complianceAreaTypeClose-3')!.disabled).toBe(false);
+      expect(q<HTMLInputElement>(`#complianceAreaTypeModule-2-${T}`)!.disabled).toBe(false);
+
+      click('#complianceAreaTypeClose-3');
+      click(`#complianceAreaTypeModule-2-${T}`);
+      expect(service.close).not.toHaveBeenCalled();
+      expect(service.update).toHaveBeenCalledTimes(1);
+
+      pending.next({success: true, message: ''});
+      pending.complete();
+      detectChanges(fixture);
+      expect(service.close).toHaveBeenCalledWith(3);
+      expect(service.update).toHaveBeenCalledTimes(2);
+      expect(service.update).toHaveBeenLastCalledWith(2, {name: 'Farestald', color: '#5ba8ff', modules: [C, T], sortOrder: 1});
+      expect(service.close.mock.invocationCallOrder[0]).toBeLessThan(service.update.mock.invocationCallOrder[1]);
+    });
+
+  it('sends the saved name with a later change when the list could not be read again after the rename', async () => {
+    await render();
+
+    service.list.mockReturnValueOnce(throwError(() => new Error('network')));
+    q<HTMLInputElement>('#complianceAreaTypeName-2')!.value = 'Farestald 2';
+    key('#complianceAreaTypeName-2', 'Enter');
+    expect(service.update).toHaveBeenCalledWith(2, {name: 'Farestald 2', color: '#5ba8ff', modules: [C], sortOrder: 1});
+    expect(service.list).toHaveBeenCalledTimes(2);
+
+    click('#complianceAreaTypeColor-2-0');
+    expect(service.update).toHaveBeenLastCalledWith(2, {name: 'Farestald 2', color: '#d04d4d', modules: [C], sortOrder: 1});
+  });
+
+  it('sends one PUT for a rename on Enter followed by blur before the PUT answers', async () => {
+    const pending = new Subject<{success: boolean; message: string}>();
+    service.update.mockReturnValueOnce(pending);
+    await render();
+
+    q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Klimarum 2';
+    key('#complianceAreaTypeName-3', 'Enter');
+    q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
+    detectChanges(fixture);
+
+    types[2].name = 'Klimarum 2';
+    pending.next({success: true, message: ''});
+    pending.complete();
+    detectChanges(fixture);
+    q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
+    detectChanges(fixture);
+    expect(service.update).toHaveBeenCalledTimes(1);
+    expect(service.update).toHaveBeenCalledWith(3, {name: 'Klimarum 2', color: null, modules: [C], sortOrder: 1});
+  });
+
+  it('queues a double click on "Slet" once, and passes over a queued rename the type already has when it is sent',
+    async () => {
+      const pending = new Subject<{success: boolean; message: string}>();
+      service.update.mockReturnValueOnce(pending);
+      await render();
+
+      q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Klimarum 2';
+      q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
+      detectChanges(fixture);
+      click('#complianceAreaTypeDelete-5');
+      click('#complianceAreaTypeDelete-5');
+      // The same name again, after another change: queued, but the first rename has saved it by the time it is sent.
+      q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
+      detectChanges(fixture);
+
+      types[2].name = 'Klimarum 2';
+      pending.next({success: true, message: ''});
+      pending.complete();
+      detectChanges(fixture);
+      expect(service.delete).toHaveBeenCalledTimes(1);
+      expect(service.delete).toHaveBeenCalledWith(5);
+      expect(service.update).toHaveBeenCalledTimes(1);
+    });
+
+  it('keeps the running change\'s refusal shown while the next change waits, and clears it when that one starts',
+    async () => {
+      const pending = new Subject<{success: boolean; message: string}>();
+      const next = new Subject<{success: boolean; message: string}>();
+      service.update.mockReturnValueOnce(pending);
+      service.close.mockReturnValueOnce(next);
+      await render();
+
+      q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Farestald';
+      q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
+      detectChanges(fixture);
+      click('#complianceAreaTypeClose-5');
+      expect(q('#complianceAreaTypesError')).toBeNull();
+
+      pending.next({success: false, message: DUPLICATE});
+      pending.complete();
+      detectChanges(fixture);
+      // The refusal came in, the list was read, and the close has started: the banner is cleared for it.
+      expect(service.close).toHaveBeenCalledWith(5);
+      expect(q('#complianceAreaTypesError')).toBeNull();
+
+      next.next({success: false, message: DUPLICATE});
+      next.complete();
+      detectChanges(fixture);
+      expect(text('#complianceAreaTypesError')).toBe(DUPLICATE);
+    });
 });

@@ -157,8 +157,8 @@ public sealed class AreaTypeService(
     }
 
     /// <summary>
-    /// Refused while a live area (the root aside) has the type: close it instead. Removed areas do not block. The
-    /// removed type frees its name.
+    /// Refused while a live area (the root aside) of a live property has the type: close it instead. Removed areas, and
+    /// areas of removed properties, do not block (as the list's count). The removed type frees its name.
     /// </summary>
     public async Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default)
     {
@@ -167,7 +167,10 @@ public sealed class AreaTypeService(
             // Locked before the in-use check, so a create or a type pick that saw the type live commits first and
             // is counted, or waits and then finds the type removed.
             var type = await LockLiveTypeAsync(id, ct).ConfigureAwait(false);
-            if (await LiveAreas().AnyAsync(x => x.AreaTypeId == id, ct).ConfigureAwait(false))
+            // The list's filter: an area on a deleted property is not counted there, so it does not block here.
+            if (await LiveAreas().AnyAsync(x => x.AreaTypeId == id
+                                                && db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed),
+                    ct).ConfigureAwait(false))
             {
                 throw ComplianceRequestException.BadRequest(AreaTypeErrors.InUse);
             }
@@ -202,7 +205,12 @@ public sealed class AreaTypeService(
     /// <summary>"Halebid er ikke slået til på ejendommen og blev ikke valgt", one sentence per skip in enum order; "" for none.</summary>
     internal string DescribeSkipped(IReadOnlyList<SkippedDefault> skipped) =>
         string.Join(". ", skipped.OrderBy(x => x.Module).Select(x => localization.GetString(
-            x.Reason == DefaultSkip.NotOnProperty ? AreaTypeErrors.DefaultNotOnProperty : AreaTypeErrors.DefaultNotOnParent,
+            x.Reason switch
+            {
+                DefaultSkip.NotOnProperty => AreaTypeErrors.DefaultNotOnProperty,
+                DefaultSkip.NotForKind => AreaTypeErrors.DefaultNotForKind,
+                _ => AreaTypeErrors.DefaultNotOnParent
+            },
             TailBiteSharedAreaException.ModuleName(x.Module))));
 
     // ------------------------------------------------------------------ helpers

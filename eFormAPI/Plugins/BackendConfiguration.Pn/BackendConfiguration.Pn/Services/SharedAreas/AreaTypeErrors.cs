@@ -18,4 +18,7 @@ public static class AreaTypeErrors
 
     /// <summary>A note, not a refusal: a default the parent area does not use; "{0}" is the module's name.</summary>
     public const string DefaultNotOnParent = "AreaTypeDefaultNotOnParent";
+
+    /// <summary>A note, not a refusal: a requested module the type's kind may not carry; "{0}" is the module's name.</summary>
+    public const string DefaultNotForKind = "AreaTypeDefaultNotForKind";
 }
