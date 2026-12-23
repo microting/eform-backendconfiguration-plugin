@@ -41,6 +41,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.eForm.Dto;
 using Microting.eForm.Helpers;
+using Microting.eForm.Infrastructure;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -237,8 +238,9 @@ public class BackendConfigurationReportService(
 
                     }
 
-                    var fields = await core.Advanced_TemplateFieldReadAll(
-                        checkList.Id, language);
+                    var fields = await core.Advanced_TemplateFieldReadAll(checkList.Id, language);
+                    fields = await WithAnsweredRemovedFields(sdkDbContext, fields, checkList.Id,
+                        groupedCase.cases.Select(x => x.MicrotingSdkCaseId).ToList(), excludedFieldTypes, language);
 
                     foreach (var fieldDto in fields)
                     {
@@ -610,6 +612,108 @@ public class BackendConfigurationReportService(
         fieldType is Constants.FieldTypes.Picture or Constants.FieldTypes.SaveButton
             or Constants.FieldTypes.Signature or Constants.FieldTypes.None or Constants.FieldTypes.FieldGroup;
 
+    /// <summary>
+    /// The form's fields plus each field removed from the form that one of the cases has a non-empty answer
+    /// in, placed among its siblings by DisplayIndex: an answer given before the field was removed keeps its
+    /// column. A removed field of an excluded type gets no column, so it is not added either.
+    /// </summary>
+    private static async Task<List<FieldDto>> WithAnsweredRemovedFields(MicrotingDbContext sdkDbContext,
+        List<FieldDto> fields, int checkListId, List<int> caseIds, List<string> excludedFieldTypes,
+        Language language)
+    {
+        if (caseIds.Count == 0)
+        {
+            return fields;
+        }
+
+        var checkListIds = new List<int?> { checkListId };
+        var levelIds = new List<int?> { checkListId };
+        while (levelIds.Count > 0)
+        {
+            levelIds = await sdkDbContext.CheckLists.Where(x => levelIds.Contains(x.ParentId))
+                .Select(x => (int?)x.Id).ToListAsync();
+            checkListIds.AddRange(levelIds);
+        }
+
+        // The SDK reads the children of a live field group whatever their state, so a removed child can be
+        // among the shown fields already.
+        var shownFieldIds = fields.Select(x => x.Id).ToList();
+        var removedFieldIds = await sdkDbContext.Fields
+            .Where(x => checkListIds.Contains(x.CheckListId) && x.WorkflowState == Constants.WorkflowStates.Removed
+                        && !shownFieldIds.Contains(x.Id))
+            .Select(x => (int?)x.Id)
+            .ToListAsync();
+        if (removedFieldIds.Count == 0)
+        {
+            return fields;
+        }
+
+        // FieldId leads: FieldValues has no index on CaseId (#1160).
+        var answeredFieldIds = await sdkDbContext.FieldValues
+            .Where(x => removedFieldIds.Contains(x.FieldId) && caseIds.Contains(x.CaseId!.Value)
+                        && x.WorkflowState != Constants.WorkflowStates.Removed
+                        && x.Value != null && x.Value != "")
+            .Select(x => x.FieldId!.Value)
+            .Distinct()
+            .ToListAsync();
+        var answeredFields = await sdkDbContext.Fields.Include(x => x.FieldType)
+            .Where(x => answeredFieldIds.Contains(x.Id) && !excludedFieldTypes.Contains(x.FieldType.Type))
+            .OrderBy(x => x.DisplayIndex).ThenBy(x => x.Id)
+            .ToListAsync();
+        if (answeredFields.Count == 0)
+        {
+            return fields;
+        }
+
+        var places = await sdkDbContext.Fields.Where(x => shownFieldIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => (x.ParentFieldId, x.DisplayIndex));
+        var result = fields.ToList();
+        foreach (var field in answeredFields)
+        {
+            var translation = await sdkDbContext.FieldTranslations.Where(x => x.FieldId == field.Id)
+                .OrderBy(x => x.LanguageId == language.Id ? 0 : 1).FirstOrDefaultAsync();
+            var fieldDto = new FieldDto(field.Id, translation?.Text, translation?.Description,
+                field.FieldTypeId!.Value, field.FieldType.Type, field.CheckListId!.Value);
+
+            bool IsSibling(FieldDto x) =>
+                x.CheckListId == fieldDto.CheckListId && places[x.Id].ParentFieldId == field.ParentFieldId;
+
+            int at;
+            var before = result.FindLastIndex(x => IsSibling(x) && places[x.Id].DisplayIndex <= field.DisplayIndex);
+            if (before >= 0)
+            {
+                // past the children of a field group
+                at = before + 1;
+                while (at < result.Count && places[result[at].Id].ParentFieldId == result[before].Id)
+                {
+                    at++;
+                }
+            }
+            else
+            {
+                var firstSibling = result.FindIndex(IsSibling);
+                var lastOfCheckList = result.FindLastIndex(x => x.CheckListId == fieldDto.CheckListId);
+                if (firstSibling >= 0)
+                {
+                    at = firstSibling;
+                }
+                else if (lastOfCheckList >= 0)
+                {
+                    at = lastOfCheckList + 1;
+                }
+                else
+                {
+                    at = result.Count;
+                }
+            }
+
+            result.Insert(at, fieldDto);
+            places[field.Id] = (field.ParentFieldId, field.DisplayIndex);
+        }
+
+        return result;
+    }
+
     public async Task<OperationDataResult<List<ReportEformModel>>> GenerateReportV2(GenerateReportModel model,
         bool isDocx)
     {
@@ -730,8 +834,10 @@ public class BackendConfigurationReportService(
                         CheckListName = checkListTranslation
                     };
 
-                    var fields = await core.Advanced_TemplateFieldReadAll(
-                        checkList.Id, language);
+                    var fields = await core.Advanced_TemplateFieldReadAll(checkList.Id, language);
+                    fields = await WithAnsweredRemovedFields(sdkDbContext, fields, checkList.Id,
+                        eformIdAndCases.cases.Select(x => x.MicrotingSdkCaseId).ToList(), excludedFieldTypes,
+                        language);
 
                     foreach (var fieldDto in fields.Where(fieldDto => !excludedFieldTypes.Contains(fieldDto.FieldType)))
                     {
