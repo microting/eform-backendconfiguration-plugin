@@ -297,6 +297,37 @@ public class SharedLocationTypeTests : AreaTypesTestBase
         Assert.That(chosen.Message, Is.EqualTo(""));
     }
 
+    [Test]
+    public async Task CreateFromType_ExplicitModules_KindForbids_SkippedAndNamedForKind()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var room = await TypeAsync("Mælkerum", PropertyLocationKind.Room, C);
+        var outdoor = await TypeAsync("Gyllebeholder", PropertyLocationKind.Outdoor, C);
+
+        var withCompliance = await CreateAsync(new SharedLocationCreateModel
+        {
+            Name = "Rum", AreaTypeId = room, Modules = [C, T]
+        });
+        Assert.That(await LiveModulesAsync(withCompliance.Model), Is.EqualTo(new[] { C }),
+            "Halebid is not a module a room type may carry, so a room from the type does not get it");
+        Assert.That((await StoredAsync(withCompliance.Model)).QrCode, Is.Null, "no Halebid row, so no QR code");
+        Assert.That(withCompliance.Message, Is.EqualTo($"{AreaTypeErrors.DefaultNotForKind}(Halebid)"));
+
+        var onlyHalebid = await CreateAsync(new SharedLocationCreateModel
+        {
+            Name = "Gylle", AreaTypeId = outdoor, Modules = [T]
+        });
+        Assert.That(await LiveModulesAsync(onlyHalebid.Model), Is.EqualTo(new[] { C }), "6a's default");
+        Assert.That(onlyHalebid.Message, Is.EqualTo($"{AreaTypeErrors.DefaultNotForKind}(Halebid)"));
+        Assert.That(await HalebidAreaIdsAsync(), Does.Not.Contain(withCompliance.Model).And.Not.Contain(onlyHalebid.Model));
+    }
+
+    private async Task<List<int>> HalebidAreaIdsAsync()
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        return await TailBiteAreas.Query(db).Where(x => x.PropertyId == PropertyId).Select(x => x.Id).ToListAsync();
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task CreateFromType_ExplicitEmptyModules_RefusedNeedsModule(bool halebid)

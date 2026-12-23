@@ -738,6 +738,81 @@ public class SharedLocationServiceTests : SharedAreasTestBase
         Assert.That(Flatten(await TreeAsync()), Is.Empty);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Delete_ControlLinkedBelowMeanwhile_409_NoLiveControlOnARemovedArea(bool halebid)
+    {
+        if (halebid)
+        {
+            await SeedHalebidPropertyAsync(PropertyId);
+        }
+
+        var stable = await AreaAsync(null, "Stald", PropertyLocationKind.Stable, C);
+        await SeedLinkAsync(stable);
+        int? child = null;
+        var calls = new List<int>();
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        // The close runs between the delete's two reads: a child with a control, made there once, is what a
+        // concurrent "Områder" create and a rollout do.
+        CloseLinksAtLocation close = async areaId =>
+        {
+            calls.Add(areaId);
+            await using (var closing = CreateFreshBackendConfigurationDbContext())
+            {
+                await closing.ControlTaskLinks.Where(x => x.PropertyLocationId == areaId)
+                    .ExecuteUpdateAsync(x => x.SetProperty(l => l.State, ControlState.Closed));
+            }
+
+            if (child is null)
+            {
+                child = await AreaAsync(stable, "Nyt rum", PropertyLocationKind.Room, C);
+                await SeedLinkAsync(child.Value);
+            }
+
+            return [areaId];
+        };
+        var service = Service(db, close);
+
+        Assert.That(await RefusalAsync(_ => service.DeleteAsync(stable, true)),
+            Is.EqualTo(Answer(StatusCodes.Status409Conflict, ComplianceLocationErrors.HasLiveControls)));
+        Assert.That((await StoredAsync(stable)).WorkflowState, Is.EqualTo(Created));
+        Assert.That((await StoredAsync(child!.Value)).WorkflowState, Is.EqualTo(Created), "nothing is removed");
+        Assert.That(await LiveModulesAsync(child.Value), Is.EqualTo(new[] { C }));
+
+        // Asked again, the new control is closed with the rest and the delete goes through.
+        var deleted = await service.DeleteAsync(stable, true);
+
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+        Assert.That(calls, Is.EqualTo(new[] { stable, child.Value }));
+        Assert.That((await StoredAsync(stable)).WorkflowState, Is.EqualTo(Removed));
+        Assert.That((await StoredAsync(child.Value)).WorkflowState, Is.EqualTo(Removed));
+        await using var read = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await read.ControlTaskLinks.AnyAsync(x => x.PropertyLocationId == child && x.State != ControlState.Closed),
+            Is.False, "no live control is left on a removed area");
+    }
+
+    [Test]
+    public async Task Delete_LiveControlsAndLiveHalebidRule_ClosesAndDeletes_No409()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var stable = await AreaAsync(null, "Stald", PropertyLocationKind.Stable, C, T);
+        await SeedHalebidPointerAsync("tailbite rule", stable);
+        await SeedLinkAsync(stable);
+        var calls = new List<int>();
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var service = Service(db, ClosingSpy(CreateFreshBackendConfigurationDbContext, calls));
+
+        var deleted = await service.DeleteAsync(stable, true);
+
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+        Assert.That(calls, Is.EqualTo(new[] { stable }));
+        Assert.That((await StoredAsync(stable)).WorkflowState, Is.EqualTo(Removed),
+            "a live Halebid rule goes with the area; it does not refuse the delete after the controls closed");
+        await using var read = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await read.TailBiteRules.Where(x => x.PropertyLocationId == stable).Select(x => x.WorkflowState)
+            .SingleAsync(), Is.EqualTo(Removed));
+    }
+
     [Test]
     public async Task SetModules_Refusal_AnswersHttp200WithTheMessage()
     {

@@ -175,11 +175,29 @@ public sealed class SharedLocationService(
 
             var requested = model.Modules?.Distinct().Order().ToList()
                             ?? await types.DefaultsAsync(type.Id, ct).ConfigureAwait(false);
-            var skipped = requested.Where(m => !allowed.Contains(m))
-                .Select(m => new SkippedDefault(m,
-                    available.Contains(m) ? DefaultSkip.NotOnParent : DefaultSkip.NotOnProperty))
+            // A requested list is held to the kind's defaults too (Halebid only on a stable type), as the type's own
+            // defaults are; modules no type can carry keep the other reasons.
+            var kindAllows = AreaTypeRules.AllowedDefaults(type.Kind);
+            DefaultSkip? SkipReason(LocationModule m)
+            {
+                if (!allowed.Contains(m))
+                {
+                    return available.Contains(m) ? DefaultSkip.NotOnParent : DefaultSkip.NotOnProperty;
+                }
+
+                if (AreaTypeRules.OfferedDefaults.Contains(m) && !kindAllows.Contains(m))
+                {
+                    return DefaultSkip.NotForKind;
+                }
+
+                return null;
+            }
+
+            var skipped = requested.Select(m => (Module: m, Reason: SkipReason(m)))
+                .Where(x => x.Reason is not null)
+                .Select(x => new SkippedDefault(x.Module, x.Reason!.Value))
                 .ToList();
-            var kept = requested.Where(allowed.Contains).ToList();
+            var kept = requested.Where(m => SkipReason(m) is null).ToList();
             var wanted = kept.Count > 0 ? kept : DefaultModules(available, parentModules);
             RequireAllowed(wanted, allowed);
 
@@ -374,6 +392,13 @@ public sealed class SharedLocationService(
             await LiveAreaAsync(id, ct).ConfigureAwait(false);
             // Read again: a Halebid manager may have added an area below it meanwhile.
             var now = await SharedAreaStore.SubtreeAsync(db, propertyId, id, ct).ConfigureAwait(false);
+            // The controls closed above were those of the first read. A control linked meanwhile, or one on an area
+            // added below meanwhile, is still live: refused as live controls, so it is not left on a removed area.
+            if (await LiveLinks(now).AnyAsync(ct).ConfigureAwait(false))
+            {
+                throw ComplianceRequestException.Conflict(ComplianceLocationErrors.HasLiveControls);
+            }
+
             await tailBite.PrepareDeleteAsync(propertyId, now, ct).ConfigureAwait(false);
             await SharedAreaStore.SoftDeleteAsync(db, now, module: null, ct).ConfigureAwait(false);
             return true;

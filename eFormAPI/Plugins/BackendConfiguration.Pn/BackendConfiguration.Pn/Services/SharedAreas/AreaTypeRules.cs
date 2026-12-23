@@ -14,7 +14,10 @@ public enum DefaultSkip
     NotOnProperty,
 
     /// <summary>The parent area does not use the module.</summary>
-    NotOnParent
+    NotOnParent,
+
+    /// <summary>The type's kind may not carry the module (<see cref="AreaTypeRules.AllowedDefaults"/>).</summary>
+    NotForKind
 }
 
 /// <summary>A default module of a type that a new area did not get, and why.</summary>

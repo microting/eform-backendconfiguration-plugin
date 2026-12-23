@@ -562,6 +562,48 @@ public class AreaTypeServiceTests : AreaTypesTestBase
     }
 
     [Test]
+    public async Task Delete_OnlyAreasOfRemovedPropertiesUseIt_CountZero_Deletes()
+    {
+        var id = await CreateAsync("Farestald", PropertyLocationKind.Stable, null, C);
+        var gone = await SeedPropertyAsync("Typegården Væk");
+        var area = await AreaAsync(gone, id, "Stald 1");
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.Properties.Where(x => x.Id == gone)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.WorkflowState, Removed));
+        }
+
+        Assert.That((await IndexAsync()).Single().PropertyCount, Is.EqualTo(0), "the list offers \"Slet\"");
+
+        var deleted = await CallAsync(x => x.DeleteAsync(id));
+
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+        Assert.That((await TypeRowAsync(id)).WorkflowState, Is.EqualTo(Removed));
+        await using var read = CreateFreshBackendConfigurationDbContext();
+        var stored = await read.PropertyLocations.AsNoTracking().SingleAsync(x => x.Id == area);
+        Assert.That((stored.WorkflowState, stored.AreaTypeId), Is.EqualTo((Created, (int?)id)),
+            "the deleted property's area is not closed or changed");
+    }
+
+    [Test]
+    public async Task Delete_AreaOnLiveAndOnRemovedProperty_StillInUse()
+    {
+        var id = await CreateAsync("Farestald", PropertyLocationKind.Stable, null, C);
+        var gone = await SeedPropertyAsync("Typegården Væk 2");
+        await AreaAsync(gone, id, "Stald 1");
+        await AreaAsync(PropertyId, id, "Stald 1");
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.Properties.Where(x => x.Id == gone)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.WorkflowState, Removed));
+        }
+
+        Assert.That((await IndexAsync()).Single().PropertyCount, Is.EqualTo(1));
+        Assert.That(await RefusalAsync(x => x.DeleteAsync(id)), Is.EqualTo(Answer(400, AreaTypeErrors.InUse)));
+        Assert.That((await TypeRowAsync(id)).WorkflowState, Is.EqualTo(Created));
+    }
+
+    [Test]
     public async Task Delete_Removed_NotFound()
     {
         var id = await CreateAsync("Farestald");

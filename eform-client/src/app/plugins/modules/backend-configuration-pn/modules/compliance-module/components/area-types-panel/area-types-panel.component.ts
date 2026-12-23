@@ -29,10 +29,23 @@ export interface AreaTypeSection {
   types: AreaTypeModel[];
 }
 
-/** What a change does after its answer: `restore` puts its control back on a refusal, `done` runs on success. */
+/**
+ * What a change does after its answer: `restore` puts its control back on a refusal, `done` runs on success.
+ * `keepEnabled` (a rename, saved on blur) leaves the controls enabled, so the click that moved the focus lands and is
+ * queued. `skip` is asked when a queued change is sent: true when it would no longer change anything.
+ */
 interface RunHooks {
   restore?: () => void;
   done?: () => void;
+  keepEnabled?: boolean;
+  skip?: () => boolean;
+}
+
+/** A change to send: `key` names what it does, so the same change is not queued twice. */
+interface Change {
+  key: string;
+  request: () => Observable<OperationResult>;
+  hooks: RunHooks;
 }
 
 function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
@@ -43,7 +56,8 @@ function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
  * "Typer (hele kunden)": the customer's area types by category (Stald, Rum, Udendørs). A type is renamed inline, its
  * default modules ("Standard for nye") ticked, a stable type given an eBoard colour, closed ("Afslut") and reopened
  * ("Genåbn"), and deleted ("Slet") while no property uses it. Every change goes to the server and the list is read
- * again; one request runs at a time, and a refusal is shown as the server words it.
+ * again; one request runs at a time, a change made meanwhile waits for it, and a refusal is shown as the server words
+ * it.
  */
 @Component({
   selector: 'app-compliance-area-types-panel',
@@ -56,6 +70,8 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   readonly palette = AREA_TYPE_PALETTE;
   readonly kindLabels = LOCATION_KIND_LABELS;
   readonly moduleNameKeys = LOCATION_MODULE_NAME_KEYS;
+  /** The inline background wins over `.chip-selected`, so the chosen chip's ring is set inline too. */
+  readonly selectedColorRing = '0 0 0 2px #fff, 0 0 0 4px #1c1b1f';
 
   sections: AreaTypeSection[] = KINDS.map(kind => ({
     kind, modules: AREA_TYPE_DEFAULT_MODULES[kind], hasColor: kind === PropertyLocationKind.Stable, types: [],
@@ -64,16 +80,26 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   showClosed = false;
   /** The add row's name, per kind. */
   newNames: Record<number, string> = Object.fromEntries(KINDS.map(kind => [kind, '']));
-  /** A change is on its way (until the list is read again): one request runs at a time. */
+  /**
+   * `running`: a change is on its way, until the list is read again; changes made meanwhile wait in `queued`, in order.
+   * `busy`: it also disables the controls (every change but a rename).
+   */
   busy = false;
   error: string | null = null;
+  private running?: Change;
+  private queued: Change[] = [];
 
   ngOnInit(): void {
     this.reload();
   }
 
   reload(): void {
-    this.service.list().pipe(requireAnswer(), finalize(() => this.busy = false)).subscribe({
+    this.read();
+  }
+
+  /** Reads the list; `after` runs once it is read or failed. */
+  private read(after: () => void = () => {}): void {
+    this.service.list().pipe(requireAnswer(), finalize(after)).subscribe({
       next: result => {
         if (!result?.success) {
           this.showError(result);
@@ -94,25 +120,30 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
 
   rename(type: AreaTypeModel, input: HTMLInputElement): void {
     const name = input.value.trim();
-    const restore = () => input.value = type.name;
-    if (!name || name === type.name) {
+    const restore = () => input.value = this.current(type).name;
+    if (!name || name === this.current(type).name) {
       restore();
       return;
     }
-    this.update(type, {name}, {restore});
+    this.update(type, `name:${name}`, () => ({name}),
+      {restore, keepEnabled: true, skip: () => name === this.current(type).name});
   }
 
   toggleModule(type: AreaTypeModel, module: LocationModule, target: HTMLInputElement): void {
-    const modules = type.modules.filter(m => m !== module);
-    if (target.checked) {
-      modules.push(module);
-    }
-    this.update(type, {modules: modules.sort((a, b) => a - b)}, {restore: () => target.checked = !target.checked});
+    const checked = target.checked;
+    // Worked out when it is sent, so a change queued before it on the same type is kept.
+    this.update(type, `module:${module}:${checked}`, current => {
+      const modules = current.modules.filter(m => m !== module);
+      if (checked) {
+        modules.push(module);
+      }
+      return {modules: modules.sort((a, b) => a - b)};
+    }, {restore: () => target.checked = !checked});
   }
 
   setColor(type: AreaTypeModel, color: string | null): void {
     if (color !== type.color) {
-      this.update(type, {color});
+      this.update(type, `color:${color}`, () => ({color}));
     }
   }
 
@@ -122,39 +153,78 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
       return;
     }
     // A new type starts in Compliance only and without a colour; both are set on its row.
-    this.run(this.service.create({name, kind, color: null, modules: [LocationModule.Compliance]}),
+    this.run(`create:${kind}:${name}`,
+      () => this.service.create({name, kind, color: null, modules: [LocationModule.Compliance]}),
       {done: () => this.newNames[kind] = ''});
   }
 
   close(type: AreaTypeModel): void {
-    this.run(this.service.close(type.id));
+    this.run(`close:${type.id}`, () => this.service.close(type.id));
   }
 
   reopen(type: AreaTypeModel): void {
-    this.run(this.service.reopen(type.id));
+    this.run(`reopen:${type.id}`, () => this.service.reopen(type.id));
   }
 
   delete(type: AreaTypeModel): void {
-    this.run(this.service.delete(type.id));
+    this.run(`delete:${type.id}`, () => this.service.delete(type.id));
   }
 
-  /** The whole type with one change: the API replaces name, colour, modules and sortOrder together. */
-  private update(type: AreaTypeModel, change: Partial<AreaTypeUpdateModel>, hooks: RunHooks = {}): void {
-    const model: AreaTypeUpdateModel = {
-      name: type.name, color: type.color, modules: type.modules, sortOrder: type.sortOrder, ...change,
-    };
-    this.run(this.service.update(type.id, model), hooks);
+  /**
+   * The whole type with one change: the API replaces name, colour, modules and sortOrder together. The model is made
+   * from the type as it is when the change is sent, and a saved change is kept on the type, so a later change never
+   * sends older fields back, even when the list could not be read again.
+   */
+  private update(type: AreaTypeModel, key: string, change: (current: AreaTypeModel) => Partial<AreaTypeUpdateModel>,
+                 hooks: RunHooks = {}): void {
+    let current = type;
+    let model: AreaTypeUpdateModel;
+    this.run(`update:${type.id}:${key}`, () => {
+      current = this.current(type);
+      model = {
+        name: current.name, color: current.color, modules: current.modules, sortOrder: current.sortOrder,
+        ...change(current),
+      };
+      return this.service.update(type.id, model);
+    }, {
+      ...hooks,
+      done: () => {
+        Object.assign(current, model);
+        hooks.done?.();
+      },
+    });
   }
 
-  /** Sends one change, then reads the list again; a refused or failed change is put back and its reason shown. */
-  private run(request: Observable<OperationResult>, {restore, done}: RunHooks = {}): void {
-    if (this.busy) {
-      restore?.();
+  /** The type as the panel holds it now: the list may have been read again since `type` was shown. */
+  private current(type: AreaTypeModel): AreaTypeModel {
+    return [...this.sections.flatMap(s => s.types), ...this.closed].find(t => t.id === type.id) ?? type;
+  }
+
+  /**
+   * Sends one change, then reads the list again; a refused or failed change is put back and its reason shown. While a
+   * change is on its way the next one waits, unless it repeats the change just before it (a double click, Enter and
+   * then blur). Only the last one is compared, so tick, untick, tick still ends ticked.
+   */
+  private run(key: string, request: () => Observable<OperationResult>, hooks: RunHooks = {}): void {
+    const change = {key, request, hooks};
+    if (!this.running) {
+      this.send(change);
+    } else if ((this.queued.at(-1) ?? this.running).key !== key) {
+      this.queued.push(change);
+    }
+  }
+
+  /** Starts the change, which clears the last refusal; one that no longer changes anything is passed over. */
+  private send(change: Change): void {
+    const {restore, done, keepEnabled, skip} = change.hooks;
+    if (skip?.()) {
+      this.next();
       return;
     }
-    this.busy = true;
+    this.running = change;
+    this.busy = !keepEnabled;
     this.error = null;
-    request.pipe(requireAnswer()).subscribe({
+    change.request().pipe(requireAnswer()).subscribe({
       next: result => {
         if (result?.success) {
           done?.();
@@ -162,14 +232,28 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
           restore?.();
           this.showError(result);
         }
-        this.reload();
+        this.read(() => this.settled());
       },
       error: e => {
         restore?.();
         this.showError(e);
-        this.reload();
+        this.read(() => this.settled());
       },
     });
+  }
+
+  /** The list was read (or not): the change is over, and the next one waiting is sent. */
+  private settled(): void {
+    this.busy = false;
+    this.running = undefined;
+    this.next();
+  }
+
+  private next(): void {
+    const change = this.queued.shift();
+    if (change) {
+      this.send(change);
+    }
   }
 
   private showError(error: unknown): void {
