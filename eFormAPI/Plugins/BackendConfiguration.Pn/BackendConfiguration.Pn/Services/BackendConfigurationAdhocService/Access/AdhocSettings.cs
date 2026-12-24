@@ -32,6 +32,12 @@ public static class AdhocSettings
     /// <summary>§15: queue dispatch/reassign/completion pushes in AdhocNotifications. On unless a row says "false".</summary>
     public const string DispatchPushEnabledName = "BackendConfigurationSettings:AdhocDispatchPushEnabled";
 
+    /// <summary>
+    /// Leader e-mails for a submission to Til fordeling (immediate and daily summary). Off unless a row says "true":
+    /// the push default-on switch-on copies today's value here first, so no tenant starts getting e-mail.
+    /// </summary>
+    public const string DispatchEmailEnabledName = "BackendConfigurationSettings:AdhocDispatchEmailEnabled";
+
     /// <summary>Visible reminder pushes (read by the service's reminder job). On unless a row says "false".</summary>
     public const string ReminderPushEnabledName = "BackendConfigurationSettings:AdhocReminderPushEnabled";
 
@@ -88,6 +94,10 @@ public static class AdhocSettings
     /// <summary><see cref="DispatchPushEnabledName"/>: true when missing, removed or unparsable.</summary>
     public static Task<bool> IsDispatchPushEnabledAsync(BackendConfigurationPnDbContext db,
         CancellationToken ct = default) => ReadFlagAsync(db, DispatchPushEnabledName, ct, whenMissing: true);
+
+    /// <summary><see cref="DispatchEmailEnabledName"/>: false when missing, removed or unparsable.</summary>
+    public static Task<bool> IsDispatchEmailEnabledAsync(BackendConfigurationPnDbContext db,
+        CancellationToken ct = default) => ReadFlagAsync(db, DispatchEmailEnabledName, ct);
 
     /// <summary><see cref="LiveSyncEnabledName"/>: false when missing, removed or unparsable.</summary>
     public static Task<bool> IsLiveSyncEnabledAsync(BackendConfigurationPnDbContext db,
@@ -207,7 +217,7 @@ public static class AdhocSettings
     }
 
     /// <summary>The row parsed as a bool; <paramref name="whenMissing"/> when it is missing, removed or unparsable.</summary>
-    private static async Task<bool> ReadFlagAsync(BackendConfigurationPnDbContext db, string name, CancellationToken ct,
+    internal static async Task<bool> ReadFlagAsync(BackendConfigurationPnDbContext db, string name, CancellationToken ct,
         bool whenMissing = false)
     {
         var value = await db.PluginConfigurationValues.AsNoTracking()

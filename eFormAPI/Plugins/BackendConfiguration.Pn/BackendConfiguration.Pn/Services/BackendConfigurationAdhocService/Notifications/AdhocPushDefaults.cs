@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Access;
 using Microsoft.EntityFrameworkCore;
+using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 
 /// <summary>
@@ -25,6 +26,17 @@ public static class AdhocPushDefaults
                 .AnyAsync(x => x.Name == AdhocSettings.PushDefaultsAppliedAtName, ct))
         {
             return false;
+        }
+
+        // Leader e-mails used to ride on the push flag. Freeze today's effective value in their own switch first, so
+        // turning push on does not start e-mail anywhere.
+        if (!await db.PluginConfigurationValues.AsNoTracking().AnyAsync(
+                x => x.Name == AdhocSettings.DispatchEmailEnabledName
+                     && x.WorkflowState != Constants.WorkflowStates.Removed, ct))
+        {
+            var pushIsOn = await AdhocSettings.ReadFlagAsync(db, AdhocSettings.DispatchPushEnabledName, ct);
+            await AdhocSettings.WriteSettingAsync(db, AdhocSettings.DispatchEmailEnabledName,
+                pushIsOn ? "true" : "false", ct);
         }
 
         await AdhocSettings.WriteSettingAsync(db, AdhocSettings.DispatchPushEnabledName, "true", ct);

@@ -231,8 +231,9 @@ public static class AdhocNotificationOutbox
     /// <summary>
     /// Queues one Pending row per recipient site, skipping the actor's own sites and keys that already exist (removed
     /// rows included: the unique index covers them). A site listed twice keeps its first entry, so one recipient gets
-    /// either a push or an e-mail for a trigger, never both (both channels share the key). A no-op while
-    /// <see cref="AdhocSettings.IsDispatchPushEnabledAsync"/> is false, so no backlog builds up while push is off.
+    /// either a push or an e-mail for a trigger, never both (both channels share the key). Push rows are
+    /// skipped while <see cref="AdhocSettings.IsDispatchPushEnabledAsync"/> is false and e-mail rows while
+    /// <see cref="AdhocSettings.IsDispatchEmailEnabledAsync"/> is false, so no backlog builds up.
     /// Push and per-event e-mail rows are due at <paramref name="nowUtc"/>, summary e-mail rows at
     /// <paramref name="summaryAtUtc"/>.
     /// </summary>
@@ -247,7 +248,17 @@ public static class AdhocNotificationOutbox
         DateTime? summaryAtUtc = null)
     {
         var bySite = Recipients(access, recipients);
-        if (bySite.Count == 0 || !await AdhocSettings.IsDispatchPushEnabledAsync(db))
+        if (bySite.Count == 0)
+        {
+            return;
+        }
+
+        var pushOn = await AdhocSettings.IsDispatchPushEnabledAsync(db);
+        var emailOn = await AdhocSettings.IsDispatchEmailEnabledAsync(db);
+        bySite = bySite
+            .Where(r => r.Value.Channel == AdhocNotificationChannel.Email ? emailOn : pushOn)
+            .ToDictionary(r => r.Key, r => r.Value);
+        if (bySite.Count == 0)
         {
             return;
         }

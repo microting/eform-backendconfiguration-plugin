@@ -60,12 +60,14 @@ public partial class BackendConfigurationAdhocService
     /// <summary>
     /// Submit to Til fordeling (§15): the live leaders on the task's property, minus the actor's sites. A leader with a
     /// live Adhoc app token gets a push (their own categories and quiet hours apply when it is sent); any other leader
-    /// gets e-mail by the mode of the web user with the worker's address (none, at once, or in the next daily summary),
+    /// gets e-mail (only while AdhocDispatchEmailEnabled is on) by the mode of the web user with the worker's address (none, at once, or in the next daily summary),
     /// and nothing without a usable address. Keyed on the Submitted event.
     /// </summary>
     private async Task QueueSubmittedAsync(AdhocAccess access, AdhocTaskEntity task, AdhocTaskEvent submitted)
     {
-        if (!await AdhocSettings.IsDispatchPushEnabledAsync(dbContext))
+        var pushOn = await AdhocSettings.IsDispatchPushEnabledAsync(dbContext);
+        var emailOn = await AdhocSettings.IsDispatchEmailEnabledAsync(dbContext);
+        if (!pushOn && !emailOn)
         {
             return;
         }
@@ -101,7 +103,7 @@ public partial class BackendConfigurationAdhocService
                 continue;
             }
 
-            if (leaderEmails == null)
+            if (!emailOn || leaderEmails == null)
             {
                 continue;
             }

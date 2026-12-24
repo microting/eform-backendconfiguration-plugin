@@ -23,6 +23,7 @@ public class AdhocPushDefaultsTests : TestBaseSetup
         AdhocSettings.DispatchPushEnabledName,
         AdhocSettings.ReminderPushEnabledName,
         AdhocSettings.PushDefaultsAppliedAtName,
+        AdhocSettings.DispatchEmailEnabledName,
     ];
 
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 10, 30, 0, TimeSpan.Zero);
@@ -83,6 +84,44 @@ public class AdhocPushDefaultsTests : TestBaseSetup
         }
     }
 
+    [TestCase("true", "true")]
+    [TestCase("false", "false")]
+    [TestCase(null, "false")]
+    [TestCase("junk", "false")]
+    public async Task First_run_copies_todays_push_value_into_the_email_switch(string? push, string expectedEmail)
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.DispatchPushEnabledName, push);
+
+        await AdhocPushDefaults.RunIfNeededAsync(db, new FakeTimeProvider(Now));
+
+        Assert.That(await ValueAsync(AdhocSettings.DispatchEmailEnabledName), Is.EqualTo(expectedEmail));
+        Assert.That(await ValueAsync(AdhocSettings.DispatchPushEnabledName), Is.EqualTo("true"));
+    }
+
+    [Test]
+    public async Task First_run_leaves_an_existing_email_row_alone()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.DispatchPushEnabledName, "true");
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.DispatchEmailEnabledName, "false");
+
+        await AdhocPushDefaults.RunIfNeededAsync(db, new FakeTimeProvider(Now));
+
+        Assert.That(await ValueAsync(AdhocSettings.DispatchEmailEnabledName), Is.EqualTo("false"));
+    }
+
+    [Test]
+    public async Task Email_switch_is_off_unless_the_row_is_true()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        Assert.That(await AdhocSettings.IsDispatchEmailEnabledAsync(db), Is.False);
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.DispatchEmailEnabledName, "junk");
+        Assert.That(await AdhocSettings.IsDispatchEmailEnabledAsync(db), Is.False);
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.DispatchEmailEnabledName, "true");
+        Assert.That(await AdhocSettings.IsDispatchEmailEnabledAsync(db), Is.True);
+    }
+
     [Test]
     public async Task Marker_present_writes_nothing()
     {
@@ -95,6 +134,7 @@ public class AdhocPushDefaultsTests : TestBaseSetup
 
         Assert.That(await ValueAsync(AdhocSettings.DispatchPushEnabledName), Is.EqualTo("false"));
         Assert.That(await ValueAsync(AdhocSettings.ReminderPushEnabledName), Is.EqualTo("false"));
+        Assert.That(await ValueAsync(AdhocSettings.DispatchEmailEnabledName), Is.Null);
     }
 
     [Test]
