@@ -111,13 +111,13 @@ public class SignallingAdhocServiceTests : TestBaseSetup
     public async Task Denied_write_publishes_nothing_and_rethrows()
     {
         var task = await SeedTaskAsync();
-        var undecorated = Assert.CatchAsync(async () =>
+        var undecorated = (await Assert.CatchAsync(async () =>
             await AdhocTestKit.CreateSut(BackendConfigurationPnDbContext!)
-                .UpdateTask(AdhocTestKit.Worker(_b, newClient: true), task.Id, Model(_b)))!;
+                .UpdateTask(AdhocTestKit.Worker(_b, newClient: true), task.Id, Model(_b))))!;
         BackendConfigurationPnDbContext!.ChangeTracker.Clear();
 
-        var decorated = Assert.CatchAsync(async () =>
-            await Sut().UpdateTask(AdhocTestKit.Worker(_b, newClient: true), task.Id, Model(_b)))!;
+        var decorated = (await Assert.CatchAsync(async () =>
+            await Sut().UpdateTask(AdhocTestKit.Worker(_b, newClient: true), task.Id, Model(_b))))!;
 
         Assert.That(decorated.GetType(), Is.EqualTo(undecorated.GetType()));
         Assert.That(_sink.Batches, Is.Empty);
