@@ -2,13 +2,20 @@ import {Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChil
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {ActivatedRoute, Router, RouterOutlet} from '@angular/router';
 import {AppMenuStateService} from 'src/app/common/store';
-import {PaginationModel} from 'src/app/common/models';
+import {OperationDataResult, PaginationModel} from 'src/app/common/models';
 import {Store} from '@ngrx/store';
-import {Subscription, forkJoin, skip} from 'rxjs';
+import {Subject, Subscription, catchError, forkJoin, fromEvent, of, skip, takeUntil} from 'rxjs';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
 import {dialogConfigHelper} from 'src/app/common/helpers';
-import {AdhocFolderModel, AdhocFolderSummaryModel, AdhocKpisModel, AdhocTaskModel} from '../../../../models';
+import {
+  AdhocFolderModel,
+  AdhocFolderSummaryModel,
+  AdhocKpisModel,
+  AdhocMeModel,
+  AdhocTaskIndexResultModel,
+  AdhocTaskModel,
+} from '../../../../models';
 import {AdhocListTab, selectAdhocFilters} from '../../../../state';
 import {radioKeyTarget} from '../../adhoc-display.util';
 import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
@@ -36,6 +43,12 @@ import {EformPaginationComponent} from 'src/app/common/modules/eform-shared/comp
 import {AdhocFiltersComponent} from '../adhoc-filters/adhoc-filters.component';
 import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
 import {AdhocKpiState, AdhocKpiTilesComponent} from '../adhoc-kpi-tiles/adhoc-kpi-tiles.component';
+import {AdhocLiveService} from '../../services/adhoc-live.service';
+import {AdhocLiveRefresh, AdhocPanelChange} from '../../services/adhoc-live-refresh';
+import {adhocLivePropertyIds} from './live-property-ids';
+
+type AdhocIndexResult = OperationDataResult<AdhocTaskIndexResultModel>;
+type AdhocFoldersAnswer = [OperationDataResult<AdhocFolderModel[]>, OperationDataResult<AdhocFolderSummaryModel>];
 
 /**
  * Top bar + Overblik data orchestration for the "Adhoc overblik" dashboard
@@ -50,6 +63,8 @@ import {AdhocKpiState, AdhocKpiTilesComponent} from '../adhoc-kpi-tiles/adhoc-kp
   selector: 'app-adhoc-container',
   imports: [NgIf, NgFor, FormsModule, TranslatePipe, RouterOutlet, MatIcon, MatIconButton, MatCard, MatTooltip, MtxSelect, MtxSelectOptionTemplate, EformPaginationComponent, AdhocFiltersComponent, AdhocTableComponent, AdhocFolderTreeComponent, AdhocPeriodFilterComponent, AdhocTaskPanelComponent, AdhocKpiTilesComponent],
   templateUrl: './adhoc-container.component.html',
+  // One live hub connection per page: it ends with the component.
+  providers: [AdhocLiveService],
 })
 export class AdhocContainerComponent implements OnInit, OnDestroy {
   private router = inject(Router);
@@ -63,6 +78,14 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   public adhocStateService = inject(AdhocStateService);
   private leaveService = inject(AdhocLeaveService);
+  private live = inject(AdhocLiveService);
+
+  /** Live hints, tab focus and polls reload the page quietly (phase 3). Created in ngOnInit, so no timer before it. */
+  liveRefresh?: AdhocLiveRefresh;
+  private me: AdhocMeModel | null = null;
+  /** `me.liveSync`: only this decides whether the page follows the live hub (a successful join is no proof). */
+  private liveSyncOn = false;
+  private readonly destroy$ = new Subject<void>();
 
   // Resolved once in ngOnInit — getTitleByUrl subscribes to the menu store
   // internally without unsubscribing, so calling it from the template would
@@ -162,11 +185,16 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.filtersSub$ = this.selectAdhocFilters$.pipe(skip(1)).subscribe(() => {
       this.clearSelection();
       this.updateTable();
+      this.followShownProperties();
     });
 
     this.adhocStateService.resetReferenceData();
+    this.startLiveRefresh();
     this.meSub$ = this.adhocStateService.getMe().subscribe({
       next: (me) => {
+        this.me = me;
+        this.liveSyncOn = me?.liveSync === true;
+        this.followShownProperties();
         this.isLeader = isAdhocLeaderRole(me);
         this.leaveRulesUnlessLeader();
         // The first list load ran before the role was known.
@@ -190,6 +218,83 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.leaveService.unregister(this.leaveCheck);
+    this.liveRefresh?.dispose();
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  // -----------------------------------------------------------------
+  // Live sync (phase 3): hints, tab focus and polls reload the page quietly
+  // -----------------------------------------------------------------
+
+  private startLiveRefresh(): void {
+    const refresh = new AdhocLiveRefresh({
+      reloadList: () => this.reloadQuietly(),
+      refreshPanel: (change) => this.refreshPanel(change),
+      isBusy: () => this.isBusy(),
+      isLive: () => this.live.isLive,
+    });
+    this.liveRefresh = refresh;
+    this.live.hints$.pipe(takeUntil(this.destroy$)).subscribe((hint) => {
+      if (hint.kind === 'changed' || hint.kind === 'removed') {
+        refresh.hint(hint.taskIds, hint.kind);
+      } else {
+        refresh.requestReload();
+      }
+    });
+    this.live.liveChanged$.pipe(takeUntil(this.destroy$)).subscribe(() => refresh.liveChanged());
+    fromEvent(document, 'visibilitychange').pipe(takeUntil(this.destroy$)).subscribe(() => refresh.visibilityChanged());
+    this.dialog.afterAllClosed.pipe(takeUntil(this.destroy$)).subscribe(() => refresh.settle());
+  }
+
+  /** Follows the properties on screen, or none while live sync is off (the page then polls). */
+  private followShownProperties(): void {
+    this.live.follow(this.liveSyncOn
+      ? adhocLivePropertyIds(this.adhocStateService.currentFilters?.propertyId ?? null, this.me?.propertyIds ?? [])
+      : []);
+  }
+
+  /** A background reload now would fight the user or a load in flight; it waits for `settle()`. */
+  private isBusy(): boolean {
+    return this.accessDenied
+      || this.draggedTaskIds.length > 0
+      || this.dialog.openDialogs.length > 0
+      || (!!this.getTasksSub$ && !this.getTasksSub$.closed);
+  }
+
+  /**
+   * Reloads the list, the folder tree and the KPI tiles without loader or toast. It shares `getTasksSub$` with
+   * `updateTable`, so the newest load wins either way. Any failure keeps what is on screen and never shows the
+   * no-access state.
+   */
+  reloadQuietly(): void {
+    if (this.accessDenied) {
+      return;
+    }
+    this.getTasksSub$?.unsubscribe();
+    this.getTasksSub$ = this.adhocStateService.getTasksQuiet().pipe(catchError(() => of(null))).subscribe((data) => {
+      if (this.applyIndex(data)) {
+        const listed = new Set(this.tasks.map((t) => t.id));
+        const kept = [...this.selectedTaskIds].filter((id) => listed.has(id));
+        if (kept.length !== this.selectedTaskIds.size) {
+          this.selectedTaskIds = new Set(kept);
+        }
+      }
+    });
+    // A hint held while this ran is not stranded.
+    this.getTasksSub$.add(() => this.liveRefresh?.settle());
+    this.foldersSub$ = forkJoin([this.foldersService.getFoldersQuiet(), this.foldersService.getFolderSummaryQuiet()])
+      .pipe(catchError(() => of(null)))
+      .subscribe((answer) => answer && this.applyFolders(answer));
+    this.loadKpis({background: true});
+  }
+
+  /** The open task's panel follows a hint for it; create mode never does. */
+  private refreshPanel(change: AdhocPanelChange): void {
+    const panel = this.panel;
+    if (panel?.mode === 'edit' && panel.taskId != null && change.taskIds.has(panel.taskId)) {
+      this.panelRef?.refreshFromLive(change.removedIds.has(panel.taskId));
+    }
   }
 
   // `route.snapshot` is replaced on every navigation (including browser
@@ -309,26 +414,34 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   updateTable(): Subscription {
+    this.liveRefresh?.loadStarted();
     // The newest request wins: an older reply must not overwrite the list after a quick filter or page change.
     this.getTasksSub$?.unsubscribe();
     this.getTasksSub$ = this.adhocStateService.getTasks().subscribe({
-      next: (data) => {
-        if (data && data.success && data.model) {
-          this.tasks = data.model.entities;
-          this.counts = {
-            toDistribute: data.model.toDistributeCount ?? 0,
-            open: data.model.openCount,
-            done: data.model.completedCount,
-            archived: data.model.archivedCount,
-          };
-        }
-      },
+      next: (data) => this.applyIndex(data),
       // HttpErrorInterceptor already shows other failures to the user; handled here
       // so they do not also reach RxJS's unhandled-error path.
       error: (err: unknown) => this.onAdhocError(err),
     });
+    // Runs on completion, error or unsubscribe: a live reload held meanwhile runs now.
+    this.getTasksSub$.add(() => this.liveRefresh?.settle());
     this.loadKpis();
     return this.getTasksSub$;
+  }
+
+  /** Shows a successful index answer's rows and tab counts; true when it did. */
+  private applyIndex(data: AdhocIndexResult | null | undefined): boolean {
+    if (!(data && data.success && data.model)) {
+      return false;
+    }
+    this.tasks = data.model.entities;
+    this.counts = {
+      toDistribute: data.model.toDistributeCount ?? 0,
+      open: data.model.openCount,
+      done: data.model.completedCount,
+      archived: data.model.archivedCount,
+    };
+    return true;
   }
 
   /**
@@ -336,9 +449,16 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
    * after a quick filter change. Only leaders ask: the server refuses everyone else. A 403 here means the chosen
    * property is outside the leader's scope, so it shows the tiles' neutral state and never the page's no-access state;
    * any other failure, or a call that ends without an answer, shows the error line. The list is never touched.
+   *
+   * `background` (a live reload) keeps the shown numbers and state while it runs, changes nothing on failure, and
+   * leaves a load already in flight alone.
    */
-  loadKpis(): void {
+  loadKpis(options: {background?: boolean} = {}): void {
     if (!this.isLeader) {
+      return;
+    }
+    if (options.background) {
+      this.loadKpisInBackground();
       return;
     }
     // Another property's numbers are never shown while the new ones load; a reload of the same property keeps them.
@@ -366,6 +486,18 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
           this.showKpiFailure('error');
         }
       },
+    });
+  }
+
+  private loadKpisInBackground(): void {
+    if (this.kpisSub$ && !this.kpisSub$.closed) {
+      return;
+    }
+    this.kpisSub$ = this.adhocStateService.getKpis().pipe(catchError(() => of(null))).subscribe((res) => {
+      if (res?.success && res.model) {
+        this.kpis = res.model;
+        this.kpiState = 'ready';
+      }
     });
   }
 
@@ -399,22 +531,24 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /** GET folders + summary; a selected folder that no longer exists falls back to "Alle opgaver". */
   loadFolders(): Subscription {
     this.foldersSub$ = forkJoin([this.foldersService.getFolders(), this.foldersService.getFolderSummary()]).subscribe({
-      next: ([foldersRes, summaryRes]) => {
-        if (foldersRes && foldersRes.success) {
-          this.folders = foldersRes.model ?? [];
-          this.rebuildBulkMoveItems();
-          const selectedId = this.adhocStateService.currentFilters?.folderId;
-          if (selectedId != null && !this.folders.some((f) => f.id === selectedId)) {
-            this.adhocStateService.selectFolder({folderId: null, noFolder: false});
-          }
-        }
-        if (summaryRes && summaryRes.success && summaryRes.model) {
-          this.summary = summaryRes.model;
-        }
-      },
+      next: (answer) => this.applyFolders(answer),
       error: (err: unknown) => this.onAdhocError(err),
     });
     return this.foldersSub$;
+  }
+
+  private applyFolders([foldersRes, summaryRes]: AdhocFoldersAnswer): void {
+    if (foldersRes && foldersRes.success) {
+      this.folders = foldersRes.model ?? [];
+      this.rebuildBulkMoveItems();
+      const selectedId = this.adhocStateService.currentFilters?.folderId;
+      if (selectedId != null && !this.folders.some((f) => f.id === selectedId)) {
+        this.adhocStateService.selectFolder({folderId: null, noFolder: false});
+      }
+    }
+    if (summaryRes && summaryRes.success && summaryRes.model) {
+      this.summary = summaryRes.model;
+    }
   }
 
   /** "Uden mappe" (value 0, translated) first, then every folder by path. */
@@ -504,11 +638,13 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   onRowDragEnd(): void {
     this.draggedTaskIds = [];
+    this.liveRefresh?.settle();
   }
 
   onTasksDropped(e: {folderId: number | null}): void {
     this.moveTasks(this.draggedTaskIds, e.folderId);
     this.draggedTaskIds = [];
+    this.liveRefresh?.settle();
   }
 
   /** The bulk select: 0 is "Uden mappe". */
