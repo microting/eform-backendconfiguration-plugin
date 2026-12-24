@@ -218,6 +218,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // PushNotificationService for why the credential is read per instance.
         services.AddTransient<Services.PushNotificationService.IPushNotificationService,
             Services.PushNotificationService.PushNotificationService>();
+        // The adhoc live-sync silent pushes: the same sender keyed to the adhoc
+        // app (FirebaseApp "microting-adhoc"). Transient for the same reason.
+        services.AddTransient<Services.PushNotificationService.IAdhocPushNotificationService,
+            Services.PushNotificationService.AdhocPushNotificationService>();
         // The calendar-change push hook. Transient like every other caller-side
         // service here; it holds only IServiceScopeFactory, and it opens a
         // scope of its OWN for the send rather than reusing the request's
