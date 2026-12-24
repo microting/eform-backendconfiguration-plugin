@@ -3,7 +3,7 @@ import {describe, it, expect, vi, afterEach} from 'vitest';
 // gallery is not under test, so stub the package (as adhoc-container.component.spec.ts does).
 vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageItem: class {}, GALLERY_CONFIG: 'GALLERY_CONFIG'}));
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
-import {of} from 'rxjs';
+import {EMPTY, of, Subject} from 'rxjs';
 import {TestBed} from '@angular/core/testing';
 import {TranslateModule} from '@ngx-translate/core';
 import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
@@ -14,6 +14,10 @@ import {AppMenuStateService} from 'src/app/common/store';
 import {BackendConfigurationPnAdhocFoldersService, BackendConfigurationPnAdhocService} from '../../../../services';
 import {AdhocStateService} from '../store';
 import {AdhocContainerComponent} from './adhoc-container.component';
+import {AdhocLiveService} from '../../services/adhoc-live.service';
+
+/** The page's live hub as the specs see it: never live, no hints (adhoc-container.live.spec.ts covers the wiring). */
+const fakeLive = () => ({hints$: new Subject<never>(), liveChanged$: new Subject<boolean>(), isLive: false, follow: vi.fn()});
 
 /** "Åbn i Adhoc" in Compliance (ny) › Status links here with ?task=<id>. */
 describe('AdhocContainerComponent deep link', () => {
@@ -27,7 +31,8 @@ describe('AdhocContainerComponent deep link', () => {
         {provide: ActivatedRoute, useValue: {snapshot: {firstChild: null, queryParamMap: convertToParamMap(queryParams)}}},
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn(), afterAllClosed: EMPTY, openDialogs: []}},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {provide: AdhocStateService, useValue: {
           getTasks: vi.fn().mockReturnValue(of({success: true, model: {entities: [], openCount: 0, completedCount: 0, archivedCount: 0}})),

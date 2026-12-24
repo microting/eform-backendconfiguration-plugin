@@ -862,6 +862,35 @@ export class BackendConfigurationAdhocPage {
   }
 
   /**
+   * Live sync: resolves when this page's WebSocket to `/hub/backend-configuration` has received one `"code":"ok"`
+   * frame (a `JoinAdhocProperty` answer) per followed property - `propertyIds.length` of the page's own `GET adhoc/me`.
+   * The page joins them in parallel, so the first ok proves only one join. Call it BEFORE the navigation that opens
+   * the socket, keep the promise, and await it afterwards. A join answering ok is not proof the gate is on - only
+   * `adhoc/me` says that.
+   */
+  async liveHubJoined(): Promise<void> {
+    const me = waitForApiResponse(
+      this.page,
+      'GET adhoc/me (followed properties)',
+      (r) => /\/adhoc\/me(\?|$)/.test(r.url()) && r.request().method() === 'GET',
+      UI_TIMEOUT,
+    );
+    ignoreUnhandledRejections(me);
+    const ws = await this.page.waitForEvent('websocket', {
+      predicate: (w) => w.url().includes('/hub/backend-configuration'),
+      timeout: UI_TIMEOUT,
+    });
+    let okFrames = 0;
+    ws.on('framereceived', (f) => {
+      if (String(f.payload).includes('"code":"ok"')) {
+        okFrames++;
+      }
+    });
+    const followed: unknown[] = (await (await me).json())?.model?.propertyIds ?? [];
+    await expect.poll(() => okFrames, { timeout: UI_TIMEOUT }).toBeGreaterThanOrEqual(followed.length);
+  }
+
+  /**
    * Arms a bounded wait for `METHOD /api/backend-configuration-pn/adhoc/<path>`
    * where `<path>` matches `pathRegex`, e.g. `'\\d+/photos'` (end-anchored, so
    * `'\\d+'` never matches a `.../{id}/photos` call). Arm it before the action

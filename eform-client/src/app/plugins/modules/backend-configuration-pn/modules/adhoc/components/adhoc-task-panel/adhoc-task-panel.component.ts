@@ -182,6 +182,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
   private subs = new Subscription();
   private loadSub?: Subscription;
   private historySub?: Subscription;
+  private liveSub?: Subscription;
   /** Property reference data: a newer property cancels the older one's answers. */
   private areasSub?: Subscription;
   private recipientsDataSub?: Subscription;
@@ -322,6 +323,7 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.historySub?.unsubscribe();
+    this.liveSub?.unsubscribe();
     // A waiting route guard must get its answer: the panel going away means the leave does not happen here.
     this.leavePrompt?.stay?.();
     this.leavePrompt = null;
@@ -423,6 +425,38 @@ export class AdhocTaskPanelComponent implements OnInit, OnChanges, OnDestroy {
           this.rebuildHistory();
         });
       }
+    });
+  }
+
+  /**
+   * A live hint named the open task (`removed`: the server says it left the property's list). Quiet GET: no loader,
+   * no toast, never signs out. Unsaved work keeps its draft, pending recipients and edit version - only Historik and
+   * "Set af" are taken. A task that is still readable never closes the panel (it may only have moved property);
+   * it closes only when it is gone and nothing is unsaved. A failed GET changes nothing.
+   */
+  refreshFromLive(removed: boolean): void {
+    const task = this.task;
+    if (this.isCreate || !task || this.saving || this.creating || this.dispatching || this.commentSending || this.deleting) {
+      return;
+    }
+    const taskId = task.id;
+    this.liveSub?.unsubscribe();
+    this.liveSub = this.adhocService.getTaskQuiet(taskId).pipe(catchError(() => of(null))).subscribe((res) => {
+      if (!res) {
+        return;
+      }
+      this.ifStillOpen(taskId, () => {
+        if (isOk(res)) {
+          if (this.hasUnsavedWork) {
+            this.task = {...this.task, events: res.model.events, seenBy: res.model.seenBy};
+            this.rebuildHistory();
+          } else {
+            this.applyTask(res.model);
+          }
+        } else if (removed && !this.hasUnsavedWork) {
+          this.closed.emit();
+        }
+      });
     });
   }
 
