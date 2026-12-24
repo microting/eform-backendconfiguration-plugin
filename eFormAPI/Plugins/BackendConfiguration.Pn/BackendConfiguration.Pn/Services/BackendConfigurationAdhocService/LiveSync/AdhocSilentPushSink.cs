@@ -35,7 +35,7 @@ public sealed class AdhocSilentPushSink(
         return Task.CompletedTask;
     }
 
-    /// <summary>Completes when every detached send has finished. For tests and shutdown.</summary>
+    /// <summary>Completes when every detached send has finished. Exists for tests (awaiting in-flight sends); nothing calls it on shutdown.</summary>
     public async Task WhenIdleAsync()
     {
         while (!_inFlight.IsEmpty)

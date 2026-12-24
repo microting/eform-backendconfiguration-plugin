@@ -242,7 +242,9 @@ The worker's property assignments or worker tags changed.
   `type = "adhoc_changed"`; optional `task_ids` (ascending ids joined by `,`, no spaces) and `property_id`
   (decimal string). Both are omitted on a coarse push (more than 5 tasks for one site, or more than 100
   site/task pairs in one flush), which carries only `type`: refetch everything. No title, text or names. A push
-  may be lost or delayed; the safety poll still covers it.
+  may be lost or delayed; the safety poll still covers it. `task_ids` is a hint: a batch's site set is the
+  union over its tasks, so it may include ids the receiving site cannot see; clients must refetch and never
+  trust it for access.
 
 #### Joins
 

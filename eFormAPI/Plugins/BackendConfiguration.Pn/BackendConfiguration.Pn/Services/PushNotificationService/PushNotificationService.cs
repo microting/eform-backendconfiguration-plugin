@@ -421,7 +421,9 @@ public class PushNotificationService : IPushNotificationService
 
         if (tokens.Count == 0)
         {
-            _logger.LogInformation(
+            // Adhoc silent pushes go to every affected site, most of which have no device: Debug there.
+            _logger.Log(
+                _profile.AppId == DeviceAppIds.Adhoc ? LogLevel.Debug : LogLevel.Information,
                 "No " + _profile.AppId + " device tokens found for SdkSiteId {SdkSiteId}",
                 targetSdkSiteId);
             _sendLog?.Record(dispatch);
