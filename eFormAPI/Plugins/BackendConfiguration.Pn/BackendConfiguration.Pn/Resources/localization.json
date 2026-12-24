@@ -14074,6 +14074,37 @@
     }
   },
   {
+    "Key": "AreaTypeKindLockedByTailBite",
+    "LocalizedValue": {
+      "da": "Halebid bruger området, så dets slags kan ikke ændres. Vælg en type af samme slags.",
+      "de": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "en-US": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "uk-UA": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "pl-PL": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "no-NO": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "sv-SE": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "es-ES": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "fr-FR": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "it-IT": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "nl-NL": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "pt-BR": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "pt-PT": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "fi-FI": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "et-ET": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "lv-LV": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "lt-LT": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "ro-RO": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "hr-HR": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "sl-SL": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "cs-CZ": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "sk-SK": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "hu-HU": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "bg-BG": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "el-GR": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind.",
+      "is-IS": "Halebid uses the area, so its kind cannot be changed. Choose a type of the same kind."
+    }
+  },
+  {
     "Key": "AreaTypeDefaultNotOnProperty",
     "LocalizedValue": {
       "da": "{0} er ikke slået til på ejendommen og blev ikke valgt",

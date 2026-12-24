@@ -235,7 +235,7 @@ public sealed class SharedLocationService(
     /// <summary>
     /// Gives the area one of the customer's types, or none (null, which keeps the kind). The type it has is a no-op,
     /// even when closed; another must be choosable. A type of another kind changes the area's kind, which is refused
-    /// while Compliance uses the area. Module rows, name, parent and QR code are never touched.
+    /// while Compliance or Halebid uses the area. Module rows, name, parent and QR code are never touched.
     /// </summary>
     public async Task<OperationResult> SetTypeAsync(int id, SharedLocationTypeModel model, CancellationToken ct = default)
     {
@@ -252,11 +252,16 @@ public sealed class SharedLocationService(
             if (model.AreaTypeId is { } typeId)
             {
                 var type = await RequireAreaTypes().RequireChoosableAsync(typeId, ct).ConfigureAwait(false);
-                var usesCompliance = (await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [])
-                    .Contains(LocationModule.Compliance);
-                if (type.Kind != area.Kind && usesCompliance)
+                var own = await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [];
+                if (type.Kind != area.Kind && own.Contains(LocationModule.Compliance))
                 {
                     throw ComplianceRequestException.BadRequest(AreaTypeErrors.KindLockedByCompliance);
+                }
+
+                // Halebid fixes the kind while its row is live: a top-level area is a stable, anything deeper a room.
+                if (type.Kind != area.Kind && own.Contains(LocationModule.TailBite))
+                {
+                    throw ComplianceRequestException.BadRequest(AreaTypeErrors.KindLockedByTailBite);
                 }
 
                 area.Kind = type.Kind;

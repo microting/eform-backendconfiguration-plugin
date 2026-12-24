@@ -12,6 +12,7 @@ public static class AreaTypeErrors
     public const string Closed = "AreaTypeClosed";
     public const string InUse = "AreaTypeInUse";
     public const string KindLockedByCompliance = "AreaTypeKindLockedByCompliance";
+    public const string KindLockedByTailBite = "AreaTypeKindLockedByTailBite";
 
     /// <summary>A note, not a refusal: a default the property does not offer; "{0}" is the module's name.</summary>
     public const string DefaultNotOnProperty = "AreaTypeDefaultNotOnProperty";
