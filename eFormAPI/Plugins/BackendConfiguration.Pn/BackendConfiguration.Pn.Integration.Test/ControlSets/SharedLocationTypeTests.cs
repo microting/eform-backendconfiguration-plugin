@@ -546,10 +546,27 @@ public class SharedLocationTypeTests : AreaTypesTestBase
     }
 
     [Test]
-    public async Task SetType_OtherKind_NotInCompliance_ChangesKind()
+    public async Task SetType_OtherKind_UsedInHalebid_KindLockedByTailBite()
     {
         await SeedHalebidPropertyAsync(PropertyId);
         var area = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, null, T);
+        var room = await TypeAsync("Rum", PropertyLocationKind.Room, C);
+        var before = await AreasSnapshotAsync();
+
+        Assert.That(await RefusalAsync(x => x.SetTypeAsync(area, new SharedLocationTypeModel { AreaTypeId = room })),
+            Is.EqualTo(Answer(StatusCodes.Status400BadRequest, AreaTypeErrors.KindLockedByTailBite)));
+        var stored = await StoredAsync(area);
+        Assert.That((stored.Kind, stored.AreaTypeId), Is.EqualTo((PropertyLocationKind.Stable, (int?)null)),
+            "the kind stays a stable");
+        Assert.That(await LiveModulesAsync(area), Is.EqualTo(new[] { T }), "module rows untouched");
+        Assert.That(await AreasSnapshotAsync(), Is.EqualTo(before), "nothing is written");
+    }
+
+    [Test]
+    public async Task SetType_OtherKind_NeitherComplianceNorHalebid_ChangesKind()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var area = await AreaAsync(null, "Lager", PropertyLocationKind.Stable, null, LocationModule.Adhoc);
         var room = await TypeAsync("Rum", PropertyLocationKind.Room, C);
 
         var result = await CallAsync(x => x.SetTypeAsync(area, new SharedLocationTypeModel { AreaTypeId = room }));
@@ -557,7 +574,39 @@ public class SharedLocationTypeTests : AreaTypesTestBase
         Assert.That(result.Success, Is.True, result.Message);
         var stored = await StoredAsync(area);
         Assert.That((stored.Kind, stored.AreaTypeId), Is.EqualTo((PropertyLocationKind.Room, (int?)room)));
-        Assert.That(await LiveModulesAsync(area), Is.EqualTo(new[] { T }), "module rows untouched");
+        Assert.That(await LiveModulesAsync(area), Is.EqualTo(new[] { LocationModule.Adhoc }), "module rows untouched");
+    }
+
+    [Test]
+    public async Task SetType_OtherKind_HalebidRowRemoved_ChangesKind()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var area = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, null, T, LocationModule.Adhoc);
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.PropertyLocationModules.Where(x => x.PropertyLocationId == area && x.Module == T)
+                .ExecuteUpdateAsync(x => x.SetProperty(m => m.WorkflowState, Removed));
+        }
+
+        var room = await TypeAsync("Rum", PropertyLocationKind.Room, C);
+
+        var result = await CallAsync(x => x.SetTypeAsync(area, new SharedLocationTypeModel { AreaTypeId = room }));
+
+        Assert.That(result.Success, Is.True, "Halebid no longer uses it: " + result.Message);
+        Assert.That((await StoredAsync(area)).Kind, Is.EqualTo(PropertyLocationKind.Room));
+    }
+
+    [Test]
+    public async Task KindLockedByTailBite_HasDanishText()
+    {
+        var assembly = typeof(EformBackendConfigurationPlugin).Assembly;
+        await using var stream = assembly.GetManifestResourceStream($"{assembly.GetName().Name}.Resources.localization.json");
+        Assert.That(stream, Is.Not.Null);
+        using var json = await JsonDocument.ParseAsync(stream!);
+        var danish = json.RootElement.EnumerateArray()
+            .Where(e => e.GetProperty("Key").GetString() == AreaTypeErrors.KindLockedByTailBite)
+            .Select(e => e.GetProperty("LocalizedValue").GetProperty("da").GetString()).Single();
+        Assert.That(danish, Is.EqualTo("Halebid bruger området, så dets slags kan ikke ændres. Vælg en type af samme slags."));
     }
 
     [Test]
