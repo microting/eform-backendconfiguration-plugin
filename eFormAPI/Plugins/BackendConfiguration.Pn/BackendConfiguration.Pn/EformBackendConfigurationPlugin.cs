@@ -1131,6 +1131,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             SentrySdk.CaptureException(e);
         }
 
+        // One-time switch-on of adhoc visible push (D3): both flags written true once per tenant, overwriting a stored
+        // "false". Marker-gated, so a later manual off sticks. Not behind AdhocLiveSyncEnabled. Never throws.
+        ApplyAdhocPushDefaultsAtStartup(scope.ServiceProvider);
+
         // Microting's locked compliance templates, published or brought up to the shipped version. With the module off
         // (every tenant but the pilot) this is one flag read and nothing else. Wrapped: a failure must not stop the
         // plugin from loading; the next boot, or the next switch-on, finishes the work.
@@ -1177,6 +1181,26 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             endpoints.MapGrpcService<Services.GrpcServices.TailBiteGrpcService>();
             endpoints.MapBackendConfigurationLiveHub();
         });
+    }
+
+    /// <summary>The startup step of <see cref="Services.BackendConfigurationAdhocService.Notifications.AdhocPushDefaults"/>.</summary>
+    internal static void ApplyAdhocPushDefaultsAtStartup(IServiceProvider services)
+    {
+        try
+        {
+            var db = services.GetRequiredService<BackendConfigurationPnDbContext>();
+            var time = services.GetRequiredService<TimeProvider>();
+            if (Services.BackendConfigurationAdhocService.Notifications.AdhocPushDefaults
+                    .RunIfNeededAsync(db, time).GetAwaiter().GetResult())
+            {
+                Console.WriteLine("AdhocPushDefaults applied");
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"AdhocPushDefaults failed at startup: {e}");
+            SentrySdk.CaptureException(e);
+        }
     }
 
     /// <summary>The startup step of <see cref="Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher"/>.</summary>
