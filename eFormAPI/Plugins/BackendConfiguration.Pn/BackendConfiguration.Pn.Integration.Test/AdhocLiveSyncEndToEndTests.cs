@@ -10,6 +10,7 @@ using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Folders;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync;
 using BackendConfiguration.Pn.Services.GrpcServices;
+using BackendConfiguration.Pn.Services.PushNotificationService;
 using eFormCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
@@ -69,6 +70,7 @@ public class AdhocLiveSyncEndToEndTests : TestBaseSetup
     private int _siteA;
     private int _property;
     private int _taskId;
+    private IAdhocPushNotificationService _push = null!;
 
     [SetUp]
     public async Task StartHost()
@@ -121,6 +123,12 @@ public class AdhocLiveSyncEndToEndTests : TestBaseSetup
         new EformBackendConfigurationPlugin().ConfigureServices(builder.Services);
         foreach (var hosted in HostedServices(builder.Services).Except(hostedBefore).ToList())
             builder.Services.Remove(hosted);
+
+        // The push sender, replaced in the container so the silent sink's own scope resolves the recording fake.
+        _push = Substitute.For<IAdhocPushNotificationService>();
+        foreach (var d in builder.Services.Where(d => d.ServiceType == typeof(IAdhocPushNotificationService)).ToList())
+            builder.Services.Remove(d);
+        builder.Services.AddSingleton(_push);
 
         // The SDK site of a login, faked after the plugin's own registration so it wins.
         var sites = Substitute.For<IGrpcSiteResolver>();
@@ -349,5 +357,64 @@ public class AdhocLiveSyncEndToEndTests : TestBaseSetup
         }
 
         await ExpectExactlyOnceAsync(ChangedFrame(_taskId), web, worker);
+    }
+
+    private async Task WhenSilentPushIdleAsync()
+    {
+        foreach (var sink in _app.Services.GetServices<IAdhocChangeSink>().OfType<AdhocSilentPushSink>())
+            await sink.WhenIdleAsync();
+    }
+
+    private IEnumerable<IReadOnlyDictionary<string, string>> SilentPushesTo(int siteId) =>
+        _push.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IAdhocPushNotificationService.SendSilentToSiteAsync)
+                        && (int)c.GetArguments()[0]! == siteId)
+            .Select(c => (IReadOnlyDictionary<string, string>)c.GetArguments()[1]!);
+
+    private void AssertTheSilentPush()
+    {
+        var pushes = SilentPushesTo(_siteA).ToList();
+        Assert.That(pushes, Has.Count.EqualTo(1));
+        Assert.That(pushes[0], Is.EquivalentTo(new Dictionary<string, string>
+        {
+            ["type"] = "adhoc_changed",
+            ["task_ids"] = _taskId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["property_id"] = _property.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        }));
+    }
+
+    [Test]
+    public async Task A_web_edit_wakes_the_assignees_phone_with_a_silent_push()
+    {
+        await SetLiveSyncAsync(true);
+
+        await UpdateOnTheWebAsync("Skift filter og pakning");
+        await WhenSilentPushIdleAsync();
+
+        AssertTheSilentPush();
+    }
+
+    [Test]
+    public async Task With_the_gate_off_no_silent_push_is_sent()
+    {
+        await SetLiveSyncAsync(false);
+
+        await UpdateOnTheWebAsync("Skift filter og pakning");
+        await WhenSilentPushIdleAsync();
+
+        Assert.That(_push.ReceivedCalls().Where(c =>
+            c.GetMethodInfo().Name == nameof(IAdhocPushNotificationService.SendSilentToSiteAsync)), Is.Empty);
+    }
+
+    [Test]
+    public async Task Dispatch_push_off_does_not_stop_the_silent_push()
+    {
+        await AdhocTestKit.SetDispatchPushAsync(BackendConfigurationPnDbContext!, false);
+        await SetLiveSyncAsync(true);
+
+        await UpdateOnTheWebAsync("Skift filter og pakning");
+        await WhenSilentPushIdleAsync();
+
+        AssertTheSilentPush();
     }
 }
