@@ -1,7 +1,9 @@
+import {HttpContext} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
+import {SKIP_LOADER} from 'src/app/common/interceptors';
 import {
   AdhocFolderCreateModel,
   AdhocFolderDeleteResult,
@@ -34,6 +36,18 @@ export class BackendConfigurationPnAdhocFoldersService {
   /** Open counts for the tree's fixed rows "Alle opgaver" and "Uden mappe". */
   getFolderSummary(): Observable<OperationDataResult<AdhocFolderSummaryModel>> {
     return this.apiBaseService.get(BackendConfigurationPnAdhocFoldersMethods.FolderSummary);
+  }
+
+  /** Background reload: no page loader and no toast. */
+  getFoldersQuiet(): Observable<OperationDataResult<AdhocFolderModel[]>> {
+    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocFoldersMethods.Folders, undefined,
+      new HttpContext().set(SKIP_LOADER, true));
+  }
+
+  /** Background reload: no page loader and no toast. */
+  getFolderSummaryQuiet(): Observable<OperationDataResult<AdhocFolderSummaryModel>> {
+    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocFoldersMethods.FolderSummary, undefined,
+      new HttpContext().set(SKIP_LOADER, true));
   }
 
   createFolder(model: AdhocFolderCreateModel): Observable<OperationDataResult<AdhocFolderModel>> {

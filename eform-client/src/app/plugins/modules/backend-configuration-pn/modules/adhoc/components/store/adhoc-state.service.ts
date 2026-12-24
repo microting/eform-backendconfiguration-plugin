@@ -261,22 +261,22 @@ export class AdhocStateService {
   // -----------------------------------------------------------------
 
   getTasks(): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {
-    return this.service.getTasks(this.buildFiltersModel()).pipe(
-      tap((res) => {
-        // Propagate the fetched total into the pagination slice - the
-        // container binds `[pagination]` (including `total`) straight into
-        // eform-pagination, so without this dispatch `[length]` stays 0 and
-        // pages past 1 are unreachable .
-        if (res && res.success && res.model) {
-          this.store.dispatch(
-            adhocUpdatePagination({
-              ...this.currentPagination,
-              total: res.model.total,
-            })
-          );
-        }
-      })
-    );
+    return this.service.getTasks(this.buildFiltersModel()).pipe(tap((res) => this.dispatchTotal(res)));
+  }
+
+  /** Background reload: same filters and total dispatch as `getTasks`, but no page loader and no toast. */
+  getTasksQuiet(): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {
+    return this.service.getTasksQuiet(this.buildFiltersModel()).pipe(tap((res) => this.dispatchTotal(res)));
+  }
+
+  /**
+   * Propagate the fetched total into the pagination slice - the container binds `[pagination]` (including `total`)
+   * straight into eform-pagination, so without this dispatch `[length]` stays 0 and pages past 1 are unreachable.
+   */
+  private dispatchTotal(res: OperationDataResult<AdhocTaskIndexResultModel>): void {
+    if (res && res.success && res.model) {
+      this.store.dispatch(adhocUpdatePagination({...this.currentPagination, total: res.model.total}));
+    }
   }
 
   /** The KPI tiles (WS-U U3/U4): 8 ISO weeks up to the tenant's today, scoped by the list's property filter only. */

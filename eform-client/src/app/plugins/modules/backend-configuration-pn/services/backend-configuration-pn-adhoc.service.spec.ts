@@ -11,6 +11,7 @@ import {AdhocTaskFiltersModel, AdhocTaskStatusFilter} from '../models';
 describe('BackendConfigurationPnAdhocService', () => {
   let service: BackendConfigurationPnAdhocService;
   let apiBaseServiceSpy: any;
+  let httpSpy: any;
 
   beforeEach(() => {
     apiBaseServiceSpy = {
@@ -33,7 +34,29 @@ describe('BackendConfigurationPnAdhocService', () => {
     apiBaseServiceSpy.postFormData.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.getBlobData.mockReturnValue(of(new Blob([])));
     apiBaseServiceSpy.getNoToast.mockReturnValue(of({success: true, model: {}}));
-    service = new BackendConfigurationPnAdhocService(apiBaseServiceSpy);
+    httpSpy = {post: vi.fn(() => of({success: true, model: {}}))};
+    service = new BackendConfigurationPnAdhocService(apiBaseServiceSpy, httpSpy);
+  });
+
+  describe('quiet reads', () => {
+    it('getTasksQuiet_posts_index_without_loader_or_toast', () => {
+      const model = {pageNumber: 1} as unknown as AdhocTaskFiltersModel;
+      service.getTasksQuiet(model).subscribe();
+      expect(httpSpy.post).toHaveBeenCalledTimes(1);
+      const [url, body, opts] = httpSpy.post.mock.calls[0];
+      expect(url).toBe('api/backend-configuration-pn/adhoc/index');
+      expect(body).toBe(model);
+      expect(opts.context.get(SKIP_LOADER)).toBe(true);
+      expect(apiBaseServiceSpy.post).not.toHaveBeenCalled();
+    });
+
+    it('getTaskQuiet_reads_without_loader_or_toast', () => {
+      service.getTaskQuiet(7).subscribe();
+      const [url, params, ctx] = apiBaseServiceSpy.getNoToast.mock.calls[0];
+      expect(url).toBe('api/backend-configuration-pn/adhoc/7');
+      expect(params).toBeUndefined();
+      expect(ctx.get(SKIP_LOADER)).toBe(true);
+    });
   });
 
   describe('getTasks', () => {

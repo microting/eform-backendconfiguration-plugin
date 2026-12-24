@@ -1,4 +1,4 @@
-import {HttpContext} from '@angular/common/http';
+import {HttpClient, HttpContext} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
@@ -54,7 +54,7 @@ export let BackendConfigurationPnAdhocMethods = {
   providedIn: 'root',
 })
 export class BackendConfigurationPnAdhocService {
-  constructor(private apiBaseService: ApiBaseService) {
+  constructor(private apiBaseService: ApiBaseService, private http: HttpClient) {
   }
 
   // -----------------------------------------------------------------
@@ -86,6 +86,21 @@ export class BackendConfigurationPnAdhocService {
 
   getTask(id: number): Observable<OperationDataResult<AdhocTaskModel>> {
     return this.apiBaseService.get(`${BackendConfigurationPnAdhocMethods.Tasks}${id}`);
+  }
+
+  /**
+   * Background reload: no page loader (SKIP_LOADER) and no toast. HttpClient is used directly because
+   * ApiBaseService.postNoToast takes no HttpContext; the host's JwtInterceptor adds the token.
+   */
+  getTasksQuiet(model: AdhocTaskFiltersModel): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {
+    return this.http.post<OperationDataResult<AdhocTaskIndexResultModel>>(
+      BackendConfigurationPnAdhocMethods.Index, model, {context: new HttpContext().set(SKIP_LOADER, true)});
+  }
+
+  /** Background reload of one task: no page loader and no toast. */
+  getTaskQuiet(id: number): Observable<OperationDataResult<AdhocTaskModel>> {
+    return this.apiBaseService.getNoToast(`${BackendConfigurationPnAdhocMethods.Tasks}${id}`, undefined,
+      new HttpContext().set(SKIP_LOADER, true));
   }
 
   createTask(model: AdhocTaskCreateModel): Observable<OperationDataResult<AdhocTaskModel>> {
