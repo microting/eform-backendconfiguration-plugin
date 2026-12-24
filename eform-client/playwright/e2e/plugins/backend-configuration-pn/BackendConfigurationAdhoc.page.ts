@@ -862,6 +862,22 @@ export class BackendConfigurationAdhocPage {
   }
 
   /**
+   * Live sync: resolves when this page's WebSocket to `/hub/backend-configuration` receives a frame containing
+   * `"code":"ok"` (a `JoinAdhocProperty` answer). Call it BEFORE the navigation that opens the socket, keep the
+   * promise, and await it afterwards. A join answering ok is not proof the gate is on - only `adhoc/me` says that.
+   */
+  async liveHubJoined(): Promise<void> {
+    const ws = await this.page.waitForEvent('websocket', {
+      predicate: (w) => w.url().includes('/hub/backend-configuration'),
+      timeout: UI_TIMEOUT,
+    });
+    await ws.waitForEvent('framereceived', {
+      predicate: (f) => String(f.payload).includes('"code":"ok"'),
+      timeout: UI_TIMEOUT,
+    });
+  }
+
+  /**
    * Arms a bounded wait for `METHOD /api/backend-configuration-pn/adhoc/<path>`
    * where `<path>` matches `pathRegex`, e.g. `'\\d+/photos'` (end-anchored, so
    * `'\\d+'` never matches a `.../{id}/photos` call). Arm it before the action
