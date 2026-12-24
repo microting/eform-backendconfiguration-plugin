@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
-/// Where <see cref="IAdhocChangeSignal"/> delivers its batches (the live hub now; a push sink later). Registered with
+/// Where <see cref="IAdhocChangeSignal"/> delivers its batches (the live hub and the silent push). Registered with
 /// <c>TryAddEnumerable</c>; every registered sink receives every flush. May throw: the signal catches and logs.
 /// </summary>
 public interface IAdhocChangeSink

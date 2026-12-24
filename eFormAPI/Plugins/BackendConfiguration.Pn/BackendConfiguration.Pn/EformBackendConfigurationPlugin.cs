@@ -171,12 +171,15 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // Live sync phase 1: the app sites that see a task, before and after each write.
         services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocAudienceResolver,
             Services.BackendConfigurationAdhocService.LiveSync.AdhocAudienceResolver>();
-        // ... and the scoped signal that collects it per request, delivered to every sink (the hub now).
+        // ... and the scoped signal that collects it per request, delivered to every sink (the hub and the silent push).
         services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSignal,
             Services.BackendConfigurationAdhocService.LiveSync.AdhocChangeSignal>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
             Services.BackendConfigurationAdhocService.LiveSync.LiveHubAdhocChangeSink>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<
+            Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocSilentPushSink>());
         // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
         services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
             Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
