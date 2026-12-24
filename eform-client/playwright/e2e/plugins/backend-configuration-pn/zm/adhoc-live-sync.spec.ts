@@ -145,8 +145,12 @@ test.describe.serial('Adhoc live sync — two browsers', () => {
     const adhocPage = new BackendConfigurationAdhocPage(page);
     const firstList = waitForApiResponse(page, 'POST adhoc/index (first list)',
       (r) => r.url().includes('/adhoc/index'), UI_TIMEOUT);
+    const me = waitForApiResponse(page, 'GET adhoc/me (gate off)',
+      (r) => /\/adhoc\/me(\?|$)/.test(r.url()) && r.request().method() === 'GET', UI_TIMEOUT);
     await adhocPage.loginAndOpenAdhoc();
     await firstList;
+    // The page has applied `liveSync: false` only once `me` is in: assert after it, not before.
+    expect((await (await me).json()).model.liveSync).toBe(false);
     expect(hubSockets).toEqual([]);
 
     await callOk(page.request, 'POST', `${API}/`, token, `creating ${titleB}`,
