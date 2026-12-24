@@ -69,7 +69,8 @@ public class BackendConfigurationSeedData : IPluginConfigurationSeedData
         //
         // It follows its sibling secret,
         // BackendConfigurationSettings:AdhocFirebaseServiceAccountJson (read by
-        // AdhocReminderJob in eform-service-backendconfiguration-plugin), which
+        // AdhocReminderJob in eform-service-backendconfiguration-plugin, and
+        // now also by the plugin's adhoc sender), which
         // is likewise absent here and written out of band by the fleet script.
         // A seeded empty row would buy nothing - the sender reads the key with
         // FirstOrDefault(...)?.Value and treats absent and empty identically -

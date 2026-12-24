@@ -171,12 +171,15 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // Live sync phase 1: the app sites that see a task, before and after each write.
         services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocAudienceResolver,
             Services.BackendConfigurationAdhocService.LiveSync.AdhocAudienceResolver>();
-        // ... and the scoped signal that collects it per request, delivered to every sink (the hub now).
+        // ... and the scoped signal that collects it per request, delivered to every sink (the hub and the silent push).
         services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSignal,
             Services.BackendConfigurationAdhocService.LiveSync.AdhocChangeSignal>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
             Services.BackendConfigurationAdhocService.LiveSync.LiveHubAdhocChangeSink>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<
+            Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocSilentPushSink>());
         // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
         services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
             Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
@@ -218,6 +221,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // PushNotificationService for why the credential is read per instance.
         services.AddTransient<Services.PushNotificationService.IPushNotificationService,
             Services.PushNotificationService.PushNotificationService>();
+        // The adhoc live-sync silent pushes: the same sender keyed to the adhoc
+        // app (FirebaseApp "microting-adhoc"). Transient for the same reason.
+        services.AddTransient<Services.PushNotificationService.IAdhocPushNotificationService,
+            Services.PushNotificationService.AdhocPushNotificationService>();
         // The calendar-change push hook. Transient like every other caller-side
         // service here; it holds only IServiceScopeFactory, and it opens a
         // scope of its OWN for the send rather than reusing the request's
@@ -1131,6 +1138,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             SentrySdk.CaptureException(e);
         }
 
+        // One-time switch-on of adhoc visible push (D3): both flags written true once per tenant, overwriting a stored
+        // "false". Marker-gated, so a later manual off sticks. Not behind AdhocLiveSyncEnabled. Never throws.
+        ApplyAdhocPushDefaultsAtStartup(scope.ServiceProvider);
+
         // Microting's locked compliance templates, published or brought up to the shipped version. With the module off
         // (every tenant but the pilot) this is one flag read and nothing else. Wrapped: a failure must not stop the
         // plugin from loading; the next boot, or the next switch-on, finishes the work.
@@ -1177,6 +1188,26 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             endpoints.MapGrpcService<Services.GrpcServices.TailBiteGrpcService>();
             endpoints.MapBackendConfigurationLiveHub();
         });
+    }
+
+    /// <summary>The startup step of <see cref="Services.BackendConfigurationAdhocService.Notifications.AdhocPushDefaults"/>.</summary>
+    internal static void ApplyAdhocPushDefaultsAtStartup(IServiceProvider services)
+    {
+        try
+        {
+            var db = services.GetRequiredService<BackendConfigurationPnDbContext>();
+            var time = services.GetRequiredService<TimeProvider>();
+            if (Services.BackendConfigurationAdhocService.Notifications.AdhocPushDefaults
+                    .RunIfNeededAsync(db, time).GetAwaiter().GetResult())
+            {
+                Console.WriteLine("AdhocPushDefaults applied");
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"AdhocPushDefaults failed at startup: {e}");
+            SentrySdk.CaptureException(e);
+        }
     }
 
     /// <summary>The startup step of <see cref="Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher"/>.</summary>

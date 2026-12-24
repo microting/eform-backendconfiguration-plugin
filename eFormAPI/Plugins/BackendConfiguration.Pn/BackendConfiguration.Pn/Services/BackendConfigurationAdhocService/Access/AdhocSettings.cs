@@ -29,8 +29,23 @@ public static class AdhocSettings
     /// <summary>§10.5: ISO-8601 UTC instant from which builds below the minimum get client_unsupported. Empty = never.</summary>
     public const string ClientCutoffUtcName = "BackendConfigurationSettings:AdhocClientCutoffUtc";
 
-    /// <summary>§15: queue dispatch/reassign/completion pushes in AdhocNotifications. False (default) = queue nothing.</summary>
+    /// <summary>§15: queue dispatch/reassign/completion pushes in AdhocNotifications. On unless a row says "false".</summary>
     public const string DispatchPushEnabledName = "BackendConfigurationSettings:AdhocDispatchPushEnabled";
+
+    /// <summary>
+    /// Leader e-mails for a submission to Til fordeling (immediate and daily summary). Off unless a row says "true":
+    /// the push default-on switch-on copies today's value here first, so no tenant starts getting e-mail.
+    /// </summary>
+    public const string DispatchEmailEnabledName = "BackendConfigurationSettings:AdhocDispatchEmailEnabled";
+
+    /// <summary>Visible reminder pushes (read by the service's reminder job). On unless a row says "false".</summary>
+    public const string ReminderPushEnabledName = "BackendConfigurationSettings:AdhocReminderPushEnabled";
+
+    /// <summary>Marker: the one-off switch-on of both visible push flags ran (UTC ISO-8601 "O"). See AdhocPushDefaults.</summary>
+    public const string PushDefaultsAppliedAtName = "BackendConfigurationSettings:AdhocPushDefaultsAppliedAt";
+
+    /// <summary>The Firebase service-account JSON of the adhoc app's sender. Never seeded; written out of band.</summary>
+    public const string FirebaseServiceAccountJsonName = "BackendConfigurationSettings:AdhocFirebaseServiceAccountJson";
 
     /// <summary>Live sync: send live-update hints for adhoc changes. False (default) = no audience queries, no hints.</summary>
     public const string LiveSyncEnabledName = "BackendConfigurationSettings:AdhocLiveSyncEnabled";
@@ -76,9 +91,13 @@ public static class AdhocSettings
     public static Task<bool> IsLegacyMigratedAsync(BackendConfigurationPnDbContext db, CancellationToken ct = default) =>
         ReadFlagAsync(db, LegacyMigratedName, ct);
 
-    /// <summary><see cref="DispatchPushEnabledName"/>: false when missing, removed or unparsable.</summary>
+    /// <summary><see cref="DispatchPushEnabledName"/>: true when missing, removed or unparsable.</summary>
     public static Task<bool> IsDispatchPushEnabledAsync(BackendConfigurationPnDbContext db,
-        CancellationToken ct = default) => ReadFlagAsync(db, DispatchPushEnabledName, ct);
+        CancellationToken ct = default) => ReadFlagAsync(db, DispatchPushEnabledName, ct, whenMissing: true);
+
+    /// <summary><see cref="DispatchEmailEnabledName"/>: false when missing, removed or unparsable.</summary>
+    public static Task<bool> IsDispatchEmailEnabledAsync(BackendConfigurationPnDbContext db,
+        CancellationToken ct = default) => ReadFlagAsync(db, DispatchEmailEnabledName, ct);
 
     /// <summary><see cref="LiveSyncEnabledName"/>: false when missing, removed or unparsable.</summary>
     public static Task<bool> IsLiveSyncEnabledAsync(BackendConfigurationPnDbContext db,
@@ -158,6 +177,10 @@ public static class AdhocSettings
             new object[] { LegacyMigrationRequestName, observed, DateTime.UtcNow, Constants.WorkflowStates.Removed },
             ct) == 1;
 
+    /// <summary>Writes one setting row (see <see cref="WriteValueAsync"/>): update in place, or one conditional insert.</summary>
+    internal static Task WriteSettingAsync(BackendConfigurationPnDbContext db, string name, string value,
+        CancellationToken ct = default) => WriteValueAsync(db, name, value, ct);
+
     /// <summary>
     /// Updates the setting's rows, or inserts one when none exists. The insert is one conditional statement:
     /// PluginConfigurationValues.Name has no unique index and a duplicate name breaks the plugin settings load.
@@ -194,7 +217,7 @@ public static class AdhocSettings
     }
 
     /// <summary>The row parsed as a bool; <paramref name="whenMissing"/> when it is missing, removed or unparsable.</summary>
-    private static async Task<bool> ReadFlagAsync(BackendConfigurationPnDbContext db, string name, CancellationToken ct,
+    internal static async Task<bool> ReadFlagAsync(BackendConfigurationPnDbContext db, string name, CancellationToken ct,
         bool whenMissing = false)
     {
         var value = await db.PluginConfigurationValues.AsNoTracking()

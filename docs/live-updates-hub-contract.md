@@ -236,6 +236,16 @@ The worker's property assignments or worker tags changed.
 - Hints are sent after the write and off its request path: the write's response never waits for the hub, and
   a lost hint is covered by the safety poll.
 
+- **Silent push `adhoc_changed`.** Under the same gate as `AdhocChanged` (`AdhocLiveSyncEnabled`; not affected
+  by `AdhocDispatchPushEnabled` or `AdhocReminderPushEnabled`), the same change also sends a data-only FCM/APNs
+  push to each affected site's adhoc-app devices, to wake the app when no hub connection is open. Data keys:
+  `type = "adhoc_changed"`; optional `task_ids` (ascending ids joined by `,`, no spaces) and `property_id`
+  (decimal string). Both are omitted on a coarse push (more than 5 tasks for one site, or more than 100
+  site/task pairs in one flush), which carries only `type`: refetch everything. No title, text or names. A push
+  may be lost or delayed; the safety poll still covers it. `task_ids` is a hint: a batch's site set is the
+  union over its tasks, so it may include ids the receiving site cannot see; clients must refetch and never
+  trust it for access.
+
 #### Joins
 
 | Method | Argument | Result |

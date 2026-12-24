@@ -169,6 +169,10 @@ public static class AdhocTestKit
     public static Task SetDispatchPushAsync(BackendConfigurationPnDbContext db, bool on) =>
         SetFlagAsync(db, AdhocSettings.DispatchPushEnabledName, on);
 
+    /// <summary>Sets BackendConfigurationSettings:AdhocDispatchEmailEnabled (one row, replaced).</summary>
+    public static Task SetDispatchEmailAsync(BackendConfigurationPnDbContext db, bool on) =>
+        SetFlagAsync(db, AdhocSettings.DispatchEmailEnabledName, on);
+
     private static Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on) =>
         SetSettingAsync(db, name, on ? "true" : "false");
 

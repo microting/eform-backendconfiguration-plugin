@@ -9,6 +9,7 @@ using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Notifications;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using eFormCore;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers;
@@ -42,6 +43,7 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
         await AdhocTestKit.SetAccessEnforcedAsync(db, false);
         await AdhocTestKit.SetWebCreateToDistributeAsync(db, false);
         await AdhocTestKit.SetDispatchPushAsync(db, true);
+        await AdhocTestKit.SetDispatchEmailAsync(db, true);
         await AdhocTestKit.EnableSubmitOnlyAsync(db);
         _core = await GetCore();
         _employee = AdhocTestKit.NextSiteId();
@@ -122,6 +124,41 @@ public class AdhocNotificationSubmittedTests : TestBaseSetup
         var leader = await LeaderAsync(NewEmail());
         await TokenAsync(leader, DeviceAppIds.Adhoc);
         await AdhocTestKit.SetDispatchPushAsync(BackendConfigurationPnDbContext!, false);
+
+        var task = await SubmitAsync();
+
+        Assert.That(await RowsAsync(task.Id), Is.Empty);
+    }
+
+    [Test]
+    public async Task Submit_EmailFlagOff_QueuesNoLeaderEmail_EvenWithPushOn()
+    {
+        await LeaderAsync(NewEmail());
+        await AdhocTestKit.SetDispatchEmailAsync(BackendConfigurationPnDbContext!, false);
+
+        var task = await SubmitAsync();
+
+        Assert.That(await RowsAsync(task.Id), Is.Empty);
+    }
+
+    [Test]
+    public async Task Submit_EmailFlagOff_LeaderWithAppStillGetsPush()
+    {
+        var leader = await LeaderAsync(NewEmail());
+        await TokenAsync(leader, DeviceAppIds.Adhoc);
+        await AdhocTestKit.SetDispatchEmailAsync(BackendConfigurationPnDbContext!, false);
+
+        var task = await SubmitAsync();
+
+        var row = (await RowsAsync(task.Id)).Single();
+        Assert.That((row.Channel, row.RecipientSiteId), Is.EqualTo((AdhocNotificationChannel.Push, (int?)leader)));
+    }
+
+    [Test]
+    public async Task Submit_EmailFlagMissing_QueuesNoLeaderEmail()
+    {
+        await LeaderAsync(NewEmail());
+        await AdhocTestKit.SetSettingAsync(BackendConfigurationPnDbContext!, AdhocSettings.DispatchEmailEnabledName, null);
 
         var task = await SubmitAsync();
 
