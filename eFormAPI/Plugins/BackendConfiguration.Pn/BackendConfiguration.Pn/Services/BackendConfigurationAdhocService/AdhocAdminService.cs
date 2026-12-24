@@ -5,17 +5,39 @@ namespace BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using Access;
 using Infrastructure.Models.Adhoc;
 using LegacyMigration;
+using LiveSync;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
 
 /// <inheritdoc />
-public sealed class AdhocAdminService(BackendConfigurationPnDbContext dbContext) : IAdhocAdminService
+public sealed class AdhocAdminService(BackendConfigurationPnDbContext dbContext, IAdhocChangeSignal? signal = null)
+    : IAdhocAdminService
 {
+    // These writes bypass the signalling decorators, so they bump UpdatedAt (delta sync) and hint the hub themselves.
+    private async Task TouchAndSignalAsync(IReadOnlyCollection<int> ids)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        await dbContext.AdhocTasks
+            .Where(t => ids.Contains(t.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UpdatedAt, now));
+        if (signal != null)
+        {
+            signal.Changed(ids);
+            await signal.FlushAsync();
+        }
+    }
+
     public async Task<AdhocDeadlineBackfillResult> BackfillDeadlinesAsync(bool dryRun)
     {
         var zone = await AdhocTimeZone.ResolveAsync(dbContext);
@@ -44,6 +66,7 @@ public sealed class AdhocAdminService(BackendConfigurationPnDbContext dbContext)
             result.Written += await dbContext.AdhocTasks
                 .Where(t => ids.Contains(t.Id) && t.DeadlineDate == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.DeadlineDate, date));
+            await TouchAndSignalAsync(ids);
         }
 
         return result;
@@ -65,11 +88,15 @@ public sealed class AdhocAdminService(BackendConfigurationPnDbContext dbContext)
             return result;
         }
 
+        // Same WHERE as the UPDATE below, read first: the UPDATE flips the rows out of it.
+        var ids = await drifted.Select(t => t.Id).ToListAsync();
+
         // Verbatim from WS-C (D5), on both tables.
         result.Written += await dbContext.Database.ExecuteSqlRawAsync(
             "UPDATE `AdhocTasks` SET `Status` = CASE WHEN `Archived` = 1 THEN 5 ELSE 4 END WHERE `Status` = 2 AND (`Archived` = 1 OR `Completed` = 1);");
         result.Written += await dbContext.Database.ExecuteSqlRawAsync(
             "UPDATE `AdhocTaskVersions` SET `Status` = CASE WHEN `Archived` = 1 THEN 5 ELSE 4 END WHERE `Status` = 2 AND (`Archived` = 1 OR `Completed` = 1);");
+        await TouchAndSignalAsync(ids);
         return result;
     }
 

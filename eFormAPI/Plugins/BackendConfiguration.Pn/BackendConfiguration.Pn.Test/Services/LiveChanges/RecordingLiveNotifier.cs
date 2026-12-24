@@ -48,4 +48,7 @@ internal sealed class RecordingLiveNotifier : ILiveNotifier
         Record(new Call("RevokePropertyForEveryone", PropertyId: propertyId));
 
     public Task RevokeUserAsync(int userId) => Record(new Call("RevokeUser", UserId: userId));
+
+    public Task AdhocChangedAsync(int propertyId, IReadOnlyCollection<int> siteIds, IReadOnlyCollection<int> taskIds, string kind) =>
+        Record(new Call("AdhocChanged", PropertyId: propertyId, Kind: kind));
 }

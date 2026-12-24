@@ -84,7 +84,8 @@ public class AdhocGrpcOldClientTests : TestBaseSetup
         var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), coreHelper, resolver, BaseDbContext,
             Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance, BackendConfigurationPnDbContext!);
         return new AdhocGrpcService(adhocService, actorResolver,
-            new AdhocAccessResolver(BackendConfigurationPnDbContext!), NullLogger<AdhocGrpcService>.Instance);
+            new AdhocAccessResolver(BackendConfigurationPnDbContext!),
+            AdhocTestKit.LiveSyncGate(BackendConfigurationPnDbContext!), NullLogger<AdhocGrpcService>.Instance);
     }
 
     private static ServerCallContext Ctx() => Substitute.For<ServerCallContext>();

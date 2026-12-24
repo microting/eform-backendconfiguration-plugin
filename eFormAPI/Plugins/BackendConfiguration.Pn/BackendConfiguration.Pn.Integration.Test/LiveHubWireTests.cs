@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text;
 using BackendConfiguration.Pn.Hubs;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
 using BackendConfiguration.Pn.Services.GrpcServices;
 using BackendConfiguration.Pn.Services.LiveNotifier;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
@@ -21,6 +22,7 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Tokens;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
+using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -91,6 +93,11 @@ public class LiveHubWireTests : TestBaseSetup
         var bc = ConnectionStringFor("420_eform-backend-configuration-plugin");
         builder.Services.AddDbContext<BackendConfigurationPnDbContext>(o => o.UseMySql(bc, ServerVersion.AutoDetect(bc)));
         builder.Services.AddTransient<IBackendConfigurationUserPropertyAccess, BackendConfigurationUserPropertyAccess>();
+        // What the plugin and host register for the adhoc joins' access rule (the hub needs them to activate).
+        var angular = ConnectionStringFor("420_Angular");
+        builder.Services.AddDbContext<BaseDbContext>(o => o.UseMySql(angular, ServerVersion.AutoDetect(angular)));
+        builder.Services.AddScoped<IAdhocAccessResolver, AdhocAccessResolver>();
+        builder.Services.AddSingleton(Substitute.For<IEFormCoreService>());
         var users = Substitute.For<IUserService>();
         users.GetByIdAsync(UserId).Returns(_ => Task.FromResult(new EformUser { Id = UserId, Email = "w@example.test", IsActive = true }));
         builder.Services.AddSingleton(users);
@@ -291,11 +298,19 @@ public class LiveHubWireTests : TestBaseSetup
             .And.LessThan(LiveHubLimits.KeepAliveInterval + TimeSpan.FromSeconds(5)));
     }
 
-    /// <summary>A SignalR JSON-protocol client over a bare WebSocket: no negotiate, records split on 0x1E.</summary>
-    private sealed class RawHubClient : IAsyncDisposable
+    /// <summary>
+    /// A SignalR JSON-protocol client over a bare WebSocket: no negotiate, records split on 0x1E. Also used by
+    /// AdhocLiveSyncEndToEndTests.
+    /// </summary>
+    internal sealed class RawHubClient : IAsyncDisposable
     {
+        private const string Ping = """{"type":6}""";
+
         private readonly ClientWebSocket _socket;
         private readonly Queue<string> _records = new();
+
+        /// <summary>The receive a timed-out wait left running; the next wait continues it.</summary>
+        private Task<string?>? _pending;
 
         private RawHubClient(ClientWebSocket socket) => _socket = socket;
 
@@ -343,48 +358,91 @@ public class LiveHubWireTests : TestBaseSetup
             return reply;
         }
 
-        /// <summary>The next non-ping record (pings are skipped unless <paramref name="wait"/> is given), or null once closed.</summary>
+        /// <summary>
+        /// The next non-ping record (pings are skipped unless <paramref name="wait"/> is given), or null once closed.
+        /// Waiting is bounded (10 s by default) and throws <see cref="TimeoutException"/>; a timed-out wait leaves the
+        /// socket open and its pending receive in place, so the next call picks up where this one stopped.
+        /// </summary>
         public async Task<string?> NextRecordAsync(TimeSpan? wait = null)
         {
             var keepPings = wait is not null;
-            using var timeout = new CancellationTokenSource(wait ?? TimeSpan.FromSeconds(10));
+            var deadline = Stopwatch.StartNew();
+            var limit = wait ?? TimeSpan.FromSeconds(10);
             while (true)
             {
                 while (_records.Count > 0)
                 {
                     var record = _records.Dequeue();
-                    if (keepPings || record != """{"type":6}""") return record;
+                    if (keepPings || record != Ping) return record;
                 }
 
-                if (_socket.State != WebSocketState.Open) return null;
-                var message = new StringBuilder();
-                var buffer = new byte[4096];
-                WebSocketReceiveResult result;
-                do
-                {
-                    try
-                    {
-                        result = await _socket.ReceiveAsync(buffer, timeout.Token);
-                    }
-                    catch (WebSocketException e)
-                    {
-                        // The socket was reset or aborted without a close handshake: recorded, so
-                        // a test that expects a clean close fails.
-                        ReceiveError = e;
-                        return null;
-                    }
-
-                    if (result.MessageType == WebSocketMessageType.Close)
-                    {
-                        CloseFrameReceived = true;
-                        return null;
-                    }
-                    message.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
-                } while (!result.EndOfMessage);
-
-                foreach (var record in message.ToString().Split(RecordSeparator, StringSplitOptions.RemoveEmptyEntries))
+                if (_pending is null && _socket.State != WebSocketState.Open) return null;
+                _pending ??= ReceiveMessageAsync();
+                var remaining = limit - deadline.Elapsed;
+                var message = await _pending.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+                _pending = null;
+                if (message is null) return null;
+                foreach (var record in message.Split(RecordSeparator, StringSplitOptions.RemoveEmptyEntries))
                     _records.Enqueue(record);
             }
+        }
+
+        /// <summary>
+        /// Every non-ping record that arrives within <paramref name="window"/> (empty when none does), for "exactly
+        /// one" and "nothing" assertions. The socket stays open; a close during the window ends the list early.
+        /// </summary>
+        public async Task<List<string>> RecordsWithinAsync(TimeSpan window)
+        {
+            var records = new List<string>();
+            var elapsed = Stopwatch.StartNew();
+            while (elapsed.Elapsed < window)
+            {
+                string? record;
+                try
+                {
+                    record = await NextRecordAsync(window - elapsed.Elapsed);
+                }
+                catch (TimeoutException)
+                {
+                    break;
+                }
+
+                if (record is null) break;
+                if (record != Ping) records.Add(record);
+            }
+
+            return records;
+        }
+
+        /// <summary>One whole WebSocket message, or null once the socket closed (cleanly or not).</summary>
+        private async Task<string?> ReceiveMessageAsync()
+        {
+            var message = new StringBuilder();
+            var buffer = new byte[4096];
+            WebSocketReceiveResult result;
+            do
+            {
+                try
+                {
+                    result = await _socket.ReceiveAsync(buffer, CancellationToken.None);
+                }
+                catch (WebSocketException e)
+                {
+                    // The socket was reset or aborted without a close handshake: recorded, so
+                    // a test that expects a clean close fails.
+                    ReceiveError = e;
+                    return null;
+                }
+
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    CloseFrameReceived = true;
+                    return null;
+                }
+                message.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
+            } while (!result.EndOfMessage);
+
+            return message.ToString();
         }
 
         /// <summary>Closes (bounded: a hub that stops answering cannot hang the fixture), then always disposes.</summary>

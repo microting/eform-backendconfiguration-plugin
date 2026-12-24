@@ -94,7 +94,8 @@ public class LiveHubTests : TestBaseSetup
         _context = new FakeCallerContext(headerUser ?? new ClaimsPrincipal(new ClaimsIdentity()), http, connectionId);
         access ??= new WorkerLivePropertyAccess(new BackendConfigurationUserPropertyAccess(BackendConfigurationPnDbContext!));
         var hub = new BackendConfigurationHub(_authenticator, new LiveCallerResolver(_users, _sites), access, _registry,
-            Substitute.For<ILogger<BackendConfigurationHub>>(), Substitute.For<ILiveCalendarPropertyAccess>())
+            Substitute.For<ILogger<BackendConfigurationHub>>(), Substitute.For<ILiveCalendarPropertyAccess>(),
+            Substitute.For<ILiveAdhocPropertyAccess>(), Substitute.For<ILiveCallerSites>())
         {
             Context = _context,
             Groups = groups,

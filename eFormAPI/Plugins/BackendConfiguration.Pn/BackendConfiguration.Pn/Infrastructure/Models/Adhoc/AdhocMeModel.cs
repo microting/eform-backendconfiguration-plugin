@@ -28,4 +28,7 @@ public class AdhocMeModel
 
     /// <summary>AdhocClientCutoffUtc (§10.5), or null when unset: from then on old builds get client_unsupported.</summary>
     public DateTime? ClientUnsupportedAfter { get; set; }
+
+    /// <summary>AdhocLiveSyncEnabled: true = the client may join the adhoc live hub; false = keep polling.</summary>
+    public bool LiveSync { get; set; }
 }

@@ -202,6 +202,96 @@ Every payload is one JSON object with `"v": 1`. Fields that the server does not 
 
 The worker's property assignments or worker tags changed.
 
+### `AdhocChanged` (to adhoc groups only)
+
+```json
+{"v":1,"property_id":"7","task_ids":["101","102"],"kind":"changed"}
+```
+
+- Adhoc tasks only. Sent to the property's adhoc group `adhoc-property-{propertyId}` (web adhoc list) and to
+  each affected worker's adhoc site group `adhoc-site-{sdkSiteId}` (app). eform's `property-{id}` and
+  `site-{id}` groups never receive it, so eform clients never see it.
+- `property_id` and `task_ids` are decimal strings; `kind` is `changed` or `removed`.
+- Ids only, never titles, text or names: refetch with `ListTasksDelta` (app) / `adhoc/index` (web).
+- A connection in several target groups receives the message once.
+- `v` is this message's own version (1). `LiveHubContract.Version` and the `v` of every existing
+  message are unchanged.
+- **Is live sync on?** The server sends `AdhocChanged` only while the tenant setting
+  `BackendConfigurationSettings:AdhocLiveSyncEnabled` is `true` (absent or unparsable means off; a change takes
+  effect within 60 s, no restart). A client learns it from `CurrentWorker.live_sync` (gRPC, app) or
+  `AdhocMeModel.LiveSync` / `adhoc/me` `liveSync` (REST, web). When it is `false`, the client keeps its normal
+  polling and need not join. The adhoc joins are accepted while the setting is off, but nothing is sent to them, so
+  a client must not treat a successful join as "live sync is on".
+- `property_id` is the task's **current** property. A task moved to another property (an edit that
+  changes `PropertyId`) gives two messages, `removed` first:
+  1. `kind: removed`, `property_id` = the **old** property, to `adhoc-property-{old}` and to the
+     `adhoc-site-` groups of the sites that saw the task before and no longer see it. The task has left
+     that property's view: a web list filtered to the old property drops it.
+  2. The edit's own hint (`changed`), `property_id` = the **new** property, to `adhoc-property-{new}`
+     and to every site that saw it before or sees it now.
+
+  A connection in both audiences gets both, in that order, and so ends on the new property's hint. A client
+  that keys tasks by id alone should treat `removed` as "gone from `property_id`" (or simply refetch), not as
+  "deleted everywhere".
+- Hints are sent after the write and off its request path: the write's response never waits for the hub, and
+  a lost hint is covered by the safety poll.
+
+#### Joins
+
+| Method | Argument | Result |
+|---|---|---|
+| `JoinAdhocProperty` | `propertyId` (decimal string) | `{"v":1,"code":"ok"}` or a refusal code, as `JoinProperty` |
+| `LeaveAdhocProperty` | `propertyId` | No result. Always completes, idempotent; a malformed id is a no-op. |
+| `JoinAdhocSite` | none | `{"v":1,"code":"ok"}` or a refusal code, as `JoinProperty` |
+| `LeaveAdhocSite` | none | No result. Always completes, idempotent. |
+
+- **`JoinAdhocProperty` (web adhoc list).** Joins `adhoc-property-{propertyId}`, never eform's
+  `property-{id}`.
+  - Any caller, worker logins included: a Leder on the web is usually also a worker, and the
+    hub cannot tell a login's web connection from its app one. What decides is the web adhoc
+    rule below. An employee may therefore join its own properties and receive their task ids
+    (ids only, no content).
+  - First the web adhoc page's own authorization: the backend-configuration plugin permission
+    claim (`AdhocController`'s policy). Without it the join is refused, also with
+    `AdhocAccessEnforced` off (where every web actor would otherwise be Owner), so an app-only
+    worker never joins.
+  - Then the caller needs an adhoc role, read from the connection's token and the database exactly as
+    the adhoc REST endpoints read it (admin role or "eForm admins", `adhoc_enable` claim, the
+    login's Leder / employee sites), and the property must be one of `adhoc/me`'s
+    `property_ids`: every live property for Owner / Web Adhoc, otherwise the Leder's and
+    employee's properties.
+  - Uniform `property_not_available` for no role, a property outside that set, a removed,
+    non-existent or malformed id.
+  - Same per-join checks as `JoinProperty`: expiry (`not_authenticated` + close), the caller
+    resolved again (`account_disabled` + close), the revoke race guard.
+  - Its own cap: at most 200 adhoc property groups (`too_many_properties`), counted apart from
+    the eform property groups.
+- **`JoinAdhocSite` (app).** Joins `adhoc-site-{sdkSiteId}` for **every** live site of the
+  caller's login (the login's e-mail → live SDK workers → live sites, as the adhoc actor
+  resolver does for gRPC), plus the connection's own site. A login with several sites therefore
+  hears of tasks assigned to any of them.
+  - Workers only: a web user gets `property_not_available`.
+  - Same expiry and caller checks as `JoinProperty`, and a revoke race guard: a site revoked
+    while the join runs is left again (`property_not_available` when none remains).
+  - Calling it again replaces the joined set with the login's current sites.
+- **`LeaveAdhocSite`** leaves every adhoc site group `JoinAdhocSite` joined.
+- Revocation covers the adhoc groups too, in the same notifier calls as eform:
+  - a removed or resigned site (`RevokeSite`): its own connections end, and every other
+    connection leaves `adhoc-site-{site}` (a second site of a multi-site login);
+  - a removed assignment (`RevokePropertyAccess(site, property)`): the site's logins leave
+    `adhoc-property-{property}`: the connections opened for that site and those whose login has
+    it among the live sites the server resolved at their last adhoc join (a multi-site web
+    login's second site included). The `JoinAdhocProperty` revoke race guard watches the same
+    set of sites;
+  - a removed property: every connection leaves `adhoc-property-{property}`.
+- The roles of the web join are read from the connection's token, as the REST endpoints read
+  them, for the token's lifetime. A Leder flag or `TaskManagementEnabled` withdrawn later does
+  not end an `adhoc-property-` membership (there is no revocation hook for them) until the
+  connection ends (reconnect or token expiry); hints carry ids only.
+- `adhoc-site-` groups need no per-property revoke: which sites a hint goes to is resolved per
+  change from the current assignments, so a site whose `PropertyWorker` row was removed is no
+  longer addressed for that property's tasks.
+
 ### `Refused` (to one connection, right before the server closes it)
 
 ```json

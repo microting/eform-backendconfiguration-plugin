@@ -32,6 +32,9 @@ public static class AdhocSettings
     /// <summary>§15: queue dispatch/reassign/completion pushes in AdhocNotifications. False (default) = queue nothing.</summary>
     public const string DispatchPushEnabledName = "BackendConfigurationSettings:AdhocDispatchPushEnabled";
 
+    /// <summary>Live sync: send live-update hints for adhoc changes. False (default) = no audience queries, no hints.</summary>
+    public const string LiveSyncEnabledName = "BackendConfigurationSettings:AdhocLiveSyncEnabled";
+
     /// <summary>
     /// Set by phase 5 once the tenant's legacy task-management tasks are migrated to Adhoc; until then the KPIs and the
     /// compliance stats count the legacy tasks too. False when missing.
@@ -76,6 +79,10 @@ public static class AdhocSettings
     /// <summary><see cref="DispatchPushEnabledName"/>: false when missing, removed or unparsable.</summary>
     public static Task<bool> IsDispatchPushEnabledAsync(BackendConfigurationPnDbContext db,
         CancellationToken ct = default) => ReadFlagAsync(db, DispatchPushEnabledName, ct);
+
+    /// <summary><see cref="LiveSyncEnabledName"/>: false when missing, removed or unparsable.</summary>
+    public static Task<bool> IsLiveSyncEnabledAsync(BackendConfigurationPnDbContext db,
+        CancellationToken ct = default) => ReadFlagAsync(db, LiveSyncEnabledName, ct);
 
     /// <summary>
     /// The minimum version (trimmed; null when empty) and the cutoff (null when empty or not an ISO-8601 instant).
