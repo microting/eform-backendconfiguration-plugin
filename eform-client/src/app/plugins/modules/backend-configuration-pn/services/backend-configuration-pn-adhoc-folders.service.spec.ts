@@ -1,6 +1,6 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {of} from 'rxjs';
-import {SKIP_LOADER} from 'src/app/common/interceptors';
+import {BACKGROUND_CHECK, SKIP_LOADER} from 'src/app/common/interceptors';
 import {
   BackendConfigurationPnAdhocFoldersMethods,
   BackendConfigurationPnAdhocFoldersService,
@@ -33,6 +33,7 @@ describe('BackendConfigurationPnAdhocFoldersService', () => {
     expect(url).toBe(folders);
     expect(params).toBeUndefined();
     expect(ctx.get(SKIP_LOADER)).toBe(true);
+    expect(ctx.get(BACKGROUND_CHECK)).toBe(true);
   });
 
   it('getFolderSummaryQuiet_reads_without_loader_or_toast', () => {
@@ -41,6 +42,7 @@ describe('BackendConfigurationPnAdhocFoldersService', () => {
     expect(url).toBe(`${folders}/summary`);
     expect(params).toBeUndefined();
     expect(ctx.get(SKIP_LOADER)).toBe(true);
+    expect(ctx.get(BACKGROUND_CHECK)).toBe(true);
   });
 
   it('getFolders GETs folders', () => {

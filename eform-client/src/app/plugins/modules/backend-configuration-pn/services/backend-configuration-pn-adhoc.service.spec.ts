@@ -47,6 +47,7 @@ describe('BackendConfigurationPnAdhocService', () => {
       expect(url).toBe('api/backend-configuration-pn/adhoc/index');
       expect(body).toBe(model);
       expect(opts.context.get(SKIP_LOADER)).toBe(true);
+      expect(opts.context.get(BACKGROUND_CHECK)).toBe(true);
       expect(apiBaseServiceSpy.post).not.toHaveBeenCalled();
     });
 
@@ -56,6 +57,7 @@ describe('BackendConfigurationPnAdhocService', () => {
       expect(url).toBe('api/backend-configuration-pn/adhoc/7');
       expect(params).toBeUndefined();
       expect(ctx.get(SKIP_LOADER)).toBe(true);
+      expect(ctx.get(BACKGROUND_CHECK)).toBe(true);
     });
   });
 
