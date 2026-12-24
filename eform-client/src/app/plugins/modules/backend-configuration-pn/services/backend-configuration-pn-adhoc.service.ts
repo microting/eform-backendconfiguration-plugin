@@ -53,6 +53,10 @@ export let BackendConfigurationPnAdhocMethods = {
 /** A background reload: no page loader, no toast, and no logout, token refresh or retry on failure (BACKGROUND_CHECK). */
 const quietContext = () => new HttpContext().set(SKIP_LOADER, true).set(BACKGROUND_CHECK, true);
 
+/** The KPI query string: from/to, and propertyId only when set. */
+const kpiParams = (q: AdhocKpiQuery): Record<string, string | number> =>
+  q.propertyId != null ? {from: q.from, to: q.to, propertyId: q.propertyId} : {from: q.from, to: q.to};
+
 @Injectable({
   providedIn: 'root',
 })
@@ -75,12 +79,13 @@ export class BackendConfigurationPnAdhocService {
    * so the tiles always leave their loading state; a 403 still goes through its token-refresh path first.
    */
   getKpis(q: AdhocKpiQuery): Observable<OperationDataResult<AdhocKpisModel>> {
-    const params: Record<string, string | number> = {from: q.from, to: q.to};
-    if (q.propertyId != null) {
-      params.propertyId = q.propertyId;
-    }
-    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocMethods.Kpis, params,
+    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocMethods.Kpis, kpiParams(q),
       new HttpContext().set(SKIP_LOADER, true));
+  }
+
+  /** Background reload of the KPI tiles (a live reload): no loader, no toast, and never a logout or token refresh. */
+  getKpisQuiet(q: AdhocKpiQuery): Observable<OperationDataResult<AdhocKpisModel>> {
+    return this.apiBaseService.getNoToast(BackendConfigurationPnAdhocMethods.Kpis, kpiParams(q), quietContext());
   }
 
   getTasks(model: AdhocTaskFiltersModel): Observable<OperationDataResult<AdhocTaskIndexResultModel>> {

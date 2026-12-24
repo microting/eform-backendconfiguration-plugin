@@ -60,6 +60,7 @@ describe('AdhocStateService', () => {
       deleteArea: vi.fn(),
       getMe: vi.fn(),
       getKpis: vi.fn(),
+      getKpisQuiet: vi.fn(),
     };
     service = buildService();
   });
@@ -85,6 +86,17 @@ describe('AdhocStateService', () => {
       service.getKpis();
 
       expect(adhocServiceSpy.getKpis).toHaveBeenCalledWith({from: '2026-10-19', to: '2026-12-10', propertyId: null});
+    });
+
+    it('getKpisQuiet sends the same query through the quiet read', () => {
+      adhocServiceSpy.getKpisQuiet.mockReturnValue(of({success: true, model: {}}));
+      service.now = () => new Date('2026-12-10T10:00:00Z');
+      service.currentFilters = {...adhocInitialState.filters, propertyId: 4};
+
+      service.getKpisQuiet();
+
+      expect(adhocServiceSpy.getKpisQuiet).toHaveBeenCalledWith({from: '2026-10-19', to: '2026-12-10', propertyId: 4});
+      expect(adhocServiceSpy.getKpis).not.toHaveBeenCalled();
     });
   });
 

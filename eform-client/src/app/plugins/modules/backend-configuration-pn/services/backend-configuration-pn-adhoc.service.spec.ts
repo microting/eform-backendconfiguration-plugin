@@ -100,6 +100,19 @@ describe('BackendConfigurationPnAdhocService', () => {
       expect(context.get(SKIP_LOADER)).toBe(true);
       expect(context.get(BACKGROUND_CHECK)).toBe(false);
     });
+
+    it('getKpisQuiet_reads_without_loader_or_toast_and_never_signs_out', () => {
+      service.getKpisQuiet({from: '2026-10-19', to: '2026-12-10', propertyId: 7}).subscribe();
+      const [url, params, ctx] = apiBaseServiceSpy.getNoToast.mock.lastCall;
+      expect(url).toBe('api/backend-configuration-pn/adhoc/kpis');
+      expect(params).toEqual({from: '2026-10-19', to: '2026-12-10', propertyId: 7});
+      expect(ctx.get(SKIP_LOADER)).toBe(true);
+      expect(ctx.get(BACKGROUND_CHECK)).toBe(true);
+
+      service.getKpisQuiet({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
+      expect(apiBaseServiceSpy.getNoToast.mock.lastCall[1]).toEqual({from: '2026-10-19', to: '2026-12-10'});
+      expect(apiBaseServiceSpy.get).not.toHaveBeenCalled();
+    });
   });
 
   describe('getMe', () => {

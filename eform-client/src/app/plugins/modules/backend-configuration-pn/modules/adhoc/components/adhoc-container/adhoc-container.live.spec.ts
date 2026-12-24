@@ -37,6 +37,7 @@ describe('AdhocContainerComponent — live sync', () => {
       getTasks: vi.fn().mockReturnValue(of(indexResult([1, 2]))),
       getTasksQuiet: vi.fn().mockReturnValue(of(indexResult([5], 9))),
       getKpis: vi.fn().mockReturnValue(of({success: true, model: {open: 1}})),
+      getKpisQuiet: vi.fn().mockReturnValue(of({success: true, model: {open: 1}})),
       loadProperties: vi.fn().mockReturnValue(of([])),
       loadTags: vi.fn().mockReturnValue(of([])),
       resetReferenceData: vi.fn(),
@@ -296,12 +297,14 @@ describe('AdhocContainerComponent — live sync', () => {
     expect(component.kpiState).toBe('ready');
     const shown = component.kpis;
     const kpis$ = new Subject<any>();
-    state.getKpis.mockReturnValue(kpis$);
-    const loads = state.getKpis.mock.calls.length;
+    state.getKpisQuiet.mockReturnValue(kpis$);
+    const userLoads = state.getKpis.mock.calls.length;
 
     hint([1]);
     vi.advanceTimersByTime(500);
-    expect(state.getKpis).toHaveBeenCalledTimes(loads + 1);
+    // The background load is the quiet read (BACKGROUND_CHECK: it never signs anyone out).
+    expect(state.getKpisQuiet).toHaveBeenCalledTimes(1);
+    expect(state.getKpis).toHaveBeenCalledTimes(userLoads);
     expect(component.kpiState).toBe('ready');
     expect(component.kpis).toBe(shown);
 
@@ -313,13 +316,13 @@ describe('AdhocContainerComponent — live sync', () => {
   it('a failed background KPI load changes nothing', () => {
     build({role: 'leader', liveSync: true, propertyIds: [3]});
     const shown = component.kpis;
-    state.getKpis.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+    state.getKpisQuiet.mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
     hint([1]);
     vi.advanceTimersByTime(500);
     expect(component.kpiState).toBe('ready');
     expect(component.kpis).toBe(shown);
 
-    state.getKpis.mockReturnValue(of({success: false}));
+    state.getKpisQuiet.mockReturnValue(of({success: false}));
     hint([1]);
     vi.advanceTimersByTime(500);
     expect(component.kpiState).toBe('ready');

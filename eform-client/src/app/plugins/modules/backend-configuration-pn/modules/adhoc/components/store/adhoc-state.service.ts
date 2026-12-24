@@ -281,7 +281,16 @@ export class AdhocStateService {
 
   /** The KPI tiles (WS-U U3/U4): 8 ISO weeks up to the tenant's today, scoped by the list's property filter only. */
   getKpis(): Observable<OperationDataResult<AdhocKpisModel>> {
-    return this.service.getKpis({...adhocKpiRange(this.today), propertyId: this.currentFilters?.propertyId ?? null});
+    return this.service.getKpis(this.kpiQuery());
+  }
+
+  /** The same query for a background reload (BACKGROUND_CHECK: it never signs anyone out). */
+  getKpisQuiet(): Observable<OperationDataResult<AdhocKpisModel>> {
+    return this.service.getKpisQuiet(this.kpiQuery());
+  }
+
+  private kpiQuery() {
+    return {...adhocKpiRange(this.today), propertyId: this.currentFilters?.propertyId ?? null};
   }
 
   /** The tenant's calendar day now (`yyyy-MM-dd`). */

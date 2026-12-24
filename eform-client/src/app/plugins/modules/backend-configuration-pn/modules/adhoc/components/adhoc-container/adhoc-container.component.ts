@@ -493,7 +493,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     if (this.kpisSub$ && !this.kpisSub$.closed) {
       return;
     }
-    this.kpisSub$ = this.adhocStateService.getKpis().pipe(catchError(() => of(null))).subscribe((res) => {
+    this.kpisSub$ = this.adhocStateService.getKpisQuiet().pipe(catchError(() => of(null))).subscribe((res) => {
       if (res?.success && res.model) {
         this.kpis = res.model;
         this.kpiState = 'ready';
