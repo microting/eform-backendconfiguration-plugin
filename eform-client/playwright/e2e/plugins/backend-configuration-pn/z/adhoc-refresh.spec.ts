@@ -127,7 +127,8 @@ test.describe.serial('Adhoc overblik — refresh button (#1379)', () => {
     await searchedPromise;
 
     await createTaskViaApi(page, listTaskTitle);
-    // Nothing on the page re-fetches by itself.
+    // The page re-fetches by itself only after a live hint (500-ms debounce) or a background poll (30 s, or 5 min with
+    // live sync), so right after the create the row is not there yet (toHaveCount(0) passes on its first check).
     await expect(adhocPage.row(listTaskTitle)).toHaveCount(0, { timeout: UI_TIMEOUT });
 
     // Hold the refresh's index call so the in-flight state can be observed.

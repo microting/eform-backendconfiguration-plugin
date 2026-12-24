@@ -400,6 +400,96 @@ describe('AdhocContainerComponent — live sync', () => {
     });
   });
 
+  describe('Regler', () => {
+    const route = () => TestBed.inject(ActivatedRoute) as any;
+
+    it('no background reload while Regler is shown; leaving it reloads once', () => {
+      build({role: 'leader', liveSync: false, propertyIds: [3]});
+      route().snapshot.firstChild = {routeConfig: {path: 'rules'}};
+      const kpiLoads = state.getKpisQuiet.mock.calls.length;
+      hint([1]);
+      vi.advanceTimersByTime(30_500); // a hint and a poll fire while Regler is shown
+      expect(state.getTasksQuiet).not.toHaveBeenCalled();
+      expect(folders.getFoldersQuiet).not.toHaveBeenCalled();
+      expect(state.getKpisQuiet).toHaveBeenCalledTimes(kpiLoads);
+
+      route().snapshot.firstChild = null;
+      component.onOutletDeactivate();
+      vi.advanceTimersByTime(500);
+      expect(state.getTasksQuiet).toHaveBeenCalledTimes(1);
+      expect(folders.getFoldersQuiet).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('KPIs at most every 5 min without a hint', () => {
+    it('the 30-s poll reloads list and folders, and the KPIs only once 5 min have passed', () => {
+      build({role: 'leader', liveSync: false, propertyIds: [3]});
+      vi.advanceTimersByTime(30_500);
+      expect(state.getTasksQuiet).toHaveBeenCalledTimes(1);
+      expect(folders.getFoldersQuiet).toHaveBeenCalledTimes(1);
+      expect(state.getKpisQuiet).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(30_500 * 8); // 274.5 s: the 9th poll, still under 5 min
+      expect(state.getTasksQuiet).toHaveBeenCalledTimes(9);
+      expect(state.getKpisQuiet).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(30_500); // 305 s
+      expect(state.getTasksQuiet).toHaveBeenCalledTimes(10);
+      expect(state.getKpisQuiet).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(30_500); // the 5 min start over
+      expect(state.getKpisQuiet).toHaveBeenCalledTimes(1);
+    });
+
+    it('a focus reload reloads list and folders but not the KPIs', () => {
+      build({role: 'leader', liveSync: true, propertyIds: [3]});
+      setHidden(true);
+      setHidden(false);
+      vi.advanceTimersByTime(500);
+      expect(state.getTasksQuiet).toHaveBeenCalledTimes(1);
+      expect(folders.getFoldersQuiet).toHaveBeenCalledTimes(1);
+      expect(state.getKpisQuiet).not.toHaveBeenCalled();
+    });
+
+    it('a joined or resync hint does not reload the KPIs; a changed or removed hint does', () => {
+      build({role: 'leader', liveSync: true, propertyIds: [3]});
+      hint([], 'resync');
+      vi.advanceTimersByTime(500);
+      expect(state.getTasksQuiet).toHaveBeenCalledTimes(1);
+      expect(state.getKpisQuiet).not.toHaveBeenCalled();
+
+      hint([1], 'removed');
+      vi.advanceTimersByTime(500);
+      expect(state.getKpisQuiet).toHaveBeenCalledTimes(1);
+    });
+
+    it('a foreground load is unchanged and restarts the 5 min', () => {
+      build({role: 'leader', liveSync: false, propertyIds: [3]});
+      vi.advanceTimersByTime(200_000);
+      const userKpis = state.getKpis.mock.calls.length;
+      component.updateTable();
+      expect(state.getKpis).toHaveBeenCalledTimes(userKpis + 1);
+      vi.advanceTimersByTime(299_000);
+      expect(state.getTasksQuiet.mock.calls.length).toBeGreaterThan(0);
+      expect(state.getKpisQuiet).not.toHaveBeenCalled();
+    });
+  });
+
+  it('the newest folder answer wins over an older one still on its way', () => {
+    build();
+    const older$ = new Subject<any>();
+    folders.getFoldersQuiet.mockReturnValueOnce(older$);
+    hint([1]);
+    vi.advanceTimersByTime(500);
+    folders.getFoldersQuiet.mockReturnValue(of({success: true, model: [{id: 2, name: 'Stalde', parentId: null, depth: 1}]}));
+    component.reloadQuietly();
+    expect(component.folders.map((f) => f.id)).toEqual([2]);
+
+    older$.next({success: true, model: [{id: 1, name: 'Drift', parentId: null, depth: 1}]});
+    older$.complete();
+    expect(component.folders.map((f) => f.id)).toEqual([2]);
+  });
+
   it('destroy_disposes_the_refresh', () => {
     build();
     hint([1]);

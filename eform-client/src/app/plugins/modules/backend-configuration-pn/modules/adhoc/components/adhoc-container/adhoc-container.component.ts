@@ -44,7 +44,7 @@ import {AdhocFiltersComponent} from '../adhoc-filters/adhoc-filters.component';
 import {AdhocTableComponent} from '../adhoc-table/adhoc-table.component';
 import {AdhocKpiState, AdhocKpiTilesComponent} from '../adhoc-kpi-tiles/adhoc-kpi-tiles.component';
 import {AdhocLiveService} from '../../services/adhoc-live.service';
-import {AdhocLiveRefresh, AdhocPanelChange} from '../../services/adhoc-live-refresh';
+import {ADHOC_SAFETY_POLL_MS, AdhocLiveRefresh, AdhocPanelChange} from '../../services/adhoc-live-refresh';
 import {adhocLivePropertyIds} from './live-property-ids';
 
 type AdhocIndexResult = OperationDataResult<AdhocTaskIndexResultModel>;
@@ -86,6 +86,10 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   /** `me.liveSync`: only this decides whether the page follows the live hub (a successful join is no proof). */
   private liveSyncOn = false;
   private readonly destroy$ = new Subject<void>();
+  /** A changed/removed hint arrived since the last KPI load: the next quiet reload reloads the tiles too. */
+  private kpiHintOwed = false;
+  /** When the last KPI load started (`Date.now()`); a quiet reload without a hint reloads them at most every 5 min. */
+  private kpisLoadedAt = Number.NEGATIVE_INFINITY;
 
   // Resolved once in ngOnInit — getTitleByUrl subscribes to the menu store
   // internally without unsubscribing, so calling it from the template would
@@ -237,6 +241,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     this.liveRefresh = refresh;
     this.live.hints$.pipe(takeUntil(this.destroy$)).subscribe((hint) => {
       if (hint.kind === 'changed' || hint.kind === 'removed') {
+        this.kpiHintOwed = true;
         refresh.hint(hint.taskIds, hint.kind);
       } else {
         refresh.requestReload();
@@ -254,9 +259,13 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
       : []);
   }
 
-  /** A background reload now would fight the user or a load in flight; it waits for `settle()`. */
+  /**
+   * A background reload now would fight the user or a load in flight, or nobody sees the list (Regler is shown); it
+   * waits for `settle()`.
+   */
   private isBusy(): boolean {
     return this.accessDenied
+      || this.isRulesView
       || this.draggedTaskIds.length > 0
       || this.dialog.openDialogs.length > 0
       || (!!this.getTasksSub$ && !this.getTasksSub$.closed);
@@ -283,6 +292,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     });
     // A hint held while this ran is not stranded.
     this.getTasksSub$.add(() => this.liveRefresh?.settle());
+    // The newest folder answer wins: an older one still on its way must not overwrite it.
+    this.foldersSub$?.unsubscribe();
     this.foldersSub$ = forkJoin([this.foldersService.getFoldersQuiet(), this.foldersService.getFolderSummaryQuiet()])
       .pipe(catchError(() => of(null)))
       .subscribe((answer) => answer && this.applyFolders(answer));
@@ -406,6 +417,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
 
   onOutletDeactivate(): void {
     this.rulesComponent = undefined;
+    // Background reloads held while Regler was shown run once the list is back.
+    this.liveRefresh?.settle();
   }
 
   /** A 403 shows the no-access state; any other failure was already shown by HttpErrorInterceptor. */
@@ -451,7 +464,8 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
    * any other failure, or a call that ends without an answer, shows the error line. The list is never touched.
    *
    * `background` (a live reload) keeps the shown numbers and state while it runs, changes nothing on failure, and
-   * leaves a load already in flight alone.
+   * leaves a load already in flight alone. It only asks after a changed/removed hint, or when the last KPI load is at
+   * least 5 min old, so the 30-s poll and focus reloads do not load the KPIs every time.
    */
   loadKpis(options: {background?: boolean} = {}): void {
     if (!this.isLeader) {
@@ -469,6 +483,7 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
     }
     this.kpisSub$?.unsubscribe();
     this.kpiState = 'loading';
+    this.markKpisLoaded();
     let answered = false;
     this.kpisSub$ = this.adhocStateService.getKpis().subscribe({
       next: (res) => {
@@ -490,15 +505,22 @@ export class AdhocContainerComponent implements OnInit, OnDestroy {
   }
 
   private loadKpisInBackground(): void {
-    if (this.kpisSub$ && !this.kpisSub$.closed) {
+    const due = this.kpiHintOwed || Date.now() - this.kpisLoadedAt >= ADHOC_SAFETY_POLL_MS;
+    if (!due || (this.kpisSub$ && !this.kpisSub$.closed)) {
       return;
     }
+    this.markKpisLoaded();
     this.kpisSub$ = this.adhocStateService.getKpisQuiet().pipe(catchError(() => of(null))).subscribe((res) => {
       if (res?.success && res.model) {
         this.kpis = res.model;
         this.kpiState = 'ready';
       }
     });
+  }
+
+  private markKpisLoaded(): void {
+    this.kpiHintOwed = false;
+    this.kpisLoadedAt = Date.now();
   }
 
   /** Drops the old numbers, so the next load does not show stale figures while it runs. */
