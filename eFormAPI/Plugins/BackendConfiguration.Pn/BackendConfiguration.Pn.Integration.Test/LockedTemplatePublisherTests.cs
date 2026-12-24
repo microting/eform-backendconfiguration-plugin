@@ -899,4 +899,23 @@ public class LockedTemplatePublisherTests : ComplianceModuleTestBase
 
         Assert.That(await PublishAsync(V2()), Is.EqualTo(new LockedPublishResult(0, 0, 0, 1)), "then current");
     }
+
+    [Test]
+    public async Task Publish_ChangedShippedType_KeepsStoredTypeAndAppliesOtherChanges()
+    {
+        await PublishAsync(V1());
+        var ids = await FieldIdsAsync();
+
+        var result = await PublishAsync(V2() with { Type = ControlTemplateType.Logbook });
+
+        var done = await RowAsync();
+        Assert.Multiple(async () =>
+        {
+            Assert.That(result, Is.EqualTo(new LockedPublishResult(0, 1, 0, 0)));
+            Assert.That(done.Type, Is.EqualTo(ControlTemplateType.ScheduledControl), "the stored type is kept");
+            Assert.That(done.SourceVersion, Is.EqualTo(2));
+            Assert.That(await FieldTextAsync(ids["drikkenipler"], _danish), Is.EqualTo("Alle drikkenipler virker"));
+            Assert.That((await FieldIdsAsync()).ContainsKey("temperatur"), Is.True, "new field created");
+        });
+    }
 }
