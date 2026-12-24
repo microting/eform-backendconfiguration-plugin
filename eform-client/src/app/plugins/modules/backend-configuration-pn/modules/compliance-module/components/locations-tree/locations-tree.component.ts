@@ -241,9 +241,11 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
     return own?.closedAt ? groupByKind([...this.areaTypes.filter(t => !t.closedAt), own]) : this.openTypeGroups;
   }
 
-  /** An area used in Compliance keeps its kind: a type of another kind would change it, so the server refuses it. */
+  /** An area used in Compliance or Halebid keeps its kind: a type of another kind would change it, so the server refuses it. */
   typeLocked(location: PropertyLocationModel, type: AreaTypeModel): boolean {
-    return type.kind !== location.kind && (location.modules ?? []).includes(LocationModule.Compliance);
+    const modules = location.modules ?? [];
+    return type.kind !== location.kind
+      && (modules.includes(LocationModule.Compliance) || modules.includes(LocationModule.TailBite));
   }
 
   setType(location: PropertyLocationModel, target: HTMLSelectElement): void {

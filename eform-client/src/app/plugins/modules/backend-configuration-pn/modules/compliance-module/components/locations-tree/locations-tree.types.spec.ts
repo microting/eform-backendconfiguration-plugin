@@ -161,7 +161,15 @@ describe('ComplianceLocationsTreeComponent area types', () => {
       // Stald 1 is used in Compliance: a room type would change its kind.
       expect(option('#complianceLocationType-1', '8')!.disabled).toBe(true);
       expect(option('#complianceLocationType-1', '7')!.disabled).toBe(false);
-      // Halebid-stald is not: any type goes.
+      // Halebid-stald is used in Halebid: its kind is locked too.
+      expect(option('#complianceLocationType-2', '8')!.disabled).toBe(true);
+      expect(option('#complianceLocationType-2', '7')!.disabled).toBe(false);
+    });
+
+    it('offers every type on an area used in neither Compliance nor Halebid', async () => {
+      tree[1].modules = [];
+      await render();
+      expect(option('#complianceLocationType-2', '7')!.disabled).toBe(false);
       expect(option('#complianceLocationType-2', '8')!.disabled).toBe(false);
     });
 
