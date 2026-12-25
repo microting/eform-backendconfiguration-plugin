@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm,zn,zo]
+        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm,zn,zo,zp]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -297,7 +297,7 @@ jobs:
     - name: ${{ matrix.test }} playwright test
       run: |
         cd eform-angular-frontend/eform-client
-        npx playwright test playwright/e2e/plugins/backend-configuration-pn/${{ matrix.test }}/
+        npx playwright test playwright/e2e/plugins/backend-configuration-pn/${{ matrix.test }}/ $([ "${{ matrix.test }}" = zp ] && echo --update-snapshots=missing)
     - name: Stop the newly build Docker container
       run: docker stop my-container
     - name: Get standard output
@@ -374,6 +374,23 @@ jobs:
         name: compliance-report-pdfs
         path: eform-angular-frontend/eform-client/playwright-results/compliance-reports/
         retention-days: 7
+        if-no-files-found: ignore
+    - name: Archive compliance Ejendomme screenshots
+      if: always() && matrix.test == 'zp'
+      uses: actions/upload-artifact@v4
+      with:
+        name: compliance-ejendomme-screenshots
+        path: eform-angular-frontend/eform-client/playwright-results/compliance-ejendomme/
+        retention-days: 7
+        if-no-files-found: ignore
+    # TEMPORARY (removed before merge): the baselines written by --update-snapshots=missing, to commit.
+    - name: Archive zp snapshot baselines
+      if: always() && matrix.test == 'zp'
+      uses: actions/upload-artifact@v4
+      with:
+        name: zp-snapshot-baselines
+        path: eform-angular-frontend/eform-client/playwright/e2e/plugins/backend-configuration-pn/zp/
+        retention-days: 2
         if-no-files-found: ignore
   test-dotnet:
     runs-on: ubuntu-latest
