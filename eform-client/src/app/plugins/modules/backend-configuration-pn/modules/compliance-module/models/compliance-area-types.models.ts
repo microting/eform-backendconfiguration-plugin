@@ -41,10 +41,39 @@ export const AREA_TYPE_PALETTE: readonly string[] =
 
 /**
  * The modules a type of each kind may carry as defaults: the panel's module columns, a mirror of
- * AreaTypeRules.AllowedDefaults on the server. A new type starts with Compliance only.
+ * AreaTypeRules.AllowedDefaults on the server. Compliance comes first and Halebid second (E2); Adhoc joins after 6c,
+ * and eBoard is never offered here (EB2).
  */
 export const AREA_TYPE_DEFAULT_MODULES: Readonly<Record<PropertyLocationKind, LocationModule[]>> = {
   [PropertyLocationKind.Stable]: [LocationModule.Compliance, LocationModule.TailBite],
   [PropertyLocationKind.Room]: [LocationModule.Compliance],
   [PropertyLocationKind.Outdoor]: [LocationModule.Compliance],
 };
+
+/**
+ * "Standard for nye": the defaults a new type of the kind starts with, as Skallen's categories give them (every module
+ * the kind may carry): Stald starts in Compliance and Halebid, Rum and Udendørs in Compliance.
+ */
+export function newTypeDefaults(kind: PropertyLocationKind): LocationModule[] {
+  return [...AREA_TYPE_DEFAULT_MODULES[kind]];
+}
+
+/**
+ * The colour a new stable type starts with: the first palette colour no type (live or closed) has, else the first
+ * one, as in Skallen. Other kinds carry no colour.
+ */
+export function newTypeColor(kind: PropertyLocationKind, types: readonly Pick<AreaTypeModel, 'color'>[]): string | null {
+  if (kind !== PropertyLocationKind.Stable) {
+    return null;
+  }
+  const used = new Set(types.map(t => t.color));
+  return AREA_TYPE_PALETTE.find(color => !used.has(color)) ?? AREA_TYPE_PALETTE[0];
+}
+
+/** "n navne · Bruges på n ejendomme" (AreaTypeUsageModel). */
+export interface AreaTypeUsageModel {
+  /** The open types. */
+  typeCount: number;
+  /** The live properties with a live area of an open type. */
+  propertyCount: number;
+}

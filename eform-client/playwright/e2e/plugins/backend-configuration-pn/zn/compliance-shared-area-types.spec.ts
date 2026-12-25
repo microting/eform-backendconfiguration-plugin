@@ -82,7 +82,11 @@ const TEXT = {
   areas: 'Områder',
   stable: 'Stald',
   closedType: `${TYPE_NAME} (afsluttet)`,
+  stableDefaults: 'Standard for nye: Compliance, Halebid',
 };
+
+/** The eBoard colours a stable type may carry (AreaTypeRules.Palette). */
+const PALETTE = ['#d04d4d', '#5ba8ff', '#fd9b6b', '#9588fd', '#fff286', '#e6cfff', '#ff88cf', '#bfd8ff'];
 
 let propertyId = 0;
 /** Set by the tests in order: the type, then the two areas made from it. */
@@ -172,13 +176,17 @@ async function panelChange(page: Page, what: string, predicate: (r: Response) =>
  * "+ Nyt sted" at the top with the type Farestald: checks the suggested name, the fixed kind and the ticked defaults,
  * saves, and returns the new area's id once the tree is read again.
  */
-async function addFromType(page: Page, areas: Locator, expectedName: string): Promise<number> {
+async function addFromType(page: Page, areas: Locator, expectedName: string,
+  expectedDesignation: string): Promise<number> {
   await areas.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
   const form = areas.locator('#complianceLocationNewBar');
   await expect(form).toBeVisible({ timeout: UI_TIMEOUT });
   await form.locator('#complianceLocationNewType').selectOption({ label: TYPE_NAME }, { timeout: UI_TIMEOUT });
   await expect(form.locator('#complianceLocationName'), `the name suggested from ${TYPE_NAME}`)
     .toHaveValue(expectedName, { timeout: UI_TIMEOUT });
+  // The "Betegnelse" helper (R2): empty for the first area of the type, so it is never "… 1".
+  await expect(form.locator('#complianceLocationDesignation'), 'the suggested Betegnelse')
+    .toHaveValue(expectedDesignation, { timeout: UI_TIMEOUT });
   const kind = form.locator('#complianceLocationKind');
   await expect(kind, 'the type fixes the kind').toBeDisabled({ timeout: UI_TIMEOUT });
   await expect(kind.locator('option:checked'), 'a Farestald is a stable').toHaveText(TEXT.stable,
@@ -298,6 +306,12 @@ test.describe('Area types, switched on', () => {
       await expect(stables.locator('h3'), 'the first section is Stald').toHaveText(TEXT.stable,
         { timeout: UI_TIMEOUT });
 
+      await expect(stables.locator(`#complianceAreaTypesNewDefaults-${KIND_STABLE}`), 'Stald\'s "Standard for nye"')
+        .toHaveText(TEXT.stableDefaults, { timeout: UI_TIMEOUT });
+      // The colour a new stable gets: the first palette colour no type (live or closed) has, else the first.
+      const before = await listTypes(page.request, await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD));
+      const expectedColor = PALETTE.find(c => !before.some(t => t.color === c)) ?? PALETTE[0];
+
       await stables.locator(`#complianceAreaTypeNewName-${KIND_STABLE}`).fill(TYPE_NAME, { timeout: UI_TIMEOUT });
       await panelChange(page, `POST area-types ${TYPE_NAME}`, r => isApi(r, 'POST', AREA_TYPES_API),
         () => stables.locator(`#complianceAreaTypeAdd-${KIND_STABLE}`).click({ timeout: UI_TIMEOUT }),
@@ -307,13 +321,10 @@ test.describe('Area types, switched on', () => {
       const row = stables.locator(`tbody tr[data-area-type-id="${typeId}"]`);
       await expect(row.locator(`#complianceAreaTypeName-${typeId}`), 'listed under Stald').toHaveValue(TYPE_NAME,
         { timeout: UI_TIMEOUT });
-      // A new type starts in Compliance only; Halebid is ticked on its row.
+      // R2: a new stable starts with Stald's "Standard for nye", Compliance and Halebid (until R2 it started in
+      // Compliance only and Halebid was ticked on its row).
       const tailBite = row.locator(`#complianceAreaTypeModule-${typeId}-${MODULE_TAIL_BITE}`);
-      await expect(tailBite, 'Halebid starts unticked').not.toBeChecked({ timeout: UI_TIMEOUT });
-      await panelChange(page, `PUT area-types/${typeId} with Halebid`, r => isApi(r, 'PUT', areaTypeApi(typeId)),
-        () => tailBite.click({ timeout: UI_TIMEOUT }));
-
-      await expect(tailBite, 'Halebid is ticked').toBeChecked({ timeout: UI_TIMEOUT });
+      await expect(tailBite, 'Halebid is ticked from the start').toBeChecked({ timeout: UI_TIMEOUT });
       await expect(row.locator(`#complianceAreaTypeModule-${typeId}-${MODULE_COMPLIANCE}`), 'Compliance stays ticked')
         .toBeChecked({ timeout: UI_TIMEOUT });
       await expect(row.locator('.area-type-count'), 'no property uses it yet').toHaveText('0', { timeout: UI_TIMEOUT });
@@ -322,8 +333,15 @@ test.describe('Area types, switched on', () => {
       const saved = (await listTypes(page.request, token)).find(t => t.id === typeId);
       expect(saved, 'the server keeps the type').toMatchObject({
         name: TYPE_NAME, kind: KIND_STABLE, modules: DEFAULT_MODULES, closedAt: null,
-        propertyCount: 0,
+        propertyCount: 0, color: expectedColor,
       });
+
+      // "n navne · Bruges på n ejendomme", read again after the create, as the server counts it.
+      const usage = (await callOk(page.request, 'GET', `${AREA_TYPES_API}/usage`, token, 'reading the usage line')).model;
+      await expect(panel.locator('#complianceAreaTypesUsageTypes'), 'the open types').toHaveText(
+        `${usage.typeCount} navne`, { timeout: UI_TIMEOUT });
+      await expect(panel.locator('#complianceAreaTypesUsageProperties'), 'the properties using them').toHaveText(
+        `Bruges på ${usage.propertyCount} ejendomme`, { timeout: UI_TIMEOUT });
     });
 
     test('"Steder": choosing Farestald suggests "Farestald", then "Farestald 2", and the rows show the type',
@@ -332,11 +350,11 @@ test.describe('Area types, switched on', () => {
         test.setTimeout(BUDGET.PLACES_TEST);
         const areas = await openPlacesFromPlanning(page);
 
-        firstAreaId = await addFromType(page, areas, TYPE_NAME);
+        firstAreaId = await addFromType(page, areas, TYPE_NAME, '');
         const rowOf = (id: number) => areas.locator(`#complianceLocationsTable tbody tr[data-location-id="${id}"]`);
         await expect(rowOf(firstAreaId).locator('.location-name')).toHaveText(TYPE_NAME, { timeout: UI_TIMEOUT });
         // The next suggestion needs the first area in the rows: the name is then taken, so it is numbered.
-        secondAreaId = await addFromType(page, areas, `${TYPE_NAME} 2`);
+        secondAreaId = await addFromType(page, areas, `${TYPE_NAME} 2`, '2');
         await expect(rowOf(secondAreaId).locator('.location-name')).toHaveText(`${TYPE_NAME} 2`,
           { timeout: UI_TIMEOUT });
 

@@ -7,6 +7,8 @@ import {
   PropertyLocationCreateModel,
   PropertyLocationModel,
   PropertyLocationUpdateModel,
+  SharedLocationBulkModulesModel,
+  SharedLocationBulkModulesResult,
 } from '../models/compliance-locations.models';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 
@@ -42,6 +44,16 @@ export class ComplianceLocationsService {
   /** A refusal (Halebid still points at the area, a child still uses the module) answers 200 with success false. */
   setModules(id: number, modules: LocationModule[]): Observable<OperationResult> {
     return this.apiBaseService.put(`${ComplianceLocationsMethods.SharedLocations}/${id}/modules`, {modules});
+  }
+
+  /**
+   * "+ / − ‹modul›" on several areas of the property: each area through setModules' rules, in its own write; the
+   * answer names every refused area and why, and the others are written.
+   */
+  setModuleOnMany(propertyId: number, model: SharedLocationBulkModulesModel):
+    Observable<OperationDataResult<SharedLocationBulkModulesResult>> {
+    return this.apiBaseService.put(`${ComplianceLocationsMethods.Properties}/${propertyId}/shared-locations/modules`,
+      model);
   }
 
   /** Names of the property's live slurry tanks that are no outdoor place yet ("Hent gyllebeholdere"). */

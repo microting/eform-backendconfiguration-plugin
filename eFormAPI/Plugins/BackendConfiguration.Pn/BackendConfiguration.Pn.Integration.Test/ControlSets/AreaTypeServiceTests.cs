@@ -683,4 +683,151 @@ public class AreaTypeServiceTests : AreaTypesTestBase
                 Is.EqualTo("AreaTypeDefaultNotOnProperty(Compliance). AreaTypeDefaultNotOnParent(Halebid)"));
         });
     }
+
+    // ------------------------------------------------------------------ R2: the "\s - _ ." key and the usage line
+
+    [TestCase("Fare_stald")]
+    [TestCase("Fare.stald")]
+    [TestCase("fare _ . - stald")]
+    public async Task Create_UnderscoreAndFullStopKey_NameTaken(string name)
+    {
+        await CreateAsync("Farestald");
+
+        var refusal = await RefusalAsync(x => x.CreateAsync(new AreaTypeCreateModel
+        {
+            Name = name, Kind = PropertyLocationKind.Room
+        }));
+
+        Assert.That(refusal, Is.EqualTo(Answer(400, AreaTypeErrors.NameTaken)));
+    }
+
+    [Test]
+    public async Task Create_StoresTheNewKey()
+    {
+        var id = await CreateAsync("Fare_stald.");
+
+        Assert.That((await TypeRowAsync(id)).NameKey, Is.EqualTo("farestald"));
+    }
+
+    /// <summary>
+    /// A type stored before the key dropped "_" and ".", with that old key: written under a placeholder name, then
+    /// given its name and key directly, as today's create refuses it next to a partner.
+    /// </summary>
+    private async Task<int> LegacyTypeAsync(string name, string storedKey)
+    {
+        var id = await CreateAsync($"Legacy {Guid.NewGuid():N}");
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        await db.AreaTypes.Where(x => x.Id == id).ExecuteUpdateAsync(x => x
+            .SetProperty(t => t.Name, name).SetProperty(t => t.NameKey, storedKey));
+        return id;
+    }
+
+    [Test]
+    public async Task Create_CollidesWithALegacyKeysName_NameTaken()
+    {
+        await LegacyTypeAsync("Fare_stald", "fare_stald");
+
+        var refusal = await RefusalAsync(x => x.CreateAsync(new AreaTypeCreateModel
+        {
+            Name = "Farestald", Kind = PropertyLocationKind.Stable
+        }));
+
+        Assert.That(refusal, Is.EqualTo(Answer(400, AreaTypeErrors.NameTaken)));
+    }
+
+    [Test]
+    public async Task Update_LegacyPair_KeepsItsStoredKey_AndStaysEditable()
+    {
+        var farestald = await CreateAsync("Farestald");
+        var legacy = await LegacyTypeAsync("Fare_stald", "fare_stald");
+
+        foreach (var (id, name) in new[] { (legacy, "Fare_stald"), (farestald, "Farestald") })
+        {
+            var saved = await CallAsync(x => x.UpdateAsync(id, new AreaTypeUpdateModel
+            {
+                Name = name, Color = "#5ba8ff", SortOrder = 4096
+            }));
+            Assert.That(saved.Success, Is.True, saved.Message);
+        }
+
+        var rows = new[] { await TypeRowAsync(legacy), await TypeRowAsync(farestald) };
+        Assert.That(rows.Select(x => (x.NameKey, x.Color)), Is.EqualTo(new[]
+        {
+            ("fare_stald", "#5ba8ff"), ("farestald", "#5ba8ff")
+        }));
+    }
+
+    [Test]
+    public async Task Rename_LegacyPairToItsOwnKeyVariant_KeepsItsStoredKey()
+    {
+        await CreateAsync("Farestald");
+        var legacy = await LegacyTypeAsync("Fare_stald", "fare_stald");
+
+        var saved = await CallAsync(x => x.UpdateAsync(legacy, new AreaTypeUpdateModel
+        {
+            Name = "FARE_STALD", SortOrder = 1024
+        }));
+
+        Assert.That(saved.Success, Is.True, saved.Message);
+        var row = await TypeRowAsync(legacy);
+        Assert.That((row.Name, row.NameKey), Is.EqualTo(("FARE_STALD", "fare_stald")));
+    }
+
+    [Test]
+    public async Task Update_LegacyKeyWithoutCollision_RecomputesTheKey()
+    {
+        var legacy = await LegacyTypeAsync("Fare_stald", "fare_stald");
+
+        var saved = await CallAsync(x => x.UpdateAsync(legacy, new AreaTypeUpdateModel
+        {
+            Name = "Fare_stald", SortOrder = 1024
+        }));
+
+        Assert.That(saved.Success, Is.True, saved.Message);
+        Assert.That((await TypeRowAsync(legacy)).NameKey, Is.EqualTo("farestald"));
+    }
+
+    [Test]
+    public async Task Rename_OntoALegacyPartnersKey_NameTaken()
+    {
+        await LegacyTypeAsync("Fare_stald", "fare_stald");
+        var id = await CreateAsync("Klimastald");
+
+        var refusal = await RefusalAsync(x => x.UpdateAsync(id, new AreaTypeUpdateModel
+        {
+            Name = "Fare.stald", SortOrder = 1024
+        }));
+
+        Assert.That(refusal, Is.EqualTo(Answer(400, AreaTypeErrors.NameTaken)));
+        Assert.That((await TypeRowAsync(id)).Name, Is.EqualTo("Klimastald"));
+    }
+
+    [Test]
+    public async Task Usage_OpenTypes_AndLivePropertiesWithAnAreaOfAnOpenType()
+    {
+        var open = await CreateAsync("Farestald");
+        var closed = await CreateAsync("Klimastald");
+        await CreateAsync("Vaskehal", PropertyLocationKind.Room);
+        var b = await SeedPropertyAsync("Brugsgården B");
+        var c = await SeedPropertyAsync("Brugsgården C");
+        var d = await SeedPropertyAsync("Brugsgården D");
+        var e = await SeedPropertyAsync("Brugsgården E");
+        await AreaAsync(PropertyId, open, "Stald 1");
+        await AreaAsync(PropertyId, open, "Stald 2");
+        await AreaAsync(b, open, "Stald 1");
+        await AreaAsync(c, closed, "Stald 1");
+        await AreaAsync(d, open, "Stald 1");
+        await AreaAsync(e, open, "Stald 1", removed: true);
+        await AreaAsync(e, open, "Ejendom", kind: PropertyLocationKind.PropertyRoot);
+        await CallAsync(x => x.CloseAsync(closed));
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.Properties.Where(x => x.Id == d).ExecuteUpdateAsync(x => x.SetProperty(p => p.WorkflowState, Removed));
+        }
+
+        var usage = await CallAsync(x => x.UsageAsync());
+
+        Assert.That(usage.Success, Is.True, usage.Message);
+        Assert.That((usage.Model.TypeCount, usage.Model.PropertyCount), Is.EqualTo((2, 2)));
+    }
 }

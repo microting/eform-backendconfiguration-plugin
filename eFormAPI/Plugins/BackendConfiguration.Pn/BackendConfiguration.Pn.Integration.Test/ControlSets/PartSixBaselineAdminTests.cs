@@ -33,14 +33,16 @@ public class PartSixBaselineAdminTests : SharedAreasTestBase
 {
     private const string Prefix = "api/backend-configuration-pn/compliance-module";
 
-    /// <summary>The four part 3 actions that now run on the shared areas, and "set modules".</summary>
+    /// <summary>The four part 3 actions that now run on the shared areas, and the two "set modules" actions.</summary>
     private static readonly (Type Controller, string Action, string Method, string Template)[] Routes =
     [
         (typeof(ComplianceLocationsController), "GetTree", "GET", "properties/{propertyId:int}/locations"),
         (typeof(ComplianceLocationsController), "Create", "POST", "properties/{propertyId:int}/locations"),
         (typeof(ComplianceLocationsController), "Update", "PUT", "locations/{id:int}"),
         (typeof(ComplianceLocationsController), "Delete", "DELETE", "locations/{id:int}"),
-        (typeof(SharedLocationsController), "SetModules", "PUT", "shared-locations/{id:int}/modules")
+        (typeof(SharedLocationsController), "SetModules", "PUT", "shared-locations/{id:int}/modules"),
+        // R2: "+ / − ‹modul›" on several areas.
+        (typeof(SharedLocationsController), "SetModuleOnMany", "PUT", "properties/{propertyId:int}/shared-locations/modules")
     ];
 
     private static MethodInfo ActionOf(Type controller, string name) =>
@@ -48,7 +50,7 @@ public class PartSixBaselineAdminTests : SharedAreasTestBase
             .Single(m => m.Name == name);
 
     [Test]
-    public void SharedLocationsController_HasOnlySetModules()
+    public void SharedLocationsController_HasOnlyModuleActions()
     {
         var controller = typeof(SharedLocationsController);
         var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
@@ -61,7 +63,11 @@ public class PartSixBaselineAdminTests : SharedAreasTestBase
             Assert.That(controller.GetCustomAttribute<AuthorizeAttribute>()!.Roles, Is.EqualTo(EformRole.Admin));
             Assert.That(controller.GetCustomAttribute<ServiceFilterAttribute>()!.ServiceType,
                 Is.EqualTo(typeof(ComplianceModuleFilter)));
-            Assert.That(actions, Is.EqualTo(new[] { ("SetModules", "PUT", (string?)"shared-locations/{id:int}/modules") }));
+            Assert.That(actions, Is.EqualTo(new[]
+            {
+                ("SetModules", "PUT", (string?)"shared-locations/{id:int}/modules"),
+                ("SetModuleOnMany", "PUT", (string?)"properties/{propertyId:int}/shared-locations/modules")
+            }));
             foreach (var (type, name, method, template) in Routes)
             {
                 var attribute = ActionOf(type, name).GetCustomAttribute<HttpMethodAttribute>()!;
