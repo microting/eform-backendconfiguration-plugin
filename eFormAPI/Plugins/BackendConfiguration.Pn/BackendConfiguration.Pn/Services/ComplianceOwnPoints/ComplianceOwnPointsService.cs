@@ -352,7 +352,7 @@ internal sealed class ComplianceOwnPointsService(
     }
 
     /// <summary>Days between two shows of a field; null for "Altid" and "Aldrig", which set no limit.</summary>
-    private static int? FieldDays(FieldFrequencyUnit? unit, int? every) => unit switch
+    internal static int? FieldDays(FieldFrequencyUnit? unit, int? every) => unit switch
     {
         FieldFrequencyUnit.Week => 7 * Math.Max(1, every ?? 1),
         FieldFrequencyUnit.Month => (every ?? 1) >= 12 ? 365 : 30 * Math.Max(1, every ?? 1),
