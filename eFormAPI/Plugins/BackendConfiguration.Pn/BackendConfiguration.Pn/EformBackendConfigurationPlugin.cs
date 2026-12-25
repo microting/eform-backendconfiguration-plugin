@@ -1174,6 +1174,28 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             }
         });
 
+        // Finishes the controls' clean-up of deleted properties that still have live rows. In the background with its own
+        // scope, as the step above: its task deletes are cloud round-trips.
+        _ = Task.Run(async () =>
+        {
+            using var sweepScope = serviceProvider.CreateScope();
+            try
+            {
+                var swept = await sweepScope.ServiceProvider
+                    .GetRequiredService<Services.ComplianceCleanup.IControlCleanupService>()
+                    .SweepRemovedPropertiesAsync().ConfigureAwait(false);
+                if (swept > 0)
+                {
+                    Console.WriteLine($"ControlCleanup swept deleted properties: {swept}");
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"ControlCleanup sweep failed: {e}");
+                SentrySdk.CaptureException(e);
+            }
+        });
+
         appBuilder.UseEndpoints(endpoints =>
         {
             endpoints.MapGrpcService<Services.GrpcServices.CalendarGrpcService>();
