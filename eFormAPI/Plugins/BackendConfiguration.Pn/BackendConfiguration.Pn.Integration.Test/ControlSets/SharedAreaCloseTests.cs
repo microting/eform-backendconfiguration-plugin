@@ -271,7 +271,7 @@ public class SharedAreaCloseTests : AreaTypesTestBase
         await CloseAsync(stable);
 
         var closed = await StoredAsync(stable);
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(closed.ClosedAt, Is.Not.Null);
             Assert.That(closed.ClosedByUserId, Is.EqualTo(UserId));
@@ -461,7 +461,7 @@ public class SharedAreaCloseTests : AreaTypesTestBase
 
         await ReopenAsync(stable);
 
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             var reopened = await StoredAsync(stable);
             Assert.That((reopened.ClosedAt, reopened.ClosedByUserId), Is.EqualTo(((DateTime?)null, (int?)null)));
