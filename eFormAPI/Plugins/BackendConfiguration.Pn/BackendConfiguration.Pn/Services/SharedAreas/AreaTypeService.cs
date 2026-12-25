@@ -52,9 +52,8 @@ public sealed class AreaTypeService(
             })
             .ToListAsync(ct).ConfigureAwait(false);
 
-        var counts = await LiveAreas().AsNoTracking()
-            .Where(x => x.AreaTypeId != null
-                        && db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed))
+        var counts = await LiveAreasOfLiveProperties().AsNoTracking()
+            .Where(x => x.AreaTypeId != null)
             .Select(x => new { AreaTypeId = x.AreaTypeId!.Value, x.PropertyId })
             .Distinct()
             .GroupBy(x => x.AreaTypeId)
@@ -66,6 +65,21 @@ public sealed class AreaTypeService(
         }
 
         return new OperationDataResult<List<AreaTypeModel>>(true, types);
+    }
+
+    /// <summary>
+    /// The "n navne · Bruges på n ejendomme" line: the open types, and the live properties with a live area (the root
+    /// aside) of an open type. A closed type's areas are not counted, as Skallen does.
+    /// </summary>
+    public async Task<OperationDataResult<AreaTypeUsageModel>> UsageAsync(CancellationToken ct = default)
+    {
+        var typeCount = await OpenTypes().CountAsync(ct).ConfigureAwait(false);
+        var propertyCount = await LiveAreasOfLiveProperties().AsNoTracking()
+            .Where(x => x.AreaTypeId != null && OpenTypes().Any(t => t.Id == x.AreaTypeId))
+            .Select(x => x.PropertyId).Distinct()
+            .CountAsync(ct).ConfigureAwait(false);
+        return new OperationDataResult<AreaTypeUsageModel>(true,
+            new AreaTypeUsageModel { TypeCount = typeCount, PropertyCount = propertyCount });
     }
 
     public async Task<OperationDataResult<int>> CreateAsync(AreaTypeCreateModel model, CancellationToken ct = default)
@@ -109,7 +123,19 @@ public sealed class AreaTypeService(
             var type = await LiveTypeAsync(id, ct).ConfigureAwait(false);
             var name = ValidName(model.Name);
             var key = AreaTypeRules.NameKey(name);
-            await RequireNameFreeAsync(key, type.Id, ct).ConfigureAwait(false);
+            if (await NameCollidesAsync(key, type.Id, ct).ConfigureAwait(false))
+            {
+                // A type saved before the key also dropped "_" and "." may collide with another under today's key.
+                // While its name keeps its own key (a case or spacing change), it keeps its stored key, so the pair
+                // stays editable; a name of another key is refused.
+                if (key != AreaTypeRules.NameKey(type.Name))
+                {
+                    throw ComplianceRequestException.BadRequest(AreaTypeErrors.NameTaken);
+                }
+
+                key = type.NameKey;
+            }
+
             var color = ValidColor(model.Color, type.Kind);
             var modules = model.Modules is null ? null : ValidModules(model.Modules, type.Kind);
 
@@ -168,9 +194,7 @@ public sealed class AreaTypeService(
             // is counted, or waits and then finds the type removed.
             var type = await LockLiveTypeAsync(id, ct).ConfigureAwait(false);
             // The list's filter: an area on a deleted property is not counted there, so it does not block here.
-            if (await LiveAreas().AnyAsync(x => x.AreaTypeId == id
-                                                && db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed),
-                    ct).ConfigureAwait(false))
+            if (await LiveAreasOfLiveProperties().AnyAsync(x => x.AreaTypeId == id, ct).ConfigureAwait(false))
             {
                 throw ComplianceRequestException.BadRequest(AreaTypeErrors.InUse);
             }
@@ -217,9 +241,16 @@ public sealed class AreaTypeService(
 
     private IQueryable<AreaType> LiveTypes() => db.AreaTypes.Where(x => x.WorkflowState != Removed);
 
+    /// <summary>The live types that are not closed: the ones an area can be given.</summary>
+    private IQueryable<AreaType> OpenTypes() => LiveTypes().Where(x => x.ClosedAt == null);
+
     /// <summary>The live areas, the property roots aside.</summary>
     private IQueryable<PropertyLocation> LiveAreas() =>
         db.PropertyLocations.Where(x => x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot);
+
+    /// <summary>The live areas of the live properties: what the list, the usage line and delete count.</summary>
+    private IQueryable<PropertyLocation> LiveAreasOfLiveProperties() =>
+        LiveAreas().Where(x => db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed));
 
     /// <summary>A type that is not removed (tracked), or 404.</summary>
     private async Task<AreaType> LiveTypeAsync(int id, CancellationToken ct) =>
@@ -241,10 +272,22 @@ public sealed class AreaTypeService(
 
     private async Task RequireNameFreeAsync(string key, int? ownId, CancellationToken ct)
     {
-        if (await LiveTypes().AnyAsync(x => x.NameKey == key && x.Id != ownId, ct).ConfigureAwait(false))
+        if (await NameCollidesAsync(key, ownId, ct).ConfigureAwait(false))
         {
             throw ComplianceRequestException.BadRequest(AreaTypeErrors.NameTaken);
         }
+    }
+
+    /// <summary>
+    /// Whether another type that is not removed holds the key: as stored, or as its name gives it today. A key stored
+    /// before <see cref="AreaTypeRules.NameKey"/> also dropped "_" and "." is out of date, so the stored keys alone
+    /// would let "Fare_stald" in next to "Farestald". The list is the customer's types: small enough to read whole.
+    /// </summary>
+    private async Task<bool> NameCollidesAsync(string key, int? ownId, CancellationToken ct)
+    {
+        var others = await LiveTypes().AsNoTracking().Where(x => x.Id != ownId)
+            .Select(x => new { x.Name, x.NameKey }).ToListAsync(ct).ConfigureAwait(false);
+        return others.Any(x => x.NameKey == key || AreaTypeRules.NameKey(x.Name) == key);
     }
 
     /// <summary>Revives or adds a row for every wanted module and soft-deletes the live rows of the others.</summary>

@@ -3,9 +3,26 @@
     <div class="alert alert--error" role="alert" id="complianceAreaTypesError">{{ error | translate }}</div>
   }
 
+  @if (usage) {
+    <div class="d-flex flex-wrap gap-12 helper-text" id="complianceAreaTypesUsage">
+      <span id="complianceAreaTypesUsageTypes">
+        {{ 'Compliance module: {{types}} names' | translate: {types: usage.typeCount} }}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span id="complianceAreaTypesUsageProperties">
+        {{ 'Compliance module: Used on {{properties}} properties' | translate: {properties: usage.propertyCount} }}
+      </span>
+    </div>
+  }
+
   @for (section of sections; track section.kind) {
     <section class="d-flex flex-column gap-12" [id]="'complianceAreaTypes-' + section.kind">
-      <h3 style="margin: 0">{{ kindLabels[section.kind] | translate }}</h3>
+      <div class="d-flex flex-wrap align-items-baseline gap-12">
+        <h3 style="margin: 0">{{ kindLabels[section.kind] | translate }}</h3>
+        <span class="helper-text" [id]="'complianceAreaTypesNewDefaults-' + section.kind">
+          {{ 'Compliance module: Default for new: {{modules}}' | translate: {modules: newDefaultNames(section)} }}
+        </span>
+      </div>
       <div class="table-scroll">
         <table class="table">
           <thead>

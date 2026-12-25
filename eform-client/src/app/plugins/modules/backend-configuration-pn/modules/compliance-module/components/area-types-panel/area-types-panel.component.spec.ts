@@ -42,6 +42,7 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       close: vi.fn(ok),
       reopen: vi.fn(ok),
       delete: vi.fn(ok),
+      usage: vi.fn(() => of({success: true, message: '', model: {typeCount: 5, propertyCount: 3}})),
     };
     TestBed.configureTestingModule({
       imports: [ComplianceAreaTypesPanelComponent, TranslateModule.forRoot()],
@@ -155,13 +156,16 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(service.update).toHaveBeenLastCalledWith(2, expect.objectContaining({color: null}));
   });
 
-  it('adds "Kalvehytte" under Stald as {name, kind: Stable, color: null, modules: [Compliance]}', async () => {
+  // R2 changed what a new type starts with: its kind's "Standard for nye" and, on a stable, the first free colour
+  // (was {color: null, modules: [Compliance]} for every kind).
+  it('adds "Kalvehytte" under Stald as {name, kind: Stable, color: first free, modules: [Compliance, Halebid]}', async () => {
     await render();
 
     expect(q<HTMLButtonElement>(`#complianceAreaTypeAdd-${STABLE}`)!.disabled).toBe(true);
     typeText(`#complianceAreaTypeNewName-${STABLE}`, '  Kalvehytte ');
     click(`#complianceAreaTypeAdd-${STABLE}`);
-    expect(service.create).toHaveBeenCalledWith({name: 'Kalvehytte', kind: STABLE, color: null, modules: [C]});
+    // Farestald has #5ba8ff; #d04d4d is the first colour no type has.
+    expect(service.create).toHaveBeenCalledWith({name: 'Kalvehytte', kind: STABLE, color: '#d04d4d', modules: [C, T]});
     expect(service.list).toHaveBeenCalledTimes(2);
     await settle();
     expect(q<HTMLInputElement>(`#complianceAreaTypeNewName-${STABLE}`)!.value).toBe('');
@@ -426,4 +430,41 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       detectChanges(fixture);
       expect(text('#complianceAreaTypesError')).toBe(DUPLICATE);
     });
+  it('shows "5 navne · Bruges på 3 ejendomme" and reads it again after a change', async () => {
+    await render();
+
+    expect(text('#complianceAreaTypesUsageTypes')).toBe('5 navne');
+    expect(text('#complianceAreaTypesUsageProperties')).toBe('Bruges på 3 ejendomme');
+    expect(service.usage).toHaveBeenCalledTimes(1);
+
+    click('#complianceAreaTypeClose-2');
+    await settle();
+    expect(service.usage).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the usage line out when it cannot be read, without an error', async () => {
+    service.usage.mockReturnValue(of({success: false, message: 'nope'}));
+    await render();
+
+    expect(q('#complianceAreaTypesUsage')).toBeNull();
+    expect(q('#complianceAreaTypesError')).toBeNull();
+  });
+
+  it('names "Standard for nye" per section: Compliance, Halebid for Stald; Compliance for Rum and Udendørs', async () => {
+    await render();
+
+    expect([STABLE, ROOM, OUTDOOR].map(k => text(`#complianceAreaTypesNewDefaults-${k}`))).toEqual([
+      'Standard for nye: Compliance, Halebid', 'Standard for nye: Compliance', 'Standard for nye: Compliance',
+    ]);
+  });
+
+  it('gives a new stable the first colour no type has, closed ones included, and the first when all are taken', async () => {
+    types[0].color = '#d04d4d';
+    types.push(type(6, 'Lukket', STABLE, {color: '#fd9b6b', closedAt: '2026-12-01T00:00:00Z'}));
+    await render();
+
+    typeText(`#complianceAreaTypeNewName-${STABLE}`, 'Kalvehytte');
+    click(`#complianceAreaTypeAdd-${STABLE}`);
+    expect(service.create).toHaveBeenLastCalledWith(expect.objectContaining({color: '#9588fd'}));
+  });
 });

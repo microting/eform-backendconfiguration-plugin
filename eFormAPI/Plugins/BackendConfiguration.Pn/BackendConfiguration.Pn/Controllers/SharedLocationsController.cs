@@ -1,6 +1,7 @@
 #nullable enable
 namespace BackendConfiguration.Pn.Controllers;
 
+using System.Linq;
 using System.Threading.Tasks;
 using Infrastructure.Models.ComplianceLocations;
 using Microsoft.AspNetCore.Authorization;
@@ -26,4 +27,24 @@ public class SharedLocationsController(
         ComplianceModuleResponses.RunRefusalsAsResultAsync(localization,
             () => shared.SetModulesAsync(id, ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
             message => new OperationResult(false, message));
+
+    /// <summary>
+    /// "+ / − ‹modul›" on several areas of the property: each area through the single write's rules; a refused area
+    /// is named in the answer with its reason, and the others are still written.
+    /// </summary>
+    [HttpPut("properties/{propertyId:int}/shared-locations/modules")]
+    public Task<OperationDataResult<SharedLocationBulkModulesResult>> SetModuleOnMany(int propertyId,
+        [FromBody] SharedLocationBulkModulesModel? model) =>
+        ComplianceModuleResponses.RunRefusalsAsResultAsync(localization, async () =>
+            {
+                var result = await shared.SetModuleOnManyAsync(propertyId, ComplianceModuleResponses.Required(model),
+                    HttpContext.RequestAborted).ConfigureAwait(false);
+                foreach (var refusal in result.Refused)
+                {
+                    refusal.Message = string.Join(" ", refusal.Reason.Split(',').Select(localization.GetString));
+                }
+
+                return new OperationDataResult<SharedLocationBulkModulesResult>(true, result);
+            },
+            message => new OperationDataResult<SharedLocationBulkModulesResult>(false, message));
 }

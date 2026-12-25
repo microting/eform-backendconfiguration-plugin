@@ -58,6 +58,15 @@
           }
         </select>
       </div>
+      @if (newTypeId !== null) {
+        <!-- The "Betegnelse" helper (E1): "2" makes "Farestald 2"; the name stays the admin's to change. -->
+        <div class="field">
+          <label for="complianceLocationDesignation">{{ 'Compliance module: Designation' | translate }}</label>
+          <input type="text" id="complianceLocationDesignation" maxlength="50" size="6" [ngModel]="newDesignation"
+                 (ngModelChange)="changeDesignation($event)" (keydown.enter)="submitAdd()"
+                 (keydown.escape)="cancelAdd()">
+        </div>
+      }
       <div class="field flex-grow-1">
         <label for="complianceLocationName">{{ 'Name' | translate }}</label>
         <input type="text" id="complianceLocationName" maxlength="250" [(ngModel)]="newName"

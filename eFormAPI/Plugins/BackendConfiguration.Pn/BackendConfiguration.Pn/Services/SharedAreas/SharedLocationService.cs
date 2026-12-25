@@ -332,29 +332,124 @@ public sealed class SharedLocationService(
         {
             var area = await LiveAreaAsync(id, ct).ConfigureAwait(false);
             var own = await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [];
-            var parentModules = area.ParentId is { } parentId
-                ? await LiveModulesAsync(propertyId, parentId, ct).ConfigureAwait(false)
-                : null;
-            var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
-            RequireAllowed(wanted, AllowedModules(available, parentModules, own));
-
-            var removing = own.Except(wanted).ToList();
-            if (removing.Count > 0)
-            {
-                await RequireUntickableAsync(propertyId, area.Id, removing, ct).ConfigureAwait(false);
-                foreach (var row in await db.PropertyLocationModules
-                             .Where(x => x.PropertyLocationId == area.Id && x.WorkflowState != Removed
-                                         && removing.Contains(x.Module))
-                             .ToListAsync(ct).ConfigureAwait(false))
-                {
-                    await row.Delete(db).ConfigureAwait(false);
-                }
-            }
-
-            await AddModulesAsync(area.Id, wanted.Except(own).ToList(), ct).ConfigureAwait(false);
+            await ApplyModulesAsync(propertyId, area, own, wanted, ct).ConfigureAwait(false);
             return true;
         }, ct).ConfigureAwait(false);
         return new OperationResult(true);
+    }
+
+    /// <summary>
+    /// "+ / − ‹modul›" on several areas of the property (R2): each area is ticked or unticked through the single
+    /// write's rules (<see cref="SetModulesAsync"/>), in a write of its own, so a refused area keeps nothing else from
+    /// changing. Ticks run parents first and unticks children first, so a whole subtree goes in one call. An area that
+    /// already is as wanted is unchanged; one that is no live area of the property is refused as not found.
+    /// </summary>
+    public async Task<SharedLocationBulkModulesResult> SetModuleOnManyAsync(int propertyId,
+        SharedLocationBulkModulesModel model, CancellationToken ct = default)
+    {
+        await RequirePropertyAsync(propertyId, ct).ConfigureAwait(false);
+        if (!Enum.IsDefined(model.Module))
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.ModuleNotAllowed);
+        }
+
+        var parents = await LiveAreas(propertyId).AsNoTracking()
+            .ToDictionaryAsync(x => x.Id, x => x.ParentId, ct).ConfigureAwait(false);
+        int Depth(int id)
+        {
+            var depth = 0;
+            for (var at = parents[id]; at is { } parentId && parents.ContainsKey(parentId); at = parents[parentId])
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+
+        var result = new SharedLocationBulkModulesResult();
+        void Refuse(int id, IEnumerable<string> keys) =>
+            result.Refused.Add(new SharedLocationBulkRefusal { LocationId = id, Reason = string.Join(",", keys) });
+
+        var ids = (model.LocationIds ?? []).Distinct().ToList();
+        foreach (var id in ids.Where(x => !parents.ContainsKey(x)))
+        {
+            Refuse(id, [ComplianceLocationErrors.LocationNotFound]);
+        }
+
+        var byDepth = ids.Where(parents.ContainsKey);
+        var live = (model.Enabled ? byDepth.OrderBy(Depth) : byDepth.OrderByDescending(Depth)).ThenBy(x => x).ToList();
+
+        foreach (var id in live)
+        {
+            try
+            {
+                var changed = await SetModuleAsync(propertyId, id, model.Module, model.Enabled, ct)
+                    .ConfigureAwait(false);
+                (changed ? result.Changed : result.Unchanged).Add(id);
+            }
+            catch (ComplianceRequestException e)
+            {
+                Refuse(id, e.ErrorKeys);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Ticks or unticks one module on a live area of the property; false when it already was so.</summary>
+    private Task<bool> SetModuleAsync(int propertyId, int id, LocationModule module, bool enabled,
+        CancellationToken ct) =>
+        WriteAsync(propertyId, async () =>
+        {
+            var area = await LiveAreaAsync(id, ct).ConfigureAwait(false);
+            if (area.PropertyId != propertyId)
+            {
+                throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
+            }
+
+            var own = await LiveModulesAsync(propertyId, area.Id, ct).ConfigureAwait(false) ?? [];
+            if (own.Contains(module) == enabled)
+            {
+                return false;
+            }
+
+            var wanted = enabled ? own.Append(module).Order().ToList() : own.Where(m => m != module).ToList();
+            if (wanted.Count == 0)
+            {
+                throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
+            }
+
+            await ApplyModulesAsync(propertyId, area, own, wanted, ct).ConfigureAwait(false);
+            return true;
+        }, ct);
+
+    /// <summary>
+    /// The database part of "set modules", inside the write: closed upward, unticks refused while the module is kept
+    /// below or still points at the area, then the rows.
+    /// </summary>
+    private async Task ApplyModulesAsync(int propertyId, PropertyLocation area, List<LocationModule> own,
+        List<LocationModule> wanted, CancellationToken ct)
+    {
+        var parentModules = area.ParentId is { } parentId
+            ? await LiveModulesAsync(propertyId, parentId, ct).ConfigureAwait(false)
+            : null;
+        var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
+        RequireAllowed(wanted, AllowedModules(available, parentModules, own));
+
+        var removing = own.Except(wanted).ToList();
+        if (removing.Count > 0)
+        {
+            await RequireUntickableAsync(propertyId, area.Id, removing, ct).ConfigureAwait(false);
+            foreach (var row in await db.PropertyLocationModules
+                         .Where(x => x.PropertyLocationId == area.Id && x.WorkflowState != Removed
+                                     && removing.Contains(x.Module))
+                         .ToListAsync(ct).ConfigureAwait(false))
+            {
+                await row.Delete(db).ConfigureAwait(false);
+            }
+        }
+
+        await AddModulesAsync(area.Id, wanted.Except(own).ToList(), ct).ConfigureAwait(false);
     }
 
     /// <summary>
