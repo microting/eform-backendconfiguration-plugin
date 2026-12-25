@@ -297,7 +297,7 @@ jobs:
     - name: ${{ matrix.test }} playwright test
       run: |
         cd eform-angular-frontend/eform-client
-        npx playwright test playwright/e2e/plugins/backend-configuration-pn/${{ matrix.test }}/ $([ "${{ matrix.test }}" = zp ] && echo --update-snapshots=missing)
+        npx playwright test playwright/e2e/plugins/backend-configuration-pn/${{ matrix.test }}/
     - name: Stop the newly build Docker container
       run: docker stop my-container
     - name: Get standard output
@@ -382,15 +382,6 @@ jobs:
         name: compliance-ejendomme-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/compliance-ejendomme/
         retention-days: 7
-        if-no-files-found: ignore
-    # TEMPORARY (removed before merge): the baselines written by --update-snapshots=missing, to commit.
-    - name: Archive zp snapshot baselines
-      if: always() && matrix.test == 'zp'
-      uses: actions/upload-artifact@v4
-      with:
-        name: zp-snapshot-baselines
-        path: eform-angular-frontend/eform-client/playwright/e2e/plugins/backend-configuration-pn/zp/
-        retention-days: 2
         if-no-files-found: ignore
   test-dotnet:
     runs-on: ubuntu-latest
