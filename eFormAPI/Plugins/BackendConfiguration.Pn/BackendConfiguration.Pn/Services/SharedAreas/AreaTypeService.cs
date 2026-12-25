@@ -247,19 +247,16 @@ public sealed class AreaTypeService(
     private IQueryable<AreaType> OpenTypes() => LiveTypes().Where(x => x.ClosedAt == null);
 
     /// <summary>
-    /// The open areas of the live properties, the property roots aside (<see cref="SharedAreaStore.LiveAndOpen(BackendConfigurationPnDbContext, LocationModule?)"/>):
+    /// The open areas of the live properties (SharedAreaStore.LiveAndOpen), the property roots aside:
     /// what the list and the usage line count. A closed area is not counted (EJ-9).
     /// </summary>
     private IQueryable<PropertyLocation> OpenAreas() =>
         SharedAreaStore.LiveAndOpen(db).Where(x => x.Kind != PropertyLocationKind.PropertyRoot);
 
-    /// <summary>The live areas, closed or not, the property roots aside.</summary>
-    private IQueryable<PropertyLocation> LiveAreas() =>
-        db.PropertyLocations.Where(x => x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot);
-
-    /// <summary>The live areas of the live properties, closed or not: what refuses a delete.</summary>
+    /// <summary>The live areas of the live properties, closed or not, the property roots aside: what refuses a delete.</summary>
     private IQueryable<PropertyLocation> LiveAreasOfLiveProperties() =>
-        LiveAreas().Where(x => db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed));
+        db.PropertyLocations.Where(x => x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot
+                                        && db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed));
 
     /// <summary>A type that is not removed (tracked), or 404.</summary>
     private async Task<AreaType> LiveTypeAsync(int id, CancellationToken ct) =>

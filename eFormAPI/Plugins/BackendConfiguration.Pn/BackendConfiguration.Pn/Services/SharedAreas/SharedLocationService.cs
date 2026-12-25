@@ -346,7 +346,8 @@ public sealed class SharedLocationService(
     /// "+ / − ‹modul›" on several areas of the property (R2): each area is ticked or unticked through the single
     /// write's rules (<see cref="SetModulesAsync"/>), in a write of its own, so a refused area keeps nothing else from
     /// changing. Ticks run parents first and unticks children first, so a whole subtree goes in one call. An area that
-    /// already is as wanted is unchanged; one that is no live area of the property is refused as not found.
+    /// already is as wanted is unchanged; a closed one is refused as closed, and one that is no live area of the
+    /// property as not found. Only open areas are offered (<see cref="LiveAreas"/>).
     /// </summary>
     public async Task<SharedLocationBulkModulesResult> SetModuleOnManyAsync(int propertyId,
         SharedLocationBulkModulesModel model, CancellationToken ct = default)
@@ -375,9 +376,18 @@ public sealed class SharedLocationService(
             result.Refused.Add(new SharedLocationBulkRefusal { LocationId = id, Reason = string.Join(",", keys) });
 
         var ids = (model.LocationIds ?? []).Distinct().ToList();
-        foreach (var id in ids.Where(x => !parents.ContainsKey(x)))
+        var missing = ids.Where(x => !parents.ContainsKey(x)).ToList();
+        var closed = missing.Count == 0
+            ? []
+            : await db.PropertyLocations.AsNoTracking()
+                .Where(x => missing.Contains(x.Id) && x.PropertyId == propertyId && x.WorkflowState != Removed
+                            && x.ClosedAt != null && x.Kind != PropertyLocationKind.PropertyRoot)
+                .Select(x => x.Id)
+                .ToListAsync(ct).ConfigureAwait(false);
+        foreach (var id in missing)
         {
-            Refuse(id, [ComplianceLocationErrors.LocationNotFound]);
+            var reason = closed.Contains(id) ? SharedLocationErrors.AreaClosed : ComplianceLocationErrors.LocationNotFound;
+            Refuse(id, [reason]);
         }
 
         var byDepth = ids.Where(parents.ContainsKey);

@@ -551,6 +551,50 @@ public class SharedAreaCloseTests : AreaTypesTestBase
         Assert.That(refused!.ErrorKeys, Is.EqualTo(new[] { AreaTypeErrors.InUse }), "the closed area still has the type");
     }
 
+    [Test]
+    public async Task AreaType_UsageLineLeavesClosedAreasOut()
+    {
+        var stable = await AreaAsync(null, "Stald", PropertyLocationKind.Stable, C);
+        var type = await TypeAsync("Farestald", PropertyLocationKind.Stable);
+        await SetTypeAsync(stable, type);
+
+        async Task<int> PropertiesAsync()
+        {
+            await using var db = CreateFreshBackendConfigurationDbContext();
+            return (await NewAreaTypeService(db).UsageAsync()).Model.PropertyCount;
+        }
+
+        var before = await PropertiesAsync();
+        await CloseAsync(stable);
+
+        Assert.That(await PropertiesAsync(), Is.EqualTo(before - 1), "the tenant's property is no longer counted");
+    }
+
+    // ------------------------------------------------------------------ "+ / − ‹modul›" on several areas
+
+    [Test]
+    public async Task BulkModules_ClosedArea_RefusedAsClosed_OpenOnesChange()
+    {
+        var closedStable = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C);
+        var openStable = await AreaAsync(null, "Stald 2", PropertyLocationKind.Stable, C, LocationModule.Adhoc);
+        await CloseAsync(closedStable);
+
+        var result = await CallAsync(x => x.SetModuleOnManyAsync(PropertyId, new SharedLocationBulkModulesModel
+        {
+            LocationIds = [closedStable, openStable, int.MaxValue], Module = LocationModule.Adhoc, Enabled = false
+        }));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Changed, Is.EqualTo(new[] { openStable }));
+            Assert.That(result.Refused.Select(x => (x.LocationId, x.Reason)), Is.EquivalentTo(new[]
+            {
+                (closedStable, SharedLocationErrors.AreaClosed),
+                (int.MaxValue, ComplianceLocationErrors.LocationNotFound)
+            }));
+        });
+    }
+
     // ------------------------------------------------------------------ the routes
 
     [Test]
