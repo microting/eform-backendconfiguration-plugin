@@ -111,7 +111,8 @@
                 <span>{{ fieldLabel(field) || ('Compliance module: New field' | translate) }}</span>
               </button>
               <span class="helper-text">{{ fieldTypeLabel(field) | translate }}</span>
-              <span class="helper-text">{{ frequencyLabel(field) | translate }}</span>
+              @let frequency = frequencyLabel(field);
+              <span class="helper-text">{{ frequency.key | translate: frequency.params }}</span>
               @if (field.retired) {
                 <span class="badge badge-neutral">{{ 'Compliance module: retired' | translate }}</span>
               }

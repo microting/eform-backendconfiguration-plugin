@@ -36,6 +36,15 @@ internal static class FieldCycleCalculator
 
         switch (unit)
         {
+            case FieldFrequencyUnit.Day:
+            {
+                // Every N days from the cycle start; after "this and following" from the new start, so the moved
+                // round keeps its fields and the field follows the moved rounds.
+                var anchor = date < taskStart ? cycle.CycleStart.Date : taskStart;
+                if (date < anchor) return null;
+                var days = (int)(date - anchor).TotalDays;
+                return DateTime.SpecifyKind(anchor.AddDays(days / every * every), originalDate.Kind);
+            }
             case FieldFrequencyUnit.Week:
             {
                 var weekOffset = byDayOrWeek ? shift : 0;
@@ -68,7 +77,7 @@ internal static class FieldCycleCalculator
                     : new DateTime(cycleMonth.Year, cycleMonth.Month, 1, 0, 0, 0, originalDate.Kind);
             }
             default: // Never has no cycle dates; unknown values are refused.
-                throw new ArgumentOutOfRangeException(nameof(unit), unit, "Only Week and Month have cycle dates.");
+                throw new ArgumentOutOfRangeException(nameof(unit), unit, "Only Day, Week and Month have cycle dates.");
         }
     }
 
@@ -82,7 +91,8 @@ internal static class FieldCycleCalculator
         DateTime originalDate, IReadOnlyCollection<DateTime> earlierRoundsWithField)
     {
         if (unit == FieldFrequencyUnit.Never) return false;
-        if (unit is not (FieldFrequencyUnit.Week or FieldFrequencyUnit.Month) || every is null or < 1) return true;
+        if (unit is not (FieldFrequencyUnit.Day or FieldFrequencyUnit.Week or FieldFrequencyUnit.Month)
+            || every is null or < 1) return true;
 
         var date = originalDate.Date;
         var latest = LatestCycleDate(cycle, unit.Value, every.Value, date);

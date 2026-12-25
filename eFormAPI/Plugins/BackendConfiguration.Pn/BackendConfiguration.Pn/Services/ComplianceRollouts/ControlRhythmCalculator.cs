@@ -22,6 +22,7 @@ internal static class ControlRhythmCalculator
 {
     internal const string NoFieldsShown = "Ingen felter vises";
 
+    private const int DayType = 1;
     private const int WeekType = 2;
     private const int MonthType = 3;
     private const int YearType = 4;
@@ -37,10 +38,37 @@ internal static class ControlRhythmCalculator
             return new ControlRhythmResult(null, null, NoFieldsShown, false);
         }
 
-        var weekly = live
-            .Where(f => f.Unit == FieldFrequencyUnit.Week)
+        List<(ControlRhythmField Field, int Every)> OfUnit(FieldFrequencyUnit unit) => live
+            .Where(f => f.Unit == unit)
             .Select(f => (Field: f, Every: Math.Max(1, f.Every ?? 1)))
             .ToList();
+        var weekly = OfUnit(FieldFrequencyUnit.Week);
+        var monthly = OfUnit(FieldFrequencyUnit.Month);
+
+        // A day field drives the control only when it is shown more often than every week and month field, so
+        // the daily rhythm reaches them too. A week has 7 days and the shortest month 28; on a tie the week or
+        // month rhythm wins, as it would without the day field. Without day fields nothing below changes.
+        var daily = OfUnit(FieldFrequencyUnit.Day);
+        if (daily.Count > 0)
+        {
+            var best = daily.Min(d => d.Every);
+            var other = int.MaxValue;
+            if (weekly.Count > 0)
+            {
+                other = 7 * weekly.Min(w => w.Every);
+            }
+            else if (monthly.Count > 0)
+            {
+                other = 28 * monthly.Min(m => m.Every);
+            }
+
+            if (best < other)
+            {
+                var driver = daily.First(d => d.Every == best).Field;
+                return new ControlRhythmResult(new ControlRhythm(DayType, best), driver.FieldId, null, false);
+            }
+        }
+
         if (weekly.Count > 0)
         {
             var best = weekly.Min(w => w.Every);
@@ -48,10 +76,6 @@ internal static class ControlRhythmCalculator
             return new ControlRhythmResult(new ControlRhythm(WeekType, best), driver.FieldId, null, false);
         }
 
-        var monthly = live
-            .Where(f => f.Unit == FieldFrequencyUnit.Month)
-            .Select(f => (Field: f, Every: Math.Max(1, f.Every ?? 1)))
-            .ToList();
         if (monthly.Count > 0)
         {
             var best = monthly.Min(m => m.Every);

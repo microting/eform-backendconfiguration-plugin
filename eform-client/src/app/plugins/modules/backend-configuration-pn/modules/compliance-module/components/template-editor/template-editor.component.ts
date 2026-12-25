@@ -8,7 +8,7 @@ import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, Subscription, defaultIfEmpty, forkJoin, of} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {applicationLanguages} from 'src/app/common/const';
-import {frequencyOptionOf} from '../../consts/frequency-options';
+import {FrequencyLabel, frequencyLabelOf} from '../../consts/frequency-options';
 import {
   ComplianceFieldModel,
   ComplianceTemplateModel,
@@ -317,8 +317,8 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
     return FIELD_TYPE_LABELS[field.fieldType] ?? field.fieldType;
   }
 
-  frequencyLabel(field: ComplianceFieldModel): string {
-    return frequencyOptionOf(field.frequencyUnit, field.frequencyEvery)?.label ?? '';
+  frequencyLabel(field: ComplianceFieldModel): FrequencyLabel {
+    return frequencyLabelOf(field.frequencyUnit, field.frequencyEvery);
   }
 
   toggleField(index: number): void {

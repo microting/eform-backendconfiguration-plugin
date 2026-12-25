@@ -110,6 +110,24 @@ public class ComplianceTemplateValidatorTests
         }
     }
 
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(30, true)]
+    [TestCase(365, true)]
+    [TestCase(0, false)]
+    [TestCase(-1, false)]
+    [TestCase(366, false)]
+    [TestCase(null, false)]
+    public void Validate_FrequencyEveryNDays_WithinBounds(int? every, bool accepted)
+    {
+        var field = Field(Constants.FieldTypes.Text);
+        field.FrequencyUnit = FieldFrequencyUnit.Day;
+        field.FrequencyEvery = every;
+
+        Assert.That(Errors(field),
+            accepted ? Is.Empty : Is.EqualTo(new[] { ComplianceTemplateErrors.FrequencyNotOffered }));
+    }
+
     [Test]
     public void Validate_EqualsOnNumber_Refused()
     {
