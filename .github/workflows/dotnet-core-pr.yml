@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm,zn,zo]
+        test: [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,za,zb,zc,zd,ze,zf,zg,zh,zi,zj,zk,zl,zm,zn,zo,zp]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -373,6 +373,14 @@ jobs:
       with:
         name: compliance-report-pdfs
         path: eform-angular-frontend/eform-client/playwright-results/compliance-reports/
+        retention-days: 7
+        if-no-files-found: ignore
+    - name: Archive compliance Ejendomme screenshots
+      if: always() && matrix.test == 'zp'
+      uses: actions/upload-artifact@v4
+      with:
+        name: compliance-ejendomme-screenshots
+        path: eform-angular-frontend/eform-client/playwright-results/compliance-ejendomme/
         retention-days: 7
         if-no-files-found: ignore
   test-dotnet:
