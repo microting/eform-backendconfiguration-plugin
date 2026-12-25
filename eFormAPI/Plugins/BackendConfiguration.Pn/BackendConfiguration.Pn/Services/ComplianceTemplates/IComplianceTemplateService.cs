@@ -35,6 +35,12 @@ public interface IComplianceTemplateService
     /// <summary>Soft delete of the row and its form. In a live set or behind a live control: 409.</summary>
     Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default);
 
+    /// <summary>"Flyt til mappe": many templates into one tenant folder, or out of every folder; all or nothing.</summary>
+    Task<OperationResult> MoveAsync(ComplianceTemplateMoveModel model, CancellationToken ct = default);
+
+    /// <summary>"Bruges på N ejendomme": the properties the template is used on, by name.</summary>
+    Task<OperationDataResult<List<ComplianceTemplateUsageModel>>> GetUsageAsync(int id, CancellationToken ct = default);
+
     /// <summary>The saved form as the app draws it, in the given language.</summary>
     Task<OperationDataResult<List<CompliancePreviewFieldModel>>> PreviewAsync(int id, int languageId,
         CancellationToken ct = default);

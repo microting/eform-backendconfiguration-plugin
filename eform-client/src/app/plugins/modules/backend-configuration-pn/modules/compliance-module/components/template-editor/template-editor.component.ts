@@ -11,6 +11,7 @@ import {applicationLanguages} from 'src/app/common/const';
 import {frequencyOptionOf} from '../../consts/frequency-options';
 import {
   ComplianceFieldModel,
+  ComplianceOptionModel,
   ComplianceTemplateModel,
   ComplianceTextModel,
   CompliancePreviewFieldModel,
@@ -30,10 +31,21 @@ import {
   normalizeLimit,
 } from '../field-editor/field-editor.component';
 import {WorkerTagOption} from '../field-rules/field-rules.component';
-import {ComplianceFolderRow, flattenFolders} from '../folder-tree/folder-tree.component';
+import {ComplianceFolderRow, flattenFolders, folderIndent} from '../folder-tree/folder-tree.component';
 import {CompliancePreviewComponent} from '../template-preview/template-preview.component';
 import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
 import {COMPLIANCE_TEMPLATES_URL, TEMPLATE_TYPE_LABELS} from '../templates-page/templates-page.component';
+
+/**
+ * The answer presets of "+ OK / Ikke OK" and "+ Ja / Nej" (Skallen's okikke and janej): a single choice with two
+ * Danish options, translated on save like any option. The options stay editable.
+ */
+export const FIELD_PRESETS = {
+  okNotOk: {label: 'Compliance module: + OK / Not OK', options: ['OK', 'Ikke OK']},
+  yesNo: {label: 'Compliance module: + Yes / No', options: ['Ja', 'Nej']},
+} as const;
+
+export type FieldPreset = keyof typeof FIELD_PRESETS;
 
 /**
  * Shown when the template could not be read. The host's interceptor turns a GET's 404 into an empty completion, so
@@ -119,6 +131,8 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   readonly typeOptions = [ControlTemplateType.ScheduledControl, ControlTemplateType.Logbook, ControlTemplateType.BoardTask]
     .map(type => ({type, label: TEMPLATE_TYPE_LABELS[type]}));
   readonly templatesUrl = COMPLIANCE_TEMPLATES_URL;
+  readonly presets = Object.entries(FIELD_PRESETS).map(([id, preset]) => ({id: id as FieldPreset, label: preset.label}));
+  readonly folderIndent = folderIndent;
 
   model: ComplianceTemplateModel | null = null;
   folderRows: ComplianceFolderRow[] = [];
@@ -299,10 +313,6 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
     return !row.folder.isLocked || row.folder.id === this.model?.folderId;
   }
 
-  folderIndent(row: ComplianceFolderRow): string {
-    return '  '.repeat(row.depth);
-  }
-
   onLanguageChange(languageId: number): void {
     this.selectedLanguageId = languageId;
     this.loadPreview();
@@ -326,11 +336,22 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   }
 
   addField(): void {
+    this.pushField(COMPLIANCE_FIELD_TYPES[0], []);
+  }
+
+  /** A single choice with the preset's two answers, in Danish (the other languages are filled on save). */
+  addPresetField(preset: FieldPreset): void {
+    const languageId = this.danishLanguageId || this.selectedLanguageId;
+    this.pushField('SingleSelect', FIELD_PRESETS[preset].options.map(text =>
+      ({fieldOptionId: null, key: null, texts: [{languageId, text}]})));
+  }
+
+  private pushField(fieldType: string, options: ComplianceOptionModel[]): void {
     const model = this.model!;
     model.fields.push({
-      fieldId: null, fieldKey: null, fieldType: COMPLIANCE_FIELD_TYPES[0], required: false,
+      fieldId: null, fieldKey: null, fieldType, required: false,
       displayIndex: model.fields.length, texts: [{languageId: this.selectedLanguageId, label: '', description: ''}],
-      options: [], unitName: null, minValue: null, maxValue: null, decimalCount: null,
+      options, unitName: null, minValue: null, maxValue: null, decimalCount: null,
       frequencyUnit: null, frequencyEvery: null, retired: false, rules: [],
     });
     this.expandedIndex = model.fields.length - 1;

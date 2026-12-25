@@ -604,6 +604,95 @@ public class ComplianceTemplateServiceTests : TestBaseSetup
         Assert.That(await List(search: "system", type: ControlTemplateType.Logbook), Is.Empty);
     }
 
+    [Test]
+    public async Task List_SearchFindsATemplateByADanishFieldLabel_NotByAnotherLanguage()
+    {
+        var water = await TemplateWithFieldsAsync("Vandsystem");
+        await CreateAsync("Fodersystem");
+
+        async Task<List<string>> Search(string search) =>
+            (await Sut().ListAsync(new ComplianceTemplateListRequest { Search = search })).Model.Select(x => x.Name).ToList();
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await Search("drikkenipler"), Is.EqualTo(new[] { "Vandsystem" }), "the third field's label");
+            Assert.That(await Search("TILSTAND"), Is.EqualTo(new[] { "Vandsystem" }), "case ignored");
+            Assert.That(await Search("[en-US]"), Is.Empty, "the translated labels are not searched");
+            Assert.That(await Search("system"), Is.EqualTo(new[] { "Fodersystem", "Vandsystem" }), "names still match");
+        });
+        Assert.That(water.Fields, Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public async Task List_WithoutFolder_ListsTemplatesWithNoLiveFolder()
+    {
+        var egne = await FolderAsync("Egne");
+        var gone = await FolderAsync("Slettet");
+        var inFolder = await CreateAsync("I mappe", egne.Id);
+        var none = await CreateAsync("Uden mappe");
+        var orphan = await CreateAsync("Forældreløs", gone.Id);
+        await gone.Delete(BackendConfigurationPnDbContext!);
+
+        var list = (await Sut().ListAsync(new ComplianceTemplateListRequest { WithoutFolder = true })).Model;
+        Assert.That(list.Select(x => x.Id), Is.EquivalentTo(new[] { none, orphan }));
+        Assert.That(list.Single(x => x.Id == orphan).FolderName, Is.Null);
+        Assert.That((await Sut().ListAsync(new ComplianceTemplateListRequest { FolderId = egne.Id, WithoutFolder = true }))
+            .Model.Select(x => x.Id), Is.EqualTo(new[] { inFolder }), "a folder wins over Uden mappe");
+    }
+
+    // ------------------------------------------------------------------ move many
+
+    [Test]
+    public async Task Move_PutsEveryTemplateInTheFolder_OrOutOfEveryFolder()
+    {
+        var egne = await FolderAsync("Egne");
+        var first = await CreateAsync("Første");
+        var second = await CreateAsync("Anden");
+        var already = await CreateAsync("Allerede", egne.Id);
+
+        Assert.That((await Sut().MoveAsync(new ComplianceTemplateMoveModel
+        {
+            TemplateIds = [first, second, already, first], FolderId = egne.Id
+        })).Success, Is.True);
+        Assert.Multiple(async () =>
+        {
+            Assert.That((await RowAsync(first)).ControlFolderId, Is.EqualTo(egne.Id));
+            Assert.That((await RowAsync(second)).ControlFolderId, Is.EqualTo(egne.Id));
+            Assert.That((await RowAsync(already)).Version, Is.EqualTo(2), "already there: no new version");
+        });
+
+        await Sut().MoveAsync(new ComplianceTemplateMoveModel { TemplateIds = [first], FolderId = null });
+        Assert.That((await RowAsync(first)).ControlFolderId, Is.Null);
+    }
+
+    [Test]
+    public async Task Move_ALockedTemplateOrTarget_AMissingTemplate_OrNone_IsRefused_NothingWritten()
+    {
+        var egne = await FolderAsync("Egne");
+        var lockedFolder = await FolderAsync("Miljøtilsyn", locked: true);
+        var own = await CreateAsync("Egen");
+        var locked = await CreateAsync("Låst");
+        await LockAsync(locked);
+        var before = (await RowAsync(own)).Version;
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await StatusOfAsync(() => Sut().MoveAsync(new ComplianceTemplateMoveModel
+                { TemplateIds = [own, locked], FolderId = egne.Id })), Is.EqualTo(409), "a locked template");
+            Assert.That(await StatusOfAsync(() => Sut().MoveAsync(new ComplianceTemplateMoveModel
+                { TemplateIds = [own], FolderId = lockedFolder.Id })), Is.EqualTo(409), "a locked folder");
+            Assert.That(await StatusOfAsync(() => Sut().MoveAsync(new ComplianceTemplateMoveModel
+                { TemplateIds = [own, 987654], FolderId = egne.Id })), Is.EqualTo(404), "a missing template");
+            Assert.That(await StatusOfAsync(() => Sut().MoveAsync(new ComplianceTemplateMoveModel
+                { TemplateIds = [own], FolderId = 987654 })), Is.EqualTo(404), "a missing folder");
+            Assert.That(await StatusOfAsync(() => Sut().MoveAsync(new ComplianceTemplateMoveModel
+                { TemplateIds = [], FolderId = egne.Id })), Is.EqualTo(400), "nothing chosen");
+        });
+
+        var stored = await RowAsync(own);
+        Assert.That((stored.ControlFolderId, stored.Version), Is.EqualTo(((int?)null, before)), "nothing written");
+    }
+
     // ------------------------------------------------------------------ preview
 
     [Test]

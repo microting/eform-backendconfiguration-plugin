@@ -67,6 +67,8 @@ export interface ComplianceFolderUpdateModel {
 /** The list's filters; each one left empty does not filter. */
 export interface ComplianceTemplateListRequest {
   folderId?: number | null;
+  /** "Uden mappe": only templates without a live folder; ignored when folderId is given. */
+  withoutFolder?: boolean | null;
   type?: ControlTemplateType | null;
   search?: string | null;
 }
@@ -82,6 +84,23 @@ export interface ComplianceTemplateListItemModel {
   folderName: string | null;
   fieldCount: number;
   isLocked: boolean;
+  /** "Bruges på N ejendomme": live properties with a control of the template that is not closed. Absent is 0. */
+  propertyCount?: number;
+  /** "· M med egne punkter": of those, the properties with own points for the template. Absent is 0. */
+  ownPointsPropertyCount?: number;
+}
+
+/** "Flyt til mappe": the templates go into the folder, or out of every folder when it is null. */
+export interface ComplianceTemplateMoveModel {
+  templateIds: number[];
+  folderId: number | null;
+}
+
+/** One property a template is used on (GET templates/{id}/usage). */
+export interface ComplianceTemplateUsageModel {
+  propertyId: number;
+  propertyName: string;
+  hasOwnPoints: boolean;
 }
 
 export interface ComplianceTemplateCreateModel {

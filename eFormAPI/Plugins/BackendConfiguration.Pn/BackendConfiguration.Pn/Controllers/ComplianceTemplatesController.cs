@@ -46,6 +46,14 @@ public class ComplianceTemplatesController(
     public Task<OperationResult> Delete(int id) =>
         Run(() => templateService.DeleteAsync(id, HttpContext.RequestAborted));
 
+    [HttpPost("templates/move")]
+    public Task<OperationResult> Move([FromBody] ComplianceTemplateMoveModel? model) =>
+        Run(() => templateService.MoveAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted));
+
+    [HttpGet("templates/{id:int}/usage")]
+    public Task<OperationDataResult<List<ComplianceTemplateUsageModel>>> Usage(int id) =>
+        Run(() => templateService.GetUsageAsync(id, HttpContext.RequestAborted));
+
     [HttpGet("templates/{id:int}/preview")]
     public Task<OperationDataResult<List<CompliancePreviewFieldModel>>> Preview(int id, [FromQuery] int languageId) =>
         Run(() => templateService.PreviewAsync(id, languageId, HttpContext.RequestAborted));

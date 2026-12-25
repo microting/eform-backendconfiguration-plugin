@@ -65,14 +65,16 @@ public sealed class ComplianceTemplateService(
             .ToListAsync(ct).ConfigureAwait(false);
         if (request.FolderId is { } folderId)
         {
-            var inFolder = new HashSet<int> { folderId };
-            for (var added = true; added;)
-            {
-                var below = folders.Where(x => x.ParentId is { } p && inFolder.Contains(p)).Select(x => x.Id).ToList();
-                added = below.Any(inFolder.Add);
-            }
+            var inFolder = ComplianceFolderService.DescendantsOf(folderId, folders.ToDictionary(x => x.Id, x => x.ParentId))
+                .Append(folderId).ToList();
 
             query = query.Where(x => x.ControlFolderId != null && inFolder.Contains(x.ControlFolderId.Value));
+        }
+        else if (request.WithoutFolder)
+        {
+            // A template whose folder is not live has no place in the tree either: it is "Uden mappe" too.
+            var liveFolderIds = folders.Select(x => x.Id).ToList();
+            query = query.Where(x => x.ControlFolderId == null || !liveFolderIds.Contains(x.ControlFolderId.Value));
         }
 
         var rows = await query.OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
@@ -92,14 +94,6 @@ public sealed class ComplianceTemplateService(
             .GroupBy(x => x.CheckListId)
             .ToDictionary(g => g.Key, g => g.First().Text ?? string.Empty);
 
-        var search = request.Search?.Trim();
-        if (!string.IsNullOrEmpty(search))
-        {
-            rows = rows.Where(x => names.GetValueOrDefault(x.CheckListId, string.Empty)
-                .Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
-            formIds = rows.Select(x => x.CheckListId).ToList();
-        }
-
         var pages = await sdk.CheckLists.AsNoTracking()
             .Where(x => x.ParentId != null && formIds.Contains(x.ParentId.Value) && x.WorkflowState != Removed)
             .Select(x => new { x.Id, ParentId = x.ParentId!.Value })
@@ -114,19 +108,37 @@ public sealed class ComplianceTemplateService(
             .Join(pages, f => f.PageId, p => p.Id, (f, p) => new { p.ParentId, f.Id, f.DisplayIndex })
             .GroupBy(x => x.ParentId)
             .ToDictionary(g => g.Key, g => g.OrderBy(x => x.DisplayIndex).ThenBy(x => x.Id).Select(x => x.Id).ToList());
-        var firstIds = fieldsByForm.Values.SelectMany(x => x.Take(2)).ToList();
+
+        // Every label when searching (the points are searched), else the first two of each form for the list.
+        var search = request.Search?.Trim();
+        var fieldIds = string.IsNullOrEmpty(search)
+            ? fieldsByForm.Values.SelectMany(x => x.Take(2)).ToList()
+            : fields.Select(x => x.Id).ToList();
         var labels = (await sdk.FieldTranslations.AsNoTracking()
-                .Where(x => firstIds.Contains(x.FieldId) && x.LanguageId == danishId && x.WorkflowState != Removed)
+                .Where(x => fieldIds.Contains(x.FieldId) && x.LanguageId == danishId && x.WorkflowState != Removed)
                 .OrderBy(x => x.Id)
                 .Select(x => new { x.FieldId, x.Text })
                 .ToListAsync(ct).ConfigureAwait(false))
             .GroupBy(x => x.FieldId)
             .ToDictionary(g => g.Key, g => g.First().Text ?? string.Empty);
 
+        if (!string.IsNullOrEmpty(search))
+        {
+            // "Søg" finds a template by its Danish name or by one of its points (the Danish field labels).
+            bool Matches(string text) => text.Contains(search, StringComparison.OrdinalIgnoreCase);
+            rows = rows.Where(x => Matches(names.GetValueOrDefault(x.CheckListId, string.Empty)) ||
+                                   fieldsByForm.GetValueOrDefault(x.CheckListId, [])
+                                       .Any(id => Matches(labels.GetValueOrDefault(id, string.Empty))))
+                .ToList();
+        }
+
+        var usage = await ControlTemplateUsage.PropertiesAsync(dbContext, rows.Select(x => x.Id).ToList(), ct)
+            .ConfigureAwait(false);
         var folderNames = folders.ToDictionary(x => x.Id, x => x.Name);
         var items = rows.Select(row =>
             {
                 var formFields = fieldsByForm.GetValueOrDefault(row.CheckListId, []);
+                var used = usage.GetValueOrDefault(row.Id) ?? [];
                 return new ComplianceTemplateListItemModel
                 {
                     Id = row.Id,
@@ -137,7 +149,9 @@ public sealed class ComplianceTemplateService(
                     FolderId = row.ControlFolderId,
                     FolderName = row.ControlFolderId is { } id ? folderNames.GetValueOrDefault(id) : null,
                     FieldCount = formFields.Count,
-                    IsLocked = row.IsLocked
+                    IsLocked = row.IsLocked,
+                    PropertyCount = used.Count,
+                    OwnPointsPropertyCount = used.Count(x => x.HasOwnPoints)
                 };
             })
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Id)
@@ -473,6 +487,64 @@ public sealed class ComplianceTemplateService(
         }
 
         return new OperationResult(true);
+    }
+
+    /// <remarks>
+    /// Only the folder changes, never the form, so a template behind a live control can be moved. Every template is
+    /// checked before any is written: a missing one (or a property's own points, which "Skabeloner" never lists)
+    /// 404, a locked one 409. A template already in the target is left as it is.
+    /// </remarks>
+    public async Task<OperationResult> MoveAsync(ComplianceTemplateMoveModel model, CancellationToken ct = default)
+    {
+        var ids = model.TemplateIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplatesToMoveRequired);
+        }
+
+        await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
+        var rows = await dbContext.ControlTemplates
+            .Where(x => ids.Contains(x.Id) && x.WorkflowState != Removed && x.CheckListId != 0 &&
+                        !dbContext.ControlOwnPointForms.Any(f => f.ControlTemplateId == x.Id && f.WorkflowState != Removed))
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (rows.Count != ids.Count)
+        {
+            throw ComplianceRequestException.NotFound(ComplianceTemplateErrors.TemplateNotFound);
+        }
+
+        if (rows.Any(x => x.IsLocked))
+        {
+            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateLocked);
+        }
+
+        foreach (var row in rows.Where(x => x.ControlFolderId != model.FolderId))
+        {
+            row.ControlFolderId = model.FolderId;
+            await row.Update(dbContext).ConfigureAwait(false);
+        }
+
+        return new OperationResult(true);
+    }
+
+    public async Task<OperationDataResult<List<ComplianceTemplateUsageModel>>> GetUsageAsync(int id,
+        CancellationToken ct = default)
+    {
+        var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
+        var used = (await ControlTemplateUsage.PropertiesAsync(dbContext, [row.Id], ct).ConfigureAwait(false))
+            .GetValueOrDefault(row.Id, []);
+        var propertyIds = used.Select(x => x.PropertyId).ToList();
+        var names = await dbContext.Properties.AsNoTracking()
+            .Where(x => propertyIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.Name ?? string.Empty, ct).ConfigureAwait(false);
+        var items = used
+            .Select(x => new ComplianceTemplateUsageModel
+            {
+                PropertyId = x.PropertyId, PropertyName = names.GetValueOrDefault(x.PropertyId, string.Empty),
+                HasOwnPoints = x.HasOwnPoints
+            })
+            .OrderBy(x => x.PropertyName, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.PropertyId)
+            .ToList();
+        return new OperationDataResult<List<ComplianceTemplateUsageModel>>(true, items);
     }
 
     // ------------------------------------------------------------------ helpers

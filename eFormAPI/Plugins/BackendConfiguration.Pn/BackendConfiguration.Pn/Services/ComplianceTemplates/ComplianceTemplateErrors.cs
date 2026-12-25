@@ -29,6 +29,8 @@ public static class ComplianceTemplateErrors
     public const string FolderLocked = "ComplianceFolderLocked";
     public const string FolderNotEmpty = "ComplianceFolderNotEmpty";
     public const string FolderParentInvalid = "ComplianceFolderParentInvalid";
+    public const string FolderTooDeep = "ComplianceFolderTooDeep";
+    public const string TemplatesToMoveRequired = "ComplianceTemplatesToMoveRequired";
     public const string TemplateNotFound = "ComplianceTemplateNotFound";
     public const string FolderNotFound = "ComplianceFolderNotFound";
     public const string FieldNotFound = "ComplianceFieldNotFound";

@@ -213,4 +213,82 @@ public class ComplianceFolderServiceTests : TestBaseSetup
             "soft deleted: the row stays");
         Assert.That(await StatusOfAsync(() => Sut().DeleteAsync(withRemovedOnly.Id)), Is.EqualTo(404));
     }
+
+    // ------------------------------------------------------------------ S2: three levels, delete an empty tree
+
+    [Test]
+    public async Task Create_AFourthLevel_Answers400_NothingWritten()
+    {
+        var top = await FolderAsync("Egne");
+        var middle = await FolderAsync("Stalde", top.Id);
+        var third = (await Sut().CreateAsync(new ComplianceFolderCreateModel { Name = "Stald 1", ParentId = middle.Id })).Model;
+        var before = await BackendConfigurationPnDbContext!.ControlFolders.CountAsync();
+
+        Assert.That(await StatusOfAsync(() =>
+                Sut().CreateAsync(new ComplianceFolderCreateModel { Name = "Sti 1", ParentId = third })),
+            Is.EqualTo(400));
+
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await db.ControlFolders.CountAsync(), Is.EqualTo(before), "nothing written");
+    }
+
+    [Test]
+    public async Task Move_ThatMakesAFourthLevel_Answers400_WithinThreeLevelsIsMoved()
+    {
+        var top = await FolderAsync("Egne");
+        var middle = await FolderAsync("Stalde", top.Id);
+        var branch = await FolderAsync("Gylle");
+        await FolderAsync("Beholder 1", branch.Id);
+        var leaf = await FolderAsync("Løs");
+
+        Assert.That(await StatusOfAsync(() => Sut().UpdateAsync(branch.Id,
+                new ComplianceFolderUpdateModel { Name = branch.Name, ParentId = middle.Id, SortOrder = 1 })),
+            Is.EqualTo(400), "Gylle › Beholder 1 under Egne › Stalde would be four levels");
+        Assert.That((await ReadAsync(branch.Id)).ParentId, Is.Null, "nothing written");
+
+        await Sut().UpdateAsync(branch.Id, new ComplianceFolderUpdateModel { Name = branch.Name, ParentId = top.Id, SortOrder = 1 });
+        await Sut().UpdateAsync(leaf.Id, new ComplianceFolderUpdateModel { Name = leaf.Name, ParentId = middle.Id, SortOrder = 1 });
+        Assert.That(((await ReadAsync(branch.Id)).ParentId, (await ReadAsync(leaf.Id)).ParentId),
+            Is.EqualTo(((int?)top.Id, (int?)middle.Id)), "three levels are allowed");
+    }
+
+    [Test]
+    public async Task DeleteTree_RemovesAnEmptyFolderAndEverythingBelowIt()
+    {
+        var top = await FolderAsync("Egne");
+        var middle = await FolderAsync("Stalde", top.Id);
+        var third = await FolderAsync("Stald 1", middle.Id);
+        var sibling = await FolderAsync("Gylle", top.Id);
+        var other = await FolderAsync("Andet");
+        await TemplateAsync(middle.Id, removed: true);
+        await TemplateAsync(third.Id, checkListId: 0);
+
+        Assert.That((await Sut().DeleteTreeAsync(top.Id)).Success, Is.True);
+
+        foreach (var id in new[] { top.Id, middle.Id, third.Id, sibling.Id })
+        {
+            Assert.That((await ReadAsync(id)).WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed), $"folder {id}");
+        }
+
+        Assert.That((await ReadAsync(other.Id)).WorkflowState, Is.EqualTo(Constants.WorkflowStates.Created));
+        Assert.That(await StatusOfAsync(() => Sut().DeleteTreeAsync(top.Id)), Is.EqualTo(404));
+    }
+
+    [Test]
+    public async Task DeleteTree_WithATemplateOrALockedFolderInIt_Answers409_NothingRemoved()
+    {
+        var withTemplate = await FolderAsync("Med skabelon");
+        var deep = await FolderAsync("Under", withTemplate.Id);
+        await TemplateAsync((await FolderAsync("Nederst", deep.Id)).Id);
+        var withLocked = await FolderAsync("Med låst");
+        var locked = await FolderAsync("Miljøtilsyn", withLocked.Id, locked: true);
+
+        Assert.That(await StatusOfAsync(() => Sut().DeleteTreeAsync(withTemplate.Id)), Is.EqualTo(409));
+        Assert.That(await StatusOfAsync(() => Sut().DeleteTreeAsync(withLocked.Id)), Is.EqualTo(409));
+        Assert.That(await StatusOfAsync(() => Sut().DeleteTreeAsync(locked.Id)), Is.EqualTo(409));
+
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await db.ControlFolders.CountAsync(x => x.WorkflowState == Constants.WorkflowStates.Removed),
+            Is.EqualTo(0), "nothing removed");
+    }
 }

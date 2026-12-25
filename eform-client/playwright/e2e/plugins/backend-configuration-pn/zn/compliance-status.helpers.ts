@@ -238,7 +238,7 @@ export interface StatusSeed {
 }
 
 /** The id of Microting's locked "Miljøtilsyn". */
-async function lockedSetId(request: APIRequestContext, token: string): Promise<number> {
+export async function lockedSetId(request: APIRequestContext, token: string): Promise<number> {
   const sets = (await callOk(request, 'GET', SETS_API, token, 'listing the control sets')).model ?? [];
   const matches = sets.filter((s: { name: string; isLocked: boolean }) => s.name === MILJOETILSYN && s.isLocked);
   expect(matches, `one locked set named ${MILJOETILSYN}`).toHaveLength(1);
@@ -249,7 +249,7 @@ async function lockedSetId(request: APIRequestContext, token: string): Promise<n
  * Rolls "Miljøtilsyn" out to the property (a new rollout, or the set's own rollout with the property added) and runs
  * it for that property only. Returns the control the rollout made there ("Vandsystem", on the property itself).
  */
-async function rollOut(request: APIRequestContext, token: string, o: SeedOptions & { setId: number }): Promise<Planning> {
+export async function rollOut(request: APIRequestContext, token: string, o: SeedOptions & { setId: number }): Promise<Planning> {
   const { setId, propertyId, propertyName, groupId, rolloutName } = o;
   // The property names its own group: a reused rollout's default group may be another spec's.
   const property = { propertyId, propertyName, workerTagId: groupId, groupHasMembers: true };

@@ -35,6 +35,10 @@ public class ComplianceFoldersController(
     public Task<OperationResult> Delete(int id) =>
         Run(() => folderService.DeleteAsync(id, HttpContext.RequestAborted));
 
+    [HttpDelete("folders/{id:int}/tree")]
+    public Task<OperationResult> DeleteTree(int id) =>
+        Run(() => folderService.DeleteTreeAsync(id, HttpContext.RequestAborted));
+
     private Task<OperationDataResult<T>> Run<T>(System.Func<Task<OperationDataResult<T>>> action) =>
         ComplianceModuleResponses.RunAsync(this, localization, action,
             message => new OperationDataResult<T>(false, message));

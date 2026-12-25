@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -17,6 +18,9 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const int SortStep = 1024;
+
+    /// <summary>The deepest level a folder may have: three levels, 0 at the top (Skallen's <c>MAXD</c>).</summary>
+    internal const int MaxDepth = 2;
 
     public async Task<OperationDataResult<List<ComplianceFolderModel>>> GetTreeAsync(CancellationToken ct = default)
     {
@@ -68,6 +72,14 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
     {
         var name = ValidName(model.Name);
         await RequireUnlockedFolderAsync(dbContext, model.ParentId, ct).ConfigureAwait(false);
+        if (model.ParentId is { } parentId)
+        {
+            var parents = await ParentsAsync(ct).ConfigureAwait(false);
+            if (DepthOf(parentId, parents) + 1 > MaxDepth)
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.FolderTooDeep);
+            }
+        }
 
         var last = await dbContext.ControlFolders
             .Where(x => x.ParentId == model.ParentId && x.WorkflowState != Removed)
@@ -90,9 +102,19 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
         if (model.ParentId != folder.ParentId && model.ParentId is { } parentId)
         {
             await RequireUnlockedFolderAsync(dbContext, parentId, ct).ConfigureAwait(false);
-            if (await IsSelfOrBelowAsync(parentId, folder.Id, ct).ConfigureAwait(false))
+            var rows = await dbContext.ControlFolders.AsNoTracking()
+                .Select(x => new { x.Id, x.ParentId, x.WorkflowState })
+                .ToListAsync(ct).ConfigureAwait(false);
+            // Removed folders too, as before: a move never closes a loop through a removed folder.
+            if (IsSelfOrBelow(parentId, folder.Id, rows.ToDictionary(x => x.Id, x => x.ParentId)))
             {
                 throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.FolderParentInvalid);
+            }
+
+            var parents = rows.Where(x => x.WorkflowState != Removed).ToDictionary(x => x.Id, x => x.ParentId);
+            if (DepthOf(parentId, parents) + 1 + HeightOf(folder.Id, parents) > MaxDepth)
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.FolderTooDeep);
             }
         }
 
@@ -125,6 +147,38 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
         return new OperationResult(true);
     }
 
+    public async Task<OperationResult> DeleteTreeAsync(int id, CancellationToken ct = default)
+    {
+        await LiveFolderAsync(id, ct).ConfigureAwait(false); // 404 for a missing folder
+        var treeIds = DescendantsOf(id, await ParentsAsync(ct).ConfigureAwait(false));
+        treeIds.Insert(0, id);
+        var tree = await dbContext.ControlFolders
+            .Where(x => treeIds.Contains(x.Id) && x.WorkflowState != Removed)
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (tree.Any(x => x.IsLocked))
+        {
+            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.FolderLocked);
+        }
+
+        var hasTemplate = await dbContext.ControlTemplates
+            .AnyAsync(x => x.ControlFolderId != null && treeIds.Contains(x.ControlFolderId.Value) &&
+                           x.CheckListId != 0 && x.WorkflowState != Removed, ct)
+            .ConfigureAwait(false);
+        if (hasTemplate)
+        {
+            throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.FolderNotEmpty);
+        }
+
+        // The deepest first and the folder itself last, so no live folder is ever left under a removed one if a
+        // delete fails halfway.
+        foreach (var node in tree.OrderByDescending(x => treeIds.IndexOf(x.Id)))
+        {
+            await node.Delete(dbContext).ConfigureAwait(false);
+        }
+
+        return new OperationResult(true);
+    }
+
     /// <summary>A live folder, or 404.</summary>
     internal static async Task<ControlFolder> LiveFolderAsync(BackendConfigurationPnDbContext db, int id,
         CancellationToken ct) =>
@@ -147,22 +201,53 @@ public sealed class ComplianceFolderService(BackendConfigurationPnDbContext dbCo
         }
     }
 
-    /// <summary>Whether <paramref name="candidateId"/> is <paramref name="folderId"/> or one of its descendants.</summary>
-    private async Task<bool> IsSelfOrBelowAsync(int candidateId, int folderId, CancellationToken ct)
-    {
-        var parents = await dbContext.ControlFolders.AsNoTracking()
+    /// <summary>Each live folder's parent id.</summary>
+    private Task<Dictionary<int, int?>> ParentsAsync(CancellationToken ct) =>
+        dbContext.ControlFolders.AsNoTracking()
+            .Where(x => x.WorkflowState != Removed)
             .Select(x => new { x.Id, x.ParentId })
-            .ToDictionaryAsync(x => x.Id, x => x.ParentId, ct).ConfigureAwait(false);
+            .ToDictionaryAsync(x => x.Id, x => x.ParentId, ct);
+
+    /// <summary>The folder's ancestors, nearest first; a cycle or a removed parent ends the walk.</summary>
+    private static IEnumerable<int> SelfAndAncestors(int folderId, IReadOnlyDictionary<int, int?> parents)
+    {
         var seen = new HashSet<int>();
-        for (int? current = candidateId; current is { } id && seen.Add(id); current = parents.GetValueOrDefault(id))
+        for (int? current = folderId; current is { } id && seen.Add(id) && parents.ContainsKey(id);
+             current = parents[id])
         {
-            if (id == folderId)
-            {
-                return true;
-            }
+            yield return id;
+        }
+    }
+
+    /// <summary>Whether <paramref name="candidateId"/> is <paramref name="folderId"/> or one of its descendants.</summary>
+    private static bool IsSelfOrBelow(int candidateId, int folderId, IReadOnlyDictionary<int, int?> parents) =>
+        SelfAndAncestors(candidateId, parents).Contains(folderId);
+
+    /// <summary>0 for a folder at the top, as the tree shows it (a folder under a removed parent is at the top).</summary>
+    internal static int DepthOf(int folderId, IReadOnlyDictionary<int, int?> parents) =>
+        Math.Max(SelfAndAncestors(folderId, parents).Count() - 1, 0);
+
+    /// <summary>How many levels of live subfolders lie below the folder: 0 without any.</summary>
+    internal static int HeightOf(int folderId, IReadOnlyDictionary<int, int?> parents)
+    {
+        var depth = DepthOf(folderId, parents);
+        return DescendantsOf(folderId, parents).Select(id => DepthOf(id, parents) - depth).DefaultIfEmpty(0).Max();
+    }
+
+    /// <summary>The live folders below the folder, at any depth.</summary>
+    internal static List<int> DescendantsOf(int folderId, IReadOnlyDictionary<int, int?> parents)
+    {
+        var below = new List<int>();
+        var seen = new HashSet<int> { folderId };
+        for (var level = new HashSet<int> { folderId }; level.Count > 0;)
+        {
+            var current = level;
+            level = parents.Where(x => x.Value is { } p && current.Contains(p) && seen.Add(x.Key))
+                .Select(x => x.Key).ToHashSet();
+            below.AddRange(level.Order());
         }
 
-        return false;
+        return below;
     }
 
     private static string ValidName(string? name) =>
