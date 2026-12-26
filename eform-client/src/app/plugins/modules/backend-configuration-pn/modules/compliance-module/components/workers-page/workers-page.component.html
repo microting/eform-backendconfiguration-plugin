@@ -94,6 +94,48 @@
   </div>
 }
 
+@if (bulkFailures.length) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceWorkersBulkFailures">
+    <b>{{ 'Compliance bulk: Could not be changed:' | translate }}</b>
+    <ul class="mb-0">
+      @for (failure of bulkFailures; track failure.siteId) {
+        <li>{{ failure.name }}: {{ (failure.message || 'Compliance module: The change was not saved') | translate }}</li>
+      }
+    </ul>
+  </div>
+}
+
+@if (tab === 'active') {
+  <div class="d-flex flex-wrap align-items-center gap-12 mb-3" id="complianceWorkersBulkBar"
+       [attr.data-selected]="selected.size">
+    <b class="body-text" id="complianceWorkersBulkText">
+      @if (selected.size) {
+        {{ 'Compliance bulk: {{count}} selected' | translate: {count: selected.size} }}
+      } @else {
+        {{ 'Compliance bulk: Select workers to assign property, group or language' | translate }}
+      }
+    </b>
+    <span class="ml-auto"></span>
+    <button type="button" class="btn-cancel" id="complianceWorkersBulkProperties" [disabled]="!selected.size"
+            (click)="openBulk('properties')">
+      {{ 'Compliance bulk: Assign property' | translate }}
+    </button>
+    <button type="button" class="btn-cancel" id="complianceWorkersBulkGroups" [disabled]="!selected.size"
+            (click)="openBulk('groups')">
+      {{ 'Compliance bulk: Assign group' | translate }}
+    </button>
+    <button type="button" class="btn-cancel" id="complianceWorkersBulkLanguage" [disabled]="!selected.size"
+            (click)="openBulk('language')">
+      {{ 'Compliance bulk: Assign language' | translate }}
+    </button>
+    @if (selected.size) {
+      <button type="button" class="btn-cancel" id="complianceWorkersBulkClear" (click)="clearSelection()">
+        {{ 'Compliance bulk: Clear selection' | translate }}
+      </button>
+    }
+  </div>
+}
+
 @if (tab === 'resigned') {
   <div class="alert alert--info mb-3" role="note" id="complianceWorkersResignedNote">
     {{ 'Compliance workers: Resigned workers have no access to AppM6. Their hours and registrations stay.' | translate }}
@@ -104,7 +146,15 @@
   <table class="table" id="complianceWorkersTable" [attr.data-tab]="tab">
     <thead>
       <tr>
-        <th>{{ 'Compliance workers: Name' | translate }}</th>
+        <th>
+          <span class="d-flex align-items-center gap-12">
+            @if (tab === 'active') {
+              <input type="checkbox" id="complianceWorkersSelectAll" [checked]="allSelected" [disabled]="!rows.length"
+                     [attr.aria-label]="'Compliance bulk: Select all shown' | translate" (change)="toggleAll()">
+            }
+            {{ 'Compliance workers: Name' | translate }}
+          </span>
+        </th>
         <th>{{ 'Compliance workers: Role' | translate }}</th>
         @if (tab === 'active') {
           <th>{{ 'Compliance workers: Mobile number' | translate }}</th>
@@ -130,6 +180,11 @@
         <tr [attr.data-site-id]="row.siteId">
           <td>
             <div class="d-flex align-items-center gap-12">
+              @if (tab === 'active') {
+                <input type="checkbox" class="complianceWorkerSelect" [id]="'complianceWorkerSelect-' + i"
+                       [checked]="selected.has(row.siteId)" (change)="toggleSelected(row.siteId)"
+                       [attr.aria-label]="'Compliance bulk: Select {{name}}' | translate: {name: fullName(row)}">
+              }
               <app-compliance-worker-photo [siteId]="row.siteId" [photoKey]="row.photoKey"
                                            [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName(row)}">
                 @if (row.initials) {

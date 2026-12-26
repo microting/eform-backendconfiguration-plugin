@@ -94,7 +94,7 @@ public sealed class ComplianceWorkerCoverageService(
             return new OperationDataResult<WorkerResignResultModel>(false, localization.GetString(ResignRefusalKey));
         }
 
-        var coverage = await TakeOverAsync(change, active, model.Takeovers, model.SkipMiljoeteam, ct)
+        var coverage = await TakeOverAsync([change], active, model.Takeovers, model.SkipMiljoeteam, ct)
             .ConfigureAwait(false);
         if (coverage != null)
         {
@@ -130,7 +130,7 @@ public sealed class ComplianceWorkerCoverageService(
                 BackendConfigurationAssignmentWorkerServiceHelper.WorkerStillAssignedToEventsCannotUnassignPropertyKey));
         }
 
-        var coverage = await TakeOverAsync(change, active, model.Takeovers, model.SkipMiljoeteam, ct)
+        var coverage = await TakeOverAsync([change], active, model.Takeovers, model.SkipMiljoeteam, ct)
             .ConfigureAwait(false);
         if (coverage != null)
         {
@@ -143,18 +143,22 @@ public sealed class ComplianceWorkerCoverageService(
 
     /// <summary>
     /// Null when the save may go on: every gap resolved and every takeover written. Otherwise the coverage to show,
-    /// and nothing has been written.
+    /// and nothing has been written. R13's bulk calls pass the changes of every worker of the call (a pair is a gap only
+    /// when none of them is left on it) and, in <paramref name="excludedSiteIds"/>, every selected worker: the bulk save
+    /// rewrites them afterwards and would undo a takeover given to one of them. Null excludes the changed workers.
     /// </summary>
-    private async Task<WorkerCoverageModel?> TakeOverAsync(CoverageChange change, List<DeviceUserModel> active,
-        List<WorkerTakeoverModel>? takeovers, bool skipMiljoeteam, CancellationToken ct)
+    internal async Task<WorkerCoverageModel?> TakeOverAsync(IReadOnlyCollection<CoverageChange> changes,
+        List<DeviceUserModel> active, List<WorkerTakeoverModel>? takeovers, bool skipMiljoeteam, CancellationToken ct,
+        IReadOnlyCollection<int>? excludedSiteIds = null)
     {
-        var gaps = await GapsAsync([change], ct).ConfigureAwait(false);
+        var gaps = await GapsAsync(changes, ct).ConfigureAwait(false);
         if (gaps.Count == 0)
         {
             return null;
         }
 
-        var resolution = WorkerCoverageRules.Resolve(gaps, takeovers, skipMiljoeteam, new HashSet<int> { change.SiteId },
+        var leaving = changes.Select(x => x.SiteId).Concat(excludedSiteIds ?? []).ToHashSet();
+        var resolution = WorkerCoverageRules.Resolve(gaps, takeovers, skipMiljoeteam, leaving,
             active.Select(x => x.SiteId).ToHashSet());
         if (resolution.Invalid)
         {
@@ -163,7 +167,7 @@ public sealed class ComplianceWorkerCoverageService(
 
         if (resolution.Unresolved)
         {
-            return await CoverageAsync(gaps, active, [change.SiteId], ct).ConfigureAwait(false);
+            return await CoverageAsync(gaps, active, leaving, ct).ConfigureAwait(false);
         }
 
         // Move first: each successor gets the access and the groups before the leaving worker's save runs.
@@ -189,7 +193,7 @@ public sealed class ComplianceWorkerCoverageService(
         return null;
     }
 
-    private static CoverageChange Change(DeviceUserModel current, IReadOnlyCollection<int> removedTagIds,
+    internal static CoverageChange Change(DeviceUserModel current, IReadOnlyCollection<int> removedTagIds,
         IReadOnlyCollection<int> removedPropertyIds, bool resign) =>
         new(current.SiteId, current.Tags, current.PropertyIds, removedTagIds, removedPropertyIds, resign);
 
@@ -321,7 +325,8 @@ public sealed class ComplianceWorkerCoverageService(
         };
     }
 
-    private Task<T> LockedAsync<T>(Func<Task<T>> work) =>
+    /// <summary>The lock every save of the new view that can leave a gap runs under (R10, and R13's bulk calls).</summary>
+    internal Task<T> LockedAsync<T>(Func<Task<T>> work) =>
         InboxNamedLock.RunAsync(db, LockName, work,
             () => throw ComplianceRequestException.Conflict(ComplianceWorkerErrors.Busy), logger);
 

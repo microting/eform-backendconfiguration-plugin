@@ -275,3 +275,47 @@ export function groupsSummary(tags: WorkerRefModel[]): {names: string[]; more: n
 export function workerFullName(row: Pick<WorkerListRow, 'firstName' | 'lastName'>): string {
   return `${row.firstName} ${row.lastName}`.trim();
 }
+
+/** R13: the bulk "Tildel" calls; Fjern ("remove") is for groups only. */
+export type WorkerBulkKind = 'properties' | 'groups' | 'language';
+export type WorkerBulkMode = 'add' | 'replace' | 'remove';
+
+export interface WorkerBulkPropertiesModel {
+  siteIds: number[];
+  propertyIds: number[];
+  mode: 'add' | 'replace';
+  takeovers?: WorkerTakeoverModel[];
+  skipMiljoeteam?: boolean;
+}
+
+export interface WorkerBulkGroupsModel {
+  siteIds: number[];
+  tagIds: number[];
+  mode: WorkerBulkMode;
+  takeovers?: WorkerTakeoverModel[];
+  skipMiljoeteam?: boolean;
+}
+
+export interface WorkerBulkLanguageModel {
+  siteIds: number[];
+  languageCode: string;
+}
+
+export interface WorkerBulkWorkerResultModel {
+  siteId: number;
+  name: string;
+  success: boolean;
+  /** The localised refusal, or a note on success. */
+  message?: string | null;
+}
+
+/** R13: one result per worker; `coverage` is set only on the coverage refusal (success false, no message). */
+export interface WorkerBulkResultModel {
+  results: WorkerBulkWorkerResultModel[];
+  coverage?: WorkerCoverageModel | null;
+}
+
+/** Skallen's list of names: the first ten, then "og ‹n› mere" (the rest as a count for the caller to translate). */
+export function namesPreview(names: string[], shown = 10): {names: string; more: number} {
+  return {names: names.slice(0, shown).join(', '), more: Math.max(0, names.length - shown)};
+}
