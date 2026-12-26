@@ -1,0 +1,313 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-column gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0" id="compliancePropertyCardTitle">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <a class="helper-text" id="compliancePropertyCardBreadcrumbProperties" [href]="moduleUrl + '/properties'" (click)="go($event, 'properties')">
+        {{ 'Compliance property card: Properties' | translate }}
+      </a>
+      <span class="helper-text">›</span>
+      <span id="compliancePropertyCardName">{{ card?.name }}</span>
+    </h2>
+    @if (identityLine) {
+      <span class="helper-text" id="compliancePropertyCardIdentity">{{ identityLine }}</span>
+    }
+  </div>
+  <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
+</mat-card>
+
+<!-- Kept for "Klar til drift: n af 6" (N5); empty until then. -->
+<div id="compliancePropertyCardReadiness"></div>
+
+@if (cardFailed) {
+  <div class="alert alert--error mb-3" role="alert" id="compliancePropertyCardError">
+    {{ 'Compliance property card: Could not load the property' | translate }}
+  </div>
+} @else {
+  <div class="tabs mb-3" role="tablist" id="compliancePropertyCardTabs"
+       [attr.aria-label]="'Compliance property card: Properties' | translate">
+    @for (t of tabs; track t.tab) {
+      <button type="button" role="tab" class="tab" [id]="t.id" aria-controls="compliancePropertyCardTabPanel"
+              [class.tab--active]="tab === t.tab" [attr.aria-selected]="tab === t.tab" (click)="selectTab(t.tab)">
+        {{ t.label | translate }}
+      </button>
+    }
+  </div>
+
+  <div role="tabpanel" id="compliancePropertyCardTabPanel" class="d-flex flex-column gap-12">
+    @switch (tab) {
+      @case ('areas') {
+        <div class="d-flex flex-wrap align-items-center gap-12">
+          <button type="button" class="btn-secondary" id="compliancePropertyCardClosedToggle"
+                  [attr.aria-pressed]="showClosed" (click)="showClosed = !showClosed; selected.clear()">
+            @if (showClosed) {
+              {{ 'Compliance property card: Open areas' | translate }}
+            } @else {
+              {{ 'Compliance property card: Closed ({{count}})' | translate: {count: closed.length} }}
+            }
+          </button>
+          @if (!showClosed && selected.size) {
+            <span class="helper-text" id="compliancePropertyCardSelectedCount">
+              {{ 'Compliance property card: {{count}} selected' | translate: {count: selected.size} }}
+            </span>
+            @for (module of bulkModules; track module) {
+              <button type="button" class="btn-secondary" [id]="'compliancePropertyCardAddModule-' + module"
+                      [disabled]="saving" (click)="setModuleOnSelected(module, true)">
+                + {{ moduleNameKeys[module] | translate }}
+              </button>
+              <button type="button" class="btn-secondary" [id]="'compliancePropertyCardRemoveModule-' + module"
+                      [disabled]="saving" (click)="setModuleOnSelected(module, false)">
+                − {{ moduleNameKeys[module] | translate }}
+              </button>
+            }
+          }
+        </div>
+
+        @if (error) {
+          <div class="alert alert--error" role="alert" id="compliancePropertyCardAreasError">{{ error | translate }}</div>
+        }
+        @if (refused.length) {
+          <div class="alert alert--warning" role="alert" id="compliancePropertyCardRefused">
+            <span>{{ 'Compliance property card: Not changed' | translate }}</span>
+            <ul class="mb-0">
+              @for (r of refused; track $index) {
+                <li><b>{{ r.name }}</b>: {{ r.message }}</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (closing) {
+          <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert"
+               id="compliancePropertyCardCloseConfirm">
+            <span>
+              {{ 'Compliance property card: {{name}} has {{count}} active controls. Close them first?' | translate:
+                {name: closing.location.name, count: closing.subtreeControls} }}
+            </span>
+            <button type="button" class="btn-cancel ml-auto" id="compliancePropertyCardCloseCancelBtn"
+                    (click)="closing = null">
+              {{ 'Cancel' | translate }}
+            </button>
+            <button type="button" class="btn-delete" id="compliancePropertyCardCloseConfirmBtn" (click)="confirmClose()">
+              {{ 'Compliance property card: Close controls and area' | translate }}
+            </button>
+          </div>
+        }
+
+        @if (!showClosed) {
+          <div class="table-scroll">
+            <table class="table" id="compliancePropertyCardAreasTable">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>{{ 'Name' | translate }}</th>
+                  <th>{{ 'Type' | translate }}</th>
+                  <th>{{ 'Compliance module: Kind' | translate }}</th>
+                  <th>{{ 'Compliance module: Used in' | translate }}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows; track row.location.id) {
+                  @let type = typeOf(row.location.areaTypeId);
+                  <tr [attr.data-location-id]="row.location.id" [attr.data-depth]="row.depth">
+                    <td>
+                      <input type="checkbox" [id]="'compliancePropertyCardSelect-' + row.location.id"
+                             [attr.aria-label]="row.location.name" [checked]="selected.has(row.location.id)"
+                             (change)="toggleSelected(row.location.id)">
+                    </td>
+                    <td [style.padding-left.px]="12 + row.depth * 24">
+                      <b class="location-name">{{ row.location.name }}</b>
+                    </td>
+                    <td class="location-type">
+                      @if (type) {
+                        <span class="helper-text d-inline-flex align-items-center gap-12">
+                          @if (type.color) {
+                            <span aria-hidden="true" [style.background]="type.color"
+                                  style="display: inline-block; width: 10px; height: 10px; border-radius: 50%;"></span>
+                          }
+                          {{ type.name }}
+                        </span>
+                      }
+                    </td>
+                    <td class="helper-text">{{ kindLabels[row.location.kind] | translate }}</td>
+                    <td class="location-modules">
+                      @for (module of row.location.modules; track module; let last = $last) {
+                        @if (moduleNameKeys[module]) {
+                          <span [attr.data-module]="module">{{ moduleNameKeys[module] | translate }}@if (!last) {, }</span>
+                        }
+                      }
+                    </td>
+                    <td class="actions-cell">
+                      <button type="button" class="btn-secondary" [id]="'compliancePropertyCardClose-' + row.location.id"
+                              [disabled]="saving" (click)="askClose(row)">
+                        {{ 'Compliance property card: Close' | translate }}
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  @if (areasLoaded) {
+                    <tr>
+                      <td colspan="6" class="helper-text" id="compliancePropertyCardNoAreas">
+                        {{ 'Compliance property card: No areas yet. Set them up in Compliance (ny) › Ejendomme › Opsætning.' | translate }}
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="table-scroll">
+            <table class="table" id="compliancePropertyCardClosedTable">
+              <thead>
+                <tr>
+                  <th>{{ 'Name' | translate }}</th>
+                  <th>{{ 'Type' | translate }}</th>
+                  <th>{{ 'Compliance property card: Closed on' | translate }}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of closed; track row.area.id) {
+                  <tr [attr.data-location-id]="row.area.id" [attr.data-depth]="row.depth">
+                    <td [style.padding-left.px]="12 + row.depth * 24"><b>{{ row.area.name }}</b></td>
+                    <td class="helper-text">{{ typeOf(row.area.areaTypeId)?.name }}</td>
+                    <td class="helper-text">
+                      {{ 'Compliance property card: Closed {{date}}' | translate: {date: (row.area.closedAt | date: 'dd.MM.yyyy')} }}
+                    </td>
+                    <td class="actions-cell">
+                      @if (row.area.reopenBlockedBy; as block) {
+                        <span class="helper-text" [id]="'compliancePropertyCardReopenBlocked-' + row.area.id">
+                          {{ reopenBlockKeys[block] | translate }}
+                        </span>
+                      } @else {
+                        <button type="button" class="btn-secondary" [id]="'compliancePropertyCardReopen-' + row.area.id"
+                                [disabled]="saving" (click)="reopen(row.area)">
+                          {{ 'Compliance property card: Reopen' | translate }}
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="helper-text" id="compliancePropertyCardNoClosed">
+                      {{ 'Compliance property card: No closed areas' | translate }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      @case ('workers') {
+        <div class="table-scroll">
+          <table class="table" id="compliancePropertyCardWorkersTable">
+            <thead>
+              <tr>
+                <th>{{ 'Name' | translate }}</th>
+                <th>{{ 'Compliance property card: Initials' | translate }}</th>
+                <th>{{ 'Compliance property card: Role' | translate }}</th>
+                <th>{{ 'Compliance property card: Phone' | translate }}</th>
+                <th>{{ 'Compliance property card: Groups' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (worker of workers; track worker.siteId) {
+                <tr [attr.data-site-id]="worker.siteId">
+                  <td><b>{{ worker.firstName }} {{ worker.lastName }}</b></td>
+                  <td>{{ worker.initials }}</td>
+                  <td>{{ worker.roleName }}</td>
+                  <td>{{ worker.phone }}</td>
+                  <td>@for (tag of worker.tags; track tag.id; let last = $last) {{{ tag.name }}@if (!last) {, }}</td>
+                </tr>
+              } @empty {
+                @if (workersLoaded) {
+                  <tr>
+                    <td colspan="5" class="helper-text" id="compliancePropertyCardNoWorkers">
+                      {{ 'Compliance property card: No workers have access to the property' | translate }}
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+        <a id="compliancePropertyCardOpenWorkers" [href]="moduleUrl + '/workers'" (click)="go($event, 'workers')">
+          {{ 'Compliance property card: Open Medarbejdere' | translate }}
+        </a>
+      }
+
+      @case ('controls') {
+        <div class="table-scroll">
+          <table class="table" id="compliancePropertyCardControlsTable">
+            <thead>
+              <tr>
+                <th>{{ 'Compliance property card: Rollout' | translate }}</th>
+                <th>{{ 'Compliance property card: Control set' | translate }}</th>
+                <th>{{ 'Compliance property card: Active controls' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (rollout of controls?.rollouts ?? []; track rollout.rolloutId) {
+                <tr [attr.data-rollout-id]="rollout.rolloutId">
+                  <td><b>{{ rollout.name }}</b></td>
+                  <td>{{ rollout.controlSetName }}</td>
+                  <td>{{ rollout.liveControlCount }}</td>
+                </tr>
+              } @empty {
+                @if (controls) {
+                  <tr>
+                    <td colspan="3" class="helper-text" id="compliancePropertyCardNoControls">
+                      {{ 'Compliance property card: No controls on the property' | translate }}
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+            @if (controls?.rollouts?.length) {
+              <tfoot>
+                <tr>
+                  <td colspan="2"><b>{{ 'Compliance property card: Total' | translate }}</b></td>
+                  <td id="compliancePropertyCardControlsTotal"><b>{{ controls?.liveControlCount }}</b></td>
+                </tr>
+              </tfoot>
+            }
+          </table>
+        </div>
+        <div class="d-flex gap-12">
+          <a id="compliancePropertyCardOpenProgram" [href]="moduleUrl + '/program'" (click)="go($event, 'program')">
+            {{ 'Compliance property card: Open Program' | translate }}
+          </a>
+          <a id="compliancePropertyCardOpenStatus" [href]="moduleUrl + '/status'" (click)="go($event, 'status')">
+            {{ 'Compliance property card: Open Status' | translate }}
+          </a>
+        </div>
+      }
+
+      @case ('master-data') {
+        @if (card) {
+          <dl class="d-flex flex-column gap-12" id="compliancePropertyCardMasterData">
+            <div><dt>{{ 'Name' | translate }}</dt><dd id="compliancePropertyCardMasterName">{{ card.name }}</dd></div>
+            <div>
+              <dt>{{ 'Compliance property card: Address' | translate }}</dt>
+              <dd id="compliancePropertyCardMasterAddress">{{ addressLine(card) || '–' }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'Compliance property card: CHR no.' | translate }}</dt>
+              <dd id="compliancePropertyCardMasterChr">{{ card.chr || '–' }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'Compliance property card: CVR no.' | translate }}</dt>
+              <dd id="compliancePropertyCardMasterCvr">{{ card.cvr || '–' }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'Compliance property card: Owner (organisation)' | translate }}</dt>
+              <dd id="compliancePropertyCardMasterOwner">{{ card.ownerName || '–' }}</dd>
+            </div>
+          </dl>
+        }
+      }
+    }
+  </div>
+}

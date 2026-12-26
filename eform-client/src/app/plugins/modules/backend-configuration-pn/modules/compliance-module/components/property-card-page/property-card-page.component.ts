@@ -1,0 +1,304 @@
+import {Component, OnInit, inject} from '@angular/core';
+import {DatePipe} from '@angular/common';
+import {MatCard} from '@angular/material/card';
+import {ActivatedRoute, Router} from '@angular/router';
+import {TranslatePipe} from '@ngx-translate/core';
+import {finalize} from 'rxjs';
+import {LOCATION_MODULE_NAME_KEYS} from '../../../tail-bite/shared/tail-bite-tree';
+import {AreaTypeModel} from '../../models/compliance-area-types.models';
+import {LocationModule} from '../../models/compliance-locations.models';
+import {
+  PropertyCardClosedAreaModel,
+  PropertyCardControlsModel,
+  PropertyCardModel,
+  REOPEN_BLOCK_KEYS,
+  propertyAddressLine,
+} from '../../models/compliance-property-card.models';
+import {WorkerListRow} from '../../models/compliance-workers.models';
+import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
+import {complianceErrorText, requireAnswer, requireSuccess} from '../../services/compliance-errors';
+import {ComplianceLocationsService} from '../../services/compliance-locations.service';
+import {CompliancePropertyCardService} from '../../services/compliance-property-card.service';
+import {ComplianceWorkersService} from '../../services/compliance-workers.service';
+import {LOCATION_KIND_LABELS, LocationRow, flattenLocations} from '../locations-tree/locations-tree.component';
+import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+
+/** The card's tabs, as `?tab=` names them. */
+export type PropertyCardTab = 'areas' | 'workers' | 'controls' | 'master-data';
+
+export const PROPERTY_CARD_TABS: {tab: PropertyCardTab; id: string; label: string}[] = [
+  {tab: 'areas', id: 'compliancePropertyCardTabAreas', label: 'Compliance property card: Stables and areas'},
+  {tab: 'workers', id: 'compliancePropertyCardTabWorkers', label: 'Compliance property card: Workers'},
+  {tab: 'controls', id: 'compliancePropertyCardTabControls', label: 'Compliance property card: Controls'},
+  {tab: 'master-data', id: 'compliancePropertyCardTabMasterData', label: 'Compliance property card: Master data'},
+];
+
+/** The tab `?tab=` asks for; anything else opens "Stalde og områder". */
+export function propertyCardTab(value: string | null): PropertyCardTab {
+  return PROPERTY_CARD_TABS.find(t => t.tab === value)?.tab ?? 'areas';
+}
+
+/** "+ / − ‹modul›": the modules any of the ticked areas may use or uses, in enum order (known modules only). */
+export function bulkModules(rows: LocationRow[], selected: ReadonlySet<number>): LocationModule[] {
+  const modules = new Set<LocationModule>();
+  for (const row of rows.filter(r => selected.has(r.location.id))) {
+    [...(row.location.allowedModules ?? []), ...(row.location.modules ?? [])].forEach(m => modules.add(m));
+  }
+  return [...modules].filter(m => !!LOCATION_MODULE_NAME_KEYS[m]).sort((a, b) => a - b);
+}
+
+/** A closed area as "Afsluttede (n)" shows it, indented under the closed area above it. */
+export interface ClosedRow {
+  area: PropertyCardClosedAreaModel;
+  depth: number;
+}
+
+/** The depth of each closed area: one more than the closed area above it in the list. */
+export function closedRows(areas: PropertyCardClosedAreaModel[]): ClosedRow[] {
+  const depths = new Map<number, number>();
+  return areas.map(area => {
+    const above = area.parentId === null ? undefined : depths.get(area.parentId);
+    const depth = above === undefined ? 0 : above + 1;
+    depths.set(area.id, depth);
+    return {area, depth};
+  });
+}
+
+/**
+ * "Compliance (ny)" › "Ejendomme" › ‹navn› (R6): one property's existing data in four tabs. "Stalde og områder" shows
+ * the open areas ("Områder"'s tree) with "+ / − ‹modul›" on the ticked ones, "Afslut" per area, and "Afsluttede (n)"
+ * with "Genåbn" (R3). Areas are not added here. "Medarbejdere", "Kontroller" and "Stamdata" are read-only. The tab is
+ * `?tab=`, written back on a change. The slot `#compliancePropertyCardReadiness` is kept for "Klar til drift" (N5).
+ */
+@Component({
+  selector: 'app-compliance-property-card-page',
+  imports: [DatePipe, MatCard, TranslatePipe, ComplianceModuleTabsComponent],
+  providers: [ComplianceAreaTypesService],
+  templateUrl: './property-card-page.component.html',
+})
+export class CompliancePropertyCardPageComponent implements OnInit {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private cardService = inject(CompliancePropertyCardService);
+  private locationsService = inject(ComplianceLocationsService);
+  private areaTypesService = inject(ComplianceAreaTypesService);
+  private workersService = inject(ComplianceWorkersService);
+
+  readonly tabs = PROPERTY_CARD_TABS;
+  readonly kindLabels = LOCATION_KIND_LABELS;
+  readonly moduleNameKeys = LOCATION_MODULE_NAME_KEYS;
+  readonly moduleUrl = COMPLIANCE_MODULE_URL;
+  readonly addressLine = propertyAddressLine;
+  readonly reopenBlockKeys = REOPEN_BLOCK_KEYS;
+
+  propertyId = 0;
+  tab: PropertyCardTab = 'areas';
+  card: PropertyCardModel | null = null;
+  /** The property could not be read (missing, removed, or the call failed). */
+  cardFailed = false;
+
+  areaTypes = new Map<number, AreaTypeModel>();
+  rows: LocationRow[] = [];
+  areasLoaded = false;
+  closed: ClosedRow[] = [];
+  /** "Afsluttede (n)" is shown instead of the open areas. */
+  showClosed = false;
+  selected = new Set<number>();
+  /** A write is on its way: one runs at a time. */
+  saving = false;
+  /** The area whose "Afslut" waits for "Afslut dem først?", with its live controls. */
+  closing: LocationRow | null = null;
+  error: string | null = null;
+  /** The areas "+ / − ‹modul›" left as they were, with the reason. */
+  refused: {name: string; message: string}[] = [];
+
+  workers: WorkerListRow[] = [];
+  workersLoaded = false;
+  controls: PropertyCardControlsModel | null = null;
+
+  ngOnInit(): void {
+    this.propertyId = Number(this.route.snapshot.paramMap.get('id'));
+    this.tab = propertyCardTab(this.route.snapshot.queryParamMap.get('tab'));
+    this.cardService.get(this.propertyId).pipe(requireAnswer()).subscribe({
+      next: result => {
+        this.card = result?.success ? result.model : null;
+        this.cardFailed = !this.card;
+      },
+      error: () => this.cardFailed = true,
+    });
+    this.areaTypesService.list().subscribe({
+      next: result => this.areaTypes = new Map((result?.success ? result.model ?? [] : []).map(t => [t.id, t])),
+    });
+    this.reloadAreas();
+    this.workersService.list({tab: 'active', propertyId: this.propertyId}).subscribe({
+      next: result => {
+        this.workers = result?.success ? result.model?.rows ?? [] : [];
+        this.workersLoaded = true;
+      },
+      error: () => this.workersLoaded = true,
+    });
+    this.cardService.controls(this.propertyId).subscribe({
+      next: result => this.controls = result?.success ? result.model : null,
+    });
+  }
+
+  selectTab(tab: PropertyCardTab): void {
+    if (tab !== this.tab) {
+      this.tab = tab;
+      this.router.navigate([], {queryParams: {tab}, replaceUrl: true});
+    }
+  }
+
+  /** A link to another page of the module, through the router (as the module tabs). */
+  go(event: Event, page: string): void {
+    event.preventDefault();
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/${page}`]);
+  }
+
+  /** The header's "CHR ‹chr› · CVR ‹cvr› · ‹ejer›", leaving out what is missing. */
+  get identityLine(): string {
+    const card = this.card;
+    if (!card) {
+      return '';
+    }
+    return [card.chr ? `CHR ${card.chr}` : '', card.cvr ? `CVR ${card.cvr}` : '', card.ownerName ?? '']
+      .filter(Boolean).join(' · ');
+  }
+
+  typeOf(areaTypeId: number | null | undefined): AreaTypeModel | undefined {
+    return areaTypeId == null ? undefined : this.areaTypes.get(areaTypeId);
+  }
+
+  // ------------------------------------------------------------------ areas
+
+  /** Reads the open and the closed areas again; `afterTree` runs once the open ones are read. */
+  reloadAreas(afterTree?: () => void): void {
+    this.locationsService.getTree(this.propertyId).subscribe({
+      next: result => {
+        if (result?.success) {
+          this.rows = flattenLocations(result.model ?? []);
+          const open = new Set(this.rows.map(r => r.location.id));
+          this.selected = new Set([...this.selected].filter(id => open.has(id)));
+          afterTree?.();
+        } else {
+          this.showError(result);
+        }
+        this.areasLoaded = true;
+      },
+      error: e => {
+        this.showError(e);
+        this.areasLoaded = true;
+      },
+    });
+    this.cardService.closedAreas(this.propertyId).subscribe({
+      next: result => {
+        if (result?.success) {
+          this.closed = closedRows(result.model ?? []);
+        }
+      },
+    });
+  }
+
+  toggleSelected(id: number): void {
+    if (!this.selected.delete(id)) {
+      this.selected.add(id);
+    }
+  }
+
+  get bulkModules(): LocationModule[] {
+    return bulkModules(this.rows, this.selected);
+  }
+
+  setModuleOnSelected(module: LocationModule, enabled: boolean): void {
+    if (this.saving || !this.selected.size) {
+      return;
+    }
+    this.clearMessages();
+    this.saving = true;
+    const names = new Map(this.rows.map(r => [r.location.id, r.location.name]));
+    this.locationsService.setModuleOnMany(this.propertyId, {locationIds: [...this.selected], module, enabled})
+      .pipe(requireSuccess(), finalize(() => this.saving = false))
+      .subscribe({
+        next: result => {
+          this.refused = (result.model?.refused ?? [])
+            .map(r => ({name: names.get(r.locationId) ?? String(r.locationId), message: r.message}));
+          this.reloadAreas();
+        },
+        error: e => this.onWriteError(e),
+      });
+  }
+
+  /** "Afslut": with live controls on the area or below it, ask "Afslut dem først?" first. */
+  askClose(row: LocationRow): void {
+    this.clearMessages();
+    if (row.subtreeControls > 0) {
+      this.closing = row;
+      return;
+    }
+    this.close(row, false);
+  }
+
+  confirmClose(): void {
+    const row = this.closing;
+    this.closing = null;
+    if (row) {
+      this.close(row, true);
+    }
+  }
+
+  private close(row: LocationRow, closeControls: boolean): void {
+    if (this.saving) {
+      return;
+    }
+    this.saving = true;
+    this.cardService.close(row.location.id, closeControls)
+      .pipe(requireSuccess(), finalize(() => this.saving = false))
+      .subscribe({
+        next: () => this.reloadAreas(),
+        error: e => {
+          if (closeControls) {
+            this.onWriteError(e);
+            return;
+          }
+          // The 409 for controls the tree did not show yet reaches the page without its status (the host's
+          // HttpErrorInterceptor completes it without a value), so read the tree again: live controls now on the
+          // area or below it ask "Afslut dem først?"; any other refusal is shown as it is.
+          this.reloadAreas(() => {
+            const now = this.rows.find(r => r.location.id === row.location.id);
+            if (now && now.subtreeControls > 0) {
+              this.closing = now;
+            } else {
+              this.showError(e);
+            }
+          });
+        },
+      });
+  }
+
+  reopen(area: PropertyCardClosedAreaModel): void {
+    if (this.saving || area.reopenBlockedBy) {
+      return;
+    }
+    this.clearMessages();
+    this.saving = true;
+    this.cardService.reopen(area.id).pipe(requireSuccess(), finalize(() => this.saving = false)).subscribe({
+      next: () => this.reloadAreas(),
+      error: e => this.onWriteError(e),
+    });
+  }
+
+  /** A refused or failed write: its reason, and the areas read again (they may have changed). */
+  private onWriteError(error: unknown): void {
+    this.showError(error);
+    this.reloadAreas();
+  }
+
+  private showError(error: unknown): void {
+    this.error = complianceErrorText(error);
+  }
+
+  private clearMessages(): void {
+    this.error = null;
+    this.refused = [];
+  }
+}
