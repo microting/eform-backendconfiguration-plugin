@@ -16,5 +16,7 @@ internal static class SharedAreasRegistrations
         services.AddTransient<ITailBiteAreaGuard, TailBiteAreaGuard>();
         services.TryAddTransient<IChemicalAreaGuard, ChemicalAreaGuard>();
         services.AddTransient<SharedLocationService>();
+        // The property card's reads (R6).
+        services.AddTransient<CompliancePropertyCard.PropertyCardService>();
     }
 }
