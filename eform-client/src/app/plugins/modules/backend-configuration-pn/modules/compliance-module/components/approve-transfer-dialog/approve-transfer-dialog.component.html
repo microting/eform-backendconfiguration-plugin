@@ -43,17 +43,17 @@
   </div>
 </div>
 <div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
-  @if (outcome) {
-    <button type="button" class="btn-primary" id="complianceApproveTransferClose" (click)="close()">
-      {{ 'Compliance approve transfer: Close' | translate }}
-    </button>
-  } @else {
+  @if (!outcome) {
     <button type="button" class="btn-cancel" id="complianceApproveTransferBack" [disabled]="busy" (click)="close()">
       {{ 'Compliance approve transfer: Back to the draft' | translate }}
     </button>
     <button type="button" class="btn-primary" id="complianceApproveTransferApprove" [disabled]="busy"
             (click)="approve()">
       {{ 'Compliance draft bar: Approve and transfer' | translate }}
+    </button>
+  } @else {
+    <button type="button" class="btn-primary" id="complianceApproveTransferClose" (click)="close()">
+      {{ 'Compliance approve transfer: Close' | translate }}
     </button>
   }
 </div>
