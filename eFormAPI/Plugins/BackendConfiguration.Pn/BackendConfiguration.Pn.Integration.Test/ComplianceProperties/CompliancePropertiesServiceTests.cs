@@ -4,78 +4,24 @@ namespace BackendConfiguration.Pn.Integration.Test.ComplianceProperties;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceProperties;
 using BackendConfiguration.Pn.Infrastructure.Models.Properties;
-using BackendConfiguration.Pn.Infrastructure.Models.Settings;
-using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.ComplianceProperties;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using Microsoft.EntityFrameworkCore;
-using Microting.eFormApi.BasePn.Infrastructure.Helpers.PluginDbOptions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
-using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using NSubstitute;
-using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 /// <summary>
 /// "Compliance (ny)" › "Ejendomme" (R7) against the real databases: the new create and update write the structured
-/// address, Ejer and Source through the shared helpers, the rules of <see cref="PropertyValidator"/>, the overview's
-/// counts, and the two fixes on the shared helpers (atomic create, Update makes a missing folder). Fictional data only;
-/// every street, CHR and CVR is unique per test.
+/// address, Ejer and Source through the shared helpers, the rules of <see cref="PropertyValidator"/>, and the
+/// two fixes on the shared helpers (atomic create, Update makes a missing folder). Fictional data only;
+/// every street, CHR and CVR is unique per test. The overview's tests are in
+/// CompliancePropertiesOverviewTests, in namespace ControlSets because they read PropertyLocations (NewTableGuard).
 /// </summary>
 [Parallelizable(ParallelScope.Fixtures)]
 [TestFixture]
-public class CompliancePropertiesServiceTests : LederWorkerTestBase
+public class CompliancePropertiesServiceTests : CompliancePropertiesTestBase
 {
-    private const string Removed = Constants.WorkflowStates.Removed;
-    private const int NoLimit = 100000;
-
-    private CompliancePropertiesService Sut(int maxChr = NoLimit, int maxCvr = NoLimit, ICvrLookup? lookup = null)
-    {
-        var localization = Substitute.For<IBackendConfigurationLocalizationService>();
-        localization.GetString(Arg.Any<string>()).Returns(ci => ci.Arg<string>());
-        var settings = Substitute.For<IPluginDbOptions<BackendConfigurationBaseSettings>>();
-        settings.Value.Returns(new BackendConfigurationBaseSettings { MaxChrNumbers = maxChr, MaxCvrNumbers = maxCvr });
-        return new CompliancePropertiesService(BackendConfigurationPnDbContext!, ItemsPlanningPnDbContext!,
-            LederTestData.CoreHelper(Core), ServiceCaller(ActorId, isAdmin: true), settings, localization,
-            lookup ?? Substitute.For<ICvrLookup>());
-    }
-
-    private static string Unique(int digits) =>
-        string.Concat(Enumerable.Range(0, digits).Select(_ => (char)('0' + Random.Shared.Next(10))));
-
-    private static PropertySaveModel Model(string? chr = null, string? cvr = null, string? name = null,
-        string? street = null) => new()
-    {
-        Street = street ?? $"Testvej {Guid.NewGuid():N}",
-        ZipCode = "6600",
-        City = "Vejen",
-        Name = name,
-        Chr = chr,
-        Cvr = cvr,
-        OwnerName = " Hedegård ApS ",
-        LanguageIds = []
-    };
-
-    private static PropertySaveModel WithAddressName(PropertySaveModel model)
-    {
-        model.Name = CompliancePropertiesService.AddressLine(model.Street!, model.ZipCode!, model.City!);
-        return model;
-    }
-
-    private async Task<Property> StoredAsync(int id)
-    {
-        await using var db = CreateFreshBackendConfigurationDbContext();
-        return await db.Properties.AsNoTracking().SingleAsync(x => x.Id == id);
-    }
-
-    private async Task<string> TagNameAsync(Property property) =>
-        (await ItemsPlanningPnDbContext!.PlanningTags.AsNoTracking().SingleAsync(x => x.Id == property.ItemPlanningTagId))
-        .Name;
-
-    /// <summary>The refusal's keys, comma separated.</summary>
-    private static async Task<string> RefusalAsync(Func<Task> call) =>
-        string.Join(",", (await Assert.ThrowsAsync<ComplianceRequestException>(call)).ErrorKeys);
-
     [Test]
     public async Task Create_WritesTheStructuredAddressOwnerAndSource_AndNamesTheTagOnce()
     {
@@ -245,85 +191,6 @@ public class CompliancePropertiesServiceTests : LederWorkerTestBase
 
         var e = await Assert.ThrowsAsync<ComplianceRequestException>(() => Sut().UpdateAsync(id, WithAddressName(Model())));
         Assert.That(e.StatusCode, Is.EqualTo(404));
-    }
-
-    [Test]
-    public async Task Index_CountsTheOpenTypedTopLevelAreas_WithTheirTypeColours()
-    {
-        var street = $"Arealvej {Guid.NewGuid():N}";
-        var id = (await Sut().CreateAsync(WithAddressName(Model(street: street)))).Model!.Id;
-        var db = BackendConfigurationPnDbContext!;
-        async Task<int> TypeAsync(string colour, int sortOrder, bool closed = false)
-        {
-            var type = new AreaType
-            {
-                Name = $"Type {Guid.NewGuid():N}", NameKey = Guid.NewGuid().ToString("N"),
-                Kind = PropertyLocationKind.Stable, Color = colour, SortOrder = sortOrder,
-                ClosedAt = closed ? DateTime.UtcNow : null
-            };
-            await type.Create(db);
-            return type.Id;
-        }
-
-        async Task<int> AreaAsync(int? typeId, int? parentId = null, PropertyLocationKind kind = PropertyLocationKind.Stable,
-            bool closed = false, int sortOrder = 0)
-        {
-            var area = new PropertyLocation
-            {
-                PropertyId = id, ParentId = parentId, Kind = kind, Name = $"Område {Guid.NewGuid():N}",
-                AreaTypeId = typeId, SortOrder = sortOrder, ClosedAt = closed ? DateTime.UtcNow : null
-            };
-            await area.Create(db);
-            return area.Id;
-        }
-
-        var red = await TypeAsync("#ff0000", 2);
-        var blue = await TypeAsync("#0000ff", 1);
-        var closedType = await TypeAsync("#00ff00", 0, closed: true);
-        var root = await AreaAsync(null, kind: PropertyLocationKind.PropertyRoot);
-        var stable = await AreaAsync(red);                 // counts
-        await AreaAsync(blue, parentId: root);             // counts: the root is no parent
-        await AreaAsync(red, parentId: stable);            // nested: not counted
-        await AreaAsync(null);                             // untyped: not counted
-        await AreaAsync(red, closed: true);                // closed: not counted
-        await AreaAsync(closedType);                       // a closed type: not a column in Opsætning
-        var removed = await AreaAsync(blue);
-        var removedArea = await db.PropertyLocations.SingleAsync(x => x.Id == removed);
-        await removedArea.Delete(db);
-
-        var result = await Sut().IndexAsync(new PropertyOverviewRequest { Search = street });
-
-        var row = result.Model!.Items.Single();
-        Assert.That(row.OpenTypedAreaCount, Is.EqualTo(2));
-        Assert.That(row.TypeColours, Is.EqualTo(new[] { "#0000ff", "#ff0000" }), "ordered by the type's sort order");
-    }
-
-    [Test]
-    public async Task Index_SearchesOwnerCvrAndName_FiltersByZip_AndListsEveryZip()
-    {
-        var owner = $"Ejer {Guid.NewGuid():N}";
-        var model = WithAddressName(Model(cvr: Unique(8)));
-        model.OwnerName = owner;
-        model.ZipCode = "7400";
-        model.City = "Herning";
-        model = WithAddressName(model);
-        var id = (await Sut().CreateAsync(model)).Model!.Id;
-
-        var byOwner = await Sut().IndexAsync(new PropertyOverviewRequest { Search = owner.ToUpperInvariant() });
-        var byCvr = await Sut().IndexAsync(new PropertyOverviewRequest { Search = model.Cvr });
-        var byZip = await Sut().IndexAsync(new PropertyOverviewRequest { Zip = "7400" });
-        var all = await Sut().IndexAsync(new PropertyOverviewRequest());
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(byOwner.Model!.Items.Select(x => x.Id), Is.EqualTo(new[] { id }));
-            Assert.That(byCvr.Model!.Items.Select(x => x.Id), Does.Contain(id));
-            Assert.That(byZip.Model!.Items.All(x => x.ZipCode == "7400"), Is.True);
-            Assert.That(byZip.Model.ZipCodes.Select(x => x.Zip), Is.EqualTo(all.Model!.ZipCodes.Select(x => x.Zip)),
-                "the postcode list does not shrink with the filter");
-            Assert.That(all.Model.ZipCodes.Single(x => x.Zip == "7400").City, Is.EqualTo("Herning"));
-            Assert.That(byOwner.Model.Total, Is.EqualTo(all.Model.Items.Count));
-        });
     }
 
     [Test]
