@@ -56,6 +56,7 @@ jobs:
       with:
         name: work-items-planning-container
         path: work-items-planning-container.tar
+        retention-days: 2
   # Warms the shared ~/.cache/ms-playwright browser cache once, before the
   # pn-playwright-test matrix fans out, so each shard restores the browsers
   # instead of re-downloading them. Installs browser binaries only (no
@@ -325,7 +326,7 @@ jobs:
       with:
         name: tail-bite-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/tail-bite/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive adhoc list screenshots
       if: always() && matrix.test == 'zi'
@@ -333,7 +334,7 @@ jobs:
       with:
         name: adhoc-list-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-list/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive adhoc rules screenshots
       if: always() && matrix.test == 'zj'
@@ -341,7 +342,7 @@ jobs:
       with:
         name: adhoc-rules-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-rules/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive adhoc panel screenshots
       if: always() && matrix.test == 'zl'
@@ -349,7 +350,7 @@ jobs:
       with:
         name: adhoc-panel-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-panel/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive adhoc KPI screenshots
       if: always() && matrix.test == 'zm'
@@ -357,7 +358,7 @@ jobs:
       with:
         name: adhoc-kpi-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-kpi/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive compliance screenshots
       if: always() && matrix.test == 'zn'
@@ -365,7 +366,7 @@ jobs:
       with:
         name: compliance-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/compliance/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive compliance report PDFs
       if: always() && matrix.test == 'zo'
@@ -373,7 +374,7 @@ jobs:
       with:
         name: compliance-report-pdfs
         path: eform-angular-frontend/eform-client/playwright-results/compliance-reports/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
     - name: Archive compliance Ejendomme screenshots
       if: always() && matrix.test == 'zp'
@@ -381,7 +382,7 @@ jobs:
       with:
         name: compliance-ejendomme-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/compliance-ejendomme/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
   test-dotnet:
     runs-on: ubuntu-latest
@@ -479,7 +480,7 @@ jobs:
       with:
         name: control-report-pdfs
         path: control-report-pdfs/
-        retention-days: 7
+        retention-days: 2
         if-no-files-found: ignore
   test-angular-client:
     runs-on: ubuntu-latest
