@@ -1344,6 +1344,11 @@ export const enUS= {
   'Chemicals: Move location down': 'Move {{name}} down',
   'Chemicals: Archive location?': 'Archive this location?',
   'Chemicals: Archive confirm hint': 'The location disappears from the app. It keeps its history.',
+  'Chemicals: Also used in': 'Also used in {{modules}}',
+  'Chemicals: Name locked hint': 'The name is changed under Compliance (ny) › Områder, because the area is also used in {{modules}}.',
+  'Chemicals: Remove from Kemi': 'Remove from Chemicals',
+  'Chemicals: Remove from Kemi?': 'Remove the location from Chemicals?',
+  'Chemicals: Remove from Kemi confirm hint': 'The area stays under Compliance (ny) › Områder, because it is also used in {{modules}}. It disappears from Chemicals and the app and keeps its history.',
   // Archive folders (Arkiv W1)
   'New folder': 'New folder',
   'New subfolder': 'New subfolder',

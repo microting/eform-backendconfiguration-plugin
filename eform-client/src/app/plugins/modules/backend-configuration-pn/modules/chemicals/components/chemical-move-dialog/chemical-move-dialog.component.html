@@ -3,7 +3,7 @@
   <div *ngIf="!targets.length" id="chemicalMoveNoTargets" class="chemicals-hint" role="status">{{ 'Chemicals: No other location' | translate }}</div>
   <mat-form-field>
     <mat-label>{{ 'Chemicals: Target location' | translate }}</mat-label>
-    <mtx-select id="chemicalMoveTargetSelect" [items]="targets" bindLabel="name" bindValue="id" [(ngModel)]="targetLocationId"
+    <mtx-select id="chemicalMoveTargetSelect" [items]="targets" bindLabel="path" bindValue="id" [(ngModel)]="targetLocationId"
                 [clearable]="false" [disabled]="!targets.length"></mtx-select>
   </mat-form-field>
   <mat-form-field>

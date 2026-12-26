@@ -146,6 +146,22 @@ public class ChemicalsProtoContractTests
     }
 
     [Test]
+    public void LocationItem_KeepsItsFields_AndAddsPathAndAlsoUsedIn()
+    {
+        var fields = ChemicalLocationItem.Descriptor.Fields.InFieldNumberOrder()
+            .Select(f => (f.FieldNumber, f.Name, f.FieldType, f.IsRepeated));
+
+        Assert.That(fields, Is.EqualTo(new[]
+        {
+            (1, "id", FieldType.Int32, false), (2, "property_id", FieldType.Int32, false), (3, "name", FieldType.String, false),
+            (4, "description", FieldType.String, false), (5, "photo_file_name", FieldType.String, false),
+            (6, "sort_order", FieldType.Int32, false), (7, "archived", FieldType.Bool, false),
+            (8, "updated_at", FieldType.Message, false), (9, "path", FieldType.String, false),
+            (10, "also_used_in", FieldType.Int32, true),
+        }));
+    }
+
+    [Test]
     public void PropertyAccess_KeepsItsFields_AndAddsTheCallerWorkerId()
     {
         var fields = ChemicalPropertyAccess.Descriptor.Fields.InFieldNumberOrder().Select(f => (f.FieldNumber, f.Name, f.FieldType));

@@ -1251,6 +1251,11 @@ export const deDE = {
   'Chemicals: Move location down': '{{name}} in der Liste nach unten verschieben',
   'Chemicals: Archive location?': 'Diesen Standort archivieren?',
   'Chemicals: Archive confirm hint': 'Der Standort wird in der mobilen App nicht mehr angezeigt. Sein Verlauf bleibt erhalten.',
+  'Chemicals: Also used in': 'Wird auch in {{modules}} verwendet',
+  'Chemicals: Name locked hint': 'Der Name wird unter Compliance (ny) › Områder geändert, weil der Bereich auch in {{modules}} verwendet wird.',
+  'Chemicals: Remove from Kemi': 'Aus Chemikalien entfernen',
+  'Chemicals: Remove from Kemi?': 'Den Ort aus Chemikalien entfernen?',
+  'Chemicals: Remove from Kemi confirm hint': 'Der Bereich bleibt unter Compliance (ny) › Områder, weil er auch in {{modules}} verwendet wird. Er verschwindet aus Chemikalien und der App und behält seinen Verlauf.',
   // Archivordner (Arkiv W1)
   'New folder': 'Neuer Ordner',
   'New subfolder': 'Neuer Unterordner',

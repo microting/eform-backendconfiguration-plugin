@@ -1,4 +1,5 @@
 import {ChemicalInventoryModel, ChemicalLocationModel} from '../../../models';
+import {LOCATION_MODULE_NAME_KEYS} from '../../tail-bite/shared/tail-bite-tree';
 import {buildInventoryRows} from './chemical-inventory.helper';
 
 /** One W3 row: a location with its open placements. */
@@ -8,6 +9,27 @@ export interface ChemicalLocationRow {
   openCount: number;
   /** Open placements that "kræver handling" (spec §9). */
   actionCount: number;
+}
+
+/**
+ * A shared place: another module (Compliance, Halebid, …) also uses its area (R15). Kemi may not rename it, and
+ * archiving it only removes it from Kemi ("Fjern fra Kemi").
+ */
+export function isSharedLocation(location: Pick<ChemicalLocationModel, 'alsoUsedIn' | 'archived'>): boolean {
+  return !location.archived && !!location.alsoUsedIn?.length;
+}
+
+/** The names of the other modules that use the place, in enum order, joined with ", ". */
+export function sharedLocationModules(
+  location: Pick<ChemicalLocationModel, 'alsoUsedIn'>, translate: {instant(key: string): string},
+): string {
+  return [...new Set(location.alsoUsedIn ?? [])]
+    .sort((a, b) => a - b)
+    .map((m) => {
+      const key = LOCATION_MODULE_NAME_KEYS[m];
+      return key ? translate.instant(key) : String(m);
+    })
+    .join(', ');
 }
 
 /** Mockup W3: "JPG eller PNG, højst 10 MB" (the server also takes HEIC and up to 20 MB, for the app). */

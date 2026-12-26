@@ -1244,6 +1244,11 @@ export const da = {
   'Chemicals: Move location down': 'Flyt {{name}} ned',
   'Chemicals: Archive location?': 'Arkivér lokationen?',
   'Chemicals: Archive confirm hint': 'Lokationen forsvinder fra appen. Den beholder sin historik.',
+  'Chemicals: Also used in': 'Bruges også i {{modules}}',
+  'Chemicals: Name locked hint': 'Navnet rettes under Compliance (ny) › Områder, fordi området også bruges i {{modules}}.',
+  'Chemicals: Remove from Kemi': 'Fjern fra Kemi',
+  'Chemicals: Remove from Kemi?': 'Fjern lokationen fra Kemi?',
+  'Chemicals: Remove from Kemi confirm hint': 'Området bliver under Compliance (ny) › Områder, fordi det også bruges i {{modules}}. Det forsvinder fra Kemi og appen og beholder sin historik.',
   // Arkiv med mapper (W1)
   'New folder': 'Ny mappe',
   'New subfolder': 'Ny undermappe',

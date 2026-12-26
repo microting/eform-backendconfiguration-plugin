@@ -213,6 +213,10 @@ public class ChemicalsGrpcService(
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, e.Message));
         }
+        catch (ChemicalAreaClosedException)
+        {
+            throw new RpcException(new Status(StatusCode.AlreadyExists, ChemicalAreaClosedException.Detail));
+        }
         catch (ChemicalConflictException e)
         {
             throw new RpcException(new Status(StatusCode.AlreadyExists, e.Message));

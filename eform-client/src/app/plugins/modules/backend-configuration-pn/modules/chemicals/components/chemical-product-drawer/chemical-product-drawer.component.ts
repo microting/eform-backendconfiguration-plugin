@@ -10,6 +10,7 @@ import {
   currentUiLocale,
   labelOptionText,
   labelsOf,
+  locationPath,
   openChemicalLabel,
   openSafetyDataSheet,
   otherSdsDocuments,
@@ -97,7 +98,8 @@ export class ChemicalProductDrawerComponent {
   }
 
   locationName(locationId: number): string {
-    return this.data.inventory.locations.find((l) => l.id === locationId)?.name ?? '';
+    const location = this.data.inventory.locations.find((l) => l.id === locationId);
+    return location ? locationPath(location) : '';
   }
 
   /** Arrow keys move to the previous/next tab (wrapping), Home/End to the first/last; the new tab gets focus. */

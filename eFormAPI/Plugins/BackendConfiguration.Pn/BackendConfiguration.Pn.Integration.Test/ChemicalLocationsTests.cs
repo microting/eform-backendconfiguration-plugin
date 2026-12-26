@@ -175,8 +175,9 @@ public class ChemicalLocationsTests : ChemicalTestBase
 
         // Another reorder to [A, C, B], holding its transaction open after writing every active location.
         var held = await other.Database.BeginTransactionAsync();
-        await other.ChemicalLocations.Where(l => l.PropertyId == propertyId)
-            .ExecuteUpdateAsync(s => s.SetProperty(l => l.SortOrder, l => l.Id == c.Id ? 2 : l.Id == b.Id ? 3 : 1));
+        await other.ChemicalPlaceDetails.Where(d => d.PropertyLocationId == a.Id || d.PropertyLocationId == b.Id || d.PropertyLocationId == c.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.SortOrder,
+                d => d.PropertyLocationId == c.Id ? 2 : d.PropertyLocationId == b.Id ? 3 : 1));
 
         var pending = CreateInventoryService(writerDb, null).ReorderLocationsAsync(caller, propertyId, [b.Id, a.Id, c.Id]);
         try
@@ -200,8 +201,10 @@ public class ChemicalLocationsTests : ChemicalTestBase
             _ = pending.Exception;
         }
 
-        var stored = await BackendConfigurationPnDbContext!.ChemicalLocations.AsNoTracking()
-            .Where(l => l.PropertyId == propertyId).OrderBy(l => l.SortOrder).Select(l => new { l.Id, l.SortOrder }).ToListAsync();
+        var ids = new[] { a.Id, b.Id, c.Id };
+        var stored = await BackendConfigurationPnDbContext!.ChemicalPlaceDetails.AsNoTracking()
+            .Where(d => ids.Contains(d.PropertyLocationId)).OrderBy(d => d.SortOrder)
+            .Select(d => new { Id = d.PropertyLocationId, d.SortOrder }).ToListAsync();
         Assert.That(stored.Select(l => (l.Id, l.SortOrder)), Is.EqualTo(new[] { (b.Id, 1), (a.Id, 2), (c.Id, 3) }),
             "the waiting reorder wins in full, with no duplicate positions");
     }
@@ -226,8 +229,8 @@ public class ChemicalLocationsTests : ChemicalTestBase
         // Another writer stamps every active location after the reorder below has started, and holds.
         var held = await other.Database.BeginTransactionAsync();
         var newer = new DateTime(DateTime.UtcNow.AddHours(1).Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
-        await other.ChemicalLocations.Where(l => l.PropertyId == propertyId)
-            .ExecuteUpdateAsync(s => s.SetProperty(l => l.UpdatedAt, newer));
+        await other.ChemicalPlaceDetails.Where(d => d.PropertyLocationId == a.Id || d.PropertyLocationId == b.Id || d.PropertyLocationId == c.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.UpdatedAt, newer));
 
         var pending = CreateInventoryService(writerDb, null).ReorderLocationsAsync(caller, propertyId, [b.Id, a.Id, c.Id]);
         try
@@ -251,7 +254,7 @@ public class ChemicalLocationsTests : ChemicalTestBase
             _ = pending.Exception;
         }
 
-        var skipped = await BackendConfigurationPnDbContext!.ChemicalLocations.AsNoTracking().SingleAsync(l => l.Id == c.Id);
+        var skipped = await BackendConfigurationPnDbContext!.ChemicalPlaceDetails.AsNoTracking().SingleAsync(d => d.PropertyLocationId == c.Id);
         Assert.That(skipped.SortOrder, Is.EqualTo(3), "C was already in place, so the reorder left it");
         Assert.That(skipped.UpdatedAt, Is.EqualTo(newer), "C keeps the newer stamp the other writer committed");
     }

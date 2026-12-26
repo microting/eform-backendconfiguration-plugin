@@ -50,7 +50,10 @@ export function stockEntry(
 }
 
 export function location(id: number, name: string, partial: Partial<ChemicalLocationModel> = {}): ChemicalLocationModel {
-  return {id, propertyId: 1, name, description: '', photoFileName: null, sortOrder: id, archived: false, updatedAt: '', ...partial};
+  return {
+    id, propertyId: 1, name, description: '', photoFileName: null, sortOrder: id, archived: false, updatedAt: '',
+    path: name, alsoUsedIn: [], ...partial,
+  };
 }
 
 export function inventoryOf(parts: {
