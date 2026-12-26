@@ -110,7 +110,7 @@ public class ChemicalDigestPreviewBuilderTests : ChemicalTestBase
             new ChemicalRegisterPlacementCommand(lade.Id, chemical.ChemicalId, null, "Reol 2", null));
         await new ChemicalPlacement
         {
-            LocationId = lade.Id, ChemicalId = chemical.ChemicalId, PlacementNote = "moved in", MovedFromPlacementId = old.Id,
+            PropertyLocationId = lade.Id, ChemicalId = chemical.ChemicalId, PlacementNote = "moved in", MovedFromPlacementId = old.Id,
             RegisteredByUserId = TestUserId, RegisteredAt = inWindow, CreatedByUserId = TestUserId, UpdatedByUserId = TestUserId,
         }.Create(BackendConfigurationPnDbContext!);
 

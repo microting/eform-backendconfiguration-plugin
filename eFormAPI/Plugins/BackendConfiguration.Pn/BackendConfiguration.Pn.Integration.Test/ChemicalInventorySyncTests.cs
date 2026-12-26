@@ -21,7 +21,9 @@ SOFTWARE.
 using BackendConfiguration.Pn.Infrastructure.Models.Chemicals;
 using BackendConfiguration.Pn.Services.ChemicalInventoryService;
 using Microsoft.EntityFrameworkCore;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using PropertyLocationKind = Microting.EformBackendConfigurationBase.Infrastructure.Const.PropertyLocationKind;
 
 namespace BackendConfiguration.Pn.Integration.Test;
 
@@ -68,7 +70,9 @@ public class ChemicalInventorySyncTests : ChemicalTestBase
     {
         DateTime? hourAgo = DateTime.UtcNow.AddHours(-1);
         var db = BackendConfigurationPnDbContext!;
-        await db.ChemicalLocations.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
+        await db.PropertyLocations.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
+        await db.PropertyLocationModules.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
+        await db.ChemicalPlaceDetails.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
         await db.ChemicalPlacements.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
         await db.ChemicalStockEntries.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
         await db.ChemicalWorkerPermissions.ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, hourAgo));
@@ -85,7 +89,7 @@ public class ChemicalInventorySyncTests : ChemicalTestBase
         var inventory = await CreateInventoryService().GetInventoryAsync(w.Caller, since: "");
 
         Assert.That(inventory.Full, Is.True);
-        Assert.That(inventory.SyncToken, Does.StartWith("v1:"));
+        Assert.That(inventory.SyncToken, Does.StartWith("v2:"));
         Assert.That(inventory.Properties.Select(p => p.PropertyId), Is.EqualTo(new[] { w.PropertyId }));
         Assert.That(inventory.Properties.Single().StockEnabled, Is.True);
         Assert.That(inventory.Locations.Select(l => l.Id), Is.EquivalentTo(new[] { w.LocationId, w.ArchivedLocationId }));
@@ -247,5 +251,60 @@ public class ChemicalInventorySyncTests : ChemicalTestBase
         Assert.That(model.Properties.Select(p => p.PropertyId), Is.SupersetOf(new[] { w.PropertyId, w.HiddenPropertyId }));
         Assert.That(model.Properties.Single(p => p.PropertyId == w.HiddenPropertyId).Name, Does.StartWith("Property "));
         Assert.That(model.Locations.Single(l => l.Id == hiddenLocation.Id).PropertyId, Is.EqualTo(w.HiddenPropertyId));
+    }
+
+    // ---- R15: places are shared areas ----
+
+    [Test]
+    public async Task Sync_V1Token_FromBeforeR15_ReturnsFullLoad()
+    {
+        var w = await ArrangeAsync();
+        var v1 = "v1:" + DateTime.UtcNow.AddMinutes(-1).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var inventory = await CreateInventoryService().GetInventoryAsync(w.Caller, v1);
+
+        Assert.That(inventory.Full, Is.True, "location ids changed meaning in R15, so the app must reload");
+        Assert.That(inventory.Locations.Select(l => l.Id), Is.EquivalentTo(new[] { w.LocationId, w.ArchivedLocationId }));
+    }
+
+    [Test]
+    public async Task Delta_RenameOfAParentArea_ResendsEveryPlaceBelow_WithTheNewPath()
+    {
+        var w = await ArrangeAsync();
+        var stable = new PropertyLocation
+        {
+            PropertyId = w.PropertyId, Kind = PropertyLocationKind.Stable, Name = "Stald 1", CreatedByUserId = TestUserId,
+            UpdatedByUserId = TestUserId,
+        };
+        await stable.Create(BackendConfigurationPnDbContext!);
+        var nested = await CreateLocationAsync(w.PropertyId, "Kemirum", 3, parentId: stable.Id);
+        await BackdateEverythingAsync();
+        var since = ChemicalSyncToken.Create(DateTime.UtcNow);
+
+        stable.Name = "Stald A";
+        await stable.Update(BackendConfigurationPnDbContext!);
+        var delta = await CreateInventoryService().GetInventoryAsync(w.Caller, since);
+
+        Assert.That(delta.Locations.Select(l => (l.Id, l.Name, l.Path)),
+            Is.EqualTo(new[] { (nested.Id, "Kemirum", "Stald A › Kemirum") }));
+    }
+
+    [Test]
+    public async Task Delta_ClosedArea_IsSentAsArchived_AndItsClosedPlacementStillSyncs()
+    {
+        var w = await ArrangeAsync();
+        var shed = await CreateLocationAsync(w.PropertyId, "Skur", 3);
+        var closedPlacement = await CreatePlacementAsync(shed.Id, w.Chemical.ChemicalId, removedAt: DateTime.UtcNow.AddDays(-2));
+        await BackdateEverythingAsync();
+        var since = ChemicalSyncToken.Create(DateTime.UtcNow);
+
+        shed.ClosedAt = DateTime.UtcNow;
+        await shed.Update(BackendConfigurationPnDbContext!);
+        var delta = await CreateInventoryService().GetInventoryAsync(w.Caller, since);
+        var full = await CreateInventoryService().GetInventoryAsync(w.Caller, "");
+
+        Assert.That(delta.Locations.Select(l => (l.Id, l.Archived)), Is.EqualTo(new[] { (shed.Id, true) }));
+        Assert.That(full.Placements.Select(p => p.Id), Does.Contain(closedPlacement.Id),
+            "a closed placement is read by its area, not by the place");
     }
 }

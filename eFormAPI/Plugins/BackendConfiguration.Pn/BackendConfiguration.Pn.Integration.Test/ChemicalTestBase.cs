@@ -25,8 +25,12 @@ SOFTWARE.
 using BackendConfiguration.Pn.Infrastructure.Models.Chemicals;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.ChemicalInventoryService;
+using BackendConfiguration.Pn.Services.SharedAreas;
+using BackendConfiguration.Pn.Services.TailBite;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
+using LocationModule = Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule;
+using PropertyLocationKind = Microting.EformBackendConfigurationBase.Infrastructure.Const.PropertyLocationKind;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
@@ -59,7 +63,8 @@ public abstract class ChemicalTestBase : TestBaseSetup
         Names,
         PhotoStorage,
         ChemicalBase,
-        time ?? TimeProvider.System);
+        time ?? TimeProvider.System,
+        new SharedAreaWriter(db, new TailBitePropertyLock(db)));
 
     protected async Task<Property> CreatePropertyAsync()
     {
@@ -138,15 +143,54 @@ public abstract class ChemicalTestBase : TestBaseSetup
         await row.Update(BackendConfigurationPnDbContext);
     }
 
-    protected async Task<ChemicalLocation> CreateLocationAsync(int propertyId, string? name = null, int sortOrder = 1)
+    /// <summary>
+    /// A Kemi place (R15): a top-level area (a room, as Kemi's own create makes it) on the property, with its Kemi row
+    /// and its details row at <paramref name="sortOrder"/>. Returns the area; its id is the location id. With
+    /// <paramref name="parentId"/>, the area sits below that one; <paramref name="otherModules"/> are ticked too.
+    /// </summary>
+    protected async Task<PropertyLocation> CreateLocationAsync(int propertyId, string? name = null, int sortOrder = 1,
+        int? parentId = null, params LocationModule[] otherModules)
     {
-        var location = new ChemicalLocation
+        var db = BackendConfigurationPnDbContext!;
+        var area = new PropertyLocation
         {
-            PropertyId = propertyId, Name = name ?? $"Location {Guid.NewGuid():N}", Description = string.Empty,
-            SortOrder = sortOrder, CreatedByUserId = TestUserId, UpdatedByUserId = TestUserId,
+            PropertyId = propertyId, ParentId = parentId, Kind = PropertyLocationKind.Room,
+            Name = name ?? $"Location {Guid.NewGuid():N}", SortOrder = sortOrder,
+            CreatedByUserId = TestUserId, UpdatedByUserId = TestUserId,
         };
-        await location.Create(BackendConfigurationPnDbContext!);
-        return location;
+        await area.Create(db);
+        foreach (var module in otherModules.Prepend(LocationModule.Chemicals))
+        {
+            await SharedAreaStore.AddModuleAsync(db, area.Id, module);
+        }
+
+        var detail = await ChemicalPlaces.AddAsync(db, area.Id);
+        detail.Description = string.Empty;
+        detail.SortOrder = sortOrder;
+        await detail.Update(db);
+        return area;
+    }
+
+    /// <summary>
+    /// Every Kemi details row on the property's areas, removed ones included, in Kemi's order: what the old
+    /// ChemicalLocations rows were (Id is the area id).
+    /// </summary>
+    protected List<(int Id, string Name, string Description, string PhotoFileName, int SortOrder)> StoredPlaces(int propertyId) =>
+        (from d in BackendConfigurationPnDbContext!.ChemicalPlaceDetails.AsNoTracking()
+         join a in BackendConfigurationPnDbContext.PropertyLocations.AsNoTracking() on d.PropertyLocationId equals a.Id
+         where a.PropertyId == propertyId
+         orderby d.SortOrder, a.Id
+         select new { a.Id, a.Name, d.Description, d.PhotoFileName, d.SortOrder })
+        .AsEnumerable()
+        .Select(x => (x.Id, x.Name, x.Description ?? "", x.PhotoFileName ?? "", x.SortOrder))
+        .ToList();
+
+    /// <summary>Sets the Kemi photo file name on the area's details row.</summary>
+    protected async Task SetPhotoFileNameAsync(int areaId, string fileName)
+    {
+        var detail = await BackendConfigurationPnDbContext!.ChemicalPlaceDetails.SingleAsync(d => d.PropertyLocationId == areaId);
+        detail.PhotoFileName = fileName;
+        await detail.Update(BackendConfigurationPnDbContext);
     }
 
     protected async Task<ChemicalPlacement> CreatePlacementAsync(
@@ -154,7 +198,7 @@ public abstract class ChemicalTestBase : TestBaseSetup
     {
         var placement = new ChemicalPlacement
         {
-            LocationId = locationId, ChemicalId = chemicalId, PlacementNote = string.Empty,
+            PropertyLocationId = locationId, ChemicalId = chemicalId, PlacementNote = string.Empty,
             RegisteredByUserId = TestUserId, RegisteredAt = registeredAt ?? DateTime.UtcNow.AddDays(-30),
             RemovedAt = removedAt, RemovedByUserId = removedAt.HasValue ? TestUserId : null,
             RemovalReason = removedAt.HasValue ? ChemicalRemovalReasonEnum.Used : null,

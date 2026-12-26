@@ -13764,6 +13764,37 @@
     }
   },
   {
+    "Key": "SharedLocationLiveChemicals",
+    "LocalizedValue": {
+      "da": "Der står stadig kemi i området. Flyt eller fjern produkterne i Kemi først.",
+      "de": "Im Bereich stehen noch Chemikalien. Verschieben oder entfernen Sie die Produkte zuerst in Chemikalien.",
+      "en-US": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "uk-UA": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "pl-PL": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "no-NO": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "sv-SE": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "es-ES": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "fr-FR": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "it-IT": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "nl-NL": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "pt-BR": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "pt-PT": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "fi-FI": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "et-ET": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "lv-LV": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "lt-LT": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "ro-RO": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "hr-HR": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "sl-SL": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "cs-CZ": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "sk-SK": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "hu-HU": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "bg-BG": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "el-GR": "There are still chemicals in the area. Move or remove the products in Chemicals first.",
+      "is-IS": "There are still chemicals in the area. Move or remove the products in Chemicals first."
+    }
+  },
+  {
     "Key": "SharedLocationMoveBreaksTailBiteRule",
     "LocalizedValue": {
       "da": "Flytningen passer ikke med en halebidsregel under området.",

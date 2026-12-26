@@ -39,7 +39,7 @@
   </mat-form-field>
   <mat-form-field>
     <mat-label>{{ 'Location' | translate }}</mat-label>
-    <mtx-select id="chemicalRegisterLocationSelect" [items]="locations" bindLabel="name" bindValue="id" [(ngModel)]="locationId" [clearable]="false"></mtx-select>
+    <mtx-select id="chemicalRegisterLocationSelect" [items]="locations" bindLabel="path" bindValue="id" [(ngModel)]="locationId" [clearable]="false"></mtx-select>
   </mat-form-field>
   <mat-form-field>
     <mat-label>{{ 'Chemicals: Placement note' | translate }}</mat-label>

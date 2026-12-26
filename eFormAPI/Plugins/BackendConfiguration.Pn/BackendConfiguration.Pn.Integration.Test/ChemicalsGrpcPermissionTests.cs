@@ -148,8 +148,7 @@ public class ChemicalsGrpcPermissionTests : ChemicalTestBase
 
         var photo = $"chemical-location-{location.Id}-matrix.jpg";
         await PhotoStorage.PutAsync(photo, new MemoryStream([1, 2, 3]));
-        location.PhotoFileName = photo;
-        await location.Update(BackendConfigurationPnDbContext!);
+        await SetPhotoFileNameAsync(location.Id, photo);
 
         ChemicalBase.DownloadSdsAsync(sds, Arg.Any<CancellationToken>()).Returns(new byte[] { 37, 80, 68, 70 });
         ChemicalBase.DownloadLabelAsync(labelName, Arg.Any<CancellationToken>()).Returns(new byte[] { 37, 80, 68, 70 });
@@ -204,9 +203,7 @@ public class ChemicalsGrpcPermissionTests : ChemicalTestBase
     public async Task ReorderLocations_WithManageLocations_StoresTheOrder_AndKeepsNamesAndDescriptions()
     {
         var s = await ArrangeAsync(Only(ChemicalPermission.ManageLocations));
-        var before = BackendConfigurationPnDbContext!.ChemicalLocations.AsNoTracking()
-            .Where(l => l.PropertyId == s.PropertyId).ToList()
-            .ToDictionary(l => l.Id, l => (l.Name, l.Description ?? "", l.PhotoFileName ?? ""));
+        var before = StoredPlaces(s.PropertyId).ToDictionary(l => l.Id, l => (l.Name, l.Description, l.PhotoFileName));
 
         var response = await CreateSut(s.WorkerId).ReorderLocations(new ChemicalReorderLocationsRequest
         {
@@ -216,9 +213,7 @@ public class ChemicalsGrpcPermissionTests : ChemicalTestBase
         Assert.That(response.Locations.Select(l => (l.Id, l.SortOrder)),
             Is.EqualTo(new[] { (s.EmptyLocationId, 1), (s.LocationId, 2) }));
         Assert.That(response.Locations.ToDictionary(l => l.Id, l => (l.Name, l.Description, l.PhotoFileName)), Is.EqualTo(before));
-        var stored = BackendConfigurationPnDbContext.ChemicalLocations.AsNoTracking()
-            .Where(l => l.PropertyId == s.PropertyId).OrderBy(l => l.SortOrder).Select(l => l.Id).ToList();
-        Assert.That(stored, Is.EqualTo(new[] { s.EmptyLocationId, s.LocationId }));
+        Assert.That(StoredPlaces(s.PropertyId).Select(l => l.Id), Is.EqualTo(new[] { s.EmptyLocationId, s.LocationId }));
     }
 
     [Test]
@@ -247,9 +242,7 @@ public class ChemicalsGrpcPermissionTests : ChemicalTestBase
             Assert.That(ex!.StatusCode, Is.EqualTo(StatusCode.InvalidArgument), string.Join(",", ids));
         }
 
-        var stored = BackendConfigurationPnDbContext!.ChemicalLocations.AsNoTracking()
-            .Where(l => l.PropertyId == s.PropertyId).OrderBy(l => l.SortOrder).Select(l => l.Id).ToList();
-        Assert.That(stored, Is.EqualTo(new[] { s.LocationId, s.EmptyLocationId, archived.Id }));
+        Assert.That(StoredPlaces(s.PropertyId).Select(l => l.Id), Is.EqualTo(new[] { s.LocationId, s.EmptyLocationId, archived.Id }));
     }
 
     [Test]

@@ -130,11 +130,14 @@ public class ChemicalHistoryService(
 
         bool InPeriod(DateTime? at) => at is { } value && value >= from && value < to;
 
-        var locations = await dbContext.ChemicalLocations.AsNoTracking()
-            .Where(l => propertyIds.Contains(l.PropertyId)).OrderBy(l => l.Id).ToDictionaryAsync(l => l.Id).ConfigureAwait(false);
-        var locationIds = locations.Keys.ToArray();
+        // Placements are read by their area, whatever its state, so an old placement keeps its place's name.
+        var propertyOfArea = await dbContext.PropertyLocations.AsNoTracking()
+            .Where(l => propertyIds.Contains(l.PropertyId))
+            .ToDictionaryAsync(l => l.Id, l => l.PropertyId).ConfigureAwait(false);
+        var paths = await ChemicalPlaces.PathsAsync(dbContext, propertyIds).ConfigureAwait(false);
+        var locationIds = propertyOfArea.Keys.ToArray();
         var placements = await dbContext.ChemicalPlacements.AsNoTracking()
-            .Where(p => locationIds.Contains(p.LocationId) && p.WorkflowState != Removed).OrderBy(p => p.Id)
+            .Where(p => locationIds.Contains(p.PropertyLocationId) && p.WorkflowState != Removed).OrderBy(p => p.Id)
             .ToDictionaryAsync(p => p.Id).ConfigureAwait(false);
         var placementIds = placements.Keys.ToArray();
         var entries = await dbContext.ChemicalStockEntries.AsNoTracking()
@@ -142,8 +145,12 @@ public class ChemicalHistoryService(
             .OrderBy(e => e.Id).ToListAsync().ConfigureAwait(false);
         var placementVersions = await dbContext.ChemicalPlacementVersions.AsNoTracking()
             .Where(v => placementIds.Contains(v.ChemicalPlacementId)).OrderBy(v => v.Id).ToListAsync().ConfigureAwait(false);
-        var locationVersions = await dbContext.ChemicalLocationVersions.AsNoTracking()
-            .Where(v => propertyIds.Contains(v.PropertyId)).OrderBy(v => v.Id).ToListAsync().ConfigureAwait(false);
+        // Place events: created, archived and photo from Kemi's details; renamed from the area, while Kemi used it.
+        var detailVersions = await dbContext.ChemicalPlaceDetailVersions.AsNoTracking()
+            .Where(v => locationIds.Contains(v.PropertyLocationId)).OrderBy(v => v.Id).ToListAsync().ConfigureAwait(false);
+        var placeIds = detailVersions.Select(v => v.PropertyLocationId).Distinct().ToArray();
+        var areaVersions = await dbContext.PropertyLocationVersions.AsNoTracking()
+            .Where(v => placeIds.Contains(v.PropertyLocationId)).OrderBy(v => v.Id).ToListAsync().ConfigureAwait(false);
         var permissionVersions = await dbContext.ChemicalWorkerPermissionVersions.AsNoTracking()
             .Where(v => propertyIds.Contains(v.PropertyId)).OrderBy(v => v.Id).ToListAsync().ConfigureAwait(false);
         var settingsVersions = await dbContext.ChemicalPropertySettingsVersions.AsNoTracking()
@@ -164,14 +171,14 @@ public class ChemicalHistoryService(
             .ToDictionary(w => w.Id, w => w.EntryId!.Value);
         var writeOffEntryIds = writeOffs.Values.ToHashSet();
 
-        string LocationName(int? id) => id is { } value && locations.TryGetValue(value, out var l) ? l.Name : string.Empty;
+        string LocationPath(int? id) => id is { } value && paths.TryGetValue(value, out var path) ? path : string.Empty;
 
         ChemicalHistoryEventModel ForPlacement(ChemicalPlacement p, DateTime at, int userId, ChemicalHistoryActionEnum action) => new()
         {
             At = at, UserId = userId, Action = action, PlacementId = p.Id, ChemicalId = p.ChemicalId,
-            LocationId = p.LocationId, LocationName = LocationName(p.LocationId),
-            // Placements are read through the locations, so the location is always there.
-            PropertyId = locations[p.LocationId].PropertyId,
+            LocationId = p.PropertyLocationId, LocationName = LocationPath(p.PropertyLocationId),
+            // Placements are read through the areas, so the area is always there.
+            PropertyId = propertyOfArea[p.PropertyLocationId],
         };
 
         var events = new List<ChemicalHistoryEventModel>();
@@ -186,8 +193,8 @@ public class ChemicalHistoryService(
                     var movedIn = entriesByPlacement[p.Id].FirstOrDefault(e => e.Kind == ChemicalStockEntryKindEnum.MovedIn);
                     events.Add(ForPlacement(p, p.RegisteredAt, p.RegisteredByUserId, ChemicalHistoryActionEnum.Moved) with
                     {
-                        LocationId = source?.LocationId, LocationName = LocationName(source?.LocationId),
-                        TargetLocationId = p.LocationId, TargetLocationName = LocationName(p.LocationId),
+                        LocationId = source?.PropertyLocationId, LocationName = LocationPath(source?.PropertyLocationId),
+                        TargetLocationId = p.PropertyLocationId, TargetLocationName = LocationPath(p.PropertyLocationId),
                         Amount = movedIn?.Amount, Unit = movedIn?.Unit, Note = p.PlacementNote ?? string.Empty,
                     });
                 }
@@ -246,18 +253,19 @@ public class ChemicalHistoryService(
             }
         }
 
-        ChemicalHistoryEventModel ForLocation(ChemicalLocationVersion v, ChemicalHistoryActionEnum action) => new()
+        ChemicalHistoryEventModel ForLocation(int areaId, DateTime at, int userId, ChemicalHistoryActionEnum action) => new()
         {
-            At = v.UpdatedAt!.Value, UserId = v.UpdatedByUserId, Action = action, LocationId = v.ChemicalLocationId, LocationName = v.Name,
-            PropertyId = v.PropertyId,
+            At = at, UserId = userId, Action = action, LocationId = areaId, LocationName = LocationPath(areaId),
+            PropertyId = propertyOfArea[areaId],
         };
 
-        foreach (var versions in locationVersions.GroupBy(v => v.ChemicalLocationId))
+        foreach (var versions in detailVersions.GroupBy(v => v.ChemicalPlaceDetailId))
         {
             var first = versions.First();
             if (InPeriod(first.UpdatedAt))
             {
-                events.Add(ForLocation(first, ChemicalHistoryActionEnum.LocationCreated) with { NewValue = first.Name });
+                events.Add(ForLocation(first.PropertyLocationId, first.UpdatedAt!.Value, first.UpdatedByUserId,
+                    ChemicalHistoryActionEnum.LocationCreated) with { NewValue = LocationPath(first.PropertyLocationId) });
             }
 
             foreach (var (previous, current) in Pairs(versions))
@@ -267,20 +275,39 @@ public class ChemicalHistoryService(
                     continue;
                 }
 
-                if (previous.Name != current.Name)
+                ChemicalHistoryEventModel For(ChemicalHistoryActionEnum action) =>
+                    ForLocation(current.PropertyLocationId, current.UpdatedAt!.Value, current.UpdatedByUserId, action);
+
+                // A revived details row (Kemi ticked again) is the place created again.
+                if (previous.WorkflowState == Removed && current.WorkflowState != Removed)
                 {
-                    events.Add(ForLocation(current, ChemicalHistoryActionEnum.LocationRenamed) with { OldValue = previous.Name, NewValue = current.Name });
+                    events.Add(For(ChemicalHistoryActionEnum.LocationCreated) with { NewValue = LocationPath(current.PropertyLocationId) });
                 }
 
                 if (previous.WorkflowState != Removed && current.WorkflowState == Removed)
                 {
-                    events.Add(ForLocation(current, ChemicalHistoryActionEnum.LocationArchived));
+                    events.Add(For(ChemicalHistoryActionEnum.LocationArchived));
                 }
 
                 if (previous.PhotoFileName != current.PhotoFileName)
                 {
-                    events.Add(ForLocation(current, ChemicalHistoryActionEnum.LocationPhotoChanged));
+                    events.Add(For(ChemicalHistoryActionEnum.LocationPhotoChanged));
                 }
+            }
+        }
+
+        // The details row's state at an instant: a rename counts only while the area was a Kemi place.
+        var detailsByArea = detailVersions.ToLookup(v => v.PropertyLocationId);
+        bool KemiPlaceAt(int areaId, DateTime at) =>
+            detailsByArea[areaId].LastOrDefault(v => v.UpdatedAt <= at) is { } v && v.WorkflowState != Removed;
+
+        foreach (var (previous, current) in areaVersions.GroupBy(v => v.PropertyLocationId).SelectMany(g => Pairs(g)))
+        {
+            if (InPeriod(current.UpdatedAt) && previous.Name != current.Name
+                && KemiPlaceAt(current.PropertyLocationId, current.UpdatedAt!.Value))
+            {
+                events.Add(ForLocation(current.PropertyLocationId, current.UpdatedAt!.Value, current.UpdatedByUserId,
+                    ChemicalHistoryActionEnum.LocationRenamed) with { OldValue = previous.Name, NewValue = current.Name });
             }
         }
 

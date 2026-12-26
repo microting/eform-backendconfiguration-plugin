@@ -87,7 +87,8 @@ internal static class ChemicalsProtoMapper
     {
         Id = model.Id, PropertyId = model.PropertyId, Name = model.Name, Description = model.Description,
         PhotoFileName = model.PhotoFileName, SortOrder = model.SortOrder, Archived = model.Archived,
-        UpdatedAt = Ts(model.UpdatedAt),
+        UpdatedAt = Ts(model.UpdatedAt), Path = model.Path,
+        AlsoUsedIn = { model.AlsoUsedIn.Select(m => (int)m) },
     };
 
     public static ChemicalPlacementItem ToProto(ChemicalPlacementModel model) => new()

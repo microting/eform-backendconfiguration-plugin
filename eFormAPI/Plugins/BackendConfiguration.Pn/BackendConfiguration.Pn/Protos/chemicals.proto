@@ -19,11 +19,16 @@ syntax = "proto3";
 //   it needs; a missing flag fails with PERMISSION_DENIED.
 // - Other status codes: NOT_FOUND (unknown or archived id), INVALID_ARGUMENT
 //   (bad input), FAILED_PRECONDITION (state forbids it: closed placement,
-//   stock disabled, archiving a location with open placements),
-//   ALREADY_EXISTS (duplicate location name), OUT_OF_RANGE (download offset
+//   stock disabled, archiving a location with open placements, renaming a
+//   location another module also uses), ALREADY_EXISTS (duplicate location
+//   name; the name kept by a closed area has the stable detail "area_closed",
+//   the area can be reopened under Compliance (ny) › Områder), OUT_OF_RANGE (download offset
 //   past the end), UNAVAILABLE (chemicalbase.microting.com unreachable or not
 //   configured), UNAUTHENTICATED (no worker identity, or account disabled with
 //   detail "account_disabled").
+// - Locations are shared areas (R15): a location id is the area's id, and the
+//   name is the area's name. A location may also be used by other modules;
+//   then the app shows "Bruges også i ..." and does not rename it.
 // - Write RPCs return the rows they changed so the client updates its cache
 //   without a full resync. Nothing is ever hard-deleted.
 
@@ -168,6 +173,13 @@ message ChemicalLocationItem {
   int32 sort_order = 6;                     // 1-based order shown in app and web
   bool archived = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // Always set: the names from the top-level area down, joined with " › "
+  // ("Stald 1 › Kemirum"); for a top-level area it is the name.
+  string path = 9;
+  // The other modules with a live row on the area, as LocationModule values
+  // (1 = Compliance, 2 = Halebid, 4 = eBoard, 5 = Adhoc, 6 = tank tasks), in
+  // ascending order. Never 3 (Kemi itself). Non-empty = a shared location.
+  repeated int32 also_used_in = 10;
 }
 
 message ChemicalPlacementItem {

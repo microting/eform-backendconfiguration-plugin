@@ -220,6 +220,11 @@ export const CHEMICAL_I18N_KEYS: string[] = [
   'Chemicals: Move location down',
   'Chemicals: Archive location?',
   'Chemicals: Archive confirm hint',
+  'Chemicals: Also used in',
+  'Chemicals: Name locked hint',
+  'Chemicals: Remove from Kemi',
+  'Chemicals: Remove from Kemi?',
+  'Chemicals: Remove from Kemi confirm hint',
   // Task 15 - W6 history
   'Chemicals: History title',
   'Chemicals: User',

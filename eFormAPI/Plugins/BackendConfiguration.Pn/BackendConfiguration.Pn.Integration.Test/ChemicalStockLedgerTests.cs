@@ -399,7 +399,7 @@ public class ChemicalStockLedgerTests : ChemicalTestBase
     {
         var placement = new ChemicalPlacement
         {
-            LocationId = locationId, ChemicalId = chemicalId, PlacementNote = string.Empty,
+            PropertyLocationId = locationId, ChemicalId = chemicalId, PlacementNote = string.Empty,
             RegisteredByUserId = TestUserId, RegisteredAt = registeredAt, MovedFromPlacementId = movedFrom,
             RemovedAt = removedAt, RemovedByUserId = removedAt.HasValue ? TestUserId : null, RemovalReason = reason,
             CreatedByUserId = TestUserId, UpdatedByUserId = TestUserId,

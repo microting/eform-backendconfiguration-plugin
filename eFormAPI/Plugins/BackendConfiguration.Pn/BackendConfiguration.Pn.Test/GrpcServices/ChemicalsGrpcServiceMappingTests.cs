@@ -162,8 +162,8 @@ public class ChemicalsGrpcServiceMappingTests
         var sut = CreateSut();
         var at = new DateTime(2026, 9, 5, 8, 0, 0, DateTimeKind.Utc);
         _inventory.ReorderLocationsAsync(Caller, 1, Arg.Any<IReadOnlyList<int>>()).Returns([
-            new ChemicalLocationModel(12, 1, "Lade", "Bag døren", "", 1, false, at),
-            new ChemicalLocationModel(11, 1, "Kemirum", "", "p.jpg", 2, false, at),
+            new ChemicalLocationModel(12, 1, "Lade", "Bag døren", "", 1, false, at, "Lade", []),
+            new ChemicalLocationModel(11, 1, "Kemirum", "", "p.jpg", 2, false, at, "Kemirum", []),
         ]);
 
         var response = await sut.ReorderLocations(new ChemicalReorderLocationsRequest { PropertyId = 1, LocationIds = { 12, 11 } }, Context());
@@ -172,6 +172,29 @@ public class ChemicalsGrpcServiceMappingTests
         Assert.That(response.Locations.Select(l => (l.Id, l.SortOrder, l.Name, l.Description)),
             Is.EqualTo(new[] { (12, 1, "Lade", "Bag døren"), (11, 2, "Kemirum", "") }));
         Assert.That(response.Locations[1].PhotoFileName, Is.EqualTo("p.jpg"));
+    }
+
+    [Test]
+    public async Task LocationItem_CarriesThePath_AndAlsoUsedInAsModuleNumbers()
+    {
+        var sut = CreateSut();
+        var at = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+        _inventory.ReorderLocationsAsync(Caller, 1, Arg.Any<IReadOnlyList<int>>()).Returns([
+            new ChemicalLocationModel(12, 1, "Kemirum", "", "", 1, false, at, "Stald 1 › Kemirum",
+                [Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule.Compliance,
+                    Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule.TailBite]),
+            new ChemicalLocationModel(11, 1, "Skab", "", "", 2, false, at, "Skab", []),
+        ]);
+
+        var response = await sut.ReorderLocations(new ChemicalReorderLocationsRequest { PropertyId = 1, LocationIds = { 12, 11 } }, Context());
+
+        Assert.That(response.Locations[0].Path, Is.EqualTo("Stald 1 › Kemirum"));
+        Assert.That(response.Locations[0].AlsoUsedIn, Is.EqualTo(new[]
+        {
+            (int)Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule.Compliance,
+            (int)Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule.TailBite,
+        }));
+        Assert.That((response.Locations[1].Path, response.Locations[1].AlsoUsedIn.Count), Is.EqualTo(("Skab", 0)));
     }
 
     [Test]
@@ -305,7 +328,7 @@ public class ChemicalsGrpcServiceMappingTests
     {
         var sut = CreateSut();
         _inventory.SaveLocationPhotoAsync(Caller, 11, Arg.Any<byte[]>(), "image/jpeg")
-            .Returns(new ChemicalLocationModel(11, 1, "Kemirum", "", "x.jpg", 1, false, DateTime.UtcNow));
+            .Returns(new ChemicalLocationModel(11, 1, "Kemirum", "", "x.jpg", 1, false, DateTime.UtcNow, "Kemirum", []));
         var reader = new FakeAsyncStreamReader<ChemicalLocationPhotoUploadChunk>([
             new() { Meta = new ChemicalLocationPhotoMeta { LocationId = 11, ContentType = "image/jpeg" } },
             new() { Chunk = ByteString.CopyFrom(1, 2) },

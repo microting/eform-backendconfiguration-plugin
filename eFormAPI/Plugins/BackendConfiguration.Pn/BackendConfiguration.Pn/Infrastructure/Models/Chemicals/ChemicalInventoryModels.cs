@@ -22,6 +22,7 @@ namespace BackendConfiguration.Pn.Infrastructure.Models.Chemicals;
 
 using System;
 using System.Collections.Generic;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 
 /// <summary>
@@ -31,9 +32,14 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 public sealed record ChemicalPropertyAccessModel(
     int PropertyId, string Name, ChemicalPermissionFlagsModel Permissions, bool StockEnabled, int? CallerWorkerId);
 
+/// <summary>
+/// A Kemi place: a shared area that Kemi uses (R15). Id is the area id and Name the area's name. Path is the names
+/// from the top-level area down, joined with " › " (a top-level area's is its name). AlsoUsedIn lists the other modules
+/// with a live row on the area; a place with any is shared, and Kemi may not rename it. Archived: the place left Kemi.
+/// </summary>
 public sealed record ChemicalLocationModel(
     int Id, int PropertyId, string Name, string Description, string PhotoFileName,
-    int SortOrder, bool Archived, DateTime UpdatedAt);
+    int SortOrder, bool Archived, DateTime UpdatedAt, string Path, IReadOnlyList<LocationModule> AlsoUsedIn);
 
 public sealed record ChemicalPlacementModel(
     int Id, int LocationId, int PropertyId, int ChemicalId, int? ProductId, string PlacementNote,
