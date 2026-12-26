@@ -301,6 +301,11 @@ export async function seedHistory(page: Page, fx: HistoryFixture, monthsBack: nu
   await expect(taskListPage.row(fx.taskTitle)).toBeVisible({ timeout: API_TIMEOUT });
 
   // 4. "Skift eForm" BEFORE the backdate, so the backfilled cases use the new eForm.
+  // The dialog gets a copy of the page's eForm list as it is when it opens, and that list loads apart from the
+  // tasks: opened first, it stays empty and the new eForm never shows (seen in CI on zm). The row's eForm cell
+  // is resolved from the same list, so a label in it means the list is there.
+  await expect(taskListPage.columnCell(fx.taskTitle, 'eform'), 'the page has loaded its eForm list')
+    .toHaveText(/\S/, { timeout: API_TIMEOUT });
   await taskListPage.selectRow(fx.taskTitle);
   await taskListPage.pickBatchAction(LABEL_CHANGE_EFORM);
   await taskListPage.selectModalOption('batchEformSelect', exactText(fx.eformLabel));

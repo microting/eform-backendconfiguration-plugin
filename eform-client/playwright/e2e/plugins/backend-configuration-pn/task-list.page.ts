@@ -122,8 +122,16 @@ export class TaskListPage {
    *    was present and correctly populated in the failure snapshot. The wait
    *    is kept because the race above is real, just latent.
    *
-   * Both waits are individually `.catch(() => null)`-guarded so a missing or
-   * duplicated call can never hang the helper for longer than its own
+   * 3. `properties/assignment/index-device-user` — the property's workers,
+   *    the third un-awaited load `onPropertyChanged` fires (after emptying
+   *    `workers`). The batch worker modals get the page's `workers` array
+   *    **at open time**, exactly like the edit modal's boards above, so a
+   *    spec that opens one before the response lands gets an empty or short
+   *    worker list (observed in CI as shard-y V1's 120s wait for a worker
+   *    option on PR #1690, passing on the next run with the same code).
+   *
+   * All three waits are individually `.catch(() => null)`-guarded so a missing
+   * or duplicated call can never hang the helper for longer than its own
    * timeout.
    */
   async selectProperty(name: string): Promise<void> {
@@ -135,11 +143,15 @@ export class TaskListPage {
       (r) => r.url().includes('/api/backend-configuration-pn/calendar/boards/'),
       { timeout: 15000 },
     ).catch(() => null);
+    const workersLoaded = this.page.waitForResponse(
+      (r) => r.url().includes('/api/backend-configuration-pn/properties/assignment/index-device-user'),
+      { timeout: 15000 },
+    ).catch(() => null);
     await this.page.locator('#taskListPropertyFilter').click();
     await this.page.locator('.ng-dropdown-panel .ng-option', { hasText: name }).first().click();
     // Multi-select stays open after picking an option — close it explicitly.
     await this.page.keyboard.press('Escape');
-    await Promise.all([reload, boardsLoaded]);
+    await Promise.all([reload, boardsLoaded, workersLoaded]);
     await this.page.waitForTimeout(800);
   }
 
