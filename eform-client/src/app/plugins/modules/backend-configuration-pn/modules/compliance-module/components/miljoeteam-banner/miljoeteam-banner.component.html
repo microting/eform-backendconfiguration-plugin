@@ -1,0 +1,25 @@
+@if (status?.state === 'ok') {
+  @if (status!.without.length > 0) {
+    <div class="alert alert--error d-flex flex-column gap-12 mb-3" role="alert" id="complianceMiljoeteamBanner">
+      <b>{{ heading!.key | translate: heading!.params }}</b>
+      <span class="body-text">
+        {{ 'Compliance groups: Rule: There must be at least one worker from Miljøteam per property, so the statutory tasks are checked and signed off. Click Assign to choose one.' | translate }}
+      </span>
+      <ul class="mb-0" id="complianceMiljoeteamWithout">
+        @for (property of status!.without; track property.id) {
+          <li class="body-text d-flex align-items-center gap-12" [id]="'complianceMiljoeteamWithout-' + property.id">
+            <span>{{ property.name }}@if (property.city) { · {{ property.city }}}</span>
+            <button type="button" class="btn-primary ml-auto" [id]="'complianceMiljoeteamAssign-' + property.id"
+                    (click)="assign(property)">
+              {{ 'Compliance groups: Assign' | translate }}
+            </button>
+          </li>
+        }
+      </ul>
+    </div>
+  } @else {
+    <div class="alert alert--success mb-3" role="status" id="complianceMiljoeteamCovered">
+      {{ 'Compliance groups: Miljøteam is on all {{count}} properties. The rule is met: at least one worker from Miljøteam per property.' | translate: {count: status!.propertyCount} }}
+    </div>
+  }
+}
