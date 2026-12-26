@@ -7,12 +7,21 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {EformFieldTypesEnum} from 'src/app/common/const';
 import {Observable} from 'rxjs';
-import {FREQUENCY_OPTIONS, frequencyOptionOf} from '../../consts/frequency-options';
+import {
+  CUSTOM_FREQUENCY_UNITS,
+  FREQUENCY_NOT_ALLOWED,
+  FREQUENCY_OPTIONS,
+  customFrequencyUnitOf,
+  frequencyOptionOf,
+  isCustomFrequency,
+  isFrequencyAllowed,
+} from '../../consts/frequency-options';
 import {
   ComplianceFieldModel,
   ComplianceFieldTextModel,
   ComplianceOptionModel,
   ComplianceOptionTextModel,
+  FieldFrequencyUnit,
 } from '../../models/compliance-templates.models';
 import {complianceErrorText, requireAnswer} from '../../services/compliance-errors';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
@@ -117,6 +126,9 @@ export function fieldErrors(field: ComplianceFieldModel): string[] {
     }
     limits = {min: min !== null, max: max !== null};
   }
+  if (!isFrequencyAllowed(field.frequencyUnit, field.frequencyEvery)) {
+    errors.push(FREQUENCY_NOT_ALLOWED);
+  }
   const answers = field.fieldType === 'CheckBox'
     ? ['checked', 'unchecked']
     : field.options.map(o => o.key).filter((k): k is string => !!k);
@@ -170,6 +182,10 @@ export class ComplianceFieldEditorComponent {
   readonly fieldTypes = COMPLIANCE_FIELD_TYPES;
   readonly fieldTypeLabels = FIELD_TYPE_LABELS;
   readonly frequencyOptions = FREQUENCY_OPTIONS;
+  readonly customFrequencyUnits = CUSTOM_FREQUENCY_UNITS;
+
+  /** "Andet …" was chosen; it also shows by itself for a value outside the list. */
+  private customFrequencyChosen = false;
 
   get locked(): boolean {
     return this.readOnly || this.field.retired;
@@ -226,6 +242,31 @@ export class ComplianceFieldEditorComponent {
     const option = FREQUENCY_OPTIONS[index];
     this.field.frequencyUnit = option.unit;
     this.field.frequencyEvery = option.every;
+    this.customFrequencyChosen = false;
+  }
+
+  /** "Andet …": every N days, weeks or months. */
+  get showCustomFrequency(): boolean {
+    return this.customFrequencyChosen || isCustomFrequency(this.field.frequencyUnit, this.field.frequencyEvery);
+  }
+
+  /** The highest N for the chosen unit. */
+  get customFrequencyMax(): number {
+    return customFrequencyUnitOf(this.field.frequencyUnit)?.max ?? 1;
+  }
+
+  /** "Hver N. dag" makes the whole control daily, unless another field is shown more often. */
+  get showsEveryNDays(): boolean {
+    return this.field.frequencyUnit === FieldFrequencyUnit.Day;
+  }
+
+  /** Opens "Andet …" on the field's own unit and N; from a value of the list it starts at every day. */
+  openCustomFrequency(): void {
+    this.customFrequencyChosen = true;
+    if (!customFrequencyUnitOf(this.field.frequencyUnit)) {
+      this.field.frequencyUnit = CUSTOM_FREQUENCY_UNITS[0].unit;
+      this.field.frequencyEvery = 1;
+    }
   }
 
   /** A new field's type: values that belong to the old type only are dropped, and so are its conditions. */

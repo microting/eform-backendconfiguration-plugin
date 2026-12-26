@@ -82,6 +82,20 @@ public class FieldFrequencyDeployTests : FieldFrequencyTestBase
         }
     }
 
+    /// <summary>"Hver 14. dag" on the weekly task: due in week 1, left out in week 2, due again in week 3.</summary>
+    [Test]
+    public async Task Deploy_EveryNDays_LeavesOutFieldUntilNDaysHavePassed()
+    {
+        await CreateWeeklyTaskAsync(Tue(1), Tue(3));
+        await SetFrequencyAsync(Meter, FieldFrequencyUnit.Day, 14);
+
+        Assert.That(await CatchUpAsync(), Is.EqualTo(3));
+
+        Assert.That(await LeftOutAsync((await RoundAsync(Tue(1))).MicrotingSdkCaseId), Is.Empty);
+        Assert.That(await LeftOutAsync((await RoundAsync(Tue(2))).MicrotingSdkCaseId), Is.EqualTo(new[] { Meter }));
+        Assert.That(await LeftOutAsync((await RoundAsync(Tue(3))).MicrotingSdkCaseId), Is.Empty);
+    }
+
     [Test]
     public async Task Deploy_NoFrequencies_WritesNoCaseExcludedFieldRows()
     {

@@ -141,6 +141,36 @@
     </select>
   </div>
 
+  @if (showCustomFrequency) {
+    <div class="d-flex flex-wrap align-items-end gap-12" [id]="idPrefix + 'FrequencyCustom'">
+      <div class="field">
+        <label [for]="idPrefix + 'FrequencyEvery'">{{ 'Compliance module: Every' | translate }}</label>
+        <input type="number" min="1" step="1" [max]="customFrequencyMax" [id]="idPrefix + 'FrequencyEvery'"
+               [disabled]="locked" [(ngModel)]="field.frequencyEvery">
+      </div>
+      <div class="field">
+        <label [for]="idPrefix + 'FrequencyUnit'">{{ 'Compliance module: Interval' | translate }}</label>
+        <select [id]="idPrefix + 'FrequencyUnit'" [disabled]="locked" [(ngModel)]="field.frequencyUnit">
+          @for (unit of customFrequencyUnits; track unit.unit) {
+            <option [ngValue]="unit.unit">{{ unit.label | translate }}</option>
+          }
+        </select>
+      </div>
+    </div>
+  } @else if (!locked) {
+    <div>
+      <button type="button" class="btn-quiet" [id]="idPrefix + 'FrequencyOther'" (click)="openCustomFrequency()">
+        {{ 'Compliance module: Other …' | translate }}
+      </button>
+    </div>
+  }
+
+  @if (showsEveryNDays) {
+    <div class="alert alert--warning" role="status" [id]="idPrefix + 'FrequencyDailyWarning'">
+      {{ 'Compliance module: A field shown every N days makes the whole control daily' | translate }}
+    </div>
+  }
+
   @if (hasConditions) {
     <app-compliance-field-rules
       [rules]="field.rules"
