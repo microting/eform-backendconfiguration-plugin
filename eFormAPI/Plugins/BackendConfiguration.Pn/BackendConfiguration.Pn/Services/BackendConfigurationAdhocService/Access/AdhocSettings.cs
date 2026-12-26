@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using MySqlConnector;
 
 /// <summary>Per-tenant Adhoc switches. Read with safe defaults; never seeded.</summary>
 public static class AdhocSettings
@@ -184,27 +185,46 @@ public static class AdhocSettings
     /// <summary>
     /// Updates the setting's rows, or inserts one when none exists. The insert is one conditional statement:
     /// PluginConfigurationValues.Name has no unique index and a duplicate name breaks the plugin settings load.
+    /// <para>
+    /// Two writers inserting the same missing name at once (two pods starting) deadlock on the table's locks, and
+    /// MariaDB ends one insert with ER_AUTOINC_READ_FAILED (1467) or ER_LOCK_DEADLOCK (1213). The other writer's row
+    /// is then there, so the loser writes its value into that row instead of failing.
+    /// </para>
     /// </summary>
     private static async Task WriteValueAsync(BackendConfigurationPnDbContext db, string name, string value,
         CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var updated = await db.Database.ExecuteSqlRawAsync(
-            @"UPDATE `PluginConfigurationValues`
-              SET `Value` = {1}, `UpdatedAt` = {2}, `Version` = `Version` + 1, `WorkflowState` = {3}
-              WHERE `Name` = {0}", new object[] { name, value, now, Constants.WorkflowStates.Created }, ct);
-        if (updated > 0)
+        if (await UpdateValueAsync(db, name, value, now, ct) > 0)
         {
             return;
         }
 
-        await db.Database.ExecuteSqlRawAsync(
-            @"INSERT INTO `PluginConfigurationValues`
-                  (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
-              SELECT {0}, {1}, {2}, {2}, 1, {3}, 1, 0 FROM DUAL
-              WHERE NOT EXISTS (SELECT 1 FROM `PluginConfigurationValues` `existing` WHERE `existing`.`Name` = {0})",
-            new object[] { name, value, now, Constants.WorkflowStates.Created }, ct);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                @"INSERT INTO `PluginConfigurationValues`
+                      (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`, `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
+                  SELECT {0}, {1}, {2}, {2}, 1, {3}, 1, 0 FROM DUAL
+                  WHERE NOT EXISTS (SELECT 1 FROM `PluginConfigurationValues` `existing` WHERE `existing`.`Name` = {0})",
+                new object[] { name, value, now, Constants.WorkflowStates.Created }, ct);
+        }
+        catch (MySqlException e) when (e.ErrorCode is MySqlErrorCode.AutoIncrementReadFailed
+                                           or MySqlErrorCode.LockDeadlock)
+        {
+            if (await UpdateValueAsync(db, name, value, now, ct) == 0)
+            {
+                throw;
+            }
+        }
     }
+
+    private static Task<int> UpdateValueAsync(BackendConfigurationPnDbContext db, string name, string value,
+        DateTime now, CancellationToken ct) =>
+        db.Database.ExecuteSqlRawAsync(
+            @"UPDATE `PluginConfigurationValues`
+              SET `Value` = {1}, `UpdatedAt` = {2}, `Version` = `Version` + 1, `WorkflowState` = {3}
+              WHERE `Name` = {0}", new object[] { name, value, now, Constants.WorkflowStates.Created }, ct);
 
     private static async Task<string?> ReadValueAsync(BackendConfigurationPnDbContext db, string name,
         CancellationToken ct)

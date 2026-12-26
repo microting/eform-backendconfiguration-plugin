@@ -182,7 +182,10 @@ public class SharedCalendarLinkTests : SharedCalendarTestBase
 
         Assert.That(await FindAsync(code, today), Is.Not.Null);
         Assert.That(await FindAsync(code, today.AddDays(1)), Is.Null);
-        Assert.That(await FindAsync("x" + code[1..], today), Is.Null);
+        // A first character the code does not start with, in either case: "x" + code[1..] matched the code itself
+        // whenever it started with x or X (the column compares case-insensitively), about 1 run in 32.
+        var otherFirst = char.ToLowerInvariant(code[0]) == 'x' ? 'y' : 'x';
+        Assert.That(await FindAsync(otherFirst + code[1..], today), Is.Null);
         await RequestAsync((SharedCalendarService x) => x.WithdrawLinkAsync(PropertyId, CancellationToken.None));
         Assert.That(await FindAsync(code, today), Is.Null);
     }
