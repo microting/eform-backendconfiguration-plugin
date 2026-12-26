@@ -18,9 +18,6 @@ public class AreaTypeRulesTests
     [TestCase("Farestald", "farestald")]
     [TestCase(" Fare-Stald ", "farestald")]
     [TestCase("FARE\tSTALD", "farestald")]
-    [TestCase("fare_stald", "farestald")]
-    [TestCase("Fare.Stald", "farestald")]
-    [TestCase("Fare - _ . stald", "farestald")]
     public void NameKey_Cases(string name, string expected)
     {
         Assert.That(AreaTypeRules.NameKey(name), Is.EqualTo(expected));

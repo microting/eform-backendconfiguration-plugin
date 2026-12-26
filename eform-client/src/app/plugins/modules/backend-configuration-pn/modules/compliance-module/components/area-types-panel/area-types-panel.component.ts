@@ -1,7 +1,7 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {FormsModule} from '@angular/forms';
-import {TranslatePipe, TranslateService} from '@ngx-translate/core';
+import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, finalize} from 'rxjs';
 import {OperationResult} from 'src/app/common/models';
 import {LOCATION_MODULE_NAME_KEYS} from '../../../tail-bite/shared/tail-bite-tree';
@@ -10,9 +10,6 @@ import {
   AREA_TYPE_PALETTE,
   AreaTypeModel,
   AreaTypeUpdateModel,
-  AreaTypeUsageModel,
-  newTypeColor,
-  newTypeDefaults,
 } from '../../models/compliance-area-types.models';
 import {LocationModule, PropertyLocationKind} from '../../models/compliance-locations.models';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
@@ -27,8 +24,6 @@ const KINDS = [PropertyLocationKind.Stable, PropertyLocationKind.Room, PropertyL
 export interface AreaTypeSection {
   kind: PropertyLocationKind;
   modules: LocationModule[];
-  /** "Standard for nye": what a new type of the kind starts with. */
-  newDefaults: LocationModule[];
   /** Only a stable type carries an eBoard colour. */
   hasColor: boolean;
   types: AreaTypeModel[];
@@ -71,7 +66,6 @@ function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
 })
 export class ComplianceAreaTypesPanelComponent implements OnInit {
   private service = inject(ComplianceAreaTypesService);
-  private translate = inject(TranslateService);
 
   readonly palette = AREA_TYPE_PALETTE;
   readonly kindLabels = LOCATION_KIND_LABELS;
@@ -80,14 +74,10 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   readonly selectedColorRing = '0 0 0 2px #fff, 0 0 0 4px #1c1b1f';
 
   sections: AreaTypeSection[] = KINDS.map(kind => ({
-    kind, modules: AREA_TYPE_DEFAULT_MODULES[kind], newDefaults: newTypeDefaults(kind),
-    hasColor: kind === PropertyLocationKind.Stable, types: [],
+    kind, modules: AREA_TYPE_DEFAULT_MODULES[kind], hasColor: kind === PropertyLocationKind.Stable, types: [],
   }));
   closed: AreaTypeModel[] = [];
   showClosed = false;
-  /** "n navne · Bruges på n ejendomme"; null until read, and while it cannot be read (the line is left out). */
-  usage: AreaTypeUsageModel | null = null;
-  private usageReads = 0;
   /** The add row's name, per kind. */
   newNames: Record<number, string> = Object.fromEntries(KINDS.map(kind => [kind, '']));
   /**
@@ -121,30 +111,9 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
           types: types.filter(t => t.kind === section.kind && !t.closedAt).sort(byOrder),
         }));
         this.closed = types.filter(t => !!t.closedAt).sort((a, b) => a.kind - b.kind || byOrder(a, b));
-        this.readUsage();
       },
       error: e => this.showError(e),
     });
-  }
-
-  /** The line above the list follows every read of it. A failure only hides the line: the list is what matters. */
-  private readUsage(): void {
-    // Only the latest read may set the line: an older answer arriving last would show stale numbers.
-    const read = ++this.usageReads;
-    const show = (usage: AreaTypeUsageModel | null) => {
-      if (read === this.usageReads) {
-        this.usage = usage;
-      }
-    };
-    this.service.usage().pipe(requireAnswer()).subscribe({
-      next: result => show(result?.success ? result.model : null),
-      error: () => show(null),
-    });
-  }
-
-  /** "Compliance, Halebid": the section's "Standard for nye", in the user's language. */
-  newDefaultNames(section: AreaTypeSection): string {
-    return section.newDefaults.map(m => this.translate.instant(this.moduleNameKeys[m])).join(', ');
   }
 
   // ------------------------------------------------------------------ changes
@@ -183,12 +152,10 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
     if (!name) {
       return;
     }
-    // A new type starts with its kind's "Standard for nye" and, as a stable, the first colour no type has; both can
-    // be changed on its row. Worked out when it is sent, so a type added just before counts.
-    this.run(`create:${kind}:${name}`, () => this.service.create({
-      name, kind, modules: newTypeDefaults(kind),
-      color: newTypeColor(kind, [...this.sections.flatMap(s => s.types), ...this.closed]),
-    }), {done: () => this.newNames[kind] = ''});
+    // A new type starts in Compliance only and without a colour; both are set on its row.
+    this.run(`create:${kind}:${name}`,
+      () => this.service.create({name, kind, color: null, modules: [LocationModule.Compliance]}),
+      {done: () => this.newNames[kind] = ''});
   }
 
   close(type: AreaTypeModel): void {

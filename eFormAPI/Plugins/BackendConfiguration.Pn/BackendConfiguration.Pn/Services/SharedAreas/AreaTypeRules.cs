@@ -37,12 +37,9 @@ public static class AreaTypeRules
     public static IReadOnlyList<LocationModule> OfferedDefaults { get; } =
         [LocationModule.Compliance, LocationModule.TailBite];
 
-    /// <summary>
-    /// "Fare stald", "Fare-Stald ", "fare_stald", "Fare.stald" and "FARESTALD" are one type: lowercase, without white
-    /// space, dashes, underscores and full stops (Skallen's key).
-    /// </summary>
+    /// <summary>"Fare stald", "Fare-Stald " and "FARESTALD" are one type: lowercase, without white space and dashes.</summary>
     public static string NameKey(string name) =>
-        string.Concat(name.ToLowerInvariant().Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '_' or '.')));
+        string.Concat(name.ToLowerInvariant().Where(c => !char.IsWhiteSpace(c) && c != '-'));
 
     /// <summary>Null or empty is no colour; a palette colour in any case is its lowercase form; anything else is refused.</summary>
     public static string? NormaliseColor(string? color)

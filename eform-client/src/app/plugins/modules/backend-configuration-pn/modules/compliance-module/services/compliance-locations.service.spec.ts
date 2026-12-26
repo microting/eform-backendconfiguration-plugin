@@ -47,10 +47,4 @@ describe('ComplianceLocationsService', () => {
     service.setModules(5, [LocationModule.Compliance, LocationModule.TailBite]).subscribe();
     expect(api.put).toHaveBeenCalledWith(`${root}/shared-locations/5/modules`, {modules: [1, 2]});
   });
-
-  it('setModuleOnMany PUTs the body to compliance-module/properties/11/shared-locations/modules', () => {
-    const body = {locationIds: [5, 6], module: LocationModule.TailBite, enabled: false};
-    service.setModuleOnMany(11, body).subscribe();
-    expect(api.put).toHaveBeenCalledWith(`${root}/properties/11/shared-locations/modules`, body);
-  });
 });
