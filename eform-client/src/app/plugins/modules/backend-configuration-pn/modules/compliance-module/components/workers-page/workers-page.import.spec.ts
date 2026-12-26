@@ -1,0 +1,140 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {Router} from '@angular/router';
+import {MatDialog} from '@angular/material/dialog';
+import {MatTooltip} from '@angular/material/tooltip';
+import {TranslateModule, TranslateService} from '@ngx-translate/core';
+import {of} from 'rxjs';
+import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
+import {da} from '../../../../i18n/da';
+import {detectChanges} from '../../../../testing/detect-changes';
+import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
+import {WorkerListModel, WorkerListRow} from '../../models/compliance-workers.models';
+import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
+import {ComplianceWorkersService} from '../../services/compliance-workers.service';
+import {ComplianceWorkerImportDialogComponent} from './import/import-dialog.component';
+import {ComplianceWorkersPageComponent} from './workers-page.component';
+
+const ACTIVE: WorkerListRow = {
+  siteId: 42, firstName: 'Mette', lastName: 'Lund', initials: 'MLU', employeeNo: '1021', roleId: 2,
+  roleName: 'Medarbejder', phone: '12345678', email: '', timeRegistrationEnabled: true,
+  tags: [{id: 7, name: 'Stald'}, {id: 8, name: 'Mark'}, {id: 9, name: 'Kontor'}],
+  properties: [{id: 3, name: 'Hedegård', city: 'Grindsted'}, {id: 4, name: 'Bakkegård', city: 'Grindsted'},
+    {id: 5, name: 'Skovly', city: 'Vejen'}],
+  functionsOn: 4, functionsTotal: 6, languageCode: 'da', hireDate: '2026-03-15', hireDateMissing: false,
+  referencePeriodMonths: 4,
+};
+const LEGACY: WorkerListRow = {
+  ...ACTIVE, siteId: 43, firstName: 'Ivan', lastName: 'Petrenko', initials: null, employeeNo: '', roleId: null,
+  roleName: null, tags: [], properties: [{id: 3, name: 'Hedegård', city: null}], languageCode: 'uk-UA',
+  hireDate: null, hireDateMissing: true, referencePeriodMonths: null,
+};
+const RESIGNED: WorkerListRow = {
+  ...ACTIVE, siteId: 44, firstName: 'Lars', lastName: 'Bjerg', initials: 'LBJ', tags: [], resignedAt: '2026-11-30',
+  resignReason: 3, resignReasonText: null,
+};
+
+/** N6: "Importér medarbejdere" opens the import, and the workers it created are marked "Importeret". */
+describe('ComplianceWorkersPageComponent import', () => {
+  let fixture: ComponentFixture<ComplianceWorkersPageComponent>;
+  let service: Record<string, ReturnType<typeof vi.fn>>;
+  let dialog: {open: ReturnType<typeof vi.fn>};
+  let dialogResults: unknown[];
+
+  function listModel(tab: string): WorkerListModel {
+    return {rows: structuredClone(tab === 'resigned' ? [RESIGNED] : [ACTIVE, LEGACY]), activeCount: 2, resignedCount: 1};
+  }
+
+  beforeEach(() => {
+    dialogResults = [];
+    service = {
+      list: vi.fn((request: {tab: string}) => of({success: true, message: '', model: listModel(request.tab)})),
+      roles: vi.fn(() => of({success: true, message: '', model: [
+        {id: 2, key: 'employee', name: 'Medarbejder', sortOrder: 2, isLeader: false},
+        {id: 1, key: 'leader', name: 'Leder', sortOrder: 1, isLeader: true},
+      ]})),
+    };
+    dialog = {open: vi.fn(() => ({afterClosed: () => of(dialogResults.shift())}))};
+    TestBed.configureTestingModule({
+      imports: [ComplianceWorkersPageComponent, TranslateModule.forRoot()],
+      providers: [
+        {provide: ComplianceWorkersService, useValue: service},
+        {provide: BackendConfigurationPnPropertiesService, useValue: {
+          getAllPropertiesDictionary: vi.fn(() => of({success: true, message: '', model: [{id: 3, name: 'Hedegård'}]})),
+        }},
+        {provide: ComplianceWorkerGroupsService, useValue: {
+          ensureMiljoeteam: vi.fn(() => of({success: true, message: '', model: {
+            state: 'ok', tagId: 1, name: 'Miljøteam', propertyCount: 1, without: [],
+          }})),
+          list: vi.fn(() => of({success: true, message: '', model: {groups: [{
+            tagId: 7, name: 'Stald', description: null, kind: 'normal', locked: false, members: [], openTasks: [],
+          }]}})),
+        }},
+        {provide: AppSettingsStateService, useValue: {
+          getLanguages: vi.fn(() => of({success: true, message: '', model: {languages: [
+            {id: 1, name: 'Danish', languageCode: 'da', isActive: true},
+            {id: 2, name: 'English', languageCode: 'en-US', isActive: false},
+          ]}})),
+        }},
+        {provide: MatDialog, useValue: dialog},
+        {provide: Router, useValue: {navigate: vi.fn()}},
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('da', da);
+    translate.use('da');
+    vi.spyOn(MatTooltip.prototype, 'show').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
+    vi.restoreAllMocks();
+  });
+
+  async function render(): Promise<void> {
+    fixture = TestBed.createComponent(ComplianceWorkersPageComponent);
+    await settle();
+  }
+
+  async function settle(): Promise<void> {
+    detectChanges(fixture);
+    await fixture.whenStable();
+    detectChanges(fixture);
+  }
+
+  const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
+  const text = (selector: string) => q(selector)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+
+  async function click(selector: string): Promise<void> {
+    q<HTMLElement>(selector)!.click();
+    await settle();
+  }
+
+  it('"Importér medarbejdere" opens the import; after "Luk" the list reloads and the imported row is marked', async () => {
+    await render();
+    expect(text('#complianceWorkersImport')).toBe('upload_fileImportér medarbejdere');
+    expect(q('.complianceWorkerImported')).toBeNull();
+    const loads = service.list.mock.calls.length;
+    dialogResults.push({importedSiteIds: [43]});
+
+    await click('#complianceWorkersImport');
+
+    expect(dialog.open).toHaveBeenCalledWith(ComplianceWorkerImportDialogComponent, expect.anything());
+    expect(service.list.mock.calls.length).toBe(loads + 1);
+    const marked = Array.from(fixture.nativeElement.querySelectorAll('.complianceWorkerImported')) as HTMLElement[];
+    expect(marked).toHaveLength(1);
+    expect(marked[0].closest('tr')!.getAttribute('data-site-id')).toBe('43');
+    expect(marked[0].textContent!.trim()).toBe('Importeret');
+  });
+
+  it('a cancelled import changes nothing', async () => {
+    await render();
+    const loads = service.list.mock.calls.length;
+    dialogResults.push(undefined);
+
+    await click('#complianceWorkersImport');
+
+    expect(service.list.mock.calls.length).toBe(loads);
+    expect(q('.complianceWorkerImported')).toBeNull();
+  });
+});
