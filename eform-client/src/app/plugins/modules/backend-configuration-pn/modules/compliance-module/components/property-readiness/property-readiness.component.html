@@ -1,0 +1,30 @@
+@let title = 'Compliance readiness: Ready for operation: {{n}} of {{m}}' | translate: {n: readiness().readyCount, m: readiness().readyTotal};
+<div class="list-item d-flex flex-column gap-12 mb-3 p-3" id="compliancePropertyReadinessBox">
+  <button type="button" class="status-plain-button d-flex align-items-center gap-12" id="compliancePropertyReadinessToggle"
+          [attr.aria-expanded]="open" (click)="open = !open">
+    <mat-icon fontSet="material-symbols-outlined">{{ ready ? 'task_alt' : 'checklist' }}</mat-icon>
+    <b id="compliancePropertyReadinessTitle">{{ title }}</b>
+    <progress [max]="readiness().readyTotal" [value]="readiness().readyCount" id="compliancePropertyReadinessBar"
+              [attr.aria-label]="title"></progress>
+    <mat-icon fontSet="material-symbols-outlined">{{ open ? 'expand_less' : 'expand_more' }}</mat-icon>
+  </button>
+  @if (open) {
+    <div class="d-flex flex-column gap-12" id="compliancePropertyReadinessItems">
+      @for (item of readiness().items; track item.key) {
+        <div class="d-flex align-items-center gap-12 compliancePropertyReadinessItem" [attr.data-key]="item.key"
+             [attr.data-ok]="item.ok">
+          <mat-icon fontSet="material-symbols-outlined" [class.helper-text]="!item.ok">
+            {{ item.ok ? 'check_circle' : 'radio_button_unchecked' }}
+          </mat-icon>
+          <span class="compliancePropertyReadinessLabel">{{ itemKeys[item.key].label | translate }}</span>
+          @if (!item.ok) {
+            <button type="button" class="btn-secondary ml-auto" [id]="'compliancePropertyReadinessAction-' + item.key"
+                    (click)="act.emit(item.key)">
+              {{ itemKeys[item.key].action | translate }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

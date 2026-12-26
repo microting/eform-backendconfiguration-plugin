@@ -22,8 +22,12 @@
   <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
 </mat-card>
 
-<!-- Kept for "Klar til drift: n af 6" (N5); empty until then. -->
-<div id="compliancePropertyCardReadiness"></div>
+<!-- "Klar til drift" (N5); empty until it is read. -->
+<div id="compliancePropertyCardReadiness">
+  @if (readiness) {
+    <app-compliance-property-readiness [readiness]="readiness" (act)="onReadinessAction($event)"></app-compliance-property-readiness>
+  }
+</div>
 
 @if (cardFailed) {
   <div class="alert alert--error mb-3" role="alert" id="compliancePropertyCardError">

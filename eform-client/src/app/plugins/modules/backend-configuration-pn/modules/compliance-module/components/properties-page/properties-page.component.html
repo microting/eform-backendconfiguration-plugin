@@ -60,6 +60,17 @@
             <a class="compliancePropertyName" [id]="'compliancePropertyName-' + i" href="" (click)="$event.preventDefault(); openCard(row)">
               <b>{{ row.name }}</b>
             </a>
+            @if (row.readyTotal) {
+              @let ready = row.readyCount === row.readyTotal;
+              <span class="badge ml-1 compliancePropertyReady" [class.badge-success]="ready" [class.badge-warning]="!ready"
+                    [id]="'compliancePropertyReady-' + i">
+                @if (ready) {
+                  {{ 'Compliance readiness: Ready' | translate }}
+                } @else {
+                  {{ 'Compliance readiness: {{n}} of {{m}}' | translate: {n: row.readyCount, m: row.readyTotal} }}
+                }
+              </span>
+            }
             @if (addressUnder(row); as address) {
               <div class="helper-text compliancePropertyAddress">{{ address }}</div>
             }

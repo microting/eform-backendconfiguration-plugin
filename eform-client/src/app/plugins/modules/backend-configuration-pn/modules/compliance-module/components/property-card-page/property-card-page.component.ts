@@ -15,19 +15,27 @@ import {
   REOPEN_BLOCK_KEYS,
   propertyAddressLine,
 } from '../../models/compliance-property-card.models';
+import {PropertyReadinessKey, PropertyReadinessModel} from '../../models/compliance-property-readiness.models';
 import {WorkerListRow} from '../../models/compliance-workers.models';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
 import {complianceErrorText, requireAnswer, requireSuccess} from '../../services/compliance-errors';
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
 import {CompliancePropertyCardService} from '../../services/compliance-property-card.service';
+import {CompliancePropertyReadinessService} from '../../services/compliance-property-readiness.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {LOCATION_KIND_LABELS, LocationRow, flattenLocations} from '../locations-tree/locations-tree.component';
+import {
+  ComplianceMiljoeteamAssignDialogComponent,
+  MiljoeteamAssignDialogData,
+} from '../miljoeteam-banner/assign-dialog/assign-dialog.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {
   CompliancePropertyDialogComponent,
   PropertyDialogData,
   PropertyDialogResult,
 } from '../properties-page/property-dialog/property-dialog.component';
+import {PROPERTY_SETUP_URL} from '../properties-page/properties-page.component';
+import {CompliancePropertyReadinessComponent} from '../property-readiness/property-readiness.component';
 
 /** The card's tabs, as `?tab=` names them. */
 export type PropertyCardTab = 'areas' | 'workers' | 'controls' | 'master-data';
@@ -74,11 +82,12 @@ export function closedRows(areas: PropertyCardClosedAreaModel[]): ClosedRow[] {
  * "Compliance (ny)" › "Ejendomme" › ‹navn› (R6): one property's existing data in four tabs. "Stalde og områder" shows
  * the open areas ("Områder"'s tree) with "+ / − ‹modul›" on the ticked ones, "Afslut" per area, and "Afsluttede (n)"
  * with "Genåbn" (R3). Areas are not added here. "Medarbejdere", "Kontroller" and "Stamdata" are read-only. The tab is
- * `?tab=`, written back on a change. The slot `#compliancePropertyCardReadiness` is kept for "Klar til drift" (N5).
+ * `?tab=`, written back on a change. The slot `#compliancePropertyCardReadiness` holds "Klar til drift" (N5) once it
+ * is read; it is read again after every save on the card.
  */
 @Component({
   selector: 'app-compliance-property-card-page',
-  imports: [DatePipe, MatCard, TranslatePipe, ComplianceModuleTabsComponent],
+  imports: [DatePipe, MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePropertyReadinessComponent],
   providers: [ComplianceAreaTypesService],
   templateUrl: './property-card-page.component.html',
 })
@@ -89,6 +98,7 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   private locationsService = inject(ComplianceLocationsService);
   private areaTypesService = inject(ComplianceAreaTypesService);
   private workersService = inject(ComplianceWorkersService);
+  private readinessService = inject(CompliancePropertyReadinessService);
   private dialog = inject(MatDialog);
 
   readonly tabs = PROPERTY_CARD_TABS;
@@ -122,24 +132,31 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   workers: WorkerListRow[] = [];
   workersLoaded = false;
   controls: PropertyCardControlsModel | null = null;
+  /** "Klar til drift"; null until read (or when the read fails), and then the slot stays empty. */
+  readiness: PropertyReadinessModel | null = null;
 
   ngOnInit(): void {
     this.propertyId = Number(this.route.snapshot.paramMap.get('id'));
     this.tab = propertyCardTab(this.route.snapshot.queryParamMap.get('tab'));
     this.reloadCard();
+    this.reloadReadiness();
     this.areaTypesService.list().subscribe({
       next: result => this.areaTypes = new Map((result?.success ? result.model ?? [] : []).map(t => [t.id, t])),
     });
     this.reloadAreas();
+    this.reloadWorkers();
+    this.cardService.controls(this.propertyId).subscribe({
+      next: result => this.controls = result?.success ? result.model : null,
+    });
+  }
+
+  private reloadWorkers(): void {
     this.workersService.list({tab: 'active', propertyId: this.propertyId}).subscribe({
       next: result => {
         this.workers = result?.success ? result.model?.rows ?? [] : [];
         this.workersLoaded = true;
       },
       error: () => this.workersLoaded = true,
-    });
-    this.cardService.controls(this.propertyId).subscribe({
-      next: result => this.controls = result?.success ? result.model : null,
     });
   }
 
@@ -151,6 +168,53 @@ export class CompliancePropertyCardPageComponent implements OnInit {
       },
       error: () => this.cardFailed = true,
     });
+  }
+
+  private reloadReadiness(): void {
+    this.readinessService.get(this.propertyId).subscribe({
+      next: result => this.readiness = result?.success ? result.model : null,
+      error: () => this.readiness = null,
+    });
+  }
+
+  /** A missing item's button: where Skallen sends it (spec 2026-12-26-compliance-n5-readiness-design.md). */
+  onReadinessAction(key: PropertyReadinessKey): void {
+    switch (key) {
+      case 'masterData':
+        this.editMasterData();
+        break;
+      case 'areas':
+        this.router.navigate([PROPERTY_SETUP_URL]);
+        break;
+      case 'workers':
+        this.selectTab('workers');
+        break;
+      case 'miljoeteam':
+        this.assignMiljoeteam();
+        break;
+      case 'controls':
+        this.router.navigate([`${COMPLIANCE_MODULE_URL}/program`]);
+        break;
+    }
+  }
+
+  /** R11's "Tildel Miljøteam på ‹ejendom›" while Miljøteam is ok, else Grupper (which sets Miljøteam up). */
+  private assignMiljoeteam(): void {
+    const tagId = this.readiness?.miljoeteamTagId;
+    const card = this.card;
+    if (tagId == null || !card) {
+      this.router.navigate([`${COMPLIANCE_MODULE_URL}/worker-groups`]);
+      return;
+    }
+    const data: MiljoeteamAssignDialogData = {property: {id: card.id, name: card.name, city: card.city}, tagId};
+    this.dialog.open<ComplianceMiljoeteamAssignDialogComponent, MiljoeteamAssignDialogData, string>(
+      ComplianceMiljoeteamAssignDialogComponent, {data, minWidth: 560, maxWidth: '95vw'})
+      .afterClosed().subscribe(result => {
+        if (result) {
+          this.reloadReadiness();
+          this.reloadWorkers();
+        }
+      });
   }
 
   /** "Redigér stamdata": R7's dialog on this property; a save reads the header and "Stamdata" again. */
@@ -166,6 +230,7 @@ export class CompliancePropertyCardPageComponent implements OnInit {
       .afterClosed().subscribe(result => {
         if (result) {
           this.reloadCard();
+          this.reloadReadiness();
         }
       });
   }
@@ -282,7 +347,7 @@ export class CompliancePropertyCardPageComponent implements OnInit {
     this.cardService.close(row.location.id, closeControls)
       .pipe(requireSuccess(), finalize(() => this.saving = false))
       .subscribe({
-        next: () => this.reloadAreas(),
+        next: () => this.afterAreaSave(),
         error: e => {
           if (closeControls) {
             this.onWriteError(e);
@@ -310,9 +375,15 @@ export class CompliancePropertyCardPageComponent implements OnInit {
     this.clearMessages();
     this.saving = true;
     this.cardService.reopen(area.id).pipe(requireSuccess(), finalize(() => this.saving = false)).subscribe({
-      next: () => this.reloadAreas(),
+      next: () => this.afterAreaSave(),
       error: e => this.onWriteError(e),
     });
+  }
+
+  /** "Afslut" or "Genåbn" went through: the areas and "Stalde og områder" of "Klar til drift" may have changed. */
+  private afterAreaSave(): void {
+    this.reloadAreas();
+    this.reloadReadiness();
   }
 
   /** A refused or failed write: its reason, and the areas read again (they may have changed). */
