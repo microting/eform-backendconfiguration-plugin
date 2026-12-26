@@ -6,6 +6,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
+import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {
   Observable, Subject, Subscription, catchError, debounceTime, forkJoin, map, of, switchMap,
@@ -29,7 +30,7 @@ import {
 } from '../../models/compliance-workers.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceWorkerResignDialogComponent, WorkerResignDialogData} from './resign-dialog/resign-dialog.component';
 import {ComplianceWorkerPhotoComponent} from './worker-photo/worker-photo.component';
 import {
@@ -71,6 +72,7 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   private tagsService = inject(BackendConfigurationPnWorkerTagsService);
   private appSettings = inject(AppSettingsStateService);
   private dialog = inject(MatDialog);
+  private router = inject(Router);
 
   readonly fullName = workerFullName;
   readonly hireMonth = hireMonthText;
@@ -181,6 +183,11 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   /** "Sprog": the language's name, else its code. */
   languageName(code: string): string {
     return this.languages.find(l => l.languageCode === code)?.name ?? code;
+  }
+
+  /** "Grupper" (R11), until the module tab is decided. */
+  openGroups(): void {
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/worker-groups`]);
   }
 
   openCreate(): void {

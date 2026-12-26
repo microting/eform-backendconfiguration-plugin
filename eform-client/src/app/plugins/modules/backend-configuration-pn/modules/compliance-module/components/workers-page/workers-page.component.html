@@ -5,7 +5,10 @@
       <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
       <span id="complianceWorkersTitle">{{ 'Compliance workers: Workers' | translate }}</span>
     </h2>
-    <button type="button" class="btn-primary ml-auto" id="complianceWorkersCreate" (click)="openCreate()">
+    <button type="button" class="btn-cancel ml-auto" id="complianceWorkersGroupsLink" (click)="openGroups()">
+      {{ 'Compliance groups: Groups' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceWorkersCreate" (click)="openCreate()">
       {{ 'Compliance workers: Create worker' | translate }}
     </button>
   </div>

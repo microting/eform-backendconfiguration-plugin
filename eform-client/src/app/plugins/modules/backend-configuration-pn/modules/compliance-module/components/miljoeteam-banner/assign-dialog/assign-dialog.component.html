@@ -1,0 +1,60 @@
+<h3 mat-dialog-title id="complianceMiljoeteamAssignTitle">
+  {{ 'Compliance groups: Assign Miljøteam on {{property}}' | translate: {property: data.property.name} }}
+</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceMiljoeteamAssignDialog">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceMiljoeteamAssignError">{{ error | translate }}</div>
+    }
+    <b class="body-text">
+      {{ 'Compliance groups: Workers with access to the property ({{count}})' | translate: {count: withAccess.length} }}
+    </b>
+    <ul class="mb-0" id="complianceMiljoeteamAssignWithAccess" style="list-style: none; padding-left: 0">
+      @for (worker of withAccess; track worker.siteId) {
+        <li class="body-text d-flex align-items-center gap-12">
+          <input type="checkbox" [id]="'complianceMiljoeteamAssignWorker-' + worker.siteId"
+                 [checked]="chosen.has(worker.siteId)" (change)="toggle(worker.siteId, $any($event.target).checked)">
+          <label [for]="'complianceMiljoeteamAssignWorker-' + worker.siteId">{{ fullName(worker) }}</label>
+        </li>
+      } @empty {
+        @if (loaded) {
+          <li class="helper-text" id="complianceMiljoeteamAssignNoAccess">
+            {{ 'Compliance groups: Nobody has access to the property yet. Choose among the others below.' | translate }}
+          </li>
+        }
+      }
+    </ul>
+    <b class="body-text">{{ 'Compliance groups: Choose among all other workers (they get access to the property)' | translate }}</b>
+    <div class="field">
+      <label for="complianceMiljoeteamAssignSearch">{{ 'Search' | translate }}</label>
+      <input type="search" id="complianceMiljoeteamAssignSearch" style="width: 250px"
+             [placeholder]="'Compliance groups: Search name' | translate" [(ngModel)]="search">
+    </div>
+    <ul class="mb-0" id="complianceMiljoeteamAssignOthers" style="list-style: none; padding-left: 0; max-height: 240px; overflow: auto">
+      @for (worker of filteredOthers; track worker.siteId) {
+        <li class="body-text d-flex align-items-center gap-12">
+          <input type="checkbox" [id]="'complianceMiljoeteamAssignWorker-' + worker.siteId"
+                 [checked]="chosen.has(worker.siteId)" (change)="toggle(worker.siteId, $any($event.target).checked)">
+          <label [for]="'complianceMiljoeteamAssignWorker-' + worker.siteId">{{ fullName(worker) }}</label>
+        </li>
+      } @empty {
+        @if (loaded) {
+          <li class="helper-text">{{ 'Compliance groups: No match.' | translate }}</li>
+        }
+      }
+    </ul>
+    @if (noneChosen) {
+      <div class="alert alert--error" role="alert" id="complianceMiljoeteamAssignNoneChosen">
+        {{ 'Compliance groups: Choose at least one worker.' | translate }}
+      </div>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceMiljoeteamAssignCancel" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceMiljoeteamAssignSave" [disabled]="saving" (click)="assign()">
+    {{ 'Compliance groups: Assign' | translate }}
+  </button>
+</div>
