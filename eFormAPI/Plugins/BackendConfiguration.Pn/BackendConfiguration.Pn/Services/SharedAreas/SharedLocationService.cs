@@ -43,6 +43,10 @@ public sealed class SharedLocationService(
     private const string Removed = Constants.WorkflowStates.Removed;
     private readonly SharedAreaWriter writer = new(db, tailBiteLock);
     private readonly IChemicalAreaGuard chemicals = chemicalsGuard ?? new ChemicalAreaGuard(db);
+
+    /// <summary>Who writes, for the Kemi details rows; 0 when no user is known (as the history's system events).</summary>
+    private int CallerUserId => userService?.UserId ?? 0;
+
     private const int SortStep = 1024;
     private const int MaxNameLength = 250;
 
@@ -481,7 +485,7 @@ public sealed class SharedLocationService(
 
             if (removing.Contains(LocationModule.Chemicals))
             {
-                await ChemicalPlaces.RemoveAsync(db, area.Id, ct).ConfigureAwait(false);
+                await ChemicalPlaces.RemoveAsync(db, area.Id, CallerUserId, ct).ConfigureAwait(false);
             }
         }
 
@@ -540,7 +544,7 @@ public sealed class SharedLocationService(
 
             await RequireNoChemicalsAsync(now, ct).ConfigureAwait(false);
             await tailBite.PrepareDeleteAsync(propertyId, now, ct).ConfigureAwait(false);
-            await chemicals.PrepareDeleteAsync(now, ct).ConfigureAwait(false);
+            await chemicals.PrepareDeleteAsync(now, CallerUserId, ct).ConfigureAwait(false);
             await SharedAreaStore.SoftDeleteAsync(db, now, module: null, ct).ConfigureAwait(false);
             return true;
         }, ct).ConfigureAwait(false);
@@ -856,7 +860,7 @@ public sealed class SharedLocationService(
 
         if (modules.Contains(LocationModule.Chemicals))
         {
-            await ChemicalPlaces.AddAsync(db, areaId, ct).ConfigureAwait(false);
+            await ChemicalPlaces.AddAsync(db, areaId, CallerUserId, ct).ConfigureAwait(false);
         }
 
         if (modules.Contains(LocationModule.TailBite))

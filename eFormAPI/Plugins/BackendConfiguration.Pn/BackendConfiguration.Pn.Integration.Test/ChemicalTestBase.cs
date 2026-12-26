@@ -164,7 +164,7 @@ public abstract class ChemicalTestBase : TestBaseSetup
             await SharedAreaStore.AddModuleAsync(db, area.Id, module);
         }
 
-        var detail = await ChemicalPlaces.AddAsync(db, area.Id);
+        var detail = await ChemicalPlaces.AddAsync(db, area.Id, TestUserId);
         detail.Description = string.Empty;
         detail.SortOrder = sortOrder;
         await detail.Update(db);

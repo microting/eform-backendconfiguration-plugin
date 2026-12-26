@@ -259,13 +259,30 @@ public class ChemicalHistoryService(
             PropertyId = propertyOfArea[areaId],
         };
 
+        // "Oprettet" names the place as it was then: the path with the area's name at that instant (a later rename is
+        // its own event).
+        var areaVersionsById = areaVersions.ToLookup(v => v.PropertyLocationId);
+        string PathAt(int areaId, DateTime at)
+        {
+            var path = LocationPath(areaId);
+            var versions = areaVersionsById[areaId];
+            var then = versions.LastOrDefault(v => v.UpdatedAt <= at)?.Name;
+            var now = versions.LastOrDefault()?.Name;
+            if (then is null || now is null || then == now || !path.EndsWith(now, StringComparison.Ordinal))
+            {
+                return path;
+            }
+
+            return path[..^now.Length] + then;
+        }
+
         foreach (var versions in detailVersions.GroupBy(v => v.ChemicalPlaceDetailId))
         {
             var first = versions.First();
             if (InPeriod(first.UpdatedAt))
             {
                 events.Add(ForLocation(first.PropertyLocationId, first.UpdatedAt!.Value, first.UpdatedByUserId,
-                    ChemicalHistoryActionEnum.LocationCreated) with { NewValue = LocationPath(first.PropertyLocationId) });
+                    ChemicalHistoryActionEnum.LocationCreated) with { NewValue = PathAt(first.PropertyLocationId, first.UpdatedAt!.Value) });
             }
 
             foreach (var (previous, current) in Pairs(versions))
@@ -281,7 +298,10 @@ public class ChemicalHistoryService(
                 // A revived details row (Kemi ticked again) is the place created again.
                 if (previous.WorkflowState == Removed && current.WorkflowState != Removed)
                 {
-                    events.Add(For(ChemicalHistoryActionEnum.LocationCreated) with { NewValue = LocationPath(current.PropertyLocationId) });
+                    events.Add(For(ChemicalHistoryActionEnum.LocationCreated) with
+                    {
+                        NewValue = PathAt(current.PropertyLocationId, current.UpdatedAt!.Value),
+                    });
                 }
 
                 if (previous.WorkflowState != Removed && current.WorkflowState == Removed)

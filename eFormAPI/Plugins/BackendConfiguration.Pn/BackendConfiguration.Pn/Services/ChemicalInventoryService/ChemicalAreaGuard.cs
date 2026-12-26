@@ -17,7 +17,7 @@ public interface IChemicalAreaGuard
     Task<bool> InUseAsync(IReadOnlyCollection<int> areaIds, CancellationToken ct = default);
 
     /// <summary>Before the stored <paramref name="subtree"/> is deleted: removes the Kemi details rows of its areas.</summary>
-    Task PrepareDeleteAsync(IReadOnlyCollection<int> subtree, CancellationToken ct = default);
+    Task PrepareDeleteAsync(IReadOnlyCollection<int> subtree, int userId, CancellationToken ct = default);
 }
 
 public sealed class ChemicalAreaGuard(BackendConfigurationPnDbContext db) : IChemicalAreaGuard
@@ -36,11 +36,11 @@ public sealed class ChemicalAreaGuard(BackendConfigurationPnDbContext db) : IChe
                                                    && p.WorkflowState != Removed, ct);
     }
 
-    public async Task PrepareDeleteAsync(IReadOnlyCollection<int> subtree, CancellationToken ct = default)
+    public async Task PrepareDeleteAsync(IReadOnlyCollection<int> subtree, int userId, CancellationToken ct = default)
     {
         foreach (var areaId in subtree)
         {
-            await ChemicalPlaces.RemoveAsync(db, areaId, ct).ConfigureAwait(false);
+            await ChemicalPlaces.RemoveAsync(db, areaId, userId, ct).ConfigureAwait(false);
         }
     }
 }

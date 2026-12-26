@@ -123,10 +123,12 @@ test.describe('Kemi on the shared areas, switched on', () => {
     const areas = await openAreasPage(page);
     const row = areas.locator(`#complianceLocationsTable tbody tr[data-location-id="${kemiPlaceId}"]`);
     await expect(row.locator('.location-name')).toHaveText(KEMI_PLACE, { timeout: UI_TIMEOUT });
-    const box = areas.locator(`#complianceLocationModule-${kemiPlaceId}-${MODULE_CHEMICALS}`);
+    const boxSelector = `#complianceLocationModule-${kemiPlaceId}-${MODULE_CHEMICALS}`;
+    const box = row.locator(boxSelector);
     await expect(box, 'Kemi is ticked on the Kemi place').toBeChecked({ timeout: UI_TIMEOUT });
-    await expect(row.locator('label').filter({ has: box }), 'the box is named "Kemi"').toHaveText('Kemi',
-      { timeout: UI_TIMEOUT });
+    // `has` is matched inside each label, so it takes a bare selector, not a locator rooted at the tree.
+    const label = row.locator('label').filter({ has: page.locator(boxSelector) });
+    await expect(label, 'the box is named "Kemi"').toHaveText('Kemi', { timeout: UI_TIMEOUT });
     await captureState(page, '30-kemi-areas-tree');
   });
 

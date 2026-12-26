@@ -50,7 +50,7 @@ public static class ChemicalPlaces
     /// The one way a details row comes into being: created, or the removed one revived (one row per area, ever), at
     /// the end of the property's order. A revived row keeps its description and photo; a live row is left alone.
     /// </summary>
-    public static async Task<ChemicalPlaceDetail> AddAsync(BackendConfigurationPnDbContext db, int areaId,
+    public static async Task<ChemicalPlaceDetail> AddAsync(BackendConfigurationPnDbContext db, int areaId, int userId,
         CancellationToken ct = default)
     {
         var detail = await db.ChemicalPlaceDetails.FirstOrDefaultAsync(x => x.PropertyLocationId == areaId, ct)
@@ -70,25 +70,31 @@ public static class ChemicalPlaces
         var sortOrder = (last ?? 0) + 1;
         if (detail is null)
         {
-            detail = new ChemicalPlaceDetail { PropertyLocationId = areaId, SortOrder = sortOrder };
+            detail = new ChemicalPlaceDetail
+            {
+                PropertyLocationId = areaId, SortOrder = sortOrder, CreatedByUserId = userId, UpdatedByUserId = userId,
+            };
             await detail.Create(db).ConfigureAwait(false);
             return detail;
         }
 
         detail.WorkflowState = Constants.WorkflowStates.Created;
         detail.SortOrder = sortOrder;
+        detail.UpdatedByUserId = userId;
         await detail.Update(db).ConfigureAwait(false);
         return detail;
     }
 
     /// <summary>Removes the area's live details row, if any (the row and its photo stay for a later revive).</summary>
-    public static async Task RemoveAsync(BackendConfigurationPnDbContext db, int areaId, CancellationToken ct = default)
+    public static async Task RemoveAsync(BackendConfigurationPnDbContext db, int areaId, int userId,
+        CancellationToken ct = default)
     {
         var detail = await db.ChemicalPlaceDetails
             .FirstOrDefaultAsync(x => x.PropertyLocationId == areaId && x.WorkflowState != Removed, ct)
             .ConfigureAwait(false);
         if (detail is not null)
         {
+            detail.UpdatedByUserId = userId;
             await detail.Delete(db).ConfigureAwait(false);
         }
     }

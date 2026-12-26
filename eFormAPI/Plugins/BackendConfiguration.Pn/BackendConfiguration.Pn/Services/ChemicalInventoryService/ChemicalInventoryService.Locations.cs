@@ -78,7 +78,7 @@ public partial class ChemicalInventoryService
             }
 
             await SharedAreaStore.AddModuleAsync(dbContext, id, LocationModule.Chemicals).ConfigureAwait(false);
-            var detail = await ChemicalPlaces.AddAsync(dbContext, id).ConfigureAwait(false);
+            var detail = await ChemicalPlaces.AddAsync(dbContext, id, caller.UserId).ConfigureAwait(false);
             detail.Description = description;
             if (command.SortOrder is > 0)
             {
@@ -151,7 +151,7 @@ public partial class ChemicalInventoryService
                 await row.Delete(dbContext).ConfigureAwait(false);
             }
 
-            await ChemicalPlaces.RemoveAsync(dbContext, locationId).ConfigureAwait(false);
+            await ChemicalPlaces.RemoveAsync(dbContext, locationId, caller.UserId).ConfigureAwait(false);
 
             var keptByModule = modules.Any(m => m.Module != LocationModule.Chemicals);
             var keptByChild = await dbContext.PropertyLocations

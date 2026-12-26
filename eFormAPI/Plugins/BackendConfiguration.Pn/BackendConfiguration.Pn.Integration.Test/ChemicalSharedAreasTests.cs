@@ -84,7 +84,7 @@ public class ChemicalSharedAreasTests : ChemicalTestBase
 
         if (modules.Contains(K))
         {
-            await ChemicalPlaces.AddAsync(db, area.Id);
+            await ChemicalPlaces.AddAsync(db, area.Id, TestUserId);
         }
 
         return area.Id;
@@ -609,7 +609,7 @@ public class ChemicalSharedAreasTests : ChemicalTestBase
         {
             var area = new PropertyLocation { PropertyId = property.Id, Kind = PropertyLocationKind.Room, Name = "Kemirum" };
             await area.Create(db);
-            await ChemicalPlaces.AddAsync(db, area.Id);
+            await ChemicalPlaces.AddAsync(db, area.Id, TestUserId);
             throw new InvalidOperationException("after both writes");
         }));
 
