@@ -84,8 +84,8 @@ test.describe('Medarbejdere Importér medarbejdere (Compliance (ny))', () => {
     test.setTimeout(BUDGET.SETUP);
     token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyA = await createGroupsPropertyViaApi(request, token, PROPERTY_A, '54361');
-    await createGroupsPropertyViaApi(request, token, PROPERTY_B, '54362');
+    const propertyA = await createGroupsPropertyViaApi(request, token, PROPERTY_A, '54391');
+    await createGroupsPropertyViaApi(request, token, PROPERTY_B, '54392');
     const body = await callOk(request, 'POST', GROUPS_API, token, `creating the group ${GROUP}`, {
       data: { name: GROUP, description: '' },
       timeout: SLOW_API_TIMEOUT,
