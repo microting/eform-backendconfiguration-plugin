@@ -13,6 +13,7 @@ import {
   PropertyLocationCreateModel,
   PropertyLocationKind,
   PropertyLocationModel,
+  PropertyLocationUpdateModel,
 } from '../../models/compliance-locations.models';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
@@ -43,12 +44,26 @@ export interface ModuleBox {
   disabled: boolean;
 }
 
-/** "Bruges i": a box per module in allowedModules ∪ modules, in enum order. Unknown modules are not shown. */
+/**
+ * Flydelag (TankTasks) is a slurry tank: a top-level outdoor area. While the switch is on the server may allow it on
+ * any area, so its box is shown only there, or where the area already uses it.
+ */
+export function mayShowModule(location: PropertyLocationModel, module: LocationModule): boolean {
+  if (module !== LocationModule.TankTasks || (location.modules ?? []).includes(module)) {
+    return true;
+  }
+  return location.parentId == null && location.kind === PropertyLocationKind.Outdoor;
+}
+
+/**
+ * "Bruges i": a box per module in allowedModules ∪ modules, in enum order. Unknown modules are not shown, nor
+ * Flydelag where mayShowModule says no.
+ */
 export function moduleBoxes(location: PropertyLocationModel): ModuleBox[] {
   const allowed = location.allowedModules ?? [];
   const used = location.modules ?? [];
   return [...new Set([...allowed, ...used])]
-    .filter(module => !!LOCATION_MODULE_NAME_KEYS[module])
+    .filter(module => !!LOCATION_MODULE_NAME_KEYS[module] && mayShowModule(location, module))
     .sort((a, b) => a - b)
     .map(module => ({
       module, nameKey: LOCATION_MODULE_NAME_KEYS[module], checked: used.includes(module),
@@ -102,6 +117,11 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
   private areaTypesService = inject(ComplianceAreaTypesService, {optional: true});
 
   @Input({required: true}) propertyId!: number;
+  /**
+   * "Brug fælles områder i Adhoc og flydelag" is on. Only then does a tank's rename reach the workers, so only then
+   * does the tree ask first and send confirmTaskRename. Off or not known: a tank's area renames like any other.
+   */
+  @Input() sharedAreasOn = false;
   @Output() changed = new EventEmitter<void>();
 
   readonly kinds = LOCATION_KINDS;
@@ -144,6 +164,9 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
   /** The place whose delete waits for "Luk kontrollerne på stedet?". */
   closing: PropertyLocationModel | null = null;
 
+  /** The slurry tank's area whose rename waits for "Opgaven '<navn>' omdøbes også for medarbejderne". */
+  renamingTask: PropertyLocationModel | null = null;
+
   /** The offered tank names while "Hent gyllebeholdere" is open, with the chosen ones. */
   tanks: string[] | null = null;
   chosenTanks = new Set<string>();
@@ -154,6 +177,7 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
       this.addingUnder = undefined;
       this.editingId = null;
       this.closing = null;
+      this.renamingTask = null;
       this.tanks = null;
       this.clearMessages();
       this.reload();
@@ -360,16 +384,42 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
 
   startEdit(location: PropertyLocationModel): void {
     this.clearMessages();
+    this.renamingTask = null;
     this.editingId = location.id;
     this.editName = location.name;
   }
 
+  /** While the switch is on, a slurry tank's area asks first: its new name reaches the workers' task. */
   submitEdit(location: PropertyLocationModel): void {
     const name = this.editName.trim();
     if (!name) {
       return;
     }
-    this.service.update(location.id, {parentId: location.parentId, name, sortOrder: location.sortOrder})
+    if (this.sharedAreasOn && name !== location.name
+      && (location.modules ?? []).includes(LocationModule.TankTasks)) {
+      this.renamingTask = location;
+      return;
+    }
+    this.rename(location, name, false);
+  }
+
+  /** "Omdøb": the rename, confirmed. "Annullér" only closes the question; the name field stays open. */
+  confirmTaskRename(): void {
+    const location = this.renamingTask;
+    const name = this.editName.trim();
+    this.renamingTask = null;
+    if (location && name) {
+      this.rename(location, name, true);
+    }
+  }
+
+  private rename(location: PropertyLocationModel, name: string, confirmTaskRename: boolean): void {
+    const body: PropertyLocationUpdateModel = {parentId: location.parentId, name, sortOrder: location.sortOrder};
+    // Only a confirmed tank rename carries the flag: every other rename sends what it always sent.
+    if (confirmTaskRename) {
+      body.confirmTaskRename = true;
+    }
+    this.service.update(location.id, body)
       .pipe(requireAnswer()).subscribe({
         next: result => this.afterWrite(result, () => this.editingId = null),
         error: e => this.showError(e),

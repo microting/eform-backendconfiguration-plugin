@@ -29,6 +29,21 @@
     </div>
   }
 
+  @if (renamingTask) {
+    <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alertdialog"
+         id="confirmTaskRenameDialog" aria-labelledby="confirmTaskRenameText">
+      <span id="confirmTaskRenameText">
+        {{ 'Compliance tanks: The task {{name}} is renamed for the workers too' | translate: {name: renamingTask.name} }}
+      </span>
+      <button type="button" class="btn-cancel ml-auto" id="confirmTaskRenameCancel" (click)="renamingTask = null">
+        {{ 'Compliance tanks: Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="confirmTaskRenameConfirm" (click)="confirmTaskRename()">
+        {{ 'Compliance tanks: Rename' | translate }}
+      </button>
+    </div>
+  }
+
   @if (addingUnder !== undefined) {
     <div class="d-flex flex-wrap align-items-end gap-12" id="complianceLocationNewBar">
       @if (addingUnder !== null) {

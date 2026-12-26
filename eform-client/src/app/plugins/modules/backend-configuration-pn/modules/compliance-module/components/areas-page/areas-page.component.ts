@@ -6,9 +6,11 @@ import {TranslatePipe} from '@ngx-translate/core';
 import {CommonDictionaryModel} from 'src/app/common/models';
 import {BackendConfigurationPnPropertiesService} from '../../../../services';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
+import {ComplianceSharedAreasSwitchService} from '../../services/compliance-shared-areas-switch.service';
 import {ComplianceAreaTypesPanelComponent} from '../area-types-panel/area-types-panel.component';
 import {ComplianceLocationsTreeComponent} from '../locations-tree/locations-tree.component';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {SHARED_AREAS_SETTINGS_PATH} from '../settings-page/settings-page.path';
 
 /** The tabs of "Områder": the customer's types, or the places of one property. */
 export type ComplianceAreasTab = 'types' | 'places';
@@ -29,6 +31,7 @@ export class ComplianceAreasPageComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private propertiesService = inject(BackendConfigurationPnPropertiesService);
+  private sharedAreasSwitch = inject(ComplianceSharedAreasSwitchService);
 
   readonly tabs: {tab: ComplianceAreasTab; id: string; label: string}[] = [
     {tab: 'types', id: 'complianceAreasTabTypes', label: 'Compliance module: Types (whole customer)'},
@@ -42,11 +45,17 @@ export class ComplianceAreasPageComponent implements OnInit {
   /** The properties are read (or failed to be): an empty list is then worth saying. */
   propertiesLoaded = false;
   propertiesFailed = false;
+  /** The shared areas switch is on, as read once: a failed read counts as off (the tree then never asks). */
+  sharedAreasOn = false;
 
   ngOnInit(): void {
     const params = this.route.snapshot.queryParamMap;
     this.tab = params.get('tab') === 'places' ? 'places' : 'types';
     const wanted = Number(params.get('propertyId'));
+    this.sharedAreasSwitch.get().subscribe({
+      next: result => (this.sharedAreasOn = !!result?.success && result.model?.enabled === true),
+      error: () => (this.sharedAreasOn = false),
+    });
     this.propertiesService.getAllPropertiesDictionary().subscribe({
       next: result => {
         this.propertiesFailed = !result?.success;
@@ -72,6 +81,11 @@ export class ComplianceAreasPageComponent implements OnInit {
   onPropertyChange(propertyId: number | string): void {
     this.propertyId = Number(propertyId);
     this.writeBack();
+  }
+
+  /** "Fælles områder": the shared areas switch (no module tab of its own). */
+  openSharedAreasSettings(): void {
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/${SHARED_AREAS_SETTINGS_PATH}`]);
   }
 
   private writeBack(): void {

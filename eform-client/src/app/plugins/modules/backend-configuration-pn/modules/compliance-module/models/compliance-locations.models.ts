@@ -51,6 +51,11 @@ export interface PropertyLocationUpdateModel {
   parentId: number | null;
   name: string;
   sortOrder: number;
+  /**
+   * "Omdøb" on "Opgaven '<navn>' omdøbes også for medarbejderne": sent, as true, only when a slurry tank's area is
+   * renamed. While the shared areas switch is on the server refuses that rename without it.
+   */
+  confirmTaskRename?: boolean;
 }
 
 /** "+ / − ‹modul›" on several areas of one property (SharedLocationBulkModulesModel). */

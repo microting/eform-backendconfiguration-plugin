@@ -1,0 +1,32 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+    <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} › {{ 'Compliance module: Areas' | translate }} ›</span>
+    <span id="sharedAreasSettingsTitle">{{ 'Compliance settings: Shared areas' | translate }}</span>
+  </h2>
+  <app-compliance-module-tabs active="areas"></app-compliance-module-tabs>
+</mat-card>
+
+<mat-card class="d-flex flex-column gap-12 p-3" id="sharedAreasSwitchSection" style="align-items: stretch;">
+  <h3 class="m-0">{{ 'Compliance settings: Shared areas' | translate }}</h3>
+  <mat-slide-toggle id="sharedAreasSwitchToggle" [checked]="enabled" [disabled]="busy || !loaded"
+                    (change)="onToggle($event)">
+    {{ 'Compliance settings: Use shared areas in Adhoc and tank tasks' | translate }}
+  </mat-slide-toggle>
+  <p class="helper-text m-0" id="sharedAreasSwitchHelp">{{ 'Compliance settings: Shared areas help' | translate }}</p>
+  @if (turningOn) {
+    <p class="helper-text m-0" id="sharedAreasSwitchRunning" role="status">
+      {{ 'Compliance settings: Turning on, this can take a while' | translate }}
+    </p>
+  }
+  @if (lastRun) {
+    <p class="body-text m-0" id="sharedAreasSwitchLastRun">
+      {{ 'Compliance settings: Last turned on {{date}}: {{linked}} linked, {{created}} created'
+        | translate: {date: lastRunDate, linked: lastRun.linked, created: lastRun.created} }}@if (lastRun.failed > 0) {<span
+        id="sharedAreasSwitchLastRunFailed" [attr.title]="lastRun.errorText">, {{ 'Compliance settings: {{failed}} failed'
+        | translate: {failed: lastRun.failed} }}</span>}
+    </p>
+  }
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="sharedAreasSwitchError">{{ error | translate }}</div>
+  }
+</mat-card>

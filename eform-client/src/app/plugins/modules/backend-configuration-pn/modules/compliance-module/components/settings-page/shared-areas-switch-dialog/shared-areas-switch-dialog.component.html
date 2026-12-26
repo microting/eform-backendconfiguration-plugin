@@ -1,0 +1,36 @@
+<h3 mat-dialog-title id="sharedAreasSwitchDialogTitle">
+  {{ (data.enabled ? 'Compliance settings: Turn shared areas on?' : 'Compliance settings: Turn shared areas off?') | translate }}
+</h3>
+<!-- The column is the inner div: the global `.flex-column` collapses mat-dialog-content (see office-registration-dialog). -->
+<div mat-dialog-content id="sharedAreasSwitchDialog">
+  <div class="d-flex flex-column gap-12">
+    @if (data.enabled) {
+      @if (data.properties.length) {
+        <ul class="body-text m-0" id="sharedAreasSwitchPreview">
+          @for (p of data.properties; track p.propertyId) {
+            <li [attr.data-property-id]="p.propertyId">
+              {{ 'Compliance settings: {{property}}: {{linked}} areas linked to existing, {{created}} created'
+                | translate: {property: p.propertyName, linked: p.linked, created: p.created} }}
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="body-text m-0" id="sharedAreasSwitchPreviewEmpty">
+          {{ 'Compliance settings: Nothing needs linking' | translate }}
+        </p>
+      }
+    } @else {
+      <p class="body-text m-0" id="sharedAreasSwitchOffHint">
+        {{ 'Compliance settings: Areas and tasks stay as they are.' | translate }}
+      </p>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="sharedAreasSwitchCancel" (click)="close(false)">
+    {{ 'Compliance settings: Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="sharedAreasSwitchConfirm" (click)="close(true)">
+    {{ (data.enabled ? 'Compliance settings: Turn on' : 'Compliance settings: Turn off') | translate }}
+  </button>
+</div>

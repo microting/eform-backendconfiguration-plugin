@@ -12,6 +12,10 @@
         }
       </select>
     </div>
+    <button type="button" class="btn-secondary" id="sharedAreasSettingsLink" style="margin-left: auto"
+            (click)="openSharedAreasSettings()">
+      {{ 'Compliance settings: Shared areas' | translate }}
+    </button>
   </div>
   <app-compliance-module-tabs active="areas" [propertyId]="propertyId"></app-compliance-module-tabs>
 </mat-card>
@@ -36,7 +40,8 @@
   @if (tab === 'types') {
     <app-compliance-area-types-panel></app-compliance-area-types-panel>
   } @else if (propertyId != null) {
-    <app-compliance-locations-tree [propertyId]="propertyId"></app-compliance-locations-tree>
+    <app-compliance-locations-tree [propertyId]="propertyId" [sharedAreasOn]="sharedAreasOn">
+    </app-compliance-locations-tree>
   } @else if (propertiesLoaded && !propertiesFailed) {
     <p class="helper-text" id="complianceAreasNoProperties">{{ 'Compliance module: No properties' | translate }}</p>
   }

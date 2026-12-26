@@ -276,6 +276,16 @@ export const routes: Routes = [
           ),
       },
       {
+        // "Fælles områder" (R4, 6c): the shared areas switch, linked from "Områder" (no module tab of its own). A
+        // sibling of compliance-module/workers for the same reason. The path is SHARED_AREAS_SETTINGS_PATH.
+        path: 'compliance-module/shared-areas-settings',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/settings-page/settings-page.component').then(
+            (m) => m.ComplianceSettingsPageComponent
+          ),
+      },
+      {
         // Compliance module (new): admin only, and only while the module is on for this tenant. Off, the guard
         // sends the user to the start page; the API answers 404 too (ComplianceModuleFilter) and the menu entry is
         // listed only while it is on.
