@@ -15,4 +15,8 @@ public static class SharedLocationErrors
     public const string HasOpenOutbreak = "SharedLocationHasOpenOutbreak";
     public const string MoveBreaksTailBiteRule = "SharedLocationMoveBreaksTailBiteRule";
     public const string ChangedRefresh = "SharedLocationChangedRefresh";
+    public const string AreaClosed = "SharedLocationAreaClosed";
+    public const string ParentClosed = "SharedLocationParentClosed";
+    public const string NameTakenByClosed = "SharedLocationNameTakenByClosed";
+    public const string LiveChemicals = "SharedLocationLiveChemicals";
 }

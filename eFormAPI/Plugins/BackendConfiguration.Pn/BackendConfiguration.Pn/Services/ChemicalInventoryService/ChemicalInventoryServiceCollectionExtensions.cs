@@ -26,6 +26,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using SharedAreas;
 
 public static class ChemicalInventoryServiceCollectionExtensions
 {
@@ -41,6 +42,9 @@ public static class ChemicalInventoryServiceCollectionExtensions
         services.AddTransient<IChemicalRegisterReader, ChemicalRegisterReader>();
         services.AddTransient<IChemicalNameDirectory, ChemicalNameDirectory>();
         services.AddTransient<IChemicalInventoryService, ChemicalInventoryService>();
+        // Kemi's places are shared areas (R15): its place writes share "Områder"'s lock and transaction.
+        services.TryAddTransient<SharedAreaWriter>();
+        services.TryAddTransient<IChemicalAreaGuard, ChemicalAreaGuard>();
         services.AddHttpClient<IChemicalBaseClient, ChemicalBaseClient>((provider, http) =>
         {
             // ChemicalBaseClient bounds each SDS download itself (SdsDownloadTimeout)

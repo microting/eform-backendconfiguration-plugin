@@ -13,4 +13,11 @@ public interface IControlCleanupService
     /// call finishes the work (every step reads only what is still live).
     /// </summary>
     Task PropertyDeletedAsync(int propertyId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Runs <see cref="PropertyDeletedAsync"/> for every removed property that still has live rows: a clean-up that
+    /// failed, or a property delete that stopped before it. Idempotent; one query when there is nothing left. Never
+    /// throws. Returns how many properties it ran for.
+    /// </summary>
+    Task<int> SweepRemovedPropertiesAsync(CancellationToken ct = default);
 }

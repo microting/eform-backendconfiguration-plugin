@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Services.BackendConfigurationTaskWizardService;
@@ -39,10 +40,23 @@ public sealed class ControlCleanupService(
                 return;
             }
 
-            await DeleteTasksAsync(propertyId, ct).ConfigureAwait(false);
-            await DeleteLinksAsync(propertyId, ct).ConfigureAwait(false);
-            await DeleteRolloutPropertiesAsync(propertyId, ct).ConfigureAwait(false);
-            await DeleteOwnPointsAsync(propertyId, ct).ConfigureAwait(false);
+            try
+            {
+                await DeleteTasksAsync(propertyId, ct).ConfigureAwait(false);
+                await DeleteLinksAsync(propertyId, ct).ConfigureAwait(false);
+                await DeleteRolloutPropertiesAsync(propertyId, ct).ConfigureAwait(false);
+                await DeleteOwnPointsAsync(propertyId, ct).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                // The areas go even when a step above fails (X7: soft-deleted, as before): no picker offers an area of a
+                // deleted property meanwhile, and the rows that stay live are still found by the next call. Untracked
+                // first, so a change that failed to save is not saved again with them.
+                dbContext.ChangeTracker.Clear();
+                await DeletePlacesAfterFailureAsync(propertyId, ct).ConfigureAwait(false);
+                ExceptionDispatchInfo.Capture(e).Throw();
+            }
+
             await DeletePlacesAsync(propertyId, ct).ConfigureAwait(false);
         }
         catch (Exception e)
@@ -51,6 +65,39 @@ public sealed class ControlCleanupService(
             logger.LogError(e, "ControlCleanupService: clean-up after deleting property {PropertyId} failed; a later call finishes it",
                 propertyId);
         }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>"Live rows" are those of <see cref="HasControlRowsAsync"/>'s four tables; keep the two in step.</remarks>
+    public async Task<int> SweepRemovedPropertiesAsync(CancellationToken ct = default)
+    {
+        List<int> propertyIds;
+        try
+        {
+            propertyIds = await dbContext.Properties.AsNoTracking().TagWith(ProbeTag)
+                .Where(x => x.WorkflowState == Removed)
+                .Where(x =>
+                    dbContext.ControlTaskLinks.Any(l => l.PropertyId == x.Id && l.WorkflowState != Removed) ||
+                    dbContext.ControlRolloutProperties.Any(r => r.PropertyId == x.Id && r.WorkflowState != Removed) ||
+                    dbContext.PropertyLocations.Any(p => p.PropertyId == x.Id && p.WorkflowState != Removed) ||
+                    dbContext.ControlOwnPointForms.Any(o => o.PropertyId == x.Id && o.WorkflowState != Removed))
+                .OrderBy(x => x.Id)
+                .Select(x => x.Id)
+                .ToListAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            logger.LogError(e, "ControlCleanupService: the sweep of deleted properties failed; the next start-up runs it again");
+            return 0;
+        }
+
+        foreach (var propertyId in propertyIds)
+        {
+            await PropertyDeletedAsync(propertyId, ct).ConfigureAwait(false);
+        }
+
+        return propertyIds.Count;
     }
 
     /// <summary>One statement over the four tables, anchored on the property's own row.</summary>
@@ -123,6 +170,21 @@ public sealed class ControlCleanupService(
 
             form.UpdatedByUserId = userService.UserId;
             await form.Delete(dbContext).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary><see cref="DeletePlacesAsync"/> after another step failed: its own failure is logged, not thrown.</summary>
+    private async Task DeletePlacesAfterFailureAsync(int propertyId, CancellationToken ct)
+    {
+        try
+        {
+            await DeletePlacesAsync(propertyId, ct).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            SentrySdk.CaptureException(e);
+            logger.LogWarning(e, "ControlCleanupService: the areas of deleted property {PropertyId} were not deleted either",
+                propertyId);
         }
     }
 

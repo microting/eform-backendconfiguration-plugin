@@ -117,7 +117,7 @@ public class ChemicalExportService(
                 var row = new List<object>
                 {
                     lookup.ProductName(p.ChemicalId), entry?.RegistrationNo ?? string.Empty, entry?.StatusText ?? string.Empty,
-                    lookup.PropertyName(p.PropertyId), lookup.Location(p.LocationId)?.Name ?? string.Empty, p.PlacementNote ?? string.Empty,
+                    lookup.PropertyName(p.PropertyId), lookup.Location(p.LocationId)?.Path ?? string.Empty, p.PlacementNote ?? string.Empty,
                 };
                 if (stock)
                 {
@@ -155,7 +155,7 @@ public class ChemicalExportService(
             {
                 lookup.ProductName(p.ChemicalId),
                 lookup.Entry(p.ChemicalId)?.RegistrationNo ?? string.Empty,
-                lookup.Location(p.LocationId)?.Name ?? string.Empty,
+                lookup.Location(p.LocationId)?.Path ?? string.Empty,
                 p.PlacementNote ?? string.Empty,
                 T(ChemicalHistoryDetailsFormatter.ReasonKey(p.RemovalReason)),
                 Local(p.RemovedAt!.Value, "dd-MM-yyyy"),

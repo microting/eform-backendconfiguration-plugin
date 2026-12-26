@@ -29,6 +29,11 @@ describe('ComplianceAreaTypesService', () => {
     expect(api.get).toHaveBeenCalledWith(`${root}/area-types`);
   });
 
+  it('usage GETs compliance-module/area-types/usage', () => {
+    service.usage().subscribe();
+    expect(api.get).toHaveBeenCalledWith(`${root}/area-types/usage`);
+  });
+
   it('create POSTs the body to compliance-module/area-types', () => {
     const body = {name: 'Farestald', kind: PropertyLocationKind.Stable, color: '#d04d4d',
       modules: [LocationModule.Compliance, LocationModule.TailBite]};

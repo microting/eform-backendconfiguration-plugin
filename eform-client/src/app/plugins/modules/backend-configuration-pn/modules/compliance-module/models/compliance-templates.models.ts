@@ -15,6 +15,8 @@ export enum FieldFrequencyUnit {
   Week = 1,
   Month = 2,
   Never = 3,
+  /** "Hver N. dag" (SDK 11.0.4). */
+  Day = 4,
 }
 
 /** Microting.EformBackendConfigurationBase FieldRuleCondition. */

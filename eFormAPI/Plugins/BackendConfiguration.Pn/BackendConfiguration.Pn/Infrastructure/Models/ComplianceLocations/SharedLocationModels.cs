@@ -53,3 +53,43 @@ public sealed class SharedLocationModulesModel
 {
     public List<LocationModule> Modules { get; set; } = new();
 }
+
+/// <summary>The body of "+ / − ‹modul›" on several areas of one property.</summary>
+public sealed class SharedLocationBulkModulesModel
+{
+    public List<int>? LocationIds { get; set; }
+    public LocationModule Module { get; set; }
+
+    /// <summary>True ticks the module, false unticks it.</summary>
+    public bool Enabled { get; set; }
+}
+
+/// <summary>What "+ / − ‹modul›" did, per area.</summary>
+public sealed class SharedLocationBulkModulesResult
+{
+    /// <summary>The areas that now have (or no longer have) the module, in the order they were written.</summary>
+    public List<int> Changed { get; set; } = new();
+
+    /// <summary>The areas that already were as wanted.</summary>
+    public List<int> Unchanged { get; set; } = new();
+
+    public List<SharedLocationBulkRefusal> Refused { get; set; } = new();
+}
+
+/// <summary>An area "+ / − ‹modul›" left as it was, and why.</summary>
+public sealed class SharedLocationBulkRefusal
+{
+    public int LocationId { get; set; }
+
+    /// <summary>The refusal's localization key(s), comma separated, e.g. SharedLocationModuleInUse.</summary>
+    public string Reason { get; set; } = string.Empty;
+
+    /// <summary>The refusal as the screen shows it.</summary>
+    public string Message { get; set; } = string.Empty;
+}
+
+/// <summary>The body of "Afslut": whether to close the area's live controls first (else they answer 409).</summary>
+public sealed class SharedLocationCloseModel
+{
+    public bool CloseControls { get; set; }
+}

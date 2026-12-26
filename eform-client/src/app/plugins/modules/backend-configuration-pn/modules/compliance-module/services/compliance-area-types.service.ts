@@ -2,7 +2,12 @@ import {Injectable, inject} from '@angular/core';
 import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
-import {AreaTypeCreateModel, AreaTypeModel, AreaTypeUpdateModel} from '../models/compliance-area-types.models';
+import {
+  AreaTypeCreateModel,
+  AreaTypeModel,
+  AreaTypeUpdateModel,
+  AreaTypeUsageModel,
+} from '../models/compliance-area-types.models';
 import {ComplianceLocationsMethods} from './compliance-locations.service';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 
@@ -22,6 +27,11 @@ export class ComplianceAreaTypesService {
   /** Every type that is not removed, live and closed. */
   list(): Observable<OperationDataResult<AreaTypeModel[]>> {
     return this.apiBaseService.get(ComplianceAreaTypesMethods.AreaTypes);
+  }
+
+  /** "n navne · Bruges på n ejendomme". */
+  usage(): Observable<OperationDataResult<AreaTypeUsageModel>> {
+    return this.apiBaseService.get(`${ComplianceAreaTypesMethods.AreaTypes}/usage`);
   }
 
   create(model: AreaTypeCreateModel): Observable<OperationDataResult<number>> {

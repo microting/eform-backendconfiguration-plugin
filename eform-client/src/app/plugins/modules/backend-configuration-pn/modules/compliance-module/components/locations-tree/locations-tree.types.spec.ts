@@ -223,6 +223,59 @@ describe('ComplianceLocationsTreeComponent area types', () => {
       expect(select('#complianceLocationKind').disabled).toBe(false);
     });
 
+    it('shows "Betegnelse" only with a type: empty for the first area of the type, "2" for the next', async () => {
+      tree.push(area(4, 'Farestald', [C], PropertyLocationKind.Stable, 7));
+      await render();
+      click('#complianceLocationNewBtn');
+      expect(q('#complianceLocationDesignation')).toBeNull();
+
+      choose('#complianceLocationNewType', '8');
+      await settle();
+      expect(text('label[for="complianceLocationDesignation"]')).toBe('Betegnelse');
+      expect(q<HTMLInputElement>('#complianceLocationDesignation')!.value).toBe('');
+      expect(q<HTMLInputElement>('#complianceLocationName')!.value).toBe('Klimarum');
+
+      choose('#complianceLocationNewType', '7');
+      await settle();
+      expect(q<HTMLInputElement>('#complianceLocationDesignation')!.value).toBe('2');
+      expect(q<HTMLInputElement>('#complianceLocationName')!.value).toBe('Farestald 2');
+
+      choose('#complianceLocationNewType', '');
+      await settle();
+      expect(q('#complianceLocationDesignation')).toBeNull();
+    });
+
+    it('a changed "Betegnelse" renames the suggestion; the first area of the type keeps its name', async () => {
+      tree.push(area(4, 'Farestald', [C], PropertyLocationKind.Stable, 7));
+      await render();
+      click('#complianceLocationNewBtn');
+      choose('#complianceLocationNewType', '7');
+      await settle();
+
+      typeText('#complianceLocationDesignation', 'Syd');
+      await settle();
+      expect(q<HTMLInputElement>('#complianceLocationName')!.value).toBe('Farestald Syd');
+      click('#complianceLocationSaveBtn');
+
+      expect(service.create).toHaveBeenLastCalledWith(11,
+        {parentId: null, kind: PropertyLocationKind.Stable, name: 'Farestald Syd', areaTypeId: 7});
+      expect(service.create).toHaveBeenCalledTimes(1);
+      expect(service.setModules).not.toHaveBeenCalled();
+    });
+
+    it('a "Betegnelse" no longer touches a name the admin typed', async () => {
+      await render();
+      click('#complianceLocationNewBtn');
+      choose('#complianceLocationNewType', '7');
+      await settle();
+      typeText('#complianceLocationName', 'Min stald');
+
+      typeText('#complianceLocationDesignation', '3');
+      await settle();
+
+      expect(q<HTMLInputElement>('#complianceLocationName')!.value).toBe('Min stald');
+    });
+
     it('keeps a name the admin typed when a type is chosen', async () => {
       await render();
       click('#complianceLocationNewBtn');

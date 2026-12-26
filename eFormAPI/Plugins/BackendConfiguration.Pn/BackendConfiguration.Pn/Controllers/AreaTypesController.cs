@@ -29,6 +29,12 @@ public class AreaTypesController(
         ComplianceModuleResponses.RunAsync(this, localization, () => areaTypes.IndexAsync(HttpContext.RequestAborted),
             message => new OperationDataResult<List<AreaTypeModel>>(false, message));
 
+    /// <summary>"n navne · Bruges på n ejendomme".</summary>
+    [HttpGet("area-types/usage")]
+    public Task<OperationDataResult<AreaTypeUsageModel>> Usage() =>
+        ComplianceModuleResponses.RunAsync(this, localization, () => areaTypes.UsageAsync(HttpContext.RequestAborted),
+            message => new OperationDataResult<AreaTypeUsageModel>(false, message));
+
     [HttpPost("area-types")]
     public Task<OperationDataResult<int>> Create([FromBody] AreaTypeCreateModel? model) =>
         RunRefusals(() => areaTypes.CreateAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),

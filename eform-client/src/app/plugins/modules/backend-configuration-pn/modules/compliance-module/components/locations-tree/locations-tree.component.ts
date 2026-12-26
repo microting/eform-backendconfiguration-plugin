@@ -18,7 +18,7 @@ import {ComplianceAreaTypesService} from '../../services/compliance-area-types.s
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
 import {requireAnswer} from '../../services/compliance-errors';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
-import {suggestAreaName} from './area-name-suggestion';
+import {nameWithDesignation, suggestDesignation} from './area-name-suggestion';
 
 /** The kinds of area, in the order the tree's selects list them. */
 const LOCATION_KINDS = [PropertyLocationKind.Stable, PropertyLocationKind.Room, PropertyLocationKind.Outdoor];
@@ -131,6 +131,8 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
   newName = '';
   /** The type of the new area; null for none. */
   newTypeId: number | null = null;
+  /** "Betegnelse": with a type, what follows its name in the suggested name ("2" in "Farestald 2"). */
+  newDesignation = '';
   /** The name last suggested from a type: replaced by the next suggestion until the admin types another. */
   private suggestedName: string | null = null;
   /** The ticked default modules of the chosen type. */
@@ -271,6 +273,7 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
     this.addingUnder = parentId;
     this.newName = '';
     this.newTypeId = null;
+    this.newDesignation = '';
     this.suggestedName = null;
     this.newModules = new Set();
     const parent = this.rows.find(r => r.location.id === parentId)?.location;
@@ -290,7 +293,22 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
       return;
     }
     this.newKind = type.kind;
-    const suggestion = suggestAreaName(type, this.rows.map(r => r.location), this.addingUnder);
+    this.newDesignation = suggestDesignation(type, this.rows.map(r => r.location), this.addingUnder);
+    this.suggest(type);
+  }
+
+  /** A changed "Betegnelse" gives the name "<type> <betegnelse>", unless the admin typed a name of their own. */
+  changeDesignation(designation: string): void {
+    this.newDesignation = designation;
+    const type = this.newType;
+    if (type) {
+      this.suggest(type);
+    }
+  }
+
+  /** The type's name with the designation; it replaces the name while that is empty or still the last suggestion. */
+  private suggest(type: AreaTypeModel): void {
+    const suggestion = nameWithDesignation(type.name, this.newDesignation);
     if (!this.newName.trim() || this.newName === this.suggestedName) {
       this.newName = suggestion;
     }

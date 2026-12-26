@@ -67,8 +67,9 @@ public static class TailBiteAreas
 
     /// <summary>
     /// Every property's root, plus every area with a <see cref="LocationModule.TailBite"/> row in any state.
-    /// An area is removed when the area or its Halebid row is. A live area keeps its stored parent only while that
-    /// parent and the parent's Halebid row are live; a removed area keeps it while the parent has a Halebid row in any
+    /// An area is removed when the area or its Halebid row is, or when it is closed ("Afslut", <c>ClosedAt</c>): the
+    /// app has no closed state, and the close bumps the area's UpdatedAt, so its delta sync picks it up. A live area
+    /// keeps its stored parent only while that parent is open and it and its Halebid row are live; a removed area keeps it while the parent has a Halebid row in any
     /// state, so history keeps its path. Anything else hangs under the root. UpdatedAt is the later of the area's and
     /// its Halebid row's.
     /// </summary>
@@ -78,14 +79,15 @@ public static class TailBiteAreas
         return (from a in db.PropertyLocations
                 where a.Kind == PropertyLocationKind.PropertyRoot || rows.Any(m => m.PropertyLocationId == a.Id)
                 let isRoot = a.Kind == PropertyLocationKind.PropertyRoot
-                let live = a.WorkflowState != Removed
+                let live = a.WorkflowState != Removed && a.ClosedAt == null
                            && !rows.Any(m => m.PropertyLocationId == a.Id && m.WorkflowState == Removed)
                 let rootId = db.PropertyLocations
                     .Where(r => r.PropertyId == a.PropertyId && r.Kind == PropertyLocationKind.PropertyRoot
                                 && r.WorkflowState != Removed)
                     .OrderBy(r => r.Id)
                     .Select(r => (int?)r.Id).FirstOrDefault()
-                let parentLive = db.PropertyLocations.Any(p => p.Id == a.ParentId && p.WorkflowState != Removed)
+                let parentLive = db.PropertyLocations.Any(p => p.Id == a.ParentId && p.WorkflowState != Removed
+                                                               && p.ClosedAt == null)
                                  && rows.Any(m => m.PropertyLocationId == a.ParentId && m.WorkflowState != Removed)
                 let parentInHalebid = rows.Any(m => m.PropertyLocationId == a.ParentId)
                 let rowUpdatedAt = rows.Where(m => m.PropertyLocationId == a.Id).Max(m => m.UpdatedAt)

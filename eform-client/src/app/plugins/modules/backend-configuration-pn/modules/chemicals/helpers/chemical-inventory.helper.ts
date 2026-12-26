@@ -76,6 +76,11 @@ export function anyStockEnabled(inventory: ChemicalInventoryModel | null): boole
   return !!inventory?.properties.some((p) => p.stockEnabled);
 }
 
+/** What every Kemi screen shows for a place: its path ("Stald 1 › Kemirum"), the name from an older server. */
+export function locationPath(location: Pick<ChemicalLocationModel, 'name' | 'path'>): string {
+  return location.path || location.name;
+}
+
 /** The locations of one property, archived ones included (a move or a registration filters those itself). */
 export function locationsOfProperty(inventory: ChemicalInventoryModel | null, propertyId: number): ChemicalLocationModel[] {
   return (inventory?.locations ?? []).filter((l) => l.propertyId === propertyId);
@@ -96,7 +101,7 @@ export function propertyLocationLabels(model: Pick<ChemicalInventoryModel, 'prop
   const names = propertyNames(model);
   const propertyOf = (l: ChemicalLocationModel) => names.get(l.propertyId) ?? '';
   return {
-    label: (l) => `${propertyOf(l)} – ${l.name}`,
+    label: (l) => `${propertyOf(l)} – ${locationPath(l)}`,
     compare: (a, b) => propertyOf(a).localeCompare(propertyOf(b), 'da') || a.propertyId - b.propertyId,
   };
 }
@@ -112,7 +117,7 @@ export function inventoryLocationOptions(
     return [];
   }
   if (!allProperties) {
-    return inventory.locations.map((l) => ({id: l.id, name: l.name}));
+    return inventory.locations.map((l) => ({id: l.id, name: locationPath(l)}));
   }
   const {label, compare} = propertyLocationLabels(inventory);
   return [...inventory.locations]
@@ -138,7 +143,7 @@ export function buildInventoryRows(inventory: ChemicalInventoryModel | null, tod
         productName: entry?.name ?? `#${placement.chemicalId}`,
         registrationNo: entry?.registrationNo ?? '',
         propertyName: properties.get(placement.propertyId) ?? '',
-        locationName: location?.name ?? '',
+        locationName: location ? locationPath(location) : '',
         statusLabelKey: chemicalStatusLabelKey(entry?.status ?? null),
         statusText: entry?.statusText ?? '',
         statusBad: isActionStatus(entry?.status ?? null),

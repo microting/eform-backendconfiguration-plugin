@@ -497,7 +497,8 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
     {
         var siblings = await SharedAreaStore.FindSiblingsAsync(db, propertyId, storedParentId, names, exceptId: null);
         var modules = await LiveModulesAsync(propertyId, siblings.Select(x => x.Id).ToList());
-        var taken = siblings.Where(x => UsedByHalebid(modules, x.Id)).Select(x => x.Name).ToList();
+        // A closed area keeps its name and is never linked: reopen it under "Compliance (ny)" › "Områder".
+        var taken = siblings.Where(x => x.ClosedAt != null || UsedByHalebid(modules, x.Id)).Select(x => x.Name).ToList();
         if (taken.Count > 0) throw new TailBiteValidationException($"Already exists here: {string.Join(", ", taken.Order())}.");
         var order = await NextSortOrderAsync(propertyId, storedParentId);
         var ids = new List<int>();
@@ -528,7 +529,10 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
             throw new TailBiteSharedAreaException(others);
     }
 
-    /// <summary>The live module rows of the property's live areas (of <paramref name="areaIds"/> only, when given), each area's in enum order.</summary>
+    /// <summary>
+    /// The live module rows of the property's live areas, closed ones too (of <paramref name="areaIds"/> only, when
+    /// given), each area's in enum order: a delete of the subtree judges a closed area below as any other.
+    /// </summary>
     private async Task<Dictionary<int, List<LocationModule>>> LiveModulesAsync(int propertyId, IReadOnlyCollection<int>? areaIds = null)
     {
         var areas = db.PropertyLocations.Where(a => a.PropertyId == propertyId && a.WorkflowState != Removed);
@@ -600,7 +604,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
 
     // After the live Halebid areas with the same stored parent; the root is no one's sibling.
     private async Task<int> NextSortOrderAsync(int propertyId, int? storedParentId)
-        => (await SharedAreaStore.LiveIn(db, propertyId, LocationModule.TailBite)
+        => (await SharedAreaStore.LiveAndOpen(db, propertyId, LocationModule.TailBite)
                 .Where(l => l.ParentId == storedParentId && l.Kind != PropertyLocationKind.PropertyRoot)
                 .MaxAsync(l => (int?)l.SortOrder) ?? -1) + 1;
 

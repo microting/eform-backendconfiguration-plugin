@@ -55,3 +55,13 @@ public sealed class SharedLocationTypeModel
 {
     public int? AreaTypeId { get; set; }
 }
+
+/// <summary>The line above the "Typer" list: "n navne · Bruges på n ejendomme".</summary>
+public sealed class AreaTypeUsageModel
+{
+    /// <summary>The open types (not closed, not removed).</summary>
+    public int TypeCount { get; set; }
+
+    /// <summary>The live properties with at least one live area of an open type.</summary>
+    public int PropertyCount { get; set; }
+}

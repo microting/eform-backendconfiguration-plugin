@@ -256,6 +256,26 @@ export const routes: Routes = [
           ),
       },
       {
+        // Compliance module (new), "Medarbejdere" (R9), with the module's guards. A sibling of 'compliance-module' and
+        // declared before it (Angular matches in declaration order), not a child in compliance-module.routing.ts:
+        // that table's spec pins its children. The module tab "Medarbejdere" links here.
+        path: 'compliance-module/workers',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/workers-page/workers-page.component').then(
+            (m) => m.ComplianceWorkersPageComponent
+          ),
+      },
+      {
+        // "Grupper" (R11): a sibling of compliance-module/workers for the same reason.
+        path: 'compliance-module/worker-groups',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/worker-groups-page/worker-groups-page.component').then(
+            (m) => m.ComplianceWorkerGroupsPageComponent
+          ),
+      },
+      {
         // Compliance module (new): admin only, and only while the module is on for this tenant. Off, the guard
         // sends the user to the start page; the API answers 404 too (ComplianceModuleFilter) and the menu entry is
         // listed only while it is on.

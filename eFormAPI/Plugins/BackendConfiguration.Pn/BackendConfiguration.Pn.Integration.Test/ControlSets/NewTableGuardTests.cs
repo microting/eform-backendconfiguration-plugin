@@ -139,6 +139,20 @@ public class NewTableGuardTests : TestBaseSetup
             "BackendConfiguration.Pn.Integration.Test.NotificationLogOverviewTests"), Is.True, "the shared-area tables only");
     }
 
+    // R15: Kemi keeps its places on the shared areas and uses them without the Compliance switch.
+    [Test]
+    public void Guard_KemiTests_SharedAreasNotReported()
+    {
+        const string kemi = "BackendConfiguration.Pn.Integration.Test.ChemicalSharedAreasTests";
+        Assert.That(NewTableGuard.IsOffence(
+            "SELECT `c`.`Id` FROM `ChemicalPlaceDetails` AS `c` INNER JOIN `PropertyLocations` AS `p` ON `c`.`PropertyLocationId` = `p`.`Id`",
+            kemi), Is.False);
+        Assert.That(NewTableGuard.IsOffence("INSERT INTO `PropertyLocationModuleVersions` (`Id`) VALUES (1)", kemi), Is.False);
+        Assert.That(NewTableGuard.IsOffence("SELECT 1 FROM `ControlSets`", kemi), Is.True, "the shared-area tables only");
+        Assert.That(NewTableGuard.IsOffence("SELECT 1 FROM `PropertyLocations`",
+            "BackendConfiguration.Pn.Integration.Test.Other.ChemicalTests"), Is.True, "the root test namespace only");
+    }
+
     [Test]
     public void Guard_OtherNamespaceUntagged_StillReported()
     {

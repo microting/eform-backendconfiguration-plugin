@@ -256,9 +256,9 @@ public class SharedLocationServiceTests : SharedAreasTestBase
         {
             Assert.That(all[stable].Children.Select(x => x.Id), Is.EquivalentTo(new[] { section, chemicals }));
             Assert.That(all[stable].Modules, Is.EqualTo(new[] { C, T }));
-            Assert.That(all[stable].AllowedModules, Is.EqualTo(new[] { C, T }));
+            Assert.That(all[stable].AllowedModules, Is.EqualTo(new[] { C, T, LocationModule.Chemicals }));
             Assert.That(all[section].Modules, Is.EqualTo(new[] { T }));
-            Assert.That(all[section].AllowedModules, Is.EqualTo(new[] { C, T }), "what the parent uses");
+            Assert.That(all[section].AllowedModules, Is.EqualTo(new[] { C, T, LocationModule.Chemicals }), "what the parent uses, and Kemi");
             Assert.That(all[chemicals].Modules, Is.EqualTo(new[] { LocationModule.Chemicals }));
             Assert.That(all[chemicals].AllowedModules, Is.EqualTo(new[] { C, T, LocationModule.Chemicals }),
                 "its own row is listed although the property does not offer Kemi");
@@ -281,13 +281,13 @@ public class SharedLocationServiceTests : SharedAreasTestBase
         await SetSwitchStateAsync("sharedOnModuleOn");
         var switchedOn = Flatten(await TreeAsync()).ToList();
 
-        Assert.That(without.Select(x => x.AllowedModules), Is.All.EqualTo(new[] { C }), "no Halebid on the property");
-        Assert.That(with.Select(x => x.AllowedModules), Is.EqualTo(new[] { new[] { C, T }, new[] { C } }),
+        Assert.That(without.Select(x => x.AllowedModules), Is.All.EqualTo(new[] { C, LocationModule.Chemicals }), "no Halebid on the property");
+        Assert.That(with.Select(x => x.AllowedModules), Is.EqualTo(new[] { new[] { C, T, LocationModule.Chemicals }, new[] { C, LocationModule.Chemicals } }),
             "the room only what its stable uses");
         Assert.That(switchedOn.Select(x => x.Name), Is.EqualTo(with.Select(x => x.Name)), "the root stays hidden");
         Assert.That(switchedOn.Single(x => x.Id == stable).AllowedModules,
-            Is.EqualTo(new[] { C, T, LocationModule.Adhoc, LocationModule.TankTasks }), "6c's switch, never on in 6a");
-        Assert.That(switchedOn.Single(x => x.Id != stable).AllowedModules, Is.EqualTo(new[] { C }), "closed upward");
+            Is.EqualTo(new[] { C, T, LocationModule.Chemicals, LocationModule.Adhoc, LocationModule.TankTasks }), "6c's switch, never on in 6a");
+        Assert.That(switchedOn.Single(x => x.Id != stable).AllowedModules, Is.EqualTo(new[] { C, LocationModule.Chemicals }), "closed upward; Kemi is exempt");
     }
 
     // ------------------------------------------------------------------ create
@@ -941,5 +941,144 @@ public class SharedLocationServiceTests : SharedAreasTestBase
                 await work();
                 return true;
             });
+    }
+
+    // ------------------------------------------------------------------ R2: "+ / − ‹modul›" on several areas
+
+    private Task<SharedLocationBulkModulesResult> BulkAsync(LocationModule module, bool enabled, params int[] ids) =>
+        CallAsync(x => x.SetModuleOnManyAsync(PropertyId, new SharedLocationBulkModulesModel
+        {
+            LocationIds = ids.ToList(), Module = module, Enabled = enabled
+        }));
+
+    [Test]
+    public async Task Bulk_TickSubtree_ParentsFirst()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var stable = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C);
+        var section = await AreaAsync(stable, "Sektion A", PropertyLocationKind.Room, C);
+        var pen = await AreaAsync(section, "Sti 1", PropertyLocationKind.Room, C);
+
+        var result = await BulkAsync(T, true, pen, section, stable);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Changed, Is.EqualTo(new[] { stable, section, pen }));
+            Assert.That(result.Unchanged, Is.Empty);
+            Assert.That(result.Refused, Is.Empty);
+        });
+        foreach (var area in new[] { stable, section, pen })
+        {
+            Assert.That(await LiveModulesAsync(area), Is.EqualTo(new[] { C, T }));
+        }
+    }
+
+    [Test]
+    public async Task Bulk_UntickSubtree_ChildrenFirst()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var stable = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C, T);
+        var section = await AreaAsync(stable, "Sektion A", PropertyLocationKind.Room, C, T);
+
+        var result = await BulkAsync(T, false, stable, section);
+
+        Assert.That(result.Changed, Is.EqualTo(new[] { section, stable }));
+        Assert.That(result.Refused, Is.Empty);
+        Assert.That(await LiveModulesAsync(stable), Is.EqualTo(new[] { C }));
+        Assert.That(await LiveModulesAsync(section), Is.EqualTo(new[] { C }));
+    }
+
+    [Test]
+    public async Task Bulk_RefusedRowsAreNamed_TheOthersAreWritten()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var linked = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C, T);
+        await SeedLinkAsync(linked);
+        var free = await AreaAsync(null, "Stald 2", PropertyLocationKind.Stable, C, T);
+        var onlyCompliance = await AreaAsync(null, "Stald 3", PropertyLocationKind.Stable, C);
+        var without = await AreaAsync(null, "Stald 4", PropertyLocationKind.Stable, T);
+        var other = await SeedPropertyAsync("Bulkgården");
+        int foreign;
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            var area = new PropertyLocation
+            {
+                PropertyId = other, Kind = PropertyLocationKind.Stable, Name = "Fremmed", SortOrder = 1
+            };
+            await area.Create(db);
+            await new PropertyLocationModule { PropertyLocationId = area.Id, Module = C }.Create(db);
+            foreign = area.Id;
+        }
+
+        var before = await RowsAsync(linked);
+
+        var result = await BulkAsync(C, false, linked, free, onlyCompliance, without, foreign, int.MaxValue);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Changed, Is.EqualTo(new[] { free }));
+            Assert.That(result.Unchanged, Is.EqualTo(new[] { without }));
+            Assert.That(result.Refused.Select(x => (x.LocationId, x.Reason)), Is.EquivalentTo(new[]
+            {
+                (linked, SharedLocationErrors.ModuleInUse),
+                (onlyCompliance, SharedLocationErrors.NeedsModule),
+                (foreign, ComplianceLocationErrors.LocationNotFound),
+                (int.MaxValue, ComplianceLocationErrors.LocationNotFound)
+            }));
+        });
+        Assert.That(await RowsAsync(linked), Is.EqualTo(before), "a refused area is left as it was");
+        Assert.That(await LiveModulesAsync(free), Is.EqualTo(new[] { T }));
+        Assert.That(await LiveModulesAsync(foreign), Is.EqualTo(new[] { C }), "another property's area is not touched");
+    }
+
+    [Test]
+    public async Task Bulk_TickBelowAParentWithout_ModuleNotAllowed()
+    {
+        await SeedHalebidPropertyAsync(PropertyId);
+        var stable = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C);
+        var section = await AreaAsync(stable, "Sektion A", PropertyLocationKind.Room, C);
+
+        var result = await BulkAsync(T, true, section);
+
+        Assert.That(result.Refused.Select(x => (x.LocationId, x.Reason)),
+            Is.EqualTo(new[] { (section, SharedLocationErrors.ModuleNotAllowed) }));
+        Assert.That(await LiveModulesAsync(section), Is.EqualTo(new[] { C }));
+    }
+
+    [Test]
+    public async Task Bulk_PropertyNotLive_NotFound()
+    {
+        var answer = await RefusalAsync(x => x.SetModuleOnManyAsync(int.MaxValue, new SharedLocationBulkModulesModel
+        {
+            LocationIds = [1], Module = C, Enabled = true
+        }));
+
+        Assert.That(answer, Is.EqualTo(Answer(StatusCodes.Status404NotFound, ComplianceLocationErrors.PropertyNotFound)));
+    }
+
+    [Test]
+    public async Task Bulk_Controller_LocalizesEachRefusal()
+    {
+        var area = await AreaAsync(null, "Stald 1", PropertyLocationKind.Stable, C);
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var controller = new SharedLocationsController(Service(db), PrefixedLocalization())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var answer = await controller.SetModuleOnMany(PropertyId, new SharedLocationBulkModulesModel
+        {
+            LocationIds = [area], Module = C, Enabled = false
+        });
+
+        Assert.That(answer.Success, Is.True, answer.Message);
+        Assert.That(answer.Model.Refused.Single().Message, Is.EqualTo("text:" + SharedLocationErrors.NeedsModule));
+    }
+
+    private static IBackendConfigurationLocalizationService PrefixedLocalization()
+    {
+        var localization = Substitute.For<IBackendConfigurationLocalizationService>();
+        localization.GetString(Arg.Any<string>()).Returns(x => "text:" + x.ArgAt<string>(0));
+        return localization;
     }
 }

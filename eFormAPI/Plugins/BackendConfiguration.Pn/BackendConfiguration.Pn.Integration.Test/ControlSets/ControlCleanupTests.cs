@@ -238,4 +238,95 @@ public class ControlCleanupTests : ControlSetsServiceTestBase
         Assert.That(await CountRowsAsync("ControlTaskLinkVersions"), Is.EqualTo(versions));
         await AssertEverythingGoneAsync(controls);
     }
+
+    // ------------------------------------------------------------------ R3b: retryable clean-up
+
+    private Task<int> SweepAsync() => RequestAsync((IControlCleanupService x) => x.SweepRemovedPropertiesAsync());
+
+    [Test]
+    public async Task Delete_FailsAfterThePropertyIsRemoved_CleanupStillRuns()
+    {
+        var controls = await SeedControlsAsync();
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            // An entity list the SDK does not have: the delete fails after the property row is removed.
+            await db.Properties.Where(x => x.Id == PropertyId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.EntitySelectListAreas, int.MaxValue));
+        }
+
+        var result = await DeletePropertyAsync();
+
+        Assert.That(result.Success, Is.False, "the delete reports the failure");
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            Assert.That(await db.Properties.Where(x => x.Id == PropertyId).Select(x => x.WorkflowState).SingleAsync(),
+                Is.EqualTo(Removed));
+        }
+
+        await AssertEverythingGoneAsync(controls);
+    }
+
+    [Test]
+    public async Task Cleanup_TaskDeleteFails_AreasSoftDeletedAnyway_SweepFinishes()
+    {
+        var controls = await SeedControlsAsync();
+        await UnlinkTheLogbookAreaAsync();
+        _failTaskDeletes = true;
+
+        await DeletePropertyAsync();
+
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            Assert.That(await db.PropertyLocations.Where(x => x.Id == controls.PlaceId).Select(x => x.WorkflowState)
+                .SingleAsync(), Is.EqualTo(Removed), "the areas go whatever failed before them");
+            Assert.That(await db.ControlTaskLinks.Where(x => x.Id == controls.LinkId).Select(x => x.WorkflowState)
+                .SingleAsync(), Is.Not.EqualTo(Removed), "the link stays, so the sweep finds the work");
+        }
+
+        _failTaskDeletes = false;
+        Assert.That(await SweepAsync(), Is.GreaterThanOrEqualTo(1));
+
+        await AssertEverythingGoneAsync(controls);
+    }
+
+    [Test]
+    public async Task Sweep_RemovedPropertyWithLiveRows_CleanedOnce_SecondSweepChangesNothing()
+    {
+        var controls = await SeedControlsAsync();
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            // As a property delete that stopped before its clean-up (before R3b): the rows stay live.
+            await db.Properties.Where(x => x.Id == PropertyId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.WorkflowState, Removed));
+        }
+
+        Assert.That(await SweepAsync(), Is.GreaterThanOrEqualTo(1));
+        await AssertEverythingGoneAsync(controls);
+        var links = await CountRowsAsync("ControlTaskLinkVersions");
+        var places = await CountRowsAsync("PropertyLocationVersions");
+
+        await SweepAsync();
+
+        Assert.That(await CountRowsAsync("ControlTaskLinkVersions"), Is.EqualTo(links));
+        Assert.That(await CountRowsAsync("PropertyLocationVersions"), Is.EqualTo(places));
+    }
+
+    [Test]
+    public async Task Sweep_LivePropertyWithControls_Untouched()
+    {
+        var controls = await SeedControlsAsync();
+
+        await SweepAsync();
+
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await db.ControlTaskLinks.Where(x => x.Id == controls.LinkId).Select(x => x.WorkflowState)
+                .SingleAsync(), Is.Not.EqualTo(Removed));
+            Assert.That(await db.PropertyLocations.Where(x => x.Id == controls.PlaceId).Select(x => x.WorkflowState)
+                .SingleAsync(), Is.Not.EqualTo(Removed));
+            Assert.That(await db.AreaRulePlannings.Where(x => x.Id == TaskId).Select(x => x.WorkflowState).SingleAsync(),
+                Is.Not.EqualTo(Removed));
+        });
+    }
 }

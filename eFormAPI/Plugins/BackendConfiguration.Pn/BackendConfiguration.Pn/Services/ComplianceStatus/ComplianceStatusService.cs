@@ -12,6 +12,7 @@ using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.CompliancePlanning;
 using BackendConfiguration.Pn.Services.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
+using BackendConfiguration.Pn.Services.SharedAreas;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -290,9 +291,8 @@ internal sealed class ComplianceStatusService(
             .Distinct().ToList();
         var placeKinds = setTemplates.Count == 0
             ? []
-            : (await dbContext.PropertyLocations.AsNoTracking()
-                    .Where(x => propertyIds.Contains(x.PropertyId) && x.WorkflowState != Removed
-                                && x.Modules.Any(m => m.Module == LocationModule.Compliance && m.WorkflowState != Removed))
+            : (await SharedAreaStore.LiveAndOpen(dbContext, LocationModule.Compliance).AsNoTracking()
+                    .Where(x => propertyIds.Contains(x.PropertyId))
                     .Select(x => new { x.PropertyId, x.Kind })
                     .ToListAsync(ct).ConfigureAwait(false))
                 .Select(x => (x.PropertyId, x.Kind))

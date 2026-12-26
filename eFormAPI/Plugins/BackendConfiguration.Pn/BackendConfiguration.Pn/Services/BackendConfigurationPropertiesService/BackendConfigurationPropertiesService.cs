@@ -253,6 +253,9 @@ public class BackendConfigurationPropertiesService(
 
     public async Task<OperationResult> Delete(int id)
     {
+        // Once the property row is removed, the controls' clean-up runs whatever fails after it, so no control,
+        // area or rollout row stays live on a removed property; the start-up sweep retries one that failed itself.
+        var propertyRemoved = false;
         try
         {
             // find property and all links
@@ -510,6 +513,7 @@ public class BackendConfigurationPropertiesService(
             // delete property
             property.UpdatedByUserId = userService.UserId;
             await property.Delete(backendConfigurationPnDbContext).ConfigureAwait(false);
+            propertyRemoved = true;
 
             if (property.EntitySelectListAreas != null)
             {
@@ -525,8 +529,6 @@ public class BackendConfigurationPropertiesService(
                 await core.EntityGroupDelete(eg.MicrotingUid).ConfigureAwait(false);
             }
 
-            if (controlCleanup != null) await controlCleanup.PropertyDeletedAsync(id);
-
             return new OperationResult(true,
                 backendConfigurationLocalizationService.GetString("SuccessfullyDeleteProperties"));
         }
@@ -537,6 +539,10 @@ public class BackendConfigurationPropertiesService(
             logger.LogTrace(e.StackTrace);
             return new OperationResult(false,
                 $"{backendConfigurationLocalizationService.GetString("ErrorWhileDeleteProperties")}: {e.Message}");
+        }
+        finally
+        {
+            if (propertyRemoved && controlCleanup != null) await controlCleanup.PropertyDeletedAsync(id);
         }
     }
 

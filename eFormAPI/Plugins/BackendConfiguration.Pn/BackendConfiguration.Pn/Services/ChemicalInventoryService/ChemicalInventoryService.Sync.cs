@@ -69,12 +69,9 @@ public partial class ChemicalInventoryService
     public async Task<ChemicalPropertyLocationsModel> GetAllPropertiesLocationsAsync(ChemicalCaller caller)
     {
         var access = (await permissions.ListVisiblePropertiesAsync(caller).ConfigureAwait(false)).Select(a => a.Access).ToList();
-        var propertyIds = access.Select(a => a.PropertyId).ToArray();
-        var locations = await dbContext.ChemicalLocations.AsNoTracking()
-            .Where(l => propertyIds.Contains(l.PropertyId))
-            .OrderBy(l => l.PropertyId).ThenBy(l => l.SortOrder).ThenBy(l => l.Id)
-            .ToListAsync().ConfigureAwait(false);
-        return new ChemicalPropertyLocationsModel(access, locations.Select(MapLocation).ToList());
+        var locations = await ChemicalPlaces.LoadAsync(dbContext, access.Select(a => a.PropertyId).ToList())
+            .ConfigureAwait(false);
+        return new ChemicalPropertyLocationsModel(access, locations);
     }
 
     /// <summary>
@@ -93,18 +90,19 @@ public partial class ChemicalInventoryService
             .ToArray();
         var closedCutoff = now.AddMonths(-ClosedPlacementMonths);
 
-        // Archived locations are sent too (Archived = true) so the app can retire them.
-        var locations = await dbContext.ChemicalLocations.AsNoTracking()
-            .Where(l => propertyIds.Contains(l.PropertyId))
+        // Places that left Kemi are sent too (Archived = true) so the app can retire them. A place's UpdatedAt
+        // counts its area, the areas above it, its Kemi row and its details (ChemicalPlaces.LoadAsync).
+        var locations = (await ChemicalPlaces.LoadAsync(dbContext, propertyIds).ConfigureAwait(false))
             .Where(l => sinceUtc == null || fullIds.Contains(l.PropertyId) || l.UpdatedAt > sinceUtc)
-            .OrderBy(l => l.PropertyId).ThenBy(l => l.SortOrder).ThenBy(l => l.Id)
-            .ToListAsync().ConfigureAwait(false);
+            .ToList();
 
         // Placements are never soft-deleted (removal sets RemovedAt and keeps the row),
         // so the WorkflowState filter only skips manual deletes and the delta sends no tombstones.
+        // They are read by their area, not by the place: a closed placement on a closed or
+        // unticked area still syncs.
         var held = await (
                 from placement in dbContext.ChemicalPlacements.AsNoTracking()
-                join location in dbContext.ChemicalLocations.AsNoTracking() on placement.LocationId equals location.Id
+                join location in dbContext.PropertyLocations.AsNoTracking() on placement.PropertyLocationId equals location.Id
                 where propertyIds.Contains(location.PropertyId)
                       && placement.WorkflowState != Removed
                       && (placement.RemovedAt == null || placement.RemovedAt >= closedCutoff)
@@ -137,7 +135,7 @@ public partial class ChemicalInventoryService
 
         return new ChemicalInventoryModel(
             access.Select(a => a.Access).ToList(),
-            locations.Select(MapLocation).ToList(),
+            locations,
             placements,
             entries,
             registerEntries,

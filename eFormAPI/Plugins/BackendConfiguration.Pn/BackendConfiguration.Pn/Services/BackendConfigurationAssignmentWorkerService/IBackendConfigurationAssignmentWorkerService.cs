@@ -40,6 +40,12 @@ public interface IBackendConfigurationAssignmentWorkerService
 
     Task<OperationResult> Update(PropertyAssignWorkersModel updateModel);
 
+    /// <summary>
+    /// R13: the shared assign service of the new view (live checks, skip or revive, compensation on a failed deploy).
+    /// The old pages keep <see cref="Create"/>.
+    /// </summary>
+    Task<OperationResult> Assign(PropertyAssignWorkersModel model);
+
     Task<OperationResult> Delete(int deviceUserId);
         
     Task<OperationDataResult<List<DeviceUserModel>>> IndexDeviceUser(PropertyWorkersFiltrationModel requestModel);

@@ -16,7 +16,10 @@ import {
   activeLocationIds,
   buildLocationRows,
   confirmChemicalAction,
+  isSharedLocation,
   localToday,
+  locationPath,
+  sharedLocationModules,
 } from '../../helpers';
 import {
   ChemicalLocationDialogComponent,
@@ -109,6 +112,24 @@ export class ChemicalLocationsPageComponent implements OnInit {
     return fileName ? `${this.chemicalsService.locationPhotoUrl(row.location.id)}?v=${encodeURIComponent(fileName)}` : null;
   }
 
+  /** The path is shown everywhere a place is named ("Stald 1 › Kemirum"). */
+  pathOf(row: ChemicalLocationRow): string {
+    return locationPath(row.location);
+  }
+
+  isShared(row: ChemicalLocationRow): boolean {
+    return isSharedLocation(row.location);
+  }
+
+  sharedModules(row: ChemicalLocationRow): string {
+    return sharedLocationModules(row.location, this.translate);
+  }
+
+  /** "Fjern fra Kemi" on a shared place, "Arkivér" otherwise. */
+  archiveKey(row: ChemicalLocationRow): string {
+    return this.isShared(row) ? 'Chemicals: Remove from Kemi' : 'Chemicals: Archive';
+  }
+
   canArchive(row: ChemicalLocationRow): boolean {
     return !row.location.archived && row.openCount === 0;
   }
@@ -198,15 +219,21 @@ export class ChemicalLocationsPageComponent implements OnInit {
     if (!this.canArchive(row)) {
       return;
     }
-    const t = (key: string) => this.translate.instant(key);
+    const t = (key: string, params?: object) => this.translate.instant(key, params);
+    const shared = this.isShared(row);
     confirmChemicalAction(this.dialog, this.overlay, {
-      headerText: t('Chemicals: Archive location?'),
+      headerText: t(shared ? 'Chemicals: Remove from Kemi?' : 'Chemicals: Archive location?'),
       fields: [
-        {header: t('Location'), text: row.location.name},
+        {header: t('Location'), text: this.pathOf(row)},
         // The modal shows a header left and a bold value right: the hint is a plain sentence (N-m1).
-        {header: t('Chemicals: Archive confirm hint'), text: ''},
+        {
+          header: shared
+            ? t('Chemicals: Remove from Kemi confirm hint', {modules: this.sharedModules(row)})
+            : t('Chemicals: Archive confirm hint'),
+          text: '',
+        },
       ],
-      discardText: t('Chemicals: Archive'),
+      discardText: t(this.archiveKey(row)),
       keepText: t('Cancel'),
       confirmId: 'chemicalLocationArchiveConfirm',
     }).pipe(

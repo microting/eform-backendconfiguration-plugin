@@ -276,6 +276,30 @@ public class ComplianceRolloutCreateTests : ComplianceRolloutTestBase
     }
 
     [Test]
+    public async Task RunProperty_EveryNDaysField_DailyEveryN()
+    {
+        var (property, group) = await PropertyWithGroupAsync("Dagrytme");
+        var template = await TemplateAsync("Dagkontrol",
+            new SeedField("Ugentlig", FieldFrequencyUnit.Week, 1), new SeedField("Hver 3. dag", FieldFrequencyUnit.Day, 3));
+        var rolloutId = await CreateRolloutAsync(
+            NewRollout(await SetWithAsync("Dagsæt", (template, ControlAppliesTo.Property)), group, property));
+        var run = await StartRunAsync(rolloutId);
+
+        Assert.That((await RunPropertyAsync(rolloutId, run.RunId, property)).Model.New, Is.EqualTo(1));
+
+        var arpId = (await TasksOfFormAsync(property, await CheckListOfAsync(template))).Single();
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var arp = await db.AreaRulePlannings.SingleAsync(x => x.Id == arpId);
+        var link = await db.ControlTaskLinks.SingleAsync(x => x.AreaRulePlanningId == arpId);
+        await using var ip = CreateFreshItemsPlanningDbContext();
+        var planning = await ip.Plannings.SingleAsync(x => x.Id == arp.ItemPlanningId);
+        Assert.That((arp.RepeatType, arp.RepeatEvery), Is.EqualTo(((int?)1, 3)));
+        Assert.That((link.WrittenRepeatType, link.WrittenRepeatEvery), Is.EqualTo((1, 3)));
+        Assert.That(planning.RepeatType, Is.EqualTo(Microting.ItemsPlanningBase.Infrastructure.Enums.RepeatType.Day));
+        Assert.That(planning.RepeatEvery, Is.EqualTo(3));
+    }
+
+    [Test]
     public async Task RunProperty_NoTranslationCalls()
     {
         var (property, group) = await PropertyWithGroupAsync("Oversæt");

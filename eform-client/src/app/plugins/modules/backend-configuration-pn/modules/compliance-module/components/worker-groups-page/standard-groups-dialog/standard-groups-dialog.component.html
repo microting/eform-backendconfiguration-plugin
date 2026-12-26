@@ -1,0 +1,37 @@
+<h3 mat-dialog-title id="complianceStandardGroupsTitle">{{ 'Compliance groups: Create standard groups' | translate }}</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceStandardGroupsDialog">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceStandardGroupsError">{{ error | translate }}</div>
+    }
+    <p class="body-text mb-0">
+      {{ 'Compliance groups: The ticked groups are created. Existing groups are not changed and nothing is deleted.' | translate }}
+    </p>
+    <ul class="mb-0" id="complianceStandardGroupsList" style="list-style: none; padding-left: 0">
+      @for (row of rows; track row.name; let i = $index) {
+        <li class="body-text d-flex align-items-center gap-12">
+          <input type="checkbox" [id]="'complianceStandardGroup-' + i" [disabled]="row.exists"
+                 [checked]="ticked.has(row.name)" (change)="toggle(row.name, $any($event.target).checked)">
+          <label [for]="'complianceStandardGroup-' + i">{{ row.name }}</label>
+          @if (row.exists) {
+            <span class="helper-text" [id]="'complianceStandardGroupExists-' + i">{{ 'Compliance groups: already exists' | translate }}</span>
+          }
+        </li>
+      }
+    </ul>
+    @if (miljoeteamMissing) {
+      <p class="helper-text mb-0" id="complianceStandardGroupsMiljoeteam">
+        {{ 'Compliance groups: Miljøteam is created too.' | translate }}
+      </p>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceStandardGroupsCancel" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceStandardGroupsCreate" [disabled]="!canCreate || !loaded"
+          (click)="create()">
+    {{ 'Compliance groups: Create {{count}} groups' | translate: {count: ticked.size} }}
+  </button>
+</div>

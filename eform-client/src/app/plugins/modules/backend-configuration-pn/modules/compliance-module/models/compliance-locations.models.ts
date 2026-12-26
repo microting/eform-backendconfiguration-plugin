@@ -52,3 +52,25 @@ export interface PropertyLocationUpdateModel {
   name: string;
   sortOrder: number;
 }
+
+/** "+ / − ‹modul›" on several areas of one property (SharedLocationBulkModulesModel). */
+export interface SharedLocationBulkModulesModel {
+  locationIds: number[];
+  module: LocationModule;
+  /** True ticks the module, false unticks it. */
+  enabled: boolean;
+}
+
+/** An area "+ / − ‹modul›" left as it was: the refusal's key(s) and the text to show. */
+export interface SharedLocationBulkRefusal {
+  locationId: number;
+  reason: string;
+  message: string;
+}
+
+/** What "+ / − ‹modul›" did, per area (SharedLocationBulkModulesResult). */
+export interface SharedLocationBulkModulesResult {
+  changed: number[];
+  unchanged: number[];
+  refused: SharedLocationBulkRefusal[];
+}

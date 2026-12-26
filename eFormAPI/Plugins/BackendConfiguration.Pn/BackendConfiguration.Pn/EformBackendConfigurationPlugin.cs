@@ -343,6 +343,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.SharedAreas.SharedAreasRegistrations.Add(services);
         // Area types (Compliance part 6): the customer's list of types, with default modules, colour and "Afslut".
         Services.SharedAreas.AreaTypesRegistrations.Add(services);
+        // "Compliance (ny)" › "Medarbejdere" (R9): saves go through the shared device-user calls, then the worker profile.
+        Services.ComplianceWorkers.ComplianceWorkersRegistrations.Add(services);
+        // "Compliance (ny)" › "Grupper" (R11): groups on SDK tags plus WorkerGroupSetting, Miljøteam on first use.
+        services.AddTransient<Services.ComplianceWorkerGroups.ComplianceWorkerGroupsService>();
         // Clean-up of controls when a property is deleted (p3s7); the properties service takes it as an optional parameter.
         services.AddTransient<Services.ComplianceCleanup.IControlCleanupService, Services.ComplianceCleanup.ControlCleanupService>();
         // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service
@@ -1170,6 +1174,28 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             catch (Exception e)
             {
                 Console.WriteLine($"LegacyChemicalCleanup failed: {e}");
+                SentrySdk.CaptureException(e);
+            }
+        });
+
+        // Finishes the controls' clean-up of deleted properties that still have live rows. In the background with its own
+        // scope, as the step above: its task deletes are cloud round-trips.
+        _ = Task.Run(async () =>
+        {
+            using var sweepScope = serviceProvider.CreateScope();
+            try
+            {
+                var swept = await sweepScope.ServiceProvider
+                    .GetRequiredService<Services.ComplianceCleanup.IControlCleanupService>()
+                    .SweepRemovedPropertiesAsync().ConfigureAwait(false);
+                if (swept > 0)
+                {
+                    Console.WriteLine($"ControlCleanup swept deleted properties: {swept}");
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"ControlCleanup sweep failed: {e}");
                 SentrySdk.CaptureException(e);
             }
         });

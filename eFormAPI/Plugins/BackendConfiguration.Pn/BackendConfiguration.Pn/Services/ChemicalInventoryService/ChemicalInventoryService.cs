@@ -29,6 +29,7 @@ using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using SharedAreas;
 
 /// <summary>
 /// Shared state and helpers. The rules live in the partial files
@@ -42,7 +43,8 @@ public partial class ChemicalInventoryService(
     IChemicalNameDirectory names,
     IAdhocPhotoStorage fileStorage,
     IChemicalBaseClient chemicalBase,
-    TimeProvider time) : IChemicalInventoryService
+    TimeProvider time,
+    SharedAreaWriter areaWriter) : IChemicalInventoryService
 {
     internal const int MaxNoteLength = 1000;
 
@@ -146,10 +148,13 @@ public partial class ChemicalInventoryService(
         }).ConfigureAwait(false);
     }
 
-    private async Task<ChemicalLocation> LoadActiveLocationAsync(int locationId) =>
-        await dbContext.ChemicalLocations
-            .FirstOrDefaultAsync(l => l.Id == locationId && l.WorkflowState != Removed).ConfigureAwait(false)
+    /// <summary>A live Kemi place (<see cref="ChemicalPlaces.Live"/>), tracked; a closed, unticked or removed one is not found.</summary>
+    private async Task<ChemicalPlaceRow> LoadActivePlaceAsync(int locationId) =>
+        await ChemicalPlaces.Live(dbContext).FirstOrDefaultAsync(p => p.Area.Id == locationId).ConfigureAwait(false)
         ?? throw new ChemicalNotFoundException($"Location {locationId} not found or archived.");
+
+    private async Task<PropertyLocation> LoadActiveLocationAsync(int locationId) =>
+        (await LoadActivePlaceAsync(locationId).ConfigureAwait(false)).Area;
 
     private async Task RequireStockEnabledAsync(int propertyId)
     {
@@ -162,8 +167,8 @@ public partial class ChemicalInventoryService(
         }
     }
 
-    private static ChemicalLocationModel MapLocation(ChemicalLocation location) => new(
-        location.Id, location.PropertyId, location.Name, location.Description ?? string.Empty,
-        location.PhotoFileName ?? string.Empty, location.SortOrder, location.WorkflowState == Removed,
-        Utc(location.UpdatedAt));
+    /// <summary>The place as every list shows it, read after the write.</summary>
+    private async Task<ChemicalLocationModel> LocationModelAsync(int locationId) =>
+        await ChemicalPlaces.LoadOneAsync(dbContext, locationId).ConfigureAwait(false)
+        ?? throw new ChemicalNotFoundException($"Location {locationId} not found.");
 }

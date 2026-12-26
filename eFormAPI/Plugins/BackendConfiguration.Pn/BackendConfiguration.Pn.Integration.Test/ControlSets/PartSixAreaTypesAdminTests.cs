@@ -36,6 +36,8 @@ public class PartSixAreaTypesAdminTests : AreaTypesTestBase
     private static readonly (string Action, string Method, string Template)[] Routes =
     [
         ("Index", "GET", "area-types"),
+        // R2: the "n navne · Bruges på n ejendomme" line.
+        ("Usage", "GET", "area-types/usage"),
         ("Create", "POST", "area-types"),
         ("Update", "PUT", "area-types/{id:int}"),
         ("Close", "PUT", "area-types/{id:int}/close"),

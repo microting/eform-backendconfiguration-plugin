@@ -1124,6 +1124,7 @@
         "Address": null,
         "CHR": null,
         "CVR": null,
+        "City": null,
         "ComplianceStatus": 0,
         "ComplianceStatusThirty": 0,
         "CreatedAt": "<now>",
@@ -1142,13 +1143,17 @@
         "ItemPlanningTagId": "PlanningTag#1",
         "MainMailAddress": null,
         "Name": "Sydgården",
+        "OwnerName": null,
         "PropertyId": "Property#1",
+        "Source": null,
+        "Street": null,
         "TimeZone": null,
         "UpdatedAt": "<now>",
         "UpdatedByUserId": 1,
         "Version": 2,
         "WorkflowState": "removed",
-        "WorkorderEnable": false
+        "WorkorderEnable": false,
+        "ZipCode": null
       }
     ],
     "removed": [],
@@ -1163,6 +1168,7 @@
           "Address": null,
           "CHR": null,
           "CVR": null,
+          "City": null,
           "ComplianceStatus": 0,
           "ComplianceStatusThirty": 0,
           "CreatedAt": "<now>",
@@ -1181,17 +1187,22 @@
           "ItemPlanningTagId": "PlanningTag#1",
           "MainMailAddress": null,
           "Name": "Sydgården",
+          "OwnerName": null,
+          "Source": null,
+          "Street": null,
           "TimeZone": null,
           "UpdatedAt": "<now>",
           "UpdatedByUserId": 1,
           "Version": 1,
           "WorkflowState": "created",
-          "WorkorderEnable": false
+          "WorkorderEnable": false,
+          "ZipCode": null
         },
         "after": {
           "Address": null,
           "CHR": null,
           "CVR": null,
+          "City": null,
           "ComplianceStatus": 0,
           "ComplianceStatusThirty": 0,
           "CreatedAt": "<now>",
@@ -1210,12 +1221,16 @@
           "ItemPlanningTagId": "PlanningTag#1",
           "MainMailAddress": null,
           "Name": "Sydgården",
+          "OwnerName": null,
+          "Source": null,
+          "Street": null,
           "TimeZone": null,
           "UpdatedAt": "<now>",
           "UpdatedByUserId": 1,
           "Version": 2,
           "WorkflowState": "removed",
-          "WorkorderEnable": false
+          "WorkorderEnable": false,
+          "ZipCode": null
         }
       }
     ]

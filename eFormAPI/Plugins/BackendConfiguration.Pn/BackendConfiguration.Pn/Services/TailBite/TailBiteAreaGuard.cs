@@ -59,6 +59,13 @@ public interface ITailBiteAreaGuard
     /// and otherwise deletes the live rules on them. Registrations, pig counts and closed outbreaks are history and stay.
     /// </summary>
     Task PrepareDeleteAsync(int propertyId, IReadOnlyList<int> subtree, CancellationToken ct = default);
+
+    /// <summary>
+    /// Refuses (409 <see cref="SharedLocationErrors.HasOpenOutbreak"/>) while an open outbreak sums at or under one of
+    /// the stored <paramref name="subtree"/>'s areas (parents first), as <see cref="PrepareDeleteAsync"/> does. Closing
+    /// the areas ("Afslut") asks this; their rules stay for a reopen.
+    /// </summary>
+    Task RequireNoOpenOutbreakAsync(int propertyId, IReadOnlyList<int> subtree, CancellationToken ct = default);
 }
 
 public class TailBiteAreaGuard(BackendConfigurationPnDbContext db) : ITailBiteAreaGuard
@@ -96,21 +103,25 @@ public class TailBiteAreaGuard(BackendConfigurationPnDbContext db) : ITailBiteAr
     public async Task PrepareDeleteAsync(int propertyId, IReadOnlyList<int> subtree, CancellationToken ct = default)
     {
         if (subtree.Count == 0) return;
-        var open = await TailBiteOpenOutbreaks.LoadAsync(db, propertyId, ct);
-        if (open.Count > 0)
-        {
-            // As Halebid's own delete: the stored subtree can hold Halebid areas that Halebid's tree hangs under the root.
-            var snap = await new TailBiteSnapshotLoader(db).LoadTreeAsync(propertyId, ct);
-            if (open.Any(o => subtree.Contains(o.Node)) || TailBiteOpenOutbreaks.AtOrUnder(snap, open, subtree[0]))
-            {
-                throw ComplianceRequestException.Conflict(SharedLocationErrors.HasOpenOutbreak);
-            }
-        }
+        await RequireNoOpenOutbreakAsync(propertyId, subtree, ct);
         var ids = subtree.ToList();
         foreach (var rule in await db.TailBiteRules.Where(r => ids.Contains(r.PropertyLocationId) && r.WorkflowState != Removed)
                      .ToListAsync(ct))
         {
             await rule.Delete(db);
+        }
+    }
+
+    public async Task RequireNoOpenOutbreakAsync(int propertyId, IReadOnlyList<int> subtree, CancellationToken ct = default)
+    {
+        if (subtree.Count == 0) return;
+        var open = await TailBiteOpenOutbreaks.LoadAsync(db, propertyId, ct);
+        if (open.Count == 0) return;
+        // As Halebid's own delete: the stored subtree can hold Halebid areas that Halebid's tree hangs under the root.
+        var snap = await new TailBiteSnapshotLoader(db).LoadTreeAsync(propertyId, ct);
+        if (open.Any(o => subtree.Contains(o.Node)) || TailBiteOpenOutbreaks.AtOrUnder(snap, open, subtree[0]))
+        {
+            throw ComplianceRequestException.Conflict(SharedLocationErrors.HasOpenOutbreak);
         }
     }
 }

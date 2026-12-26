@@ -134,7 +134,7 @@ public static class ChemicalAuthorityListBuilder
             entry?.StatusText ?? string.Empty,
             entry?.SignalWordText ?? string.Empty,
             string.Join("\n", (entry?.HazardStatements ?? []).Select(h => $"{h.Code} {h.Text}".Trim())),
-            location?.Name ?? string.Empty,
+            location?.Path ?? string.Empty,
             placement.PlacementNote ?? string.Empty,
             string.Join("\n", deadlines),
             showQuantity && placement.Unit is { } unit
