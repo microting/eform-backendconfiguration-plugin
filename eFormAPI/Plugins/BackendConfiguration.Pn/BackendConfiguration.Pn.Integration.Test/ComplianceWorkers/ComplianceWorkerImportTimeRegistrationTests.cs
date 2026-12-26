@@ -62,7 +62,7 @@ public class ComplianceWorkerImportTimeRegistrationTests : LederWorkerTestBase
         var group = await SdkTagAsync("N6 Tid");
         var groupName = (await MicrotingDbContext!.Tags.AsNoTracking().SingleAsync(x => x.Id == group)).Name;
         var file = Encoding.UTF8.GetBytes(
-            $"{Header}\r\nMette;Lund;{UniquePhone()};01-03-2026;{groupName};{property.Name};{timeRegistration}\r\n");
+            $"{Header}\r\nMette;{NewLastName("Lund")};{UniquePhone()};01-03-2026;{groupName};{property.Name};{timeRegistration}\r\n");
 
         var result = await Sut().CommitAsync("medarbejdere.csv", file);
 

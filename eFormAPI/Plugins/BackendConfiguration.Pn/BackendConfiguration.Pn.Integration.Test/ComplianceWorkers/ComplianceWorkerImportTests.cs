@@ -60,9 +60,10 @@ public class ComplianceWorkerImportTests : LederWorkerTestBase
     private static byte[] Csv(params string[] rows) =>
         Encoding.UTF8.GetBytes(string.Join("\r\n", rows.Prepend(Header)) + "\r\n");
 
+    /// <summary>A unique last name: the SDK refuses a second worker with the same full name, and the fixtures share a DB.</summary>
     private static string Line(string first, string last, string phone, string property, string group = "",
         string role = "", string hire = "01-03-2026", string period = "4") =>
-        $"{first};{last};{phone};{hire};{role};{group};{property};{period}";
+        $"{first};{NewLastName(last)};{phone};{hire};{role};{group};{property};{period}";
 
     private async Task<(int Sites, int Workers, int PropertyWorkers, int Profiles, int AssignedSites)> CountsAsync() =>
         (await MicrotingDbContext!.Sites.CountAsync(), await MicrotingDbContext.Workers.CountAsync(),
