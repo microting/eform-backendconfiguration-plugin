@@ -14,6 +14,18 @@
     </button>
   </div>
 
+  <div class="archive-folder-row adhoc-folder-row" id="complianceFolderNone"
+       [class.archive-folder-row--selected]="selectedFolderId === withoutFolder"
+       [class.archive-folder-row--empty]="withoutFolderCount === 0">
+    <span class="archive-folder-row__toggle"></span>
+    <button type="button" class="archive-folder-row__main"
+            [attr.aria-current]="selectedFolderId === withoutFolder ? 'true' : null" (click)="select(withoutFolder)">
+      <mat-icon class="archive-folder-row__icon">folder_off</mat-icon>
+      <span class="archive-folder-row__name">{{ 'No folder' | translate }}</span>
+      <span class="archive-folder-row__count">{{ withoutFolderCount }}</span>
+    </button>
+  </div>
+
   @for (row of rows; track row.folder.id) {
     <div class="archive-folder-row adhoc-folder-row"
          [style.--adhoc-folder-depth]="row.depth"
@@ -39,7 +51,29 @@
         }
         <span class="archive-folder-row__count">{{ row.folder.templateCount }}</span>
       </button>
+      @if (canDelete(row.folder)) {
+        <button mat-icon-button type="button" class="adhoc-folder-row__delete" [id]="'complianceFolderDelete-' + row.folder.id"
+                [matTooltip]="'Compliance module: Delete the folder' | translate"
+                [attr.aria-label]="'Compliance module: Delete the folder' | translate" (click)="askDelete(row.folder)">
+          <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
+        </button>
+      }
     </div>
+    @if (deleting?.id === row.folder.id) {
+      <div class="alert alert--warning d-flex flex-column gap-12" role="alert" id="complianceFolderDeleteConfirm">
+        <span>{{ (hasChildren(row.folder)
+          ? 'Compliance module: Delete the folder {{name}} and its empty subfolders?'
+          : 'Compliance module: Delete the folder {{name}}?') | translate: {name: row.folder.name} }}</span>
+        <div class="d-flex justify-content-end gap-12">
+          <button type="button" class="btn-cancel" id="complianceFolderDeleteCancelBtn" (click)="deleting = null">
+            {{ 'Cancel' | translate }}
+          </button>
+          <button type="button" class="btn-delete" id="complianceFolderDeleteConfirmBtn" (click)="confirmDelete()">
+            {{ 'Delete' | translate }}
+          </button>
+        </div>
+      </div>
+    }
   }
 
   @if (!creating) {

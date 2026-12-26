@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,7 +10,10 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 namespace BackendConfiguration.Pn.Services.ComplianceControlSets;
 
-/// <summary>Whether a template is in use: part of a live set, or behind a control that is not closed.</summary>
+/// <summary>
+/// Whether a template is in use: part of a live set, or behind a control that is not closed; and on which properties
+/// ("Bruges på N ejendomme").
+/// </summary>
 internal static class ControlTemplateUsage
 {
     private const string Removed = Constants.WorkflowStates.Removed;
@@ -27,4 +31,35 @@ internal static class ControlTemplateUsage
         db.ControlTaskLinks.AsNoTracking()
             .AnyAsync(x => x.ControlTemplateId == controlTemplateId && x.WorkflowState != Removed &&
                            x.State != ControlState.Closed, ct);
+
+    /// <summary>
+    /// Per template: the live properties with a live control of it that is not Closed, each with whether it has live
+    /// own points for the template ("· M med egne punkter"). Templates on no property are left out.
+    /// </summary>
+    internal static async Task<Dictionary<int, List<(int PropertyId, bool HasOwnPoints)>>> PropertiesAsync(
+        BackendConfigurationPnDbContext db, IReadOnlyCollection<int> controlTemplateIds, CancellationToken ct)
+    {
+        var used = await db.ControlTaskLinks.AsNoTracking()
+            .Where(x => controlTemplateIds.Contains(x.ControlTemplateId) && x.WorkflowState != Removed &&
+                        x.State != ControlState.Closed &&
+                        db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed))
+            .Select(x => new { x.ControlTemplateId, x.PropertyId })
+            .Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (used.Count == 0)
+        {
+            return new Dictionary<int, List<(int, bool)>>();
+        }
+
+        var own = (await db.ControlOwnPointForms.AsNoTracking()
+                .Where(x => controlTemplateIds.Contains(x.ForControlTemplateId) && x.WorkflowState != Removed)
+                .Select(x => new { x.ForControlTemplateId, x.PropertyId })
+                .Distinct()
+                .ToListAsync(ct).ConfigureAwait(false))
+            .Select(x => (x.ForControlTemplateId, x.PropertyId))
+            .ToHashSet();
+        return used.GroupBy(x => x.ControlTemplateId)
+            .ToDictionary(g => g.Key,
+                g => g.Select(x => (x.PropertyId, own.Contains((x.ControlTemplateId, x.PropertyId)))).ToList());
+    }
 }

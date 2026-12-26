@@ -52,9 +52,11 @@
   <app-compliance-folder-tree
     [folders]="folders"
     [allCount]="allCount"
+    [withoutFolderCount]="withoutFolderCount"
     [selectedFolderId]="selectedFolderId"
     (selectedFolderIdChange)="onFolderSelected($event)"
     (createFolder)="onCreateFolder($event)"
+    (deleteFolder)="onDeleteFolder($event)"
   ></app-compliance-folder-tree>
 
   <div class="adhoc-center">
@@ -70,11 +72,33 @@
       </div>
     }
 
+    @if (selected.size) {
+      <div class="d-flex flex-wrap align-items-center gap-12 mb-3" id="complianceMoveBar">
+        <b id="complianceSelectedCount">{{ 'Compliance module: {{count}} selected' | translate: {count: selected.size} }}</b>
+        <!-- Back to "Flyt til mappe …" after each pick, so the same folder can be picked again after a refusal. -->
+        <select #moveTarget id="complianceMoveTarget" [attr.aria-label]="'Compliance module: Move to folder …' | translate"
+                [ngModel]="undefined" (ngModelChange)="moveSelected($event); moveTarget.selectedIndex = 0">
+          <option [ngValue]="undefined" disabled>{{ 'Compliance module: Move to folder …' | translate }}</option>
+          <option [ngValue]="null">{{ 'No folder' | translate }}</option>
+          @for (target of moveTargets; track target.folder.id) {
+            <option [ngValue]="target.folder.id">{{ folderIndent(target) }}{{ target.folder.name }}</option>
+          }
+        </select>
+      </div>
+    }
+
     <div class="table-scroll">
       <table class="table" id="complianceTemplatesTable">
         <thead>
           <tr>
-            <th>{{ 'Type' | translate }}</th>
+            <th>
+              <span class="d-flex align-items-center gap-4">
+                <mat-checkbox id="complianceSelectAll" [checked]="allSelected" [disabled]="!movableRows.length"
+                              [indeterminate]="selected.size > 0 && !allSelected"
+                              [aria-label]="'Select all' | translate" (change)="toggleAll($event.checked)"></mat-checkbox>
+                {{ 'Type' | translate }}
+              </span>
+            </th>
             <th>{{ 'Compliance module: Template' | translate }}</th>
             <th>{{ 'Folder' | translate }}</th>
             <th>{{ 'Compliance module: Fields' | translate }}</th>
@@ -84,16 +108,32 @@
         <tbody>
           @for (row of templates; track row.id; let i = $index) {
             <tr [attr.data-template-id]="row.id">
-              <td>{{ typeLabels[row.type] | translate }}</td>
+              <td>
+                <span class="d-flex align-items-center gap-4">
+                  <!-- The tick sits in the type cell, first in the row as in Skallen; a locked template is never moved. -->
+                  <mat-checkbox [id]="'complianceTemplateSelect-' + i" [checked]="selected.has(row.id)"
+                                [disabled]="row.isLocked"
+                                [aria-label]="'Compliance module: Select the template' | translate"
+                                (change)="toggleRow(row, $event.checked)"></mat-checkbox>
+                  {{ typeLabels[row.type] | translate }}
+                </span>
+              </td>
               <td>
                 <div><b>{{ row.name }}</b></div>
+                @if (usageChip(row); as chip) {
+                  <button type="button" class="adhoc-link-btn" [id]="'complianceTemplateUsage-' + i" (click)="openUsage(row)">
+                    @for (part of chip; track part.key; let last = $last) {
+                      {{ part.key | translate: part.params }}@if (!last) { · }
+                    }
+                  </button>
+                }
                 @if (firstFields(row)) {
                   <div class="helper-text">{{ firstFields(row) }}</div>
                 }
               </td>
               <td>
                 <span class="d-flex align-items-center gap-4">
-                  {{ row.folderName ?? '' }}
+                  {{ row.folderName ?? ('No folder' | translate) }}
                   @if (row.isLocked) {
                     <mat-icon class="archive-lock" [id]="'complianceTemplateLocked-' + i"
                               [matTooltip]="'Compliance module: Microting template, cannot be edited' | translate"

@@ -12,6 +12,8 @@ import {
   ComplianceTemplateListItemModel,
   ComplianceTemplateListRequest,
   ComplianceTemplateModel,
+  ComplianceTemplateMoveModel,
+  ComplianceTemplateUsageModel,
 } from '../models/compliance-templates.models';
 
 /** The API root of every compliance-module controller. */
@@ -39,6 +41,11 @@ export class ComplianceTemplatesService {
     return this.apiBaseService.post(ComplianceTemplatesMethods.Folders, model);
   }
 
+  /** Deletes the folder and every folder below it; the server refuses when a live template or a locked folder is in it. */
+  deleteFolderTree(id: number): Observable<OperationResult> {
+    return this.apiBaseService.delete(`${ComplianceTemplatesMethods.Folders}/${id}/tree`);
+  }
+
   getTemplates(request: ComplianceTemplateListRequest): Observable<OperationDataResult<ComplianceTemplateListItemModel[]>> {
     return this.apiBaseService.get(ComplianceTemplatesMethods.Templates, request);
   }
@@ -61,6 +68,16 @@ export class ComplianceTemplatesService {
 
   deleteTemplate(id: number): Observable<OperationResult> {
     return this.apiBaseService.delete(`${ComplianceTemplatesMethods.Templates}/${id}`);
+  }
+
+  /** "Flyt til mappe" for many templates at once; all or nothing. */
+  moveTemplates(model: ComplianceTemplateMoveModel): Observable<OperationResult> {
+    return this.apiBaseService.post(`${ComplianceTemplatesMethods.Templates}/move`, model);
+  }
+
+  /** "Bruges på N ejendomme": the properties the template is used on. */
+  getUsage(id: number): Observable<OperationDataResult<ComplianceTemplateUsageModel[]>> {
+    return this.apiBaseService.get(`${ComplianceTemplatesMethods.Templates}/${id}/usage`);
   }
 
   getPreview(id: number, languageId: number): Observable<OperationDataResult<CompliancePreviewFieldModel[]>> {

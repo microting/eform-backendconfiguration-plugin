@@ -139,6 +139,12 @@
           <button type="button" class="btn-quiet" id="complianceEditorAddField" (click)="addField()">
             {{ 'Compliance module: + Field' | translate }}
           </button>
+          @for (preset of presets; track preset.id) {
+            <button type="button" class="btn-quiet" [id]="'complianceEditorAddPreset-' + preset.id"
+                    (click)="addPresetField(preset.id)">
+              {{ preset.label | translate }}
+            </button>
+          }
         </div>
       }
     </mat-card>

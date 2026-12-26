@@ -3,6 +3,8 @@ import {FormsModule} from '@angular/forms';
 import {Router} from '@angular/router';
 import {MatIconButton} from '@angular/material/button';
 import {MatCard} from '@angular/material/card';
+import {MatCheckbox} from '@angular/material/checkbox';
+import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -18,7 +20,15 @@ import {
   ComplianceTemplatesService,
   complianceErrorMessage,
 } from '../../services/compliance-templates.service';
-import {ComplianceFolderTreeComponent, flattenFolders} from '../folder-tree/folder-tree.component';
+import {
+  ComplianceFolderRow,
+  ComplianceFolderTreeComponent,
+  WITHOUT_FOLDER,
+  flattenFolders,
+  folderAndBelow,
+  folderIndent,
+} from '../folder-tree/folder-tree.component';
+import {ComplianceTemplateUsageDialogComponent, TemplateUsageDialogData} from '../template-usage-dialog/template-usage-dialog.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 
 /** Where the module's pages live in the app. */
@@ -32,16 +42,32 @@ export const TEMPLATE_TYPE_LABELS: Record<ControlTemplateType, string> = {
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
+/** "Bruges på N ejendomme · M med egne punkter" as translation keys with their values; null when on no property. */
+export function usageChip(row: ComplianceTemplateListItemModel): {key: string; params: Record<string, number>}[] | null {
+  if (!row.propertyCount) {
+    return null;
+  }
+  const parts = [{
+    key: row.propertyCount === 1 ? 'Compliance module: Used on 1 property' : 'Compliance module: Used on {{count}} properties',
+    params: {count: row.propertyCount},
+  }];
+  if (row.ownPointsPropertyCount) {
+    parts.push({key: 'Compliance module: {{count}} with own points', params: {count: row.ownPointsPropertyCount}});
+  }
+  return parts;
+}
+
 /**
  * "Skabeloner": type chips, search, the folder tree beside the template list, and per row Redigér, Kopiér til egen
  * and Slet (not for a locked Microting template). "+ Ny tjekliste" creates a scheduled control in the selected
- * tenant folder and opens it in the editor. The list is filtered by the server (folder and the folders below it,
- * type, name); "Alle skabeloner" counts the unfiltered list.
+ * tenant folder and opens it in the editor. The list is filtered by the server (folder and the folders below it, or
+ * "Uden mappe", type, name and points); "Alle skabeloner" and "Uden mappe" count the unfiltered list. Ticked rows
+ * are moved together with "Flyt til mappe …"; "Bruges på N ejendomme" opens the properties behind the count.
  */
 @Component({
   selector: 'app-compliance-templates-page',
   imports: [
-    FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
+    FormsModule, MatCard, MatCheckbox, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
     ComplianceFolderTreeComponent, ComplianceModuleTabsComponent,
   ],
   templateUrl: './templates-page.component.html',
@@ -49,6 +75,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
 export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceTemplatesService);
   private router = inject(Router);
+  private dialog = inject(MatDialog);
 
   readonly typeChips: {type: ControlTemplateType | null; label: string}[] = [
     {type: null, label: 'All'},
@@ -56,10 +83,15 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
       .map(type => ({type, label: TEMPLATE_TYPE_LABELS[type]})),
   ];
   readonly typeLabels = TEMPLATE_TYPE_LABELS;
+  readonly usageChip = usageChip;
+  readonly folderIndent = folderIndent;
 
   folders: ComplianceFolderModel[] = [];
   templates: ComplianceTemplateListItemModel[] = [];
   allCount = 0;
+  withoutFolderCount = 0;
+  /** The ticked rows ("N valgt"), by template id. */
+  selected = new Set<number>();
 
   selectedFolderId: number | null = null;
   selectedType: ControlTemplateType | null = null;
@@ -78,14 +110,21 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     // switchMap: an answer for filters that changed meanwhile is dropped.
     this.subscriptions.add(this.reloads.pipe(
-      switchMap(() => this.service.getTemplates({
-        folderId: this.selectedFolderId,
-        type: this.selectedType,
-        search: this.search.trim() || null,
-      })),
+      switchMap(() => {
+        const withoutFolder = this.selectedFolderId === WITHOUT_FOLDER;
+        return this.service.getTemplates({
+          folderId: withoutFolder ? null : this.selectedFolderId,
+          ...(withoutFolder ? {withoutFolder: true} : {}),
+          type: this.selectedType,
+          search: this.search.trim() || null,
+        });
+      }),
     ).subscribe(result => {
       if (result?.success) {
         this.templates = result.model ?? [];
+        // A ticked row that left the list is no longer ticked.
+        const shown = new Set(this.templates.map(t => t.id));
+        this.selected = new Set([...this.selected].filter(id => shown.has(id)));
       }
     }));
     this.subscriptions.add(this.searchChanges.pipe(debounceTime(SEARCH_DEBOUNCE_MS), distinctUntilChanged())
@@ -104,7 +143,10 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
         this.folders = folders.model ?? [];
       }
       if (all?.success) {
-        this.allCount = (all.model ?? []).length;
+        const allTemplates = all.model ?? [];
+        this.allCount = allTemplates.length;
+        // The server names no folder for a template whose folder is not live: that is "Uden mappe" too.
+        this.withoutFolderCount = allTemplates.filter(t => t.folderName == null).length;
       }
     });
     this.reloads.next();
@@ -125,6 +167,58 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
     this.searchChanges.next(value.trim());
   }
 
+  /** A locked Microting template is never moved, so it cannot be ticked. */
+  get movableRows(): ComplianceTemplateListItemModel[] {
+    return this.templates.filter(t => !t.isLocked);
+  }
+
+  get allSelected(): boolean {
+    const movable = this.movableRows;
+    return movable.length > 0 && movable.every(t => this.selected.has(t.id));
+  }
+
+  toggleRow(row: ComplianceTemplateListItemModel, checked: boolean): void {
+    if (checked) {
+      this.selected.add(row.id);
+    } else {
+      this.selected.delete(row.id);
+    }
+  }
+
+  toggleAll(checked: boolean): void {
+    this.selected = new Set(checked ? this.movableRows.map(t => t.id) : []);
+  }
+
+  /** The folders a template can be moved into: every tenant folder, in tree order. */
+  get moveTargets(): ComplianceFolderRow[] {
+    return flattenFolders(this.folders).filter(r => !r.folder.isLocked);
+  }
+
+  /** "Flyt til mappe …": the ticked templates into the folder, or out of every folder for null. */
+  moveSelected(folderId: number | null): void {
+    const templateIds = [...this.selected];
+    if (!templateIds.length) {
+      return;
+    }
+    this.error = null;
+    this.service.moveTemplates({templateIds, folderId}).subscribe({
+      next: result => {
+        if (result?.success) {
+          this.selected = new Set();
+          this.refreshAll();
+        } else {
+          this.showError(result);
+        }
+      },
+      error: e => this.showError(e),
+    });
+  }
+
+  openUsage(row: ComplianceTemplateListItemModel): void {
+    const data: TemplateUsageDialogData = {templateId: row.id, name: row.name};
+    this.dialog.open(ComplianceTemplateUsageDialogComponent, {data, minWidth: 420});
+  }
+
   firstFields(row: ComplianceTemplateListItemModel): string {
     const labels = row.firstFieldLabels.filter(Boolean);
     return labels.length ? labels.join(', ') + (row.fieldCount > labels.length ? ' …' : '') : '';
@@ -134,6 +228,25 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   private get tenantFolderId(): number | null {
     const selected = flattenFolders(this.folders).find(r => r.folder.id === this.selectedFolderId)?.folder;
     return selected && !selected.isLocked ? selected.id : null;
+  }
+
+  onDeleteFolder(folderId: number): void {
+    this.error = null;
+    const tree = flattenFolders(this.folders).find(r => r.folder.id === folderId)?.folder;
+    const removed = new Set(tree ? folderAndBelow(tree).map(f => f.id) : []);
+    this.service.deleteFolderTree(folderId).subscribe({
+      next: result => {
+        if (!result?.success) {
+          this.showError(result);
+          return;
+        }
+        if (this.selectedFolderId != null && removed.has(this.selectedFolderId)) {
+          this.selectedFolderId = null;
+        }
+        this.refreshAll();
+      },
+      error: e => this.showError(e),
+    });
   }
 
   onCreateFolder(event: {name: string; parentId: number | null}): void {

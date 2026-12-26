@@ -1,0 +1,26 @@
+<h3 mat-dialog-title id="complianceUsageDialogTitle">
+  {{ 'Compliance module: Properties using {{name}}' | translate: {name: data.name} }}
+</h3>
+<div mat-dialog-content>
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="complianceUsageError">{{ error | translate }}</div>
+  } @else if (loaded) {
+    <ul class="m-0" id="complianceUsageProperties">
+      @for (property of properties; track property.propertyId) {
+        <li [attr.data-property-id]="property.propertyId">
+          {{ property.propertyName }}
+          @if (property.hasOwnPoints) {
+            <span class="badge badge-neutral">{{ 'Compliance module: Own points' | translate }}</span>
+          }
+        </li>
+      } @empty {
+        <li class="helper-text" id="complianceUsageNone">{{ 'Compliance module: Not used on any property' | translate }}</li>
+      }
+    </ul>
+  }
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceUsageCloseBtn" (click)="close()">
+    {{ 'Close' | translate }}
+  </button>
+</div>
