@@ -1,0 +1,67 @@
+<div id="complianceAreaMatrixPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span class="helper-text">{{ 'Compliance module: Properties' | translate }} ›</span>
+      <span id="complianceAreaMatrixTitle">{{ 'Compliance area matrix: Setup' | translate }}</span>
+    </h2>
+  </div>
+  <!-- The Ejendomme tab comes with the property overview (R7); until then no tab is marked. -->
+  <app-compliance-module-tabs [active]="$any(null)"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="complianceAreaMatrixLead">
+    {{ 'Compliance area matrix: The number of areas of each type on each property. The names come from' | translate }}
+    <a id="complianceAreaMatrixTypesLink" [routerLink]="areaTypesLink" [queryParams]="{tab: 'types'}">{{
+      'Compliance area matrix: Compliance (new) › Areas' | translate }}</a>.
+  </p>
+</mat-card>
+
+<mat-card class="d-flex flex-column gap-12 p-3">
+  <div class="d-flex flex-wrap align-items-end gap-12">
+    <div class="field">
+      <label for="complianceAreaMatrixSearch">{{ 'Search' | translate }}</label>
+      <input type="search" id="complianceAreaMatrixSearch" style="width: 280px"
+             [placeholder]="'Compliance area matrix: Search property, address, CHR or CVR' | translate"
+             [ngModel]="search" (ngModelChange)="onSearchChange($event)">
+    </div>
+    @if (loaded) {
+      <span class="helper-text ml-auto" id="complianceAreaMatrixShown">
+        {{ 'Compliance area matrix: Showing {{from}}–{{to}} of {{total}}' | translate:
+          {from: firstShown, to: lastShown, total: total} }}
+      </span>
+    }
+  </div>
+
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="complianceAreaMatrixError">{{ error | translate }}</div>
+  }
+
+  @if (loaded) {
+    @if (!types.length) {
+      <div class="helper-text" id="complianceAreaMatrixNoTypes">
+        {{ 'Compliance area matrix: There are no area types yet. Create them in Compliance (new) › Areas.' | translate }}
+      </div>
+    }
+    @if (rows.length) {
+      <app-compliance-area-matrix [types]="types" [rows]="rows"></app-compliance-area-matrix>
+    } @else {
+      <div class="helper-text" id="complianceAreaMatrixEmpty">
+        {{ (loadedSearch ? 'Compliance area matrix: No properties match the search.'
+          : 'Compliance area matrix: There are no properties.') | translate }}
+      </div>
+    }
+    @if (pageCount > 1) {
+      <div class="d-flex align-items-center gap-12" id="complianceAreaMatrixPaging">
+        <button type="button" class="btn-secondary" id="complianceAreaMatrixPrevious" [disabled]="page === 0"
+                (click)="goToPage(page - 1)">{{ 'Compliance area matrix: Previous' | translate }}</button>
+        <span class="helper-text">{{ 'Compliance area matrix: Page {{page}} of {{count}}' | translate:
+          {page: page + 1, count: pageCount} }}</span>
+        <button type="button" class="btn-secondary" id="complianceAreaMatrixNext"
+                [disabled]="page >= pageCount - 1" (click)="goToPage(page + 1)">
+          {{ 'Compliance area matrix: Next' | translate }}
+        </button>
+      </div>
+    }
+  }
+</mat-card>
+</div>

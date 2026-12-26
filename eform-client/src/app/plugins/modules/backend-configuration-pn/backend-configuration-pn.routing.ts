@@ -276,6 +276,15 @@ export const routes: Routes = [
           ),
       },
       {
+        // "Ejendomme › Opsætning" (R5), read only: a sibling of compliance-module/workers for the same reason.
+        path: 'compliance-module/properties/setup',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/area-matrix-page/area-matrix-page.component').then(
+            (m) => m.ComplianceAreaMatrixPageComponent
+          ),
+      },
+      {
         // Compliance module (new): admin only, and only while the module is on for this tenant. Off, the guard
         // sends the user to the start page; the API answers 404 too (ComplianceModuleFilter) and the menu entry is
         // listed only while it is on.
