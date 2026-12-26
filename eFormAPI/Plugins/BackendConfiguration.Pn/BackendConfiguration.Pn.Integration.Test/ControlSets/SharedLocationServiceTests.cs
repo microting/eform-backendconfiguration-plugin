@@ -256,9 +256,9 @@ public class SharedLocationServiceTests : SharedAreasTestBase
         {
             Assert.That(all[stable].Children.Select(x => x.Id), Is.EquivalentTo(new[] { section, chemicals }));
             Assert.That(all[stable].Modules, Is.EqualTo(new[] { C, T }));
-            Assert.That(all[stable].AllowedModules, Is.EqualTo(new[] { C, T }));
+            Assert.That(all[stable].AllowedModules, Is.EqualTo(new[] { C, T, LocationModule.Chemicals }));
             Assert.That(all[section].Modules, Is.EqualTo(new[] { T }));
-            Assert.That(all[section].AllowedModules, Is.EqualTo(new[] { C, T }), "what the parent uses");
+            Assert.That(all[section].AllowedModules, Is.EqualTo(new[] { C, T, LocationModule.Chemicals }), "what the parent uses, and Kemi");
             Assert.That(all[chemicals].Modules, Is.EqualTo(new[] { LocationModule.Chemicals }));
             Assert.That(all[chemicals].AllowedModules, Is.EqualTo(new[] { C, T, LocationModule.Chemicals }),
                 "its own row is listed although the property does not offer Kemi");
@@ -281,13 +281,13 @@ public class SharedLocationServiceTests : SharedAreasTestBase
         await SetSwitchStateAsync("sharedOnModuleOn");
         var switchedOn = Flatten(await TreeAsync()).ToList();
 
-        Assert.That(without.Select(x => x.AllowedModules), Is.All.EqualTo(new[] { C }), "no Halebid on the property");
-        Assert.That(with.Select(x => x.AllowedModules), Is.EqualTo(new[] { new[] { C, T }, new[] { C } }),
+        Assert.That(without.Select(x => x.AllowedModules), Is.All.EqualTo(new[] { C, LocationModule.Chemicals }), "no Halebid on the property");
+        Assert.That(with.Select(x => x.AllowedModules), Is.EqualTo(new[] { new[] { C, T, LocationModule.Chemicals }, new[] { C, LocationModule.Chemicals } }),
             "the room only what its stable uses");
         Assert.That(switchedOn.Select(x => x.Name), Is.EqualTo(with.Select(x => x.Name)), "the root stays hidden");
         Assert.That(switchedOn.Single(x => x.Id == stable).AllowedModules,
-            Is.EqualTo(new[] { C, T, LocationModule.Adhoc, LocationModule.TankTasks }), "6c's switch, never on in 6a");
-        Assert.That(switchedOn.Single(x => x.Id != stable).AllowedModules, Is.EqualTo(new[] { C }), "closed upward");
+            Is.EqualTo(new[] { C, T, LocationModule.Chemicals, LocationModule.Adhoc, LocationModule.TankTasks }), "6c's switch, never on in 6a");
+        Assert.That(switchedOn.Single(x => x.Id != stable).AllowedModules, Is.EqualTo(new[] { C, LocationModule.Chemicals }), "closed upward; Kemi is exempt");
     }
 
     // ------------------------------------------------------------------ create
