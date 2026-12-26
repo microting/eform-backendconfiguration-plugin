@@ -185,11 +185,11 @@ changes (choice) or the same (property, type) twice is a 400 for the whole reque
   storage (scope, corrupt draft, no storage), the approve dialog (diff, apply, result with refusals, error), the draft
   bar, the cell dialog, the editable matrix and the page (draft restored, chips, apply sends the changes then clears
   and reloads). R5's specs stay as they are.
-- **Playwright** (shard zp, new file `compliance-ejendomme-matrix-apply.spec.ts`, after R5's):
+- **Playwright** (shard zp, new file `compliance-ejendomme-matrix-apply.spec.ts`; its names carry a random suffix, so it shares nothing with R5's):
   - A draft survives a reload in the same tab and is gone in a new tab.
   - Approve adds "<type>" and "<type> 2" on one property and nothing on the other.
   - A cell whose count changed after the draft (an area added through the API) is named in the result dialog.
-  - CI screenshots `n3-area-matrix-draft.png` and `n3-approve-transfer.png` into the zp folder.
+  - CI screenshots `n3-area-matrix-draft.png`, `n3-approve-transfer.png` and `n3-approve-transfer-result.png` into the zp folder.
 
 ## What existing tenants see
 
