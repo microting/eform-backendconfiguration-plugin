@@ -1,0 +1,158 @@
+<h3 mat-dialog-title id="complianceWorkerDialogTitle">
+  @if (isEdit) {
+    {{ 'Compliance workers: Edit {{name}}' | translate: {name: fullName} }}
+  } @else {
+    {{ 'Compliance workers: Create worker' | translate }}
+  }
+</h3>
+<!-- No flex-column on mat-dialog-content (see office-registration-dialog): the column is the inner div. -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceWorkerDialog">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceWorkerDialogError">{{ error | translate }}</div>
+    }
+
+    @if (row?.initials; as initials) {
+      <div class="d-flex align-items-center gap-12" id="complianceWorkerPhotoBox">
+        <span class="badge badge-neutral" id="complianceWorkerAvatar">{{ initials }}</span>
+        <span class="helper-text" id="complianceWorkerAvatarNote">
+          {{ 'Compliance workers: Without a photo the initials {{initials}} are shown' | translate: {initials: initials} }}
+        </span>
+      </div>
+    }
+
+    <b class="body-text">{{ 'Compliance workers: Person' | translate }}</b>
+    <div class="d-flex flex-wrap gap-12">
+      <div class="field">
+        <label for="complianceWorkerFirstName">{{ 'Compliance workers: First name' | translate }} *</label>
+        <input type="text" id="complianceWorkerFirstName" required [(ngModel)]="firstName"
+               [attr.aria-invalid]="!firstName.trim()">
+      </div>
+      <div class="field">
+        <label for="complianceWorkerLastName">{{ 'Compliance workers: Last name' | translate }} *</label>
+        <input type="text" id="complianceWorkerLastName" required [(ngModel)]="lastName"
+               [attr.aria-invalid]="!lastName.trim()">
+      </div>
+      <div class="field">
+        <label for="complianceWorkerRole">{{ 'Compliance workers: Role' | translate }}</label>
+        <select id="complianceWorkerRole" [(ngModel)]="roleId">
+          <option [ngValue]="null">—</option>
+          @for (role of data.roles; track role.id) {
+            <option [ngValue]="role.id">{{ role.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="complianceWorkerEmployeeNo">{{ 'Compliance workers: Employee number' | translate }}</label>
+        <input type="text" id="complianceWorkerEmployeeNo" [(ngModel)]="employeeNo"
+               [placeholder]="'Compliance workers: From the payroll system' | translate">
+      </div>
+      <div class="field">
+        <label for="complianceWorkerHireDate">
+          {{ 'Compliance workers: Hire date' | translate }}@if (!isEdit) { *}
+        </label>
+        <input type="date" id="complianceWorkerHireDate" [required]="!isEdit" [(ngModel)]="hireDate"
+               [attr.aria-invalid]="!isEdit && !hireDate">
+      </div>
+    </div>
+    @if (hireDateMissing) {
+      <div class="alert alert--warning" role="note" id="complianceWorkerHireDateMissing">
+        {{ 'Compliance workers: Hire date is missing' | translate }}
+      </div>
+    }
+
+    <b class="body-text">{{ 'Compliance workers: Contact' | translate }}</b>
+    <div class="d-flex flex-wrap gap-12">
+      <div class="field">
+        <label for="complianceWorkerPhone">
+          {{ 'Compliance workers: Mobile number' | translate }}@if (!isEdit) { *}
+        </label>
+        <input type="tel" id="complianceWorkerPhone" [required]="!isEdit" [(ngModel)]="phoneNumber"
+               [placeholder]="'Compliance workers: 8 digits or +country code' | translate"
+               [attr.aria-invalid]="!isEdit && !phoneNumber.trim()">
+      </div>
+      <div class="field">
+        <label for="complianceWorkerEmail">{{ 'Compliance workers: E-mail' | translate }}</label>
+        <input type="email" id="complianceWorkerEmail" [(ngModel)]="email">
+      </div>
+      <div class="field">
+        <label for="complianceWorkerLanguage">{{ 'Compliance workers: Language in the app' | translate }}</label>
+        <select id="complianceWorkerLanguage" [(ngModel)]="languageCode">
+          @for (language of data.languages; track language.languageCode) {
+            <option [value]="language.languageCode">{{ language.name | translate }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <b class="body-text">{{ 'Compliance workers: Access and groups' | translate }}</b>
+    <div class="d-flex flex-column gap-4" role="group" id="complianceWorkerTags"
+         aria-labelledby="complianceWorkerTagsLegend">
+      <span class="body-text" id="complianceWorkerTagsLegend">{{ 'Compliance workers: Worker groups' | translate }}</span>
+      <div class="d-flex flex-wrap gap-12">
+        @for (tag of data.tags; track tag.id) {
+          <label class="d-flex align-items-center gap-4">
+            <input type="checkbox" [id]="'complianceWorkerTag-' + tag.id" [checked]="tagIds.has(tag.id)"
+                   (change)="toggle(tagIds, tag.id)">
+            <span class="body-text">{{ tag.name }}</span>
+          </label>
+        }
+      </div>
+      @if (tagIds.size === 0) {
+        <div class="alert alert--info" role="note" id="complianceWorkerNoGroupNote">
+          {{ 'Compliance workers: The worker is not in a group and therefore gets no tasks in Adhoc and Controls. You can still save.' | translate }}
+        </div>
+      }
+    </div>
+    <div class="d-flex flex-column gap-4" role="group" id="complianceWorkerProperties"
+         aria-labelledby="complianceWorkerPropertiesLegend">
+      <span class="body-text" id="complianceWorkerPropertiesLegend">
+        {{ 'Compliance workers: Access to properties' | translate }} *
+      </span>
+      <div class="d-flex flex-wrap gap-12">
+        @for (property of data.properties; track property.id) {
+          <label class="d-flex align-items-center gap-4">
+            <input type="checkbox" [id]="'complianceWorkerProperty-' + property.id"
+                   [checked]="propertyIds.has(property.id)" (change)="toggle(propertyIds, property.id)">
+            <span class="body-text">{{ property.name }}</span>
+          </label>
+        }
+      </div>
+      @if (propertyIds.size === 0) {
+        <span class="helper-text text-danger" id="complianceWorkerPropertyRequired">
+          {{ 'Compliance workers: Choose at least one property' | translate }}
+        </span>
+      }
+    </div>
+
+    <b class="body-text">{{ 'Compliance workers: Time' | translate }}</b>
+    <div class="field">
+      <label for="complianceWorkerPeriod">{{ 'Compliance workers: Reference period for the 48 hour rule' | translate }}</label>
+      <select id="complianceWorkerPeriod" [(ngModel)]="referencePeriodMonths">
+        <option [ngValue]="null">—</option>
+        <option [ngValue]="4">{{ 'Compliance workers: 4 months' | translate }}</option>
+        <option [ngValue]="12">{{ 'Compliance workers: 12 months' | translate }}</option>
+      </select>
+      <span class="helper-text" id="complianceWorkerPeriodNote">
+        {{ 'Compliance workers: Check the collective agreement for the choice of reference period.' | translate }}
+      </span>
+    </div>
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  @if (isEdit) {
+    <button type="button" class="btn-delete mr-auto" id="complianceWorkerResignBtn" (click)="resign()">
+      {{ 'Compliance workers: Resign worker' | translate }}
+    </button>
+  }
+  <button type="button" class="btn-cancel" id="complianceWorkerCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceWorkerSaveBtn" [disabled]="!canSave" (click)="save()">
+    @if (isEdit) {
+      {{ 'Save' | translate }}
+    } @else {
+      {{ 'Compliance workers: Create worker' | translate }}
+    }
+  </button>
+</div>
