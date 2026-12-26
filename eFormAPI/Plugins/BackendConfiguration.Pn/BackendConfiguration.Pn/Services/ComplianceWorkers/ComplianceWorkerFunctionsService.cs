@@ -4,6 +4,7 @@ namespace BackendConfiguration.Pn.Services.ComplianceWorkers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfigurationAssignmentWorkerService;
@@ -48,13 +49,12 @@ public sealed class ComplianceWorkerFunctionsService(
                 where p.WorkflowState != Removed && siteIds.Contains(p.SiteId)
                 select new { p.SiteId, p.Initials, p.RoleId, RoleName = r == null ? null : r.Name })
             .ToDictionaryAsync(x => x.SiteId, ct).ConfigureAwait(false);
-        var admins = await ChemicalAdminsAsync(siteIds, ct).ConfigureAwait(false);
-        var live = await LiveSiteIdsAsync(siteIds, ct).ConfigureAwait(false);
+        var sets = await FactSetsAsync(siteIds, ct).ConfigureAwait(false);
 
         var rows = active.Select(user =>
         {
             var profile = profiles.GetValueOrDefault(user.SiteId);
-            var facts = Facts(user, admins, live);
+            var facts = Facts(user, sets);
             var row = new WorkerFunctionsRow
             {
                 SiteId = user.SiteId,
@@ -66,7 +66,7 @@ public sealed class ComplianceWorkerFunctionsService(
                 RoleName = profile?.RoleName,
                 TagIds = user.Tags ?? [],
                 // M6: Compliance follows the groups in Kontroller; shown ticked for a worker with property access.
-                Compliance = live.Contains(user.SiteId),
+                Compliance = sets.Live.Contains(user.SiteId),
                 Adhoc = Value(user, WorkerFunctionNames.Adhoc),
                 Archive = Value(user, WorkerFunctionNames.Archive),
                 Halebid = user.HalebidApp?.HasAccess == true,
@@ -92,7 +92,8 @@ public sealed class ComplianceWorkerFunctionsService(
 
     /// <summary>
     /// "Godkend og overfør": under R10's worker lock (no Redigér, Ophør or bulk Tildel runs at the same time), worker by
-    /// worker in site id order. One cell's refusal is listed and the next cell goes on.
+    /// worker in site id order. One cell's refusal is listed and the next cell goes on. Each worker is read again just
+    /// before its writes (the old page takes no lock): a save never sends back a model older than that read.
     /// </summary>
     public Task<OperationDataResult<WorkerFunctionsApplyResult>> ApplyAsync(WorkerFunctionsApplyModel model,
         CancellationToken ct = default)
@@ -105,24 +106,22 @@ public sealed class ComplianceWorkerFunctionsService(
 
         return coverage.LockedAsync(async () =>
         {
-            var active = await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false);
-            var siteIds = active.Select(x => x.SiteId).ToList();
-            var admins = await ChemicalAdminsAsync(siteIds, ct).ConfigureAwait(false);
-            var live = await LiveSiteIdsAsync(siteIds, ct).ConfigureAwait(false);
             var result = new WorkerFunctionsApplyResult();
             foreach (var group in model.Changes!.GroupBy(x => x.SiteId).OrderBy(x => x.Key))
             {
-                await ApplyWorkerAsync(group.Key, group.ToList(), active, admins, live, result, ct).ConfigureAwait(false);
+                await ApplyWorkerAsync(group.Key, group.ToList(), result, ct).ConfigureAwait(false);
             }
 
             return new OperationDataResult<WorkerFunctionsApplyResult>(true, result);
         });
     }
 
-    private async Task ApplyWorkerAsync(int siteId, List<WorkerFunctionChange> cells, List<DeviceUserModel> active,
-        HashSet<int> admins, HashSet<int> live, WorkerFunctionsApplyResult result, CancellationToken ct)
+    private async Task ApplyWorkerAsync(int siteId, List<WorkerFunctionChange> cells, WorkerFunctionsApplyResult result,
+        CancellationToken ct)
     {
-        var user = active.FirstOrDefault(x => x.SiteId == siteId);
+        // The fresh read: a worker resigned or changed on the old page since the matrix was read is seen here.
+        var user = (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false))
+            .FirstOrDefault(x => x.SiteId == siteId);
         if (user == null)
         {
             cells.ForEach(x => Refuse(result, x, ComplianceWorkerErrors.NotFound));
@@ -130,7 +129,7 @@ public sealed class ComplianceWorkerFunctionsService(
         }
 
         // The app flags Value reads are of the read before any write: a write does not change them.
-        var facts = Facts(user, admins, live);
+        var facts = Facts(user, await FactSetsAsync([siteId], ct).ConfigureAwait(false));
         var written = new List<WorkerFunctionChange>();
         foreach (var cell in cells)
         {
@@ -261,11 +260,21 @@ public sealed class ComplianceWorkerFunctionsService(
         _ => throw new ArgumentOutOfRangeException(nameof(fn), fn, null)
     };
 
-    private static WorkerFunctionRules.Facts Facts(DeviceUserModel user, HashSet<int> admins, HashSet<int> live) => new(
-        HasProperty: live.Contains(user.SiteId),
+    /// <summary>What the lock rules read from the database, for a set of workers.</summary>
+    private sealed record FactSets(HashSet<int> Live, HashSet<int> ChemicalAdmins, HashSet<int> OtherChemicalRights);
+
+    private async Task<FactSets> FactSetsAsync(List<int> siteIds, CancellationToken ct) => new(
+        await LiveSiteIdsAsync(siteIds, ct).ConfigureAwait(false),
+        await ChemicalPermissionSitesAsync(siteIds, x => x.Admin, ct).ConfigureAwait(false),
+        await ChemicalPermissionSitesAsync(siteIds, x => x.Remove || x.Stock || x.ManageLocations, ct)
+            .ConfigureAwait(false));
+
+    private static WorkerFunctionRules.Facts Facts(DeviceUserModel user, FactSets sets) => new(
+        HasProperty: sets.Live.Contains(user.SiteId),
         HasOpenAdhocTasks: user.HasWorkOrdersAssigned,
         HasLoginEmail: WorkerFunctionRules.IsLoginEmail(user.WorkerEmail),
-        IsChemicalAdmin: admins.Contains(user.SiteId));
+        IsChemicalAdmin: sets.ChemicalAdmins.Contains(user.SiteId),
+        HasOtherChemicalRights: sets.OtherChemicalRights.Contains(user.SiteId));
 
     private string? LockText(string fn, bool current, WorkerFunctionRules.Facts facts) =>
         WorkerFunctionRules.LockOfCell(fn, current, facts) is { } key ? localization.GetString(key) : null;
@@ -291,12 +300,20 @@ public sealed class ComplianceWorkerFunctionsService(
         (await LivePropertyWorkers().Where(x => siteIds.Contains(x.WorkerId)).Select(x => x.WorkerId)
             .Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
 
-    /// <summary>The workers with Kemi Admin on a property they still work on: Admin alone keeps Kemi access.</summary>
-    private async Task<HashSet<int>> ChemicalAdminsAsync(List<int> siteIds, CancellationToken ct) =>
-        (await (from worker in LivePropertyWorkers()
-                join permission in db.ChemicalWorkerPermissions.AsNoTracking()
+    /// <summary>
+    /// The workers with a live Kemi permission row matching <paramref name="flags"/> on a property they still work on.
+    /// Kemi's server checks each flag on its own (ChemicalPermissionFlagsModel.Allows): Admin, and Remove, Stock or
+    /// ManageLocations without View, keep rights that an untick of View and Register would not take.
+    /// </summary>
+    private async Task<HashSet<int>> ChemicalPermissionSitesAsync(List<int> siteIds,
+        Expression<Func<ChemicalWorkerPermission, bool>> flags, CancellationToken ct)
+    {
+        var permissions = db.ChemicalWorkerPermissions.AsNoTracking().Where(x => x.WorkflowState != Removed).Where(flags);
+        return (await (from worker in LivePropertyWorkers()
+                join permission in permissions
                     on new { worker.PropertyId, worker.WorkerId } equals new { permission.PropertyId, permission.WorkerId }
-                where siteIds.Contains(worker.WorkerId) && permission.WorkflowState != Removed && permission.Admin
+                where siteIds.Contains(worker.WorkerId)
                 select worker.WorkerId)
             .Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+    }
 }

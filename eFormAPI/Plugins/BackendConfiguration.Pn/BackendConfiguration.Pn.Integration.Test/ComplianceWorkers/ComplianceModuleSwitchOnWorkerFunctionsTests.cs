@@ -1,8 +1,11 @@
 #nullable enable
 namespace BackendConfiguration.Pn.Integration.Test.ComplianceWorkers;
 
+using BackendConfiguration.Pn.Infrastructure.Models;
+using BackendConfiguration.Pn.Infrastructure.Models.AssignmentWorker;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceWorkers;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.BackendConfigurationAssignmentWorkerService;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.CalendarAssignmentReconciliation;
 using BackendConfiguration.Pn.Services.ChemicalInventoryService;
@@ -26,7 +29,7 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 [TestFixture]
 public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
 {
-    private ComplianceWorkerFunctionsService Sut()
+    private ComplianceWorkerFunctionsService Sut(IBackendConfigurationAssignmentWorkerService? workers = null)
     {
         var db = BackendConfigurationPnDbContext!;
         var localization = Substitute.For<IBackendConfigurationLocalizationService>();
@@ -41,7 +44,7 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
             Substitute.For<IChemicalRegisterReader>(), Substitute.For<IChemicalNameDirectory>(),
             Substitute.For<IAdhocPhotoStorage>(), Substitute.For<IChemicalBaseClient>(), TimeProvider.System,
             new SharedAreaWriter(db, new TailBitePropertyLock(db)));
-        return new ComplianceWorkerFunctionsService(AdminService(), coverage, chemicals, db,
+        return new ComplianceWorkerFunctionsService(workers ?? AdminService(), coverage, chemicals, db,
             ServiceCaller(ActorId, isAdmin: true), localization);
     }
 
@@ -216,5 +219,63 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
         var e = await Assert.ThrowsAsync<ComplianceRequestException>(async () => await Sut().ApplyAsync(
             new WorkerFunctionsApplyModel { Changes = [Change(worker, "timeRegistration", true)] }));
         Assert.That(e!.ErrorKeys, Is.EqualTo(new[] { ComplianceWorkerErrors.FunctionsNotWritable }));
+    }
+
+    [Test]
+    public async Task AKemiUntick_IsRefused_WhileRemoveStockOrManageLocationsIsSet()
+    {
+        var worker = await WorkerOnPropertyAsync();
+        var on = await ApplyAsync(Change(worker, WorkerFunctionNames.Chemical, true));
+        Assert.That(on.Refused, Is.Empty, string.Join(",", on.Refused.Select(x => x.Reason + ":" + x.Message)));
+        await BackendConfigurationPnDbContext!.ChemicalWorkerPermissions.Where(x => x.WorkerId == worker.SiteId)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.ManageLocations, true));
+
+        Assert.That((await RowAsync(worker)).Locks.Chemical, Is.EqualTo(ComplianceWorkerErrors.FunctionsChemicalRights));
+        var off = await ApplyAsync(Change(worker, WorkerFunctionNames.Chemical, false));
+
+        Assert.That(off.Refused.Select(x => x.Reason), Is.EqualTo(new[] { ComplianceWorkerErrors.FunctionsChemicalRights }));
+        Assert.That((await PermissionsAsync(worker)).Single().View, Is.True, "nothing written");
+    }
+
+    /// <summary>
+    /// The security finding: the apply must not send back a worker model read before another save. B is resigned on
+    /// the old page while A's Arkiv is written; B is then read again, is no longer active, and is not written.
+    /// </summary>
+    [Test]
+    public async Task AWorkerResignedDuringTheApply_IsNotFound_AndStaysResigned()
+    {
+        var a = await WorkerOnPropertyAsync();
+        var b = await WorkerOnPropertyAsync();
+        Assert.That(a.SiteId, Is.LessThan(b.SiteId), "the apply goes in site id order");
+        var real = AdminService();
+        var workers = Substitute.For<IBackendConfigurationAssignmentWorkerService>();
+        workers.IndexDeviceUser(Arg.Any<PropertyWorkersFiltrationModel>())
+            .Returns(ci => real.IndexDeviceUser(ci.Arg<PropertyWorkersFiltrationModel>()));
+        workers.Update(Arg.Any<PropertyAssignWorkersModel>()).Returns(ci => real.Update(ci.Arg<PropertyAssignWorkersModel>()));
+        workers.UpdateDeviceUser(Arg.Any<DeviceUserModel>()).Returns(async ci =>
+        {
+            var model = ci.Arg<DeviceUserModel>();
+            if (model.SiteId == a.SiteId)
+            {
+                var resigned = await UpdateAsync(b, Admin, resigned: true);
+                Assert.That(resigned.Success, Is.True, resigned.Message);
+            }
+
+            return await real.UpdateDeviceUser(model);
+        });
+
+        var result = await Sut(workers).ApplyAsync(new WorkerFunctionsApplyModel
+        {
+            Changes = [Change(a, WorkerFunctionNames.Archive, true), Change(b, WorkerFunctionNames.Archive, true)]
+        });
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.Multiple(async () =>
+        {
+            Assert.That(result.Model.Refused.Select(x => (x.SiteId, x.Reason)),
+                Is.EqualTo(new[] { (b.SiteId, ComplianceWorkerErrors.NotFound) }));
+            Assert.That(result.Model.Applied, Is.EqualTo(1));
+            Assert.That((await ListAsync()).Any(x => x.SiteId == b.SiteId), Is.False, "B stays resigned");
+        });
     }
 }

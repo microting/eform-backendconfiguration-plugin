@@ -16,7 +16,8 @@ public static class WorkerFunctionRules
     public const int MaxChanges = 5000;
 
     /// <summary>What the lock rules read about one worker.</summary>
-    public sealed record Facts(bool HasProperty, bool HasOpenAdhocTasks, bool HasLoginEmail, bool IsChemicalAdmin);
+    public sealed record Facts(bool HasProperty, bool HasOpenAdhocTasks, bool HasLoginEmail, bool IsChemicalAdmin,
+        bool HasOtherChemicalRights);
 
     /// <summary>The refusal key of turning <paramref name="fn"/> to <paramref name="target"/>, or null.</summary>
     public static string? Lock(string fn, bool target, Facts facts) => fn switch
@@ -27,6 +28,8 @@ public static class WorkerFunctionRules
         WorkerFunctionNames.Chemical when target && !facts.HasProperty => ComplianceWorkerErrors.FunctionsNoProperty,
         // Kemi option B: an untick clears View and Register only, and Admin would keep access.
         WorkerFunctionNames.Chemical when !target && facts.IsChemicalAdmin => ComplianceWorkerErrors.FunctionsChemicalAdmin,
+        // Remove, Stock and ManageLocations are honoured without View, so the untick would leave real Kemi rights.
+        WorkerFunctionNames.Chemical when !target && facts.HasOtherChemicalRights => ComplianceWorkerErrors.FunctionsChemicalRights,
         _ => null
     };
 

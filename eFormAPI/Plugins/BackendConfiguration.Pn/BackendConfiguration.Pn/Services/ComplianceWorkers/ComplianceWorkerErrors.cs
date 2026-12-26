@@ -50,6 +50,9 @@ public static class ComplianceWorkerErrors
     /// <summary>R12: Kemi off for a Kemi administrator; changed under Kemi.</summary>
     public const string FunctionsChemicalAdmin = "ComplianceWorkerFunctionsChemicalAdmin";
 
+    /// <summary>R12: Kemi off for a worker with Remove, Stock or ManageLocations; changed under Kemi.</summary>
+    public const string FunctionsChemicalRights = "ComplianceWorkerFunctionsChemicalRights";
+
     /// <summary>R12: the shared save answered, but the cell did not end at its target.</summary>
     public const string FunctionsNotApplied = "ComplianceWorkerFunctionsNotApplied";
 

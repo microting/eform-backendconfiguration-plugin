@@ -18910,6 +18910,37 @@
     }
   },
   {
+    "Key": "ComplianceWorkerFunctionsChemicalRights",
+    "LocalizedValue": {
+      "da": "Kemi-rettigheder: rettes under Kemi",
+      "de": "Chemikalienrechte: unter Kemi ändern.",
+      "en-US": "Chemical rights: change them under Kemi.",
+      "uk-UA": "Права Kemi: змінюються в Kemi.",
+      "pl-PL": "Chemical rights: change them under Kemi.",
+      "no-NO": "Chemical rights: change them under Kemi.",
+      "sv-SE": "Chemical rights: change them under Kemi.",
+      "es-ES": "Chemical rights: change them under Kemi.",
+      "fr-FR": "Chemical rights: change them under Kemi.",
+      "it-IT": "Chemical rights: change them under Kemi.",
+      "nl-NL": "Chemical rights: change them under Kemi.",
+      "pt-BR": "Chemical rights: change them under Kemi.",
+      "pt-PT": "Chemical rights: change them under Kemi.",
+      "fi-FI": "Chemical rights: change them under Kemi.",
+      "et-ET": "Chemical rights: change them under Kemi.",
+      "lv-LV": "Chemical rights: change them under Kemi.",
+      "lt-LT": "Chemical rights: change them under Kemi.",
+      "ro-RO": "Chemical rights: change them under Kemi.",
+      "hr-HR": "Chemical rights: change them under Kemi.",
+      "sl-SL": "Chemical rights: change them under Kemi.",
+      "cs-CZ": "Chemical rights: change them under Kemi.",
+      "sk-SK": "Chemical rights: change them under Kemi.",
+      "hu-HU": "Chemical rights: change them under Kemi.",
+      "bg-BG": "Chemical rights: change them under Kemi.",
+      "el-GR": "Chemical rights: change them under Kemi.",
+      "is-IS": "Chemical rights: change them under Kemi."
+    }
+  },
+  {
     "Key": "ComplianceWorkerFunctionsNotApplied",
     "LocalizedValue": {
       "da": "Ændringen blev ikke gemt. Prøv igen, eller ret medarbejderen under Redigér.",

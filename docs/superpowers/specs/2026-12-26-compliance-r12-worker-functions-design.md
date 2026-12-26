@@ -61,6 +61,8 @@ Ejendomme's "Opsætning" link. The module tabs mark "Medarbejdere".
       empty or generated `…invalid@…` address for Arkiv.
     - Kemi on, for a worker with no property: "Medarbejderen har ingen ejendom".
     - Kemi off, for a worker with Kemi Admin on a property: "Kemi-administrator: rettes under Kemi" (option B).
+    - Kemi off, for a worker with Remove, Stock or ManageLocations on a property: "Kemi-rettigheder: rettes under Kemi".
+      Kemi honours those flags without View, so taking View and Register would leave real access.
   - "Property" here always means a live property-worker row on a live (not removed) property.
 - **Read-only cells:** greyed checkboxes that do not change.
   - Timeregistrering, ticked when the worker has a live AssignedSite. Tooltip: "Sættes under Redigér medarbejder".
@@ -172,13 +174,15 @@ A refused cell answers HTTP 200 inside the result, as in N3.
 
 1. The call runs under the per-tenant worker lock from R10 (`ComplianceWorkerCoverageService.LockedAsync`), as R13's
    bulk calls do, so it never runs at the same time as Redigér, Ophør or a bulk Tildel of the new view. The old page
-   does not take this lock. The active workers are read once, then the workers are handled in site id order.
+   does not take this lock. The workers are handled in site id order, and each is read again just before its writes,
+   so a save never sends back a model older than that read (a change on the old page in between is kept).
 2. An unknown, removed or resigned worker refuses all of their cells (`ComplianceWorkerNotFound`).
 3. These refuse one cell, before anything is written, by the same rules that lock the cell on screen:
    - `ComplianceWorkerFunctionsNoProperty` (Adhoc or Kemi on, with no live property);
    - `ComplianceWorkerFunctionsAdhocOpenTasks` (Adhoc off, with open Adhoc tasks);
    - `ComplianceWorkerFunctionsArchiveNeedsLogin` (Arkiv on, with no real e-mail);
-   - `ComplianceWorkerFunctionsChemicalAdmin` (Kemi off, with Admin on a property; option B).
+   - `ComplianceWorkerFunctionsChemicalAdmin` (Kemi off, with Admin on a property; option B);
+   - `ComplianceWorkerFunctionsChemicalRights` (Kemi off, with Remove, Stock or ManageLocations on a property).
 4. A cell whose value already equals the current one is counted as applied, and nothing is written.
 5. **Adhoc**: the assignment `Update` the old dialog's save ends with, on the worker's current properties and the
    current `TimeRegistrationEnabled`, with the new `TaskManagementEnabled`. It owns the flag: it writes every one of

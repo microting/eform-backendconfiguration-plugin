@@ -12,7 +12,7 @@ namespace BackendConfiguration.Pn.Test.Services;
 public class WorkerFunctionRulesTests
 {
     private static readonly WorkerFunctionRules.Facts Open = new(HasProperty: true, HasOpenAdhocTasks: false,
-        HasLoginEmail: true, IsChemicalAdmin: false);
+        HasLoginEmail: true, IsChemicalAdmin: false, HasOtherChemicalRights: false);
 
     [Test]
     public void AnOpenWorker_HasNoLock()
@@ -47,6 +47,13 @@ public class WorkerFunctionRulesTests
             Assert.That(WorkerFunctionRules.LockOfCell(WorkerFunctionNames.Chemical, true, admin), Is.EqualTo(ComplianceWorkerErrors.FunctionsChemicalAdmin),
                 "the cell is on, so its one change is off");
             Assert.That(WorkerFunctionRules.LockOfCell(WorkerFunctionNames.Chemical, false, admin), Is.Null);
+
+            var otherRights = Open with { HasOtherChemicalRights = true };
+            Assert.That(WorkerFunctionRules.Lock(WorkerFunctionNames.Chemical, false, otherRights),
+                Is.EqualTo(ComplianceWorkerErrors.FunctionsChemicalRights), "Remove, Stock and ManageLocations work without View");
+            Assert.That(WorkerFunctionRules.Lock(WorkerFunctionNames.Chemical, true, otherRights), Is.Null);
+            Assert.That(WorkerFunctionRules.Lock(WorkerFunctionNames.Chemical, false, otherRights with { IsChemicalAdmin = true }),
+                Is.EqualTo(ComplianceWorkerErrors.FunctionsChemicalAdmin), "Admin is named first");
         });
     }
 
