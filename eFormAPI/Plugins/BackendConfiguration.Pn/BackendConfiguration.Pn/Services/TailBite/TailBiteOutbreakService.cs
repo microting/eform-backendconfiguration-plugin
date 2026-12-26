@@ -157,7 +157,7 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
     }
 
     private static OutbreakSummary Summary(TailBiteOutbreak o, bool assessed, int openActions, (int Bitten, int Severe) pigs)
-        => new(o.Id, o.LocationId, o.OpenedAt, assessed, openActions, o.ClosedAt != null, pigs.Bitten, pigs.Severe);
+        => new(o.Id, o.PropertyLocationId, o.OpenedAt, assessed, openActions, o.ClosedAt != null, pigs.Bitten, pigs.Severe);
 
     // Bitten = minor + severe (spec §5). Cancelled registrations stay linked for the audit trail, and imported rows stay
     // linked for the lists, but neither is counted (TailBiteCounting).
@@ -352,7 +352,7 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
         var ids = outbreaks.Select(o => o.Id).ToList();
         // The rows that count (TailBiteCounting), the same ones PigCountsAsync sums and TailBiteSnapshotLoader feeds the evaluator.
         var liveRowsByOutbreak = (await TailBiteOutbreakRows.Of(db, ids).Counted()
-                .Select(x => new { x.OutbreakId, x.Row.Id, x.Row.LocationId, x.Registration.EffectiveAt, x.Row.MinorCount, x.Row.SevereCount })
+                .Select(x => new { x.OutbreakId, x.Row.Id, LocationId = x.Row.PropertyLocationId, x.Registration.EffectiveAt, x.Row.MinorCount, x.Row.SevereCount })
                 .ToListAsync())
             .ToLookup(x => x.OutbreakId, x => new EvalRow(x.Id, x.LocationId, x.EffectiveAt, x.MinorCount, x.SevereCount,
                 Cancelled: false, LinkedToClosed: false));
@@ -362,7 +362,7 @@ public class TailBiteOutbreakService(BackendConfigurationPnDbContext db, ITailBi
         var ruleVersions = (await db.TailBiteRuleVersions.AsNoTracking()
                 .Where(v => ruleIds.Contains(v.TailBiteRuleId) && v.WorkflowState != Removed)
                 .OrderByDescending(v => v.Id)
-                .Select(v => new EvalRule(v.TailBiteRuleId, v.Version, v.LocationId, v.MinBittenPigs, v.MinSevere, v.WindowDays, v.CountDepth))
+                .Select(v => new EvalRule(v.TailBiteRuleId, v.Version, v.PropertyLocationId, v.MinBittenPigs, v.MinSevere, v.WindowDays, v.CountDepth))
                 .ToListAsync())
             .GroupBy(r => (r.Id, r.Version)).ToDictionary(g => g.Key, g => g.First());
 

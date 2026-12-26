@@ -422,6 +422,62 @@ public class ComplianceLocationServiceTests : ControlSetsTestBase
         }
     }
 
+    [Test]
+    public async Task Delete_ChildAddedMeanwhile_409WritesNothing_ThenDeletesBoth()
+    {
+        var property = await SeedPropertyAsync("Imensgården");
+        var stable = await CreateAsync(property, PropertyLocationKind.Stable, "Stald");
+        var rollout = await SeedRolloutAsync();
+        await SeedLinkAsync(rollout, property, stable, ControlState.Running, 1);
+        int? child = null;
+        // The close runs between the delete's first read and its transaction: a child made there (once) is what a
+        // concurrent create does.
+        CloseLinksAtLocation addChildWhileClosing = async placeId =>
+        {
+            child ??= await CreateAsync(property, PropertyLocationKind.Room, "Nyt rum", stable);
+            return [placeId * 10];
+        };
+
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            var service = new ComplianceLocationService(db, addChildWhileClosing);
+            ComplianceRequestException? refusal = null;
+            try
+            {
+                await service.DeleteAsync(stable, true);
+            }
+            catch (ComplianceRequestException e)
+            {
+                refusal = e;
+            }
+
+            Assert.That(refusal, Is.Not.Null, "expected a refusal");
+            Assert.That((refusal!.StatusCode, refusal.ErrorKeys),
+                Is.EqualTo((StatusCodes.Status409Conflict, new[] { ComplianceLocationErrors.ChangedMeanwhile })));
+        }
+
+        Assert.That(DanishText(ComplianceLocationErrors.ChangedMeanwhile),
+            Is.EqualTo("Der er kommet et område under stedet imens. Genindlæs siden, og prøv igen."));
+        foreach (var id in new[] { stable, child!.Value })
+        {
+            var (place, modules) = await ReadAsync(id);
+            Assert.That(place.WorkflowState, Is.Not.EqualTo(Removed), $"place {id} stays");
+            Assert.That(modules.Single().WorkflowState, Is.Not.EqualTo(Removed), $"the Compliance row of {id} stays");
+        }
+
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            var deleted = await new ComplianceLocationService(db, addChildWhileClosing).DeleteAsync(stable, true);
+            Assert.That(deleted.Success, Is.True, deleted.Message);
+        }
+
+        foreach (var id in new[] { stable, child.Value })
+        {
+            Assert.That((await ReadAsync(id)).Place.WorkflowState, Is.EqualTo(Removed),
+                "read again, the child goes with its place");
+        }
+    }
+
     private static CloseLinksAtLocation Spy(List<int> calls) => placeId =>
     {
         calls.Add(placeId);

@@ -1,0 +1,14 @@
+{
+  "ContentType": "application/pdf",
+  "Filename": "vejledning.pdf",
+  "PayloadCase": "Data",
+  "Sha256": "71c8a5ba917fae8bd829cdd72efc0716acc4413a901069a6f10cbe5114a47062",
+  "IndexMinusOne": {
+    "StatusCode": "NotFound",
+    "Detail": "attachment index out of range"
+  },
+  "UnknownSource99": {
+    "StatusCode": "InvalidArgument",
+    "Detail": "Unsupported attachment source: 99"
+  }
+}

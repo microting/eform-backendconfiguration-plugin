@@ -352,12 +352,18 @@ internal sealed class ComplianceOwnPointsService(
     }
 
     /// <summary>Days between two shows of a field; null for "Altid" and "Aldrig", which set no limit.</summary>
-    private static int? FieldDays(FieldFrequencyUnit? unit, int? every) => unit switch
+    internal static int? FieldDays(FieldFrequencyUnit? unit, int? every)
     {
-        FieldFrequencyUnit.Week => 7 * Math.Max(1, every ?? 1),
-        FieldFrequencyUnit.Month => (every ?? 1) >= 12 ? 365 : 30 * Math.Max(1, every ?? 1),
-        _ => null
-    };
+        var n = Math.Max(1, every ?? 1);
+        return unit switch
+        {
+            FieldFrequencyUnit.Day => n,
+            FieldFrequencyUnit.Week => 7 * n,
+            // 12 months is a year (365); every other N counts 30 days a month.
+            FieldFrequencyUnit.Month => n == 12 ? 365 : 30 * n,
+            _ => null
+        };
+    }
 
     private static string Truncate(string? text)
     {

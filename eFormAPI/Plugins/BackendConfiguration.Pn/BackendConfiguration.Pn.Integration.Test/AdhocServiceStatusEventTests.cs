@@ -309,7 +309,7 @@ public class AdhocServiceStatusEventTests : TestBaseSetup
         var actorResolver = Substitute.For<IAdhocActorResolver>();
         actorResolver.ResolveGrpcAsync(Arg.Any<ServerCallContext>()).Returns(AdhocTestKit.Worker(Creator));
         var grpc = new AdhocGrpcService(_sut, actorResolver, new AdhocAccessResolver(BackendConfigurationPnDbContext!),
-            NullLogger<AdhocGrpcService>.Instance);
+            AdhocTestKit.LiveSyncGate(BackendConfigurationPnDbContext!), NullLogger<AdhocGrpcService>.Instance);
 
         var ex = await Assert.ThrowsAsync<RpcException>(() => grpc.SetCompleted(
             new SetCompletedRequest { TaskId = row.Id.ToString(), Completed = true }, new AdhocCallContext()));

@@ -30,11 +30,11 @@ public class TailBitePropertyLockTests : TailBiteTestBase
         var sut = new TailBitePropertyLock(Db);
         await Assert.ThrowsAsync<InvalidOperationException>(() => sut.RunLockedAsync(PropertyId, async () =>
         {
-            await new TailBiteLocation { PropertyId = PropertyId, ParentId = RootId, Name = "Ghost", QrCode = TailBiteDefaults.NewQrCode() }.Create(Db);
+            await AddTailBiteAreaAsync(Db, PropertyId, RootId, "Ghost");
             throw new InvalidOperationException("boom");
         }));
         Assert.That(Db.ChangeTracker.Entries().Any(), Is.False);
-        Assert.That(await Db.TailBiteLocations.AsNoTracking().AnyAsync(l => l.Name == "Ghost"), Is.False);
+        Assert.That(await TailBiteAreas.Query(Db).AnyAsync(l => l.Name == "Ghost"), Is.False);
     }
 
     [Test]
@@ -104,7 +104,7 @@ public class TailBitePropertyLockTests : TailBiteTestBase
         var ex = await Assert.ThrowsAsync<TailBiteConflictException>(() => new TailBitePropertyLock(db).RunLockedAsync(PropertyId, async () =>
         {
             runs++;
-            await new TailBiteLocation { PropertyId = PropertyId, ParentId = RootId, Name = "Once", QrCode = TailBiteDefaults.NewQrCode() }.Create(db);
+            await AddTailBiteAreaAsync(db, PropertyId, RootId, "Once");
         }));
 
         Assert.That(runs, Is.EqualTo(1));
@@ -124,12 +124,12 @@ public class TailBitePropertyLockTests : TailBiteTestBase
         await new TailBitePropertyLock(db).RunLockedAsync(PropertyId, async () =>
         {
             runs++;
-            await new TailBiteLocation { PropertyId = PropertyId, ParentId = RootId, Name = $"Try {runs}", QrCode = TailBiteDefaults.NewQrCode() }.Create(db);
+            await AddTailBiteAreaAsync(db, PropertyId, RootId, $"Try {runs}");
             if (runs == 1) throw new TimeoutException("Simulated transient failure before COMMIT.");
         });
 
         Assert.That(runs, Is.EqualTo(2));
-        var names = await Db.TailBiteLocations.AsNoTracking().Where(l => l.Name.StartsWith("Try ")).Select(l => l.Name).ToListAsync();
+        var names = await TailBiteAreas.Query(Db).Where(l => l.Name.StartsWith("Try ")).Select(l => l.Name).ToListAsync();
         Assert.That(names, Is.EqualTo(new[] { "Try 2" }));
     }
 }

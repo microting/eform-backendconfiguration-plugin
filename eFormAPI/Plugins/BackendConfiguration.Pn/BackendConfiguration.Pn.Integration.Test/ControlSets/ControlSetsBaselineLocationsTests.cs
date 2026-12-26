@@ -7,6 +7,7 @@ using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceLocations;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
 using BackendConfiguration.Pn.Services.ComplianceLocations;
+using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.TailBite;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -83,13 +84,10 @@ public class ControlSetsBaselineLocationsTests : ControlSetsTestBase
         var tailBite = new TailBiteSetupService(db, new TailBitePropertyLock(db), Substitute.For<ITailBiteAccess>(),
             new TailBiteSnapshotLoader(db), TimeProvider.System);
         await tailBite.EnableAsync(0, PropertyId);
-        var root = await db.TailBiteLocations.Where(x => x.PropertyId == PropertyId && x.ParentId == null)
-            .Select(x => x.Id).SingleAsync();
-        var stable = new TailBiteLocation { PropertyId = PropertyId, ParentId = root, Name = "Stald 1", SortOrder = 1, QrCode = "QR-STALD-1" };
-        await stable.Create(db);
-        await new TailBiteLocation { PropertyId = PropertyId, ParentId = stable.Id, Name = "Sti 1", SortOrder = 1, QrCode = "QR-STI-1" }
-            .Create(db);
-        // The read as it was before p3s2: no shared place exists yet.
+        var root = (await tailBite.GetTreeAsync(SiteId, PropertyId)).Locations.Single(x => x.ParentId == null).Id;
+        var stable = await tailBite.CreateLocationAsync(SiteId, root, "Stald 1");
+        await tailBite.CreateLocationAsync(SiteId, stable, "Sti 1");
+        db.ChangeTracker.Clear();
         var before = JsonSerializer.Serialize(await tailBite.GetTreeAsync(SiteId, PropertyId));
 
         // Every location route, as a tenant with the module off would send it.
@@ -100,11 +98,10 @@ public class ControlSetsBaselineLocationsTests : ControlSetsTestBase
 
         Assert.That(JsonSerializer.Serialize(await tailBite.GetTreeAsync(SiteId, PropertyId)), Is.EqualTo(before));
 
-        // Shared places on the same property, with the same names, do not reach Halebid's tree either.
-        var stableId = (await RequestAsync((IComplianceLocationService x) => x.CreateAsync(PropertyId,
-            new PropertyLocationCreateModel { Kind = PropertyLocationKind.Stable, Name = "Stald 1" }))).Model;
-        await RequestAsync((IComplianceLocationService x) => x.CreateAsync(PropertyId,
-            new PropertyLocationCreateModel { ParentId = stableId, Kind = PropertyLocationKind.Room, Name = "Sti 1" }));
+        // Halebid's stable is a shared area now: Compliance's "Stald 1" on the same property is its sibling and is refused.
+        var taken = await Assert.ThrowsAsync<ComplianceRequestException>(() => RequestAsync((IComplianceLocationService x) =>
+            x.CreateAsync(PropertyId, new PropertyLocationCreateModel { Kind = PropertyLocationKind.Stable, Name = "Stald 1" })));
+        Assert.That(taken!.ErrorKeys, Is.EqualTo(new[] { ComplianceLocationErrors.NameTaken }));
         db.ChangeTracker.Clear();
         Assert.That(JsonSerializer.Serialize(await tailBite.GetTreeAsync(SiteId, PropertyId)), Is.EqualTo(before));
     }

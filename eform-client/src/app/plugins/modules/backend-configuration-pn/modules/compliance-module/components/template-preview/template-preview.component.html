@@ -8,6 +8,12 @@
             <span class="body-text compliance-preview-label">{{ label(field) }}@if (field.required) { *}</span>
           </div>
         }
+        @case ('None') {
+          <div class="d-flex align-items-center gap-4">
+            <mat-icon aria-hidden="true">info</mat-icon>
+            <span class="body-text compliance-preview-label">{{ label(field) }}</span>
+          </div>
+        }
         @default {
           <span class="body-text compliance-preview-label">{{ label(field) }}@if (field.required) { *}</span>
         }
@@ -44,6 +50,25 @@
               <span class="body-text">{{ option }}</span>
             </div>
           }
+        }
+        @case ('Signature') {
+          <div class="card d-flex align-items-center justify-content-center gap-4 helper-text"
+               [id]="'compliancePreviewSignature-' + field.id">
+            <mat-icon aria-hidden="true">draw</mat-icon>
+            <span>{{ 'Compliance module: Signature' | translate }}</span>
+          </div>
+        }
+        @case ('ShowPdf') {
+          <div class="d-flex flex-column gap-4">
+            <button type="button" class="btn-secondary d-flex align-items-center gap-4" disabled
+                    [id]="'compliancePreviewSop-' + field.id">
+              <mat-icon aria-hidden="true">picture_as_pdf</mat-icon>
+              <span>{{ 'Compliance module: SOP (PDF)' | translate }}</span>
+            </button>
+            @if (!field.hasSop) {
+              <span class="helper-text">{{ 'Compliance module: No PDF attached' | translate }}</span>
+            }
+          </div>
         }
         @case ('MultiSelect') {
           @for (option of field.options; track $index) {

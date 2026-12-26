@@ -53,9 +53,6 @@ public class ComplianceTemplateValidatorTests
     private static IReadOnlyList<string> Errors(ComplianceFieldModel field) =>
         ComplianceTemplateValidator.ValidateField(field);
 
-    [TestCase(Constants.FieldTypes.Signature)]
-    [TestCase(Constants.FieldTypes.ShowPdf)]
-    [TestCase(Constants.FieldTypes.None)]
     [TestCase(Constants.FieldTypes.FieldGroup)]
     public void Validate_RefusesFieldType(string type)
     {
@@ -63,17 +60,18 @@ public class ComplianceTemplateValidatorTests
     }
 
     [Test]
-    public void Validate_AcceptsEveryOneOfTheEightTypes()
+    public void Validate_AcceptsEveryOneOfTheElevenTypes()
     {
-        var eight = new[]
+        var eleven = new[]
         {
             Constants.FieldTypes.Text, Constants.FieldTypes.Number, Constants.FieldTypes.CheckBox,
             Constants.FieldTypes.SingleSelect, Constants.FieldTypes.MultiSelect, Constants.FieldTypes.Date,
-            Constants.FieldTypes.Comment, Constants.FieldTypes.Picture
+            Constants.FieldTypes.Comment, Constants.FieldTypes.Picture, Constants.FieldTypes.Signature,
+            Constants.FieldTypes.ShowPdf, Constants.FieldTypes.None
         };
 
-        Assert.That(ComplianceTemplateValidator.OfferedFieldTypes, Is.EquivalentTo(eight));
-        foreach (var type in eight)
+        Assert.That(ComplianceTemplateValidator.OfferedFieldTypes, Is.EquivalentTo(eleven));
+        foreach (var type in eleven)
         {
             Assert.That(Errors(Field(type)), Is.Empty, type);
         }
@@ -90,7 +88,8 @@ public class ComplianceTemplateValidatorTests
         };
         Assert.That(ComplianceFrequencyOptions.All, Is.EqualTo(listed), "the ten values, in the editor's order");
 
-        foreach (var (unit, every) in listed)
+        // "Andet …" (F2, decided 2026-12-26): every 1-52 weeks and 1-24 months are accepted too.
+        foreach (var (unit, every) in listed.Append((FieldFrequencyUnit.Week, 5)).Append((FieldFrequencyUnit.Month, 2)))
         {
             var field = Field(Constants.FieldTypes.Text);
             field.FrequencyUnit = unit;
@@ -100,7 +99,7 @@ public class ComplianceTemplateValidatorTests
 
         foreach (var (unit, every) in new (FieldFrequencyUnit?, int?)[]
                  {
-                     (FieldFrequencyUnit.Week, 5), (FieldFrequencyUnit.Month, 2), (FieldFrequencyUnit.Never, 3),
+                     (FieldFrequencyUnit.Never, 3),
                      (FieldFrequencyUnit.Week, null), (null, 1), ((FieldFrequencyUnit)9, 1)
                  })
         {
@@ -110,6 +109,42 @@ public class ComplianceTemplateValidatorTests
             Assert.That(Errors(field), Is.EqualTo(new[] { ComplianceTemplateErrors.FrequencyNotOffered }),
                 $"{unit} {every}");
         }
+    }
+
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(30, true)]
+    [TestCase(365, true)]
+    [TestCase(0, false)]
+    [TestCase(-1, false)]
+    [TestCase(366, false)]
+    [TestCase(null, false)]
+    public void Validate_FrequencyEveryNDays_WithinBounds(int? every, bool accepted)
+    {
+        var field = Field(Constants.FieldTypes.Text);
+        field.FrequencyUnit = FieldFrequencyUnit.Day;
+        field.FrequencyEvery = every;
+
+        Assert.That(Errors(field),
+            accepted ? Is.Empty : Is.EqualTo(new[] { ComplianceTemplateErrors.FrequencyNotOffered }));
+    }
+
+    [TestCase(FieldFrequencyUnit.Week, 5, true)]
+    [TestCase(FieldFrequencyUnit.Week, 52, true)]
+    [TestCase(FieldFrequencyUnit.Week, 53, false)]
+    [TestCase(FieldFrequencyUnit.Week, 0, false)]
+    [TestCase(FieldFrequencyUnit.Month, 2, true)]
+    [TestCase(FieldFrequencyUnit.Month, 24, true)]
+    [TestCase(FieldFrequencyUnit.Month, 25, false)]
+    [TestCase(FieldFrequencyUnit.Month, 0, false)]
+    public void Validate_FrequencyEveryNWeeksOrMonths_WithinBounds(FieldFrequencyUnit unit, int every, bool accepted)
+    {
+        var field = Field(Constants.FieldTypes.Text);
+        field.FrequencyUnit = unit;
+        field.FrequencyEvery = every;
+
+        Assert.That(Errors(field),
+            accepted ? Is.Empty : Is.EqualTo(new[] { ComplianceTemplateErrors.FrequencyNotOffered }));
     }
 
     [Test]

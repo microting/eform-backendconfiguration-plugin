@@ -28,7 +28,14 @@
           "options": [],
           "value": "Kladde æøå",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -40,7 +47,14 @@
           "options": [],
           "value": "0",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -52,7 +66,14 @@
           "options": [],
           "value": "False",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -64,7 +85,14 @@
           "options": [],
           "value": "",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         }
       ],
       "compliance_id": "round:Tue w1",
@@ -102,7 +130,14 @@
           "options": [],
           "value": "Kladde æøå",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -114,7 +149,14 @@
           "options": [],
           "value": "0",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -126,7 +168,14 @@
           "options": [],
           "value": "False",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         },
         {
           "$type": "FormField",
@@ -138,7 +187,14 @@
           "options": [],
           "value": "",
           "entity_group_id": 0,
-          "value_readable": ""
+          "value_readable": "",
+          "unit": null,
+          "min_value": null,
+          "max_value": null,
+          "decimals": null,
+          "rules": [],
+          "control": null,
+          "rules_required": null
         }
       ],
       "compliance_id": "round:Tue w2",

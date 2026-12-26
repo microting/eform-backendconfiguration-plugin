@@ -430,10 +430,7 @@ public partial class BackendConfigurationAdhocService
     public async Task<AdhocMeModel> GetMe(AdhocActor actor)
     {
         var access = await accessResolver.ResolveAsync(actor);
-        var propertyIds = access.LeaderScopePropertyIds == null
-            ? await dbContext.Properties.Where(p => p.WorkflowState != Constants.WorkflowStates.Removed)
-                .Select(p => p.Id).ToListAsync()
-            : access.LeaderPropertyIds.Union(access.EmployeePropertyIds).ToList();
+        var propertyIds = await AdhocMeProperties.IdsAsync(dbContext, access);
         var (minVersion, cutoffUtc) = await AdhocSettings.ClientCutoffAsync(dbContext);
 
         return new AdhocMeModel
@@ -454,6 +451,7 @@ public partial class BackendConfigurationAdhocService
             TimeZone = (await TenantZoneAsync()).Id,
             MinClientVersion = minVersion,
             ClientUnsupportedAfter = cutoffUtc,
+            LiveSync = liveSync != null && await liveSync.IsEnabledAsync(),
         };
     }
 

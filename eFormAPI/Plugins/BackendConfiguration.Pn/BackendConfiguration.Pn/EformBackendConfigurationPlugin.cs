@@ -106,6 +106,7 @@ using Services.ComplianceModule;
 using Services.LiveChanges;
 using Services.LiveFeed;
 using Services.TaskReminders;
+using Services.ComplianceReports;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -139,16 +140,21 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddBackendConfigurationLiveFeed();
         // Task reminders (package 12): the planner that fills the outbox the service delivers.
         services.AddBackendConfigurationTaskReminders();
+        // 4c, p4s6: the monthly update of saved control reports (a hosted service; idle while the module is off).
+        services.AddBackendConfigurationControlReports();
         Services.BackendConfigurationAdhocService.LegacyMigration.AdhocLegacyMigrationRegistration
             .AddAdhocLegacyMigrationWorker(services);
         services.AddTransient<Services.UserPropertyAccess.IBackendConfigurationUserPropertyAccess,
             Services.UserPropertyAccess.BackendConfigurationUserPropertyAccess>();
         services.AddTransient<Services.GrpcServices.IGrpcSiteResolver,
             Services.GrpcServices.GrpcSiteResolver>();
+        // Live sync phase 1: the interfaces resolve to decorators that send a live hint after every task write.
+        services.AddTransient<Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IBackendConfigurationAdhocService,
-            Services.BackendConfigurationAdhocService.BackendConfigurationAdhocService>();
+            Services.BackendConfigurationAdhocService.LiveSync.SignallingAdhocService>();
+        services.AddTransient<Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Folders.IAdhocFolderService,
-            Services.BackendConfigurationAdhocService.Folders.AdhocFolderService>();
+            Services.BackendConfigurationAdhocService.LiveSync.SignallingAdhocFolderService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.Kpis.IAdhocKpiService,
             Services.BackendConfigurationAdhocService.Kpis.AdhocKpiService>();
         services.AddTransient<Services.BackendConfigurationAdhocService.IAdhocAdminService,
@@ -160,6 +166,20 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             Services.BackendConfigurationAdhocService.Access.AdhocActorResolver>();
         services.AddScoped<Services.BackendConfigurationAdhocService.Access.IAdhocAccessResolver,
             Services.BackendConfigurationAdhocService.Access.AdhocAccessResolver>();
+        services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocLiveSyncGate,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocLiveSyncGate>();
+        // Live sync phase 1: the app sites that see a task, before and after each write.
+        services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocAudienceResolver,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocAudienceResolver>();
+        // ... and the scoped signal that collects it per request, delivered to every sink (the hub and the silent push).
+        services.AddScoped<Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSignal,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocChangeSignal>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<
+            Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
+            Services.BackendConfigurationAdhocService.LiveSync.LiveHubAdhocChangeSink>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<
+            Services.BackendConfigurationAdhocService.LiveSync.IAdhocChangeSink,
+            Services.BackendConfigurationAdhocService.LiveSync.AdhocSilentPushSink>());
         // Adhoc M6 phase 4: where a leader without the app hears about a submitted task.
         services.AddScoped<Services.BackendConfigurationAdhocService.Notifications.IAdhocLeaderEmailResolver,
             Services.BackendConfigurationAdhocService.Notifications.AdhocLeaderEmailResolver>();
@@ -201,6 +221,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         // PushNotificationService for why the credential is read per instance.
         services.AddTransient<Services.PushNotificationService.IPushNotificationService,
             Services.PushNotificationService.PushNotificationService>();
+        // The adhoc live-sync silent pushes: the same sender keyed to the adhoc
+        // app (FirebaseApp "microting-adhoc"). Transient for the same reason.
+        services.AddTransient<Services.PushNotificationService.IAdhocPushNotificationService,
+            Services.PushNotificationService.AdhocPushNotificationService>();
         // The calendar-change push hook. Transient like every other caller-side
         // service here; it holds only IServiceScopeFactory, and it opens a
         // scope of its OWN for the send rather than reusing the request's
@@ -261,6 +285,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddSingleton<Services.InboundMail.ICustomerNoProvider, Services.InboundMail.CustomerNoProvider>();
         services.AddTransient<Services.FileArchive.IArchiveStorage, Services.FileArchive.CoreArchiveStorage>();
         services.AddTransient<Services.FileArchive.IFileArchiver, Services.FileArchive.FileArchiver>();
+        services.AddTransient<Services.FileArchive.IArchiveReplacer, Services.FileArchive.ArchiveReplacer>();
         services.AddTransient<Services.InboundMail.SenderVerdictResolver>();
         services.AddTransient<Services.InboundMail.IInboxHubService, Services.InboundMail.InboxHubService>();
         services.AddTransient<Services.InboundMail.IInboxService, Services.InboundMail.InboxService>();
@@ -314,6 +339,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceControlSets.LockedSets.LockedSetActivationStep>();
         // Shared places per property (p3s2).
         services.AddTransient<Services.ComplianceLocations.IComplianceLocationService, Services.ComplianceLocations.ComplianceLocationService>();
+        // Shared areas in every module (p6s1): "Områder" and Halebid's guard on the areas it points at.
+        Services.SharedAreas.SharedAreasRegistrations.Add(services);
+        // Area types (Compliance part 6): the customer's list of types, with default modules, colour and "Afslut".
+        Services.SharedAreas.AreaTypesRegistrations.Add(services);
         // Clean-up of controls when a property is deleted (p3s7); the properties service takes it as an optional parameter.
         services.AddTransient<Services.ComplianceCleanup.IControlCleanupService, Services.ComplianceCleanup.ControlCleanupService>();
         // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service
@@ -327,12 +356,29 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.ComplianceOwnPoints.ComplianceOwnPointsRegistrations.Add(services);
         // p3s6: the "Planlægning" tab, and its close as the shared places' CloseLinksAtLocation.
         Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
+        // p4s1/p4s2: answer rules and follow-ups (the SOP of a ShowPdf field, ...).
+        Services.ControlRules.ControlRulesRegistrations.Add(services);
         // p4s3: the "Status" tab.
         services.AddTransient<Services.ComplianceStatus.IComplianceStatusService>(
             Services.ComplianceStatus.ComplianceStatusService.Create);
         // p4s4: "Udfør fra kontoret".
         services.AddTransient<Services.ComplianceOfficeRegistration.IComplianceOfficeRegistrationService,
             Services.ComplianceOfficeRegistration.ComplianceOfficeRegistrationService>();
+        // 4c: control reports per CHR. The report service behind its internal round-read interface, the set's controls
+        // as the Status tab reads them, and the report reader.
+        services.AddTransient<Services.BackendConfigurationComplianceReportService.IControlRoundReader>(sp =>
+            (Services.BackendConfigurationComplianceReportService.BackendConfigurationComplianceReportService)sp
+                .GetRequiredService<Services.BackendConfigurationComplianceReportService.IBackendConfigurationComplianceReportService>());
+        services.AddTransient<Services.ComplianceStatus.IControlScopeReader, Services.ComplianceStatus.ControlScopeReader>();
+        services.AddTransient<Services.ComplianceReports.IControlReportReader, Services.ComplianceReports.ControlReportReader>();
+        // The soffice seam (a test registers its fake first, and TryAdd keeps it), the renderer and the tab's service.
+        services.TryAddSingleton<Services.ComplianceReports.IControlReportPdfConverter,
+            Services.ComplianceReports.ControlReportPdfConverter>();
+        services.AddTransient<Services.ComplianceReports.IControlReportRenderer, Services.ComplianceReports.ControlReportRenderer>();
+        services.AddTransient<Services.ComplianceReports.IControlReportService, Services.ComplianceReports.ControlReportService>();
+        // p4s6: reports saved to the archive.
+        services.AddTransient<Services.ComplianceReports.ISavedControlReportService,
+            Services.ComplianceReports.SavedControlReportService>();
         // p5s1: the shared calendar's reader.
         Services.ComplianceSharedCalendar.SharedCalendarRegistrations.Add(services);
         services.AddTransient<IExcelService, ExcelService>();
@@ -1092,6 +1138,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             SentrySdk.CaptureException(e);
         }
 
+        // One-time switch-on of adhoc visible push (D3): both flags written true once per tenant, overwriting a stored
+        // "false". Marker-gated, so a later manual off sticks. Not behind AdhocLiveSyncEnabled. Never throws.
+        ApplyAdhocPushDefaultsAtStartup(scope.ServiceProvider);
+
         // Microting's locked compliance templates, published or brought up to the shipped version. With the module off
         // (every tenant but the pilot) this is one flag read and nothing else. Wrapped: a failure must not stop the
         // plugin from loading; the next boot, or the next switch-on, finishes the work.
@@ -1124,6 +1174,28 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             }
         });
 
+        // Finishes the controls' clean-up of deleted properties that still have live rows. In the background with its own
+        // scope, as the step above: its task deletes are cloud round-trips.
+        _ = Task.Run(async () =>
+        {
+            using var sweepScope = serviceProvider.CreateScope();
+            try
+            {
+                var swept = await sweepScope.ServiceProvider
+                    .GetRequiredService<Services.ComplianceCleanup.IControlCleanupService>()
+                    .SweepRemovedPropertiesAsync().ConfigureAwait(false);
+                if (swept > 0)
+                {
+                    Console.WriteLine($"ControlCleanup swept deleted properties: {swept}");
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"ControlCleanup sweep failed: {e}");
+                SentrySdk.CaptureException(e);
+            }
+        });
+
         appBuilder.UseEndpoints(endpoints =>
         {
             endpoints.MapGrpcService<Services.GrpcServices.CalendarGrpcService>();
@@ -1138,6 +1210,26 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             endpoints.MapGrpcService<Services.GrpcServices.TailBiteGrpcService>();
             endpoints.MapBackendConfigurationLiveHub();
         });
+    }
+
+    /// <summary>The startup step of <see cref="Services.BackendConfigurationAdhocService.Notifications.AdhocPushDefaults"/>.</summary>
+    internal static void ApplyAdhocPushDefaultsAtStartup(IServiceProvider services)
+    {
+        try
+        {
+            var db = services.GetRequiredService<BackendConfigurationPnDbContext>();
+            var time = services.GetRequiredService<TimeProvider>();
+            if (Services.BackendConfigurationAdhocService.Notifications.AdhocPushDefaults
+                    .RunIfNeededAsync(db, time).GetAwaiter().GetResult())
+            {
+                Console.WriteLine("AdhocPushDefaults applied");
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"AdhocPushDefaults failed at startup: {e}");
+            SentrySdk.CaptureException(e);
+        }
     }
 
     /// <summary>The startup step of <see cref="Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher"/>.</summary>

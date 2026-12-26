@@ -4,7 +4,8 @@ vi.mock('ng-gallery', () => ({Gallery: class {}, GalleryModule: class {}, ImageI
 vi.mock('ng-gallery/lightbox', () => ({Lightbox: class {}, LightboxModule: class {}}));
 import {Pipe, PipeTransform} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {Subject, of} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
+import {Subject, of, throwError} from 'rxjs';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
 import {MatDialog} from '@angular/material/dialog';
@@ -97,6 +98,7 @@ class PanelHarness {
     };
     this.service = {
       getTask: vi.fn(() => of({success: true, model: this.task})),
+      getTaskQuiet: vi.fn(() => of({success: true, model: this.task})),
       updateTask: vi.fn(),
       createTask: vi.fn(),
       dispatchTask: vi.fn(),
@@ -1133,5 +1135,119 @@ describe('AdhocTaskPanelComponent (Historik after writes)', () => {
     slowGet.next({success: true, model: panelTestTask({events: [ev(1, 1), ev(2, 3)]})});
     expect(h.component.task.id).toBe(8);
     expect(historyTypes()).toEqual([]);
+  });
+});
+
+describe('AdhocTaskPanelComponent (live refresh)', () => {
+  let h: PanelHarness;
+  const ev = (id: number, type: number) => ({
+    id, type, actorKind: 1, actorSiteId: null, actorUserId: 1, actorName: 'John Smith',
+    occurredAt: '2026-12-09T13:05:00Z', channel: 0, addedSiteIds: [], removedSiteIds: [],
+    addedGroupIds: [], removedGroupIds: [], comment: null, folderPath: null, synthesized: false,
+  });
+
+  afterEach(() => h?.destroy());
+
+  it('live_change_without_unsaved_work_takes_the_server_task', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.service.getTaskQuiet.mockReturnValue(of({success: true, model: panelTestTask({title: 'B'})}));
+    h.component.refreshFromLive(false);
+    expect(h.service.getTaskQuiet).toHaveBeenCalledWith(7);
+    expect(h.component.task.title).toBe('B');
+    expect(h.component.draft.title).toBe('B');
+    expect(h.toastr.error).not.toHaveBeenCalled();
+    expect(h.toastr.success).not.toHaveBeenCalled();
+  });
+
+  it('live_change_with_unsaved_work_keeps_draft_and_version', () => {
+    h = new PanelHarness(OWNER, panelTestTask({events: [ev(1, 1)]})).render();
+    h.type('#adhocPanelTitle', 'Mine');
+    h.service.getTaskQuiet.mockReturnValue(of({
+      success: true, model: panelTestTask({title: 'Theirs', editVersion: 9, events: [ev(1, 1), ev(2, 3)]}),
+    }));
+    h.component.refreshFromLive(false);
+    h.detect();
+    expect(h.component.draft.title).toBe('Mine');
+    expect(h.component.task.editVersion).toBe(4);
+    expect(h.component.historyRows.length).toBe(2);
+  });
+
+  it('live_removed_and_gone_closes_the_panel', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.service.getTaskQuiet.mockReturnValue(of({success: false}));
+    h.component.refreshFromLive(true);
+    expect(h.events.closed).toBe(1);
+  });
+
+  it('live_removed_but_still_readable_stays_open', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.service.getTaskQuiet.mockReturnValue(of({success: true, model: panelTestTask({propertyId: 9})}));
+    h.component.refreshFromLive(true);
+    expect(h.events.closed).toBe(0);
+    expect(h.component.task.propertyId).toBe(9);
+  });
+
+  it('live_removed_with_unsaved_work_stays_open', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.type('#adhocPanelTitle', 'Mine');
+    h.service.getTaskQuiet.mockReturnValue(of({success: false}));
+    h.component.refreshFromLive(true);
+    expect(h.events.closed).toBe(0);
+    expect(h.component.draft.title).toBe('Mine');
+  });
+
+  it('live_changed_with_success_false_does_not_close', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.service.getTaskQuiet.mockReturnValue(of({success: false}));
+    h.component.refreshFromLive(false);
+    expect(h.events.closed).toBe(0);
+    expect(h.component.task.title).toBe('Skift pære');
+  });
+
+  it('network_error_never_closes', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.service.getTaskQuiet.mockReturnValue(throwError(() => new HttpErrorResponse({status: 0})));
+    h.component.refreshFromLive(true);
+    expect(h.events.closed).toBe(0);
+    expect(h.component.task.title).toBe('Skift pære');
+    expect(h.toastr.error).not.toHaveBeenCalled();
+  });
+
+  it('skipped_while_saving', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    h.component.saving = true;
+    h.component.refreshFromLive(false);
+    expect(h.service.getTaskQuiet).not.toHaveBeenCalled();
+  });
+
+  it('create_mode_ignores_live_refresh', () => {
+    h = new PanelHarness(OWNER).render({mode: 'create'});
+    h.component.refreshFromLive(true);
+    expect(h.service.getTaskQuiet).not.toHaveBeenCalled();
+    expect(h.events.closed).toBe(0);
+  });
+
+  it('a_newer_live_get_cancels_the_older_one', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    const first = new Subject<any>();
+    h.service.getTaskQuiet.mockReturnValueOnce(first);
+    h.component.refreshFromLive(false);
+    h.service.getTaskQuiet.mockReturnValueOnce(of({success: true, model: panelTestTask({title: 'Newer'})}));
+    h.component.refreshFromLive(false);
+    first.next({success: true, model: panelTestTask({title: 'Older'})});
+    expect(h.component.task.title).toBe('Newer');
+  });
+
+  it('live_answer_after_switching_task_is_dropped', () => {
+    h = new PanelHarness(OWNER, panelTestTask()).render();
+    const slow = new Subject<any>();
+    h.service.getTaskQuiet.mockReturnValueOnce(slow);
+    h.component.refreshFromLive(true);
+    h.task = panelTestTask({id: 8, title: 'Anden'});
+    h.fixture.componentRef.setInput('taskId', 8);
+    h.detect();
+    slow.next({success: false});
+    expect(h.events.closed).toBe(0);
+    expect(h.component.task.id).toBe(8);
   });
 });

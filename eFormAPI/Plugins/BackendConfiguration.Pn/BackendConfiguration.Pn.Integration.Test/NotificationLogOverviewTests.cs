@@ -31,6 +31,8 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using NSubstitute;
 using TaskNotificationKinds = Microting.EformBackendConfigurationBase.Infrastructure.Const.TaskNotificationKinds;
+using LocationModule = Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule;
+using PropertyLocationKind = Microting.EformBackendConfigurationBase.Infrastructure.Const.PropertyLocationKind;
 
 namespace BackendConfiguration.Pn.Integration.Test;
 
@@ -68,7 +70,6 @@ public class NotificationLogOverviewTests : TestBaseSetup
         await db.TaskNotifications.ExecuteDeleteAsync();
         await db.TailBiteOutbreaks.ExecuteDeleteAsync();
         await db.TailBiteRegistrations.ExecuteDeleteAsync();
-        await db.TailBiteLocations.ExecuteDeleteAsync();
 
         var core = await GetCore();
         _coreHelper = Substitute.For<IEFormCoreService>();
@@ -253,7 +254,7 @@ public class NotificationLogOverviewTests : TestBaseSetup
         var outbreak = await AddOutbreak(_propertyX, pen, registration);
         var earlier = await AddRegistration(_propertyX, 876_543, Today.AddDays(-2).AddHours(5));
         var olderOutbreak = await AddOutbreak(_propertyX, barn, earlier, removed: true);
-        var unknownPen = await AddOutbreak(_propertyX, 999_999, registration);
+        var unknownPen = await AddOutbreak(_propertyX, await AddLocation(_propertyY, null, "Lindegården"), registration);
         // One open outbreak per pen (OpenKey): this one is on the barn, whose other outbreak is removed.
         var noRegistration = await AddOutbreak(_propertyX, barn, 999_999);
 
@@ -514,11 +515,9 @@ public class NotificationLogOverviewTests : TestBaseSetup
     private async Task<int> AddLocation(int propertyId, int? parentId, string name, bool removed = false)
     {
         var db = BackendConfigurationPnDbContext!;
-        var location = new TailBiteLocation
-        {
-            PropertyId = propertyId, ParentId = parentId, Name = name, QrCode = TailBiteDefaults.NewQrCode()
-        };
+        var location = new PropertyLocation { PropertyId = propertyId, ParentId = parentId, Name = name, QrCode = TailBiteDefaults.NewQrCode(), Kind = parentId == null ? PropertyLocationKind.PropertyRoot : PropertyLocationKind.Room };
         await location.Create(db);
+        await new PropertyLocationModule { PropertyLocationId = location.Id, Module = LocationModule.TailBite }.Create(db);
         if (removed)
         {
             await location.Delete(db);
@@ -546,7 +545,7 @@ public class NotificationLogOverviewTests : TestBaseSetup
         var db = BackendConfigurationPnDbContext!;
         var outbreak = new TailBiteOutbreak
         {
-            PropertyId = propertyId, LocationId = locationId, RuleId = 1, RuleVersion = 1, OpenedAt = Now,
+            PropertyId = propertyId, PropertyLocationId = locationId, RuleId = 1, RuleVersion = 1, OpenedAt = Now,
             OpenedByRegistrationId = registrationId
         };
         await outbreak.Create(db);

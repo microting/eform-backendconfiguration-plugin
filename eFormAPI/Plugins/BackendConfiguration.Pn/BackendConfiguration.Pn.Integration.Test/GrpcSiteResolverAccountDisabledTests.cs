@@ -215,7 +215,8 @@ public class GrpcSiteResolverAccountDisabledTests : TestBaseSetup
             resolver, BaseDbContext, Substitute.For<IHttpContextAccessor>(), TestContextLogger<AdhocActorResolver>.Instance,
             BackendConfigurationPnDbContext!);
         var sut = new AdhocGrpcService(adhocService, actorResolver,
-            new AdhocAccessResolver(BackendConfigurationPnDbContext!), TestContextLogger<AdhocGrpcService>.Instance);
+            new AdhocAccessResolver(BackendConfigurationPnDbContext!),
+            AdhocTestKit.LiveSyncGate(BackendConfigurationPnDbContext!), TestContextLogger<AdhocGrpcService>.Instance);
 
         AssertAccountDisabled(await Assert.ThrowsAsync<RpcException>(() =>
             sut.GetCurrentWorker(new AdhocGrpc.GetCurrentWorkerRequest(), Substitute.For<ServerCallContext>())));

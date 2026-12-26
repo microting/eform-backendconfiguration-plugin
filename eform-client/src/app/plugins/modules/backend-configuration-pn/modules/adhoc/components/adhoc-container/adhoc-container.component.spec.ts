@@ -45,6 +45,10 @@ import {AdhocStateService} from '../store';
 import {AdhocContainerComponent} from './adhoc-container.component';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {AdhocRulesComponent} from '../adhoc-rules/adhoc-rules.component';
+import {AdhocLiveService} from '../../services/adhoc-live.service';
+
+/** The page's live hub as the specs see it: never live, no hints (adhoc-container.live.spec.ts covers the wiring). */
+const fakeLive = () => ({hints$: new Subject<never>(), liveChanged$: new Subject<boolean>(), isLive: false, follow: vi.fn()});
 
 /**
  * Spy-provider unit test for `AdhocContainerComponent`, run through the
@@ -62,7 +66,7 @@ describe('AdhocContainerComponent', () => {
 
   function buildComponent(): AdhocContainerComponent {
     adhocServiceSpy = {getTask: vi.fn()};
-    dialogSpy = {open: vi.fn().mockReturnValue({afterClosed: () => of(false)})};
+    dialogSpy = {open: vi.fn().mockReturnValue({afterClosed: () => of(false)}), afterAllClosed: EMPTY, openDialogs: []};
     adhocStateServiceSpy = {
       getTasks: vi.fn().mockReturnValue(of({success: true, model: {entities: [], openCount: 0, completedCount: 0, archivedCount: 0}})),
       loadProperties: vi.fn().mockReturnValue(of([])),
@@ -82,6 +86,7 @@ describe('AdhocContainerComponent', () => {
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
         {provide: MatDialog, useValue: dialogSpy},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         // dialogConfigHelper reads overlay.scrollStrategies.reposition().
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {provide: AdhocStateService, useValue: adhocStateServiceSpy},
@@ -325,7 +330,8 @@ describe('AdhocContainerComponent — Regler tab and route', () => {
         {provide: ActivatedRoute, useValue: routeStub},
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn(), afterAllClosed: EMPTY, openDialogs: []}},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {provide: AdhocStateService, useValue: stateStub},
         {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
@@ -334,6 +340,8 @@ describe('AdhocContainerComponent — Regler tab and route', () => {
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
 
+    // The component provides its own AdhocLiveService; the fake replaces it there too.
+    TestBed.overrideProvider(AdhocLiveService, {useValue: fakeLive()});
     fixture = TestBed.createComponent(AdhocContainerComponent);
     detectChanges(fixture);
   }
@@ -503,7 +511,8 @@ describe('AdhocContainerComponent — no access (403)', () => {
         {provide: ActivatedRoute, useValue: {snapshot: {firstChild: null}}},
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn(), afterAllClosed: EMPTY, openDialogs: []}},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {
           provide: AdhocStateService,
@@ -525,6 +534,8 @@ describe('AdhocContainerComponent — no access (403)', () => {
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
 
+    // The component provides its own AdhocLiveService; the fake replaces it there too.
+    TestBed.overrideProvider(AdhocLiveService, {useValue: fakeLive()});
     fixture = TestBed.createComponent(AdhocContainerComponent);
     detectChanges(fixture);
   }
@@ -600,7 +611,8 @@ describe('AdhocContainerComponent — tabs', () => {
         {provide: ActivatedRoute, useValue: routeStub},
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn(), afterAllClosed: EMPTY, openDialogs: []}},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {provide: AdhocStateService, useValue: stateStub},
         {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
@@ -608,6 +620,8 @@ describe('AdhocContainerComponent — tabs', () => {
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+    // The component provides its own AdhocLiveService; the fake replaces it there too.
+    TestBed.overrideProvider(AdhocLiveService, {useValue: fakeLive()});
     fixture = TestBed.createComponent(AdhocContainerComponent);
     detectChanges(fixture);
   }
@@ -728,7 +742,7 @@ describe('AdhocContainerComponent — folder pane', () => {
     folders = foldersServiceStub();
     folders.getFolders.mockReturnValue(of({success: true, model: FOLDERS}));
     folders.getFolderSummary.mockReturnValue(of({success: true, model: {allOpenCount: 7, noFolderOpenCount: 4}}));
-    dialogSpy = {open: vi.fn().mockReturnValue({afterClosed: () => of(true)})};
+    dialogSpy = {open: vi.fn().mockReturnValue({afterClosed: () => of(true)}), afterAllClosed: EMPTY, openDialogs: []};
 
     TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot()],
@@ -738,6 +752,7 @@ describe('AdhocContainerComponent — folder pane', () => {
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(filters$), dispatch: vi.fn()}},
         {provide: MatDialog, useValue: dialogSpy},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {provide: AdhocStateService, useValue: stateStub},
         {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
@@ -745,6 +760,8 @@ describe('AdhocContainerComponent — folder pane', () => {
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+    // The component provides its own AdhocLiveService; the fake replaces it there too.
+    TestBed.overrideProvider(AdhocLiveService, {useValue: fakeLive()});
     fixture = TestBed.createComponent(AdhocContainerComponent);
     component = fixture.componentInstance;
     detectChanges(fixture);
@@ -1018,7 +1035,8 @@ describe('AdhocContainerComponent — KPI tiles (WS-U)', () => {
         {provide: ActivatedRoute, useValue: {snapshot: {firstChild: null}}},
         {provide: AppMenuStateService, useValue: {leftAppMenus$: of([]), getTitleByUrl: vi.fn().mockReturnValue('Adhoc')}},
         {provide: Store, useValue: {select: vi.fn().mockReturnValue(of({})), dispatch: vi.fn()}},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
+        {provide: MatDialog, useValue: {open: vi.fn(), afterAllClosed: EMPTY, openDialogs: []}},
+        {provide: AdhocLiveService, useValue: fakeLive()},
         {provide: Overlay, useValue: {scrollStrategies: {reposition: vi.fn().mockReturnValue({})}}},
         {provide: AdhocStateService, useValue: stateStub},
         {provide: BackendConfigurationPnAdhocService, useValue: {getTask: vi.fn()}},
@@ -1026,6 +1044,8 @@ describe('AdhocContainerComponent — KPI tiles (WS-U)', () => {
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).overrideComponent(AdhocContainerComponent, {set: {imports: [CommonModule, TranslateModule], schemas: [NO_ERRORS_SCHEMA]}});
+    // The component provides its own AdhocLiveService; the fake replaces it there too.
+    TestBed.overrideProvider(AdhocLiveService, {useValue: fakeLive()});
     fixture = TestBed.createComponent(AdhocContainerComponent);
     component = fixture.componentInstance;
     detectChanges(fixture);

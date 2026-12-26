@@ -1,0 +1,151 @@
+{
+  "Tree": {
+    "$type": "OperationDataResult`1",
+    "Message": "Success",
+    "Model": [
+      {
+        "$type": "PropertyLocationModel",
+        "Children": [
+          {
+            "$type": "PropertyLocationModel",
+            "Children": [
+              {
+                "$type": "PropertyLocationModel",
+                "Children": [],
+                "Id": "PropertyLocationModel#1",
+                "Kind": "Outdoor",
+                "LiveControlCount": 0,
+                "Modules": [
+                  "Compliance"
+                ],
+                "Name": "Gård",
+                "ParentId": "ParentId#1",
+                "SortOrder": 1024
+              }
+            ],
+            "Id": "PropertyLocationModel#2",
+            "Kind": "Room",
+            "LiveControlCount": 0,
+            "Modules": [
+              "Compliance"
+            ],
+            "Name": "Rum A",
+            "ParentId": "ParentId#2",
+            "SortOrder": 1024
+          }
+        ],
+        "Id": "PropertyLocationModel#3",
+        "Kind": "Stable",
+        "LiveControlCount": 0,
+        "Modules": [
+          "Compliance"
+        ],
+        "Name": "Stald 1",
+        "ParentId": null,
+        "SortOrder": 1024
+      },
+      {
+        "$type": "PropertyLocationModel",
+        "Children": [],
+        "Id": "PropertyLocationModel#4",
+        "Kind": "Stable",
+        "LiveControlCount": 0,
+        "Modules": [
+          "Compliance"
+        ],
+        "Name": "Stald 2",
+        "ParentId": null,
+        "SortOrder": 2048
+      },
+      {
+        "$type": "PropertyLocationModel",
+        "Children": [
+          {
+            "$type": "PropertyLocationModel",
+            "Children": [],
+            "Id": "PropertyLocationModel#5",
+            "Kind": "Stable",
+            "LiveControlCount": 0,
+            "Modules": [
+              "Compliance"
+            ],
+            "Name": "Lade",
+            "ParentId": "ParentId#3",
+            "SortOrder": 1024
+          }
+        ],
+        "Id": "PropertyLocationModel#6",
+        "Kind": "Outdoor",
+        "LiveControlCount": 0,
+        "Modules": [
+          "Compliance"
+        ],
+        "Name": "Plads",
+        "ParentId": null,
+        "SortOrder": 3072
+      }
+    ],
+    "Success": true
+  },
+  "ComplianceLocations.Stable": [
+    {
+      "$type": "Place",
+      "Id": "Place#1",
+      "Kind": "Stable",
+      "Name": "Stald 1",
+      "ParentId": null,
+      "SortOrder": 1024,
+      "WorkflowState": "created"
+    },
+    {
+      "$type": "Place",
+      "Id": "Place#2",
+      "Kind": "Stable",
+      "Name": "Stald 2",
+      "ParentId": null,
+      "SortOrder": 2048,
+      "WorkflowState": "created"
+    },
+    {
+      "$type": "Place",
+      "Id": "Place#3",
+      "Kind": "Stable",
+      "Name": "Lade",
+      "ParentId": "ParentId#3",
+      "SortOrder": 1024,
+      "WorkflowState": "created"
+    }
+  ],
+  "ComplianceLocations.Room": [
+    {
+      "$type": "Place",
+      "Id": "Place#4",
+      "Kind": "Room",
+      "Name": "Rum A",
+      "ParentId": "ParentId#2",
+      "SortOrder": 1024,
+      "WorkflowState": "created"
+    }
+  ],
+  "ComplianceLocations.Outdoor": [
+    {
+      "$type": "Place",
+      "Id": "Place#5",
+      "Kind": "Outdoor",
+      "Name": "Gård",
+      "ParentId": "ParentId#1",
+      "SortOrder": 1024,
+      "WorkflowState": "created"
+    },
+    {
+      "$type": "Place",
+      "Id": "Place#6",
+      "Kind": "Outdoor",
+      "Name": "Plads",
+      "ParentId": null,
+      "SortOrder": 3072,
+      "WorkflowState": "created"
+    }
+  ],
+  "ComplianceLocations.PropertyRoot": []
+}

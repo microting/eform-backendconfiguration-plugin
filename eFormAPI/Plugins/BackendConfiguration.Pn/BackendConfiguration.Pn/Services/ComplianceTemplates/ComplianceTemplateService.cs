@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.ComplianceControlSets;
+using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -31,7 +32,8 @@ public sealed class ComplianceTemplateService(
     IEFormCoreService coreHelper,
     IComplianceFormWriter formWriter,
     ITemplateTranslationFiller translationFiller,
-    ComplianceOwnPoints.IOwnPointsTemplateHook? ownPoints = null) : IComplianceTemplateService
+    ComplianceOwnPoints.IOwnPointsTemplateHook? ownPoints = null,
+    IWorkerTagMembershipService? workerTags = null) : IComplianceTemplateService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string DanishCode = "da";
@@ -260,6 +262,8 @@ public sealed class ComplianceTemplateService(
             throw ComplianceRequestException.BadRequest(errors);
         }
 
+        await RequireLiveGroupsAsync(model, ct).ConfigureAwait(false);
+
         if (model.FolderId != row.ControlFolderId)
         {
             await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
@@ -472,6 +476,28 @@ public sealed class ComplianceTemplateService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// Every group a follow-up rule names ("g=") is a live worker tag, or 400 before anything is written. Whether the
+    /// group has members on a given property is checked when the follow-up is made, not here. Without the
+    /// membership service no group can be checked, so a rule naming one is refused.
+    /// </summary>
+    private async Task RequireLiveGroupsAsync(ComplianceTemplateModel model, CancellationToken ct)
+    {
+        var groups = ComplianceTemplateValidator.FollowUpGroupIds(model);
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        var live = workerTags == null
+            ? new HashSet<int>()
+            : await workerTags.GetTagIdsWithLiveMembersAsync(ct).ConfigureAwait(false);
+        if (!groups.All(live.Contains))
+        {
+            throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.RuleGroupUnknown);
+        }
+    }
 
     /// <summary>An own-points template behind a live own-points task: 409 (its link sits on the main template's id).</summary>
     private async Task RequireOwnTaskNotLiveAsync(int templateId, CancellationToken ct)
@@ -712,6 +738,9 @@ public sealed class ComplianceTemplateService(
                 .ToListAsync(ct).ConfigureAwait(false))
             .GroupBy(x => (x.FieldOptionId, x.LanguageId)).Select(g => g.First())
             .ToLookup(x => x.FieldOptionId);
+        var sops = await ComplianceTemplateSopService.SopsAsync(sdk,
+            fields.Where(x => TypeOf(x) == Constants.FieldTypes.ShowPdf)
+                .Select(x => x.Id).ToList(), ct).ConfigureAwait(false);
         var rules = (await dbContext.FieldRules.AsNoTracking()
                 .Where(x => fieldIds.Contains(x.FieldId) && x.WorkflowState != Removed)
                 .OrderBy(x => x.DisplayIndex).ThenBy(x => x.Id)
@@ -731,6 +760,9 @@ public sealed class ComplianceTemplateService(
         };
         return new StoredTemplate(model, pageId, texts);
 
+        string TypeOf(SdkField field) =>
+            field.FieldTypeId is { } typeId ? typeNames.GetValueOrDefault(typeId, string.Empty) : string.Empty;
+
         ComplianceFieldModel ToModel(SdkField field, int index)
         {
             keys.TryGetValue(field.Id, out var key);
@@ -740,7 +772,7 @@ public sealed class ComplianceTemplateService(
                 texts[(ControlTextKind.FieldDescription, field.Id, text.LanguageId)] = text.Description;
             }
 
-            var type = field.FieldTypeId is { } typeId ? typeNames.GetValueOrDefault(typeId, string.Empty) : string.Empty;
+            var type = TypeOf(field);
             var isNumber = type == Constants.FieldTypes.Number;
             return new ComplianceFieldModel
             {
@@ -777,7 +809,8 @@ public sealed class ComplianceTemplateService(
                 {
                     Condition = x.Condition, ConditionValue = x.ConditionValue, Action = x.Action,
                     ActionValue = x.ActionValue
-                }).ToList()
+                }).ToList(),
+                Sop = sops.GetValueOrDefault(field.Id)
             };
         }
     }

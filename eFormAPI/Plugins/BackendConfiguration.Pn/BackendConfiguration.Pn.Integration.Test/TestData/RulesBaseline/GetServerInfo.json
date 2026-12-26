@@ -1,0 +1,20 @@
+{
+  "contract_version": 2,
+  "capabilities": [
+    "request_id",
+    "remove_photo_expected_storage_id",
+    "write_reply_compliance_id",
+    "get_event",
+    "event_version",
+    "event_etag",
+    "event_due_local",
+    "list_changes",
+    "live_hub",
+    "task_notifications",
+    "task_badge",
+    "app_version_policy",
+    "entity_lists"
+  ],
+  "min_app_version_android": "3.4.0",
+  "min_app_version_ios": "3.5.0"
+}

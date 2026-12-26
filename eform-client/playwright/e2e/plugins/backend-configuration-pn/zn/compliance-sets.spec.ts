@@ -654,42 +654,49 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
 
   test('add a place under "Områder" and an own point; "+ Egne punkter (1)" appears', async ({ page }) => {
     rolledOut();
-    // Login, the page (three calls) twice, the places dialog (three calls), the own-points template and its editor
-    // (four calls) and one save with its translation run, reload and preview (SLOW_API_TIMEOUT each): 8 minutes.
+    // Login, the page (three calls) twice, the "Områder" page (properties, places and types) with the add and its
+    // reread, the way back (properties and planning), the own-points template and its editor (four calls) and one save with its translation run, reload and
+    // preview (SLOW_API_TIMEOUT each): 8 minutes.
     test.setTimeout(BUDGET.PLACES_AND_OWN_POINTS);
     const planning = await openPlanning(page, p1, property1.name);
     const control = controlAt(planning, outdoorPlace);
     expect(control.ownPointsCount, 'the control has no own points yet').toBe(0);
 
-    // "Områder": a stable at the top of the tree.
+    // "Områder": the button opens the "Områder" page on "Steder på ejendommen"; a stable at the top of the tree.
     const tree = waitForApiResponse(page, `GET the places of ${property1.name}`,
       r => isApi(r, 'GET', propertyLocationsApi(p1)), API_TIMEOUT);
     ignoreUnhandledRejections(tree);
     await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-    const dialog = page.locator('mat-dialog-container');
-    await expect(dialog.locator('#complianceLocationsTitle')).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreasTitle')).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreasTabPlaces')).toHaveAttribute('aria-selected', 'true',
+      { timeout: UI_TIMEOUT });
+    const areas = page.locator('app-compliance-locations-tree');
     const places = (await okBody(await tree, 'the places')).model ?? [];
     expect(places.map((p: any) => p.name), 'the tree holds the outdoor place').toContain(outdoorPlace);
-    await dialog.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
-    await dialog.locator('#complianceLocationKind').selectOption({ label: TEXT.stable }, { timeout: UI_TIMEOUT });
-    await fillDialogField(page, '#complianceLocationName', stablePlace);
+    await areas.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
+    await areas.locator('#complianceLocationKind').selectOption({ label: TEXT.stable }, { timeout: UI_TIMEOUT });
+    const name = areas.locator('#complianceLocationName');
+    await name.fill(stablePlace, { timeout: UI_TIMEOUT });
+    await expect(name).toHaveValue(stablePlace, { timeout: UI_TIMEOUT });
     const create = waitForApiResponse(page, `POST the place ${stablePlace}`,
       r => isApi(r, 'POST', propertyLocationsApi(p1)), API_TIMEOUT);
     const reread = waitForApiResponse(page, 'GET the places after the add',
       r => isApi(r, 'GET', propertyLocationsApi(p1)), API_TIMEOUT);
     ignoreUnhandledRejections(create, reread);
-    await dialog.locator('#complianceLocationSaveBtn').click({ timeout: UI_TIMEOUT });
+    await areas.locator('#complianceLocationSaveBtn').click({ timeout: UI_TIMEOUT });
     const placeId = (await okBody(await create, `adding ${stablePlace}`)).model;
     await okBody(await reread, 'the places after the add');
-    await expect(dialog.locator(`#complianceLocationsTable tr[data-location-id="${placeId}"] .location-name`))
+    await expect(areas.locator(`#complianceLocationsTable tr[data-location-id="${placeId}"] .location-name`))
       .toHaveText(exactText(stablePlace), { timeout: UI_TIMEOUT });
     await captureState(page, '08-places');
-    const reload = waitForApiResponse(page, `GET compliance-module/planning after "Områder" closed`,
+
+    // Back on "Planlægning" through its tab, which carries the property: the page opens on it and reads its controls.
+    const back = waitForApiResponse(page, `GET compliance-module/planning for ${property1.name} after "Områder"`,
       r => isPlanningOf(r, p1), API_TIMEOUT);
-    ignoreUnhandledRejections(reload);
-    await dialog.locator('#complianceLocationsCloseBtn').click({ timeout: UI_TIMEOUT });
-    await expect(page.locator('mat-dialog-container')).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await okBody(await reload, 'the controls after "Områder"');
+    ignoreUnhandledRejections(back);
+    await page.locator('#complianceModuleTab-planning').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePlanningTitle')).toHaveText(TEXT.planning, { timeout: UI_TIMEOUT });
+    await okBody(await back, 'the controls after "Områder"');
 
     // "+ Egne punkter (0)" makes the control's own-points template and opens it in the template editor.
     const button = page.locator(`#complianceOwnPoints-${control.linkId}`);

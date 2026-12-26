@@ -10,6 +10,7 @@ import {BehaviorSubject, NEVER, Subject, of, throwError} from 'rxjs';
 import {ToastrService} from 'ngx-toastr';
 import {BackendConfigurationPnTailBiteService} from '../../../../services';
 import {TailBiteLocationsPageComponent} from './tail-bite-locations-page.component';
+import {da} from '../../../../i18n/da';
 
 describe('TailBiteLocationsPageComponent', () => {
   const tree = {propertyId: 3, treeVersion: 1, actionTypes: [], locations: [
@@ -327,5 +328,137 @@ describe('TailBiteLocationsPageComponent', () => {
     olderTree.next({success: true, model: tree});
     olderTree.complete();
     expect(component.rows.length).toBe(2);
+  });
+  describe('shared areas', () => {
+    // Stald A is also used in Compliance; Sektion 4 is Halebid's alone. The texts are the Danish ones.
+    const sharedTree = {...tree, locations: tree.locations.map((l) => (l.id === 2 ? {...l, alsoUsedIn: [1]} : l))};
+    const notice = 'Området bruges også i Compliance. Omdøb eller slet det under Compliance (ny) › Områder.';
+    const daText = (k: string, p?: Record<string, unknown>) =>
+      String((da as Record<string, unknown>)[k] ?? k).replace(/{{(\w+)}}/g, (_m, n) => String(p?.[n]));
+    const confirmHeader = () => (dialogOpen.mock.calls.at(-1)![1] as {data: {settings: {headerText: string}}}).data.settings.headerText;
+
+    beforeEach(() => {
+      component.ngOnDestroy();
+      Object.values(service).forEach((m) => m.mockClear());
+      service['getTree'].mockReturnValue(of({success: true, model: sharedTree}));
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          {provide: BackendConfigurationPnTailBiteService, useValue: service},
+          {provide: ActivatedRoute, useValue: {queryParamMap: params}},
+          {provide: ToastrService, useValue: toastr},
+          {provide: MatDialog, useValue: {open: dialogOpen}},
+          {provide: Overlay, useValue: {scrollStrategies: {reposition: () => ({})}}},
+          {provide: TranslateService, useValue: {instant: daText}},
+        ],
+      });
+      component = TestBed.runInInjectionContext(() => new TailBiteLocationsPageComponent());
+      component.ngOnInit();
+      component.select(component.rows[1]);
+    });
+
+    it('disables rename on a shared area and shows "Området bruges også i Compliance. Omdøb eller slet det under Compliance (ny) › Områder."', () => {
+      expect(component.isShared(component.selected)).toBe(true);
+      expect(component.sharedNotice(component.selected)).toBe(notice);
+      component.rename();
+      expect(dialogOpen).not.toHaveBeenCalled();
+      expect(service['renameLocation']).not.toHaveBeenCalled();
+    });
+
+    it('disables move on a shared area with the same text', () => {
+      expect(component.sharedNotice(component.selected)).toBe(notice);
+      component.move(1);
+      expect(service['moveLocation']).not.toHaveBeenCalled();
+      expect(component.busy).toBe(false);
+    });
+
+    it('asks "Fjern området fra Halebid? Det bliver i Compliance. Steder under det, som kun Halebid bruger, slettes." before deleting a shared area', () => {
+      confirmDialog();
+      component.remove();
+      expect(confirmHeader()).toBe('Fjern området fra Halebid? Det bliver i Compliance. Steder under det, som kun Halebid bruger, slettes.');
+      expect(service['deleteLocation']).not.toHaveBeenCalled();
+    });
+
+    it('sends the same delete request after that confirm', () => {
+      const confirm = confirmDialog();
+      component.remove();
+      confirm();
+      expect(service['deleteLocation']).toHaveBeenCalledWith(2);
+      expect(component.selectedId).toBe(1);
+    });
+
+    it('reloads the tree, keeps the selection and adds no toast of its own when unticking is refused (success false)', () => {
+      // The API service toasts the server's text for a refused call; the page adds no toast of its own.
+      service['deleteLocation'].mockReturnValue(of({success: false, message: 'This area is still in use in Halebid.'}));
+      const confirm = confirmDialog();
+      component.remove();
+      confirm();
+      expect(service.getTree).toHaveBeenCalledTimes(2);
+      expect(component.selectedId).toBe(2);
+      expect(component.busy).toBe(false);
+      expect(toastr.error).not.toHaveBeenCalled();
+    });
+
+    it('keeps rename, move and delete as today on an area only Halebid uses', () => {
+      component.select(component.rows[2]);
+      expect(component.isShared(component.selected)).toBe(false);
+      expect(component.sharedNotice(component.selected)).toBeNull();
+      confirmDialog();
+      component.remove();
+      expect(confirmHeader()).toBe('Slet Sektion 4 og alt under den?');
+      const dialog = textDialog();
+      component.rename();
+      dialog.save('Sektion 5');
+      expect(service['renameLocation']).toHaveBeenCalledWith(3, 'Sektion 5');
+      component.move(1);
+      expect(service['moveLocation']).toHaveBeenCalledWith(3, 1);
+    });
+
+    it('adds a child under a shared area', () => {
+      const dialog = textDialog();
+      component.addChild();
+      dialog.save('Sektion 7');
+      expect(service['createLocation']).toHaveBeenCalledWith(2, 'Sektion 7');
+    });
+
+    it('creates a pen range under a shared area', () => {
+      component.penPrefix = 'Sti';
+      component.penFrom = 1;
+      component.penTo = 3;
+      component.createPens();
+      expect(service['createPenRange']).toHaveBeenCalledWith(2, 'Sti', 1, 3);
+    });
+
+    it('never marks the root as shared', () => {
+      service['getTree'].mockReturnValue(of({success: true, model: {...sharedTree,
+        locations: sharedTree.locations.map((l) => (l.id === 1 ? {...l, alsoUsedIn: [1]} : l))}}));
+      component.load();
+      component.select(component.rows[0]);
+      expect(component.isShared(component.selected)).toBe(false);
+      expect(component.sharedNotice(component.selected)).toBeNull();
+    });
+
+    it('selects the linked area the server returns when a create links a same-named area', () => {
+      // "Foderrum" exists under Stald A for Compliance only; the server links it and answers its id.
+      const linked = {id: 8, parentId: 2, name: 'Foderrum', depth: 2, sortOrder: 0, qrCode: 'qf', removed: false, alsoUsedIn: [1]};
+      service['createLocation'].mockReturnValue(of({success: true, model: 8}));
+      service['getTree'].mockReturnValue(of({success: true, model: {...sharedTree, locations: [...sharedTree.locations, linked]}}));
+      const dialog = textDialog();
+      component.addChild();
+      dialog.save('foderrum');
+      expect(component.selectedId).toBe(8);
+      expect(component.selected?.node.name).toBe('Foderrum');
+    });
+
+    it('keeps the parent selected after a plain create, as today', () => {
+      const created = {id: 9, parentId: 2, name: 'Sektion 7', depth: 2, sortOrder: 1, qrCode: 'qg', removed: false};
+      service['createLocation'].mockReturnValue(of({success: true, model: 9}));
+      service['getTree'].mockReturnValue(of({success: true, model: {...sharedTree, locations: [...sharedTree.locations, created]}}));
+      const dialog = textDialog();
+      component.addChild();
+      dialog.save('Sektion 7');
+      expect(component.rows.some((r) => r.node.id === 9)).toBe(true);
+      expect(component.selectedId).toBe(2);
+    });
   });
 });

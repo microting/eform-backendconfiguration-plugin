@@ -65,4 +65,11 @@ describe('tail-bite QR sheet', () => {
   it('does not throw on a name outside WinAnsi', async () => {
     await expect(buildQrSheetPdf([{qrCode: 'c', title: 'Łódź 🐷', lines: ['Łódź 🐷']}], 'Łódź')).resolves.toBeInstanceOf(Uint8Array);
   });
+  it('prints a linked Compliance area with its own QR code and no root in its title', () => {
+    // "Foderrum" was Compliance's; Halebid linked it under Stald A and it kept its own code.
+    const linked = {...node(5, 2, 'Foderrum', 2), qrCode: 'qr-from-compliance', alsoUsedIn: [1]};
+    const [labelOf] = qrLabels([linked], [...nodes, linked]);
+    expect(labelOf).toEqual({qrCode: 'qr-from-compliance', title: 'Foderrum', lines: ['Stald A']});
+    expect([labelOf.title, ...labelOf.lines]).not.toContain('Ejendom');
+  });
 });

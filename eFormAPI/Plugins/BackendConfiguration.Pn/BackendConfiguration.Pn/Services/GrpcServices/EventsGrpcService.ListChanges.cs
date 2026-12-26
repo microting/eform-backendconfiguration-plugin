@@ -698,10 +698,19 @@ public partial class EventsGrpcService
         // Decide which forms must be read.
         var trustBefore = ToUnixMicroseconds(DateTime.UtcNow - UnchangedTrustAge);
         var pending = new List<(Event Evt, CalendarTaskResponseModel Task, OccurrenceKey Key, ulong RowHash)>();
+        // Part 4b: a control occurrence's fields depend on the switch and its template, so with the switch on its
+        // row hash covers them; every other row hashes as before.
+        var rulesState = await ReadControlRulesStateAsync(
+            built.Where(b => b.Evt.MicrotingSdkCaseId > 0).Select(b => b.Evt.EformId), ct).ConfigureAwait(false);
         foreach (var (evt, task) in built)
         {
             var key = new OccurrenceKey(task.Id, evt.PlanDayKey, evt.ComplianceId);
             var rowHash = ListChangesCursor.HashFromEtag(ComputeEtag(evt));
+            if (evt.MicrotingSdkCaseId > 0)
+            {
+                rowHash = RowHashWithRules(rowHash, evt.EformId, rulesState);
+            }
+
             long? version = evt.HasVersion ? evt.Version : null;
             if (evt.MicrotingSdkCaseId <= 0)
             {
@@ -720,7 +729,7 @@ public partial class EventsGrpcService
 
         var forms = await ReadFormsAsync(core, sdkDbContext, languageId,
             pending.Select(p => (int)p.Evt.MicrotingSdkCaseId).Distinct().ToList(),
-            customByCaseId.Keys.ToHashSet(), ct).ConfigureAwait(false);
+            customByCaseId.Keys.ToHashSet(), rulesState?.SwitchedOn, ct).ConfigureAwait(false);
 
         foreach (var (evt, task, key, rowHash) in pending)
         {
@@ -763,7 +772,7 @@ public partial class EventsGrpcService
     /// </summary>
     private async Task<Dictionary<int, FormRead>> ReadFormsAsync(
         eFormCore.Core core, Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext, int? languageId,
-        IReadOnlyList<int> caseIds, IReadOnlySet<int> existingCaseIds, CancellationToken ct)
+        IReadOnlyList<int> caseIds, IReadOnlySet<int> existingCaseIds, bool? rulesSwitchedOn, CancellationToken ct)
     {
         var forms = new Dictionary<int, FormRead>(caseIds.Count);
         if (caseIds.Count == 0)
@@ -806,6 +815,9 @@ public partial class EventsGrpcService
             }
         }
 
+        await EnrichControlFieldsAsync(forms.Values.Where(x => x.Fields != null).Select(x => x.Fields!), language.Id,
+                rulesSwitchedOn, ct)
+            .ConfigureAwait(false);
         return forms;
     }
 

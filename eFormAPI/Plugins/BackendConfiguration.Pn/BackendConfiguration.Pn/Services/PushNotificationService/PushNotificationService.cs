@@ -2,6 +2,7 @@
 namespace BackendConfiguration.Pn.Services.PushNotificationService;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -27,46 +28,52 @@ using Sentry;
 /// site - so a fault in this sender rather than in the devices is recognised
 /// as such, keeps the tokens, and raises one Sentry event rather than one per
 /// device.
+///
+/// Keyed by a <see cref="PushAppProfile"/>: the public constructor is the
+/// flutter-eform sender (<see cref="PushAppProfile.Eform"/>), and
+/// <see cref="AdhocPushNotificationService"/> is the same sender for
+/// flutter-adhoc. The remarks below on AppId, FirebaseApp name and credential
+/// hold for every profile.
 /// </summary>
 public class PushNotificationService : IPushNotificationService
 {
-    /// <summary>
-    /// AppId of the tokens this sender owns. This service holds the credential
-    /// for exactly one Firebase project, and a token minted by any other app
-    /// returns SENDER_ID_MISMATCH - so foreign tokens are excluded at selection
-    /// time rather than discovered at send time.
-    ///
-    /// The value originates on the client and is stored verbatim:
-    /// <c>SettingsGrpcService.RegisterPushToken</c> only passes through
-    /// whatever <c>app_id</c> the caller sent, so the counterpart constant
-    /// lives in flutter-eform
-    /// (packages/microting_mobile/lib/features/settings/data/settings_repository.dart).
-    /// Renaming one without the other silently empties this query.
-    /// </summary>
-    private const string EformAppId = DeviceAppIds.Eform;
+    // ---- why each PushAppProfile value matters ---------------------------
+    //
+    // AppId (PushAppProfile.AppId):
+    // AppId of the tokens this sender owns. This service holds the credential
+    // for exactly one Firebase project, and a token minted by any other app
+    // returns SENDER_ID_MISMATCH - so foreign tokens are excluded at selection
+    // time rather than discovered at send time.
+    //
+    // The value originates on the client and is stored verbatim:
+    // SettingsGrpcService.RegisterPushToken only passes through
+    // whatever app_id the caller sent, so the counterpart constant
+    // lives in the app (flutter-eform:
+    // packages/microting_mobile/lib/features/settings/data/settings_repository.dart;
+    // flutter-adhoc for "adhoc"). Renaming one without the other silently
+    // empties this query.
+    //
+    // FirebaseApp name (PushAppProfile.FirebaseAppName):
+    // Name of the FirebaseApp this sender owns, namespaced vendor-then-sender
+    // to match "microting-time" in eform-angular-timeplanning-plugin and
+    // "microting-adhoc" in eform-service-backendconfiguration-plugin.
+    //
+    // It MUST be named. FirebaseApp.DefaultInstance is process-wide, and
+    // BackendConfiguration.Pn is only one of several plugins loaded into a
+    // single eFormAPI.Web host process - TimePlanning.Pn has a sender of its
+    // own. Each holds the credential for a DIFFERENT Firebase project, so
+    // whichever plugin initialised first would own the default instance and
+    // every other sender would silently push through that first project.
+    // Every token then comes back SENDER_ID_MISMATCH, which
+    // PrunePermanentFailuresAsync correctly reads as a
+    // credential fault and leaves alone - so the send is retried forever and
+    // never surfaces as an error. A named app keeps the credentials
+    // per-plugin, which is what rules that failure out.
 
     /// <summary>
-    /// Name of the FirebaseApp this sender owns, namespaced vendor-then-sender
-    /// to match "microting-time" in eform-angular-timeplanning-plugin and
-    /// "microting-adhoc" in eform-service-backendconfiguration-plugin.
-    ///
-    /// It MUST be named. FirebaseApp.DefaultInstance is process-wide, and
-    /// BackendConfiguration.Pn is only one of several plugins loaded into a
-    /// single eFormAPI.Web host process - TimePlanning.Pn has a sender of its
-    /// own. Each holds the credential for a DIFFERENT Firebase project, so
-    /// whichever plugin initialised first would own the default instance and
-    /// every other sender would silently push through that first project.
-    /// Every token then comes back SENDER_ID_MISMATCH, which
-    /// <see cref="PrunePermanentFailuresAsync"/> correctly reads as a
-    /// credential fault and leaves alone - so the send is retried forever and
-    /// never surfaces as an error. A named app keeps the credentials
-    /// per-plugin, which is what rules that failure out.
-    /// </summary>
-    private const string FirebaseAppName = "microting-eform";
-
-    /// <summary>
-    /// Read straight off <see cref="BackendConfigurationPnDbContext"/> rather
-    /// than through IDbOptions/PluginConfigurationProvider, matching
+    /// The eform profile's credential key (<see cref="PushAppProfile.Eform"/>).
+    /// Every profile's key is read straight off
+    /// <see cref="BackendConfigurationPnDbContext"/> rather than through IDbOptions/PluginConfigurationProvider, matching
     /// TimePlanning's sender and the adhoc reminder job. The value is written
     /// out of band by a fleet script; routing it through the bound options
     /// snapshot would mean an operator's INSERT is not seen until the host is
@@ -74,7 +81,7 @@ public class PushNotificationService : IPushNotificationService
     ///
     /// CAVEAT: that only makes TURNING PUSH ON restart-free. The FirebaseApp
     /// this credential builds is cached process-wide under
-    /// <see cref="FirebaseAppName"/> and is never rebuilt, so ROTATING or
+    /// <see cref="PushAppProfile.FirebaseAppName"/> and is never rebuilt, so ROTATING or
     /// REPOINTING the key has no effect until the host restarts - the app
     /// created from the first credential keeps being used. Say so to whoever
     /// you tell to fix a credential fault; see
@@ -87,8 +94,13 @@ public class PushNotificationService : IPushNotificationService
     // that call must happen at most once.
     private static readonly object FirebaseInitLock = new();
 
+    // FirebaseApp names whose missing credential has already been warned
+    // about in this process; see ResolveFirebaseApp.
+    private static readonly ConcurrentDictionary<string, byte> UnconfiguredWarnings = new();
+
     private readonly BackendConfigurationPnDbContext _dbContext;
-    private readonly ILogger<PushNotificationService> _logger;
+    private readonly ILogger _logger;
+    private readonly PushAppProfile _profile;
     private readonly FirebaseApp? _firebaseApp;
     private readonly NotificationSendLogWriter? _sendLog;
 
@@ -101,12 +113,26 @@ public class PushNotificationService : IPushNotificationService
         BackendConfigurationPnDbContext dbContext,
         ILogger<PushNotificationService> logger,
         NotificationSendLogWriter? sendLog = null)
+        : this(dbContext, logger, sendLog, PushAppProfile.Eform)
+    {
+    }
+
+    /// <summary>The same sender for another app; see <see cref="PushAppProfile"/>.</summary>
+    protected PushNotificationService(
+        BackendConfigurationPnDbContext dbContext,
+        ILogger logger,
+        NotificationSendLogWriter? sendLog,
+        PushAppProfile profile)
     {
         _dbContext = dbContext;
         _logger = logger;
         _sendLog = sendLog;
-        _firebaseApp = ResolveFirebaseApp(dbContext, logger);
+        _profile = profile;
+        _firebaseApp = ResolveFirebaseApp(dbContext, logger, profile);
     }
+
+    /// <summary>Forgets which apps were warned about, so each test starts as a fresh process.</summary>
+    internal static void ResetUnconfiguredWarningsForTests() => UnconfiguredWarnings.Clear();
 
     /// <summary>
     /// The app this sender pushes through, or null when push is off.
@@ -116,12 +142,15 @@ public class PushNotificationService : IPushNotificationService
     /// that has not opted into push, so it is not an error and is not logged
     /// here - this service is transient, and a line per request would be pure
     /// noise. <see cref="SendToSiteAsync"/> reports the skip instead, once per
-    /// send. A credential that is present but unusable IS an error and is
-    /// logged as one, because someone configured it and it does not work.
+    /// send. A profile with <see cref="PushAppProfile.WarnOnceWhenUnconfigured"/>
+    /// gets one warning per process per FirebaseApp name instead. A credential
+    /// that is present but unusable IS an error and is logged as one, because
+    /// someone configured it and it does not work.
     /// </remarks>
     private static FirebaseApp? ResolveFirebaseApp(
         BackendConfigurationPnDbContext dbContext,
-        ILogger<PushNotificationService> logger)
+        ILogger logger,
+        PushAppProfile profile)
     {
         try
         {
@@ -131,30 +160,39 @@ public class PushNotificationService : IPushNotificationService
             // be able to fail. A database blip here means push is off for this
             // request, nothing more.
             var serviceAccountJson = dbContext.PluginConfigurationValues
-                .FirstOrDefault(x => x.Name == ServiceAccountConfigurationKey)?.Value;
+                .FirstOrDefault(x => x.Name == profile.ServiceAccountKey)?.Value;
 
             if (string.IsNullOrWhiteSpace(serviceAccountJson))
             {
+                if (profile.WarnOnceWhenUnconfigured
+                    && UnconfiguredWarnings.TryAdd(profile.FirebaseAppName, 0))
+                {
+                    logger.LogWarning(
+                        "Firebase push disabled for app {FirebaseAppName}: {ConfigurationKey} is not set. "
+                        + "Nothing is sent to that app until it is",
+                        profile.FirebaseAppName, profile.ServiceAccountKey);
+                }
+
                 return null;
             }
 
-            var app = EnsureFirebaseApp(serviceAccountJson);
+            var app = EnsureFirebaseApp(serviceAccountJson, profile.FirebaseAppName);
             logger.LogInformation(
                 "Firebase push notifications initialized on app {FirebaseAppName}",
-                FirebaseAppName);
+                profile.FirebaseAppName);
             return app;
         }
         catch (Exception ex)
         {
             logger.LogError(ex,
                 "Failed to initialize Firebase Admin SDK from {ConfigurationKey}",
-                ServiceAccountConfigurationKey);
+                profile.ServiceAccountKey);
             return null;
         }
     }
 
     /// <summary>
-    /// Returns this plugin's named FirebaseApp, creating it on first use.
+    /// Returns the named FirebaseApp <paramref name="firebaseAppName"/>, creating it on first use.
     ///
     /// Double-checked over <see cref="FirebaseApp.GetInstance(string)"/>,
     /// which returns null when the app is absent - unlike
@@ -169,9 +207,9 @@ public class PushNotificationService : IPushNotificationService
     /// catch makes the postcondition hold regardless of who won: when this
     /// returns, an app of this name exists.
     /// </summary>
-    private static FirebaseApp EnsureFirebaseApp(string serviceAccountJson)
+    private static FirebaseApp EnsureFirebaseApp(string serviceAccountJson, string firebaseAppName)
     {
-        var app = FirebaseApp.GetInstance(FirebaseAppName);
+        var app = FirebaseApp.GetInstance(firebaseAppName);
         if (app != null)
         {
             return app;
@@ -179,7 +217,7 @@ public class PushNotificationService : IPushNotificationService
 
         lock (FirebaseInitLock)
         {
-            var existing = FirebaseApp.GetInstance(FirebaseAppName);
+            var existing = FirebaseApp.GetInstance(firebaseAppName);
             if (existing != null)
             {
                 return existing;
@@ -199,7 +237,7 @@ public class PushNotificationService : IPushNotificationService
                             .FromJson<ServiceAccountCredential>(serviceAccountJson)
                             .ToGoogleCredential()
                     },
-                    FirebaseAppName);
+                    firebaseAppName);
             }
             catch (ArgumentException)
             {
@@ -207,7 +245,7 @@ public class PushNotificationService : IPushNotificationService
                 // postcondition, not a failure - but only if the app is
                 // actually there; otherwise the ArgumentException came from
                 // somewhere else and must not be swallowed.
-                var raced = FirebaseApp.GetInstance(FirebaseAppName);
+                var raced = FirebaseApp.GetInstance(firebaseAppName);
                 if (raced == null)
                 {
                     throw;
@@ -284,7 +322,7 @@ public class PushNotificationService : IPushNotificationService
     /// </summary>
     internal IQueryable<DeviceToken> TargetTokenQuery(int targetSdkSiteId) =>
         _dbContext.DeviceTokens
-            .Where(dt => dt.AppId == EformAppId
+            .Where(dt => dt.AppId == _profile.AppId
                          && dt.SdkSiteId == targetSdkSiteId
                          && dt.WorkflowState == Constants.WorkflowStates.Created
                          && !string.IsNullOrEmpty(dt.FcmToken));
@@ -301,21 +339,43 @@ public class PushNotificationService : IPushNotificationService
             _logger.LogInformation(
                 "Push notification skipped (Firebase push disabled, {ConfigurationKey} not set): "
                 + "SdkSiteId={SdkSiteId}, Title={Title}",
-                ServiceAccountConfigurationKey, targetSdkSiteId, title);
+                _profile.ServiceAccountKey, targetSdkSiteId, title);
+            return;
+        }
+
+        await SendBuiltToSiteAsync(
+            targetSdkSiteId,
+            token => BuildMessage(token, title, body, data),
+            logSubject);
+    }
+
+    /// <summary>
+    /// Sends the message <paramref name="build"/> makes for each live token of
+    /// the site and applies the prune decision. Never throws. With push off it
+    /// returns quietly: the unconfigured state is reported by the caller
+    /// (<see cref="SendToSiteAsync"/>) or at construction (warn-once profiles).
+    /// </summary>
+    protected async Task SendBuiltToSiteAsync(
+        int targetSdkSiteId,
+        Func<string, Message> build,
+        NotificationDispatchSubject? logSubject)
+    {
+        if (_firebaseApp == null)
+        {
             return;
         }
 
         try
         {
-            // GetMessaging(app), never DefaultInstance: see FirebaseAppName.
-            // Hoisted - it is the same client for every token, and each call
-            // takes FirebaseAdmin's global lock to re-derive it.
+            // GetMessaging(app), never DefaultInstance: see the FirebaseApp
+            // name remarks at the top of this class. Hoisted - it is the same
+            // client for every token, and each call takes FirebaseAdmin's
+            // global lock to re-derive it.
             var messaging = FirebaseMessaging.GetMessaging(_firebaseApp);
 
             await SendAndPruneAsync(
                 targetSdkSiteId,
-                deviceToken => messaging.SendAsync(
-                    BuildMessage(deviceToken.FcmToken, title, body, data)),
+                deviceToken => messaging.SendAsync(build(deviceToken.FcmToken)),
                 logSubject);
         }
         catch (Exception ex)
@@ -361,8 +421,11 @@ public class PushNotificationService : IPushNotificationService
 
         if (tokens.Count == 0)
         {
-            _logger.LogInformation(
-                "No eform device tokens found for SdkSiteId {SdkSiteId}", targetSdkSiteId);
+            // Adhoc silent pushes go to every affected site, most of which have no device: Debug there.
+            _logger.Log(
+                _profile.AppId == DeviceAppIds.Adhoc ? LogLevel.Debug : LogLevel.Information,
+                "No " + _profile.AppId + " device tokens found for SdkSiteId {SdkSiteId}",
+                targetSdkSiteId);
             _sendLog?.Record(dispatch);
             return;
         }
@@ -414,7 +477,7 @@ public class PushNotificationService : IPushNotificationService
     /// on when they account for the whole send:
     ///
     /// - SENDER_ID_MISMATCH: this sender holds the wrong credential
-    ///   (<see cref="ServiceAccountConfigurationKey"/> pointing at another
+    ///   (<see cref="PushAppProfile.ServiceAccountKey"/> pointing at another
     ///   Firebase project), so every token was minted by "a different app".
     /// - INVALID_ARGUMENT: the message payload is malformed, so FCM rejects
     ///   the send before the token can matter.
@@ -482,19 +545,19 @@ public class PushNotificationService : IPushNotificationService
             && permanentFailures.All(f => f.Code == firstCode))
         {
             _logger.LogWarning(
-                "All {Count} eform device tokens FCM answered for on SdkSiteId {SdkSiteId} "
+                "All {Count} " + _profile.AppId + " device tokens FCM answered for on SdkSiteId {SdkSiteId} "
                 + "failed with {Error}. That is a fault in this sender, not in the tokens "
                 + "- keeping them. SenderIdMismatch means {ConfigurationKey} holds the "
                 + "wrong Firebase project's credential; fix it and then RESTART the host, "
                 + "because the Firebase app is cached process-wide and is not rebuilt when "
                 + "the credential changes. InvalidArgument means the message payload this "
                 + "server built is malformed",
-                respondedCount, targetSdkSiteId, firstCode, ServiceAccountConfigurationKey);
+                respondedCount, targetSdkSiteId, firstCode, _profile.ServiceAccountKey);
             SentrySdk.CaptureMessage(
-                $"All {respondedCount} eform device tokens answered for on SdkSiteId "
+                $"All {respondedCount} {_profile.AppId} device tokens answered for on SdkSiteId "
                 + $"{targetSdkSiteId} failed with {firstCode} - treated as a fault in this "
                 + "sender, no tokens pruned. Check "
-                + $"{ServiceAccountConfigurationKey} (then restart the host; the Firebase "
+                + $"{_profile.ServiceAccountKey} (then restart the host; the Firebase "
                 + "app is cached process-wide) or the message payload",
                 SentryLevel.Warning);
             return;

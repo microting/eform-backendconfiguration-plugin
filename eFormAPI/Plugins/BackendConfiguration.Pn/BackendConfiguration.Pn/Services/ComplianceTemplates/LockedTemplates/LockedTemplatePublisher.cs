@@ -174,11 +174,16 @@ public sealed class LockedTemplatePublisher(
 
         var fieldIds = await SyncFieldsAsync(sdk, languages, definition, row, ct).ConfigureAwait(false);
 
-        if (row.WorkflowState == Removed || row.Type != definition.Type || row.ControlFolderId != folderId ||
-            !row.IsLocked)
+        if (row.Type != definition.Type)
+        {
+            // An existing template never changes type: it may sit in a control set that still rolls it out.
+            Console.WriteLine($"LockedTemplatePublisher: warning: {definition.Key} ships as {definition.Type} but is "
+                              + $"stored as {row.Type}; the stored type is kept");
+        }
+
+        if (row.WorkflowState == Removed || row.ControlFolderId != folderId || !row.IsLocked)
         {
             row.WorkflowState = Created;
-            row.Type = definition.Type;
             row.ControlFolderId = folderId;
             row.IsLocked = true;
             await row.Update(dbContext).ConfigureAwait(false);

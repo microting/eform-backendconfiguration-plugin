@@ -126,6 +126,42 @@ public class LiveNotifierTests
     }
 
     [Test]
+    public async Task AdhocChanged_goes_to_the_web_property_group_and_each_site_group()
+    {
+        Member("c1", 1, LiveHubContract.AdhocPropertyGroup(7));
+        Member("c2", 2, LiveHubContract.AdhocSiteGroup(11));
+        Member("c3", 3, LiveHubContract.AdhocSiteGroup(12));
+        Member("c4", 4, LiveHubContract.PropertyGroup(7));
+        Member("c5", 5, LiveHubContract.SiteGroup(11));
+
+        await _notifier.AdhocChangedAsync(7, [11, 12], [101, 102], AdhocChangeKinds.Changed);
+
+        var sent = SentOf(LiveHubContract.ServerMethods.AdhocChanged);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0].Ids, Is.EquivalentTo(new[] { "c1", "c2", "c3" }));
+        Assert.That(Json(sent[0].Payload), Is.EqualTo(
+            """{"v":1,"property_id":"7","task_ids":["101","102"],"kind":"changed"}"""));
+    }
+
+    [Test]
+    public async Task A_connection_in_two_target_groups_gets_one_message()
+    {
+        Member("c1", 1, LiveHubContract.AdhocPropertyGroup(7));
+        _registry.Joined("c1", LiveHubContract.AdhocSiteGroup(11));
+
+        await _notifier.AdhocChangedAsync(7, [11], [101], AdhocChangeKinds.Changed);
+
+        Assert.That(RecipientsOf(LiveHubContract.ServerMethods.AdhocChanged), Is.EqualTo(new[] { "c1" }));
+    }
+
+    [Test]
+    public void Serialised_payload_is_snake_case()
+    {
+        Assert.That(JsonSerializer.Serialize(new AdhocChangedMessage(1, "7", ["101"], "removed")),
+            Is.EqualTo("""{"v":1,"property_id":"7","task_ids":["101"],"kind":"removed"}"""));
+    }
+
+    [Test]
     public async Task AssignmentsChanged_GoesToTheSiteGroupsMembersOnly()
     {
         Member("c1", 11, LiveHubContract.SiteGroup(11));
@@ -238,6 +274,71 @@ public class LiveNotifierTests
         await _notifier.AssignmentsChangedAsync(11);
         Assert.That(RecipientsOf(LiveHubContract.ServerMethods.TaskChanged), Is.EqualTo(new[] { "other" }));
         Assert.That(RecipientsOf(LiveHubContract.ServerMethods.AssignmentsChanged), Is.Empty);
+    }
+
+    [Test]
+    public async Task RevokeSite_takes_every_connection_out_of_that_sites_adhoc_group()
+    {
+        // "multi" was opened for site 11 and also joined site 12's adhoc group (a second site of its login).
+        Member("multi", 11, LiveHubContract.SiteGroup(11), userId: 5);
+        _registry.Joined("multi", LiveHubContract.AdhocSiteGroup(11));
+        _registry.Joined("multi", LiveHubContract.AdhocSiteGroup(12));
+        Member("own", 12, LiveHubContract.AdhocSiteGroup(12), userId: 6);
+
+        await _notifier.RevokeSiteAsync(12);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_aborted, Is.EqualTo(new[] { "own" }), "only the site's own connections end");
+            Assert.That(_registry.IsIn("multi", LiveHubContract.AdhocSiteGroup(12)), Is.False);
+            Assert.That(_registry.IsIn("multi", LiveHubContract.AdhocSiteGroup(11)), Is.True);
+            Assert.That(_registry.IsIn("multi", LiveHubContract.SiteGroup(11)), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task RevokePropertyForEveryone_empties_the_adhoc_property_group_too()
+    {
+        Member("w", 11, LiveHubContract.PropertyGroup(42));
+        _registry.Joined("w", LiveHubContract.AdhocPropertyGroup(42));
+        _registry.Joined("w", LiveHubContract.AdhocPropertyGroup(43));
+        Member("web", 0, LiveHubContract.AdhocPropertyGroup(42), userId: 7);
+
+        await _notifier.RevokePropertyForEveryoneAsync(42);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_registry.EligibleMembers(LiveHubContract.AdhocPropertyGroup(42)), Is.Empty);
+            Assert.That(_registry.EligibleMembers(LiveHubContract.PropertyGroup(42)), Is.Empty);
+            Assert.That(_registry.IsIn("w", LiveHubContract.AdhocPropertyGroup(43)), Is.True);
+            Assert.That(_aborted, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task RevokePropertyAccess_takes_that_sites_logins_out_of_the_adhoc_property_group()
+    {
+        Member("mine", 11, LiveHubContract.AdhocPropertyGroup(42));
+        // Opened for site 13, but its login also has site 11 (recorded server-side by the join).
+        Member("multi", 13, LiveHubContract.AdhocPropertyGroup(42), userId: 5);
+        _registry.SetLoginSites("multi", [13, 11]);
+        // A web connection (no site) whose login has site 11.
+        Member("web", 0, LiveHubContract.AdhocPropertyGroup(42), userId: 7);
+        _registry.SetLoginSites("web", [11]);
+        // Only in site 11's adhoc group: group membership alone does not count as a login site.
+        Member("grouponly", 14, LiveHubContract.AdhocPropertyGroup(42), userId: 8);
+        _registry.Joined("grouponly", LiveHubContract.AdhocSiteGroup(11));
+        Member("other", 12, LiveHubContract.AdhocPropertyGroup(42));
+
+        await _notifier.RevokePropertyAccessAsync(11, 42);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_registry.EligibleMembers(LiveHubContract.AdhocPropertyGroup(42)),
+                Is.EquivalentTo(new[] { "grouponly", "other" }));
+            Assert.That(_registry.RevocationCount(11, 42), Is.EqualTo(1), "one revoke, counted once");
+            Assert.That(_aborted, Is.Empty);
+        });
     }
 
     [Test]

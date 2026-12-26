@@ -14,6 +14,7 @@ using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
 using BackendConfiguration.Pn.Infrastructure.Models.Settings;
 using BackendConfiguration.Pn.Services.BackendConfigurationCalendarService;
 using BackendConfiguration.Pn.Services.BackendConfigurationPropertiesService;
+using BackendConfiguration.Pn.Services.ControlRules;
 using BackendConfiguration.Pn.Services.EventDeployService;
 using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.LiveChanges;
@@ -128,7 +129,12 @@ public partial class EventsGrpcService(
     IPluginDbOptions<BackendConfigurationBaseSettings> appSettings = null,
     // Optional so fixtures that build this class directly need not supply it; DI always does.
     // Null (fixtures only) leaves frequencies out: every round gets the whole form.
-    IRoundFieldsService? roundFieldsService = null)
+    IRoundFieldsService? roundFieldsService = null,
+    // Part 4b: the facts of control-template form fields (unit, limits, rules). Null (fixtures only) sends every
+    // field as today and lists no "field_rules" capability.
+    IControlFormFields? controlFormFields = null,
+    // Part 4b: the answer rules run on a completion. Null (fixtures only) runs no rules, as today.
+    IControlRuleRunner? controlRuleRunner = null)
     : Events.EventsBase
 {
     public override async Task<ListPropertiesResponse> ListProperties(
@@ -259,7 +265,7 @@ public partial class EventsGrpcService(
         // Pull eForm template field structure + current values per backing
         // SDK Case so the Flutter list view can render fields inline.
         // Recurrence-only tasks (no SdkCaseId yet) get no fields.
-        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model)
+        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model, ct: context.CancellationToken)
             .ConfigureAwait(false);
 
         // Completeness filter: drop in-flight tasks whose eForm template
@@ -388,7 +394,7 @@ public partial class EventsGrpcService(
         // round-trip identically across both views.
         var envelopeByTaskId = await LoadEnvelopeByTaskIdAsync(result.Model)
             .ConfigureAwait(false);
-        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model)
+        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(result.Model, ct: context.CancellationToken)
             .ConfigureAwait(false);
 
         var decorated = new List<(Event, CalendarTaskResponseModel)>(result.Model.Count);
@@ -515,7 +521,8 @@ public partial class EventsGrpcService(
     /// </summary>
     private async Task<TaskFields> LoadFieldsByTaskIdAsync(
         IReadOnlyCollection<CalendarTaskResponseModel> tasks,
-        bool failOnReadError = false)
+        bool failOnReadError = false,
+        CancellationToken ct = default)
     {
         var taskIdToCaseId = tasks
             .Where(t => t.SdkCaseId is > 0)
@@ -570,6 +577,10 @@ public partial class EventsGrpcService(
             if (fields != null) result.ByPlannedRound[(round.Id, round.TaskDate ?? string.Empty)] = fields;
         }
 
+        await EnrichControlFieldsAsync(
+                result.ByTaskId.Values.Concat(result.ByCaseId.Values).Concat(result.ByPlannedRound.Values),
+                language.Id, ct: ct)
+            .ConfigureAwait(false);
         return result;
     }
 
@@ -990,6 +1001,14 @@ public partial class EventsGrpcService(
     }
 
     /// <summary>
+    /// The sort key of an option's display order on the wire: the number, and an unparsable one last. One key for
+    /// <see cref="AppendKeyValuePairOptions"/> and the option indices of the field rules (ControlFormFields), so a
+    /// rule's index is an index into the options the app is sent.
+    /// </summary>
+    internal static int DisplayOrderKey(string? displayOrder) =>
+        int.TryParse(displayOrder, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+
+    /// <summary>
     /// Populates <see cref="FormField.Options"/> in display order and sets
     /// <see cref="FormField.Value"/> to the <c>"|"</c>-joined INDICES of the
     /// currently-selected entries (positions in the ordered list).
@@ -1020,8 +1039,7 @@ public partial class EventsGrpcService(
         if (source == null) return;
 
         var ordered = source
-            .OrderBy(kvp => int.TryParse(kvp.DisplayOrder, NumberStyles.Integer,
-                CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue)
+            .OrderBy(kvp => DisplayOrderKey(kvp.DisplayOrder))
             .ToList();
 
         var selectedKeySet = selectedKeys.Count > 0
@@ -1051,6 +1069,9 @@ public partial class EventsGrpcService(
             field.Value = string.Join("|", selected);
         }
     }
+
+    /// <summary>The event comment text of a <c>Case.Custom</c> value (null when there is none or the value is not an envelope).</summary>
+    internal static string? ReadEventComment(string? customJson) => TryParseEnvelope(customJson ?? "")?.EventComment?.Text;
 
     /// <summary>
     /// Returns the parsed envelope from a <c>Case.Custom</c> string, or
@@ -1401,7 +1422,7 @@ public partial class EventsGrpcService(
         var envelopeByTaskId = await LoadEnvelopeByTaskIdAsync(rows)
             .ConfigureAwait(false);
 
-        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(rows, failOnReadError)
+        var fieldsByTaskId = await LoadFieldsByTaskIdAsync(rows, failOnReadError, ct)
             .ConfigureAwait(false);
 
         // Completeness filter: drop in-flight tasks whose eForm template
@@ -1512,10 +1533,11 @@ public partial class EventsGrpcService(
         logger.LogInformation(
             "CompleteEvent entry: eventId={EventId} completed={Completed} " +
             "complianceId={ComplianceId} microtingSdkCaseId={SdkCaseId} " +
-            "doneAtUserModifiable=\"{DoneAtUserModifiable}\" clientTsUnix={ClientTsUnix}",
+            "doneAtUserModifiable=\"{DoneAtUserModifiable}\" clientTsUnix={ClientTsUnix} rulesAware={RulesAware}",
             request.EventId, request.Completed,
             request.ComplianceId, request.MicrotingSdkCaseId,
-            request.DoneAtUserModifiable, request.ClientTsUnix);
+            request.DoneAtUserModifiable, request.ClientTsUnix,
+            request.HasRulesAware ? request.RulesAware : (bool?)null);
 
         // contract_version 1: "" for every legacy request, which keeps every
         // branch below on exactly its pre-contract behaviour.
@@ -2286,6 +2308,9 @@ public partial class EventsGrpcService(
                     + "this is a defensive no-op step.",
                     foundCase.Id);
             }
+
+            // Part 4b: the answer rules of a control form, on the stored answers. Never fails the completion.
+            await RunControlRulesAsync(foundCase.Id, compliance.Id).ConfigureAwait(false);
         }
 
         // Re-read the calendar tasks for the day in question so we can return
@@ -3642,7 +3667,8 @@ public partial class EventsGrpcService(
                 else if (meta.FieldId > 0)
                 {
                     resolvedFieldId = await ValidateClientPictureFieldIdAsync(
-                            sdkDbContext, meta.FieldId, foundCase.CheckListId)
+                            sdkDbContext, meta.FieldId, foundCase.CheckListId,
+                            () => AcceptsSignatureUploadAsync(foundCase.CheckListId, context.CancellationToken))
                         .ConfigureAwait(false);
                     if (resolvedFieldId <= 0)
                     {
@@ -4894,33 +4920,62 @@ public partial class EventsGrpcService(
     /// or on a field that belongs to an unrelated CheckList — both invariants
     /// that <see cref="FindPictureFieldIdAsync"/> already enforced for the
     /// legacy slot-based resolution path.
+    ///
+    /// Part 4b: when the id is no Picture field of the tree, and only then,
+    /// <paramref name="acceptSignature"/> is asked (so an accepted Picture
+    /// upload reads nothing new); when it answers true, a Signature-typed
+    /// field of the tree is accepted the same way.
     /// </summary>
     private static async Task<int> ValidateClientPictureFieldIdAsync(
         Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
         int clientFieldId,
-        int? rootCheckListId)
+        int? rootCheckListId,
+        Func<Task<bool>>? acceptSignature = null)
     {
         if (clientFieldId <= 0 || rootCheckListId == null || rootCheckListId.Value <= 0)
         {
             return 0;
         }
 
-        var pictureFieldTypeId = await sdkDbContext.FieldTypes
-            .Where(ft => ft.Type == Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Picture)
+        var pictureFieldId = await FieldOfTypeInTreeAsync(sdkDbContext, clientFieldId, rootCheckListId.Value,
+                Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Picture)
+            .ConfigureAwait(false);
+        if (pictureFieldId > 0 || acceptSignature == null || !await acceptSignature().ConfigureAwait(false))
+        {
+            return pictureFieldId;
+        }
+
+        return await FieldOfTypeInTreeAsync(sdkDbContext, clientFieldId, rootCheckListId.Value,
+                Microting.eForm.Infrastructure.Constants.Constants.FieldTypes.Signature)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <paramref name="clientFieldId"/> when it is a live field of <paramref name="fieldType"/> inside the
+    /// CheckList tree rooted at <paramref name="rootCheckListId"/>; 0 otherwise.
+    /// </summary>
+    private static async Task<int> FieldOfTypeInTreeAsync(
+        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
+        int clientFieldId,
+        int rootCheckListId,
+        string fieldType)
+    {
+        var fieldTypeId = await sdkDbContext.FieldTypes
+            .Where(ft => ft.Type == fieldType)
             .Select(ft => (int?)ft.Id)
             .FirstOrDefaultAsync()
             .ConfigureAwait(false);
-        if (pictureFieldTypeId == null || pictureFieldTypeId.Value <= 0)
+        if (fieldTypeId == null || fieldTypeId.Value <= 0)
         {
             return 0;
         }
 
-        // Look up the candidate field once: must exist, be Picture-typed, and
+        // Look up the candidate field once: must exist, be of the type, and
         // not be soft-deleted. We then verify its CheckListId is reachable
         // from rootCheckListId via the CheckList parent/child tree.
         var candidate = await sdkDbContext.Fields
             .Where(f => f.Id == clientFieldId
-                        && f.FieldTypeId == pictureFieldTypeId.Value
+                        && f.FieldTypeId == fieldTypeId.Value
                         && (f.WorkflowState == null
                             || f.WorkflowState != Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed))
             .Select(f => new { f.Id, f.CheckListId })
@@ -4935,8 +4990,8 @@ public partial class EventsGrpcService(
         // iff candidate.CheckListId is reached.
         var queue = new Queue<int>();
         var seen = new HashSet<int>();
-        queue.Enqueue(rootCheckListId.Value);
-        seen.Add(rootCheckListId.Value);
+        queue.Enqueue(rootCheckListId);
+        seen.Add(rootCheckListId);
 
         while (queue.Count > 0)
         {

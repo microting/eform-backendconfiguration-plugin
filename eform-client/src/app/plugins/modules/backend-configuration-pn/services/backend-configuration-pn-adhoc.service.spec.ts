@@ -11,6 +11,7 @@ import {AdhocTaskFiltersModel, AdhocTaskStatusFilter} from '../models';
 describe('BackendConfigurationPnAdhocService', () => {
   let service: BackendConfigurationPnAdhocService;
   let apiBaseServiceSpy: any;
+  let httpSpy: any;
 
   beforeEach(() => {
     apiBaseServiceSpy = {
@@ -33,7 +34,31 @@ describe('BackendConfigurationPnAdhocService', () => {
     apiBaseServiceSpy.postFormData.mockReturnValue(of({success: true, model: {}}));
     apiBaseServiceSpy.getBlobData.mockReturnValue(of(new Blob([])));
     apiBaseServiceSpy.getNoToast.mockReturnValue(of({success: true, model: {}}));
-    service = new BackendConfigurationPnAdhocService(apiBaseServiceSpy);
+    httpSpy = {post: vi.fn(() => of({success: true, model: {}}))};
+    service = new BackendConfigurationPnAdhocService(apiBaseServiceSpy, httpSpy);
+  });
+
+  describe('quiet reads', () => {
+    it('getTasksQuiet_posts_index_without_loader_or_toast', () => {
+      const model = {pageNumber: 1} as unknown as AdhocTaskFiltersModel;
+      service.getTasksQuiet(model).subscribe();
+      expect(httpSpy.post).toHaveBeenCalledTimes(1);
+      const [url, body, opts] = httpSpy.post.mock.calls[0];
+      expect(url).toBe('api/backend-configuration-pn/adhoc/index');
+      expect(body).toBe(model);
+      expect(opts.context.get(SKIP_LOADER)).toBe(true);
+      expect(opts.context.get(BACKGROUND_CHECK)).toBe(true);
+      expect(apiBaseServiceSpy.post).not.toHaveBeenCalled();
+    });
+
+    it('getTaskQuiet_reads_without_loader_or_toast', () => {
+      service.getTaskQuiet(7).subscribe();
+      const [url, params, ctx] = apiBaseServiceSpy.getNoToast.mock.calls[0];
+      expect(url).toBe('api/backend-configuration-pn/adhoc/7');
+      expect(params).toBeUndefined();
+      expect(ctx.get(SKIP_LOADER)).toBe(true);
+      expect(ctx.get(BACKGROUND_CHECK)).toBe(true);
+    });
   });
 
   describe('getTasks', () => {
@@ -74,6 +99,19 @@ describe('BackendConfigurationPnAdhocService', () => {
       const context: HttpContext = apiBaseServiceSpy.getNoToast.mock.lastCall[2];
       expect(context.get(SKIP_LOADER)).toBe(true);
       expect(context.get(BACKGROUND_CHECK)).toBe(false);
+    });
+
+    it('getKpisQuiet_reads_without_loader_or_toast_and_never_signs_out', () => {
+      service.getKpisQuiet({from: '2026-10-19', to: '2026-12-10', propertyId: 7}).subscribe();
+      const [url, params, ctx] = apiBaseServiceSpy.getNoToast.mock.lastCall;
+      expect(url).toBe('api/backend-configuration-pn/adhoc/kpis');
+      expect(params).toEqual({from: '2026-10-19', to: '2026-12-10', propertyId: 7});
+      expect(ctx.get(SKIP_LOADER)).toBe(true);
+      expect(ctx.get(BACKGROUND_CHECK)).toBe(true);
+
+      service.getKpisQuiet({from: '2026-10-19', to: '2026-12-10', propertyId: null}).subscribe();
+      expect(apiBaseServiceSpy.getNoToast.mock.lastCall[1]).toEqual({from: '2026-10-19', to: '2026-12-10'});
+      expect(apiBaseServiceSpy.get).not.toHaveBeenCalled();
     });
   });
 

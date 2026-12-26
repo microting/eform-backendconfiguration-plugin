@@ -115,6 +115,19 @@ public class AdhocClientCutoffTests : TestBaseSetup
     }
 
     [Test]
+    public async Task GetCurrentWorker_reports_live_sync_from_the_gate()
+    {
+        var db = BackendConfigurationPnDbContext!;
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LiveSyncEnabledName, null);
+        Assert.That((await Grpc().GetCurrentWorker(new GetCurrentWorkerRequest(), new AdhocCallContext())).LiveSync,
+            Is.False, "off by default");
+
+        await AdhocTestKit.SetSettingAsync(db, AdhocSettings.LiveSyncEnabledName, "true");
+        Assert.That((await Grpc().GetCurrentWorker(new GetCurrentWorkerRequest(), new AdhocCallContext())).LiveSync,
+            Is.True);
+    }
+
+    [Test]
     public async Task NoSettings_FieldsEmpty()
     {
         await SetCutoffAsync(null, null);

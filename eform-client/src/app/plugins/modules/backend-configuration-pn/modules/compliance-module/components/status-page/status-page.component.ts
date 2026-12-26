@@ -36,7 +36,7 @@ type StatusRead = 'sets' | 'set' | 'rounds';
 export type StatusPeriodPreset = 'ytd' | 'thisYear' | 'lastYear' | 'custom';
 
 /** ComplianceStatusService.EarliestFrom: the server refuses a period that starts earlier. */
-const EARLIEST_FROM = '2000-01-01';
+export const EARLIEST_FROM = '2000-01-01';
 
 /**
  * A preset as its first and last day ("yyyy-MM-dd", both included): År til dato = 1 January to today, Kalenderår =

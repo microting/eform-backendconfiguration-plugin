@@ -78,16 +78,8 @@ public partial class BackendConfigurationAdhocService
     }
 
     /// <summary>The live sites of the property that may receive tasks (TaskManagementEnabled when enforced).</summary>
-    private async Task<HashSet<int>> PropertyWorkerSiteIdsAsync(int propertyId)
-    {
-        var enforced = await AdhocSettings.IsAccessEnforcedAsync(dbContext);
-        return (await dbContext.PropertyWorkers.AsNoTracking()
-                .Where(pw => pw.PropertyId == propertyId && pw.WorkflowState != Constants.WorkflowStates.Removed
-                             && (!enforced || pw.TaskManagementEnabled != false))
-                .Select(pw => pw.WorkerId)
-                .ToListAsync())
-            .ToHashSet();
-    }
+    private Task<HashSet<int>> PropertyWorkerSiteIdsAsync(int propertyId) =>
+        AdhocPropertyWorkers.SiteIdsAsync(dbContext, propertyId);
 
     private async Task<List<int>> LoadGroupIdsAsync(int taskId) =>
         await dbContext.AdhocTaskGroupAssignments

@@ -34,7 +34,10 @@ public static class AdhocTestKit
         tags ??= NoGroups();
         return new(db, new BackendConfigurationUserPropertyAccess(db), core ?? Substitute.For<IEFormCoreService>(),
             photos ?? new FakeAdhocPhotoStorage(), access, tags, new AdhocFolderService(db, access),
-            rules ?? new AdhocRuleEvaluator(db, tags), clock, leaderEmails);
+            rules ?? new AdhocRuleEvaluator(db, tags), clock, leaderEmails,
+            new BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync.AdhocLiveSyncGate(db,
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                    new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
     }
 
     /// <summary>
@@ -166,6 +169,10 @@ public static class AdhocTestKit
     public static Task SetDispatchPushAsync(BackendConfigurationPnDbContext db, bool on) =>
         SetFlagAsync(db, AdhocSettings.DispatchPushEnabledName, on);
 
+    /// <summary>Sets BackendConfigurationSettings:AdhocDispatchEmailEnabled (one row, replaced).</summary>
+    public static Task SetDispatchEmailAsync(BackendConfigurationPnDbContext db, bool on) =>
+        SetFlagAsync(db, AdhocSettings.DispatchEmailEnabledName, on);
+
     private static Task SetFlagAsync(BackendConfigurationPnDbContext db, string name, bool on) =>
         SetSettingAsync(db, name, on ? "true" : "false");
 
@@ -240,9 +247,16 @@ public static class AdhocTestKit
             coreHelper, resolver, baseDb, Substitute.For<Microsoft.AspNetCore.Http.IHttpContextAccessor>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<AdhocActorResolver>.Instance, db, clock);
         return new BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService(CreateSut(db, coreHelper, photos, tags, clock),
-            actorResolver, new AdhocAccessResolver(db),
+            actorResolver, new AdhocAccessResolver(db), LiveSyncGate(db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<BackendConfiguration.Pn.Services.GrpcServices.AdhocGrpcService>.Instance);
     }
+
+    /// <summary>A real gate over <paramref name="db"/> with its own (empty) cache.</summary>
+    public static BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync.IAdhocLiveSyncGate
+        LiveSyncGate(BackendConfigurationPnDbContext db) =>
+        new BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync.AdhocLiveSyncGate(db,
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 
     /// <summary>The Settings gRPC service as the app signed in as SDK site <paramref name="siteId"/>.</summary>
     public static BackendConfiguration.Pn.Services.GrpcServices.SettingsGrpcService SettingsAs(

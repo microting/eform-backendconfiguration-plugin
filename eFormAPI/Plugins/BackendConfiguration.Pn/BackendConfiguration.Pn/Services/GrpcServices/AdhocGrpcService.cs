@@ -8,6 +8,7 @@ using BackendConfiguration.Pn.Grpc.Adhoc;
 using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.Access;
+using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
@@ -45,6 +46,7 @@ public class AdhocGrpcService(
     IBackendConfigurationAdhocService adhocService,
     IAdhocActorResolver actorResolver,
     IAdhocAccessResolver accessResolver,
+    IAdhocLiveSyncGate liveSync,
     ILogger<AdhocGrpcService> logger)
     : AdhocGrpc.AdhocGrpcBase
 {
@@ -73,6 +75,7 @@ public class AdhocGrpcService(
         response.SiteIds.AddRange(actor.SiteIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
         var me = await adhocService.GetMe(actor).ConfigureAwait(false);
         response.TimeZone = me?.TimeZone ?? string.Empty;
+        response.LiveSync = await liveSync.IsEnabledAsync().ConfigureAwait(false);
         // J13: the new app prompts for an update before the cutoff; empty/unset when the settings are not set.
         response.MinClientVersion = me?.MinClientVersion ?? string.Empty;
         var cutoff = ToTimestamp(me?.ClientUnsupportedAfter);

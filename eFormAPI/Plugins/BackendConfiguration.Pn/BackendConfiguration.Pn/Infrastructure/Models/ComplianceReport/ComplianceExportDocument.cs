@@ -119,6 +119,25 @@ public class ComplianceExportDocument
     /// </para>
     /// </summary>
     public int AppendixImagesRequested { get; set; }
+
+    /// <summary>
+    /// The page orientation Word/PDF write. Landscape (the default) is the A4 landscape page every export
+    /// has today; Portrait is the template's own A4 portrait. CSV ignores it.
+    /// </summary>
+    public ComplianceExportOrientation Orientation { get; set; } = ComplianceExportOrientation.Landscape;
+
+    /// <summary>
+    /// Replaces the page header's Ejendom / Kalender / Periode and Medarbejdere lines when set: one header
+    /// paragraph per entry, the first bold. Null (the default) or empty keeps today's header. CSV ignores it.
+    /// </summary>
+    public List<string>? HeaderLines { get; set; }
+}
+
+/// <summary>The page orientation of a Word/PDF export. The default, Landscape, is today's.</summary>
+public enum ComplianceExportOrientation
+{
+    Landscape = 0,
+    Portrait = 1
 }
 
 /// <summary>
@@ -201,6 +220,29 @@ public class ComplianceExportTable
     /// out of the file — so the flat CSV keeps one row per outbreak.
     /// </summary>
     public bool PdfOnly { get; set; }
+
+    /// <summary>
+    /// True when Word/PDF must repeat this table's first row at the top of every page it spans
+    /// (<c>w:tblHeader</c>). Default false: no table repeats its header today.
+    /// </summary>
+    public bool RepeatHeaderRow { get; set; }
+
+    /// <summary>
+    /// True when Word/PDF must keep the words of the table's first column whole (the control report's matrices:
+    /// "Delkontrol" and the sub-control labels, or the dates when they run down the rows). The table is then laid
+    /// out with fixed widths: the first column gets what its longest word needs, never less than an equal share and
+    /// at most a third of the text width; the other columns share the rest equally. Default false: no other table
+    /// sets it, and the writer changes nothing unless a table does.
+    /// </summary>
+    public bool KeepFirstColumnWordsWhole { get; set; }
+
+    /// <summary>
+    /// With <see cref="KeepFirstColumnWordsWhole"/>: the header cells after the first are the dates (a matrix whose
+    /// dates are the columns), and each stays on one line. They are set smaller with narrow margins, and the first
+    /// column gives up the room they need, down to what its own header's longest word needs. Body cells keep their
+    /// size. Default false; a matrix whose dates are the rows leaves it off, so its label headers keep their size.
+    /// </summary>
+    public bool KeepColumnHeadersOnOneLine { get; set; }
 
     /// <summary>
     /// A paragraph Word/PDF print under <see cref="Title"/> and above

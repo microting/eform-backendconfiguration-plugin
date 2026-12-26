@@ -1,5 +1,6 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 
@@ -34,7 +35,7 @@ public sealed class ComplianceFieldModel
     /// <summary>The stable key of the field in its template; given by the server.</summary>
     public string? FieldKey { get; set; }
 
-    /// <summary>One of the eight SDK field type names the app renders.</summary>
+    /// <summary>One of the SDK field type names the module offers (ComplianceTemplateValidator.OfferedFieldTypes).</summary>
     public string FieldType { get; set; } = string.Empty;
 
     public bool Required { get; set; }
@@ -63,6 +64,11 @@ public sealed class ComplianceFieldModel
     public bool Retired { get; set; }
 
     public List<ComplianceFieldRuleModel> Rules { get; set; } = new();
+
+    /// <summary>
+    /// ShowPdf only: the PDF attached through the SOP routes; null when there is none. Read only: a save ignores it.
+    /// </summary>
+    public ComplianceSopModel? Sop { get; set; }
 }
 
 public sealed class ComplianceFieldTextModel
@@ -98,6 +104,17 @@ public sealed class ComplianceFieldRuleModel
 
     public FieldRuleAction Action { get; set; }
 
-    /// <summary>Days (1 to 365) for CreateFollowUp and SendReminder; else empty.</summary>
+    /// <summary>
+    /// Days (1 to 365) for CreateFollowUp and SendReminder; else empty. CreateFollowUp may add ";g=&lt;worker tag
+    /// id&gt;" and ";u=1" (ControlRules.RuleActionValue).
+    /// </summary>
     public string? ActionValue { get; set; }
+
+    /// <summary>
+    /// Read only from a locked template's JSON ("urgent": true on a CreateFollowUp rule). Loading the definition
+    /// folds it into <see cref="ActionValue"/> as ";u=1" and sets it back to null, so it is never stored or sent.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public bool? Urgent { get; set; }
 }

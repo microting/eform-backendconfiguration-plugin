@@ -30,8 +30,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Services.SharedAreas;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
+using LocationModule = Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule;
+using PropertyLocationKind = Microting.EformBackendConfigurationBase.Infrastructure.Const.PropertyLocationKind;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
@@ -78,13 +81,17 @@ public interface ITailBiteSetupService
 /// so ids cannot be probed. Once the caller is proven a manager of the property, a missing entity is NotFound.
 /// </remarks>
 public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBitePropertyLock propertyLock, ITailBiteAccess access,
-    ITailBiteSnapshotLoader loader, TimeProvider clock) : ITailBiteSetupService
+    ITailBiteSnapshotLoader loader, TimeProvider clock, ITailBiteAreaGuard? areaGuard = null) : ITailBiteSetupService
 {
     public const int MaxPenRange = 500;
     private const int MaxNameLength = 240; // leaves room for " {n}" in the 250-character Name column
     private const string Removed = Constants.WorkflowStates.Removed;
 
-    private sealed record OpenOutbreakRef(int Node, int RuleId, int RuleLocationId);
+    /// <summary>The refusal to untick a shared area Halebid still points at (spec §2).</summary>
+    public const string SharedAreaInUse = "This area is still in use in Halebid: a rule, an open outbreak, a pig count or a registration. "
+                                          + "It can only be removed from Halebid when nothing points at it.";
+
+    private readonly ITailBiteAreaGuard _areaGuard = areaGuard ?? new TailBiteAreaGuard(db);
 
     // ---------- enabling and listing ----------
 
@@ -104,13 +111,18 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         }
         await propertyLock.RunLockedAsync(propertyId, async () =>
         {
-            if (!await db.TailBiteLocations.AnyAsync(l => l.PropertyId == propertyId && l.ParentId == null))
+            var root = await TailBiteAreas.RootAsync(db, propertyId);
+            if (root is null)
             {
+                // The property's one root: no parent, the property's name, and only Halebid uses it.
                 var propertyName = await db.Properties.Where(p => p.Id == propertyId).Select(p => p.Name).SingleAsync();
-                var root = new TailBiteLocation { PropertyId = propertyId, ParentId = null, Name = propertyName, QrCode = TailBiteDefaults.NewQrCode() };
+                root = new PropertyLocation { PropertyId = propertyId, ParentId = null, Kind = PropertyLocationKind.PropertyRoot,
+                    Name = propertyName, QrCode = TailBiteDefaults.NewQrCode() };
                 await root.Create(db);
                 await TailBiteDefaults.DefaultRule(root.Id).Create(db);
             }
+            // Found by kind: a root whose Halebid row was removed is revived, a live one is left alone.
+            await SharedAreaStore.AddModuleAsync(db, root.Id, LocationModule.TailBite);
             // Removed defaults count as existing: the farm deleted them, and (PropertyId, Code) is unique.
             var existing = await db.TailBiteActionTypes.Where(a => a.PropertyId == propertyId).Select(a => a.Code).ToListAsync();
             var order = existing.Count;
@@ -160,15 +172,18 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         await access.RequireWorkerAsync(callerSiteId, propertyId);
         if (!await db.TailBiteProperties.AnyAsync(p => p.PropertyId == propertyId))
             throw new TailBiteNotFoundException($"Tail bite is not set up for property {propertyId}.");
-        var locations = await db.TailBiteLocations.AsNoTracking().Where(l => l.PropertyId == propertyId).ToListAsync();
+        var locations = await TailBiteAreas.Query(db).Where(l => l.PropertyId == propertyId).ToListAsync();
         var locIds = locations.Select(l => l.Id).ToList();
-        var ruleStamps = await db.TailBiteRules.Where(r => locIds.Contains(r.LocationId)).Select(r => r.UpdatedAt).ToListAsync();
+        var ruleStamps = await db.TailBiteRules.Where(r => locIds.Contains(r.PropertyLocationId)).Select(r => r.UpdatedAt).ToListAsync();
         var actionTypeStamps = await db.TailBiteActionTypes.Where(a => a.PropertyId == propertyId).Select(a => a.UpdatedAt).ToListAsync();
         var actionTypes = await OrderedLiveActionTypes(propertyId).Select(a => new ActionTypeDto(a.Id, a.Code, a.Name, a.SortOrder)).ToListAsync();
 
+        var modules = await LiveModulesAsync(propertyId);
+
         var shape = new EvaluationSnapshot(locations.ToDictionary(l => l.Id, l => new EvalLocation(l.Id, l.ParentId)), [], [], []);
         var nodes = locations.OrderBy(l => l.SortOrder).ThenBy(l => l.Name)
-            .Select(l => new LocationNode(l.Id, l.ParentId, l.Name, l.SortOrder, l.QrCode, OutbreakEvaluator.Depth(shape, l.Id), l.WorkflowState == Removed))
+            .Select(l => new LocationNode(l.Id, l.ParentId, l.Name, l.SortOrder, l.QrCode ?? "", OutbreakEvaluator.Depth(shape, l.Id), l.WorkflowState == Removed,
+                l.WorkflowState == Removed || l.IsRoot ? null : OtherModules(modules, l.Id)))
             .ToList();
         // Removed rows keep their UpdatedAt, so a delete moves the version too.
         var treeVersion = locations.Select(l => l.UpdatedAt).Concat(ruleStamps).Concat(actionTypeStamps)
@@ -182,12 +197,8 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         var trimmed = ValidName(name);
         return await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
-            await LiveLocationAsync(parentId);
-            await RequireFreeLocationNamesAsync(propertyId, parentId, [trimmed], exceptId: null);
-            var loc = new TailBiteLocation { PropertyId = propertyId, ParentId = parentId, Name = trimmed,
-                SortOrder = await NextSortOrderAsync(parentId), QrCode = TailBiteDefaults.NewQrCode() };
-            await loc.Create(db);
-            return loc.Id;
+            var stored = await StoredParentAsync(propertyId, parentId);
+            return (await LinkOrAddAreasAsync(propertyId, stored, [trimmed]))[0];
         });
     }
 
@@ -200,18 +211,8 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         var names = Enumerable.Range(from, to - from + 1).Select(n => $"{trimmedPrefix} {n}").ToList();
         return await ManagerLockedAsync<IReadOnlyList<int>>(callerSiteId, propertyId, async () =>
         {
-            await LiveLocationAsync(parentId);
-            await RequireFreeLocationNamesAsync(propertyId, parentId, names, exceptId: null);
-            var order = await NextSortOrderAsync(parentId);
-            var ids = new List<int>();
-            foreach (var n in names)
-            {
-                var loc = new TailBiteLocation { PropertyId = propertyId, ParentId = parentId, Name = n, SortOrder = order++,
-                    QrCode = TailBiteDefaults.NewQrCode() };
-                await loc.Create(db);
-                ids.Add(loc.Id);
-            }
-            return ids;
+            var stored = await StoredParentAsync(propertyId, parentId);
+            return await LinkOrAddAreasAsync(propertyId, stored, names);
         });
     }
 
@@ -222,7 +223,10 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
             var loc = await LiveLocationAsync(locationId);
-            await RequireFreeLocationNamesAsync(propertyId, loc.ParentId, [trimmed], exceptId: loc.Id);
+            await RequireNotSharedAsync(propertyId, locationId);
+            // The root is no one's sibling: it shares the stored "no parent" with top-level areas, but not their names.
+            if (loc.Kind != PropertyLocationKind.PropertyRoot)
+                await RequireFreeLocationNamesAsync(propertyId, loc.ParentId, [trimmed], exceptId: loc.Id);
             loc.Name = trimmed;
             await loc.Update(db);
         });
@@ -234,26 +238,17 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
             var loc = await LiveLocationAsync(locationId);
-            if (loc.ParentId is null) throw new TailBiteValidationException("The property's top location cannot be moved.");
-            if (loc.ParentId == newParentId) return;
-            if (!await db.TailBiteLocations.AnyAsync(l => l.Id == newParentId && l.PropertyId == propertyId && l.WorkflowState != Removed))
+            if (loc.Kind == PropertyLocationKind.PropertyRoot) throw new TailBiteValidationException("The property's top location cannot be moved.");
+            if (await TailBiteAreas.Query(db).Where(l => l.Id == locationId).Select(l => l.ParentId).SingleAsync() == newParentId) return;
+            await RequireNotSharedAsync(propertyId, locationId);
+            if (!await TailBiteAreas.Query(db).AnyAsync(l => l.Id == newParentId && l.PropertyId == propertyId && l.WorkflowState != Removed))
                 throw new TailBiteValidationException("The new parent is not a location on this property.");
             var (snap, open) = await OpenContextAsync(propertyId);
-            if (OutbreakEvaluator.IsDescendantOrSelf(snap, newParentId, locationId))
-                throw new TailBiteValidationException("A location cannot be moved under itself.");
-            // §5/§6.4: refused when moving an open node or an ancestor of one, moving out of an open subtree, or into one.
-            if (HasOpenOutbreakAtOrUnder(snap, open, locationId)
-                || open.Any(o => OutbreakEvaluator.IsDescendantOrSelf(snap, locationId, o.Node) || OutbreakEvaluator.IsDescendantOrSelf(snap, newParentId, o.Node)))
-                throw new TailBiteConflictException("A location with an open outbreak, or inside one, cannot be moved. Close the outbreak first.");
-            // §5: a rule never sums above its own node, so a move that deepens the subtree must leave every rule in it deep enough.
-            var depthChange = OutbreakEvaluator.Depth(snap, newParentId) + 1 - OutbreakEvaluator.Depth(snap, locationId);
-            if (depthChange > 0 && snap.Rules.Any(r => OutbreakEvaluator.IsDescendantOrSelf(snap, r.LocationId, locationId)
-                    && r.CountDepth < OutbreakEvaluator.Depth(snap, r.LocationId) + depthChange))
-                throw new TailBiteConflictException(
-                    "A rule under this location would sum above its own location after the move. Raise the rule's count depth first.");
-            await RequireFreeLocationNamesAsync(propertyId, newParentId, [loc.Name], exceptId: loc.Id);
-            loc.ParentId = newParentId;
-            loc.SortOrder = await NextSortOrderAsync(newParentId);
+            TailBiteMoveRules.Check(snap, open, locationId, newParentId);
+            var stored = await StoredParentAsync(propertyId, newParentId);
+            await RequireFreeLocationNamesAsync(propertyId, stored, [loc.Name], exceptId: loc.Id);
+            loc.ParentId = stored;
+            loc.SortOrder = await NextSortOrderAsync(propertyId, stored);
             await loc.Update(db);
         });
     }
@@ -263,18 +258,25 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         var propertyId = await PropertyOfLocationAsync(locationId);
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
-            var loc = await db.TailBiteLocations.SingleAsync(l => l.Id == locationId);
+            var loc = await TailBiteAreas.Query(db).SingleAsync(l => l.Id == locationId);
             if (loc.WorkflowState == Removed) return; // deleted while we waited: idempotent
             var (snap, open) = await OpenContextAsync(propertyId);
+            // The stored subtree holds Halebid's subtree, plus areas of other modules stored below it.
+            var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, locationId); // parents first
+            var inSubtree = subtree.ToHashSet();
+            // Decided per area (spec §2): one Halebid shares with another module is only unticked, and only while
+            // Halebid points at nothing there; the areas only Halebid uses are deleted as before.
+            var modules = await LiveModulesAsync(propertyId, subtree);
+            var shared = subtree.Where(id => IsSharedWithHalebid(modules, id)).ToList();
+            if (shared.Count > 0 && await _areaGuard.InUseAsync(shared))
+                throw new TailBiteConflictException(SharedAreaInUse);
             // §5: refused only when the location or a descendant IS an open outbreak's summing node.
-            if (HasOpenOutbreakAtOrUnder(snap, open, locationId))
+            if (TailBiteOpenOutbreaks.AtOrUnder(snap, open, locationId) || open.Any(o => inSubtree.Contains(o.Node)))
                 throw new TailBiteConflictException("This location, or a location under it, has an open outbreak. Close the outbreak first.");
-            if (loc.ParentId is null) throw new TailBiteValidationException("The property's top location cannot be deleted.");
-            var subtree = snap.Locations.Keys.Where(id => OutbreakEvaluator.IsDescendantOrSelf(snap, id, locationId)).ToList();
-            foreach (var l in await db.TailBiteLocations.Where(l => subtree.Contains(l.Id) && l.WorkflowState != Removed).ToListAsync())
-                await l.Delete(db);
-            foreach (var r in await db.TailBiteRules.Where(r => subtree.Contains(r.LocationId) && r.WorkflowState != Removed).ToListAsync())
+            if (loc.IsRoot) throw new TailBiteValidationException("The property's top location cannot be deleted.");
+            foreach (var r in await db.TailBiteRules.Where(r => subtree.Contains(r.PropertyLocationId) && r.WorkflowState != Removed).ToListAsync())
                 await r.Delete(db);
+            await SharedAreaStore.SoftDeleteAsync(db, subtree, LocationModule.TailBite);
         });
     }
 
@@ -286,11 +288,11 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
             await LiveLocationAsync(locationId);
-            var existing = await db.TailBiteOccupancies.FirstOrDefaultAsync(o => o.LocationId == locationId && o.ValidFrom == validFrom
+            var existing = await db.TailBiteOccupancies.FirstOrDefaultAsync(o => o.PropertyLocationId == locationId && o.ValidFrom == validFrom
                                                                                 && o.WorkflowState != Removed);
             if (existing is null)
             {
-                await new TailBiteOccupancy { LocationId = locationId, PigCount = pigCount, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom }.Create(db);
+                await new TailBiteOccupancy { PropertyLocationId = locationId, PigCount = pigCount, Source = TailBiteOccupancySource.Manual, ValidFrom = validFrom }.Create(db);
                 return;
             }
             existing.PigCount = pigCount;
@@ -365,7 +367,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
                 && OutbreakEvaluator.IsDescendantOrSelf(snap, input.LocationId, o.RuleLocationId)
                 && (OutbreakEvaluator.IsDescendantOrSelf(snap, o.Node, input.LocationId) || OutbreakEvaluator.IsDescendantOrSelf(snap, input.LocationId, o.Node)));
             if (reroutesOpen) throw new TailBiteConflictException("A rule cannot be added inside an open outbreak's area. Close the outbreak first.");
-            var rule = new TailBiteRule { LocationId = input.LocationId, MinBittenPigs = input.MinBittenPigs, MinSevere = input.MinSevere,
+            var rule = new TailBiteRule { PropertyLocationId = input.LocationId, MinBittenPigs = input.MinBittenPigs, MinSevere = input.MinSevere,
                 WindowDays = input.WindowDays, CountDepth = input.CountDepth };
             await rule.Create(db);
             return rule.Id;
@@ -378,7 +380,7 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
         await ManagerLockedAsync(callerSiteId, propertyId, async () =>
         {
             var rule = await LiveRuleAsync(ruleId);
-            if (input.LocationId != rule.LocationId)
+            if (input.LocationId != rule.PropertyLocationId)
                 throw new TailBiteValidationException("A rule cannot move to another location; delete it and create a new one there.");
             var (snap, open) = await OpenContextAsync(propertyId);
             ValidateRule(snap, input);
@@ -445,25 +447,17 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
     private async Task<(EvaluationSnapshot Snap, List<OpenOutbreakRef> Open)> OpenContextAsync(int propertyId)
     {
         var snap = await loader.LoadTreeAsync(propertyId);
-        var open = await db.TailBiteOutbreaks
-            .Where(o => o.PropertyId == propertyId && o.ClosedAt == null && o.WorkflowState != Removed)
-            .Join(db.TailBiteRules, o => o.RuleId, r => r.Id, (o, r) => new { o.LocationId, o.RuleId, RuleLocationId = r.LocationId })
-            .ToListAsync();
-        return (snap, open.Select(x => new OpenOutbreakRef(x.LocationId, x.RuleId, x.RuleLocationId)).ToList());
+        return (snap, await TailBiteOpenOutbreaks.LoadAsync(db, propertyId));
     }
 
-    // The location itself, or a location under it, is the summing node of an open outbreak.
-    private static bool HasOpenOutbreakAtOrUnder(EvaluationSnapshot snap, IEnumerable<OpenOutbreakRef> open, int locationId)
-        => open.Any(o => OutbreakEvaluator.IsDescendantOrSelf(snap, o.Node, locationId));
-
     private async Task<int> PropertyOfLocationAsync(int locationId)
-        => await db.TailBiteLocations.Where(l => l.Id == locationId && l.WorkflowState != Removed)
+        => await TailBiteAreas.Query(db).Where(l => l.Id == locationId && l.WorkflowState != Removed)
                .Select(l => (int?)l.PropertyId).SingleOrDefaultAsync()
            ?? throw TailBiteForbiddenException.NoAccess();
 
     private async Task<int> PropertyOfRuleAsync(int ruleId)
         => await (from r in db.TailBiteRules
-                  join l in db.TailBiteLocations on r.LocationId equals l.Id
+                  join l in TailBiteAreas.Query(db) on r.PropertyLocationId equals l.Id
                   where r.Id == ruleId && r.WorkflowState != Removed
                   select (int?)l.PropertyId).SingleOrDefaultAsync()
            ?? throw TailBiteForbiddenException.NoAccess();
@@ -473,9 +467,112 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
                .Select(a => (int?)a.PropertyId).SingleOrDefaultAsync()
            ?? throw TailBiteForbiddenException.NoAccess();
 
-    private async Task<TailBiteLocation> LiveLocationAsync(int locationId)
-        => await db.TailBiteLocations.SingleOrDefaultAsync(l => l.Id == locationId && l.WorkflowState != Removed)
-           ?? throw new TailBiteNotFoundException("Location not found.");
+    // A live Halebid area (tracked).
+    private async Task<PropertyLocation> LiveLocationAsync(int locationId)
+    {
+        await RequireLiveLocationAsync(locationId);
+        return await db.PropertyLocations.SingleAsync(l => l.Id == locationId);
+    }
+
+    private async Task RequireLiveLocationAsync(int locationId)
+    {
+        if (!await TailBiteAreas.Query(db).AnyAsync(l => l.Id == locationId && l.WorkflowState != Removed))
+            throw new TailBiteNotFoundException("Location not found.");
+    }
+
+    // The parent to store for a live Halebid parent: the root is stored as none.
+    private async Task<int?> StoredParentAsync(int propertyId, int parentId)
+    {
+        await RequireLiveLocationAsync(parentId);
+        var root = await TailBiteAreas.RootAsync(db, propertyId);
+        return root is null ? parentId : TailBiteAreas.StoredParent(parentId, root.Id);
+    }
+
+    /// <summary>
+    /// One area per name under the stored parent, in the names' order (spec §2, "same name, same area"). A sibling of
+    /// the same name that Halebid does not use is linked: Halebid's row is added (or revived) and it gets a QR code if it
+    /// has none. A name Halebid already uses there refuses them all, as before.
+    /// </summary>
+    private async Task<List<int>> LinkOrAddAreasAsync(int propertyId, int? storedParentId, IReadOnlyList<string> names)
+    {
+        var siblings = await SharedAreaStore.FindSiblingsAsync(db, propertyId, storedParentId, names, exceptId: null);
+        var modules = await LiveModulesAsync(propertyId, siblings.Select(x => x.Id).ToList());
+        // A closed area keeps its name and is never linked: reopen it under "Compliance (ny)" › "Områder".
+        var taken = siblings.Where(x => x.ClosedAt != null || UsedByHalebid(modules, x.Id)).Select(x => x.Name).ToList();
+        if (taken.Count > 0) throw new TailBiteValidationException($"Already exists here: {string.Join(", ", taken.Order())}.");
+        var order = await NextSortOrderAsync(propertyId, storedParentId);
+        var ids = new List<int>();
+        foreach (var name in names)
+        {
+            var sibling = siblings.FirstOrDefault(x => SharedAreaStore.SameName(x.Name, name));
+            ids.Add(sibling is null ? await AddAreaAsync(propertyId, storedParentId, name, order++) : await LinkAreaAsync(sibling.Id));
+        }
+        return ids;
+    }
+
+    private async Task<int> LinkAreaAsync(int areaId)
+    {
+        var area = await db.PropertyLocations.SingleAsync(l => l.Id == areaId);
+        if (string.IsNullOrEmpty(area.QrCode))
+        {
+            area.QrCode = TailBiteDefaults.NewQrCode();
+            await area.Update(db);
+        }
+        await SharedAreaStore.AddModuleAsync(db, areaId, LocationModule.TailBite);
+        return areaId;
+    }
+
+    /// <summary>A rename or move of an area another module also uses happens under "Compliance (ny)" › "Områder".</summary>
+    private async Task RequireNotSharedAsync(int propertyId, int locationId)
+    {
+        if (OtherModules(await LiveModulesAsync(propertyId, [locationId]), locationId) is { } others)
+            throw new TailBiteSharedAreaException(others);
+    }
+
+    /// <summary>
+    /// The live module rows of the property's live areas, closed ones too (of <paramref name="areaIds"/> only, when
+    /// given), each area's in enum order: a delete of the subtree judges a closed area below as any other.
+    /// </summary>
+    private async Task<Dictionary<int, List<LocationModule>>> LiveModulesAsync(int propertyId, IReadOnlyCollection<int>? areaIds = null)
+    {
+        var areas = db.PropertyLocations.Where(a => a.PropertyId == propertyId && a.WorkflowState != Removed);
+        if (areaIds is not null)
+        {
+            var ids = areaIds.ToList();
+            areas = areas.Where(a => ids.Contains(a.Id));
+        }
+        var rows = await (from m in db.PropertyLocationModules
+                          join a in areas on m.PropertyLocationId equals a.Id
+                          where m.WorkflowState != Removed
+                          select new { m.PropertyLocationId, m.Module })
+            .TagWith(TailBiteAreas.Tag).AsNoTracking().ToListAsync();
+        return rows.GroupBy(r => r.PropertyLocationId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.Module).Distinct().Order().ToList());
+    }
+
+    /// <summary>The modules other than Halebid that use the area, or null when none does.</summary>
+    private static IReadOnlyList<LocationModule>? OtherModules(Dictionary<int, List<LocationModule>> modules, int areaId)
+    {
+        if (!modules.TryGetValue(areaId, out var all)) return null;
+        var others = all.Where(m => m != LocationModule.TailBite).ToList();
+        return others.Count > 0 ? others : null;
+    }
+
+    private static bool UsedByHalebid(Dictionary<int, List<LocationModule>> modules, int areaId)
+        => modules.TryGetValue(areaId, out var all) && all.Contains(LocationModule.TailBite);
+
+    /// <summary>Halebid uses the area, and so does another module.</summary>
+    private static bool IsSharedWithHalebid(Dictionary<int, List<LocationModule>> modules, int areaId)
+        => UsedByHalebid(modules, areaId) && OtherModules(modules, areaId) is not null;
+
+    private async Task<int> AddAreaAsync(int propertyId, int? storedParentId, string name, int sortOrder)
+    {
+        var area = new PropertyLocation { PropertyId = propertyId, ParentId = storedParentId, Kind = TailBiteAreas.KindFor(storedParentId),
+            Name = name, SortOrder = sortOrder, QrCode = TailBiteDefaults.NewQrCode() };
+        await area.Create(db);
+        await SharedAreaStore.AddModuleAsync(db, area.Id, LocationModule.TailBite);
+        return area.Id;
+    }
 
     private async Task<TailBiteRule> LiveRuleAsync(int ruleId)
         => await db.TailBiteRules.SingleOrDefaultAsync(r => r.Id == ruleId && r.WorkflowState != Removed)
@@ -491,12 +588,11 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
     private IQueryable<TailBiteActionType> OrderedLiveActionTypes(int propertyId)
         => LiveActionTypes(propertyId).AsNoTracking().OrderBy(a => a.SortOrder).ThenBy(a => a.Id);
 
-    private async Task RequireFreeLocationNamesAsync(int propertyId, int? parentId, IReadOnlyCollection<string> names, int? exceptId)
+    // Names are unique among the live areas with the same stored parent, whichever module uses them.
+    private async Task RequireFreeLocationNamesAsync(int propertyId, int? storedParentId, IReadOnlyCollection<string> names, int? exceptId)
     {
-        var taken = await db.TailBiteLocations
-            .Where(l => l.PropertyId == propertyId && l.ParentId == parentId && l.WorkflowState != Removed && names.Contains(l.Name)
-                        && (exceptId == null || l.Id != exceptId))
-            .Select(l => l.Name).ToListAsync();
+        var taken = (await SharedAreaStore.FindSiblingsAsync(db, propertyId, storedParentId, names, exceptId))
+            .Select(l => l.Name).ToList();
         if (taken.Count > 0) throw new TailBiteValidationException($"Already exists here: {string.Join(", ", taken.Order())}.");
     }
 
@@ -506,8 +602,11 @@ public class TailBiteSetupService(BackendConfigurationPnDbContext db, ITailBiteP
             throw new TailBiteValidationException($"The action '{name}' already exists.");
     }
 
-    private async Task<int> NextSortOrderAsync(int parentId)
-        => (await db.TailBiteLocations.Where(l => l.ParentId == parentId && l.WorkflowState != Removed).MaxAsync(l => (int?)l.SortOrder) ?? -1) + 1;
+    // After the live Halebid areas with the same stored parent; the root is no one's sibling.
+    private async Task<int> NextSortOrderAsync(int propertyId, int? storedParentId)
+        => (await SharedAreaStore.LiveAndOpen(db, propertyId, LocationModule.TailBite)
+                .Where(l => l.ParentId == storedParentId && l.Kind != PropertyLocationKind.PropertyRoot)
+                .MaxAsync(l => (int?)l.SortOrder) ?? -1) + 1;
 
     private static string ValidName(string? name)
     {

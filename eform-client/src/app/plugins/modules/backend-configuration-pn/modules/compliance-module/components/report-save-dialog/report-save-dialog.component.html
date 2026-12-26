@@ -1,0 +1,32 @@
+<h3 mat-dialog-title id="complianceReportSaveTitle">{{ 'Compliance module: Save to the archive' | translate }}</h3>
+<!-- The column is the inner div: the global `.flex-column` collapses mat-dialog-content (see office-registration-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceReportSaveError">{{ error | translate }}</div>
+    }
+    <div class="field">
+      <label for="complianceReportSaveName">{{ 'Name' | translate }} *</label>
+      <input type="text" id="complianceReportSaveName" required [maxlength]="nameMaxLength" [disabled]="saving"
+             [(ngModel)]="name">
+    </div>
+    <app-archive-folder-picker pickerId="complianceReportSaveFolder" label="Compliance module: Folder in the archive"
+                               [options]="folderOptions" [value]="folderId" [disabled]="saving"
+                               (valueChange)="folderId = $event"></app-archive-folder-picker>
+    @if (data.mayAutoUpdate) {
+      <label class="switch">
+        <input type="checkbox" id="complianceReportSaveAutoUpdate" [(ngModel)]="autoUpdate">
+        <span class="slider"></span>
+        <span class="body-text">{{ 'Compliance module: Update automatically every month' | translate }}</span>
+      </label>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceReportSaveCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceReportSaveBtn" [disabled]="!canSave" (click)="save()">
+    {{ 'Save' | translate }}
+  </button>
+</div>

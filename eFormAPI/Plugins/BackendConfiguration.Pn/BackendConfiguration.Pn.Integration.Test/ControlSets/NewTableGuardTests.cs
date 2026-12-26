@@ -102,4 +102,48 @@ public class NewTableGuardTests : TestBaseSetup
     [TestCase("SELECT `MigrationId` FROM `__EFMigrationsHistory` ORDER BY `MigrationId`", Outsider, false)]
     public void IsOffence_FollowsTheRules(string sql, string testClass, bool expected) =>
         Assert.That(NewTableGuard.IsOffence(sql, testClass), Is.EqualTo(expected));
+
+    // Part 6: Halebid keeps its places on the shared areas and uses them without the Compliance switch.
+    [Test]
+    public void Guard_TailBiteNamespace_NotReported()
+    {
+        Assert.That(NewTableGuard.IsOffence("INSERT INTO `PropertyLocations` (`Id`) VALUES (1)",
+            "BackendConfiguration.Pn.Integration.Test.TailBite.TailBiteSetupServiceTests"), Is.False);
+        Assert.That(NewTableGuard.IsOffence("SELECT 1 FROM `PropertyLocationModules`",
+            "BackendConfiguration.Pn.Integration.Test.TailBite.Nested.AnyTests"), Is.True, "only the namespace itself");
+    }
+
+    [Test]
+    public void Guard_TailBiteAreasTag_NotReported()
+    {
+        Assert.That(NewTableGuard.TailBiteAreasTag, Is.EqualTo("tailbite-areas"));
+        Assert.That(NewTableGuard.IsOffence(
+            "-- tailbite-areas\n\nSELECT `p`.`Id` FROM `PropertyLocations` AS `p` WHERE EXISTS (SELECT 1 FROM `PropertyLocationModules` AS `m`)",
+            Outsider), Is.False);
+        Assert.That(NewTableGuard.IsOffence("-- tailbite-areas\n\nSELECT 1 FROM `ControlTaskLinks`", Outsider), Is.True,
+            "the tag covers the shared-area tables only");
+        Assert.That(NewTableGuard.IsOffence("-- tailbite-areas\n\nSELECT 1 FROM `PropertyLocations` JOIN `ControlSets`", Outsider),
+            Is.True, "a command that also names another new table is still reported");
+    }
+
+    [Test]
+    public void Guard_NotificationLogOverviewClass_NotReported()
+    {
+        Assert.That(NewTableGuard.IsOffence("INSERT INTO `PropertyLocations` (`Id`) VALUES (1)",
+            "BackendConfiguration.Pn.Integration.Test.NotificationLogOverviewTests"), Is.False);
+        Assert.That(NewTableGuard.IsOffence("INSERT INTO `PropertyLocations` (`Id`) VALUES (1)",
+            "BackendConfiguration.Pn.Integration.Test.NotificationLogServiceTests"), Is.True, "that one class only");
+        Assert.That(NewTableGuard.IsOffence("INSERT INTO `PropertyLocationModuleVersions` (`Id`) VALUES (1)",
+            "BackendConfiguration.Pn.Integration.Test.NotificationLogOverviewTests"), Is.False);
+        Assert.That(NewTableGuard.IsOffence("SELECT 1 FROM `ControlSets`",
+            "BackendConfiguration.Pn.Integration.Test.NotificationLogOverviewTests"), Is.True, "the shared-area tables only");
+    }
+
+    [Test]
+    public void Guard_OtherNamespaceUntagged_StillReported()
+    {
+        Assert.That(NewTableGuard.IsOffence("SELECT `p`.`Id` FROM `PropertyLocations` AS `p`", Outsider), Is.True);
+        Assert.That(NewTableGuard.IsOffence("SELECT 1 FROM `ControlSets`",
+            "BackendConfiguration.Pn.Integration.Test.Other.TailBiteTests"), Is.True);
+    }
 }

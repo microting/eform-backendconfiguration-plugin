@@ -65,10 +65,10 @@ public class TailBiteOverviewService(BackendConfigurationPnDbContext db, ITailBi
         var weekIndex = weeks.Select((monday, i) => (monday, i)).ToDictionary(x => x.monday, x => x.i);
         var last7Start = now - Last7Days;
 
-        var locations = await db.TailBiteLocations.AsNoTracking().Where(l => l.PropertyId == propertyId)
+        var locations = await TailBiteAreas.Query(db).Where(l => l.PropertyId == propertyId)
             .Select(l => new { l.Id, l.ParentId, l.Name, l.SortOrder, l.WorkflowState }).ToListAsync();
         var ownCounts = (await TailBiteWebQueryService.CurrentOccupancyRecordsAsync(db, propertyId, now))
-            .ToDictionary(o => o.LocationId, o => o.PigCount);
+            .ToDictionary(o => o.PropertyLocationId, o => o.PigCount);
         var pigs = TailBitePigRollup.Of(locations.Select(l => new TailBiteTreeNode(l.Id, l.ParentId, l.WorkflowState == Removed)), ownCounts);
 
         // The heat rows: the live barns (depth 1) and sections (depth 2), depth first in the tree's sibling order.
@@ -108,7 +108,7 @@ public class TailBiteOverviewService(BackendConfigurationPnDbContext db, ITailBi
                           // Not an outbreak's row: the join type carries the counting rule (TailBiteCounting).
                           select new OutbreakRowJoin { OutbreakId = 0, Row = row, Registration = reg })
             .Counted()
-            .Select(x => new { x.Row.LocationId, x.Registration.EffectiveAt, x.Row.MinorCount, x.Row.SevereCount })
+            .Select(x => new { LocationId = x.Row.PropertyLocationId, x.Registration.EffectiveAt, x.Row.MinorCount, x.Row.SevereCount })
             .ToListAsync();
 
         var weeklyMinor = new int[weeks.Count];

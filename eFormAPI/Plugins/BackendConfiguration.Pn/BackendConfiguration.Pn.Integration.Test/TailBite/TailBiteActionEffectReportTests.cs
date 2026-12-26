@@ -53,7 +53,7 @@ public class TailBiteActionEffectReportTests : TailBiteTestBase
     private async Task ImportedAsync(DateTime effectiveAt, int locationId, params TailBiteActionType[] actions)
     {
         var reg = await RegisterAsync(effectiveAt, actions);
-        await new TailBiteRegistrationLocation { RegistrationId = reg.Id, LocationId = locationId, MinorCount = 3, CountUnknown = true }
+        await new TailBiteRegistrationLocation { RegistrationId = reg.Id, PropertyLocationId = locationId, MinorCount = 3, CountUnknown = true }
             .Create(Db);
     }
 

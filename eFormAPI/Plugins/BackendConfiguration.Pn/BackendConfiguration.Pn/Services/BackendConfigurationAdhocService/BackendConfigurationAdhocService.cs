@@ -64,7 +64,8 @@ public partial class BackendConfigurationAdhocService(
     IAdhocFolderService folders,
     IAdhocRuleEvaluator rules,
     TimeProvider? timeProvider = null,
-    Notifications.IAdhocLeaderEmailResolver? leaderEmails = null)
+    Notifications.IAdhocLeaderEmailResolver? leaderEmails = null,
+    LiveSync.IAdhocLiveSyncGate? liveSync = null)
     : IBackendConfigurationAdhocService
 {
     /// <summary>

@@ -33,13 +33,14 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using LocationModule = Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule;
 
 public static class TailBiteDefaults
 {
     // The proposed seeded default rule (Global Constraints): root, 5 bitten pigs or 1 severe within 7 days, summed per stable.
     public static TailBiteRule DefaultRule(int rootLocationId) => new()
     {
-        LocationId = rootLocationId, MinBittenPigs = 5, MinSevere = 1, WindowDays = 7, CountDepth = 1
+        PropertyLocationId = rootLocationId, MinBittenPigs = 5, MinSevere = 1, WindowDays = 7, CountDepth = 1
     };
 
     public static readonly (string Code, string Name)[] ActionTypes =
@@ -65,7 +66,9 @@ public sealed record CreateRegistrationResult(int RegistrationId, IReadOnlyList<
 public sealed record RecentRegistration(int Id, DateTime EffectiveAt, IReadOnlyList<RegistrationLocationInput> Locations, bool Cancelled);
 
 // Setup (Task 8). Depth is the absolute distance from the root (root = 0); Removed nodes stay in the tree for history.
-public sealed record LocationNode(int Id, int? ParentId, string Name, int SortOrder, string QrCode, int Depth, bool Removed);
+/// <param name="AlsoUsedIn">The other modules that use the live area, in enum order; null when none does.</param>
+public sealed record LocationNode(int Id, int? ParentId, string Name, int SortOrder, string QrCode, int Depth, bool Removed,
+    IReadOnlyList<LocationModule>? AlsoUsedIn = null);
 public sealed record ActionTypeDto(int Id, string Code, string Name, int SortOrder);
 public sealed record LocationTree(int PropertyId, long TreeVersion, IReadOnlyList<LocationNode> Locations, IReadOnlyList<ActionTypeDto> ActionTypes);
 public sealed record RuleInput(int LocationId, int? MinBittenPigs, int? MinSevere, int WindowDays, int CountDepth);

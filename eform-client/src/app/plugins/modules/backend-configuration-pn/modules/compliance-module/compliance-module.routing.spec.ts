@@ -1,8 +1,10 @@
 import {describe, expect, it} from 'vitest';
+import {ComplianceAreasPageComponent} from './components/areas-page/areas-page.component';
 import {CompliancePlanningPageComponent} from './components/planning-page/planning-page.component';
 import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
 import {ComplianceSharedCalendarViewerComponent} from './components/shared-calendar-viewer/shared-calendar-viewer.component';
 import {ComplianceSharedCalendarsPageComponent} from './components/shared-calendars-page/shared-calendars-page.component';
+import {ComplianceReportsPageComponent} from './components/reports-page/reports-page.component';
 import {ComplianceStatusPageComponent} from './components/status-page/status-page.component';
 import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
 import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
@@ -11,7 +13,7 @@ import {ComplianceControlSetsService} from './services/compliance-control-sets.s
 import {ComplianceRolloutsService} from './services/compliance-rollouts.service';
 
 describe('compliance-module routes', () => {
-  it('keep templates, add program, and provide the part 3 services to every page of the module', () => {
+  it('keep templates, add program and areas, and provide the part 3 services to every page of the module', () => {
     expect(routes).toHaveLength(1);
     const [module] = routes;
     expect(module.path).toBe('');
@@ -22,9 +24,11 @@ describe('compliance-module routes', () => {
       ['templates/:id', ComplianceTemplateEditorComponent],
       ['program', ComplianceProgramPageComponent],
       ['planning', CompliancePlanningPageComponent],
+      ['areas', ComplianceAreasPageComponent],
       ['calendar', ComplianceSharedCalendarsPageComponent],
       ['calendar/:propertyId', ComplianceSharedCalendarViewerComponent],
       ['status', ComplianceStatusPageComponent],
+      ['reports', ComplianceReportsPageComponent],
     ]);
   });
 });

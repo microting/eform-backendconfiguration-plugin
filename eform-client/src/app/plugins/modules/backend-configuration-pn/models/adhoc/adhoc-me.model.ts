@@ -10,4 +10,6 @@ export interface AdhocMeModel {
   propertyIds: number[];
   /** IANA tenant zone (spec §8, H8): Historik renders event times in it. */
   timeZone?: string;
+  /** AdhocLiveSyncEnabled: true = join the adhoc live hub; false/missing = poll. */
+  liveSync?: boolean;
 }

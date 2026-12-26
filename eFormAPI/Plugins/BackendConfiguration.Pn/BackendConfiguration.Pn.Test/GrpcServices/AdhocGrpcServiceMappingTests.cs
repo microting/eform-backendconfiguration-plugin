@@ -47,7 +47,9 @@ public class AdhocGrpcServiceMappingTests
 
         var actorResolver = new AdhocActorResolver(Substitute.For<IUserService>(), Substitute.For<IEFormCoreService>(),
             resolver, null, Substitute.For<IHttpContextAccessor>(), NullLogger<AdhocActorResolver>.Instance, null);
-        return new AdhocGrpcService(adhocService, actorResolver, accessResolver, NullLogger<AdhocGrpcService>.Instance);
+        return new AdhocGrpcService(adhocService, actorResolver, accessResolver,
+            Substitute.For<BackendConfiguration.Pn.Services.BackendConfigurationAdhocService.LiveSync.IAdhocLiveSyncGate>(),
+            NullLogger<AdhocGrpcService>.Instance);
     }
 
     private static AdhocAccess NoRoles(AdhocActor actor, params int[] leaderPropertyIds) =>

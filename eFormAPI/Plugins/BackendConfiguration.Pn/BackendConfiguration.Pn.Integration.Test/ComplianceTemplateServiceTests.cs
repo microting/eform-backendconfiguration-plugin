@@ -330,7 +330,7 @@ public class ComplianceTemplateServiceTests : TestBaseSetup
         Assert.That((await GetAsync(model.Id)).Texts.Single(x => x.LanguageId == _danish).Name, Is.EqualTo("Vandsystem"));
 
         var signature = await GetAsync(model.Id);
-        signature.Fields.Add(NewField(FieldTypes.Signature, "Underskrift"));
+        signature.Fields.Add(NewField(FieldTypes.FieldGroup, "Underskrift"));
         Assert.That(await StatusOfAsync(() => Sut().UpdateAsync(signature.Id, signature)), Is.EqualTo(400));
         Assert.That((await GetAsync(model.Id)).Fields, Has.Count.EqualTo(3));
     }

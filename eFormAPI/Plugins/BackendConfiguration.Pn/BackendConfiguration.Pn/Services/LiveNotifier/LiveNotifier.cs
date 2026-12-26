@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Hubs;
 using Microsoft.AspNetCore.SignalR;
@@ -43,6 +44,13 @@ public interface ILiveNotifier
 
     /// <summary><c>AssignmentsChanged</c> to the worker's own site group (properties or worker tags added/removed).</summary>
     Task AssignmentsChangedAsync(int sdkSiteId);
+
+    /// <summary>
+    /// <c>AdhocChanged</c> (ids only) to the property's adhoc group and to each
+    /// site's adhoc group; a connection in several of them receives it once.
+    /// <paramref name="kind"/> is one of <see cref="AdhocChangeKinds"/>.
+    /// </summary>
+    Task AdhocChangedAsync(int propertyId, IReadOnlyCollection<int> siteIds, IReadOnlyCollection<int> taskIds, string kind);
 
     /// <summary>
     /// Takes the site's live connections out of the property's group. Call
@@ -97,6 +105,12 @@ public class LiveNotifier(
         SendAsync(LiveHubContract.SiteGroup(sdkSiteId), LiveHubContract.ServerMethods.AssignmentsChanged,
             () => new AssignmentsChangedMessage());
 
+    public Task AdhocChangedAsync(int propertyId, IReadOnlyCollection<int> siteIds, IReadOnlyCollection<int> taskIds, string kind) =>
+        SendAsync([LiveHubContract.AdhocPropertyGroup(propertyId), ..siteIds.Select(LiveHubContract.AdhocSiteGroup)],
+            LiveHubContract.ServerMethods.AdhocChanged,
+            () => new AdhocChangedMessage(1, propertyId.ToString(CultureInfo.InvariantCulture),
+                taskIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToList(), kind));
+
     public Task RevokePropertyAccessAsync(int sdkSiteId, int propertyId)
     {
         // Membership lives only in the registry, so taking the site's
@@ -114,6 +128,8 @@ public class LiveNotifier(
             logger.LogWarning(e, "Live hub: revoking site {SdkSiteId} from {Group} failed", sdkSiteId, group);
         }
 
+        var adhocGroup = LiveHubContract.AdhocPropertyGroup(propertyId);
+        RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocProperty(sdkSiteId, adhocGroup));
         return Task.CompletedTask;
     }
 
@@ -132,7 +148,24 @@ public class LiveNotifier(
             logger.LogWarning(e, "Live hub: revoking {Group} for everyone failed", group);
         }
 
+        var adhocGroup = LiveHubContract.AdhocPropertyGroup(propertyId);
+        RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocPropertyForEveryone(adhocGroup));
         return Task.CompletedTask;
+    }
+
+    /// <summary>The adhoc half of a revoke, after the eform half: its own log line, never throws.</summary>
+    private void RevokeAdhoc(string group, Func<IReadOnlyList<string>> revoke)
+    {
+        try
+        {
+            var taken = revoke();
+            if (taken.Count > 0)
+                logger.LogInformation("Live hub: took {Count} connection(s) out of {Group}", taken.Count, group);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Live hub: revoking {Group} failed", group);
+        }
     }
 
     public async Task RevokeUserAsync(int userId)
@@ -163,7 +196,12 @@ public class LiveNotifier(
     {
         try
         {
-            await EndAsync(registry.TakeSite(sdkSiteId), LiveHubContract.Errors.Revoked).ConfigureAwait(false);
+            var taken = registry.TakeSite(sdkSiteId);
+            // Other connections whose login has this site as a second one: out of its adhoc group, before
+            // the (awaited) tear-down of the site's own connections.
+            var adhocGroup = LiveHubContract.AdhocSiteGroup(sdkSiteId);
+            RevokeAdhoc(adhocGroup, () => registry.RevokeAdhocSite(sdkSiteId, adhocGroup));
+            await EndAsync(taken, LiveHubContract.Errors.Revoked).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -197,20 +235,23 @@ public class LiveNotifier(
             logger.LogInformation("Live hub: ended {Count} connection(s): {Code}", taken.Count, code);
     }
 
-    private async Task SendAsync(string group, string method, Func<object> payload)
+    private Task SendAsync(string group, string method, Func<object> payload) => SendAsync([group], method, payload);
+
+    /// <summary>Sends once to the union of the groups' eligible members.</summary>
+    private async Task SendAsync(IReadOnlyCollection<string> groups, string method, Func<object> payload)
     {
         try
         {
             await EndAsync(registry.TakeExpired(), LiveHubContract.Errors.NotAuthenticated).ConfigureAwait(false);
             // To the registry's eligible members: a connection taken out by a
             // concurrent sweep or revoke is no longer listed, so it cannot receive.
-            var recipients = registry.EligibleMembers(group);
+            var recipients = groups.SelectMany(registry.EligibleMembers).Distinct().ToList();
             if (recipients.Count == 0) return;
             await hubContext.Clients.Clients(recipients).SendAsync(method, payload()).ConfigureAwait(false);
         }
         catch (Exception e)
         {
-            logger.LogWarning(e, "Live hub: {Method} to {Group} failed", method, group);
+            logger.LogWarning(e, "Live hub: {Method} to {Group} failed", method, string.Join(",", groups));
         }
     }
 }
