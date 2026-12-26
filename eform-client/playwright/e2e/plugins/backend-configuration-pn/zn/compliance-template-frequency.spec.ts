@@ -35,7 +35,7 @@ const TEXT = {
   days: 'dage',
   everyThirdDay: 'Hver 3. dag',
   dailyWarning: 'gør hele kontrollen daglig',
-  outOfBounds: 'Hver N. dag skal være et helt tal fra 1 til 365',
+  outOfBounds: 'Hver N skal være et helt tal: dage 1-365, uger 1-52, måneder 1-24',
 };
 
 /** FieldFrequencyUnit.Day (SDK 11.0.4). */
