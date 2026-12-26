@@ -351,6 +351,12 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 		var core = await _coreHelper.GetCore();
 		var language = await _userService.GetCurrentUserLanguage().ConfigureAwait(false);
 		var result = await BackendConfigurationAreaRulesServiceHelper.Create(createModel, core, _userService.UserId, _backendConfigurationPnDbContext, language);
+		if (result.Success)
+		{
+			// 6c: with the shared-areas switch on, a new tank gets its area in "Områder".
+			await SharedAreas.TankAreaHooks.AfterCreateAsync(_backendConfigurationPnDbContext, createModel.PropertyAreaId)
+				.ConfigureAwait(false);
+		}
 
 		return new OperationResult(result.Success, _backendConfigurationLocalizationService.GetString(result.Message));
 	}
@@ -506,6 +512,12 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 				areaRule.GroupItemId = 0;
 			}
 
+			// 6c: read only with the shared-areas switch on; off, the tank path reads the settings and nothing more.
+			var namesBefore = area.Type is AreaTypesEnum.Type2 && !SharedAreas.TankAreas.Silenced
+			                  && await SharedAreas.SharedAreasSwitch.IsEnabledAsync(_backendConfigurationPnDbContext)
+				                  .ConfigureAwait(false)
+				? await SharedAreas.TankAreaHooks.NamesAsync(_backendConfigurationPnDbContext, areaRule.Id).ConfigureAwait(false)
+				: null;
 			await areaRule.Update(_backendConfigurationPnDbContext).ConfigureAwait(false);
 
 			foreach (var updateModelTranslatedName in updateModel.TranslatedNames)
@@ -558,6 +570,14 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 				}
 			}
 
+
+			if (namesBefore is not null)
+			{
+				// 6c: with the shared-areas switch on, a renamed tank renames its area and reaches the workers.
+				await SharedAreas.TankAreaHooks.AfterUpdateAsync(_backendConfigurationPnDbContext, core,
+					_itemsPlanningPnDbContext, areaRule.Id, namesBefore, _userService.UserId,
+					_backendConfigurationLocalizationService).ConfigureAwait(false);
+			}
 
 			return new OperationDataResult<AreaRuleModel>(true,
 				_backendConfigurationLocalizationService.GetString("SuccessfullyUpdateAreaRule"));
@@ -726,6 +746,11 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 
 			areaRule.UpdatedByUserId = _userService.UserId;
 			await areaRule.Delete(_backendConfigurationPnDbContext).ConfigureAwait(false);
+			if (areaRule.Area.Type is AreaTypesEnum.Type2)
+			{
+				await SharedAreas.TankAreaHooks.AfterDeleteAsync(_backendConfigurationPnDbContext, areaRule.Id,
+					areaRule.PropertyId).ConfigureAwait(false);
+			}
 
 			return new OperationDataResult<AreaRuleModel>(true,
 				_backendConfigurationLocalizationService.GetString("SuccessfullyDeletedAreaRule"));
@@ -980,6 +1005,11 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 
 				areaRule.UpdatedByUserId = _userService.UserId;
 				await areaRule.Delete(_backendConfigurationPnDbContext).ConfigureAwait(false);
+				if (areaRule.Area.Type is AreaTypesEnum.Type2)
+				{
+					await SharedAreas.TankAreaHooks.AfterDeleteAsync(_backendConfigurationPnDbContext, areaRule.Id,
+						areaRule.PropertyId).ConfigureAwait(false);
+				}
 			}
 			return new OperationDataResult<AreaRuleModel>(true,
 				_backendConfigurationLocalizationService.GetString("SuccessfullyDeletedAreaRules"));

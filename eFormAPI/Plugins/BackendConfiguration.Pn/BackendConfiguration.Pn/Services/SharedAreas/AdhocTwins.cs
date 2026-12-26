@@ -22,7 +22,6 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 public static class AdhocTwins
 {
     private const string Removed = Constants.WorkflowStates.Removed;
-    private const int SortStep = 1024;
 
     /// <summary>The live links.</summary>
     public static IQueryable<AdhocAreaPlace> LiveLinks(BackendConfigurationPnDbContext db) =>
@@ -222,20 +221,9 @@ public static class AdhocTwins
     }
 
     /// <summary>A new top-level room at the end of its siblings (the kind of areas made by Adhoc, spec §2).</summary>
-    public static async Task<PropertyLocation> CreateRoomAsync(BackendConfigurationPnDbContext db, int propertyId,
-        string name, CancellationToken ct = default)
-    {
-        var last = await db.PropertyLocations
-            .Where(x => x.PropertyId == propertyId && x.ParentId == null && x.WorkflowState != Removed
-                        && x.Kind != PropertyLocationKind.PropertyRoot)
-            .MaxAsync(x => (int?)x.SortOrder, ct).ConfigureAwait(false);
-        var area = new PropertyLocation
-        {
-            PropertyId = propertyId, Kind = PropertyLocationKind.Room, Name = name, SortOrder = (last ?? 0) + SortStep
-        };
-        await area.Create(db).ConfigureAwait(false);
-        return area;
-    }
+    public static Task<PropertyLocation> CreateRoomAsync(BackendConfigurationPnDbContext db, int propertyId,
+        string name, CancellationToken ct = default) =>
+        SharedAreaStore.CreateTopLevelAsync(db, propertyId, PropertyLocationKind.Room, name, ct);
 
     private static InvalidOperationException AlreadyLinked(int adhocAreaId, int areaId) =>
         new($"Adhoc area {adhocAreaId} or area {areaId} is already linked to another area.");

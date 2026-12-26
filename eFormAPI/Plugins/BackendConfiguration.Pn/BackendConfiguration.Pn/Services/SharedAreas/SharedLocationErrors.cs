@@ -20,4 +20,8 @@ public static class SharedLocationErrors
     public const string NameTakenByClosed = "SharedLocationNameTakenByClosed";
     public const string LiveChemicals = "SharedLocationLiveChemicals";
     public const string LiveAdhocTasks = "SharedLocationLiveAdhocTasks";
+    public const string LiveTank = "SharedLocationLiveTank";
+    public const string TankAreaMissing = "SharedLocationTankAreaMissing";
+    public const string TankAreaNotOutdoor = "SharedLocationTankAreaNotOutdoor";
+    public const string ConfirmTaskRename = "SharedLocationConfirmTaskRename";
 }

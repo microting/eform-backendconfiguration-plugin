@@ -44,6 +44,7 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 public static class SharedAreaStore
 {
     private const string Removed = Constants.WorkflowStates.Removed;
+    private const int SortStep = 1024;
 
     /// <summary>
     /// The areas every picker and reader offers, on every property: live, open (no <c>ClosedAt</c>, "Afslut") and on a
@@ -188,4 +189,34 @@ public static class SharedAreaStore
     /// <summary>Equal names: trimmed, case ignored.</summary>
     public static bool SameName(string? a, string? b) =>
         string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The live top-level areas of a property, closed or not (the property root aside).</summary>
+    public static IQueryable<PropertyLocation> TopLevel(BackendConfigurationPnDbContext db, int propertyId) =>
+        db.PropertyLocations.Where(x => x.PropertyId == propertyId && x.ParentId == null && x.WorkflowState != Removed
+                                        && x.Kind != PropertyLocationKind.PropertyRoot);
+
+    /// <summary>A new top-level area of the kind at the end of its siblings.</summary>
+    public static async Task<PropertyLocation> CreateTopLevelAsync(BackendConfigurationPnDbContext db, int propertyId,
+        PropertyLocationKind kind, string name, CancellationToken ct = default)
+    {
+        var last = await TopLevel(db, propertyId).MaxAsync(x => (int?)x.SortOrder, ct).ConfigureAwait(false);
+        var area = new PropertyLocation
+        {
+            PropertyId = propertyId, Kind = kind, Name = name, SortOrder = (last ?? 0) + SortStep
+        };
+        await area.Create(db).ConfigureAwait(false);
+        return area;
+    }
+
+    /// <summary>The name, or "&lt;navn&gt; (2)" (then 3, …) while it is taken.</summary>
+    public static string FreeName(IReadOnlySet<string> taken, string name)
+    {
+        var free = name;
+        for (var n = 2; taken.Contains(free); n++)
+        {
+            free = $"{name} ({n})";
+        }
+
+        return free;
+    }
 }

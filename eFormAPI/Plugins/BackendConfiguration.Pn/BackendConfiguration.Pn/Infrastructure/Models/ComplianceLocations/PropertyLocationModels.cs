@@ -34,4 +34,10 @@ public sealed class PropertyLocationUpdateModel
     public int? ParentId { get; set; }
     public string Name { get; set; } = string.Empty;
     public int SortOrder { get; set; }
+
+    /// <summary>
+    /// 6c: "Omdøb" on "Opgaven '&lt;navn&gt;' omdøbes også for medarbejderne". A rename of a tank's area is refused
+    /// without it while the shared-areas switch is on; anything else ignores it.
+    /// </summary>
+    public bool ConfirmTaskRename { get; set; }
 }

@@ -38,7 +38,8 @@ public sealed class SharedLocationService(
     CloseLinksAtLocation? closeLinks = null,
     AreaTypeService? areaTypes = null,
     IUserService? userService = null,
-    IChemicalAreaGuard? chemicalsGuard = null)
+    IChemicalAreaGuard? chemicalsGuard = null,
+    ITankSharedAreaTasks? tanks = null)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private readonly SharedAreaWriter writer = new(db, tailBiteLock);
@@ -302,10 +303,32 @@ public sealed class SharedLocationService(
     {
         var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
         var name = ValidName(model.Name);
+        var sharedAreasOn = await SharedAreasSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false);
+        int? renamedTank = null;
         await WriteAsync(propertyId, async () =>
         {
+            renamedTank = null;
             var area = await LiveAreaAsync(id, ct).ConfigureAwait(false);
             var moved = model.ParentId != area.ParentId;
+            // 6c: a tank's area stays a top-level area, and its rename asks first (it reaches the workers).
+            if (sharedAreasOn && await TankAreas.RuleOfAsync(db, area.Id, ct).ConfigureAwait(false) is { } ruleId)
+            {
+                if (moved)
+                {
+                    throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.ParentInvalid);
+                }
+
+                if (area.Name != name)
+                {
+                    if (!model.ConfirmTaskRename)
+                    {
+                        throw ComplianceRequestException.BadRequest(SharedLocationErrors.ConfirmTaskRename);
+                    }
+
+                    renamedTank = ruleId;
+                }
+            }
+
             if (moved && model.ParentId is { } parentId)
             {
                 var parentModules = await LiveModulesAsync(propertyId, parentId, ct).ConfigureAwait(false);
@@ -339,13 +362,18 @@ public sealed class SharedLocationService(
             area.SortOrder = model.SortOrder;
             await area.Update(db).ConfigureAwait(false);
             // 6c: the Adhoc twin follows the name while the shared-areas switch is on (off stops the name sync).
-            if (await SharedAreasSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false))
+            if (sharedAreasOn)
             {
                 await AdhocTwins.RenameAsync(db, area.Id, name, ct).ConfigureAwait(false);
             }
 
             return true;
         }, ct).ConfigureAwait(false);
+        if (renamedTank is { } tank && tanks is not null)
+        {
+            await tanks.RenameTankAsync(tank, name, ct).ConfigureAwait(false);
+        }
+
         return new OperationResult(true);
     }
 
@@ -474,7 +502,7 @@ public sealed class SharedLocationService(
         var parentModules = area.ParentId is { } parentId
             ? await LiveModulesAsync(propertyId, parentId, ct).ConfigureAwait(false)
             : null;
-        var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
+        var available = await WriteAvailableAsync(propertyId, ct, tankTasks: true).ConfigureAwait(false);
         RequireAllowed(wanted, AllowedModules(available, parentModules, own));
 
         var removing = own.Except(wanted).ToList();
@@ -500,7 +528,20 @@ public sealed class SharedLocationService(
             }
         }
 
-        await AddModulesAsync(area.Id, wanted.Except(own).ToList(), ct).ConfigureAwait(false);
+        var adding = wanted.Except(own).ToList();
+        if (adding.Contains(LocationModule.TankTasks)
+            && (area.ParentId is not null || area.Kind != PropertyLocationKind.Outdoor))
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.TankAreaNotOutdoor);
+        }
+
+        await AddModulesAsync(area.Id, adding, ct).ConfigureAwait(false);
+        // 6c: ticking Tankopgaver on an area with no tank makes the tank (today's create path) and links it.
+        if (adding.Contains(LocationModule.TankTasks) && tanks is not null
+            && await TankAreas.RuleOfAsync(db, area.Id, ct).ConfigureAwait(false) is null)
+        {
+            await tanks.CreateTankAsync(area, ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -516,6 +557,7 @@ public sealed class SharedLocationService(
         // twin, refuse the delete.
         await RequireNoChemicalsAsync(subtree, ct).ConfigureAwait(false);
         await RequireNoAdhocTasksAsync(subtree, ct).ConfigureAwait(false);
+        await RequireNoTanksAsync(subtree, ct).ConfigureAwait(false);
         var withLiveControls = await LiveLinks(subtree)
             .Select(x => x.PropertyLocationId!.Value).Distinct()
             .ToListAsync(ct).ConfigureAwait(false);
@@ -557,6 +599,7 @@ public sealed class SharedLocationService(
 
             await RequireNoChemicalsAsync(now, ct).ConfigureAwait(false);
             await RequireNoAdhocTasksAsync(now, ct).ConfigureAwait(false);
+            await RequireNoTanksAsync(now, ct).ConfigureAwait(false);
             await tailBite.PrepareDeleteAsync(propertyId, now, ct).ConfigureAwait(false);
             await chemicals.PrepareDeleteAsync(now, CallerUserId, ct).ConfigureAwait(false);
             await AdhocTwins.RemoveAsync(db, now, ct).ConfigureAwait(false);
@@ -715,7 +758,8 @@ public sealed class SharedLocationService(
     /// <summary>
     /// Unticking is refused while an area below keeps the module (closed upward; Kemi is exempt), and while the module
     /// still points at the area: Compliance by a control that is not closed, Halebid by a rule, open outbreak, pig count
-    /// or registration, Kemi by an open placement, Adhoc by a task (open, done or archived) on the area's twin.
+    /// or registration, Kemi by an open placement, Adhoc by a task (open, done or archived) on the area's twin, Tankopgaver
+    /// by a live tank linked to the area.
     /// </summary>
     private async Task RequireUntickableAsync(int propertyId, int areaId, IReadOnlyCollection<LocationModule> removing,
         CancellationToken ct)
@@ -734,7 +778,9 @@ public sealed class SharedLocationService(
             || (removing.Contains(LocationModule.Chemicals)
                 && await chemicals.InUseAsync([areaId], ct).ConfigureAwait(false))
             || (removing.Contains(LocationModule.Adhoc)
-                && await AdhocTwins.HaveTasksAsync(db, [areaId], ct).ConfigureAwait(false)))
+                && await AdhocTwins.HaveTasksAsync(db, [areaId], ct).ConfigureAwait(false))
+            || (removing.Contains(LocationModule.TankTasks)
+                && await TankAreas.HaveRulesAsync(db, [areaId], ct).ConfigureAwait(false)))
         {
             throw ComplianceRequestException.Conflict(SharedLocationErrors.ModuleInUse);
         }
@@ -827,18 +873,29 @@ public sealed class SharedLocationService(
         }
     }
 
+    /// <summary>A delete is refused while a live tank is linked to one of the areas: the tank is deleted in its screen.</summary>
+    private async Task RequireNoTanksAsync(IReadOnlyCollection<int> areaIds, CancellationToken ct)
+    {
+        if (await TankAreas.HaveRulesAsync(db, areaIds, ct).ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.Conflict(SharedLocationErrors.LiveTank);
+        }
+    }
+
     private Task<bool> HasTailBiteAsync(int propertyId, CancellationToken ct) =>
         db.TailBiteProperties.AnyAsync(x => x.PropertyId == propertyId, ct);
 
     /// <summary>
     /// What a write may tick. With the shared-areas switch on (6c) that includes Adhoc, whose tick makes the area's
-    /// twin (<see cref="AdhocTwins"/>).
+    /// twin (<see cref="AdhocTwins"/>), and, for "set modules" alone (<paramref name="tankTasks"/>), Tankopgaver, whose
+    /// tick makes the tank through the tank screen's create path. A create never ticks Tankopgaver.
     /// </summary>
-    private async Task<IReadOnlyList<LocationModule>> WriteAvailableAsync(int propertyId, CancellationToken ct)
+    private async Task<IReadOnlyList<LocationModule>> WriteAvailableAsync(int propertyId, CancellationToken ct,
+        bool tankTasks = false)
     {
         var modules = AvailableModules(await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false),
             await SharedAreasSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false), chemicalsOn: true);
-        return modules.Where(m => m != LocationModule.TankTasks).ToList();
+        return tankTasks && tanks is not null ? modules : modules.Where(m => m != LocationModule.TankTasks).ToList();
     }
 
     /// <summary>The property of a live area, closed or not (the root aside), or 404.</summary>

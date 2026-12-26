@@ -17,6 +17,8 @@ internal static class SharedAreasRegistrations
         services.TryAddTransient<IChemicalAreaGuard, ChemicalAreaGuard>();
         services.AddTransient<SharedLocationService>();
         services.AddTransient<ISharedAreasSwitchStep, AdhocSwitchStep>();
+        services.AddTransient<ISharedAreasSwitchStep, TankSwitchStep>();
+        services.AddTransient<ITankSharedAreaTasks, TankSharedAreaTasks>();
         services.AddTransient<SharedAreasSwitchService>();
     }
 }

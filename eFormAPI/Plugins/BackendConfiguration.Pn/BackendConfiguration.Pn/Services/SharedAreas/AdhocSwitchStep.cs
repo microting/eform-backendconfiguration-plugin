@@ -75,9 +75,7 @@ public sealed class AdhocSwitchStep(BackendConfigurationPnDbContext db) : IShare
             .Where(a => a.PropertyId == propertyId && a.WorkflowState != Removed && !linkedTwins.Contains(a.Id))
             .OrderBy(a => a.Id)
             .ToListAsync(ct).ConfigureAwait(false);
-        var topLevel = await db.PropertyLocations.AsNoTracking()
-            .Where(x => x.PropertyId == propertyId && x.ParentId == null && x.WorkflowState != Removed
-                        && x.Kind != PropertyLocationKind.PropertyRoot)
+        var topLevel = await SharedAreaStore.TopLevel(db, propertyId).AsNoTracking()
             .ToListAsync(ct).ConfigureAwait(false);
         var takenNames = topLevel.Select(x => x.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -94,12 +92,7 @@ public sealed class AdhocSwitchStep(BackendConfigurationPnDbContext db) : IShare
                 continue;
             }
 
-            var free = name;
-            for (var n = 2; takenNames.Contains(free); n++)
-            {
-                free = $"{name} ({n})";
-            }
-
+            var free = SharedAreaStore.FreeName(takenNames, name);
             takenNames.Add(free);
             plan.Add((adhocArea, null, free));
         }
