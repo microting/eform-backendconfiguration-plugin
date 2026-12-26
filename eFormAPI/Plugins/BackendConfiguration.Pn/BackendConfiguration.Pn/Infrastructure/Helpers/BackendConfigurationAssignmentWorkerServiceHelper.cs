@@ -753,7 +753,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                     {
                         if (!documentIds.Contains(document.DocumentId))
                         {
-                            documentIds.Add(document.Id);
+                            documentIds.Add(document.DocumentId);
                         }
                     }
                     propertyWorkers.Add(propertyAssignment);
