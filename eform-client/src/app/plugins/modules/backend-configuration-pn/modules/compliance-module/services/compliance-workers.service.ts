@@ -7,6 +7,8 @@ import {
   WorkerBulkLanguageModel,
   WorkerBulkPropertiesModel,
   WorkerBulkResultModel,
+  WorkerImportPreviewModel,
+  WorkerImportResultModel,
   WorkerListModel,
   WorkerListRequest,
   WorkerPhotoModel,
@@ -95,6 +97,21 @@ export class ComplianceWorkersService {
   /** The photo's bytes, read with the admin's token (there is no public address, X3). */
   photo(siteId: number): Observable<Blob> {
     return this.apiBaseService.getBlobData(this.photoUrl(siteId));
+  }
+
+  /** N6 "Tjek rækker": every row of the file with its status. Writes nothing. */
+  importDryRun(file: File): Observable<OperationDataResult<WorkerImportPreviewModel>> {
+    return this.apiBaseService.postFormData(`${ComplianceWorkersMethods.Workers}/import/dry-run`, {file});
+  }
+
+  /** N6 "Importér ‹n› medarbejdere": the same file again; every row still Klar is created through Opret. */
+  importCommit(file: File): Observable<OperationDataResult<WorkerImportResultModel>> {
+    return this.apiBaseService.postFormData(`${ComplianceWorkersMethods.Workers}/import/commit`, {file});
+  }
+
+  /** N6 "Hent skabelon (XLSX / CSV)". */
+  importTemplate(format: 'xlsx' | 'csv'): Observable<Blob> {
+    return this.apiBaseService.getBlobData(`${ComplianceWorkersMethods.Workers}/import/template`, {format});
   }
 
   /** "Genansæt". */

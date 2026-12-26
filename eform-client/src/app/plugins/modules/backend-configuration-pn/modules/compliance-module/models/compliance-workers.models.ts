@@ -319,3 +319,82 @@ export interface WorkerBulkResultModel {
 export function namesPreview(names: string[], shown = 10): {names: string; more: number} {
   return {names: names.slice(0, shown).join(', '), more: Math.max(0, names.length - shown)};
 }
+
+/** N6 "Importér medarbejdere": a row's status (Klar / Fejl / Findes allerede). */
+export type WorkerImportStatus = 'ok' | 'error' | 'exists';
+
+export interface WorkerImportIssueModel {
+  /** An Opret refusal key (ComplianceWorker…) or an import code (GroupNotFound, …). */
+  code: string;
+  kind: 'error' | 'warning';
+  /** Already localised by the server. */
+  message: string;
+  /** The name the issue is about (the unknown group, role, property, …). */
+  value?: string | null;
+}
+
+export interface WorkerImportRowModel {
+  rowNumber: number;
+  status: WorkerImportStatus;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  employeeNo: string;
+  hireDate?: string | null;
+  roleName?: string | null;
+  groups: string[];
+  properties: string[];
+  languageCode: string;
+  referencePeriodMonths?: number | null;
+  issues: WorkerImportIssueModel[];
+}
+
+/** N6 "Tjek rækker": every row of the file. Nothing is written. */
+export interface WorkerImportPreviewModel {
+  fileName: string;
+  rows: WorkerImportRowModel[];
+}
+
+export type WorkerImportOutcome = 'imported' | 'skipped' | 'failed' | 'partial';
+
+export interface WorkerImportRowResultModel {
+  rowNumber: number;
+  name: string;
+  outcome: WorkerImportOutcome;
+  siteId?: number | null;
+  message?: string | null;
+}
+
+/** N6 "Færdig": what the commit did with every row. */
+export interface WorkerImportResultModel {
+  importedCount: number;
+  results: WorkerImportRowResultModel[];
+}
+
+/** The issue code of a group name the file has and the tenant does not ("Opret ‹gruppe›"). */
+export const IMPORT_GROUP_NOT_FOUND = 'GroupNotFound';
+
+/** "n klar", "n med fejl", "n findes allerede". */
+export function importCounts(rows: WorkerImportRowModel[]): Record<WorkerImportStatus, number> {
+  const counts: Record<WorkerImportStatus, number> = {ok: 0, error: 0, exists: 0};
+  for (const row of rows) {
+    counts[row.status]++;
+  }
+  return counts;
+}
+
+/** "Medarbejdergrupper, der ikke findes": each unknown name once, in the file's order, ignoring case. */
+export function importUnknownGroups(rows: WorkerImportRowModel[]): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const issue of rows.flatMap(r => r.issues)) {
+    const name = issue.code === IMPORT_GROUP_NOT_FOUND ? issue.value?.trim() : null;
+    const key = name?.toLocaleLowerCase();
+    if (name && key && !seen.has(key)) {
+      seen.add(key);
+      names.push(name);
+    }
+  }
+  return names;
+}

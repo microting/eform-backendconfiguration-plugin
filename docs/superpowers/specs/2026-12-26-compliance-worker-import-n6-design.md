@@ -48,7 +48,7 @@ and an unknown column is ignored (Skallen "Regler for nem import"). There is no 
 | 8 | Medarbejdergruppe | no (M8) | group names, `;` between them | warning |
 | 9 | Sprog | no | an active language code; `da`, `en`, `uk` | da |
 | 10 | Ejendomme | yes (Opret) | property names, `;` between them | Fejl |
-| 11 | Timeregistrering | no | Ja, Nej | see open question 1 |
+| 11 | Timeregistrering | no | Ja, Nej | Nej (Ja switches it on after Opret, open question 1: B) |
 | 12 | 48 t-periode | no | 4 or 12 | none |
 
 Where Skallen's copy differs:
@@ -72,12 +72,20 @@ rows of trimmed strings, numbered as in the spreadsheet (row 2 is the first work
 - **XLSX.** `DocumentFormat.OpenXml` (already a dependency): the first sheet, shared and inline strings, numbers as
   invariant text, and a number cell in the Ansættelsesdato column as an Excel date serial. `.xls` and any other file are
   refused with the same text.
-- Rows whose cells are all empty are skipped. At most 200 worker rows and 2 MB per file (a 2 MB XLSX expands in memory;
-  the call is admin only, so that is accepted) *(my call: each Opret call is
+- Rows whose cells are all empty are skipped. At most 200 worker rows and 2 MB per file *(my call: each Opret call is
   several SDK round trips, and the commit is one HTTP request)*; more is refused with "Filen har mere end 200
   medarbejdere. Del den op."
 - A missing required column (Fornavn, Efternavn, Mobilnummer, Ansættelsesdato, Ejendomme) refuses the file: "Filen
   mangler kolonnen ‹navne› i række 1."
+- **Memory limits (security review).** An admin uploads the file, but a crafted file must not exhaust the server's
+  memory:
+  - rows are kept by row number and cells by column index, and gaps are never padded. A row number above 1,048,576 or a
+    column past XFD (index 16,383) makes the file unreadable. The column index is computed with an early exit, so it
+    cannot overflow;
+  - the 200-row cap counts rows with text while reading, and reading stops at row 201;
+  - before an XLSX is opened, the ZIP's declared uncompressed sizes are summed, and over 50 MB the file is "too large".
+    It is opened with `MaxCharactersInPart` 20,000,000, and the sheet is streamed with `OpenXmlPartReader`, so a part
+    over that is unreadable before it is loaded.
 
 ### Row check
 
@@ -102,7 +110,6 @@ active workers, and the rows above it in the file.
 | `PropertyNotFound` | error | Ejendom "‹x›" findes ikke |
 | `PropertyAmbiguous` | error | Der er flere ejendomme, der hedder "‹x›" *(my call)* |
 | `TimeRegistrationInvalid` | error | Timeregistrering skal være Ja eller Nej |
-| `TimeRegistrationNotSet` | warning (open question 1) | Timeregistrering slås ikke til ved import. Slå den til under Medarbejdere |
 | `ReferencePeriodInvalid` | error | 48 t-periode skal være 4 eller 12 |
 | `PhoneTwiceInFile` | error | Samme mobilnummer står to gange i filen |
 
@@ -175,11 +182,17 @@ so a server-side cache would save nothing, and there is no expiry or replica aff
    `ComplianceWorkersService.CreateAsync`. The loop runs with `CancellationToken.None`, so a closed browser does not
    stop it between the SDK site and the profile. A refusal (a failure result, or a `ComplianceRequestException`) is
    recorded as `failed` with its localised message and the next row goes on.
-3. **Partly created.** `CreateAsync` keeps the SDK worker when the property assignment fails after it (R9: "a failure
+3. **Timeregistrering = Ja** (open question 1: B). After a successful Opret, time registration is switched on through the
+   old page's save path: the worker's current model with `TimeRegistrationEnabled = true` goes through
+   `UpdateDeviceUser`, exactly as the old page does, so the worker also gets its TimePlanning site. Nej or an empty cell
+   leaves it off. If that save fails, the worker stays created and nothing is rolled back: the row is answered
+   `partial` with "Medarbejderen er oprettet, men timeregistrering kunne ikke slås til. Slå den til under
+   Medarbejdere." and the save's reason, and step 3 lists it.
+4. **Partly created.** `CreateAsync` keeps the SDK worker when the property assignment fails after it (R9: "a failure
    after the SDK site exists keeps the worker"). When a failed row's number now belongs to a live worker, the row is
    answered `partial`: "Medarbejderen er oprettet, men uden ejendomme. Ret den under Redigér." A re-import would show it
    as Findes allerede, so the message says where to finish it.
-4. Cost: each row is one Opret, that is one SDK site, worker and unit, a login, the property assignment with its
+5. Cost: each row is one Opret (plus one `UpdateDeviceUser` for a Ja row), that is one SDK site, worker and unit, a login, the property assignment with its
    document and work-order deploys, and the profile; seconds per row. 200 rows can take minutes; the dialog shows
    "Importerer ‹n› medarbejdere …" while it waits.
 
@@ -225,6 +238,12 @@ unless the drop zone needs one, and then the existing upload styles in `eform-an
 
 No existing test file is edited.
 
+- **Unit (C#, new `WorkerImportParserLimitsTests`).** A row number far away but within Excel's limit is read at its
+  number; a RowIndex of 1,048,577 and of 4,000,000,000 is unreadable; a cell in XFD is read, and XFE and a very long
+  reference are unreadable; 201 rows far apart are refused while reading; a ZIP entry that unzips past 50 MB is too
+  large; a sheet part past 20,000,000 characters is unreadable.
+- **Integration (CI), new `ComplianceWorkerImportTimeRegistrationTests`.** A Ja row ends with time registration on and
+  a TimePlanning site; a Nej row ends with it off and no TimePlanning site.
 - **Unit (C#, new `WorkerImportParserTests`, `WorkerImportRulesTests`).** CSV with `;` and `,`, quotes, BOM, empty
   rows, header order and case, a missing required column, more than 200 rows; XLSX built in the test with shared
   strings, a date cell and a text date; every issue code of the table; the status order (exists wins, then error,
@@ -262,11 +281,13 @@ Nothing (see the hard rule).
 
 ## Open questions to René (the recommendation is what is built)
 
+René's answers (2026-12-26): **1 = B**, **2 = A**, **3 = A**. The options are kept below for the record.
+
 1. **Timeregistrering.** R9's Opret creates every worker with time registration off and the new view has no field
-   for it; Skallen's column defaults to Ja.
+   for it; Skallen's column defaults to Ja. **Answered B**: built as in "Commit", step 3.
    - A: read and check the column, but create every worker with time registration off, as Opret; a row with Ja gets
      the warning "Timeregistrering slås ikke til ved import. Slå den til under Medarbejdere." Commit stays exactly N
-     Opret calls. *(Recommended.)*
+     Opret calls. *(Recommended before the answer.)*
    - B: honour Ja with an `UpdateDeviceUser` after the Opret call (the old page's save). Imported workers get time
      registration and a TimePlanning site; this is a save path Opret does not have.
    - C: drop the column (11 columns).

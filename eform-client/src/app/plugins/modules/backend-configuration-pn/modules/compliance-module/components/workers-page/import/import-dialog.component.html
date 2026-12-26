@@ -1,0 +1,199 @@
+<h3 mat-dialog-title id="complianceWorkerImportTitle">{{ 'Compliance import: Import workers' | translate }}</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceWorkerImportDialog" [attr.data-step]="step">
+    <div class="d-flex flex-wrap gap-12" role="list" id="complianceWorkerImportSteps">
+      @for (s of steps; track s.step) {
+        <span role="listitem" class="badge complianceWorkerImportStep" [attr.data-step]="s.step"
+              [class.badge-success]="isDone(s.step)" [class.badge-neutral]="!isDone(s.step)"
+              [attr.aria-current]="s.step === step ? 'step' : null">
+          @if (s.step === step) { <b>{{ s.key | translate }}</b> } @else { {{ s.key | translate }} }
+        </span>
+      }
+    </div>
+
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceWorkerImportError">{{ error | translate }}</div>
+    }
+
+    @switch (step) {
+      @case ('file') {
+        <p class="body-text mb-0">
+          <b>{{ 'Compliance import: Import workers' | translate }}</b>
+          {{ 'Compliance import: creates many workers at once from a CSV or XLSX file with the same fields as Create worker. Workers whose mobile number already exists are skipped.' | translate }}
+        </p>
+        <div class="alert alert--info d-flex flex-column align-items-center gap-12" id="complianceWorkerImportDrop"
+             [class.alert--success]="dragging" (dragover)="onDragOver($event)" (dragleave)="dragging = false"
+             (drop)="onDrop($event)">
+          <span class="body-text">{{ 'Compliance import: Drag a CSV or XLSX file here' | translate }}</span>
+          <span class="helper-text">{{ 'Compliance import: or' | translate }}</span>
+          <label class="btn-primary" for="complianceWorkerImportFile" [class.disabled]="busy">
+            {{ 'Compliance import: Choose file' | translate }}
+          </label>
+          <input type="file" id="complianceWorkerImportFile" accept=".csv,.xlsx" hidden [disabled]="busy"
+                 (change)="onFileInput($event)">
+          @if (busy) {
+            <span class="helper-text" id="complianceWorkerImportChecking">{{ 'Compliance import: Checking the rows …' | translate }}</span>
+          }
+        </div>
+        <div class="d-flex flex-wrap gap-12">
+          <button type="button" class="btn-cancel" id="complianceWorkerImportTemplate-xlsx" (click)="downloadTemplate('xlsx')">
+            {{ 'Compliance import: Download template (XLSX)' | translate }}
+          </button>
+          <button type="button" class="btn-cancel" id="complianceWorkerImportTemplate-csv" (click)="downloadTemplate('csv')">
+            {{ 'Compliance import: Download template (CSV)' | translate }}
+          </button>
+        </div>
+        <details id="complianceWorkerImportGuide">
+          <summary class="body-text"><b>{{ 'Compliance import: What the file must look like' | translate }}</b></summary>
+          <p class="helper-text">{{ 'Compliance import: Twelve columns. Row 1 is the headers; the order does not matter.' | translate }}</p>
+          <div class="table-scroll">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>{{ 'Compliance import: Column' | translate }}</th>
+                  <th>{{ 'Compliance import: Required' | translate }}</th>
+                  <th>{{ 'Compliance import: Valid values' | translate }}</th>
+                  <th>{{ 'Compliance import: If empty' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (column of columns; track column.header) {
+                  <tr>
+                    <td>{{ column.header }}</td>
+                    <td>{{ (column.required ? 'Yes' : 'No') | translate }}</td>
+                    <td>{{ column.values | translate }}</td>
+                    <td>{{ column.empty | translate }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <ul class="helper-text">
+            <li>{{ 'Compliance import: One worker per row. Empty rows are skipped.' | translate }}</li>
+            <li>{{ 'Compliance import: Danish mobile numbers with or without +45. Foreign ones with + and the country code. Spaces are removed.' | translate }}</li>
+            <li>{{ 'Compliance import: The mobile number is the key: if it exists, the row is skipped.' | translate }}</li>
+            <li>{{ 'Compliance import: Several groups or properties in one cell are separated by a semicolon (;). A property is named as it is under Properties.' | translate }}</li>
+            <li>{{ 'Compliance import: A worker without a group gets a warning and is imported anyway.' | translate }}</li>
+            <li>{{ 'Compliance import: Save CSV as UTF-8 with semicolon (;) as separator.' | translate }}</li>
+            <li>{{ 'Compliance import: Rows with errors are not imported. You see them before you import.' | translate }}</li>
+          </ul>
+        </details>
+      }
+      @case ('check') {
+        <div class="d-flex flex-wrap align-items-center gap-12" id="complianceWorkerImportCounts"
+             [attr.data-ok]="counts.ok" [attr.data-error]="counts.error" [attr.data-exists]="counts.exists">
+          <span class="body-text">
+            {{ 'Compliance import: File: {{name}} · {{count}} rows' | translate: {name: preview?.fileName, count: rows.length} }}
+          </span>
+          <span class="badge badge-success">{{ 'Compliance import: {{count}} ready' | translate: {count: counts.ok} }}</span>
+          @if (counts.error) {
+            <span class="badge badge-error">{{ 'Compliance import: {{count}} with errors' | translate: {count: counts.error} }}</span>
+          }
+          @if (counts.exists) {
+            <span class="badge badge-warning">{{ 'Compliance import: {{count}} already exist' | translate: {count: counts.exists} }}</span>
+          }
+        </div>
+        @if (unknownGroups.length) {
+          <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" id="complianceWorkerImportUnknownGroups">
+            <b>{{ 'Compliance import: Worker groups that do not exist:' | translate }}</b>
+            @for (group of unknownGroups; track group) {
+              <button type="button" class="btn-cancel complianceWorkerImportCreateGroup" [attr.data-group]="group"
+                      [disabled]="!!creatingGroup || busy" (click)="createGroup(group)">
+                + {{ 'Compliance import: Create {{name}}' | translate: {name: group} }}
+              </button>
+            }
+            <span class="helper-text">{{ 'Compliance import: When the group is created, the rows are checked again.' | translate }}</span>
+          </div>
+        }
+        <div class="table-scroll">
+          <table class="table" id="complianceWorkerImportRows">
+            <thead>
+              <tr>
+                <th>{{ 'Compliance import: Row' | translate }}</th>
+                <th>{{ 'Status' | translate }}</th>
+                <th>{{ 'Compliance workers: Name' | translate }}</th>
+                <th>{{ 'Compliance import: Mobile' | translate }}</th>
+                <th>{{ 'Compliance import: Employee no.' | translate }}</th>
+                <th>{{ 'Compliance workers: Hired' | translate }}</th>
+                <th>{{ 'Compliance workers: Role' | translate }}</th>
+                <th>{{ 'Compliance workers: Group' | translate }}</th>
+                <th>{{ 'Compliance workers: Properties' | translate }}</th>
+                <th>{{ 'Compliance workers: Language' | translate }}</th>
+                <th>{{ 'Compliance workers: 48 h' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows; track row.rowNumber) {
+                <tr class="complianceWorkerImportRow" [attr.data-row]="row.rowNumber" [attr.data-status]="row.status">
+                  <td>{{ row.rowNumber }}</td>
+                  <td>
+                    <span [class]="'badge complianceWorkerImportStatus ' + chip(row.status).css">
+                      {{ chip(row.status).key | translate }}
+                    </span>
+                    @for (issue of row.issues; track $index) {
+                      <div class="helper-text complianceWorkerImportIssue" [attr.data-code]="issue.code"
+                           [attr.data-kind]="issue.kind">{{ issue.message }}</div>
+                    }
+                  </td>
+                  <td>
+                    <div><b>{{ row.firstName }} {{ row.lastName }}</b></div>
+                    @if (row.email) { <div class="helper-text">{{ row.email }}</div> }
+                  </td>
+                  <td>{{ row.phone }}</td>
+                  <td>{{ row.employeeNo || '–' }}</td>
+                  <td>{{ day(row.hireDate) }}</td>
+                  <td>{{ row.roleName || '–' }}</td>
+                  <td>
+                    @for (group of row.groups; track group) { <div>{{ group }}</div> } @empty { – }
+                  </td>
+                  <td>
+                    @for (property of row.properties; track property) { <div>{{ property }}</div> } @empty { – }
+                  </td>
+                  <td>{{ row.languageCode }}</td>
+                  <td>{{ period(row.referencePeriodMonths) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="helper-text mb-0">{{ 'Compliance import: Rows with errors and rows that already exist are not imported.' | translate }}</p>
+        @if (busy) {
+          <span class="helper-text" id="complianceWorkerImportBusy">{{ 'Compliance import: Importing {{count}} workers …' | translate: {count: counts.ok} }}</span>
+        }
+      }
+      @default {
+        <p class="body-text mb-0" id="complianceWorkerImportDone">
+          <b>{{ 'Compliance import: {{count}} workers have been imported.' | translate: {count: result?.importedCount ?? 0} }}</b>
+          {{ 'Compliance import: They are marked in green in the list.' | translate }}
+        </p>
+        @if (failures.length) {
+          <div class="alert alert--error" role="alert" id="complianceWorkerImportFailures">
+            <ul class="mb-0">
+              @for (failure of failures; track failure.rowNumber) {
+                <li>{{ 'Compliance import: Row {{row}}' | translate: {row: failure.rowNumber} }} · {{ failure.name }}: {{ failure.message }}</li>
+              }
+            </ul>
+          </div>
+        }
+      }
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  @switch (step) {
+    @case ('file') {
+      <button type="button" class="btn-cancel" id="complianceWorkerImportCancelBtn" (click)="close()">{{ 'Cancel' | translate }}</button>
+    }
+    @case ('check') {
+      <button type="button" class="btn-cancel" id="complianceWorkerImportAnotherBtn" [disabled]="busy" (click)="chooseAnother()">
+        {{ 'Compliance import: Choose another file' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="complianceWorkerImportCommit" [disabled]="busy || !counts.ok" (click)="commit()">
+        {{ 'Compliance import: Import {{count}} workers' | translate: {count: counts.ok} }}
+      </button>
+    }
+    @default {
+      <button type="button" class="btn-primary" id="complianceWorkerImportCloseBtn" (click)="close()">{{ 'Close' | translate }}</button>
+    }
+  }
+</div>
