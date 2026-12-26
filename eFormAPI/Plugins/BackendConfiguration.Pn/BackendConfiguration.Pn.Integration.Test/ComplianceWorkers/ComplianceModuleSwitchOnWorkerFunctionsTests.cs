@@ -238,6 +238,53 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
     }
 
     /// <summary>
+    /// The real assignment service behind a forwarder that can run a step (a save on the old page) before or after
+    /// UpdateDeviceUser, or after Update.
+    /// </summary>
+    private IBackendConfigurationAssignmentWorkerService Forwarder(Func<DeviceUserModel, Task>? beforeUpdateDeviceUser = null,
+        Func<PropertyAssignWorkersModel, Task>? afterUpdate = null, Func<DeviceUserModel, Task>? afterUpdateDeviceUser = null)
+    {
+        var real = AdminService();
+        var workers = Substitute.For<IBackendConfigurationAssignmentWorkerService>();
+        workers.IndexDeviceUser(Arg.Any<PropertyWorkersFiltrationModel>())
+            .Returns(ci => real.IndexDeviceUser(ci.Arg<PropertyWorkersFiltrationModel>()));
+        workers.Update(Arg.Any<PropertyAssignWorkersModel>()).Returns(async ci =>
+        {
+            var model = ci.Arg<PropertyAssignWorkersModel>();
+            var updated = await real.Update(model);
+            if (afterUpdate != null)
+            {
+                await afterUpdate(model);
+            }
+
+            return updated;
+        });
+        workers.UpdateDeviceUser(Arg.Any<DeviceUserModel>()).Returns(async ci =>
+        {
+            var model = ci.Arg<DeviceUserModel>();
+            if (beforeUpdateDeviceUser != null)
+            {
+                await beforeUpdateDeviceUser(model);
+            }
+
+            var updated = await real.UpdateDeviceUser(model);
+            if (afterUpdateDeviceUser != null)
+            {
+                await afterUpdateDeviceUser(model);
+            }
+
+            return updated;
+        });
+        return workers;
+    }
+
+    private async Task ResignAsync(Worker worker)
+    {
+        var resigned = await UpdateAsync(worker, Admin, resigned: true);
+        Assert.That(resigned.Success, Is.True, resigned.Message);
+    }
+
+    /// <summary>
     /// The security finding: the apply must not send back a worker model read before another save. B is resigned on
     /// the old page while A's Arkiv is written; B is then read again, is no longer active, and is not written.
     /// </summary>
@@ -247,21 +294,12 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
         var a = await WorkerOnPropertyAsync();
         var b = await WorkerOnPropertyAsync();
         Assert.That(a.SiteId, Is.LessThan(b.SiteId), "the apply goes in site id order");
-        var real = AdminService();
-        var workers = Substitute.For<IBackendConfigurationAssignmentWorkerService>();
-        workers.IndexDeviceUser(Arg.Any<PropertyWorkersFiltrationModel>())
-            .Returns(ci => real.IndexDeviceUser(ci.Arg<PropertyWorkersFiltrationModel>()));
-        workers.Update(Arg.Any<PropertyAssignWorkersModel>()).Returns(ci => real.Update(ci.Arg<PropertyAssignWorkersModel>()));
-        workers.UpdateDeviceUser(Arg.Any<DeviceUserModel>()).Returns(async ci =>
+        var workers = Forwarder(beforeUpdateDeviceUser: async model =>
         {
-            var model = ci.Arg<DeviceUserModel>();
             if (model.SiteId == a.SiteId)
             {
-                var resigned = await UpdateAsync(b, Admin, resigned: true);
-                Assert.That(resigned.Success, Is.True, resigned.Message);
+                await ResignAsync(b);
             }
-
-            return await real.UpdateDeviceUser(model);
         });
 
         var result = await Sut(workers).ApplyAsync(new WorkerFunctionsApplyModel
@@ -276,6 +314,76 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
                 Is.EqualTo(new[] { (b.SiteId, ComplianceWorkerErrors.NotFound) }));
             Assert.That(result.Model.Applied, Is.EqualTo(1));
             Assert.That((await ListAsync()).Any(x => x.SiteId == b.SiteId), Is.False, "B stays resigned");
+        });
+    }
+
+    /// <summary>
+    /// The second finding: within one worker the Adhoc write (the assignment Update) runs before the Arkiv save. A
+    /// resign on the old page between the two must not be undone: the Arkiv save reads the worker again and refuses.
+    /// </summary>
+    [Test]
+    public async Task AResignBetweenTheAdhocAndTheArkivWrite_IsNotUndone()
+    {
+        var worker = await WorkerOnPropertyAsync();
+        var workers = Forwarder(afterUpdate: async model =>
+        {
+            if (model.SiteId == worker.SiteId)
+            {
+                await ResignAsync(worker);
+            }
+        });
+
+        var result = await Sut(workers).ApplyAsync(new WorkerFunctionsApplyModel
+        {
+            Changes = [Change(worker, WorkerFunctionNames.Adhoc, true), Change(worker, WorkerFunctionNames.Archive, true)]
+        });
+
+        Assert.That(result.Success, Is.True, result.Message);
+        _ = workers.DidNotReceive().UpdateDeviceUser(Arg.Any<DeviceUserModel>());
+        Assert.Multiple(async () =>
+        {
+            Assert.That(result.Model.Refused.Select(x => (x.Fn, x.Reason)), Is.EquivalentTo(new[]
+            {
+                (WorkerFunctionNames.Archive, ComplianceWorkerErrors.NotFound),
+                // Written, but the read-back no longer finds an active worker.
+                (WorkerFunctionNames.Adhoc, ComplianceWorkerErrors.FunctionsNotApplied)
+            }));
+            Assert.That((await ListAsync()).Any(x => x.SiteId == worker.SiteId), Is.False, "the worker stays resigned");
+        });
+    }
+
+    /// <summary>
+    /// The same in the other order: the Arkiv save runs first, the worker is resigned on the old page after it, and the
+    /// Adhoc write must not run the assignment Update (it would deploy the Adhoc eForms to a resigned worker).
+    /// </summary>
+    [Test]
+    public async Task AResignBetweenTheArkivAndTheAdhocWrite_RunsNoAdhocUpdate()
+    {
+        var worker = await WorkerOnPropertyAsync();
+        var workers = Forwarder(afterUpdateDeviceUser: async model =>
+        {
+            if (model.SiteId == worker.SiteId)
+            {
+                await ResignAsync(worker);
+            }
+        });
+
+        var result = await Sut(workers).ApplyAsync(new WorkerFunctionsApplyModel
+        {
+            Changes = [Change(worker, WorkerFunctionNames.Archive, true), Change(worker, WorkerFunctionNames.Adhoc, true)]
+        });
+
+        Assert.That(result.Success, Is.True, result.Message);
+        _ = workers.DidNotReceive().Update(Arg.Any<PropertyAssignWorkersModel>());
+        Assert.Multiple(async () =>
+        {
+            Assert.That(result.Model.Refused.Select(x => (x.Fn, x.Reason)), Is.EquivalentTo(new[]
+            {
+                (WorkerFunctionNames.Adhoc, ComplianceWorkerErrors.NotFound),
+                // Written, but the read-back no longer finds an active worker.
+                (WorkerFunctionNames.Archive, ComplianceWorkerErrors.FunctionsNotApplied)
+            }));
+            Assert.That((await ListAsync()).Any(x => x.SiteId == worker.SiteId), Is.False, "the worker stays resigned");
         });
     }
 }

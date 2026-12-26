@@ -194,6 +194,9 @@ A refused cell answers HTTP 200 inside the result, as in N3.
    not show keeps its value, as R13's bulk Tildel sprog does. It writes the "Kun arkiv" membership. It also does what
    every save of the worker does (site name, device resync, time registration settings written back unchanged).
    Its refusal refuses the cell.
+   Every write (Adhoc, Arkiv, Kemi) reads the worker again right before it, because another cell's write of the same
+   worker may run first and take a while: a worker no longer active then refuses the cell (`ComplianceWorkerNotFound`),
+   and the Adhoc and Arkiv saves are built from that fresh read.
 7. **Kemi**: for each of the worker's live properties, through `IChemicalInventoryService.SetWorkerPermissionsAsync`
    as `ChemicalCaller.Web(userId)`, the same call Kemi › Rettigheder makes.
    - The call replaces all six flags, so the stored row is read first. Tick: View and Register on, the other four

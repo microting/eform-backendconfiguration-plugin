@@ -120,8 +120,7 @@ public sealed class ComplianceWorkerFunctionsService(
         CancellationToken ct)
     {
         // The fresh read: a worker resigned or changed on the old page since the matrix was read is seen here.
-        var user = (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false))
-            .FirstOrDefault(x => x.SiteId == siteId);
+        var user = await ActiveWorkerOrNullAsync(siteId).ConfigureAwait(false);
         if (user == null)
         {
             cells.ForEach(x => Refuse(result, x, ComplianceWorkerErrors.NotFound));
@@ -145,11 +144,20 @@ public sealed class ComplianceWorkerFunctionsService(
                 continue;
             }
 
+            // Read again right before every write: another cell's write of this worker may have run first and taken a
+            // while, and a change on the old page meanwhile (a resign) must not be undone by a save built from an older read.
+            var current = await ActiveWorkerOrNullAsync(siteId).ConfigureAwait(false);
+            if (current == null)
+            {
+                Refuse(result, cell, ComplianceWorkerErrors.NotFound);
+                continue;
+            }
+
             var message = cell.Fn switch
             {
-                WorkerFunctionNames.Archive => await WriteArchiveAsync(user, cell.Value).ConfigureAwait(false),
-                WorkerFunctionNames.Adhoc => await WriteAdhocAsync(user, cell.Value).ConfigureAwait(false),
-                WorkerFunctionNames.Chemical => await WriteChemicalAsync(user, cell.Value, ct).ConfigureAwait(false),
+                WorkerFunctionNames.Archive => await WriteArchiveAsync(current, cell.Value).ConfigureAwait(false),
+                WorkerFunctionNames.Adhoc => await WriteAdhocAsync(current, cell.Value).ConfigureAwait(false),
+                WorkerFunctionNames.Chemical => await WriteChemicalAsync(siteId, cell.Value, ct).ConfigureAwait(false),
                 _ => throw new ArgumentOutOfRangeException(nameof(cells), cell.Fn, null)
             };
             if (message == null)
@@ -169,8 +177,7 @@ public sealed class ComplianceWorkerFunctionsService(
 
         // A safety net: a shared save can answer success and still skip a flag (UpdateDeviceUser skips its group work
         // when the login cannot be touched). Read the worker again and refuse what did not land.
-        var after = (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false))
-            .FirstOrDefault(x => x.SiteId == siteId);
+        var after = await ActiveWorkerOrNullAsync(siteId).ConfigureAwait(false);
         foreach (var cell in written)
         {
             if (after != null && Value(after, cell.Fn) == cell.Value)
@@ -185,13 +192,13 @@ public sealed class ComplianceWorkerFunctionsService(
     }
 
     /// <summary>
-    /// Arkiv: UpdateDeviceUser on the worker's own model, as IndexDeviceUser returned it, so every field the matrix does
+    /// Arkiv: UpdateDeviceUser on the worker's own model, as IndexDeviceUser returns it, so every field the matrix does
     /// not show keeps its value (as R13's bulk Tildel sprog does). The shared save's refusal message, or null.
     /// </summary>
-    private async Task<string?> WriteArchiveAsync(DeviceUserModel user, bool value)
+    private async Task<string?> WriteArchiveAsync(DeviceUserModel current, bool value)
     {
-        user.ArchiveEnabled = value;
-        var updated = await workers.UpdateDeviceUser(user).ConfigureAwait(false);
+        current.ArchiveEnabled = value;
+        var updated = await workers.UpdateDeviceUser(current).ConfigureAwait(false);
         return updated.Success ? null : updated.Message;
     }
 
@@ -200,35 +207,28 @@ public sealed class ComplianceWorkerFunctionsService(
     /// flag: it writes TaskManagementEnabled on every one of the worker's property rows and deploys or retracts the Adhoc
     /// eForms. The refusal message, or null.
     /// </summary>
-    private async Task<string?> WriteAdhocAsync(DeviceUserModel user, bool value)
+    private async Task<string?> WriteAdhocAsync(DeviceUserModel current, bool value)
     {
         var assigned = await workers.Update(new PropertyAssignWorkersModel
         {
-            SiteId = user.SiteId,
-            Assignments = user.PropertyIds.Distinct()
+            SiteId = current.SiteId,
+            Assignments = current.PropertyIds.Distinct()
                 .Select(id => new PropertyAssignmentWorkerModel { PropertyId = id, IsChecked = true }).ToList(),
-            TimeRegistrationEnabled = user.TimeRegistrationEnabled == true,
+            TimeRegistrationEnabled = current.TimeRegistrationEnabled == true,
             TaskManagementEnabled = value
         }).ConfigureAwait(false);
-        if (!assigned.Success)
-        {
-            return assigned.Message;
-        }
-
-        // A later Arkiv save of this worker in the same apply sends the model again: it must carry the new flag.
-        user.TaskManagementEnabled = value;
-        return null;
+        return assigned.Success ? null : assigned.Message;
     }
 
     /// <summary>
     /// Kemi on every live property of the worker, through Kemi › Rettigheder's call. A tick gives View and Register and
     /// keeps the other flags; an untick takes View and Register (option B). The failure's message, or null.
     /// </summary>
-    private async Task<string?> WriteChemicalAsync(DeviceUserModel user, bool value, CancellationToken ct)
+    private async Task<string?> WriteChemicalAsync(int siteId, bool value, CancellationToken ct)
     {
-        var propertyIds = await LivePropertyIds(user.SiteId).ToListAsync(ct).ConfigureAwait(false);
+        var propertyIds = await LivePropertyIds(siteId).ToListAsync(ct).ConfigureAwait(false);
         var stored = await db.ChemicalWorkerPermissions.AsNoTracking()
-            .Where(x => x.WorkerId == user.SiteId && x.WorkflowState != Removed && propertyIds.Contains(x.PropertyId))
+            .Where(x => x.WorkerId == siteId && x.WorkflowState != Removed && propertyIds.Contains(x.PropertyId))
             .ToDictionaryAsync(x => x.PropertyId, ct).ConfigureAwait(false);
         var caller = ChemicalCaller.Web(userService.UserId);
         foreach (var propertyId in propertyIds.Order())
@@ -239,7 +239,7 @@ public sealed class ComplianceWorkerFunctionsService(
             try
             {
                 await chemicals.SetWorkerPermissionsAsync(caller, propertyId,
-                        [new ChemicalSetWorkerPermissionCommand(user.SiteId, flags with { View = value, Register = value })])
+                        [new ChemicalSetWorkerPermissionCommand(siteId, flags with { View = value, Register = value })])
                     .ConfigureAwait(false);
             }
             catch (Exception e) when (e is ArgumentException or ChemicalPermissionDeniedException or ChemicalNotFoundException)
@@ -250,6 +250,10 @@ public sealed class ComplianceWorkerFunctionsService(
 
         return null;
     }
+
+    /// <summary>The active worker as the old page lists it, or null.</summary>
+    private async Task<DeviceUserModel?> ActiveWorkerOrNullAsync(int siteId) =>
+        (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false)).FirstOrDefault(x => x.SiteId == siteId);
 
     /// <summary>What the cell shows: the same app flags the old page's columns and Oversigt's "n af 6" read.</summary>
     private static bool Value(DeviceUserModel user, string fn) => fn switch
