@@ -1,5 +1,7 @@
 #nullable enable
-namespace BackendConfiguration.Pn.Integration.Test;
+// Part 3's namespace: these Kemi tests drive "Områder" (SharedLocationService), which reads and writes ControlSets and
+// ControlTaskLinks; NewTableGuard exempts exactly that namespace.
+namespace BackendConfiguration.Pn.Integration.Test.ControlSets;
 
 using BackendConfiguration.Pn.Grpc.Chemicals;
 using BackendConfiguration.Pn.Infrastructure.Models.Chemicals;
