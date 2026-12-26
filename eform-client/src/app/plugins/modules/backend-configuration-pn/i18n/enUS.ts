@@ -2435,5 +2435,6 @@ export const enUS= {
   'Compliance property card: CHR no.': 'CHR no.',
   'Compliance property card: CVR no.': 'CVR no.',
   'Compliance property card: Owner (organisation)': 'Owner (organisation)',
+  'Compliance property card: Edit master data': 'Edit master data',
   'Compliance property card: Could not load the property': 'Could not load the property',
 };

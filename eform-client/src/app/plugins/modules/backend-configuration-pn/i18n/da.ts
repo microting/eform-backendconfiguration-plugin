@@ -2333,5 +2333,6 @@ export const da = {
   'Compliance property card: CHR no.': 'CHR-nr.',
   'Compliance property card: CVR no.': 'CVR-nr.',
   'Compliance property card: Owner (organisation)': 'Ejer (organisation)',
+  'Compliance property card: Edit master data': 'Redigér stamdata',
   'Compliance property card: Could not load the property': 'Ejendommen kunne ikke hentes',
 };

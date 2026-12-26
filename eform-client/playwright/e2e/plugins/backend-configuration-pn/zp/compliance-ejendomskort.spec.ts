@@ -185,6 +185,14 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
     });
     await expect(page.locator('#compliancePropertyCardMasterChr')).toHaveText('54361', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'r6-05-ejendomskort-stamdata');
+
+    // "Redigér stamdata" is R7's dialog, opened on this property; cancelling it changes nothing.
+    await page.locator('#compliancePropertyCardEditBtn').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('mat-dialog-container #compliancePropertyStreet'), 'the dialog opens on the property')
+      .toHaveValue('Testvej 11, 7200 Grindsted', { timeout: UI_TIMEOUT });
+    await captureNewPage(page, 'r6-06-ejendomskort-rediger-stamdata');
+    await page.locator('mat-dialog-container #compliancePropertyCancelBtn').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('mat-dialog-container'), 'the dialog closes').toHaveCount(0, { timeout: UI_TIMEOUT });
   });
 });
 

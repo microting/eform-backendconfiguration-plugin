@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {MatDialog} from '@angular/material/dialog';
 import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {EMPTY, of, throwError} from 'rxjs';
@@ -15,6 +16,7 @@ import {CompliancePropertyCardService} from '../../services/compliance-property-
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {flattenLocations} from '../locations-tree/locations-tree.component';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePropertyDialogComponent} from '../properties-page/property-dialog/property-dialog.component';
 import {
   CompliancePropertyCardPageComponent,
   bulkModules,
@@ -80,6 +82,7 @@ describe('CompliancePropertyCardPageComponent', () => {
   let locations: Record<string, ReturnType<typeof vi.fn>>;
   let workers: {list: ReturnType<typeof vi.fn>};
   let router: {navigate: ReturnType<typeof vi.fn>};
+  let dialog: {open: ReturnType<typeof vi.fn>};
   let queryParams: Record<string, string>;
   let closed: PropertyCardClosedAreaModel[];
 
@@ -107,6 +110,7 @@ describe('CompliancePropertyCardPageComponent', () => {
         tags: [{id: 1, name: 'Miljøteam'}]},
     ]}}))};
     router = {navigate: vi.fn()};
+    dialog = {open: vi.fn(() => ({afterClosed: () => of({savedId: 11})}))};
     TestBed.configureTestingModule({
       imports: [CompliancePropertyCardPageComponent, TranslateModule.forRoot()],
       providers: [
@@ -118,6 +122,7 @@ describe('CompliancePropertyCardPageComponent', () => {
           ? of({success: true, message: '', model: structuredClone(TYPES)})
           : of({success: false, message: `unexpected GET ${url}`}))}},
         {provide: Router, useValue: router},
+        {provide: MatDialog, useValue: dialog},
         {provide: ActivatedRoute, useValue: {get snapshot() {
           return {paramMap: convertToParamMap({id: '11'}), queryParamMap: convertToParamMap(queryParams)};
         }}},
@@ -256,6 +261,27 @@ describe('CompliancePropertyCardPageComponent', () => {
       'Ingen områder endnu. Sæt dem op i Compliance (ny) › Ejendomme › Opsætning.');
     click(el, '#compliancePropertyCardBreadcrumbProperties');
     expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/properties`]);
+  });
+
+  it('"Redigér stamdata" opens the R7 dialog on the property and reads the card again after a save', async () => {
+    const el = await render();
+
+    click(el, '#compliancePropertyCardEditBtn');
+
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    const [component, config] = dialog.open.mock.calls[0];
+    expect(component).toBe(CompliancePropertyDialogComponent);
+    expect(config.data.row).toMatchObject({id: 11, name: 'Kortgården', street: 'Kortvej 6', zipCode: '7100',
+      city: 'Vejle', chr: '123456', cvr: null, ownerName: 'Ejer ApS'});
+    expect(card.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('a cancelled "Redigér stamdata" reads nothing again', async () => {
+    dialog.open.mockReturnValue({afterClosed: () => of(undefined)});
+    const el = await render();
+
+    click(el, '#compliancePropertyCardEditBtn');
+    expect(card.get).toHaveBeenCalledTimes(1);
   });
 
   it('lists the workers with access, read-only', async () => {

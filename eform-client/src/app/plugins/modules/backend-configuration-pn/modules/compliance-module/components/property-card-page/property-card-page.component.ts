@@ -1,6 +1,7 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {MatCard} from '@angular/material/card';
+import {MatDialog} from '@angular/material/dialog';
 import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {finalize} from 'rxjs';
@@ -22,6 +23,11 @@ import {CompliancePropertyCardService} from '../../services/compliance-property-
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {LOCATION_KIND_LABELS, LocationRow, flattenLocations} from '../locations-tree/locations-tree.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {
+  CompliancePropertyDialogComponent,
+  PropertyDialogData,
+  PropertyDialogResult,
+} from '../properties-page/property-dialog/property-dialog.component';
 
 /** The card's tabs, as `?tab=` names them. */
 export type PropertyCardTab = 'areas' | 'workers' | 'controls' | 'master-data';
@@ -83,6 +89,7 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   private locationsService = inject(ComplianceLocationsService);
   private areaTypesService = inject(ComplianceAreaTypesService);
   private workersService = inject(ComplianceWorkersService);
+  private dialog = inject(MatDialog);
 
   readonly tabs = PROPERTY_CARD_TABS;
   readonly kindLabels = LOCATION_KIND_LABELS;
@@ -119,13 +126,7 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   ngOnInit(): void {
     this.propertyId = Number(this.route.snapshot.paramMap.get('id'));
     this.tab = propertyCardTab(this.route.snapshot.queryParamMap.get('tab'));
-    this.cardService.get(this.propertyId).pipe(requireAnswer()).subscribe({
-      next: result => {
-        this.card = result?.success ? result.model : null;
-        this.cardFailed = !this.card;
-      },
-      error: () => this.cardFailed = true,
-    });
+    this.reloadCard();
     this.areaTypesService.list().subscribe({
       next: result => this.areaTypes = new Map((result?.success ? result.model ?? [] : []).map(t => [t.id, t])),
     });
@@ -140,6 +141,33 @@ export class CompliancePropertyCardPageComponent implements OnInit {
     this.cardService.controls(this.propertyId).subscribe({
       next: result => this.controls = result?.success ? result.model : null,
     });
+  }
+
+  private reloadCard(): void {
+    this.cardService.get(this.propertyId).pipe(requireAnswer()).subscribe({
+      next: result => {
+        this.card = result?.success ? result.model : null;
+        this.cardFailed = !this.card;
+      },
+      error: () => this.cardFailed = true,
+    });
+  }
+
+  /** "Redigér stamdata": R7's dialog on this property; a save reads the header and "Stamdata" again. */
+  editMasterData(): void {
+    const card = this.card;
+    if (!card) {
+      return;
+    }
+    // Card → overview row: the dialog does not edit the overview's area summary, so it is left empty.
+    const data: PropertyDialogData = {row: {...card, openTypedAreaCount: 0, typeColours: []}};
+    this.dialog.open<CompliancePropertyDialogComponent, PropertyDialogData, PropertyDialogResult>(
+      CompliancePropertyDialogComponent, {data, minWidth: 640, maxWidth: '95vw'})
+      .afterClosed().subscribe(result => {
+        if (result) {
+          this.reloadCard();
+        }
+      });
   }
 
   selectTab(tab: PropertyCardTab): void {

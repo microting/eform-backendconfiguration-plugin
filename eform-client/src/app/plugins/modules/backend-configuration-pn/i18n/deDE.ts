@@ -2351,5 +2351,6 @@ export const deDE = {
   'Compliance property card: CHR no.': 'CHR-Nr.',
   'Compliance property card: CVR no.': 'CVR-Nr.',
   'Compliance property card: Owner (organisation)': 'Eigentümer (Organisation)',
+  'Compliance property card: Edit master data': 'Stammdaten bearbeiten',
   'Compliance property card: Could not load the property': 'Die Liegenschaft konnte nicht geladen werden',
 };

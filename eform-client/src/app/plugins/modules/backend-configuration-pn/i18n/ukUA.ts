@@ -2055,5 +2055,6 @@ export const ukUA = {
   'Compliance property card: CHR no.': 'CHR №',
   'Compliance property card: CVR no.': 'CVR №',
   'Compliance property card: Owner (organisation)': 'Власник (організація)',
+  'Compliance property card: Edit master data': 'Редагувати основні дані',
   'Compliance property card: Could not load the property': 'Не вдалося завантажити об\'єкт',
 };

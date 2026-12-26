@@ -8,9 +8,16 @@
       <span class="helper-text">›</span>
       <span id="compliancePropertyCardName">{{ card?.name }}</span>
     </h2>
-    @if (identityLine) {
-      <span class="helper-text" id="compliancePropertyCardIdentity">{{ identityLine }}</span>
-    }
+    <div class="d-flex flex-wrap align-items-center gap-12">
+      @if (identityLine) {
+        <span class="helper-text" id="compliancePropertyCardIdentity">{{ identityLine }}</span>
+      }
+      @if (card) {
+        <button type="button" class="btn-secondary" id="compliancePropertyCardEditBtn" (click)="editMasterData()">
+          {{ 'Compliance property card: Edit master data' | translate }}
+        </button>
+      }
+    </div>
   </div>
   <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
 </mat-card>
