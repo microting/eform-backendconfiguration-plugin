@@ -95,6 +95,25 @@ public sealed class AreaMatrixService(BackendConfigurationPnDbContext db)
             new AreaMatrixModel { Types = types, Rows = rows, Total = total });
     }
 
+    /// <summary>
+    /// The areas the cell (property, type) counts (<see cref="TopLevelOpen"/>), by sort order, name and id: the cell
+    /// dialog of "Godkend og overfør" (N3) lists them. Empty for an unknown property or type.
+    /// </summary>
+    public async Task<OperationDataResult<List<AreaMatrixCellAreaModel>>> CellAreasAsync(int propertyId, int typeId,
+        CancellationToken ct = default)
+    {
+        var areas = await CellAreas(db, propertyId, typeId).ToListAsync(ct).ConfigureAwait(false);
+        return new OperationDataResult<List<AreaMatrixCellAreaModel>>(true, areas);
+    }
+
+    /// <summary>The areas of one cell (<see cref="TopLevelOpen"/>), by sort order, name and id.</summary>
+    internal static IQueryable<AreaMatrixCellAreaModel> CellAreas(BackendConfigurationPnDbContext db, int propertyId,
+        int typeId) =>
+        TopLevelOpen(db).AsNoTracking()
+            .Where(x => x.PropertyId == propertyId && x.AreaTypeId == typeId)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ThenBy(x => x.Id)
+            .Select(x => new AreaMatrixCellAreaModel { Id = x.Id, Name = x.Name });
+
     /// <summary>The open areas on the live properties, the property roots aside.</summary>
     private static IQueryable<PropertyLocation> OpenAreas(BackendConfigurationPnDbContext db) =>
         SharedAreaStore.LiveAndOpen(db).Where(x => x.Kind != PropertyLocationKind.PropertyRoot);

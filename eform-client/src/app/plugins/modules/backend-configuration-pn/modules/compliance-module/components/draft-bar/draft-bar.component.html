@@ -1,0 +1,22 @@
+<div class="d-flex flex-wrap align-items-center gap-12" id="complianceDraftBar" role="status">
+  @if (hasChanges) {
+    <span class="body-text" id="complianceDraftBarTotals">
+      <b style="color: var(--mat-sys-primary, #1565c0)">+{{ plus }}</b> ·
+      <b style="color: var(--mat-sys-error, #c62828)">−{{ minus }}</b>
+      {{ 'Compliance draft bar: in the draft on {{n}}' | translate: {n: scopeCount} }} {{ scopeLabel | translate }}
+      · {{ 'Compliance draft bar: draft, not transferred yet' | translate }}
+    </span>
+    <span style="flex: 1"></span>
+    <button type="button" class="btn-secondary" id="complianceDraftBarUndo" [disabled]="busy" (click)="undo.emit()">
+      {{ 'Compliance draft bar: Undo changes' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceDraftBarApprove" [disabled]="busy"
+            (click)="approve.emit()">
+      {{ 'Compliance draft bar: Approve and transfer' | translate }}
+    </button>
+  } @else {
+    <span class="helper-text" id="complianceDraftBarEmpty">
+      {{ 'Compliance draft bar: No changes. Change the matrix; nothing is transferred before you approve.' | translate }}
+    </span>
+  }
+</div>

@@ -14,5 +14,6 @@ internal static class AreaTypesRegistrations
     {
         services.AddTransient<AreaTypeService>();
         services.AddTransient<AreaMatrixService>();
+        services.AddTransient<AreaMatrixApplyService>();
     }
 }

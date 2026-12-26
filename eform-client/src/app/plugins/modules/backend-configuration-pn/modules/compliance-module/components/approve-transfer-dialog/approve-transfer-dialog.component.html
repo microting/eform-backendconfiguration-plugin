@@ -1,0 +1,59 @@
+<h3 mat-dialog-title id="complianceApproveTransferTitle">{{ data.title | translate }}</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" style="min-width: 420px">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceApproveTransferError">{{ error | translate }}</div>
+    }
+    @if (outcome; as result) {
+      <p class="body-text mb-0" id="complianceApproveTransferSummary">
+        {{ result.summary.key | translate: result.summary.params }}
+      </p>
+      @if (result.refused.length) {
+        <div class="d-flex flex-column gap-4" id="complianceApproveTransferRefused">
+          <b>{{ 'Compliance approve transfer: Refused' | translate }}</b>
+          @for (refusal of result.refused; track $index) {
+            <div class="approve-transfer-refused body-text">
+              <b>{{ refusal.label }}</b> {{ 'Compliance approve transfer: on' | translate }} <b>{{ refusal.title }}</b>:
+              {{ refusal.message }}
+            </div>
+          }
+        </div>
+      }
+      @for (note of result.notes; track $index) {
+        <div class="helper-text approve-transfer-note">{{ note }}</div>
+      }
+    } @else {
+      <p class="helper-text mb-0" id="complianceApproveTransferLead">{{ data.lead | translate }}</p>
+      <div class="d-flex flex-column gap-4" id="complianceApproveTransferDiff">
+        @for (group of data.groups; track $index) {
+          <div class="approve-transfer-group d-flex flex-wrap gap-8">
+            <b class="approve-transfer-group-title">{{ group.title }}</b>
+            <span>
+              @for (item of group.items; track $index; let last = $last) {
+                <span class="approve-transfer-item"
+                      [style.color]="item.change === 'add' ? 'var(--mat-sys-primary, #1565c0)' : 'var(--mat-sys-error, #c62828)'">{{
+                    item.change === 'add' ? '+' : '−' }} {{ item.label }}{{ item.count > 1 ? ' ×' + item.count : '' }}</span>
+                @if (!last) { · }
+              }
+            </span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  @if (outcome) {
+    <button type="button" class="btn-primary" id="complianceApproveTransferClose" (click)="close()">
+      {{ 'Compliance approve transfer: Close' | translate }}
+    </button>
+  } @else {
+    <button type="button" class="btn-cancel" id="complianceApproveTransferBack" [disabled]="busy" (click)="close()">
+      {{ 'Compliance approve transfer: Back to the draft' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceApproveTransferApprove" [disabled]="busy"
+            (click)="approve()">
+      {{ 'Compliance draft bar: Approve and transfer' | translate }}
+    </button>
+  }
+</div>
