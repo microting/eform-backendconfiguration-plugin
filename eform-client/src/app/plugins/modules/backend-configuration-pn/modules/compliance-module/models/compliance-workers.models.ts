@@ -74,6 +74,10 @@ export interface WorkerSaveModel {
   referencePeriodMonths: WorkerReferencePeriod | null;
   propertyIds: number[];
   tagIds: number[];
+  /** R10: who takes over each gap the save leaves; sent only after the coverage refusal. */
+  takeovers?: WorkerTakeoverModel[];
+  /** R10: "Gem uden at tildele" (or Miljøteam rows left empty). */
+  skipMiljoeteam?: boolean;
 }
 
 /** "Vælg fil" (N7): the stored photo's file name. */
@@ -86,6 +90,8 @@ export interface WorkerSaveResultModel {
   initials?: string | null;
   /** Localised notes the save wants the user to read (the worker was saved). */
   warnings: string[];
+  /** R10: set only on the coverage refusal (success false, no message). */
+  coverage?: WorkerCoverageModel | null;
 }
 
 /** WorkerResignReason.cs: the stored numbers are the contract. */
@@ -102,6 +108,76 @@ export interface WorkerResignModel {
   reason: WorkerResignReason | null;
   /** Only with Other, at most RESIGN_REASON_TEXT_MAX_LENGTH characters. */
   reasonText: string | null;
+  /** R10: who takes over each gap the resignation leaves; sent only after the coverage refusal. */
+  takeovers?: WorkerTakeoverModel[];
+  /** R10: "Ophør uden at tildele" (or Miljøteam rows left empty). */
+  skipMiljoeteam?: boolean;
+}
+
+/** R10: the answer of Ophør; `coverage` is set only on the coverage refusal. */
+export interface WorkerResignResultModel {
+  coverage?: WorkerCoverageModel | null;
+}
+
+/** R10: one gap taken over. */
+export interface WorkerTakeoverModel {
+  propertyId: number;
+  tagId: number;
+  successorSiteId: number;
+}
+
+export type WorkerCoverageGapKind = 'required' | 'miljoeteam';
+
+/** R10: a group on a property that nobody covers after the change. */
+export interface WorkerCoverageGapModel {
+  propertyId: number;
+  propertyName: string;
+  tagId: number;
+  tagName: string;
+  kind: WorkerCoverageGapKind;
+  /** Open controls, old-calendar group tasks and open Adhoc group tasks. */
+  openCount: number;
+  /** Rollouts that use the group on the property. */
+  rollouts: number;
+}
+
+export interface WorkerCoverageCandidateModel {
+  siteId: number;
+  name: string;
+  roleName?: string | null;
+  propertyIds: number[];
+}
+
+/** R10: the gaps a change leaves, and the active workers (sorted by name) who can take them over. */
+export interface WorkerCoverageModel {
+  gaps: WorkerCoverageGapModel[];
+  candidates: WorkerCoverageCandidateModel[];
+}
+
+/** The takeover step's answer: the chosen successors, and whether Miljøteam rows may stay without one. */
+export interface WorkerTakeoverChoice {
+  takeovers: WorkerTakeoverModel[];
+  skipMiljoeteam: boolean;
+}
+
+/** A dialog that shows the takeover step on the coverage refusal and the server's reason on any other. */
+export interface TakeoverHost {
+  coverage: WorkerCoverageModel | null;
+  error: string | null;
+}
+
+/** Shows the takeover step for the coverage refusal, else the reason (`errorText`, e.g. complianceErrorText). */
+export function applyRefusal(host: TakeoverHost, error: unknown, errorText: (e: unknown) => string): void {
+  host.coverage = refusalCoverage(error);
+  if (!host.coverage) {
+    host.error = errorText(error);
+  }
+}
+
+/** The coverage of a refusal the server answered with the takeover step (success false, the model's coverage). */
+export function refusalCoverage(error: unknown): WorkerCoverageModel | null {
+  const coverage = (error as {model?: {coverage?: WorkerCoverageModel | null} | null} | null)?.model?.coverage;
+  return coverage?.gaps?.length ? coverage : null;
 }
 
 export interface WorkerRoleModel {

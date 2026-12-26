@@ -8,13 +8,18 @@ import {
   RESIGN_REASON_TEXT_MAX_LENGTH,
   WorkerListRow,
   WorkerResignModel,
+  WorkerCoverageModel,
   WorkerResignReason,
+  WorkerTakeoverChoice,
+  WorkerTakeoverModel,
+  applyRefusal,
   workerFullName,
 } from '../../../models/compliance-workers.models';
 import {localDateString} from '../../../models/compliance-rollouts.models';
 import {complianceErrorText, requireSuccess} from '../../../services/compliance-errors';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {COMPLIANCE_NOW} from '../../start-dialog/start-dialog.component';
+import {ComplianceWorkerTakeoverComponent} from '../takeover/takeover.component';
 
 export interface WorkerResignDialogData {
   row: WorkerListRow;
@@ -31,11 +36,14 @@ export const RESIGN_CONSEQUENCES = [
 /**
  * "Ophør ‹navn›": Sidste arbejdsdag (today by default), Årsag (valgfri) with the five reasons, and a text only for
  * "Andet" (required there, at most 250 characters). Closes with true once the server has resigned the worker; a
- * refusal keeps the dialog open with the server's reason.
+ * refusal keeps the dialog open with the server's reason. When the resignation would leave a group without coverage
+ * (R10), the dialog shows "Vælg, hvem der overtager" in place of the form and resigns again with the takeovers.
  */
 @Component({
   selector: 'app-compliance-worker-resign-dialog',
-  imports: [FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe],
+  imports: [
+    FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe, ComplianceWorkerTakeoverComponent,
+  ],
   templateUrl: './resign-dialog.component.html',
 })
 export class ComplianceWorkerResignDialogComponent {
@@ -54,6 +62,10 @@ export class ComplianceWorkerResignDialogComponent {
   reasonText = '';
   saving = false;
   error: string | null = null;
+  /** R10: the gaps the server answered with; the takeover step is shown while set. */
+  coverage: WorkerCoverageModel | null = null;
+  /** R10: the choices of the takeover step, kept across "Tilbage" and a second coverage refusal. */
+  kept: WorkerTakeoverModel[] = [];
 
   get canResign(): boolean {
     return !this.saving && !!this.resignedAt && (this.reason !== WorkerResignReason.Other || !!this.reasonText.trim());
@@ -71,13 +83,29 @@ export class ComplianceWorkerResignDialogComponent {
     if (!this.canResign) {
       return;
     }
+    this.send(this.model);
+  }
+
+  /** R10: "Overtag og ophør" / "Ophør uden at tildele". */
+  takeOver(choice: WorkerTakeoverChoice): void {
+    this.kept = choice.takeovers;
+    this.send({...this.model, ...choice});
+  }
+
+  /** R10: "Tilbage" from the takeover step. */
+  backToForm(kept: WorkerTakeoverModel[]): void {
+    this.kept = kept;
+    this.coverage = null;
+  }
+
+  private send(model: WorkerResignModel): void {
     this.saving = true;
     this.error = null;
-    this.service.resign(this.data.row.siteId, this.model)
+    this.service.resign(this.data.row.siteId, model)
       .pipe(requireSuccess(), finalize(() => (this.saving = false)))
       .subscribe({
         next: () => this.dialogRef.close(true),
-        error: e => (this.error = complianceErrorText(e)),
+        error: e => applyRefusal(this, e, complianceErrorText),
       });
   }
 

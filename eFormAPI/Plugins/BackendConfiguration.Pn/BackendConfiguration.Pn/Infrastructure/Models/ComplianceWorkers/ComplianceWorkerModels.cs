@@ -73,6 +73,12 @@ public sealed class WorkerSaveModel
     public int? ReferencePeriodMonths { get; set; }
     public List<int>? PropertyIds { get; set; }
     public List<int>? TagIds { get; set; }
+
+    /// <summary>R10: who takes over each gap this save leaves ("Vælg, hvem der overtager").</summary>
+    public List<WorkerTakeoverModel>? Takeovers { get; set; }
+
+    /// <summary>R10: "Gem uden at tildele": a Miljøteam gap without a takeover is allowed.</summary>
+    public bool SkipMiljoeteam { get; set; }
 }
 
 /// <summary>The saved worker, and the notes the dialog shows after a save (not refusals).</summary>
@@ -81,6 +87,9 @@ public sealed class WorkerSaveResultModel
     public int SiteId { get; set; }
     public string? Initials { get; set; }
     public List<string> Warnings { get; set; } = [];
+
+    /// <summary>R10: set only on the coverage refusal (success false, no message): the gaps to take over.</summary>
+    public WorkerCoverageModel? Coverage { get; set; }
 }
 
 /// <summary>Ophør.</summary>
@@ -93,6 +102,73 @@ public sealed class WorkerResignModel
 
     /// <summary>Only with Andet (5); at most 250 characters.</summary>
     public string? ReasonText { get; set; }
+
+    /// <summary>R10: who takes over each gap the resignation leaves.</summary>
+    public List<WorkerTakeoverModel>? Takeovers { get; set; }
+
+    /// <summary>R10: "Ophør uden at tildele": a Miljøteam gap without a takeover is allowed.</summary>
+    public bool SkipMiljoeteam { get; set; }
+}
+
+/// <summary>R10: the answer of Ophør; <see cref="Coverage"/> is set only on the coverage refusal.</summary>
+public sealed class WorkerResignResultModel
+{
+    public WorkerCoverageModel? Coverage { get; set; }
+}
+
+/// <summary>R10: one gap taken over: the successor joins the group (and gets the property access when missing).</summary>
+public sealed class WorkerTakeoverModel
+{
+    public int PropertyId { get; set; }
+    public int TagId { get; set; }
+    public int SuccessorSiteId { get; set; }
+}
+
+/// <summary>R10: POST workers/coverage-check, the pre-check of one change.</summary>
+public sealed class WorkerCoverageCheckModel
+{
+    public int SiteId { get; set; }
+    public List<int>? RemovedTagIds { get; set; }
+    public List<int>? RemovedPropertyIds { get; set; }
+    public bool Resign { get; set; }
+}
+
+/// <summary>R10: the gaps a change leaves, and the active workers who can take them over.</summary>
+public sealed class WorkerCoverageModel
+{
+    public List<WorkerCoverageGapModel> Gaps { get; set; } = [];
+    public List<WorkerCoverageCandidateModel> Candidates { get; set; } = [];
+}
+
+public sealed class WorkerCoverageGapModel
+{
+    public int PropertyId { get; set; }
+    public string PropertyName { get; set; } = "";
+    public int TagId { get; set; }
+    public string TagName { get; set; } = "";
+
+    /// <summary>"required" (the group has tasks on the property) or "miljoeteam" (may be left without a successor).</summary>
+    public string Kind { get; set; } = WorkerCoverageGapKinds.Required;
+
+    /// <summary>Open Compliance controls, old-calendar group tasks and open Adhoc group tasks on the property.</summary>
+    public int OpenCount { get; set; }
+
+    /// <summary>Rollouts whose group on the property is this one (a rerun needs a member there).</summary>
+    public int Rollouts { get; set; }
+}
+
+public static class WorkerCoverageGapKinds
+{
+    public const string Required = "required";
+    public const string Miljoeteam = "miljoeteam";
+}
+
+public sealed class WorkerCoverageCandidateModel
+{
+    public int SiteId { get; set; }
+    public string Name { get; set; } = "";
+    public string? RoleName { get; set; }
+    public List<int> PropertyIds { get; set; } = [];
 }
 
 public sealed class WorkerRoleModel

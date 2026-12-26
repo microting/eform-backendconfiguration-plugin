@@ -17699,5 +17699,67 @@
       "el-GR": "Miljøteam does not exist. Create Miljøteam again on the Groups page.",
       "is-IS": "Miljøteam does not exist. Create Miljøteam again on the Groups page."
     }
+  },
+  {
+    "Key": "ComplianceWorkerTakeoverInvalid",
+    "LocalizedValue": {
+      "da": "Den valgte efterfølger kan ikke overtage. Vælg en aktiv medarbejder, som ikke er den, der stopper.",
+      "de": "Der gewählte Nachfolger kann nicht übernehmen. Wählen Sie einen aktiven Mitarbeiter, der nicht ausscheidet.",
+      "en-US": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "uk-UA": "Обраний наступник не може перейняти. Виберіть активного працівника, який не звільняється.",
+      "pl-PL": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "no-NO": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "sv-SE": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "es-ES": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "fr-FR": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "it-IT": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "nl-NL": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "pt-BR": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "pt-PT": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "fi-FI": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "et-ET": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "lv-LV": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "lt-LT": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "ro-RO": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "hr-HR": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "sl-SL": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "cs-CZ": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "sk-SK": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "hu-HU": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "bg-BG": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "el-GR": "The chosen successor cannot take over. Choose an active worker who is not the one leaving.",
+      "is-IS": "The chosen successor cannot take over. Choose an active worker who is not the one leaving."
+    }
+  },
+  {
+    "Key": "ComplianceWorkerBusy",
+    "LocalizedValue": {
+      "da": "En anden ændring af medarbejderne bliver gemt lige nu. Prøv igen om lidt.",
+      "de": "Eine andere Änderung an den Mitarbeitern wird gerade gespeichert. Bitte gleich noch einmal versuchen.",
+      "en-US": "Another change to the workers is being saved right now. Try again in a moment.",
+      "uk-UA": "Зараз зберігається інша зміна працівників. Спробуйте ще раз за хвилину.",
+      "pl-PL": "Another change to the workers is being saved right now. Try again in a moment.",
+      "no-NO": "Another change to the workers is being saved right now. Try again in a moment.",
+      "sv-SE": "Another change to the workers is being saved right now. Try again in a moment.",
+      "es-ES": "Another change to the workers is being saved right now. Try again in a moment.",
+      "fr-FR": "Another change to the workers is being saved right now. Try again in a moment.",
+      "it-IT": "Another change to the workers is being saved right now. Try again in a moment.",
+      "nl-NL": "Another change to the workers is being saved right now. Try again in a moment.",
+      "pt-BR": "Another change to the workers is being saved right now. Try again in a moment.",
+      "pt-PT": "Another change to the workers is being saved right now. Try again in a moment.",
+      "fi-FI": "Another change to the workers is being saved right now. Try again in a moment.",
+      "et-ET": "Another change to the workers is being saved right now. Try again in a moment.",
+      "lv-LV": "Another change to the workers is being saved right now. Try again in a moment.",
+      "lt-LT": "Another change to the workers is being saved right now. Try again in a moment.",
+      "ro-RO": "Another change to the workers is being saved right now. Try again in a moment.",
+      "hr-HR": "Another change to the workers is being saved right now. Try again in a moment.",
+      "sl-SL": "Another change to the workers is being saved right now. Try again in a moment.",
+      "cs-CZ": "Another change to the workers is being saved right now. Try again in a moment.",
+      "sk-SK": "Another change to the workers is being saved right now. Try again in a moment.",
+      "hu-HU": "Another change to the workers is being saved right now. Try again in a moment.",
+      "bg-BG": "Another change to the workers is being saved right now. Try again in a moment.",
+      "el-GR": "Another change to the workers is being saved right now. Try again in a moment.",
+      "is-IS": "Another change to the workers is being saved right now. Try again in a moment."
+    }
   }
 ]

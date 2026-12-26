@@ -1,3 +1,7 @@
+@if (coverage) {
+  <app-compliance-worker-takeover mode="resign" [coverage]="coverage" [kept]="kept" [leavingName]="fullName"
+                                  [saving]="saving" (back)="backToForm($event)" (confirm)="takeOver($event)"/>
+} @else {
 <h3 mat-dialog-title id="complianceWorkerResignTitle">
   {{ 'Compliance workers: Resign {{name}}' | translate: {name: fullName} }}
 </h3>
@@ -46,3 +50,4 @@
     {{ 'Compliance workers: Resign' | translate }}
   </button>
 </div>
+}

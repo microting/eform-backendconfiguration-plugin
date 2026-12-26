@@ -1,3 +1,7 @@
+@if (coverage) {
+  <app-compliance-worker-takeover mode="save" [coverage]="coverage" [kept]="kept" [leavingName]="fullName"
+                                  [saving]="saving" (back)="backToForm($event)" (confirm)="takeOver($event)"/>
+} @else {
 <h3 mat-dialog-title id="complianceWorkerDialogTitle">
   @if (isEdit) {
     {{ 'Compliance workers: Edit {{name}}' | translate: {name: fullName} }}
@@ -180,3 +184,4 @@
     }
   </button>
 </div>
+}

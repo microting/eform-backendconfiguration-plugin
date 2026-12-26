@@ -7,11 +7,15 @@ import {finalize, from, switchMap} from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
 import {
   DEFAULT_ROLE_KEY,
+  WorkerCoverageModel,
   WorkerListRow,
   WorkerReferencePeriod,
   WorkerRoleModel,
   WorkerSaveModel,
   WorkerSaveResultModel,
+  WorkerTakeoverChoice,
+  WorkerTakeoverModel,
+  applyRefusal,
   isReferencePeriod,
   workerFullName,
 } from '../../../models/compliance-workers.models';
@@ -19,6 +23,7 @@ import {complianceErrorText, requireSuccess} from '../../../services/compliance-
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {squareJpeg} from '../worker-photo/worker-photo-image';
 import {ComplianceWorkerPhotoComponent} from '../worker-photo/worker-photo.component';
+import {ComplianceWorkerTakeoverComponent} from '../takeover/takeover.component';
 
 /** squareJpeg could not decode the chosen file: nothing was sent. */
 const PHOTO_UNREADABLE = Object.freeze({photoUnreadable: true});
@@ -53,11 +58,15 @@ export interface WorkerDialogResult {
  * requires Fornavn, Efternavn, Mobilnummer, Ansættelsesdato and at least one property; Redigér the same without
  * Mobilnummer and Ansættelsesdato, and warns when the worker has no hire date yet. A worker in no group can be saved,
  * with a note. Save posts once; a refusal keeps the dialog open with the server's reason (the host also toasts it);
- * warnings of a successful save are shown as toasts.
+ * warnings of a successful save are shown as toasts. When Redigér would leave a group without coverage (R10), the
+ * dialog shows "Vælg, hvem der overtager" in place of the form and saves again with the takeovers.
  */
 @Component({
   selector: 'app-compliance-worker-dialog',
-  imports: [FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe, ComplianceWorkerPhotoComponent],
+  imports: [
+    FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe, ComplianceWorkerPhotoComponent,
+    ComplianceWorkerTakeoverComponent,
+  ],
   templateUrl: './worker-dialog.component.html',
 })
 export class ComplianceWorkerDialogComponent {
@@ -84,6 +93,10 @@ export class ComplianceWorkerDialogComponent {
 
   saving = false;
   error: string | null = null;
+  /** R10: the gaps the server answered with; the takeover step is shown while set. */
+  coverage: WorkerCoverageModel | null = null;
+  /** R10: the choices of the takeover step, kept across "Tilbage" and a second coverage refusal. */
+  kept: WorkerTakeoverModel[] = [];
 
   /** Redigér's photo (N7): uploaded and removed at once, not on Gem. */
   photoKey = this.row?.photoKey ?? null;
@@ -132,9 +145,25 @@ export class ComplianceWorkerDialogComponent {
     if (!this.canSave) {
       return;
     }
+    this.send(this.model);
+  }
+
+  /** R10: "Overtag og gem" / "Gem uden at tildele". */
+  takeOver(choice: WorkerTakeoverChoice): void {
+    this.kept = choice.takeovers;
+    this.send({...this.model, ...choice});
+  }
+
+  /** R10: "Tilbage" from the takeover step. */
+  backToForm(kept: WorkerTakeoverModel[]): void {
+    this.kept = kept;
+    this.coverage = null;
+  }
+
+  private send(model: WorkerSaveModel): void {
     this.saving = true;
     this.error = null;
-    const call = this.row ? this.service.update(this.row.siteId, this.model) : this.service.create(this.model);
+    const call = this.row ? this.service.update(this.row.siteId, model) : this.service.create(model);
     call.pipe(requireSuccess(), finalize(() => (this.saving = false))).subscribe({
       next: result => {
         for (const warning of result.model?.warnings ?? []) {
@@ -142,7 +171,7 @@ export class ComplianceWorkerDialogComponent {
         }
         this.close({saved: result.model});
       },
-      error: e => (this.error = complianceErrorText(e)),
+      error: e => applyRefusal(this, e, complianceErrorText),
     });
   }
 

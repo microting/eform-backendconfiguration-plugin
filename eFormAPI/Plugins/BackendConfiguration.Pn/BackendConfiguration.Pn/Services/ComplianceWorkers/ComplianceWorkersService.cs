@@ -264,7 +264,7 @@ public sealed class ComplianceWorkersService(
         ?? throw ComplianceRequestException.NotFound(ComplianceWorkerErrors.NotFound);
 
     /// <summary>Opret when <paramref name="siteId"/> is null, else Redigér of that worker.</summary>
-    private async Task ValidateSaveAsync(WorkerSaveModel model, int? siteId, List<DeviceUserModel> activeUsers,
+    internal async Task ValidateSaveAsync(WorkerSaveModel model, int? siteId, List<DeviceUserModel> activeUsers,
         CancellationToken ct)
     {
         var errors = WorkerValidation.Save(model, isCreate: siteId == null);

@@ -7,6 +7,7 @@ import {
   WorkerListRequest,
   WorkerPhotoModel,
   WorkerResignModel,
+  WorkerResignResultModel,
   WorkerRoleModel,
   WorkerSaveModel,
   WorkerSaveResultModel,
@@ -57,8 +58,8 @@ export class ComplianceWorkersService {
     return this.apiBaseService.put(`${ComplianceWorkersMethods.Workers}/${siteId}`, model);
   }
 
-  /** "Ophør". */
-  resign(siteId: number, model: WorkerResignModel): Observable<OperationResult> {
+  /** "Ophør"; R10: while a gap is unresolved it answers success false with the coverage. */
+  resign(siteId: number, model: WorkerResignModel): Observable<OperationDataResult<WorkerResignResultModel>> {
     return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/${siteId}/resign`, model);
   }
 
