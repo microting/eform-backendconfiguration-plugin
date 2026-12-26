@@ -140,14 +140,14 @@
   </div>
 </div>
 <div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel mr-auto" id="complianceWorkerCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
   @if (isEdit) {
-    <button type="button" class="btn-delete mr-auto" id="complianceWorkerResignBtn" (click)="resign()">
+    <button type="button" class="btn-delete" id="complianceWorkerResignBtn" (click)="resign()">
       {{ 'Compliance workers: Resign worker' | translate }}
     </button>
   }
-  <button type="button" class="btn-cancel" id="complianceWorkerCancelBtn" (click)="cancel()">
-    {{ 'Cancel' | translate }}
-  </button>
   <button type="button" class="btn-primary" id="complianceWorkerSaveBtn" [disabled]="!canSave" (click)="save()">
     @if (isEdit) {
       {{ 'Save' | translate }}

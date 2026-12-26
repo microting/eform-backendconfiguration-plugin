@@ -8,8 +8,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 /// WorkerGroupSettings (with their Versions tables), and a tenant that has not switched the module on must never read
 /// or write one (no-change rule). Same mechanism as <see cref="PartFiveTableGuard"/>, which is not edited: a
 /// namespace-less fixture that records every statement naming one of those tables unless the test that sent it
-/// belongs to <see cref="PartEightNamespace"/>; schema DDL from migrations is exempt. WorkerRoles is not guarded: it
-/// is reference data (six roles the base migration seeds), the same for every tenant.
+/// belongs to <see cref="PartEightNamespace"/>; schema DDL from migrations is exempt, and so is the whole-table
+/// snapshot read (SELECT of every column, nothing more) the part 3 baseline fixtures take of every table.
+/// WorkerRoles is not guarded: it is reference data (six roles the base migration seeds), the same for every tenant.
 /// </summary>
 [SetUpFixture]
 public sealed class PartEightTableGuard
@@ -31,6 +32,11 @@ public sealed class PartEightTableGuard
         @"^(INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+`?__EFMigrationsHistory`?(?![A-Za-z0-9_])"
         + @"|^SELECT\b[^;]*?\bFROM\s+`?__EFMigrationsHistory`?(?![A-Za-z0-9_])",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+
+    /// <summary>"SELECT `w`.`Id`, … FROM `WorkerProfiles` AS `w`" and nothing more: no WHERE, JOIN or subquery.</summary>
+    private static readonly Regex WholeTableSelect = new(
+        @"^SELECT\s+[`\w.,\s]+?\s+FROM\s+`\w+`(\s+AS\s+`\w+`)?$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex SelectKeyword = new(
         @"\bSELECT\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -93,8 +99,17 @@ public sealed class PartEightTableGuard
         testClass ??= "";
         var lastDot = testClass.LastIndexOf('.');
         var ns = lastDot < 0 ? "" : testClass[..lastDot];
-        return ns != PartEightNamespace;
+        if (ns == PartEightNamespace) return false;
+        var isBaselineFixture = ns == NewTableGuard.PartThreeNamespace
+                                && testClass[(lastDot + 1)..].Contains("Baseline", StringComparison.Ordinal);
+        if (!isBaselineFixture) return true;
+        // The baseline fixtures snapshot every table to diff the rows a change wrote: a whole-table read is their
+        // harness, not tenant access. Any other statement of theirs (a filter, a join, a write) still counts.
+        return !commandText.Split(';').All(IsSnapshotOrSchemaStatement);
     }
+
+    private static bool IsSnapshotOrSchemaStatement(string statement) =>
+        IsSchemaStatement(statement) || WholeTableSelect.IsMatch(LeadingNoise.Replace(statement, "").TrimEnd());
 
     /// <summary>A statement that is empty, migration-history bookkeeping, or schema DDL (as <see cref="NewTableGuard"/> reads it).</summary>
     private static bool IsSchemaStatement(string statement)
