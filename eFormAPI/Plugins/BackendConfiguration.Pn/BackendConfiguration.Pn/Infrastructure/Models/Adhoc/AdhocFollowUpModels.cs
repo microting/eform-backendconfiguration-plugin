@@ -43,6 +43,14 @@ public sealed class AdhocFollowUpCreateModel
 
     /// <summary>Optional: true marks the task urgent; false or null keeps the default.</summary>
     public bool? Urgent { get; set; }
+
+    /// <summary>
+    /// Optional, Compliance (ny) only (R4): the shared area (a <c>PropertyLocation</c>) the task is about, e.g. the
+    /// control's area. It must be live and open on the property (<c>SharedAreaStore.LiveAndOpen</c>), and the module
+    /// must be on. It is kept beside the task (<c>AdhocTaskPlace</c>); the task's Adhoc area (<c>AreaId</c>) stays
+    /// empty. Null keeps today's behaviour.
+    /// </summary>
+    public int? PropertyLocationId { get; set; }
 }
 
 /// <summary>One photo of a follow-up: JPEG or PNG bytes (base64 in JSON).</summary>

@@ -149,7 +149,8 @@ public sealed class ControlRuleConsequences(
                 DeadlineDate = ControlFollowUpText.Deadline(facts.AnswerDate, value.Days),
                 CreatorName = ComplianceOfficeRegistrationService.FollowUpCreator,
                 WorkerTagId = await GroupOnPropertyAsync(hit, value.WorkerTagId).ConfigureAwait(false),
-                Urgent = value.Urgent
+                Urgent = value.Urgent,
+                PropertyLocationId = facts.Areas.GetValueOrDefault(hit.ControlTaskLinkId)
             };
             var taskId = await CreateAsync(model, hit).ConfigureAwait(false);
             await dbContext.ControlRuleHits
@@ -442,6 +443,7 @@ public sealed class ControlRuleConsequences(
         string PropertyName,
         TimeZoneInfo Zone,
         IReadOnlyDictionary<int, ControlTaskLink> Links,
+        IReadOnlyDictionary<int, int?> Areas,
         IReadOnlyDictionary<int, string> ControlNames,
         IReadOnlyDictionary<int, string> FieldLabels,
         IReadOnlyDictionary<int, DateOnly> RoundDates,
@@ -494,8 +496,9 @@ public sealed class ControlRuleConsequences(
         var values = await dbContext.FieldRules.AsNoTracking().Where(x => ruleIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => (string?)x.ActionValue, ct).ConfigureAwait(false);
 
+        var areas = await ControlFollowUpArea.OfAsync(dbContext, propertyId, links.Values, ct).ConfigureAwait(false);
         return new Facts(answerDate, sdkCase?.SiteId, property?.Name ?? "", PropertyTimeZones.Resolve(property?.TimeZone),
-            links, controlNames, labels, roundDates, values);
+            links, areas, controlNames, labels, roundDates, values);
     }
 
     // ------------------------------------------------------------------ failures

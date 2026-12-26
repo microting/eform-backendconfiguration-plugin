@@ -9,6 +9,7 @@ using BackendConfiguration.Pn.Infrastructure.Models.Adhoc;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceOfficeRegistration;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
+using BackendConfiguration.Pn.Services.ControlRules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
@@ -240,7 +241,8 @@ internal sealed partial class ComplianceOfficeRegistrationService
                 Description = $"{hit.Text} · {facts.PropertyName}",
                 AssigneeSiteId = facts.WorkerSiteId,
                 DeadlineDate = facts.DoneDate.AddDays(FollowUpDays),
-                CreatorName = FollowUpCreator
+                CreatorName = FollowUpCreator,
+                PropertyLocationId = facts.Areas.GetValueOrDefault(hit.ControlTaskLinkId)
             }).ConfigureAwait(false);
             var tracked = await dbContext.ControlRuleHits.SingleAsync(x => x.Id == hit.Id, ct).ConfigureAwait(false);
             tracked.AdhocTaskId = task.Id;
@@ -260,11 +262,15 @@ internal sealed partial class ComplianceOfficeRegistrationService
     private sealed record FollowUpFacts(
         string PropertyName,
         IReadOnlyDictionary<int, string> ControlNames,
+        IReadOnlyDictionary<int, int?> Areas,
         IReadOnlyDictionary<int, string> FieldLabels,
         int? WorkerSiteId,
         DateOnly DoneDate);
 
-    /// <summary>What the follow-ups of the case's hits are made of, read once: names, the worker and the done date.</summary>
+    /// <summary>
+    /// What the follow-ups of the case's hits are made of, read once: names, the controls' areas, the worker and the
+    /// done date.
+    /// </summary>
     private async Task<FollowUpFacts> FollowUpFactsAsync(int caseId, IReadOnlyList<ControlRuleHit> hits,
         CancellationToken ct)
     {
@@ -297,7 +303,8 @@ internal sealed partial class ComplianceOfficeRegistrationService
             .Select(x => new { x.SiteId, x.DoneAtUserModifiable, x.DoneAt })
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var doneAt = sdkCase?.DoneAtUserModifiable ?? sdkCase?.DoneAt ?? UtcNow();
-        return new FollowUpFacts(propertyName, controlNames, labels, sdkCase?.SiteId,
+        var areas = await ControlFollowUpArea.OfAsync(dbContext, propertyId, links, ct).ConfigureAwait(false);
+        return new FollowUpFacts(propertyName, controlNames, areas, labels, sdkCase?.SiteId,
             DateOnly.FromDateTime(ComplianceFutureTaskGuard.DateInCopenhagen(doneAt)));
     }
 

@@ -9,12 +9,14 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using Access;
+using ComplianceModule;
 using Infrastructure.Models.Adhoc;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
+using SharedAreas;
 
 /// <summary>Phase 6: follow-up tasks from inspections ("Opfølgning fra kontrol").</summary>
 public partial class BackendConfigurationAdhocService
@@ -129,8 +131,8 @@ public partial class BackendConfigurationAdhocService
 
     /// <summary>
     /// The optional fields of a new follow-up, checked before anything is written: the creator name (1..250 characters
-    /// after trim), the assignee (a live worker of the property) and the worker group (at least one live member on the
-    /// property).
+    /// after trim), the assignee (a live worker of the property), the worker group (at least one live member on the
+    /// property) and the shared area (live and open on the property, with the Compliance (ny) module on).
     /// </summary>
     private async Task ValidateFollowUpOptionalsAsync(AdhocFollowUpCreateModel model)
     {
@@ -145,6 +147,19 @@ public partial class BackendConfigurationAdhocService
             await ValidateRecipientsAsync(model.PropertyId,
                 model.AssigneeSiteId is { } siteId ? [siteId] : [],
                 model.WorkerTagId is { } tagId ? [tagId] : [], false);
+        }
+
+        if (model.PropertyLocationId is not { } areaId)
+        {
+            return;
+        }
+
+        var open = await ComplianceModuleSwitch.IsEnabledAsync(dbContext)
+                   && await SharedAreaStore.LiveAndOpen(dbContext, model.PropertyId).AnyAsync(x => x.Id == areaId);
+        if (!open)
+        {
+            throw new ArgumentException($"Area {areaId} is not an open area of property {model.PropertyId}.",
+                nameof(model.PropertyLocationId));
         }
     }
 
@@ -168,7 +183,7 @@ public partial class BackendConfigurationAdhocService
     /// push: a task without recipients notifies nobody, as a web create without recipients does. With an assignee and/or
     /// a worker group the task is New with its assignment rows, its Created and Dispatched events and the Assigned
     /// pushes of a web create with recipients. <c>Urgent</c> is set only when true. With a deadline date it carries the
-    /// deadline columns an ordinary create writes.
+    /// deadline columns an ordinary create writes. With a shared area it carries its <see cref="AdhocTaskPlace"/>.
     /// </summary>
     private async Task<AdhocTaskEntity> InsertFollowUpAsync(AdhocFollowUpCreateModel model, string sourceRef,
         string title, string creatorName, List<(StoredUpload Upload, string ContentType)> uploads)
@@ -198,6 +213,11 @@ public partial class BackendConfigurationAdhocService
         AdhocTransitions.ApplyStatus(task,
             hasRecipients ? await CreateStatusAsync(transition) : AdhocTaskStatus.ToDistribute);
         await task.Create(dbContext);
+
+        if (model.PropertyLocationId is { } areaId)
+        {
+            await new AdhocTaskPlace { AdhocTaskId = task.Id, PropertyLocationId = areaId }.Create(dbContext);
+        }
 
         foreach (var id in siteIds)
         {
