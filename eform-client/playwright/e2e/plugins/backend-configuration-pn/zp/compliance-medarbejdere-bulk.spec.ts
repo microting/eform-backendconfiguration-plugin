@@ -131,7 +131,7 @@ test.describe('Medarbejdere bulk Tildel (Compliance (ny))', () => {
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     const base = { email: '', languageCode: 'da', roleId, hireDate: '2026-02-01', referencePeriodMonths: 12 as const };
     last = await createWorkerViaApi(request, token, {
-      ...base, firstName: 'Bent', lastName: 'Holm', employeeNo: '7101', phoneNumber: '66780011',
+      ...base, firstName: 'Bent', lastName: 'Toft', employeeNo: '7101', phoneNumber: '66780011',
       propertyIds: [propertyA], tagIds: [groupTask],
     });
     second = await createWorkerViaApi(request, token, {
@@ -139,7 +139,7 @@ test.describe('Medarbejdere bulk Tildel (Compliance (ny))', () => {
       propertyIds: [propertyB], tagIds: [],
     });
     successor = await createWorkerViaApi(request, token, {
-      ...base, firstName: 'Tine', lastName: 'Lund', employeeNo: '7103', phoneNumber: '66780013',
+      ...base, firstName: 'Tine', lastName: 'Sand', employeeNo: '7103', phoneNumber: '66780013',
       propertyIds: [propertyB], tagIds: [],
     });
   });
@@ -207,14 +207,14 @@ test.describe('Medarbejdere bulk Tildel (Compliance (ny))', () => {
     // The first test gave the successor access to the property.
     const select = page.locator(`#complianceWorkerTakeoverSelect-${propertyA}-${groupTask}`);
     await expect(select.locator(`optgroup[label="Har adgang til ${PROPERTY_A}"] option[value]`)
-      .filter({ hasText: 'Tine Lund' }), 'the successor is under "Har adgang"').toHaveCount(1, { timeout: UI_TIMEOUT });
-    await select.selectOption({ label: 'Tine Lund · Medarbejder' }, { timeout: UI_TIMEOUT });
+      .filter({ hasText: 'Tine Sand' }), 'the successor is under "Har adgang"').toHaveCount(1, { timeout: UI_TIMEOUT });
+    await select.selectOption({ label: 'Tine Sand · Medarbejder' }, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'bulk-takeover');
 
     const { body } = await submitAndReload(page, '#complianceWorkerTakeoverSaveBtn', 'POST',
       `${WORKERS_API}/bulk/groups`, 'active', 'Overtag og gem');
     expect(body.model.results.map((r: any) => [r.siteId, r.success])).toEqual([[last, true]]);
-    expect(await workerTagIds(page.request, token, last), 'Bent Holm is only in the chosen group')
+    expect(await workerTagIds(page.request, token, last), 'Bent Toft is only in the chosen group')
       .toEqual([groupOther]);
     expect(await workerTagIds(page.request, token, successor), 'the successor took the group over')
       .toContain(groupTask);
@@ -237,7 +237,7 @@ test.describe('Medarbejdere bulk Tildel (Compliance (ny))', () => {
 
     const { rows } = await submitAndReload(page, '#complianceWorkerBulkSaveBtn', 'POST',
       `${WORKERS_API}/bulk/language`, 'active', 'Tildel sprog');
-    expect(rowOf(rows, last).languageCode, 'Bent Holm').toBe(code);
+    expect(rowOf(rows, last).languageCode, 'Bent Toft').toBe(code);
     expect(rowOf(rows, second).languageCode, 'Lise Krog').toBe(code);
     await expect(page.locator('#complianceWorkersMessage')).toContainText('2 medarbejdere har nu sproget', {
       timeout: UI_TIMEOUT,
