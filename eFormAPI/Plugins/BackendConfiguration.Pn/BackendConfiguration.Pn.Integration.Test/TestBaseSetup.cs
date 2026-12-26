@@ -238,7 +238,6 @@ public abstract class TestBaseSetup
         // DbContexts stay per-test, so [TearDown] and change-tracker semantics
         // are unchanged; only the expensive schema replay is skipped.
         var bootstrapSchema = !_schemaBootstrapped || ResetDatabasePerTest;
-        _schemaBootstrapped = true;
 
         var connectionStr = _mariadbTestcontainer.GetConnectionString();
         _connectionStr = connectionStr;
@@ -261,6 +260,10 @@ public abstract class TestBaseSetup
         BaseDbContext = GetBaseDbContext(connectionStr, bootstrapSchema);
 
         ChemicalsDbContext = GetChemicalsDbContext(connectionStr, bootstrapSchema);
+
+        // Only once every database is built: a bootstrap that throws halfway (one failed seed statement) must run
+        // again for the next test, not leave the fixture's later tests on missing databases ("Unknown database").
+        _schemaBootstrapped = true;
 
         // var rebusService =
             // new RebusService(
