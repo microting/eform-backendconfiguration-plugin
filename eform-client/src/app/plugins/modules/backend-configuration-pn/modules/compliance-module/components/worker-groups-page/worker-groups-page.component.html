@@ -43,22 +43,23 @@
   <mat-card class="p-3" style="flex: 0 1 320px; min-width: 260px;" id="complianceWorkerGroupsList">
     <nav [attr.aria-label]="'Compliance groups: Groups' | translate" class="d-flex flex-column gap-12">
       @for (group of groups; track group.tagId) {
-        <button type="button" class="tab text-left d-flex align-items-center gap-12"
+        <button type="button" class="tab d-flex align-items-center justify-content-start gap-12" style="text-align: left"
                 [id]="'complianceWorkerGroup-' + group.tagId" [class.tab--active]="group.tagId === selectedTagId"
                 [attr.aria-pressed]="group.tagId === selectedTagId" (click)="select(group)">
           <mat-icon>{{ group.locked ? 'lock' : 'groups' }}</mat-icon>
+          @let muted = group.tagId !== selectedTagId;
           <span class="d-flex flex-column" style="flex: 1">
             <b>{{ group.name }}</b>
             @let sub = subtitle(group);
             @if (isKey(sub)) {
-              <small class="helper-text" [id]="'complianceWorkerGroupWarn-' + group.tagId">{{ sub.key | translate }}</small>
+              <small [class.helper-text]="muted" [id]="'complianceWorkerGroupWarn-' + group.tagId">{{ sub.key | translate }}</small>
             } @else if (sub) {
-              <small class="helper-text">{{ sub }}</small>
+              <small [class.helper-text]="muted">{{ sub }}</small>
             } @else if (group.locked) {
-              <small class="helper-text">{{ 'Compliance groups: Locked' | translate }}</small>
+              <small [class.helper-text]="muted">{{ 'Compliance groups: Locked' | translate }}</small>
             }
           </span>
-          <span class="helper-text" [id]="'complianceWorkerGroupCount-' + group.tagId">{{ group.members.length }}</span>
+          <span [class.helper-text]="muted" [id]="'complianceWorkerGroupCount-' + group.tagId">{{ group.members.length }}</span>
         </button>
       } @empty {
         @if (loaded) {
@@ -129,7 +130,7 @@
       <h4 class="mb-0" id="complianceWorkerGroupMembersTitle">
         {{ 'Compliance groups: In {{name}} {{count}}' | translate: {name: group.name, count: group.members.length} }}
       </h4>
-      <ul class="mb-0" id="complianceWorkerGroupMembers">
+      <ul class="mb-0" id="complianceWorkerGroupMembers" style="list-style: none; padding-left: 0">
         @for (member of group.members; track member.siteId) {
           <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupMember-' + member.siteId">
             <span>{{ member.name }}@if (member.initials) { · {{ member.initials }}}@if (member.roleName) { · {{ member.roleName }}}</span>
@@ -155,7 +156,7 @@
           <input type="search" id="complianceWorkerGroupSearch" style="width: 250px"
                  [placeholder]="'Compliance groups: Search name or initials' | translate" [(ngModel)]="search">
         </div>
-        <ul class="mb-0" id="complianceWorkerGroupCandidates">
+        <ul class="mb-0" id="complianceWorkerGroupCandidates" style="list-style: none; padding-left: 0">
           @for (worker of candidates; track worker.siteId) {
             <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupCandidate-' + worker.siteId">
               <span>{{ fullName(worker) }}@if (worker.roleName) { · {{ worker.roleName }}}</span>
@@ -171,7 +172,7 @@
       }
 
       <h4 class="mb-0">{{ 'Compliance groups: Open tasks in Controls – who can solve them' | translate }}</h4>
-      <ul class="mb-0" id="complianceWorkerGroupOpenTasks">
+      <ul class="mb-0" id="complianceWorkerGroupOpenTasks" style="list-style: none; padding-left: 0">
         @for (tasks of group.openTasks; track tasks.propertyId) {
           @let text = coverage(tasks);
           <li class="body-text" [id]="'complianceWorkerGroupOpenTasks-' + tasks.propertyId">
