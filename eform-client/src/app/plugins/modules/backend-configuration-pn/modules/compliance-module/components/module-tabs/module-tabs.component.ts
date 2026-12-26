@@ -6,7 +6,7 @@ import {TranslatePipe} from '@ngx-translate/core';
 export const COMPLIANCE_MODULE_URL = '/plugins/backend-configuration-pn/compliance-module';
 
 export type ComplianceModuleTab =
-  'templates' | 'program' | 'planning' | 'areas' | 'calendar' | 'status' | 'reports' | 'workers';
+  'templates' | 'program' | 'planning' | 'areas' | 'calendar' | 'status' | 'reports' | 'workers' | 'properties';
 
 /** The tabs that show one property and read it from `?propertyId=`. */
 const PROPERTY_TABS: ComplianceModuleTab[] = ['planning', 'areas'];
@@ -38,6 +38,7 @@ export class ComplianceModuleTabsComponent {
     {tab: 'status', label: 'Compliance module: Status'},
     {tab: 'reports', label: 'Compliance module: Reports'},
     {tab: 'workers', label: 'Compliance workers: Workers'},
+    {tab: 'properties', label: 'Compliance properties: Properties'},
   ];
 
   url(tab: ComplianceModuleTab): string {

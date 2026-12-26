@@ -267,6 +267,16 @@ export const routes: Routes = [
           ),
       },
       {
+        // "Ejendomme" (R7): a sibling of compliance-module/workers for the same reason. It has no children, so the
+        // card (properties/:id, R6) and the matrix (properties/setup, R5) do not match it and reach their own routes.
+        path: 'compliance-module/properties',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/properties-page/properties-page.component').then(
+            (m) => m.CompliancePropertiesPageComponent
+          ),
+      },
+      {
         // "Grupper" (R11): a sibling of compliance-module/workers for the same reason.
         path: 'compliance-module/worker-groups',
         canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],

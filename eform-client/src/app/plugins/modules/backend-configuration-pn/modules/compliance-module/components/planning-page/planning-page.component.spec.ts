@@ -442,8 +442,8 @@ describe('CompliancePlanningPageComponent', () => {
 
     const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a.tab')) as HTMLAnchorElement[];
     expect(links.map(a => a.textContent!.trim()))
-      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status', 'Rapporter', 'Medarbejdere']);
-    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false, false, false, false]);
+      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status', 'Rapporter', 'Medarbejdere', 'Ejendomme']);
+    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false, false, false, false, false]);
     expect(q('#complianceModuleTab-planning')!.getAttribute('aria-current')).toBe('page');
   });
 
