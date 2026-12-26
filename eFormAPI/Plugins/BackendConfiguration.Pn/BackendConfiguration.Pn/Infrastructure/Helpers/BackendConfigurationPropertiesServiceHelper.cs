@@ -26,45 +26,57 @@ public static class BackendConfigurationPropertiesServiceHelper
 {
     public static async Task<OperationDataResult<int>> Create(PropertyCreateModel propertyCreateModel, Core core, int userId,
         BackendConfigurationPnDbContext backendConfigurationPnDbContext,
-        ItemsPlanningPnDbContext itemsPlanningPnDbContext, int maxChrNumbers, int maxCvrNumbers)
+        ItemsPlanningPnDbContext itemsPlanningPnDbContext, int maxChrNumbers, int maxCvrNumbers,
+        PropertySaveOptions? options = null)
     {
-            var currentListOfCvrNumbers = await backendConfigurationPnDbContext.Properties
-                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).Select(x => x.CVR).ToListAsync().ConfigureAwait(false);
-            var currentListOfChrNumbers = await backendConfigurationPnDbContext.Properties
-                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).Select(x => x.CHR).ToListAsync().ConfigureAwait(false);
-            if (backendConfigurationPnDbContext.Properties.Any(x =>
-                    x.CHR == propertyCreateModel.Chr && x.WorkflowState != Constants.WorkflowStates.Removed &&
-                    x.CVR == propertyCreateModel.Cvr))
+            if (string.IsNullOrWhiteSpace(propertyCreateModel.Name))
             {
-                return new OperationDataResult<int>(false,
-                    "PropertyAlreadyExists");
+                return new OperationDataResult<int>(false, PropertyValidator.NameRequired);
             }
 
-            if (!currentListOfChrNumbers.Contains(propertyCreateModel.Chr) &&
-                currentListOfChrNumbers.Count >= maxChrNumbers)
+            // The new page (R7) has run PropertyValidator already; the old page keeps today's checks.
+            if (options == null)
             {
-                return new OperationDataResult<int>(false,
-                    "MaxChrNumbersReached");
+                var currentListOfCvrNumbers = await backendConfigurationPnDbContext.Properties
+                    .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).Select(x => x.CVR).ToListAsync().ConfigureAwait(false);
+                var currentListOfChrNumbers = await backendConfigurationPnDbContext.Properties
+                    .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed).Select(x => x.CHR).ToListAsync().ConfigureAwait(false);
+                if (backendConfigurationPnDbContext.Properties.Any(x =>
+                        x.CHR == propertyCreateModel.Chr && x.WorkflowState != Constants.WorkflowStates.Removed &&
+                        x.CVR == propertyCreateModel.Cvr))
+                {
+                    return new OperationDataResult<int>(false,
+                        "PropertyAlreadyExists");
+                }
+
+                // Q-R7c: the limits count distinct numbers; an empty number uses no licence.
+                if (ExceedsLicence(currentListOfChrNumbers, propertyCreateModel.Chr, maxChrNumbers))
+                {
+                    return new OperationDataResult<int>(false,
+                        "MaxChrNumbersReached");
+                }
+
+                if (ExceedsLicence(currentListOfCvrNumbers, propertyCreateModel.Cvr, maxCvrNumbers))
+                {
+                    return new OperationDataResult<int>(false,
+                        "MaxCvrNumbersReached");
+                }
             }
 
-            if (!currentListOfCvrNumbers.Contains(propertyCreateModel.Cvr) &&
-                currentListOfCvrNumbers.Count >= maxCvrNumbers)
-            {
-                return new OperationDataResult<int>(false,
-                    "MaxCvrNumbersReached");
-            }
-
+            var sdkDbContext = core.DbContextHelper.GetDbContext();
+            PlanningTag? planningTag = null;
+            Property? newProperty = null;
+            // Until the property's SDK parts exist, a failure removes what this call made (see RemoveHalfCreatedAsync).
+            var complete = false;
             try
             {
-                var sdkDbContext = core.DbContextHelper.GetDbContext();
-
-                var planningTag = new PlanningTag
+                planningTag = new PlanningTag
                 {
-                    Name = $"0. {propertyCreateModel.FullName()}",
+                    Name = options?.PlanningTagName ?? $"0. {propertyCreateModel.FullName()}",
                     IsLocked = true
                 };
                 await planningTag.Create(itemsPlanningPnDbContext).ConfigureAwait(false);
-                var newProperty = new Property
+                newProperty = new Property
                 {
                     Address = propertyCreateModel.Address,
                     CHR = propertyCreateModel.Chr,
@@ -78,6 +90,7 @@ public static class BackendConfigurationPropertiesServiceHelper
                     IsFarm = true,
                     MainMailAddress = propertyCreateModel.MainMailAddress
                 };
+                options?.Configure?.Invoke(newProperty);
                 await newProperty.Create(backendConfigurationPnDbContext).ConfigureAwait(false);
 
                 var property = newProperty;
@@ -120,53 +133,8 @@ public static class BackendConfigurationPropertiesServiceHelper
 
                 await newProperty.Update(backendConfigurationPnDbContext).ConfigureAwait(false);
 
-                var translations = new List<KeyValuePair<string, string>> {
-                    new("da", "00. Overskredne opgaver"),
-                    new("en-US", "00. Overdue tasks"),
-                    new("de-DE", "00. Überschrittene Aufgaben"),
-                    new("uk-UA", "00. Завдання, що прострочені"),
-                    new("pl-PL", "00. Zaległe zadania"),
-                    new("no-NO", "00. Forfalte oppgaver"),
-                    new("sv-SE", "00. Försenade uppgifter"),
-                    new("es-ES", "00. Tareas vencidas"),
-                    new("fr-FR", "00. Tâches dépassées"),
-                    new("it-IT", "00. Compiti superati"),
-                    new("nl-NL", "00. Overschreden taken"),
-                    new("pt-BR", "00. Tarefas excedidas"),
-                    new("pt-PT", "00. Tarefas excedidas"),
-                    new("fi-FI", "00. Ylitetyt tehtävät"),
-                    new("tr-TR", "00. Aşılan görevler"),
-                    new("et-ET", "00. Ületatud ülesanded"),
-                    new("lv-LV", "00. Pārsniegtie uzdevumi"),
-                    new("lt-LT", "00. Viršyti uždaviniai"),
-                    new("ro-RO", "00. Sarcini depășite"),
-                    new("bg-BG", "00. Превишени задачи"),
-                    new("sk-SK", "00. Prekročené úlohy"),
-                    new("sl-SL", "00. Presežene naloge"),
-                    new("is-IS", "00. Yfirskredin verkefni"),
-                    new("cs-CZ", "00. Překročené úkoly"),
-                    new("hr-HR", "00. Prekoračeni zad")
-                };
-
-                var sdkLanguages = await sdkDbContext.Languages.ToListAsync();
-                // create a List of CommonTranslationsModel for each language
-                var commonTranslations = new List<CommonTranslationsModel>();
-                foreach (var translation in translations)
-                {
-                    var language = sdkLanguages.FirstOrDefault(x => x.LanguageCode == translation.Key);
-                    if (language != null)
-                    {
-                        commonTranslations.Add(new CommonTranslationsModel
-                        {
-                            Name = translation.Value,
-                            LanguageId = language.Id,
-                            Description = ""
-                        });
-                    }
-                }
-
-                // create a new folder for exceeded tasks
-                await core.FolderCreate(commonTranslations, property.FolderId).ConfigureAwait(false);
+                await CreateExceededTasksFolderAsync(core, sdkDbContext, (int)property.FolderId!).ConfigureAwait(false);
+                complete = true;
 
                 var areaTranslation = await backendConfigurationPnDbContext.AreaTranslations
                     .Where(x => x.Name == "00. Logbøger")
@@ -191,19 +159,168 @@ public static class BackendConfigurationPropertiesServiceHelper
             catch (Exception e)
             {
                 SentrySdk.CaptureException(e);
-                //Log.LogException(e.Message);
-                //Log.LogException(e.StackTrace);
+                if (!complete)
+                {
+                    await RemoveHalfCreatedAsync(core, sdkDbContext, backendConfigurationPnDbContext,
+                        itemsPlanningPnDbContext, planningTag, newProperty).ConfigureAwait(false);
+                }
+
                 return new OperationDataResult<int>(false,
                     "ErrorWhileCreatingProperties");
             }
+    }
+
+    /// <summary>
+    /// True when <paramref name="number"/> is new and the distinct non-empty numbers in use already reach
+    /// <paramref name="limit"/>; an empty number never counts.
+    /// </summary>
+    private static bool ExceedsLicence(IEnumerable<string?> numbersInUse, string? number, int limit)
+    {
+        if (string.IsNullOrEmpty(number))
+        {
+            return false;
+        }
+
+        var inUse = numbersInUse.Where(x => !string.IsNullOrEmpty(x)).ToHashSet();
+        return !inUse.Contains(number) && inUse.Count >= limit;
+    }
+
+    /// <summary>
+    /// Undoes a create that failed before its SDK parts all existed, so it can be retried: soft-deletes the property,
+    /// its languages and PlanningTag, and the SDK folders and entity groups this call made (never the shared top
+    /// folders). Each step is independent.
+    /// </summary>
+    private static async Task RemoveHalfCreatedAsync(Core core, MicrotingDbContext sdkDbContext,
+        BackendConfigurationPnDbContext backendConfigurationPnDbContext, ItemsPlanningPnDbContext itemsPlanningPnDbContext,
+        PlanningTag? planningTag, Property? property)
+    {
+        async Task Try(Func<Task> step)
+        {
+            try
+            {
+                await step().ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                SentrySdk.CaptureException(e);
+            }
+        }
+
+        if (property is { Id: > 0 })
+        {
+            await Try(async () =>
+            {
+                foreach (var language in await backendConfigurationPnDbContext.PropertySelectedLanguages
+                             .Where(x => x.PropertyId == property.Id && x.WorkflowState != Constants.WorkflowStates.Removed)
+                             .ToListAsync().ConfigureAwait(false))
+                {
+                    await language.Delete(backendConfigurationPnDbContext).ConfigureAwait(false);
+                }
+            }).ConfigureAwait(false);
+            await Try(() => property.Delete(backendConfigurationPnDbContext)).ConfigureAwait(false);
+        }
+
+        if (planningTag is { Id: > 0 })
+        {
+            await Try(() => planningTag.Delete(itemsPlanningPnDbContext)).ConfigureAwait(false);
+        }
+
+        if (property == null)
+        {
+            return;
+        }
+
+        foreach (var folderId in new[]
+                 {
+                     property.FolderIdForTasks, property.FolderIdForOngoingTasks, property.FolderIdForCompletedTasks,
+                     property.FolderId
+                 })
+        {
+            if (folderId is { } id)
+            {
+                await Try(() => core.FolderDelete(id)).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var entityGroupId in new[] { property.EntitySelectListAreas, property.EntitySelectListDeviceUsers })
+        {
+            if (entityGroupId is { } id)
+            {
+                await Try(async () =>
+                {
+                    var uid = await sdkDbContext.EntityGroups.Where(x => x.Id == id).Select(x => x.MicrotingUid)
+                        .FirstAsync().ConfigureAwait(false);
+                    await core.EntityGroupDelete(uid).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>"00. Overskredne opgaver" under the property's folder, in every language the SDK has.</summary>
+    private static async Task CreateExceededTasksFolderAsync(Core core, MicrotingDbContext sdkDbContext,
+        int propertyFolderId)
+    {
+        var translations = new List<KeyValuePair<string, string>> {
+            new("da", "00. Overskredne opgaver"),
+            new("en-US", "00. Overdue tasks"),
+            new("de-DE", "00. Überschrittene Aufgaben"),
+            new("uk-UA", "00. Завдання, що прострочені"),
+            new("pl-PL", "00. Zaległe zadania"),
+            new("no-NO", "00. Forfalte oppgaver"),
+            new("sv-SE", "00. Försenade uppgifter"),
+            new("es-ES", "00. Tareas vencidas"),
+            new("fr-FR", "00. Tâches dépassées"),
+            new("it-IT", "00. Compiti superati"),
+            new("nl-NL", "00. Overschreden taken"),
+            new("pt-BR", "00. Tarefas excedidas"),
+            new("pt-PT", "00. Tarefas excedidas"),
+            new("fi-FI", "00. Ylitetyt tehtävät"),
+            new("tr-TR", "00. Aşılan görevler"),
+            new("et-ET", "00. Ületatud ülesanded"),
+            new("lv-LV", "00. Pārsniegtie uzdevumi"),
+            new("lt-LT", "00. Viršyti uždaviniai"),
+            new("ro-RO", "00. Sarcini depășite"),
+            new("bg-BG", "00. Превишени задачи"),
+            new("sk-SK", "00. Prekročené úlohy"),
+            new("sl-SL", "00. Presežene naloge"),
+            new("is-IS", "00. Yfirskredin verkefni"),
+            new("cs-CZ", "00. Překročené úkoly"),
+            new("hr-HR", "00. Prekoračeni zad")
+        };
+
+        var sdkLanguages = await sdkDbContext.Languages.ToListAsync();
+        // create a List of CommonTranslationsModel for each language
+        var commonTranslations = new List<CommonTranslationsModel>();
+        foreach (var translation in translations)
+        {
+            var language = sdkLanguages.FirstOrDefault(x => x.LanguageCode == translation.Key);
+            if (language != null)
+            {
+                commonTranslations.Add(new CommonTranslationsModel
+                {
+                    Name = translation.Value,
+                    LanguageId = language.Id,
+                    Description = ""
+                });
+            }
+        }
+
+        // create a new folder for exceeded tasks
+        await core.FolderCreate(commonTranslations, propertyFolderId).ConfigureAwait(false);
     }
 
 
     public static async Task<OperationResult> Update(PropertiesUpdateModel updateModel, Core core, IUserService userService,
         BackendConfigurationPnDbContext backendConfigurationPnDbContext,
         ItemsPlanningPnDbContext itemsPlanningPnDbContext,
-        IBackendConfigurationLocalizationService? localizationService)
+        IBackendConfigurationLocalizationService? localizationService, PropertySaveOptions? options = null,
+        int? maxChrNumbers = null, int? maxCvrNumbers = null)
     {
+        if (string.IsNullOrWhiteSpace(updateModel.Name))
+        {
+            return new OperationResult(false, PropertyValidator.NameRequired);
+        }
+
         try
         {
             var sdkDbContext = core.DbContextHelper.GetDbContext();
@@ -219,15 +336,30 @@ public static class BackendConfigurationPropertiesServiceHelper
                 return new OperationResult(false, "PropertyNotFound");
             }
 
-            if (backendConfigurationPnDbContext.Properties.Any(x =>
-                    x.WorkflowState != Constants.WorkflowStates.Removed
-                    && x.CHR == updateModel.Chr
-                    && x.CVR == updateModel.Cvr
-                    && x.Name == updateModel.Name
-                    && x.Address == updateModel.Address
-                    && x.Id != updateModel.Id))
+            // The new page (R7) has run PropertyValidator already. The old page (Q-R7b, Q-R7c): only a CHR or CVR this
+            // save changes is checked, so properties that already share a pair, or exceed a limit, keep saving.
+            var chrChanged = (property.CHR ?? "") != (updateModel.Chr ?? "");
+            var cvrChanged = (property.CVR ?? "") != (updateModel.Cvr ?? "");
+            if (options == null && (chrChanged || cvrChanged))
             {
-                return new OperationResult(false, "PropertyAlreadyExists");
+                var others = backendConfigurationPnDbContext.Properties.Where(x =>
+                    x.WorkflowState != Constants.WorkflowStates.Removed && x.Id != updateModel.Id);
+                if (await others.AnyAsync(x => x.CHR == updateModel.Chr && x.CVR == updateModel.Cvr).ConfigureAwait(false))
+                {
+                    return new OperationResult(false, "PropertyAlreadyExists");
+                }
+
+                if (chrChanged && maxChrNumbers is { } maxChr && ExceedsLicence(
+                        await others.Select(x => x.CHR).ToListAsync().ConfigureAwait(false), updateModel.Chr, maxChr))
+                {
+                    return new OperationResult(false, "MaxChrNumbersReached");
+                }
+
+                if (cvrChanged && maxCvrNumbers is { } maxCvr && ExceedsLicence(
+                        await others.Select(x => x.CVR).ToListAsync().ConfigureAwait(false), updateModel.Cvr, maxCvr))
+                {
+                    return new OperationResult(false, "MaxCvrNumbersReached");
+                }
             }
 
             var pooleForm =
@@ -266,7 +398,7 @@ public static class BackendConfigurationPropertiesServiceHelper
                 .FirstOrDefaultAsync().ConfigureAwait(false);
             if (planningTag != null)
             {
-                planningTag.Name = updateModel.FullName();
+                planningTag.Name = options?.PlanningTagName ?? updateModel.FullName();
                 planningTag.UpdatedByUserId = userService.UserId;
                 await planningTag.Update(itemsPlanningPnDbContext).ConfigureAwait(false);
             }
@@ -293,7 +425,24 @@ public static class BackendConfigurationPropertiesServiceHelper
                     })
                 .ToListAsync().ConfigureAwait(false);
 
-            await core.FolderUpdate((int)property.FolderId!, translatesForFolder, null).ConfigureAwait(false);
+            if (property.FolderId is { } folderId)
+            {
+                await core.FolderUpdate(folderId, translatesForFolder, null).ConfigureAwait(false);
+            }
+            else
+            {
+                // A property a failed create left without its folder: made now, so the property can be edited again.
+                property.FolderId = await core.FolderCreate(translatesForFolder, null).ConfigureAwait(false);
+                await CreateExceededTasksFolderAsync(core, sdkDbContext, property.FolderId.Value).ConfigureAwait(false);
+            }
+
+            // The old dialog edits only the free Address: structured fields (R7) that no longer match it are dropped.
+            if (options == null && property.Address != updateModel.Address)
+            {
+                property.Street = null;
+                property.ZipCode = null;
+                property.City = null;
+            }
 
             property.Address = updateModel.Address;
             property.CHR = updateModel.Chr;
@@ -301,6 +450,7 @@ public static class BackendConfigurationPropertiesServiceHelper
             property.Name = updateModel.Name;
             property.UpdatedByUserId = userService.UserId;
             property.MainMailAddress = updateModel.MainMailAddress;
+            options?.Configure?.Invoke(property);
 
             property = await CreateTaskManagementFolders(property,
                 sdkDbContext, core);
