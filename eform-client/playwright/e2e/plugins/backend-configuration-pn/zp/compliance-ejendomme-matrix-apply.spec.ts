@@ -1,7 +1,8 @@
 import { APIRequestContext, Locator, Page, Response, expect, test } from '@playwright/test';
 import { generateRandmString } from '../../../helper-functions';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, apiToken, callOk, loginAs } from '../archive-api-helpers';
-import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, leaveCurrentDocument, waitForApiResponse } from '../wait-helpers';
+import { dialogReady } from '../dialog-helpers';
+import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, leaveCurrentDocument, settleTransitions, waitForApiResponse } from '../wait-helpers';
 import { MODULE_API, PLUGIN, STATUS_API, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { propertyIdByName, propertyLocationsApi } from '../zn/compliance-control-sets.helpers';
 import { captureNewPage, sdkLanguageIds } from './compliance-ejendomme.helpers';
@@ -213,6 +214,10 @@ test.describe('Ejendomme › Opsætning (N3), draft and Godkend og overfør', ()
     await expect(page.locator('#complianceApproveTransferDiff')).toContainText(`+ ${STABLE_TYPE} ×2`,
       { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceApproveTransferDiff')).toContainText(`− ${ROOM_TYPE}`, { timeout: UI_TIMEOUT });
+    // The dialog and its backdrop fade in: wait for the open animation and the transitions to end, or the capture
+    // shows them half transparent.
+    await dialogReady(page, page.locator('#complianceApproveTransferApprove'));
+    await settleTransitions(page);
     await captureNewPage(page, 'n3-approve-transfer');
 
     const applied = waitForApiResponse(page, 'PUT compliance-module/area-matrix (Godkend og overfør)',
