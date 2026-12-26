@@ -43,6 +43,13 @@ public sealed class AdhocFollowUpCreateModel
 
     /// <summary>Optional: true marks the task urgent; false or null keeps the default.</summary>
     public bool? Urgent { get; set; }
+
+    /// <summary>
+    /// Optional (6c): the shared area of the control (a live, open area of the property). The task's area is that
+    /// area's Adhoc area: its twin while the shared-areas switch is on, else the property's Adhoc area of that name.
+    /// Null keeps today's behaviour (no area).
+    /// </summary>
+    public int? PropertyLocationId { get; set; }
 }
 
 /// <summary>One photo of a follow-up: JPEG or PNG bytes (base64 in JSON).</summary>

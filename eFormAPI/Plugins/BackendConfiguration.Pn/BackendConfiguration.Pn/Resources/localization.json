@@ -17761,5 +17761,36 @@
       "el-GR": "Another change to the workers is being saved right now. Try again in a moment.",
       "is-IS": "Another change to the workers is being saved right now. Try again in a moment."
     }
+  },
+  {
+    "Key": "SharedLocationLiveAdhocTasks",
+    "LocalizedValue": {
+      "da": "Der er stadig opgaver i Adhoc på området. Flyt eller slet opgaverne i Adhoc først.",
+      "de": "Im Bereich gibt es noch Adhoc-Aufgaben. Verschieben oder löschen Sie die Aufgaben zuerst in Adhoc.",
+      "en-US": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "uk-UA": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "pl-PL": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "no-NO": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "sv-SE": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "es-ES": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "fr-FR": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "it-IT": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "nl-NL": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "pt-BR": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "pt-PT": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "fi-FI": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "et-ET": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "lv-LV": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "lt-LT": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "ro-RO": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "hr-HR": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "sl-SL": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "cs-CZ": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "sk-SK": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "hu-HU": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "bg-BG": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "el-GR": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first.",
+      "is-IS": "There are still Adhoc tasks on the area. Move or delete the tasks in Adhoc first."
+    }
   }
 ]

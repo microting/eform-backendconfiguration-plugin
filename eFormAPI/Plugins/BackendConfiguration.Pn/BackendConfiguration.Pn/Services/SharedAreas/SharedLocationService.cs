@@ -338,6 +338,12 @@ public sealed class SharedLocationService(
             area.Name = name;
             area.SortOrder = model.SortOrder;
             await area.Update(db).ConfigureAwait(false);
+            // 6c: the Adhoc twin follows the name while the shared-areas switch is on (off stops the name sync).
+            if (await SharedAreasSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false))
+            {
+                await AdhocTwins.RenameAsync(db, area.Id, name, ct).ConfigureAwait(false);
+            }
+
             return true;
         }, ct).ConfigureAwait(false);
         return new OperationResult(true);
@@ -487,6 +493,11 @@ public sealed class SharedLocationService(
             {
                 await ChemicalPlaces.RemoveAsync(db, area.Id, CallerUserId, ct).ConfigureAwait(false);
             }
+
+            if (removing.Contains(LocationModule.Adhoc))
+            {
+                await AdhocTwins.RemoveAsync(db, [area.Id], ct).ConfigureAwait(false);
+            }
         }
 
         await AddModulesAsync(area.Id, wanted.Except(own).ToList(), ct).ConfigureAwait(false);
@@ -501,8 +512,10 @@ public sealed class SharedLocationService(
     {
         var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
         var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, id, ct).ConfigureAwait(false);
-        // Asked before any control is closed, and again inside the write: chemicals still placed refuse the delete.
+        // Asked before any control is closed, and again inside the write: chemicals still placed, or Adhoc tasks on a
+        // twin, refuse the delete.
         await RequireNoChemicalsAsync(subtree, ct).ConfigureAwait(false);
+        await RequireNoAdhocTasksAsync(subtree, ct).ConfigureAwait(false);
         var withLiveControls = await LiveLinks(subtree)
             .Select(x => x.PropertyLocationId!.Value).Distinct()
             .ToListAsync(ct).ConfigureAwait(false);
@@ -543,8 +556,10 @@ public sealed class SharedLocationService(
             }
 
             await RequireNoChemicalsAsync(now, ct).ConfigureAwait(false);
+            await RequireNoAdhocTasksAsync(now, ct).ConfigureAwait(false);
             await tailBite.PrepareDeleteAsync(propertyId, now, ct).ConfigureAwait(false);
             await chemicals.PrepareDeleteAsync(now, CallerUserId, ct).ConfigureAwait(false);
+            await AdhocTwins.RemoveAsync(db, now, ct).ConfigureAwait(false);
             await SharedAreaStore.SoftDeleteAsync(db, now, module: null, ct).ConfigureAwait(false);
             return true;
         }, ct).ConfigureAwait(false);
@@ -700,7 +715,7 @@ public sealed class SharedLocationService(
     /// <summary>
     /// Unticking is refused while an area below keeps the module (closed upward; Kemi is exempt), and while the module
     /// still points at the area: Compliance by a control that is not closed, Halebid by a rule, open outbreak, pig count
-    /// or registration, Kemi by an open placement.
+    /// or registration, Kemi by an open placement, Adhoc by a task (open, done or archived) on the area's twin.
     /// </summary>
     private async Task RequireUntickableAsync(int propertyId, int areaId, IReadOnlyCollection<LocationModule> removing,
         CancellationToken ct)
@@ -717,7 +732,9 @@ public sealed class SharedLocationService(
             || (removing.Contains(LocationModule.TailBite)
                 && await tailBite.InUseAsync([areaId], ct).ConfigureAwait(false))
             || (removing.Contains(LocationModule.Chemicals)
-                && await chemicals.InUseAsync([areaId], ct).ConfigureAwait(false)))
+                && await chemicals.InUseAsync([areaId], ct).ConfigureAwait(false))
+            || (removing.Contains(LocationModule.Adhoc)
+                && await AdhocTwins.HaveTasksAsync(db, [areaId], ct).ConfigureAwait(false)))
         {
             throw ComplianceRequestException.Conflict(SharedLocationErrors.ModuleInUse);
         }
@@ -801,13 +818,28 @@ public sealed class SharedLocationService(
         }
     }
 
+    /// <summary>A delete is refused while an Adhoc task (open, done or archived) points at a twin of the areas.</summary>
+    private async Task RequireNoAdhocTasksAsync(IReadOnlyCollection<int> areaIds, CancellationToken ct)
+    {
+        if (await AdhocTwins.HaveTasksAsync(db, areaIds, ct).ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.Conflict(SharedLocationErrors.LiveAdhocTasks);
+        }
+    }
+
     private Task<bool> HasTailBiteAsync(int propertyId, CancellationToken ct) =>
         db.TailBiteProperties.AnyAsync(x => x.PropertyId == propertyId, ct);
 
-    /// <summary>What a write may tick. Only the tree reads the shared-areas switch in 6a, so writes never offer its modules.</summary>
-    private async Task<IReadOnlyList<LocationModule>> WriteAvailableAsync(int propertyId, CancellationToken ct) =>
-        AvailableModules(await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false), sharedAreasOn: false,
-            chemicalsOn: true);
+    /// <summary>
+    /// What a write may tick. With the shared-areas switch on (6c) that includes Adhoc, whose tick makes the area's
+    /// twin (<see cref="AdhocTwins"/>).
+    /// </summary>
+    private async Task<IReadOnlyList<LocationModule>> WriteAvailableAsync(int propertyId, CancellationToken ct)
+    {
+        var modules = AvailableModules(await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false),
+            await SharedAreasSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false), chemicalsOn: true);
+        return modules.Where(m => m != LocationModule.TankTasks).ToList();
+    }
 
     /// <summary>The property of a live area, closed or not (the root aside), or 404.</summary>
     private async Task<int> PropertyOfAsync(int id, CancellationToken ct) =>
@@ -861,6 +893,12 @@ public sealed class SharedLocationService(
         if (modules.Contains(LocationModule.Chemicals))
         {
             await ChemicalPlaces.AddAsync(db, areaId, CallerUserId, ct).ConfigureAwait(false);
+        }
+
+        if (modules.Contains(LocationModule.Adhoc))
+        {
+            var area = await db.PropertyLocations.SingleAsync(x => x.Id == areaId, ct).ConfigureAwait(false);
+            await AdhocTwins.EnsureTwinAsync(db, area, ct).ConfigureAwait(false);
         }
 
         if (modules.Contains(LocationModule.TailBite))

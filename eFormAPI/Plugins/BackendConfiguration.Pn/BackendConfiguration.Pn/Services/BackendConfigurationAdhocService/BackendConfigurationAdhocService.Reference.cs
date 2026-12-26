@@ -43,6 +43,7 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Sentry;
+using SharedAreas;
 using UserPropertyAccess;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
 
@@ -72,6 +73,14 @@ public partial class BackendConfigurationAdhocService
     public async Task<List<AdhocAreaModel>> ListAreas(AdhocActor actor, int propertyId)
     {
         await RequirePropertyRoleAsync(actor, propertyId);
+
+        // 6c: with the shared-areas switch on, the twins of the areas used in Adhoc, in tree order, by path.
+        if (await SharedAreasSwitch.IsEnabledAsync(dbContext))
+        {
+            return (await AdhocTwins.PickerAsync(dbContext, propertyId))
+                .Select(a => new AdhocAreaModel { Id = a.Id, PropertyId = propertyId, Name = a.Name })
+                .ToList();
+        }
 
         return await dbContext.AdhocAreas
             .Where(a => a.PropertyId == propertyId && a.WorkflowState != Constants.WorkflowStates.Removed)
@@ -220,6 +229,12 @@ public partial class BackendConfigurationAdhocService
             throw new ArgumentException($"Property {propertyId} was not found.", nameof(propertyId));
         }
 
+        if (await SharedAreasSwitch.IsEnabledAsync(dbContext))
+        {
+            await AdhocSharedAreaWrites.CreateAsync(dbContext, propertyId, names ?? []);
+            return await ListAreas(actor, propertyId);
+        }
+
         var activeNames = await dbContext.AdhocAreas
             .Where(a => a.PropertyId == propertyId && a.WorkflowState != Constants.WorkflowStates.Removed)
             .Select(a => a.Name)
@@ -250,6 +265,12 @@ public partial class BackendConfigurationAdhocService
         var area = await LoadAreaOrThrowAsync(areaId);
         await RequirePropertyRoleForAreaOrThrowNotFoundAsync(actor, area);
 
+        if (await SharedAreasSwitch.IsEnabledAsync(dbContext)
+            && await AdhocSharedAreaWrites.RenameAsync(dbContext, area, trimmedName) is { } renamed)
+        {
+            return new AdhocAreaModel { Id = renamed.Id, PropertyId = renamed.PropertyId, Name = renamed.Name };
+        }
+
         var duplicate = await dbContext.AdhocAreas
             .AnyAsync(a => a.Id != areaId
                            && a.PropertyId == area.PropertyId
@@ -271,6 +292,12 @@ public partial class BackendConfigurationAdhocService
     {
         var area = await LoadAreaOrThrowAsync(areaId);
         await RequirePropertyRoleForAreaOrThrowNotFoundAsync(actor, area);
+
+        if (await SharedAreasSwitch.IsEnabledAsync(dbContext)
+            && await AdhocSharedAreaWrites.DeleteAsync(dbContext, area))
+        {
+            return;
+        }
 
         // Soft-delete only (spec decision 2): tasks keep their AreaId so
         // history is preserved; ListAreas already filters != Removed, so

@@ -15,6 +15,9 @@ using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microting.EformBackendConfigurationBase.Infrastructure.Helpers;
+using LocationModule = Microting.EformBackendConfigurationBase.Infrastructure.Const.LocationModule;
+using PropertyLocationKind = Microting.EformBackendConfigurationBase.Infrastructure.Const.PropertyLocationKind;
+using SharedAreas;
 
 /// <summary>Phase 6: follow-up tasks from inspections ("Opfølgning fra kontrol").</summary>
 public partial class BackendConfigurationAdhocService
@@ -140,6 +143,14 @@ public partial class BackendConfigurationAdhocService
                 AdhocFollowUp.CreatorNameMaxLength);
         }
 
+        if (model.PropertyLocationId is { } areaId
+            && !await SharedAreaStore.LiveAndOpen(dbContext, model.PropertyId)
+                .AnyAsync(a => a.Id == areaId && a.Kind != PropertyLocationKind.PropertyRoot))
+        {
+            throw new ArgumentException($"Area {areaId} is not an open area of property {model.PropertyId}.",
+                nameof(model.PropertyLocationId));
+        }
+
         if (model.AssigneeSiteId is not null || model.WorkerTagId is not null)
         {
             await ValidateRecipientsAsync(model.PropertyId,
@@ -188,6 +199,7 @@ public partial class BackendConfigurationAdhocService
             CreatedByKind = AdhocActorKind.System,
             CreatedByName = creatorName,
             Urgent = model.Urgent == true,
+            AreaId = model.PropertyLocationId is { } areaId ? await FollowUpAreaAsync(areaId) : null,
         };
         if (model.DeadlineDate is { } date)
         {
@@ -236,6 +248,52 @@ public partial class BackendConfigurationAdhocService
         }
 
         return task;
+    }
+
+    /// <summary>
+    /// The Adhoc area of a control's shared area (6c). Switch on: the area's twin; the area and the areas above it
+    /// that Adhoc does not use yet get the Adhoc row and their twin (closed upward). Switch off: the property's live
+    /// Adhoc area of the area's name, made when there is none. Runs inside the follow-up's transaction.
+    /// </summary>
+    private async Task<int> FollowUpAreaAsync(int areaId)
+    {
+        var area = await dbContext.PropertyLocations.SingleAsync(a => a.Id == areaId);
+        if (await SharedAreasSwitch.IsEnabledAsync(dbContext))
+        {
+            var chain = new List<PropertyLocation>();
+            PropertyLocation? current = area;
+            while (current is not null && chain.All(x => x.Id != current.Id))
+            {
+                chain.Add(current);
+                current = current.ParentId is { } parentId
+                    ? await dbContext.PropertyLocations.SingleOrDefaultAsync(a => a.Id == parentId
+                        && a.WorkflowState != Constants.WorkflowStates.Removed
+                        && a.Kind != PropertyLocationKind.PropertyRoot)
+                    : null;
+            }
+
+            foreach (var at in Enumerable.Reverse(chain))
+            {
+                await SharedAreaStore.AddModuleAsync(dbContext, at.Id, LocationModule.Adhoc);
+                await AdhocTwins.EnsureTwinAsync(dbContext, at);
+            }
+
+            return (await AdhocTwins.TwinOfAsync(dbContext, area.Id))!.Id;
+        }
+
+        var name = area.Name.Trim();
+        var existing = (await dbContext.AdhocAreas
+                .Where(a => a.PropertyId == area.PropertyId && a.WorkflowState != Constants.WorkflowStates.Removed)
+                .OrderBy(a => a.Id).ToListAsync())
+            .FirstOrDefault(a => SharedAreaStore.SameName(a.Name, name));
+        if (existing is not null)
+        {
+            return existing.Id;
+        }
+
+        var made = new AdhocArea { PropertyId = area.PropertyId, Name = name };
+        await made.Create(dbContext);
+        return made.Id;
     }
 
     /// <summary>
