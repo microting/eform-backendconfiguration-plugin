@@ -4,8 +4,8 @@ import { dialogReady } from '../dialog-helpers';
 import { SLOW_API_TIMEOUT, UI_TIMEOUT } from '../wait-helpers';
 import { setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { captureNewPage } from './compliance-ejendomme.helpers';
-import { GROUPS_API, openGroupsPage, selectGroup } from './compliance-grupper.helpers';
-import { DEFAULT_ROLE_KEY, createPropertyViaApi, createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
+import { GROUPS_API, createGroupsPropertyViaApi, openGroupsPage, selectGroup } from './compliance-grupper.helpers';
+import { DEFAULT_ROLE_KEY, createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
 
 /**
  * The CI screenshots of "Grupper" (roadmap step R11, shard zp), for comparing with the Skallen mockup before merge:
@@ -32,7 +32,7 @@ test.describe('Screenshots of Grupper', () => {
     test.setTimeout(SETUP_TIMEOUT);
     const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createPropertyViaApi(request, token, 'R11 Skærmbilleder ejendom');
+    const propertyId = await createGroupsPropertyViaApi(request, token, 'R11 Skærmbilleder ejendom', '54312');
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     const siteId = await createWorkerViaApi(request, token, {
       firstName: 'Karen', lastName: 'Holm', employeeNo: '5201', phoneNumber: '55669911', email: '', languageCode: 'da',

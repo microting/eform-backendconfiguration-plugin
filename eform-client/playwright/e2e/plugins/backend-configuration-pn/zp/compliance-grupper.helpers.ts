@@ -8,7 +8,9 @@ import { APIRequestContext, expect, Locator, Page, Response } from '@playwright/
 import { BASE_URL, callOk } from '../archive-api-helpers';
 import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, leaveCurrentDocument, waitForApiResponse }
   from '../wait-helpers';
+import { propertyIdByName } from '../zn/compliance-control-sets.helpers';
 import { MODULE_API, PLUGIN, isApi, okBody } from '../zn/compliance-module.helpers';
+import { sdkLanguageIds } from './compliance-ejendomme.helpers';
 import { WORKERS_API } from './compliance-medarbejdere.helpers';
 
 export const GROUPS_API = `${MODULE_API}/worker-groups`;
@@ -18,6 +20,7 @@ export const STANDARD_API = `${GROUPS_API}/standard`;
 export const GROUPS_PATH = `/plugins/${PLUGIN}/compliance-module/worker-groups`;
 /** The old "Medarbejdergrupper" list (worker tags), which must show what Grupper changes. */
 export const OLD_WORKER_TAGS_API = `/api/${PLUGIN}/worker-tags`;
+const PROPERTIES_API = `/api/${PLUGIN}/properties`;
 
 export const MILJOETEAM = 'Miljøteam';
 
@@ -36,6 +39,30 @@ export const TEXT = {
 };
 
 // ---------------------------------------------------------------------------------------------------- API
+
+/**
+ * A property through the old create endpoint (SDK-backed); returns its id. The old endpoint refuses a second live
+ * property with the same CHR and CVR, so each R11 spec passes its own 5-digit CHR (no CHR lookup), different from the
+ * '54321' that compliance-medarbejdere*.spec.ts use later in the shard.
+ */
+export async function createGroupsPropertyViaApi(request: APIRequestContext, token: string, name: string,
+  chr: string): Promise<number> {
+  await callOk(request, 'POST', PROPERTIES_API, token, `creating property ${name}`, {
+    data: {
+      address: 'Testvej 11, 7200 Grindsted',
+      chr,
+      cvr: '12345611',
+      isFarm: true,
+      languagesIds: await sdkLanguageIds(request, token),
+      mainMailAddress: 'grupper-r11@example.com',
+      name,
+      tailBiteEnabled: false,
+      workorderEnable: false,
+    },
+    timeout: SLOW_API_TIMEOUT,
+  });
+  return propertyIdByName(request, token, name);
+}
 
 export async function groupsViaApi(request: APIRequestContext, token: string): Promise<any[]> {
   return (await callOk(request, 'GET', GROUPS_API, token, 'listing the worker groups')).model?.groups ?? [];

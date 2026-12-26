@@ -13,6 +13,7 @@ import {
   STANDARD_NAMES,
   TEXT,
   clickAndReload,
+  createGroupsPropertyViaApi,
   groupButton,
   groupsViaApi,
   oldWorkerTags,
@@ -20,7 +21,7 @@ import {
   selectGroup,
   workerTagIds,
 } from './compliance-grupper.helpers';
-import { DEFAULT_ROLE_KEY, createPropertyViaApi, createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
+import { DEFAULT_ROLE_KEY, createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
 
 /**
  * Roadmap step R11 (phase 8b): "Grupper" of Compliance (ny), end to end (shard zp).
@@ -67,7 +68,7 @@ test.describe('Grupper (Compliance (ny)), switched on', () => {
     test.setTimeout(BUDGET.SETUP);
     token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createPropertyViaApi(request, token, PROPERTY_NAME);
+    const propertyId = await createGroupsPropertyViaApi(request, token, PROPERTY_NAME, '54311');
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     siteId = await createWorkerViaApi(request, token, {

@@ -31,9 +31,15 @@ public class ComplianceModuleSwitchOnWorkerGroupsTests : LederWorkerTestBase
     {
         await BackendConfigurationPnDbContext!.WorkerGroupSettings.Where(x => x.Kind == WorkerGroupKind.Miljoeteam)
             .ExecuteDeleteAsync();
-        await MicrotingDbContext!.Tags
+        var liveMiljoeteamTagIds = await MicrotingDbContext!.Tags
             .Where(x => x.Name == WorkerGroupNames.Miljoeteam && x.WorkflowState != Constants.WorkflowStates.Removed)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, x => $"Old Miljøteam {x.Id}"));
+            .Select(x => x.Id).ToListAsync();
+        // One id at a time with a ready value: EF cannot translate a new name built from the column (x.Id).
+        foreach (var id in liveMiljoeteamTagIds)
+        {
+            await MicrotingDbContext.Tags.Where(x => x.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, $"Old Miljøteam {id}"));
+        }
     }
 
     private ComplianceWorkerGroupsService Sut() =>
@@ -46,10 +52,24 @@ public class ComplianceModuleSwitchOnWorkerGroupsTests : LederWorkerTestBase
 
     private async Task<int> LiveTagAsync(string name)
     {
-        var tag = new Tag { Name = name, WorkflowState = Constants.WorkflowStates.Created };
-        await MicrotingDbContext!.Tags.AddAsync(tag);
-        await MicrotingDbContext.SaveChangesAsync();
+        // As a tag made on another page: a plain SDK row, without a group setting.
+        var tag = new Tag { Name = name };
+        await tag.Create(MicrotingDbContext!);
         return tag.Id;
+    }
+
+    /// <summary>A live rollout (and its set) for the control rows to point at; it uses no group itself.</summary>
+    private async Task<int> RolloutAsync()
+    {
+        var set = new ControlSet { Name = "Sæt", CreatedByUserId = ActorId, UpdatedByUserId = ActorId };
+        await set.Create(BackendConfigurationPnDbContext!);
+        var rollout = new ControlRollout
+        {
+            ControlSetId = set.Id, Name = "Udrulning", DefaultStartDate = DateTime.UtcNow.Date, DefaultWorkerTagId = 0,
+            StartHour = 9, Duration = 1, CreatedByUserId = ActorId, UpdatedByUserId = ActorId
+        };
+        await rollout.Create(BackendConfigurationPnDbContext!);
+        return rollout.Id;
     }
 
     private Task<Tag> TagAsync(int id) => MicrotingDbContext!.Tags.AsNoTracking().SingleAsync(x => x.Id == id);
@@ -229,7 +249,7 @@ public class ComplianceModuleSwitchOnWorkerGroupsTests : LederWorkerTestBase
         var property = await PropertyAsync();
         await new ControlRolloutProperty
         {
-            ControlRolloutId = int.MaxValue - 7, PropertyId = property.Id, WorkerTagId = created.TagId,
+            ControlRolloutId = await RolloutAsync(), PropertyId = property.Id, WorkerTagId = created.TagId,
             CreatedByUserId = ActorId, UpdatedByUserId = ActorId
         }.Create(BackendConfigurationPnDbContext!);
 
@@ -244,11 +264,12 @@ public class ComplianceModuleSwitchOnWorkerGroupsTests : LederWorkerTestBase
         var onProperty = await CreateWorkerAsync(tags: [created.TagId]);
         await CreateWorkerAsync(tags: [created.TagId]); // a member without access to the property
         await LinkAsync(property.Id, onProperty.SiteId);
+        var rolloutId = await RolloutAsync();
         foreach (var state in new[] { ControlState.Running, ControlState.NotStarted, ControlState.Closed })
         {
             await new ControlTaskLink
             {
-                ControlRolloutId = int.MaxValue - 9, PropertyId = property.Id, ControlTemplateId = (int)state,
+                ControlRolloutId = rolloutId, PropertyId = property.Id, ControlTemplateId = (int)state,
                 LocationKey = 0, Part = ControlTaskPart.Main, Generation = 1, State = state, AreaRulePlanningId = 1,
                 WrittenName = "Kontrol", WrittenWorkerTagId = created.TagId,
                 CreatedByUserId = ActorId, UpdatedByUserId = ActorId
