@@ -4,8 +4,6 @@ namespace BackendConfiguration.Pn.Services.SharedAreas;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfigurationLocalizationService;
@@ -41,15 +39,8 @@ public sealed class AreaMatrixApplyService(
     /// <summary>The most areas of one type a cell may hold.</summary>
     public const int MaxCellCount = 20;
 
-    /// <summary>
-    /// Whose draft this is: the first 16 hex digits of SHA-256 over the tenant's database name and the user. It only
-    /// keeps the drafts of two users or tenants in one browser apart; it is no security boundary.
-    /// </summary>
-    public string DraftScope()
-    {
-        var raw = $"{db.Database.GetDbConnection().Database}:{userService.UserId}";
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..16].ToLowerInvariant();
-    }
+    /// <summary>Whose draft this is (<see cref="ComplianceDraftScope"/>).</summary>
+    public string DraftScope() => ComplianceDraftScope.For(db, userService.UserId);
 
     public async Task<AreaMatrixApplyResult> ApplyAsync(AreaMatrixApplyModel model, CancellationToken ct = default)
     {

@@ -1,0 +1,158 @@
+<div id="complianceWorkerFunctionsPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span class="helper-text">{{ 'Compliance workers: Workers' | translate }} ›</span>
+      <span id="complianceWorkerFunctionsTitle">{{ 'Compliance worker functions: Setup' | translate }}</span>
+    </h2>
+  </div>
+  <!-- Opsætning belongs to Medarbejdere: its tab is marked here too. -->
+  <app-compliance-module-tabs active="workers"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="complianceWorkerFunctionsLead">
+    {{ 'Compliance worker functions: Give the workers access to the functions at once. The changes are a draft until you press Approve and transfer.' | translate }}
+  </p>
+</mat-card>
+
+<mat-card class="d-flex flex-column gap-12 p-3">
+  <!-- The search and the filters' rows: the count, the matrix and the bulk actions read the same list. -->
+  @let shown = shownRows;
+  <div class="d-flex flex-wrap align-items-end gap-12" id="complianceWorkerFunctionsFilters">
+    <div class="field">
+      <label for="complianceWorkerFunctionsSearch">{{ 'Search' | translate }}</label>
+      <input type="search" id="complianceWorkerFunctionsSearch" style="width: 250px"
+             [placeholder]="'Compliance worker functions: Search name, initials or employee number' | translate"
+             [(ngModel)]="search">
+    </div>
+    <div class="field">
+      <label for="complianceWorkerFunctionsRole">{{ 'Compliance workers: Role' | translate }}</label>
+      <select id="complianceWorkerFunctionsRole" [(ngModel)]="roleId">
+        <option [ngValue]="null">{{ 'All' | translate }}</option>
+        @for (role of roles; track role.id) {
+          <option [ngValue]="role.id">{{ role.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="complianceWorkerFunctionsGroup">{{ 'Compliance workers: Group' | translate }}</label>
+      <select id="complianceWorkerFunctionsGroup" [(ngModel)]="tagId">
+        <option [ngValue]="null">{{ 'All' | translate }}</option>
+        @for (group of groups; track group.id) {
+          <option [ngValue]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </div>
+    @if (loaded) {
+      <span class="helper-text ml-auto" id="complianceWorkerFunctionsShown">
+        {{ 'Compliance worker functions: {{count}} of {{total}} workers' | translate:
+          {count: shown.length, total: rows.length} }}
+      </span>
+    }
+  </div>
+
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="complianceWorkerFunctionsError">{{ error | translate }}</div>
+  }
+
+  @if (loaded) {
+    @if (skippedCells > 0) {
+      <div class="helper-text" role="status" id="complianceWorkerFunctionsSkipped">
+        {{ 'Compliance worker functions: {{n}} cells are locked and were not changed.' | translate: {n: skippedCells} }}
+      </div>
+    }
+    @if (shown.length) {
+      <div class="table-scroll" id="complianceWorkerFunctionsMatrix">
+        <table class="table" style="width: auto">
+          <thead>
+            <tr>
+              <th rowspan="2" style="position: sticky; left: 0; z-index: 2; min-width: 240px">
+                {{ 'Compliance worker functions: Worker' | translate }}
+              </th>
+              <th [attr.colspan]="columns.length" style="text-align: center">
+                {{ 'Compliance worker functions: Functions' | translate }}
+              </th>
+            </tr>
+            <tr>
+              @for (column of columns; track column.id) {
+                <th class="worker-function-column" [id]="'complianceWorkerFunctionsColumn-' + column.id"
+                    [attr.data-mode]="column.mode"
+                    style="text-align: center; min-width: 92px; white-space: normal"
+                    [style.opacity]="column.mode === 'unavailable' ? 0.5 : 1"
+                    [style.cursor]="column.mode === 'writable' ? 'pointer' : null"
+                    [attr.role]="column.mode === 'writable' ? 'button' : null"
+                    [attr.tabindex]="column.mode === 'writable' ? 0 : null"
+                    [matTooltip]="column.mode === 'writable' ? ('Compliance worker functions: Click: give or remove for every shown worker' | translate) : ''"
+                    (click)="onColumnToggle(column)" (keydown.enter)="onColumnToggle(column)">
+                  <div class="d-flex flex-column align-items-center gap-4">
+                    <mat-icon aria-hidden="true" style="font-size: 18px; width: 18px; height: 18px">{{ column.icon }}</mat-icon>
+                    <span>{{ column.label }}</span>
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of shown; track row.siteId; let first = $first) {
+              <tr class="worker-function-row" [id]="'complianceWorkerFunctionsRow-' + row.siteId">
+                <td style="position: sticky; left: 0; z-index: 1; background: inherit">
+                  <div class="d-flex align-items-start gap-12">
+                    <div style="flex: 1">
+                      <div class="worker-function-name">{{ fullName(row) }}</div>
+                      <div class="helper-text worker-function-sub">
+                        {{ row.initials || '—' }}@if (row.roleName) { · {{ row.roleName }}}
+                      </div>
+                    </div>
+                    <button type="button" class="btn-icon worker-function-copy"
+                            [id]="'complianceWorkerFunctionsCopy-' + row.siteId"
+                            [attr.aria-label]="'Compliance worker functions: Use these functions on every shown worker' | translate"
+                            [matTooltip]="'Compliance worker functions: Use these functions on every shown worker' | translate"
+                            (click)="onRowCopy(row)">
+                      <mat-icon aria-hidden="true" style="font-size: 16px; width: 16px; height: 16px">content_copy</mat-icon>
+                    </button>
+                  </div>
+                </td>
+                @for (column of columns; track column.id) {
+                  @if (column.mode === 'unavailable') {
+                    @if (first) {
+                      <td class="helper-text worker-function-unavailable" [attr.rowspan]="shown.length"
+                          [id]="'complianceWorkerFunctionsUnavailable-' + column.id"
+                          style="text-align: center; vertical-align: middle; white-space: normal; max-width: 110px">
+                        {{ column.note! | translate }}
+                      </td>
+                    }
+                  } @else {
+                    @let delta = change(row, column);
+                    @let locked = isLocked(row, column);
+                    <td class="worker-function-cell" [attr.data-fn]="column.id" [attr.data-change]="delta"
+                        [attr.data-locked]="locked"
+                        style="text-align: center"
+                        [style.background]="delta ? changeBackground[delta] : null"
+                        [matTooltip]="column.mode === 'readOnly' ? (column.note! | translate) : (lock(row, column) ?? '')">
+                      <!-- The box shows the draft: put back what the click changed, and let [checked] follow the draft. -->
+                      <input #tick type="checkbox" class="worker-function-tick" [checked]="value(row, column)"
+                             [disabled]="locked"
+                             [attr.aria-label]="column.label + ' · ' + fullName(row)"
+                             (change)="tick.checked = value(row, column); onCellToggle(row, column)">
+                    </td>
+                  }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="helper-text mb-0" id="complianceWorkerFunctionsLegend">
+        {{ 'Compliance worker functions: Blue = gets access · Red = loses access. Click a function to give or remove it for every shown worker; the copy icon copies a row to every shown worker.' | translate }}
+      </p>
+    } @else {
+      <div class="helper-text" id="complianceWorkerFunctionsEmpty">
+        {{ (rows.length ? 'Compliance worker functions: No workers match the filters.'
+          : 'Compliance worker functions: There are no active workers.') | translate }}
+      </div>
+    }
+    <app-compliance-draft-bar [plus]="totals.plus" [minus]="totals.minus" [scopeCount]="totals.workers"
+                              scopeLabel="Compliance draft bar: workers" [busy]="applying"
+                              (undo)="undoDraft()" (approve)="approve()"></app-compliance-draft-bar>
+  }
+</mat-card>
+</div>

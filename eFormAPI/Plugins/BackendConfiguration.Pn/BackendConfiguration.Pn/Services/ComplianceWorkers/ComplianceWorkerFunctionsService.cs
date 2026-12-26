@@ -1,0 +1,302 @@
+#nullable enable
+namespace BackendConfiguration.Pn.Services.ComplianceWorkers;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using BackendConfigurationAssignmentWorkerService;
+using BackendConfigurationLocalizationService;
+using ChemicalInventoryService;
+using ComplianceTemplates;
+using Infrastructure.Models;
+using Infrastructure.Models.AssignmentWorker;
+using Infrastructure.Models.Chemicals;
+using Infrastructure.Models.ComplianceWorkers;
+using Microsoft.EntityFrameworkCore;
+using Microting.eForm.Infrastructure.Constants;
+using Microting.eFormApi.BasePn.Abstractions;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using SharedAreas;
+
+/// <summary>
+/// "Compliance (ny)" › "Medarbejdere › Opsætning" (R12, spec 2026-12-26-compliance-r12-worker-functions-design.md).
+/// It shows and writes today's flags; nothing new is stored (M5). Arkiv is written through UpdateDeviceUser, Adhoc
+/// through the assignment Update (both shared with the old dialog), and Kemi through the call Kemi › Rettigheder makes.
+/// The values are read from the same IndexDeviceUser the old page and Oversigt read, so the three always agree.
+/// </summary>
+public sealed class ComplianceWorkerFunctionsService(
+    IBackendConfigurationAssignmentWorkerService workers,
+    ComplianceWorkerCoverageService coverage,
+    IChemicalInventoryService chemicals,
+    BackendConfigurationPnDbContext db,
+    IUserService userService,
+    IBackendConfigurationLocalizationService localization)
+{
+    private const string Removed = Constants.WorkflowStates.Removed;
+
+    public async Task<OperationDataResult<WorkerFunctionsModel>> IndexAsync(CancellationToken ct = default)
+    {
+        var active = await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false);
+        var siteIds = active.Select(x => x.SiteId).ToList();
+        var profiles = await (from p in db.WorkerProfiles.AsNoTracking()
+                join r in db.WorkerRoles.AsNoTracking() on p.RoleId equals r.Id into roles
+                from r in roles.DefaultIfEmpty()
+                where p.WorkflowState != Removed && siteIds.Contains(p.SiteId)
+                select new { p.SiteId, p.Initials, p.RoleId, RoleName = r == null ? null : r.Name })
+            .ToDictionaryAsync(x => x.SiteId, ct).ConfigureAwait(false);
+        var admins = await ChemicalAdminsAsync(siteIds, ct).ConfigureAwait(false);
+        var live = await LiveSiteIdsAsync(siteIds, ct).ConfigureAwait(false);
+
+        var rows = active.Select(user =>
+        {
+            var profile = profiles.GetValueOrDefault(user.SiteId);
+            var facts = Facts(user, admins, live);
+            var row = new WorkerFunctionsRow
+            {
+                SiteId = user.SiteId,
+                FirstName = user.UserFirstName ?? "",
+                LastName = user.UserLastName ?? "",
+                Initials = profile?.Initials,
+                EmployeeNo = user.EmployeeNo ?? "",
+                RoleId = profile?.RoleId,
+                RoleName = profile?.RoleName,
+                TagIds = user.Tags ?? [],
+                // M6: Compliance follows the groups in Kontroller; shown ticked for a worker with property access.
+                Compliance = live.Contains(user.SiteId),
+                Adhoc = Value(user, WorkerFunctionNames.Adhoc),
+                Archive = Value(user, WorkerFunctionNames.Archive),
+                Halebid = user.HalebidApp?.HasAccess == true,
+                Chemical = Value(user, WorkerFunctionNames.Chemical),
+                TimeRegistration = user.TimeApp?.HasAccess == true
+            };
+            row.Locks = new WorkerFunctionLocks
+            {
+                Adhoc = LockText(WorkerFunctionNames.Adhoc, row.Adhoc, facts),
+                Archive = LockText(WorkerFunctionNames.Archive, row.Archive, facts),
+                Chemical = LockText(WorkerFunctionNames.Chemical, row.Chemical, facts)
+            };
+            return row;
+        });
+
+        return new OperationDataResult<WorkerFunctionsModel>(true, new WorkerFunctionsModel
+        {
+            DraftScope = ComplianceDraftScope.For(db, userService.UserId),
+            Rows = rows.OrderBy(x => x.FirstName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(x => x.LastName, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.SiteId).ToList()
+        });
+    }
+
+    /// <summary>
+    /// "Godkend og overfør": under R10's worker lock (no Redigér, Ophør or bulk Tildel runs at the same time), worker by
+    /// worker in site id order. One cell's refusal is listed and the next cell goes on.
+    /// </summary>
+    public Task<OperationDataResult<WorkerFunctionsApplyResult>> ApplyAsync(WorkerFunctionsApplyModel model,
+        CancellationToken ct = default)
+    {
+        var errors = WorkerFunctionRules.Validate(model.Changes);
+        if (errors.Count > 0)
+        {
+            throw ComplianceRequestException.BadRequest(errors);
+        }
+
+        return coverage.LockedAsync(async () =>
+        {
+            var active = await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false);
+            var siteIds = active.Select(x => x.SiteId).ToList();
+            var admins = await ChemicalAdminsAsync(siteIds, ct).ConfigureAwait(false);
+            var live = await LiveSiteIdsAsync(siteIds, ct).ConfigureAwait(false);
+            var result = new WorkerFunctionsApplyResult();
+            foreach (var group in model.Changes!.GroupBy(x => x.SiteId).OrderBy(x => x.Key))
+            {
+                await ApplyWorkerAsync(group.Key, group.ToList(), active, admins, live, result, ct).ConfigureAwait(false);
+            }
+
+            return new OperationDataResult<WorkerFunctionsApplyResult>(true, result);
+        });
+    }
+
+    private async Task ApplyWorkerAsync(int siteId, List<WorkerFunctionChange> cells, List<DeviceUserModel> active,
+        HashSet<int> admins, HashSet<int> live, WorkerFunctionsApplyResult result, CancellationToken ct)
+    {
+        var user = active.FirstOrDefault(x => x.SiteId == siteId);
+        if (user == null)
+        {
+            cells.ForEach(x => Refuse(result, x, ComplianceWorkerErrors.NotFound));
+            return;
+        }
+
+        // The app flags Value reads are of the read before any write: a write does not change them.
+        var facts = Facts(user, admins, live);
+        var written = new List<WorkerFunctionChange>();
+        foreach (var cell in cells)
+        {
+            if (Value(user, cell.Fn) == cell.Value)
+            {
+                result.Applied++;
+                continue;
+            }
+
+            if (WorkerFunctionRules.Lock(cell.Fn, cell.Value, facts) is { } reason)
+            {
+                Refuse(result, cell, reason);
+                continue;
+            }
+
+            var message = cell.Fn switch
+            {
+                WorkerFunctionNames.Archive => await WriteArchiveAsync(user, cell.Value).ConfigureAwait(false),
+                WorkerFunctionNames.Adhoc => await WriteAdhocAsync(user, cell.Value).ConfigureAwait(false),
+                WorkerFunctionNames.Chemical => await WriteChemicalAsync(user, cell.Value, ct).ConfigureAwait(false),
+                _ => throw new ArgumentOutOfRangeException(nameof(cells), cell.Fn, null)
+            };
+            if (message == null)
+            {
+                written.Add(cell);
+            }
+            else
+            {
+                Refuse(result, cell, message);
+            }
+        }
+
+        if (written.Count == 0)
+        {
+            return;
+        }
+
+        // A safety net: a shared save can answer success and still skip a flag (UpdateDeviceUser skips its group work
+        // when the login cannot be touched). Read the worker again and refuse what did not land.
+        var after = (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false))
+            .FirstOrDefault(x => x.SiteId == siteId);
+        foreach (var cell in written)
+        {
+            if (after != null && Value(after, cell.Fn) == cell.Value)
+            {
+                result.Applied++;
+            }
+            else
+            {
+                Refuse(result, cell, ComplianceWorkerErrors.FunctionsNotApplied);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Arkiv: UpdateDeviceUser on the worker's own model, as IndexDeviceUser returned it, so every field the matrix does
+    /// not show keeps its value (as R13's bulk Tildel sprog does). The shared save's refusal message, or null.
+    /// </summary>
+    private async Task<string?> WriteArchiveAsync(DeviceUserModel user, bool value)
+    {
+        user.ArchiveEnabled = value;
+        var updated = await workers.UpdateDeviceUser(user).ConfigureAwait(false);
+        return updated.Success ? null : updated.Message;
+    }
+
+    /// <summary>
+    /// Adhoc: the assignment Update the old dialog's save ends with, on the worker's current properties. It owns the
+    /// flag: it writes TaskManagementEnabled on every one of the worker's property rows and deploys or retracts the Adhoc
+    /// eForms. The refusal message, or null.
+    /// </summary>
+    private async Task<string?> WriteAdhocAsync(DeviceUserModel user, bool value)
+    {
+        var assigned = await workers.Update(new PropertyAssignWorkersModel
+        {
+            SiteId = user.SiteId,
+            Assignments = user.PropertyIds.Distinct()
+                .Select(id => new PropertyAssignmentWorkerModel { PropertyId = id, IsChecked = true }).ToList(),
+            TimeRegistrationEnabled = user.TimeRegistrationEnabled == true,
+            TaskManagementEnabled = value
+        }).ConfigureAwait(false);
+        if (!assigned.Success)
+        {
+            return assigned.Message;
+        }
+
+        // A later Arkiv save of this worker in the same apply sends the model again: it must carry the new flag.
+        user.TaskManagementEnabled = value;
+        return null;
+    }
+
+    /// <summary>
+    /// Kemi on every live property of the worker, through Kemi › Rettigheder's call. A tick gives View and Register and
+    /// keeps the other flags; an untick takes View and Register (option B). The failure's message, or null.
+    /// </summary>
+    private async Task<string?> WriteChemicalAsync(DeviceUserModel user, bool value, CancellationToken ct)
+    {
+        var propertyIds = await LivePropertyIds(user.SiteId).ToListAsync(ct).ConfigureAwait(false);
+        var stored = await db.ChemicalWorkerPermissions.AsNoTracking()
+            .Where(x => x.WorkerId == user.SiteId && x.WorkflowState != Removed && propertyIds.Contains(x.PropertyId))
+            .ToDictionaryAsync(x => x.PropertyId, ct).ConfigureAwait(false);
+        var caller = ChemicalCaller.Web(userService.UserId);
+        foreach (var propertyId in propertyIds.Order())
+        {
+            var flags = stored.TryGetValue(propertyId, out var row)
+                ? ChemicalPermissionService.ToFlags(row)
+                : ChemicalPermissionFlagsModel.None;
+            try
+            {
+                await chemicals.SetWorkerPermissionsAsync(caller, propertyId,
+                        [new ChemicalSetWorkerPermissionCommand(user.SiteId, flags with { View = value, Register = value })])
+                    .ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is ArgumentException or ChemicalPermissionDeniedException or ChemicalNotFoundException)
+            {
+                return e.Message;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>What the cell shows: the same app flags the old page's columns and Oversigt's "n af 6" read.</summary>
+    private static bool Value(DeviceUserModel user, string fn) => fn switch
+    {
+        WorkerFunctionNames.Adhoc => user.AdHocApp?.HasAccess == true,
+        WorkerFunctionNames.Archive => user.ArchiveApp?.HasAccess == true,
+        WorkerFunctionNames.Chemical => user.ChemistryApp?.HasAccess == true,
+        _ => throw new ArgumentOutOfRangeException(nameof(fn), fn, null)
+    };
+
+    private static WorkerFunctionRules.Facts Facts(DeviceUserModel user, HashSet<int> admins, HashSet<int> live) => new(
+        HasProperty: live.Contains(user.SiteId),
+        HasOpenAdhocTasks: user.HasWorkOrdersAssigned,
+        HasLoginEmail: WorkerFunctionRules.IsLoginEmail(user.WorkerEmail),
+        IsChemicalAdmin: admins.Contains(user.SiteId));
+
+    private string? LockText(string fn, bool current, WorkerFunctionRules.Facts facts) =>
+        WorkerFunctionRules.LockOfCell(fn, current, facts) is { } key ? localization.GetString(key) : null;
+
+    private void Refuse(WorkerFunctionsApplyResult result, WorkerFunctionChange cell, string reason) =>
+        result.Refused.Add(new WorkerFunctionRefusal
+        {
+            SiteId = cell.SiteId, Fn = cell.Fn, Reason = reason, Message = localization.GetString(reason)
+        });
+
+    /// <summary>PropertyWorker rows that are live, on a live property.</summary>
+    private IQueryable<PropertyWorker> LivePropertyWorkers() =>
+        from worker in db.PropertyWorkers.AsNoTracking()
+        join property in db.Properties.AsNoTracking() on worker.PropertyId equals property.Id
+        where worker.WorkflowState != Removed && property.WorkflowState != Removed
+        select worker;
+
+    private IQueryable<int> LivePropertyIds(int siteId) =>
+        LivePropertyWorkers().Where(x => x.WorkerId == siteId).Select(x => x.PropertyId);
+
+    /// <summary>The workers with a live PropertyWorker row on a live property.</summary>
+    private async Task<HashSet<int>> LiveSiteIdsAsync(List<int> siteIds, CancellationToken ct) =>
+        (await LivePropertyWorkers().Where(x => siteIds.Contains(x.WorkerId)).Select(x => x.WorkerId)
+            .Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+
+    /// <summary>The workers with Kemi Admin on a property they still work on: Admin alone keeps Kemi access.</summary>
+    private async Task<HashSet<int>> ChemicalAdminsAsync(List<int> siteIds, CancellationToken ct) =>
+        (await (from worker in LivePropertyWorkers()
+                join permission in db.ChemicalWorkerPermissions.AsNoTracking()
+                    on new { worker.PropertyId, worker.WorkerId } equals new { permission.PropertyId, permission.WorkerId }
+                where siteIds.Contains(worker.WorkerId) && permission.WorkflowState != Removed && permission.Admin
+                select worker.WorkerId)
+            .Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+}
