@@ -22,6 +22,7 @@ using ControlState = Microting.EformBackendConfigurationBase.Infrastructure.Cons
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
+using ComplianceWorkers;
 using WorkerTagMembership;
 using Tag = Microting.eForm.Infrastructure.Data.Entities.Tag;
 
@@ -188,14 +189,14 @@ public sealed class ComplianceWorkerGroupsService(
             throw ComplianceRequestException.Conflict(ComplianceWorkerGroupErrors.Locked);
         }
 
-        var current = await ActiveWorkerAsync(siteId).ConfigureAwait(false);
+        var current = await WorkerJoin.ActiveWorkerAsync(workers, siteId).ConfigureAwait(false);
         if (current.Tags.Contains(tagId) == member)
         {
             return;
         }
 
         current.Tags = member ? [..current.Tags, tagId] : current.Tags.Where(x => x != tagId).ToList();
-        await Shared(workers.UpdateDeviceUser(current)).ConfigureAwait(false);
+        await WorkerJoin.Shared(workers.UpdateDeviceUser(current)).ConfigureAwait(false);
     }
 
     public async Task<StandardGroupsPreviewModel> StandardPreviewAsync(CancellationToken ct = default)
@@ -293,26 +294,8 @@ public sealed class ComplianceWorkerGroupsService(
         var result = new MiljoeteamAssignResultModel();
         foreach (var siteId in siteIds)
         {
-            var current = await ActiveWorkerAsync(siteId).ConfigureAwait(false);
-            if (!current.PropertyIds.Contains(model.PropertyId))
-            {
-                await Shared(workers.Update(new PropertyAssignWorkersModel
-                {
-                    SiteId = siteId,
-                    Assignments = current.PropertyIds.Append(model.PropertyId).Distinct()
-                        .Select(id => new PropertyAssignmentWorkerModel { PropertyId = id, IsChecked = true }).ToList(),
-                    TimeRegistrationEnabled = current.TimeRegistrationEnabled == true,
-                    TaskManagementEnabled = current.TaskManagementEnabled == true
-                })).ConfigureAwait(false);
-                current = await ActiveWorkerAsync(siteId).ConfigureAwait(false);
-            }
-
-            if (!current.Tags.Contains(tagId))
-            {
-                current.Tags = [..current.Tags, tagId];
-                await Shared(workers.UpdateDeviceUser(current)).ConfigureAwait(false);
-            }
-
+            var current = await WorkerJoin.JoinAsync(workers, siteId, [model.PropertyId], [tagId])
+                .ConfigureAwait(false);
             result.Names.Add($"{current.UserFirstName} {current.UserLastName}".Trim());
         }
 
@@ -564,34 +547,6 @@ public sealed class ComplianceWorkerGroupsService(
         TagId = tagId, Description = description, Kind = kind,
         CreatedByUserId = userService.UserId, UpdatedByUserId = userService.UserId
     };
-
-    private async Task<DeviceUserModel> ActiveWorkerAsync(int siteId)
-    {
-        var result = await workers.IndexDeviceUser(new PropertyWorkersFiltrationModel
-        {
-            ShowResigned = false, PropertyIds = [], TagIds = [], RefreshAppVersions = false
-        }).ConfigureAwait(false);
-        if (!result.Success)
-        {
-            throw new InvalidOperationException(result.Message);
-        }
-
-        return result.Model.FirstOrDefault(x => x.SiteId == siteId)
-               ?? throw ComplianceRequestException.NotFound(ComplianceWorkers.ComplianceWorkerErrors.NotFound);
-    }
-
-    /// <summary>
-    /// The shared save's refusal is the answer. Its message is already localised, and the localizer hands back a
-    /// string that is not a key unchanged.
-    /// </summary>
-    private static async Task Shared(Task<Microting.eFormApi.BasePn.Infrastructure.Models.API.OperationResult> call)
-    {
-        var result = await call.ConfigureAwait(false);
-        if (!result.Success)
-        {
-            throw ComplianceRequestException.BadRequest(result.Message);
-        }
-    }
 
     private async Task<MicrotingDbContext> SdkAsync() =>
         (await coreHelper.GetCore().ConfigureAwait(false)).DbContextHelper.GetDbContext();

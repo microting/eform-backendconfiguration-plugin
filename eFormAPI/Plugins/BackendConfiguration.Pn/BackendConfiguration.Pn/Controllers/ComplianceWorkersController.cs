@@ -13,7 +13,8 @@ using Services.BackendConfigurationLocalizationService;
 using Services.ComplianceWorkers;
 
 /// <summary>
-/// "Compliance (ny)" › "Medarbejdere" (R9): Oversigt, Opret, Redigér, Ophør and Genansæt. Admin only; 404 while the
+/// "Compliance (ny)" › "Medarbejdere" (R9): Oversigt, Opret, Redigér, Ophør and Genansæt; Redigér and Ophør run the
+/// coverage pre-check and takeover first (R10). Admin only; 404 while the
 /// module is off. A refusal answers HTTP 200 with a failure result, so the host keeps the message.
 /// </summary>
 [Authorize(Roles = EformRole.Admin)]
@@ -21,6 +22,7 @@ using Services.ComplianceWorkers;
 [Route("api/backend-configuration-pn/compliance-module")]
 public class ComplianceWorkersController(
     ComplianceWorkersService workers,
+    ComplianceWorkerCoverageService coverage,
     IBackendConfigurationLocalizationService localization) : Controller
 {
     /// <summary>One tab ("active" or "resigned") with both tab counts.</summary>
@@ -41,14 +43,24 @@ public class ComplianceWorkersController(
 
     [HttpPut("workers/{siteId:int}")]
     public Task<OperationDataResult<WorkerSaveResultModel>> Update(int siteId, [FromBody] WorkerSaveModel? model) =>
-        RunRefusals(() => workers.UpdateAsync(siteId, ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
+        RunRefusals(() => coverage.UpdateAsync(siteId, ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
             message => new OperationDataResult<WorkerSaveResultModel>(false, message));
 
-    /// <summary>"Ophør".</summary>
+    /// <summary>
+    /// "Ophør", through the takeover (R10): while a gap is unresolved it answers success false with no message and
+    /// the coverage in the model.
+    /// </summary>
     [HttpPost("workers/{siteId:int}/resign")]
-    public Task<OperationResult> Resign(int siteId, [FromBody] WorkerResignModel? model) =>
-        RunRefusals(() => workers.ResignAsync(siteId, ComplianceModuleResponses.Required(model),
-            HttpContext.RequestAborted));
+    public Task<OperationDataResult<WorkerResignResultModel>> Resign(int siteId, [FromBody] WorkerResignModel? model) =>
+        RunRefusals(() => coverage.ResignAsync(siteId, ComplianceModuleResponses.Required(model),
+                HttpContext.RequestAborted),
+            message => new OperationDataResult<WorkerResignResultModel>(false, message));
+
+    /// <summary>R10: the gaps one change would leave (the pre-check R13's bulk calls use too). Writes nothing.</summary>
+    [HttpPost("workers/coverage-check")]
+    public Task<OperationDataResult<WorkerCoverageModel>> CoverageCheck([FromBody] WorkerCoverageCheckModel? model) =>
+        RunRefusals(() => coverage.CheckAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
+            message => new OperationDataResult<WorkerCoverageModel>(false, message));
 
     /// <summary>"Genansæt".</summary>
     [HttpPost("workers/{siteId:int}/rehire")]

@@ -1,0 +1,86 @@
+<h3 mat-dialog-title id="complianceWorkerTakeoverTitle">
+  @if (anyRequired) {
+    {{ 'Compliance takeover: Choose who takes over' | translate }}
+  } @else if (gaps.length === 1) {
+    {{ 'Compliance takeover: A property is left without Miljøteam' | translate }}
+  } @else {
+    {{ 'Compliance takeover: {{count}} properties are left without Miljøteam' | translate: {count: gaps.length} }}
+  }
+</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceWorkerTakeover">
+    @if (anyRequired) {
+      <p class="body-text mb-0">
+        {{ 'Compliance takeover: A group with tasks on a property must always have at least one active worker with access there.' | translate }}
+      </p>
+    }
+    @if (miljoeteamGaps.length) {
+      <p class="body-text mb-0" id="complianceWorkerTakeoverMiljoeteamText">
+        @if (mode === 'resign') {
+          {{ (miljoeteamGaps.length === 1
+            ? 'Compliance takeover: {{name}} is the last from Miljøteam on this property. Choose who takes over Miljøteam before the resignation is saved.'
+            : 'Compliance takeover: {{name}} is the last from Miljøteam on these properties. Choose who takes over Miljøteam before the resignation is saved.')
+            | translate: {name: leavingName} }}
+        } @else {
+          {{ (miljoeteamGaps.length === 1
+            ? 'Compliance takeover: {{name}} is the last from Miljøteam on this property. Choose who takes over Miljøteam before the change is saved.'
+            : 'Compliance takeover: {{name}} is the last from Miljøteam on these properties. Choose who takes over Miljøteam before the change is saved.')
+            | translate: {name: leavingName} }}
+        }
+      </p>
+    }
+    @for (gap of gaps; track key(gap)) {
+      <div class="field complianceWorkerTakeoverGap">
+        <label [for]="'complianceWorkerTakeoverSelect-' + key(gap)">
+          {{ 'Compliance takeover: {{group}} on {{property}}' | translate: {group: gap.tagName, property: gap.propertyName} }}
+          ·
+          @if (gap.kind === 'miljoeteam') {
+            Miljøteam
+          } @else if (gap.openCount === 1) {
+            {{ 'Compliance takeover: 1 open task' | translate }}
+          } @else if (gap.openCount > 1) {
+            {{ 'Compliance takeover: {{count}} open tasks' | translate: {count: gap.openCount} }}
+          } @else {
+            {{ 'Compliance takeover: used in a rollout' | translate }}
+          }
+        </label>
+        <select [id]="'complianceWorkerTakeoverSelect-' + key(gap)" [(ngModel)]="choices[key(gap)]">
+          <option [ngValue]="null">{{ 'Compliance takeover: Choose worker …' | translate }}</option>
+          @if (withAccess(gap).length) {
+            <optgroup [label]="'Compliance takeover: Has access to {{property}}' | translate: {property: gap.propertyName}">
+              @for (candidate of withAccess(gap); track candidate.siteId) {
+                <option [ngValue]="candidate.siteId">{{ candidate.name }}{{ candidate.roleName ? ' · ' + candidate.roleName : '' }}</option>
+              }
+            </optgroup>
+          }
+          @if (others(gap).length) {
+            <optgroup [label]="'Compliance takeover: Others – get access' | translate">
+              @for (candidate of others(gap); track candidate.siteId) {
+                <option [ngValue]="candidate.siteId">{{ candidate.name }}{{ candidate.roleName ? ' · ' + candidate.roleName : '' }}</option>
+              }
+            </optgroup>
+          }
+        </select>
+      </div>
+    }
+    <p class="helper-text mb-0" id="complianceWorkerTakeoverNote">
+      {{ 'Compliance takeover: The chosen worker joins the group and gets access to the property if they do not have it. Then it is saved.' | translate }}
+      @if (miljoeteamGaps.length) {
+        {{ 'Compliance takeover: Rule: there must be at least one worker from Miljøteam per property.' | translate }}
+      }
+    </p>
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceWorkerTakeoverBackBtn" [disabled]="saving" (click)="back.emit(takeovers)">
+    {{ 'Back' | translate }}
+  </button>
+  @if (canSkip) {
+    <button type="button" class="btn-cancel" id="complianceWorkerTakeoverSkipBtn" [disabled]="saving" (click)="skip()">
+      {{ (mode === 'resign' ? 'Compliance takeover: Resign without assigning' : 'Compliance takeover: Save without assigning') | translate }}
+    </button>
+  }
+  <button type="button" class="btn-primary" id="complianceWorkerTakeoverSaveBtn" [disabled]="!canConfirm" (click)="submit()">
+    {{ (mode === 'resign' ? 'Compliance takeover: Take over and resign' : 'Compliance takeover: Take over and save') | translate }}
+  </button>
+</div>

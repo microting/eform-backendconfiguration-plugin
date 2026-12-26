@@ -20,6 +20,12 @@ public static class ComplianceWorkerErrors
     public const string PhotoInvalid = "ComplianceWorkerPhotoInvalid";
     public const string PhotoNotFound = "ComplianceWorkerPhotoNotFound";
 
+    /// <summary>R10: a takeover names a successor who is not an active worker, or the leaving worker.</summary>
+    public const string TakeoverInvalid = "ComplianceWorkerTakeoverInvalid";
+
+    /// <summary>R10: another Ophør or Redigér is being saved; try again.</summary>
+    public const string Busy = "ComplianceWorkerBusy";
+
     /// <summary>A note, not a refusal: Redigér of a worker who has no "Ansættelsesdato".</summary>
     public const string HireDateMissing = "ComplianceWorkerHireDateMissing";
 
