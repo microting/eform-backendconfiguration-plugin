@@ -136,7 +136,7 @@ test.describe('Kemi on the shared areas, switched on', () => {
     expect(kemiPlaceId, 'the first test made the Kemi place').toBeGreaterThan(0);
     test.setTimeout(BUDGET.UI_TEST);
     // Signed in by the Kemi page first: "Områder" is reached from there as in the test before.
-    await openKemi(page, 'locations');
+    const kemi = await openKemi(page, 'locations');
     const areas = await openAreasPage(page);
     await areas.locator(`#complianceLocationEdit-${kemiPlaceId}`).click({ timeout: UI_TIMEOUT });
     await areas.locator(`#complianceLocationEditName-${kemiPlaceId}`).fill(KEMI_PLACE_RENAMED, { timeout: UI_TIMEOUT });
@@ -146,7 +146,8 @@ test.describe('Kemi on the shared areas, switched on', () => {
     await areas.locator(`#complianceLocationEditSave-${kemiPlaceId}`).click({ timeout: UI_TIMEOUT });
     await okBody(await put, `renaming ${KEMI_PLACE}`);
 
-    const kemi = await openKemi(page, 'locations');
+    // Already signed in: back to the Kemi page without the sign-in form.
+    await kemi.openScreenFor('locations', property.name);
     await expect(kemi.locationRow(KEMI_PLACE_RENAMED), 'the Kemi page shows the new name').toHaveCount(1,
       { timeout: API_TIMEOUT });
     await expect(kemi.locationRow(KEMI_PLACE), 'and not the old one').toHaveCount(0, { timeout: UI_TIMEOUT });

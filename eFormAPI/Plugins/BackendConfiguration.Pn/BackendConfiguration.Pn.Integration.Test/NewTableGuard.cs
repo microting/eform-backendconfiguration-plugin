@@ -19,6 +19,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 /// (<c>PropertyLocations</c>, <c>PropertyLocationModules</c> and their versions), those carrying the tag
 /// <c>tailbite-areas</c> (<c>TailBiteAreas.Tag</c>) and those of the one class that seeds Halebid areas with plain
 /// inserts (<c>NotificationLogOverviewTests</c>, by its full name).
+/// Kemi keeps its places on the shared areas too (R15, Kemi 6b), also without the Compliance switch: the statements of
+/// Kemi's own tests (classes named <c>Chemical…</c> in the root test namespace) are exempt when they name no new table
+/// but the shared areas.
 /// </summary>
 [SetUpFixture]
 public sealed class NewTableGuard
@@ -28,6 +31,8 @@ public sealed class NewTableGuard
     public const string TailBiteNamespace = "BackendConfiguration.Pn.Integration.Test.TailBite";
     public const string TailBiteAreasTag = BackendConfiguration.Pn.Services.TailBite.TailBiteAreas.Tag;
     public const string NotificationLogOverviewClass = "BackendConfiguration.Pn.Integration.Test.NotificationLogOverviewTests";
+    public const string KemiNamespace = "BackendConfiguration.Pn.Integration.Test";
+    public const string KemiClassPrefix = "Chemical";
 
     private const string CommandExecuting = "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting";
 
@@ -117,7 +122,9 @@ public sealed class NewTableGuard
         var ns = lastDot < 0 ? "" : testClass[..lastDot];
         var name = testClass[(lastDot + 1)..];
         if (ns == TailBiteNamespace) return false;
-        if ((testClass == NotificationLogOverviewClass || commandText.Contains(TailBiteAreasTag, StringComparison.Ordinal))
+        var kemiTest = ns == KemiNamespace && name.StartsWith(KemiClassPrefix, StringComparison.Ordinal);
+        if ((testClass == NotificationLogOverviewClass || kemiTest
+             || commandText.Contains(TailBiteAreasTag, StringComparison.Ordinal))
             && NamesOnlySharedAreaTables(commandText)) return false;
         return ns != PartThreeNamespace && !PartTwoPrefixes.Any(x => name.StartsWith(x, StringComparison.Ordinal));
     }
