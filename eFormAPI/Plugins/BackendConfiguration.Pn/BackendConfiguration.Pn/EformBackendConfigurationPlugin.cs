@@ -345,6 +345,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.SharedAreas.AreaTypesRegistrations.Add(services);
         // "Compliance (ny)" › "Medarbejdere" (R9): saves go through the shared device-user calls, then the worker profile.
         Services.ComplianceWorkers.ComplianceWorkersRegistrations.Add(services);
+        // "Compliance (ny)" › "Ejendomme" (R7): the overview and Ny/Redigér ejendom on the shared property helpers.
+        Services.ComplianceProperties.CompliancePropertiesRegistrations.Add(services);
         // "Compliance (ny)" › "Grupper" (R11): groups on SDK tags plus WorkerGroupSetting, Miljøteam on first use.
         services.AddTransient<Services.ComplianceWorkerGroups.ComplianceWorkerGroupsService>();
         // Clean-up of controls when a property is deleted (p3s7); the properties service takes it as an optional parameter.
