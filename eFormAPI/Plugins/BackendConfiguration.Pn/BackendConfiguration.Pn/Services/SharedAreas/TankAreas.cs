@@ -117,6 +117,12 @@ public static class TankAreas
             }
 
             var free = SharedAreaStore.FreeName(takenNames, name);
+            // A name "Områder" would refuse makes no area: the tank stays unlinked.
+            if (!SharedAreaStore.IsValidName(free))
+            {
+                continue;
+            }
+
             takenNames.Add(free);
             plan.Add((ruleId, null, free));
         }
@@ -215,6 +221,20 @@ public static class TankAreas
     }
 
     /// <summary>
+    /// A tank deleted by a caller who may not write areas leaves its link only: the area and its Tankopgaver row stay
+    /// for an admin to untick or delete in "Områder".
+    /// </summary>
+    public static async Task RemoveLinksAsync(BackendConfigurationPnDbContext db, int ruleId,
+        CancellationToken ct = default)
+    {
+        foreach (var link in await db.AreaRulePlaces.Where(x => x.AreaRuleId == ruleId && x.WorkflowState != Removed)
+                     .ToListAsync(ct).ConfigureAwait(false))
+        {
+            await link.Delete(db).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// The linked area takes the tank's name (a rename in the area-rule screen). A name another top-level area has
     /// gives "&lt;navn&gt; (2)" (then 3, …), and an Adhoc twin follows. Returns whether the area was renamed.
     /// </summary>
@@ -231,8 +251,14 @@ public static class TankAreas
         var taken = (await SharedAreaStore.TopLevel(db, area.PropertyId).Where(x => x.Id != area.Id)
                 .Select(x => x.Name).ToListAsync(ct).ConfigureAwait(false))
             .Select(x => x.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var free = SharedAreaStore.FreeName(taken, name);
+        if (!SharedAreaStore.IsValidName(free))
+        {
+            return false;
+        }
+
         var tracked = await db.PropertyLocations.SingleAsync(x => x.Id == area.Id, ct).ConfigureAwait(false);
-        tracked.Name = SharedAreaStore.FreeName(taken, name);
+        tracked.Name = free;
         await tracked.Update(db).ConfigureAwait(false);
         // An area Adhoc also uses keeps its twin's name in step, as a rename in "Områder" does.
         await AdhocTwins.RenameAsync(db, tracked.Id, tracked.Name, ct).ConfigureAwait(false);

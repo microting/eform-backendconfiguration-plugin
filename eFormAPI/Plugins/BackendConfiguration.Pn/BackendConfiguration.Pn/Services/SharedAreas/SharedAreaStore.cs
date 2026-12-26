@@ -186,6 +186,13 @@ public static class SharedAreaStore
         }
     }
 
+    /// <summary>The longest area name "Områder" accepts.</summary>
+    public const int MaxNameLength = 250;
+
+    /// <summary>A name "Områder" would accept for an area: not blank, at most <see cref="MaxNameLength"/> once trimmed.</summary>
+    public static bool IsValidName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name.Trim().Length <= MaxNameLength;
+
     /// <summary>Equal names: trimmed, case ignored.</summary>
     public static bool SameName(string? a, string? b) =>
         string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);

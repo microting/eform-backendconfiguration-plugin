@@ -20,15 +20,24 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 /// has saved. While the shared-areas switch is off each one reads the settings and does nothing else; inside
 /// <see cref="TankAreas.Silence"/> (a write "Områder" started) they do nothing at all. A hook that fails is reported and
 /// leaves the tank screen's answer alone: the switch's next run links what is missing.
+/// The tank screen is open to every signed-in user, while shared areas are written by admins only ("Områder"). So for
+/// a caller who is not an admin the hooks never create, rename or delete an area: a new tank stays unlinked (the next
+/// switch-on, or an admin's next tank create on the property, links it), a rename reaches the workers but leaves the area's name, and a delete removes the
+/// link only. The tank write itself is the same for every caller.
 /// </summary>
 public static class TankAreaHooks
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
     /// <summary>After a create on a property area: a new tank gets its area and link.</summary>
-    public static Task AfterCreateAsync(BackendConfigurationPnDbContext db, int propertyAreaId) =>
+    public static Task AfterCreateAsync(BackendConfigurationPnDbContext db, int propertyAreaId, bool callerIsAdmin) =>
         GuardedAsync(db, async () =>
         {
+            if (!callerIsAdmin)
+            {
+                return;
+            }
+
             var propertyArea = await db.AreaProperties.AsNoTracking()
                 .Where(x => x.Id == propertyAreaId && x.Area.Type == AreaTypesEnum.Type2)
                 .Select(x => new { x.PropertyId })
@@ -54,7 +63,7 @@ public static class TankAreaHooks
     /// </summary>
     public static Task AfterUpdateAsync(BackendConfigurationPnDbContext db, eFormCore.Core core,
         ItemsPlanningPnDbContext itemsPlanning, int ruleId, IReadOnlyDictionary<int, string> namesBefore, int userId,
-        IBackendConfigurationLocalizationService? localization) =>
+        bool callerIsAdmin, IBackendConfigurationLocalizationService? localization) =>
         GuardedAsync(db, async () =>
         {
             var namesAfter = await NamesAsync(db, ruleId).ConfigureAwait(false);
@@ -70,15 +79,21 @@ public static class TankAreaHooks
                 return;
             }
 
-            await Writer(db).RunAsync(area.PropertyId, () => TankAreas.RenameAreaAsync(db, ruleId))
-                .ConfigureAwait(false);
+            if (callerIsAdmin)
+            {
+                await Writer(db).RunAsync(area.PropertyId, () => TankAreas.RenameAreaAsync(db, ruleId))
+                    .ConfigureAwait(false);
+            }
+
             await TankWorkerRename.RunAsync(core, db, itemsPlanning, ruleId, userId, localization)
                 .ConfigureAwait(false);
         });
 
     /// <summary>After a tank was deleted: it leaves its area, which stays if another module uses it.</summary>
-    public static Task AfterDeleteAsync(BackendConfigurationPnDbContext db, int ruleId, int propertyId) =>
-        GuardedAsync(db, () => Writer(db).RunAsync(propertyId, () => TankAreas.UnlinkAsync(db, ruleId)));
+    public static Task AfterDeleteAsync(BackendConfigurationPnDbContext db, int ruleId, int propertyId,
+        bool callerIsAdmin) =>
+        GuardedAsync(db, () => Writer(db).RunAsync(propertyId,
+            () => callerIsAdmin ? TankAreas.UnlinkAsync(db, ruleId) : TankAreas.RemoveLinksAsync(db, ruleId)));
 
     private static async Task GuardedAsync(BackendConfigurationPnDbContext db, Func<Task> hook)
     {

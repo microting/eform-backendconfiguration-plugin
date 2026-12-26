@@ -354,7 +354,8 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 		if (result.Success)
 		{
 			// 6c: with the shared-areas switch on, a new tank gets its area in "Områder".
-			await SharedAreas.TankAreaHooks.AfterCreateAsync(_backendConfigurationPnDbContext, createModel.PropertyAreaId)
+			await SharedAreas.TankAreaHooks.AfterCreateAsync(_backendConfigurationPnDbContext, createModel.PropertyAreaId,
+					_userService.IsAdmin())
 				.ConfigureAwait(false);
 		}
 
@@ -575,7 +576,7 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 			{
 				// 6c: with the shared-areas switch on, a renamed tank renames its area and reaches the workers.
 				await SharedAreas.TankAreaHooks.AfterUpdateAsync(_backendConfigurationPnDbContext, core,
-					_itemsPlanningPnDbContext, areaRule.Id, namesBefore, _userService.UserId,
+					_itemsPlanningPnDbContext, areaRule.Id, namesBefore, _userService.UserId, _userService.IsAdmin(),
 					_backendConfigurationLocalizationService).ConfigureAwait(false);
 			}
 
@@ -749,7 +750,7 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 			if (areaRule.Area.Type is AreaTypesEnum.Type2)
 			{
 				await SharedAreas.TankAreaHooks.AfterDeleteAsync(_backendConfigurationPnDbContext, areaRule.Id,
-					areaRule.PropertyId).ConfigureAwait(false);
+					areaRule.PropertyId, _userService.IsAdmin()).ConfigureAwait(false);
 			}
 
 			return new OperationDataResult<AreaRuleModel>(true,
@@ -1008,7 +1009,7 @@ public class BackendConfigurationAreaRulesService : IBackendConfigurationAreaRul
 				if (areaRule.Area.Type is AreaTypesEnum.Type2)
 				{
 					await SharedAreas.TankAreaHooks.AfterDeleteAsync(_backendConfigurationPnDbContext, areaRule.Id,
-						areaRule.PropertyId).ConfigureAwait(false);
+						areaRule.PropertyId, _userService.IsAdmin()).ConfigureAwait(false);
 				}
 			}
 			return new OperationDataResult<AreaRuleModel>(true,

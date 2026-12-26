@@ -16,6 +16,7 @@ using BackendConfiguration.Pn.Services.SharedAreas;
 using BackendConfiguration.Pn.Services.TailBite;
 using Microsoft.EntityFrameworkCore;
 using Microting.eFormApi.BasePn.Abstractions;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Common;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -70,11 +71,12 @@ public class SharedAreasTankTests : SharedAreasTestBase
         return new Farm(property, areaProperty.Id, languages);
     }
 
-    private async Task<IUserService> UserAsync()
+    private async Task<IUserService> UserAsync(bool admin)
     {
         var danish = await MicrotingDbContext!.Languages.AsNoTracking().SingleAsync(x => x.LanguageCode == "da");
         var user = Substitute.For<IUserService>();
         user.UserId.Returns(1);
+        user.IsAdmin().Returns(admin);
         user.GetCurrentUserLanguage().Returns(Task.FromResult(danish));
         return user;
     }
@@ -89,11 +91,11 @@ public class SharedAreasTankTests : SharedAreasTestBase
 
     /// <summary>The services of one request, on one context of each kind, as a request has them.</summary>
     private async Task<(BackendConfigurationAreaRulesService Rules, SharedLocationService Areas,
-        BackendConfigurationPnDbContext Db, ItemsPlanningPnDbContext ItemsPlanning)> RequestAsync()
+        BackendConfigurationPnDbContext Db, ItemsPlanningPnDbContext ItemsPlanning)> RequestAsync(bool admin = true)
     {
         var db = CreateFreshBackendConfigurationDbContext();
         var ip = CreateFreshItemsPlanningDbContext();
-        var user = await UserAsync();
+        var user = await UserAsync(admin);
         var coreHelper = await CoreHelperAsync();
         var localization = Substitute.For<IBackendConfigurationLocalizationService>();
         localization.GetString(Arg.Any<string>()).Returns(x => x.Arg<string>());
@@ -111,9 +113,9 @@ public class SharedAreasTankTests : SharedAreasTestBase
         new() { Id = farm.Languages["de-DE"], Name = de, Description = "" }
     ];
 
-    private async Task<int> CreateTankAsync(Farm farm, string da, string en, string de)
+    private async Task<int> CreateTankAsync(Farm farm, string da, string en, string de, bool admin = true)
     {
-        var (rules, _, db, ip) = await RequestAsync();
+        var (rules, _, db, ip) = await RequestAsync(admin);
         await using var _db = db;
         await using var _ip = ip;
         var before = await db.AreaRules.Where(x => x.PropertyId == farm.PropertyId).Select(x => x.Id).ToListAsync();
@@ -497,6 +499,126 @@ public class SharedAreasTankTests : SharedAreasTestBase
         await using var read = CreateFreshBackendConfigurationDbContext();
         Assert.That(await read.PropertyLocations.AnyAsync(x => x.PropertyId == farm.PropertyId
                                                                && x.Name == "Lukket tank"), Is.False);
+    }
+
+    private async Task<OperationResult> RenameTankAsync(Farm farm, int tank, string da, string en, string de,
+        bool admin)
+    {
+        var (rules, _, db, ip) = await RequestAsync(admin);
+        await using (db)
+        await using (ip)
+        {
+            return await rules.Update(new AreaRuleUpdateModel
+            {
+                Id = tank,
+                TranslatedNames = Names(farm, da, en, de)
+                    .Select(x => new CommonTranslationsModel
+                        { Id = x.Id!.Value, LanguageId = x.Id!.Value, Name = x.Name, Description = "" })
+                    .ToList(),
+                TypeSpecificFields = new TypeSpecificFields
+                {
+                    Type = AreaRuleT2TypesEnum.Open, Alarm = AreaRuleT2AlarmsEnum.No, DayOfWeek = 0, RepeatEvery = 1
+                }
+            });
+        }
+    }
+
+    private async Task<OperationResult> DeleteTankAsync(int tank, bool admin)
+    {
+        var (rules, _, db, ip) = await RequestAsync(admin);
+        await using (db)
+        await using (ip)
+        {
+            return await rules.Delete(tank);
+        }
+    }
+
+    /// <summary>
+    /// The tank screen is open to every signed-in user, but only admins write shared areas: with the switch on, a
+    /// caller who is not an admin creates, renames and deletes tanks as today, the rename still reaches the workers,
+    /// and no area is made, renamed or removed; a delete only drops the link.
+    /// </summary>
+    [Test]
+    public async Task TankScreen_NonAdmin_SwitchOn_WritesNoArea()
+    {
+        await SwitchOnAsync();
+        await SetSettingAsync(SharedAreasSettingName, "true");
+        var farm = await FarmAsync("Brugergylle");
+
+        var unlinked = await CreateTankAsync(farm, "Brugertank", "User tank", "Benutzertank", admin: false);
+        Assert.That(await AreaOfAsync(unlinked), Is.Null, "a non-admin's new tank stays unlinked");
+        await using (var read = CreateFreshBackendConfigurationDbContext())
+        {
+            Assert.That(await read.PropertyLocations.AnyAsync(x => x.PropertyId == farm.PropertyId
+                                                                   && x.Name == "Brugertank"), Is.False);
+        }
+
+        var tank = await CreateTankAsync(farm, "Admintank", "Admin tank", "Admintank");
+        await PlanningOnAsync(farm, tank);
+        var area = (await AreaOfAsync(tank))!;
+        int oldTag;
+        await using (var read = CreateFreshBackendConfigurationDbContext())
+        {
+            oldTag = (await read.AreaRulePlannings.SingleAsync(x => x.AreaRuleId == tank && x.WorkflowState != Removed))
+                .ItemPlanningTagId!.Value;
+        }
+
+        var renamed = await RenameTankAsync(farm, tank, "Omdøbt", "Renamed", "Umbenannt", admin: false);
+        Assert.That(renamed.Success, Is.True, renamed.Message);
+        Assert.That((await AreaOfAsync(tank))!.Name, Is.EqualTo("Admintank"), "the area keeps its name");
+        await AssertPlanningNamedAsync(farm, tank, "Omdøbt", "Renamed", "Umbenannt", oldTag);
+
+        var deleted = await DeleteTankAsync(tank, admin: false);
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+        await using var after = CreateFreshBackendConfigurationDbContext();
+        Assert.That((await after.PropertyLocations.SingleAsync(x => x.Id == area.Id)).WorkflowState,
+            Is.Not.EqualTo(Removed), "the area stays");
+        Assert.That(await LiveModulesAsync(area.Id), Is.EqualTo(new[] { LocationModule.TankTasks }));
+        Assert.That(await after.AreaRulePlaces.AnyAsync(x => x.AreaRuleId == tank && x.WorkflowState != Removed),
+            Is.False, "the link goes");
+    }
+
+    /// <summary>With the switch off a non-admin's tank screen is today's: the writes succeed and no area is touched.</summary>
+    [Test]
+    public async Task TankScreen_NonAdmin_SwitchOff_AsToday()
+    {
+        await SwitchOnAsync();
+        await SetSettingAsync(SharedAreasSettingName, "false");
+        var farm = await FarmAsync("Brugerslukket");
+        var tank = await CreateTankAsync(farm, "Slukket", "Off", "Aus", admin: false);
+        Assert.That((await RenameTankAsync(farm, tank, "Slukket 2", "Off 2", "Aus 2", admin: false)).Success, Is.True);
+        await using (var read = CreateFreshBackendConfigurationDbContext())
+        {
+            Assert.That(await read.AreaRuleTranslations
+                .Where(x => x.AreaRuleId == tank && x.WorkflowState != Removed).Select(x => x.Name).ToListAsync(),
+                Is.EquivalentTo(new[] { "Slukket 2", "Off 2", "Aus 2" }));
+        }
+
+        Assert.That((await DeleteTankAsync(tank, admin: false)).Success, Is.True);
+        await using var after = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await after.PropertyLocations.CountAsync(x => x.PropertyId == farm.PropertyId
+                                                                  && x.Kind != PropertyLocationKind.PropertyRoot),
+            Is.Zero, "no area is made");
+        Assert.That(await after.AreaRulePlaces.CountAsync(x => x.AreaRuleId == tank), Is.Zero);
+    }
+
+    /// <summary>
+    /// A name "Områder" would refuse makes no area: a 250-character tank name taken by another top-level area would
+    /// become "&lt;navn&gt; (2)", 254 characters, so the tank is made and stays unlinked.
+    /// </summary>
+    [Test]
+    public async Task TankScreen_NameTooLongForAnArea_MakesNoArea()
+    {
+        await SwitchOnAsync();
+        await SetSettingAsync(SharedAreasSettingName, "true");
+        var farm = await FarmAsync("Langgylle");
+        var longName = new string('x', 250);
+        await LocationAsync(farm.PropertyId, longName, PropertyLocationKind.Room, LocationModule.Compliance);
+        var tank = await CreateTankAsync(farm, longName, longName, longName);
+        Assert.That(await AreaOfAsync(tank), Is.Null);
+        await using var read = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await read.PropertyLocations.CountAsync(x => x.PropertyId == farm.PropertyId
+                                                                 && x.Name.StartsWith(longName)), Is.EqualTo(1));
     }
 
     /// <summary>The planning of the tank carries what a fresh deploy would: names with suffixes and the new name tag.</summary>
