@@ -42,6 +42,7 @@ import {
   WorkerBulkDialogData,
   WorkerBulkDialogResult,
 } from './bulk-assign/bulk-assign-dialog.component';
+import {ComplianceWorkerImportDialogComponent, WorkerImportDialogResult} from './import/import-dialog.component';
 import {
   ComplianceWorkerDialogComponent,
   WorkerDialogData,
@@ -118,6 +119,8 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   message: string | null = null;
   /** R13: the workers chosen for a bulk "Tildel" (Aktive only), by site id. */
   selected = new Set<number>();
+  /** N6: the workers the last import created, marked "Importeret" until the page is left. */
+  imported = new Set<number>();
   /** R13: the workers the last bulk "Tildel" could not change, with the reason. */
   bulkFailures: WorkerBulkWorkerResultModel[] = [];
 
@@ -243,6 +246,20 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
         this.message = result.message;
         this.bulkFailures = result.failures;
         this.selected = new Set();
+        this.changed();
+      });
+  }
+
+  /** N6 "Importér medarbejdere": after "Luk" the list reloads and the imported workers are marked. */
+  openImport(): void {
+    this.message = null;
+    this.dialog.open<ComplianceWorkerImportDialogComponent, void, WorkerImportDialogResult>(
+      ComplianceWorkerImportDialogComponent, {minWidth: 720, maxWidth: '95vw'})
+      .afterClosed().subscribe(result => {
+        if (!result) {
+          return;
+        }
+        this.imported = new Set(result.importedSiteIds);
         this.changed();
       });
   }
