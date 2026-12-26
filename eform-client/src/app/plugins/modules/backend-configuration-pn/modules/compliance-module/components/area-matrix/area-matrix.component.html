@@ -1,0 +1,54 @@
+<div class="table-scroll" id="complianceAreaMatrix">
+  <table class="table" style="width: auto">
+    <thead>
+      <tr>
+        <th rowspan="2" style="position: sticky; left: 0; z-index: 2; min-width: 220px">
+          {{ 'Property' | translate }}
+        </th>
+        @for (group of groups; track group.kind) {
+          <th class="area-matrix-group" [id]="'complianceAreaMatrixGroup-' + group.kind"
+              [attr.colspan]="group.types.length" style="text-align: center">
+            {{ group.label | translate }}
+          </th>
+        }
+        <th rowspan="2" id="complianceAreaMatrixUntypedHeader">{{ 'Compliance area matrix: Without type' | translate }}</th>
+      </tr>
+      <tr>
+        @for (type of columns; track type.id) {
+          <th class="area-matrix-type" [id]="'complianceAreaMatrixType-' + type.id"
+              style="text-align: center; min-width: 84px; max-width: 110px; white-space: normal">
+            @if (type.color) {
+              <span class="area-matrix-dot" aria-hidden="true" [style.background]="type.color"
+                    style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px"></span>
+            }
+            <span class="area-matrix-type-name">{{ type.name }}</span>
+          </th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows; track row.propertyId) {
+        <tr class="area-matrix-row" [id]="'complianceAreaMatrixRow-' + row.propertyId">
+          <td style="position: sticky; left: 0; z-index: 1; background: inherit">
+            <div class="area-matrix-name">{{ row.name }}</div>
+            @if (addressLine(row); as address) {
+              <div class="helper-text area-matrix-address">{{ address }}</div>
+            }
+          </td>
+          @for (type of columns; track type.id) {
+            <td class="area-matrix-cell" [attr.data-type-id]="type.id" style="text-align: center">
+              @if (count(row, type.id); as n) {
+                {{ n }}
+              }
+            </td>
+          }
+          <td class="helper-text area-matrix-untyped">
+            @if (row.untypedCount > 0) {
+              {{ 'Compliance area matrix: +{{n}} without type' | translate: {n: row.untypedCount} }}
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
