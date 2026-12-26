@@ -22,7 +22,7 @@
         </app-compliance-worker-photo>
         <div class="d-flex flex-column gap-4">
           <b class="body-text">{{ 'Compliance workers: Photo' | translate }}</b>
-          @if (worker.initials) {
+          @if (worker.initials && !photoKey) {
             <span class="helper-text" id="complianceWorkerAvatarNote">
               {{ 'Compliance workers: Without a photo the initials {{initials}} are shown' | translate: {initials: worker.initials} }}
             </span>
