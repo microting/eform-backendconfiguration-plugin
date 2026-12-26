@@ -9,7 +9,7 @@ export interface FrequencyOption {
 
 /**
  * The values of "Vis feltet" that part 1 supports, in the order the editor offers them (ComplianceFrequencyOptions.cs).
- * "Andet …" adds every N days (CUSTOM_FREQUENCY_UNITS). The server accepts nothing else (isFrequencyAllowed).
+ * "Andet …" adds every N days, weeks or months (CUSTOM_FREQUENCY_UNITS). The server accepts nothing else (isFrequencyAllowed).
  */
 export const FREQUENCY_OPTIONS: FrequencyOption[] = [
   {label: 'Always', unit: null, every: null},
@@ -39,12 +39,15 @@ export interface CustomFrequencyUnit {
   max: number;
 }
 
-/** "Andet …": every N days, N from 1 to max. */
+/** "Andet …": every N days, weeks or months, N from 1 to max. */
 export const CUSTOM_FREQUENCY_UNITS: CustomFrequencyUnit[] = [
   {unit: FieldFrequencyUnit.Day, label: 'Compliance module: days', everyLabel: 'Compliance module: Every {{n}}. day', max: 365},
+  {unit: FieldFrequencyUnit.Week, label: 'Compliance module: weeks', everyLabel: 'Compliance module: Every {{n}}. week', max: 52},
+  {unit: FieldFrequencyUnit.Month, label: 'Compliance module: months', everyLabel: 'Compliance module: Every {{n}}. month', max: 24},
 ];
 
-export const FREQUENCY_NOT_ALLOWED = 'Compliance module: Every N days must be a whole number from 1 to 365';
+export const FREQUENCY_NOT_ALLOWED =
+  'Compliance module: Every N must be a whole number: days 1-365, weeks 1-52, months 1-24';
 
 export function customFrequencyUnitOf(unit: FieldFrequencyUnit | null): CustomFrequencyUnit | undefined {
   return CUSTOM_FREQUENCY_UNITS.find(u => u.unit === unit);

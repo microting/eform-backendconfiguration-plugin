@@ -245,7 +245,7 @@ export class ComplianceFieldEditorComponent {
     this.customFrequencyChosen = false;
   }
 
-  /** "Andet …": every N days. */
+  /** "Andet …": every N days, weeks or months. */
   get showCustomFrequency(): boolean {
     return this.customFrequencyChosen || isCustomFrequency(this.field.frequencyUnit, this.field.frequencyEvery);
   }

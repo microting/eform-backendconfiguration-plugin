@@ -24,7 +24,7 @@ function field(overrides: Partial<ComplianceFieldModel> = {}): ComplianceFieldMo
   };
 }
 
-describe('"Andet …" (every N days)', () => {
+describe('"Andet …" (every N days, weeks or months)', () => {
   it('knows which values are outside the list', () => {
     expect(isCustomFrequency(FieldFrequencyUnit.Day, 1)).toBe(true);
     expect(isCustomFrequency(FieldFrequencyUnit.Day, 365)).toBe(true);
@@ -34,13 +34,15 @@ describe('"Andet …" (every N days)', () => {
     expect(isCustomFrequency(FieldFrequencyUnit.Never, null)).toBe(false);
   });
 
-  it('allows the list and every 1-365 days, as the server does', () => {
+  it('allows the list, every 1-365 days, 1-52 weeks and 1-24 months, as the server does', () => {
     const cases: [FieldFrequencyUnit | null, number | null, boolean][] = [
       [null, null, true], [FieldFrequencyUnit.Week, 2, true], [FieldFrequencyUnit.Month, 12, true],
       [FieldFrequencyUnit.Never, null, true],
       [FieldFrequencyUnit.Day, 1, true], [FieldFrequencyUnit.Day, 365, true], [FieldFrequencyUnit.Day, 366, false],
       [FieldFrequencyUnit.Day, 0, false], [FieldFrequencyUnit.Day, null, false], [FieldFrequencyUnit.Day, 2.5, false],
-      [FieldFrequencyUnit.Week, 5, false], [FieldFrequencyUnit.Month, 2, false], [FieldFrequencyUnit.Never, 3, false],
+      [FieldFrequencyUnit.Week, 5, true], [FieldFrequencyUnit.Week, 52, true], [FieldFrequencyUnit.Week, 53, false],
+      [FieldFrequencyUnit.Month, 2, true], [FieldFrequencyUnit.Month, 24, true], [FieldFrequencyUnit.Month, 25, false],
+      [FieldFrequencyUnit.Never, 3, false],
     ];
     for (const [unit, every, expected] of cases) {
       expect(isFrequencyAllowed(unit, every), `${unit} ${every}`).toBe(expected);
@@ -59,7 +61,11 @@ describe('"Andet …" (every N days)', () => {
     expect(frequencyLabelOf(FieldFrequencyUnit.Day, 1)).toEqual({key: 'Compliance module: Every day', params: {}});
     expect(frequencyLabelOf(FieldFrequencyUnit.Day, 3))
       .toEqual({key: 'Compliance module: Every {{n}}. day', params: {n: 3}});
-    expect(frequencyLabelOf(FieldFrequencyUnit.Week, 5)).toEqual({key: '', params: {}});
+    expect(frequencyLabelOf(FieldFrequencyUnit.Week, 5))
+      .toEqual({key: 'Compliance module: Every {{n}}. week', params: {n: 5}});
+    expect(frequencyLabelOf(FieldFrequencyUnit.Month, 18))
+      .toEqual({key: 'Compliance module: Every {{n}}. month', params: {n: 18}});
+    expect(frequencyLabelOf(FieldFrequencyUnit.Never, 3)).toEqual({key: '', params: {}});
   });
 });
 
@@ -116,7 +122,7 @@ describe('ComplianceFieldEditorComponent "Andet …"', () => {
     expect([model.frequencyUnit, model.frequencyEvery]).toEqual([FieldFrequencyUnit.Day, 1]);
     expect(q('#fFrequencyCustom')).not.toBeNull();
     expect(q('#fFrequencyOther')).toBeNull();
-    expect(optionTexts('#fFrequencyUnit')).toEqual(['dage']);
+    expect(optionTexts('#fFrequencyUnit')).toEqual(['dage', 'uger', 'måneder']);
     expect(q<HTMLInputElement>('#fFrequencyEvery')!.max).toBe('365');
   });
 
@@ -142,6 +148,28 @@ describe('ComplianceFieldEditorComponent "Andet …"', () => {
     expect(q<HTMLInputElement>('#fFrequencyEvery')!.value).toBe('10');
     expect(q<HTMLSelectElement>('#fFrequencyUnit')!.selectedIndex).toBe(0);
     expect(q('#fFrequencyDailyWarning')).not.toBeNull();
+  });
+
+  it('opens "Andet …" from a listed week value on its own unit and N, and switches to months', async () => {
+    const model = field({frequencyUnit: FieldFrequencyUnit.Week, frequencyEvery: 2});
+    await render(model);
+
+    q<HTMLButtonElement>('#fFrequencyOther')!.click();
+    await settle();
+    expect([model.frequencyUnit, model.frequencyEvery]).toEqual([FieldFrequencyUnit.Week, 2]);
+    expect(q<HTMLInputElement>('#fFrequencyEvery')!.max).toBe('52');
+
+    const unit = q<HTMLSelectElement>('#fFrequencyUnit')!;
+    unit.selectedIndex = 2;
+    unit.dispatchEvent(new Event('change'));
+    const every = q<HTMLInputElement>('#fFrequencyEvery')!;
+    every.value = '18';
+    every.dispatchEvent(new Event('input'));
+    await settle();
+
+    expect([model.frequencyUnit, model.frequencyEvery]).toEqual([FieldFrequencyUnit.Month, 18]);
+    expect(q<HTMLInputElement>('#fFrequencyEvery')!.max).toBe('24');
+    expect(q('#fFrequencyDailyWarning')).toBeNull();
   });
 
   it('closes the N row when a preset is chosen', async () => {

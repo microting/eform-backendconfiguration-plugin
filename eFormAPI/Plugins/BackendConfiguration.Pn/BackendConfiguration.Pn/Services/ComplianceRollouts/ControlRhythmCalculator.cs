@@ -45,31 +45,23 @@ internal static class ControlRhythmCalculator
         var weekly = OfUnit(FieldFrequencyUnit.Week);
         var monthly = OfUnit(FieldFrequencyUnit.Month);
 
-        // A day field drives the control only when it is shown more often than every week and month field, so
-        // the daily rhythm reaches them too. A week has 7 days and the shortest month 28; on a tie the week or
-        // month rhythm wins, as it would without the day field. Without day fields nothing below changes.
+        // The most frequent unit drives, compared in days: a week is 7 days and the shortest month 28, so the
+        // rhythm reaches every field. On a tie the week beats the month and both beat the day. For the listed
+        // values (weeks 1-4, months from 1) the week always wins over the month, as before free N.
+        var weekDays = weekly.Count > 0 ? 7 * weekly.Min(w => w.Every) : int.MaxValue;
+        var monthDays = monthly.Count > 0 ? 28 * monthly.Min(m => m.Every) : int.MaxValue;
         var daily = OfUnit(FieldFrequencyUnit.Day);
         if (daily.Count > 0)
         {
             var best = daily.Min(d => d.Every);
-            var other = int.MaxValue;
-            if (weekly.Count > 0)
-            {
-                other = 7 * weekly.Min(w => w.Every);
-            }
-            else if (monthly.Count > 0)
-            {
-                other = 28 * monthly.Min(m => m.Every);
-            }
-
-            if (best < other)
+            if (best < Math.Min(weekDays, monthDays))
             {
                 var driver = daily.First(d => d.Every == best).Field;
                 return new ControlRhythmResult(new ControlRhythm(DayType, best), driver.FieldId, null, false);
             }
         }
 
-        if (weekly.Count > 0)
+        if (weekly.Count > 0 && weekDays <= monthDays)
         {
             var best = weekly.Min(w => w.Every);
             var driver = weekly.First(w => w.Every == best).Field;

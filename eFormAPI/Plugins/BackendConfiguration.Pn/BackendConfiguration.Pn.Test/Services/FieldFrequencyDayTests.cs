@@ -182,6 +182,65 @@ public class FieldFrequencyDayTests
         Assert.That(r.Rhythm, Is.EqualTo(new ControlRhythm(1, 1)));
     }
 
+    [TestCase(FieldFrequencyUnit.Week, 5, 35)]
+    [TestCase(FieldFrequencyUnit.Week, 52, 364)]
+    [TestCase(FieldFrequencyUnit.Month, 2, 60)]
+    [TestCase(FieldFrequencyUnit.Month, 12, 365)]
+    [TestCase(FieldFrequencyUnit.Month, 18, 540)]
+    [TestCase(FieldFrequencyUnit.Month, 24, 720)]
+    public void OwnPoints_FreeWeeksAndMonths(FieldFrequencyUnit unit, int every, int days)
+    {
+        Assert.That(ComplianceOwnPointsService.FieldDays(unit, every), Is.EqualTo(days));
+    }
+
+    [TestCase(52, 1, 3, 1, 2)]  // every month beats every 52nd week
+    [TestCase(5, 1, 3, 1, 2)]   // every month (28 days) beats every 5th week (35)
+    [TestCase(4, 1, 2, 4, 1)]   // a tie: the week, as before free N
+    [TestCase(8, 2, 2, 8, 1)]
+    [TestCase(9, 2, 3, 2, 2)]
+    public void Rhythm_FreeWeekAgainstMonth(int weeks, int months, int type, int every, int driver)
+    {
+        var r = Rhythm(new ControlRhythmField(1, FieldFrequencyUnit.Week, weeks),
+            new ControlRhythmField(2, FieldFrequencyUnit.Month, months));
+
+        Assert.That(r.Rhythm, Is.EqualTo(new ControlRhythm(type, every)));
+        Assert.That(r.DrivingFieldId, Is.EqualTo(driver));
+    }
+
+    [Test]
+    public void Rhythm_DayComparedWithBothWeekAndMonth()
+    {
+        var r = Rhythm(new ControlRhythmField(1, FieldFrequencyUnit.Day, 100),
+            new ControlRhythmField(2, FieldFrequencyUnit.Week, 52), new ControlRhythmField(3, FieldFrequencyUnit.Month, 1));
+
+        Assert.That(r.Rhythm, Is.EqualTo(new ControlRhythm(3, 1)));
+        Assert.That(r.DrivingFieldId, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void Rhythm_Every24thMonth_MonthlyEvery24()
+    {
+        var r = Rhythm(new ControlRhythmField(1, FieldFrequencyUnit.Month, 24));
+
+        Assert.That(r.Rhythm, Is.EqualTo(new ControlRhythm(3, 24)));
+    }
+
+    [Test]
+    public void WeeklyTask_Every5thWeekField_DueEveryFifthRound()
+    {
+        var start = D(2027, 1, 1);
+        var due = new List<DateTime>();
+        foreach (var round in EveryNDays(start, 7, D(2027, 3, 5)))
+        {
+            if (FieldCycleCalculator.IsDue(Cycle(start, RepeatType.Week), FieldFrequencyUnit.Week, 5, round, due))
+            {
+                due.Add(round);
+            }
+        }
+
+        Assert.That(due, Is.EqualTo(new[] { D(2027, 1, 1), D(2027, 2, 5) }));
+    }
+
     [TestCase(1, 1)]
     [TestCase(5, 5)]
     [TestCase(365, 365)]
