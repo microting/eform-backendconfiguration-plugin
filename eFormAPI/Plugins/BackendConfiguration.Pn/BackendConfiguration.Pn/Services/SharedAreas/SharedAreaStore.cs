@@ -45,13 +45,30 @@ public static class SharedAreaStore
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
-    /// <summary>The live areas of the property that <paramref name="module"/> uses.</summary>
-    public static IQueryable<PropertyLocation> LiveIn(BackendConfigurationPnDbContext db, int propertyId,
-        LocationModule module) =>
-        db.PropertyLocations.Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed
-            && x.Modules.Any(m => m.Module == module && m.WorkflowState != Removed));
+    /// <summary>
+    /// The areas every picker and reader offers, on every property: live, open (no <c>ClosedAt</c>, "Afslut") and on a
+    /// live property; with a <paramref name="module"/>, only those that module uses. The property root is among them.
+    /// Writes that must also see closed areas (delete, the same-name rule, the property clean-up) and name lookups for
+    /// history read the table themselves.
+    /// </summary>
+    public static IQueryable<PropertyLocation> LiveAndOpen(BackendConfigurationPnDbContext db,
+        LocationModule? module = null)
+    {
+        var areas = db.PropertyLocations.Where(x => x.WorkflowState != Removed && x.ClosedAt == null
+            && db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed));
+        return module is { } used
+            ? areas.Where(x => x.Modules.Any(m => m.Module == used && m.WorkflowState != Removed))
+            : areas;
+    }
 
-    /// <summary>The area and every live area below it, of any module, parents before their children.</summary>
+    /// <summary><see cref="LiveAndOpen(BackendConfigurationPnDbContext, LocationModule?)"/> on one property.</summary>
+    public static IQueryable<PropertyLocation> LiveAndOpen(BackendConfigurationPnDbContext db, int propertyId,
+        LocationModule? module = null) =>
+        LiveAndOpen(db, module).Where(x => x.PropertyId == propertyId);
+
+    /// <summary>
+    /// The area and every live area below it, of any module and closed or not, parents before their children.
+    /// </summary>
     public static async Task<List<int>> SubtreeAsync(BackendConfigurationPnDbContext db, int propertyId, int areaId,
         CancellationToken ct = default)
     {
@@ -83,7 +100,8 @@ public static class SharedAreaStore
     /// <summary>
     /// The live area named <paramref name="name"/> (<see cref="SameName"/>) that has the stored parent
     /// <paramref name="parentId"/>, other than <paramref name="exceptId"/>, or null. The property's
-    /// <see cref="PropertyLocationKind.PropertyRoot"/> is no one's sibling.
+    /// <see cref="PropertyLocationKind.PropertyRoot"/> is no one's sibling. A closed area keeps its name, so it is
+    /// found too and can always be reopened.
     /// </summary>
     public static async Task<PropertyLocation?> FindSiblingAsync(BackendConfigurationPnDbContext db, int propertyId,
         int? parentId, string name, int? exceptId, CancellationToken ct = default) =>

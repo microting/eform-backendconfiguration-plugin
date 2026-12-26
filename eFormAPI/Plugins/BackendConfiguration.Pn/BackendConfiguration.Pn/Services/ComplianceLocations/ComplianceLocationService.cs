@@ -206,11 +206,10 @@ public sealed class ComplianceLocationService(
 
     // ------------------------------------------------------------------ reads
 
-    /// <summary>The property's root belongs to Halebid and is never a Compliance place.</summary>
+    /// <summary>The property's root belongs to Halebid and is never a Compliance place; a closed area is none either.</summary>
     private IQueryable<PropertyLocation> CompliancePlaces(int propertyId) =>
-        dbContext.PropertyLocations.Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed
-            && x.Kind != PropertyLocationKind.PropertyRoot
-            && x.Modules.Any(m => m.Module == LocationModule.Compliance && m.WorkflowState != Removed));
+        SharedAreaStore.LiveAndOpen(dbContext, propertyId, LocationModule.Compliance)
+            .Where(x => x.Kind != PropertyLocationKind.PropertyRoot);
 
     /// <summary>Live links on the places that are not closed.</summary>
     private IQueryable<ControlTaskLink> LiveLinks(IReadOnlyCollection<int> placeIds) =>
@@ -221,11 +220,10 @@ public sealed class ComplianceLocationService(
     private Task<bool> IsCompliancePlaceAsync(int propertyId, int placeId, CancellationToken ct) =>
         CompliancePlaces(propertyId).AnyAsync(x => x.Id == placeId, ct);
 
-    /// <summary>A live Compliance place (tracked), or 404.</summary>
+    /// <summary>A live, open Compliance place (tracked), or 404.</summary>
     private async Task<PropertyLocation> LivePlaceAsync(int id, CancellationToken ct) =>
-        await dbContext.PropertyLocations.FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed
-                && x.Kind != PropertyLocationKind.PropertyRoot
-                && x.Modules.Any(m => m.Module == LocationModule.Compliance && m.WorkflowState != Removed), ct)
+        await SharedAreaStore.LiveAndOpen(dbContext, LocationModule.Compliance)
+            .FirstOrDefaultAsync(x => x.Id == id && x.Kind != PropertyLocationKind.PropertyRoot, ct)
             .ConfigureAwait(false)
         ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
 

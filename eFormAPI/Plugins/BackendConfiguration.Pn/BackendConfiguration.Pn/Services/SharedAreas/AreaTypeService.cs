@@ -52,7 +52,8 @@ public sealed class AreaTypeService(
             })
             .ToListAsync(ct).ConfigureAwait(false);
 
-        var counts = await LiveAreasOfLiveProperties().AsNoTracking()
+        // "Ejendomme": properties with an open area of the type; a closed area is not counted (EJ-9).
+        var counts = await OpenAreas().AsNoTracking()
             .Where(x => x.AreaTypeId != null)
             .Select(x => new { AreaTypeId = x.AreaTypeId!.Value, x.PropertyId })
             .Distinct()
@@ -68,13 +69,13 @@ public sealed class AreaTypeService(
     }
 
     /// <summary>
-    /// The "n navne · Bruges på n ejendomme" line: the open types, and the live properties with a live area (the root
+    /// The "n navne · Bruges på n ejendomme" line: the open types, and the live properties with an open area (the root
     /// aside) of an open type. A closed type's areas are not counted, as Skallen does.
     /// </summary>
     public async Task<OperationDataResult<AreaTypeUsageModel>> UsageAsync(CancellationToken ct = default)
     {
         var typeCount = await OpenTypes().CountAsync(ct).ConfigureAwait(false);
-        var propertyCount = await LiveAreasOfLiveProperties().AsNoTracking()
+        var propertyCount = await OpenAreas().AsNoTracking()
             .Where(x => x.AreaTypeId != null && OpenTypes().Any(t => t.Id == x.AreaTypeId))
             .Select(x => x.PropertyId).Distinct()
             .CountAsync(ct).ConfigureAwait(false);
@@ -183,8 +184,9 @@ public sealed class AreaTypeService(
     }
 
     /// <summary>
-    /// Refused while a live area (the root aside) of a live property has the type: close it instead. Removed areas, and
-    /// areas of removed properties, do not block (as the list's count). The removed type frees its name.
+    /// Refused while a live area (the root aside) of a live property has the type: close it instead. A closed area
+    /// still has the type, so it blocks too (EJ-9), although the list's count leaves it out. Removed areas, and areas of
+    /// removed properties, do not block. The removed type frees its name.
     /// </summary>
     public async Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default)
     {
@@ -193,7 +195,7 @@ public sealed class AreaTypeService(
             // Locked before the in-use check, so a create or a type pick that saw the type live commits first and
             // is counted, or waits and then finds the type removed.
             var type = await LockLiveTypeAsync(id, ct).ConfigureAwait(false);
-            // The list's filter: an area on a deleted property is not counted there, so it does not block here.
+            // An area on a deleted property is not counted in the list, so it does not block here; a closed one does.
             if (await LiveAreasOfLiveProperties().AnyAsync(x => x.AreaTypeId == id, ct).ConfigureAwait(false))
             {
                 throw ComplianceRequestException.BadRequest(AreaTypeErrors.InUse);
@@ -244,13 +246,17 @@ public sealed class AreaTypeService(
     /// <summary>The live types that are not closed: the ones an area can be given.</summary>
     private IQueryable<AreaType> OpenTypes() => LiveTypes().Where(x => x.ClosedAt == null);
 
-    /// <summary>The live areas, the property roots aside.</summary>
-    private IQueryable<PropertyLocation> LiveAreas() =>
-        db.PropertyLocations.Where(x => x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot);
+    /// <summary>
+    /// The open areas of the live properties (SharedAreaStore.LiveAndOpen), the property roots aside:
+    /// what the list and the usage line count. A closed area is not counted (EJ-9).
+    /// </summary>
+    private IQueryable<PropertyLocation> OpenAreas() =>
+        SharedAreaStore.LiveAndOpen(db).Where(x => x.Kind != PropertyLocationKind.PropertyRoot);
 
-    /// <summary>The live areas of the live properties: what the list, the usage line and delete count.</summary>
+    /// <summary>The live areas of the live properties, closed or not, the property roots aside: what refuses a delete.</summary>
     private IQueryable<PropertyLocation> LiveAreasOfLiveProperties() =>
-        LiveAreas().Where(x => db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed));
+        db.PropertyLocations.Where(x => x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot
+                                        && db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed));
 
     /// <summary>A type that is not removed (tracked), or 404.</summary>
     private async Task<AreaType> LiveTypeAsync(int id, CancellationToken ct) =>

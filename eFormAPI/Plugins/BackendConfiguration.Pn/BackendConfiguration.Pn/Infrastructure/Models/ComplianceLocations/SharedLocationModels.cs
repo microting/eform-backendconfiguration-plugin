@@ -87,3 +87,9 @@ public sealed class SharedLocationBulkRefusal
     /// <summary>The refusal as the screen shows it.</summary>
     public string Message { get; set; } = string.Empty;
 }
+
+/// <summary>The body of "Afslut": whether to close the area's live controls first (else they answer 409).</summary>
+public sealed class SharedLocationCloseModel
+{
+    public bool CloseControls { get; set; }
+}

@@ -10,6 +10,7 @@ using ComplianceLocations;
 using ComplianceTemplates;
 using Infrastructure.Models.ComplianceLocations;
 using Microsoft.EntityFrameworkCore;
+using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -34,7 +35,8 @@ public sealed class SharedLocationService(
     ITailBiteAreaGuard tailBite,
     ITailBitePropertyLock tailBiteLock,
     CloseLinksAtLocation? closeLinks = null,
-    AreaTypeService? areaTypes = null)
+    AreaTypeService? areaTypes = null,
+    IUserService? userService = null)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const int SortStep = 1024;
@@ -131,6 +133,7 @@ public sealed class SharedLocationService(
                 .ConfigureAwait(false);
             if (sibling is not null)
             {
+                RequireOpenSibling(sibling);
                 var own = await LiveModulesAsync(propertyId, sibling.Id, ct).ConfigureAwait(false) ?? [];
                 var missing = wanted.Except(own).ToList();
                 if (missing.Count == 0)
@@ -205,6 +208,7 @@ public sealed class SharedLocationService(
                 .ConfigureAwait(false);
             if (sibling is not null)
             {
+                RequireOpenSibling(sibling);
                 var takesType = sibling.AreaTypeId is null && sibling.Kind == type.Kind;
                 var own = await LiveModulesAsync(propertyId, sibling.Id, ct).ConfigureAwait(false) ?? [];
                 var missing = wanted.Except(own).ToList();
@@ -342,7 +346,8 @@ public sealed class SharedLocationService(
     /// "+ / − ‹modul›" on several areas of the property (R2): each area is ticked or unticked through the single
     /// write's rules (<see cref="SetModulesAsync"/>), in a write of its own, so a refused area keeps nothing else from
     /// changing. Ticks run parents first and unticks children first, so a whole subtree goes in one call. An area that
-    /// already is as wanted is unchanged; one that is no live area of the property is refused as not found.
+    /// already is as wanted is unchanged; a closed one is refused as closed, and one that is no live area of the
+    /// property as not found. Only open areas are offered (<see cref="LiveAreas"/>).
     /// </summary>
     public async Task<SharedLocationBulkModulesResult> SetModuleOnManyAsync(int propertyId,
         SharedLocationBulkModulesModel model, CancellationToken ct = default)
@@ -371,9 +376,18 @@ public sealed class SharedLocationService(
             result.Refused.Add(new SharedLocationBulkRefusal { LocationId = id, Reason = string.Join(",", keys) });
 
         var ids = (model.LocationIds ?? []).Distinct().ToList();
-        foreach (var id in ids.Where(x => !parents.ContainsKey(x)))
+        var missing = ids.Where(x => !parents.ContainsKey(x)).ToList();
+        var closed = missing.Count == 0
+            ? []
+            : await db.PropertyLocations.AsNoTracking()
+                .Where(x => missing.Contains(x.Id) && x.PropertyId == propertyId && x.WorkflowState != Removed
+                            && x.ClosedAt != null && x.Kind != PropertyLocationKind.PropertyRoot)
+                .Select(x => x.Id)
+                .ToListAsync(ct).ConfigureAwait(false);
+        foreach (var id in missing)
         {
-            Refuse(id, [ComplianceLocationErrors.LocationNotFound]);
+            var reason = closed.Contains(id) ? SharedLocationErrors.AreaClosed : ComplianceLocationErrors.LocationNotFound;
+            Refuse(id, [reason]);
         }
 
         var byDepth = ids.Where(parents.ContainsKey);
@@ -489,7 +503,8 @@ public sealed class SharedLocationService(
 
         await WriteAsync(propertyId, async () =>
         {
-            await LiveAreaAsync(id, ct).ConfigureAwait(false);
+            // A closed area can be deleted too (a mistake is deleted, an area no longer used is closed).
+            await LiveAreaAsync(id, ct, allowClosed: true).ConfigureAwait(false);
             // Read again: a Halebid manager may have added an area below it meanwhile.
             var now = await SharedAreaStore.SubtreeAsync(db, propertyId, id, ct).ConfigureAwait(false);
             // The controls closed above were those of the first read. A control linked meanwhile, or one on an area
@@ -506,7 +521,125 @@ public sealed class SharedLocationService(
         return new OperationResult(true);
     }
 
+    /// <summary>
+    /// "Afslut": the area and every open area below it get <c>ClosedAt</c>, and every reader and picker stops offering
+    /// them (<see cref="SharedAreaStore.LiveAndOpen(BackendConfigurationPnDbContext, int, LocationModule?)"/>); rows,
+    /// names and history stay. Live controls are never closed silently (E3): they answer part 3's 409 unless
+    /// <paramref name="closeControls"/>, and are then closed first, as a delete closes them. An open Halebid outbreak in
+    /// the subtree always answers 409. Closing a closed area changes nothing.
+    /// </summary>
+    public async Task<OperationResult> CloseAsync(int id, bool closeControls, CancellationToken ct = default)
+    {
+        var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
+        var subtree = await OpenSubtreeAsync(propertyId, id, ct).ConfigureAwait(false);
+        if (subtree.Count == 0)
+        {
+            return new OperationResult(true);
+        }
+
+        var withLiveControls = await LiveLinks(subtree)
+            .Select(x => x.PropertyLocationId!.Value).Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (withLiveControls.Count > 0 && !closeControls)
+        {
+            throw ComplianceRequestException.Conflict(ComplianceLocationErrors.HasLiveControls);
+        }
+
+        // Asked before any control is closed, so none is closed for a close that is then refused.
+        await tailBite.RequireNoOpenOutbreakAsync(propertyId, subtree, ct).ConfigureAwait(false);
+
+        if (withLiveControls.Count > 0)
+        {
+            var close = closeLinks ?? throw new InvalidOperationException(
+                "No close action for controls is registered; an area with live controls cannot be closed yet.");
+            // In tree order, the area itself first, outside the lock and any transaction (as the delete).
+            foreach (var areaId in subtree.Where(withLiveControls.Contains))
+            {
+                await close(areaId).ConfigureAwait(false);
+            }
+        }
+
+        await WriteAsync(propertyId, async () =>
+        {
+            var area = await LiveAreaAsync(id, ct, allowClosed: true).ConfigureAwait(false);
+            if (area.ClosedAt is not null)
+            {
+                return;
+            }
+
+            // Read again under the lock: an area added below, a control linked or an outbreak opened meanwhile.
+            var now = await OpenSubtreeAsync(propertyId, id, ct).ConfigureAwait(false);
+            await tailBite.RequireNoOpenOutbreakAsync(propertyId, now, ct).ConfigureAwait(false);
+            if (await LiveLinks(now).AnyAsync(ct).ConfigureAwait(false))
+            {
+                throw ComplianceRequestException.Conflict(ComplianceLocationErrors.HasLiveControls);
+            }
+
+            var closedAt = DateTime.UtcNow;
+            foreach (var closing in await db.PropertyLocations.Where(x => now.Contains(x.Id))
+                         .ToListAsync(ct).ConfigureAwait(false))
+            {
+                closing.ClosedAt = closedAt;
+                closing.ClosedByUserId = userService?.UserId;
+                await closing.Update(db).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
+    /// <summary>
+    /// "Genåbn": clears <c>ClosedAt</c> on the area and on the areas below it that were closed with it (the same
+    /// <c>ClosedAt</c>); an area below that was closed on its own stays closed. Refused while the area above is closed,
+    /// or while one of them has a closed type. Reopening an open area changes nothing.
+    /// </summary>
+    public async Task<OperationResult> ReopenAsync(int id, CancellationToken ct = default)
+    {
+        var propertyId = await PropertyOfAsync(id, ct).ConfigureAwait(false);
+        await WriteAsync(propertyId, async () =>
+        {
+            var area = await LiveAreaAsync(id, ct, allowClosed: true).ConfigureAwait(false);
+            if (area.ClosedAt is not { } closedAt)
+            {
+                return;
+            }
+
+            if (area.ParentId is { } parentId
+                && await db.PropertyLocations.AnyAsync(x => x.Id == parentId && x.WorkflowState != Removed
+                                                            && x.ClosedAt != null, ct).ConfigureAwait(false))
+            {
+                throw ComplianceRequestException.BadRequest(SharedLocationErrors.ParentClosed);
+            }
+
+            var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, id, ct).ConfigureAwait(false);
+            var reopening = await db.PropertyLocations.Where(x => subtree.Contains(x.Id) && x.ClosedAt == closedAt)
+                .ToListAsync(ct).ConfigureAwait(false);
+            var typeIds = reopening.Select(x => x.AreaTypeId).OfType<int>().Distinct().ToList();
+            if (typeIds.Count > 0 && await db.AreaTypes.AnyAsync(x => typeIds.Contains(x.Id) && x.ClosedAt != null, ct)
+                    .ConfigureAwait(false))
+            {
+                throw ComplianceRequestException.BadRequest(AreaTypeErrors.Closed);
+            }
+
+            foreach (var opening in reopening)
+            {
+                opening.ClosedAt = null;
+                opening.ClosedByUserId = null;
+                await opening.Update(db).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+        return new OperationResult(true);
+    }
+
     // ------------------------------------------------------------------ rules
+
+    /// <summary>A closed area keeps its name: a create of that name is refused, never linked to the closed area.</summary>
+    private static void RequireOpenSibling(PropertyLocation sibling)
+    {
+        if (sibling.ClosedAt is not null)
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.NameTakenByClosed);
+        }
+    }
 
     private static void RequireAllowed(IReadOnlyCollection<LocationModule> wanted,
         IReadOnlyCollection<LocationModule> allowed)
@@ -551,10 +684,21 @@ public sealed class SharedLocationService(
 
     // ------------------------------------------------------------------ reads
 
-    /// <summary>The live areas of the property, the root aside.</summary>
+    /// <summary>The live, open areas of the property, the root aside.</summary>
     private IQueryable<PropertyLocation> LiveAreas(int propertyId) =>
-        db.PropertyLocations.Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed
-                                        && x.Kind != PropertyLocationKind.PropertyRoot);
+        SharedAreaStore.LiveAndOpen(db, propertyId).Where(x => x.Kind != PropertyLocationKind.PropertyRoot);
+
+    /// <summary>The area and every open area below it, parents first; empty when the area itself is closed.</summary>
+    private async Task<List<int>> OpenSubtreeAsync(int propertyId, int areaId, CancellationToken ct)
+    {
+        var subtree = await SharedAreaStore.SubtreeAsync(db, propertyId, areaId, ct).ConfigureAwait(false);
+        var open = await db.PropertyLocations.AsNoTracking()
+            .Where(x => subtree.Contains(x.Id) && x.ClosedAt == null)
+            .Select(x => x.Id)
+            .ToListAsync(ct).ConfigureAwait(false);
+        var openIds = open.ToHashSet();
+        return openIds.Contains(areaId) ? subtree.Where(openIds.Contains).ToList() : [];
+    }
 
     /// <summary>The live module rows of a live area of the property, in enum order; null when it is none (or the root).</summary>
     private async Task<List<LocationModule>?> LiveModulesAsync(int propertyId, int areaId, CancellationToken ct) =>
@@ -614,7 +758,7 @@ public sealed class SharedLocationService(
     private async Task<IReadOnlyList<LocationModule>> WriteAvailableAsync(int propertyId, CancellationToken ct) =>
         AvailableModules(await HasTailBiteAsync(propertyId, ct).ConfigureAwait(false), sharedAreasOn: false);
 
-    /// <summary>The property of a live area (the root aside), or 404.</summary>
+    /// <summary>The property of a live area, closed or not (the root aside), or 404.</summary>
     private async Task<int> PropertyOfAsync(int id, CancellationToken ct) =>
         await db.PropertyLocations.AsNoTracking()
             .Where(x => x.Id == id && x.WorkflowState != Removed && x.Kind != PropertyLocationKind.PropertyRoot)
@@ -622,12 +766,23 @@ public sealed class SharedLocationService(
             .FirstOrDefaultAsync(ct).ConfigureAwait(false)
         ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
 
-    /// <summary>A live area (tracked; the root aside), or 404.</summary>
-    private async Task<PropertyLocation> LiveAreaAsync(int id, CancellationToken ct) =>
-        await db.PropertyLocations.FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed
-                                                            && x.Kind != PropertyLocationKind.PropertyRoot, ct)
-            .ConfigureAwait(false)
-        ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
+    /// <summary>
+    /// A live area (tracked; the root aside), or 404. A closed one answers 400 "reopen it first" unless
+    /// <paramref name="allowClosed"/>.
+    /// </summary>
+    private async Task<PropertyLocation> LiveAreaAsync(int id, CancellationToken ct, bool allowClosed = false)
+    {
+        var area = await db.PropertyLocations.FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed
+                                                                       && x.Kind != PropertyLocationKind.PropertyRoot, ct)
+                       .ConfigureAwait(false)
+                   ?? throw ComplianceRequestException.NotFound(ComplianceLocationErrors.LocationNotFound);
+        if (!allowClosed && area.ClosedAt is not null)
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.AreaClosed);
+        }
+
+        return area;
+    }
 
     private async Task RequirePropertyAsync(int propertyId, CancellationToken ct)
     {
