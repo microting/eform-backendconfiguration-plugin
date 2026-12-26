@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 240
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
       with:
         persist-credentials: false
     - name: Setup .NET Core
