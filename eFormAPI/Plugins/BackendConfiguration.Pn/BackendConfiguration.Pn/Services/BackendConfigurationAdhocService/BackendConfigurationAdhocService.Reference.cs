@@ -73,11 +73,16 @@ public partial class BackendConfigurationAdhocService
     {
         await RequirePropertyRoleAsync(actor, propertyId);
 
-        return await dbContext.AdhocAreas
+        // Natural order (Vær. 1, Vær. 2 … Vær. 10) cannot be expressed in SQL, so sort after loading.
+        var areas = await dbContext.AdhocAreas
             .Where(a => a.PropertyId == propertyId && a.WorkflowState != Constants.WorkflowStates.Removed)
-            .OrderBy(a => a.Name)
             .Select(a => new AdhocAreaModel { Id = a.Id, PropertyId = a.PropertyId, Name = a.Name })
             .ToListAsync();
+
+        return areas
+            .OrderBy(a => a.Name, AdhocNaturalOrder.Instance)
+            .ThenBy(a => a.Id)
+            .ToList();
     }
 
     public async Task<List<AdhocWorkerModel>> ListWorkers(AdhocActor actor, int? propertyId)

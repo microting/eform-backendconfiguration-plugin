@@ -216,6 +216,24 @@ public class AdhocServiceReferenceDataTests : TestBaseSetup
         Assert.That(result, Is.Empty);
     }
 
+    [Test]
+    public async Task ListAreas_SortsNamesAlphabeticallyAndNumbersByValue()
+    {
+        var property = await CreatePropertyAsync();
+        await GrantPropertyAccessAsync(property.Id, 1);
+        foreach (var name in new[] { "Vær. 10", "Vær. 2", "Atelier", "Vær. 1", "Vær. 19", "Bibliotek" })
+        {
+            await new AdhocArea { PropertyId = property.Id, Name = name }.Create(BackendConfigurationPnDbContext!);
+        }
+
+        var sut = CreateSut();
+
+        var result = await sut.ListAreas(AdhocTestKit.Worker(1), property.Id);
+
+        Assert.That(result.Select(a => a.Name),
+            Is.EqualTo(new[] { "Atelier", "Bibliotek", "Vær. 1", "Vær. 2", "Vær. 10", "Vær. 19" }));
+    }
+
     // --- ListWorkers ---
 
     [Test]
