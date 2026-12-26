@@ -85,7 +85,7 @@ public sealed class WorkerResignModel
 {
     public DateOnly? ResignedAt { get; set; }
 
-    /// <summary>A <see cref="Services.ComplianceWorkers.WorkerResignReason"/> value.</summary>
+    /// <summary>A <see cref="Services.ComplianceWorkers.WorkerResignReason"/> value, or none ("Årsag (valgfri)").</summary>
     public short? Reason { get; set; }
 
     /// <summary>Only with Andet (5); at most 250 characters.</summary>

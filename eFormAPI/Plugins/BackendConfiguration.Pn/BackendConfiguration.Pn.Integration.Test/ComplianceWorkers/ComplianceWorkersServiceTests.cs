@@ -260,6 +260,22 @@ public class ComplianceWorkersServiceTests : LederWorkerTestBase
     }
 
     [Test]
+    public async Task Resign_WithoutAReason_ResignsAndStoresNoReason()
+    {
+        var property = await PropertyAsync();
+        var worker = await CreateWorkerAsync();
+        await LinkAsync(property.Id, worker.SiteId);
+
+        var result = await Sut().ResignAsync(worker.SiteId, new WorkerResignModel { ResignedAt = new DateOnly(2026, 11, 30) });
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That((await SdkWorkerAsync(worker.SiteId)).Resigned, Is.True);
+        var profile = await ProfileAsync(worker.SiteId);
+        Assert.That(profile.ResignReason, Is.Null);
+        Assert.That(profile.ResignReasonText, Is.Null);
+    }
+
+    [Test]
     public async Task Resign_OfAWorkerStillNamedOnAnActiveEvent_IsRefusedAndStoresNoReason()
     {
         var property = await PropertyAsync();

@@ -210,11 +210,10 @@ public sealed class ComplianceWorkersService(
             return updated;
         }
 
-        var reason = model.Reason!.Value;
         await SaveProfileAsync(siteId, current.UserFirstName, current.UserLastName, p =>
         {
-            p.ResignReason = reason;
-            p.ResignReasonText = reason == (short)WorkerResignReason.Other ? model.ReasonText!.Trim() : null;
+            p.ResignReason = model.Reason;
+            p.ResignReasonText = model.Reason == (short)WorkerResignReason.Other ? model.ReasonText!.Trim() : null;
         }, ct).ConfigureAwait(false);
         return new OperationResult(true);
     }

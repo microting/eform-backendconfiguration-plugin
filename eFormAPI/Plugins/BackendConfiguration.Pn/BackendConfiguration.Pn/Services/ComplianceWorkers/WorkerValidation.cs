@@ -61,14 +61,15 @@ public static class WorkerValidation
             errors.Add(ComplianceWorkerErrors.ResignDateRequired);
         }
 
-        if (model.Reason is not { } reason || !Enum.IsDefined((WorkerResignReason)reason))
+        // "Årsag (valgfri)": no reason is allowed; a given one must be known.
+        if (model.Reason is { } reason && !Enum.IsDefined((WorkerResignReason)reason))
         {
             errors.Add(ComplianceWorkerErrors.ResignReasonInvalid);
             return errors;
         }
 
         var hasText = !string.IsNullOrWhiteSpace(model.ReasonText);
-        var isOther = reason == (short)WorkerResignReason.Other;
+        var isOther = model.Reason == (short)WorkerResignReason.Other;
         if (isOther != hasText || (hasText && model.ReasonText!.Trim().Length > MaxReasonTextLength))
         {
             errors.Add(ComplianceWorkerErrors.ResignReasonTextInvalid);

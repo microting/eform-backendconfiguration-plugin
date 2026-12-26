@@ -75,4 +75,16 @@ public class WorkerValidationTests
         {
             ComplianceWorkerErrors.ResignDateRequired, ComplianceWorkerErrors.ResignReasonInvalid
         }));
+
+    [Test]
+    public void Resign_NoReason_IsAllowed() =>
+        Assert.That(WorkerValidation.Resign(new WorkerResignModel { ResignedAt = new System.DateOnly(2026, 1, 1) }),
+            Is.Empty);
+
+    [Test]
+    public void Resign_TextWithoutReason_IsRefused() =>
+        Assert.That(WorkerValidation.Resign(new WorkerResignModel
+        {
+            ResignedAt = new System.DateOnly(2026, 1, 1), ReasonText = "Tekst"
+        }), Is.EqualTo(new[] { ComplianceWorkerErrors.ResignReasonTextInvalid }));
 }
