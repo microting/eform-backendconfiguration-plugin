@@ -1,0 +1,48 @@
+<h3 mat-dialog-title id="complianceWorkerResignTitle">
+  {{ 'Compliance workers: Resign {{name}}' | translate: {name: fullName} }}
+</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceWorkerResignDialog">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceWorkerResignError">{{ error | translate }}</div>
+    }
+    <div class="field">
+      <label for="complianceWorkerResignDate">{{ 'Compliance workers: Last working day' | translate }} *</label>
+      <input type="date" id="complianceWorkerResignDate" required [(ngModel)]="resignedAt"
+             [attr.aria-invalid]="!resignedAt">
+    </div>
+    <div class="field">
+      <label for="complianceWorkerResignReason">{{ 'Compliance workers: Reason (optional)' | translate }}</label>
+      <select id="complianceWorkerResignReason" [(ngModel)]="reason">
+        <option [ngValue]="null">{{ 'Compliance workers: Choose' | translate }}</option>
+        @for (option of reasons; track option.reason) {
+          <option [ngValue]="option.reason">{{ option.label | translate }}</option>
+        }
+      </select>
+    </div>
+    @if (reason === other) {
+      <div class="field">
+        <label for="complianceWorkerResignReasonText">{{ 'Compliance workers: Describe the reason' | translate }} *</label>
+        <input type="text" id="complianceWorkerResignReasonText" required [maxlength]="reasonTextMaxLength"
+               [(ngModel)]="reasonText" [attr.aria-invalid]="!reasonText.trim()">
+      </div>
+    }
+    <div class="card" id="complianceWorkerResignConsequences">
+      <b class="body-text">{{ 'Compliance workers: What happens on resignation' | translate }}</b>
+      <ul class="mb-0">
+        @for (line of consequences; track line) {
+          <li class="body-text">{{ line | translate }}</li>
+        }
+      </ul>
+    </div>
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceWorkerResignCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-delete" id="complianceWorkerResignSaveBtn" [disabled]="!canResign"
+          (click)="resign()">
+    {{ 'Compliance workers: Resign' | translate }}
+  </button>
+</div>

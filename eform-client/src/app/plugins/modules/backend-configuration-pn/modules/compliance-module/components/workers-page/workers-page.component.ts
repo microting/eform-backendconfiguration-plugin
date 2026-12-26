@@ -1,0 +1,258 @@
+import {Component, OnDestroy, OnInit, inject} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {MatIconButton} from '@angular/material/button';
+import {MatCard} from '@angular/material/card';
+import {MatDialog} from '@angular/material/dialog';
+import {MatIcon} from '@angular/material/icon';
+import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
+import {MatTooltip} from '@angular/material/tooltip';
+import {TranslatePipe} from '@ngx-translate/core';
+import {
+  Observable, Subject, Subscription, catchError, debounceTime, forkJoin, map, of, switchMap,
+} from 'rxjs';
+import {CommonDictionaryModel} from 'src/app/common/models';
+import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
+import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
+import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
+import {
+  WorkerListRow,
+  WorkerRoleModel,
+  WorkerTab,
+  dayText,
+  groupsSummary,
+  hireMonthText,
+  propertyNamesText,
+  propertyTownsText,
+  referencePeriodText,
+  resignReasonLabel,
+  workerFullName,
+} from '../../models/compliance-workers.models';
+import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
+import {ComplianceWorkersService} from '../../services/compliance-workers.service';
+import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {ComplianceWorkerResignDialogComponent, WorkerResignDialogData} from './resign-dialog/resign-dialog.component';
+import {
+  ComplianceWorkerDialogComponent,
+  WorkerDialogData,
+  WorkerDialogResult,
+  WorkerLanguageOption,
+} from './worker-dialog/worker-dialog.component';
+
+export const WORKERS_SEARCH_DEBOUNCE_MS = 300;
+
+/** Shown when the list did not arrive (a refusal without a reason, or no answer at all). */
+export const WORKERS_LOAD_ERROR = 'Compliance workers: The workers could not be loaded';
+
+/** "Funktioner": "n af 6", as a translation key and its parameters. */
+export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'functionsTotal'>): {
+  key: string; params: {on: number; total: number};
+} {
+  return {key: 'Compliance workers: {{on}} of {{total}}', params: {on: row.functionsOn, total: row.functionsTotal}};
+}
+
+/**
+ * "Medarbejdere" of Compliance (ny) (spec R9, Screens): the tabs Aktive and Ophørte with their counts, the filters
+ * (search, Rolle, Gruppe, Ejendom), and per row Redigér and Ophør (Aktive) or Genansæt (Ophørte). The list is filtered
+ * by the server; an answer for filters that changed meanwhile is dropped. Genansæt is confirmed inline, as Slet on
+ * Skabeloner. Reached by URL only until the module tab is decided.
+ */
+@Component({
+  selector: 'app-compliance-workers-page',
+  imports: [
+    FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
+    ComplianceModuleTabsComponent,
+  ],
+  templateUrl: './workers-page.component.html',
+})
+export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
+  private service = inject(ComplianceWorkersService);
+  private propertiesService = inject(BackendConfigurationPnPropertiesService);
+  private tagsService = inject(BackendConfigurationPnWorkerTagsService);
+  private appSettings = inject(AppSettingsStateService);
+  private dialog = inject(MatDialog);
+
+  readonly fullName = workerFullName;
+  readonly hireMonth = hireMonthText;
+  readonly day = dayText;
+  readonly period = referencePeriodText;
+  readonly towns = propertyTownsText;
+  readonly propertyNames = propertyNamesText;
+  readonly groups = groupsSummary;
+  readonly functions = functionsText;
+  readonly reasonLabel = resignReasonLabel;
+
+  tab: WorkerTab = 'active';
+  search = '';
+  roleId: number | null = null;
+  tagId: number | null = null;
+  propertyId: number | null = null;
+
+  rows: WorkerListRow[] = [];
+  activeCount = 0;
+  resignedCount = 0;
+  loaded = false;
+
+  roles: WorkerRoleModel[] = [];
+  tags: CommonDictionaryModel[] = [];
+  properties: CommonDictionaryModel[] = [];
+  languages: WorkerLanguageOption[] = [];
+
+  /** The row whose "Genansæt" waits for confirmation. */
+  rehiring: WorkerListRow | null = null;
+  error: string | null = null;
+
+  /** The search the last list call was sent with: the debounced search reloads only when it differs. */
+  private loadedSearch = '';
+  private reloads = new Subject<void>();
+  private searchChanges = new Subject<string>();
+  private subscriptions = new Subscription();
+
+  ngOnInit(): void {
+    this.subscriptions.add(this.reloads.pipe(
+      switchMap(() => {
+        this.loadedSearch = this.search.trim();
+        return this.service.list({
+          tab: this.tab, search: this.search, roleId: this.roleId, tagId: this.tagId, propertyId: this.propertyId,
+        }).pipe(requireSuccess(), catchError(e => {
+          this.error = complianceErrorText(e, WORKERS_LOAD_ERROR);
+          return of(null);
+        }));
+      }),
+    ).subscribe(result => {
+      if (!result) {
+        return;
+      }
+      this.error = null;
+      this.rows = result.model?.rows ?? [];
+      this.activeCount = result.model?.activeCount ?? 0;
+      this.resignedCount = result.model?.resignedCount ?? 0;
+      this.loaded = true;
+    }));
+    this.subscriptions.add(this.searchChanges.pipe(debounceTime(WORKERS_SEARCH_DEBOUNCE_MS))
+      .subscribe(search => {
+        if (search !== this.loadedSearch) {
+          this.reloads.next();
+        }
+      }));
+    this.loadPickers();
+    this.reloads.next();
+  }
+
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
+  }
+
+  /** The count of the tab shown: "Viser n af N". */
+  get tabTotal(): number {
+    return this.tab === 'active' ? this.activeCount : this.resignedCount;
+  }
+
+  get hasFilters(): boolean {
+    return !!this.search.trim() || this.roleId != null || this.tagId != null || this.propertyId != null;
+  }
+
+  setTab(tab: WorkerTab): void {
+    if (tab === this.tab) {
+      return;
+    }
+    this.tab = tab;
+    this.rehiring = null;
+    this.reloads.next();
+  }
+
+  onSearchChange(value: string): void {
+    this.search = value;
+    this.searchChanges.next(value.trim());
+  }
+
+  onFilterChange(): void {
+    this.reloads.next();
+  }
+
+  resetFilters(): void {
+    this.search = '';
+    this.roleId = null;
+    this.tagId = null;
+    this.propertyId = null;
+    this.reloads.next();
+  }
+
+  /** "Sprog": the language's name, else its code. */
+  languageName(code: string): string {
+    return this.languages.find(l => l.languageCode === code)?.name ?? code;
+  }
+
+  openCreate(): void {
+    this.openWorkerDialog(null);
+  }
+
+  edit(row: WorkerListRow): void {
+    this.openWorkerDialog(row);
+  }
+
+  resign(row: WorkerListRow): void {
+    const data: WorkerResignDialogData = {row};
+    this.dialog.open<ComplianceWorkerResignDialogComponent, WorkerResignDialogData, boolean>(
+      ComplianceWorkerResignDialogComponent, {data, minWidth: 480, maxWidth: '95vw'})
+      .afterClosed().subscribe(resigned => {
+        if (resigned) {
+          this.reloads.next();
+        }
+      });
+  }
+
+  askRehire(row: WorkerListRow): void {
+    this.error = null;
+    this.rehiring = row;
+  }
+
+  confirmRehire(): void {
+    const row = this.rehiring;
+    this.rehiring = null;
+    if (!row) {
+      return;
+    }
+    this.service.rehire(row.siteId).pipe(requireSuccess()).subscribe({
+      next: () => this.reloads.next(),
+      error: e => (this.error = complianceErrorText(e)),
+    });
+  }
+
+  private openWorkerDialog(row: WorkerListRow | null): void {
+    const data: WorkerDialogData = {
+      row, roles: this.roles, tags: this.tags, properties: this.properties, languages: this.languages,
+    };
+    this.dialog.open<ComplianceWorkerDialogComponent, WorkerDialogData, WorkerDialogResult>(
+      ComplianceWorkerDialogComponent, {data, minWidth: 640, maxWidth: '95vw'})
+      .afterClosed().subscribe(result => {
+        if (!result) {
+          return;
+        }
+        if ('saved' in result) {
+          this.reloads.next();
+        } else if (row) {
+          this.resign(row);
+        }
+      });
+  }
+
+  /** Roles, groups, properties and languages for the filters and the dialog; a failed read leaves its list empty. */
+  private loadPickers(): void {
+    // requireSuccess turns a refusal and the interceptor's empty completion into an error, so forkJoin always emits.
+    const safe = <R extends {success?: boolean; model?: unknown}, T>(source: Observable<R>, pick: (result: R) => T[])
+      : Observable<T[]> => source.pipe(requireSuccess(), map(pick), catchError(() => of([] as T[])));
+    forkJoin([
+      safe(this.service.roles(), r => [...(r.model ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)),
+      safe(this.tagsService.getWorkerTags(), r => r.model ?? []),
+      safe(this.propertiesService.getAllPropertiesDictionary(), r => r.model ?? []),
+      safe(this.appSettings.getLanguages(), r => (r.model?.languages ?? []).filter(l => l.isActive)
+        .map(l => ({languageCode: l.languageCode, name: l.name}))),
+    ]).subscribe(([roles, tags, properties, languages]) => {
+      this.roles = roles;
+      this.tags = tags;
+      this.properties = properties;
+      this.languages = languages;
+    });
+  }
+
+}

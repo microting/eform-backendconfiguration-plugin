@@ -19,7 +19,8 @@ Where it makes a choice that the phase 8 spec leaves open, the choice is marked 
 - The old Medarbejdere page (`modules/property-workers/`), its dialogs, endpoints and refusals are not touched.
 - `WorkerProfiles` and `WorkerRoles` are read and written only by the new view. A new assembly-wide guard
   (`PartEightTableGuard`, the same mechanism as `PartFiveTableGuard`) fails the integration run if any other test reads
-  or writes them.
+  or writes `WorkerProfiles` or `WorkerGroupSettings` (`WorkerRoles` is the same seeded reference data for every tenant, so the guard leaves it
+  out).
 - The one change existing tenants can notice is the assign-document fix (below).
 
 ## Scope
@@ -90,9 +91,9 @@ N4's tables, no migration in R9.
 - Clash with any stored initials (resigned and removed workers included, the index is unfiltered): the third
   character becomes 2..9, then the last two become 10..99. Mette Lunde after Mette Lund → ML2.
 - Computed once, when the profile row is first written, and never changed by a later rename.
-- Legacy back-fill: `GET workers` first writes a profile (initials only) for every live worker that has none, ordered
-  by hire date then site id (legacy workers have no hire date, so site id), active and resigned alike. A unique-index
-  race with a second request is caught and re-read; it never fails the list.
+- Legacy workers (no profile yet): `GET workers` stays read-only and lists them with no initials ("—"). Their profile,
+  and so their initials, is written on their first Redigér, Ophør or Genansæt in this view. A unique-index race with a
+  parallel save is caught and the initials are computed again (three attempts).
 
 ## Save path
 
@@ -108,8 +109,8 @@ existing `IBackendConfigurationAssignmentWorkerService`, the same code the old p
   the old dialog round-trips, so every field the new view does not show keeps its value), overlay the new view's fields,
   `UpdateDeviceUser`, then assign `Update` with the ticked properties, then upsert `WorkerProfile`. The shared
   refusals (worker still on an active event, Leder rules, phone rules) answer as on the old page.
-- **Ophør** `POST workers/{siteId}/resign` `{ lastWorkingDay, reason?, reasonText? }`: the current model with
-  `Resigned = true`, `ResignedAtDate = lastWorkingDay`, `Tags = []` → `UpdateDeviceUser`, the shared helper that writes
+- **Ophør** `POST workers/{siteId}/resign` `{ resignedAt, reason, reasonText? }`: the current model with
+  `Resigned = true`, `ResignedAtDate = resignedAt`, `Tags = []` → `UpdateDeviceUser`, the shared helper that writes
   both SDK `Worker.Resigned/ResignedAtDate` and TimePlanning `AssignedSite.Resigned/ResignedAtDate`. Only on success
   are `ResignReason` and `ResignReasonText` stored. The old refusal ("still assigned to active events") stays the
   safety net; R10 adds the takeover in front of it later.
@@ -127,12 +128,12 @@ existing `IBackendConfigurationAssignmentWorkerService`, the same code the old p
 ### Validation (new view only)
 
 - Fornavn and Efternavn required; Mobilnummer required on Opret (Skallen "Mobilnummer *").
-- **HIRE:** `hireDate` required on Opret, refused with `WorkerHireDateRequired`. Optional on Redigér; the read model
+- **HIRE:** `hireDate` required on Opret, refused with `ComplianceWorkerHireDateRequired`. Optional on Redigér; the read model
   carries `hireDateMissing` so the dialog shows "Ansættelsesdato mangler".
 - At least one property ("Adgang til ejendomme *"), as Skallen marks it.
-- Mobile and lønnr. must not belong to another active (not resigned, not removed) worker: `WorkerPhoneInUse`,
-  `WorkerEmployeeNoInUse`, returned as field errors. Phones are compared through the same normalisation the old save
-  uses (`NormalizedUserPhone`). Checked only here; the old page keeps saving existing duplicates.
+- Lønnr. must not belong to another active (not resigned, not removed) worker: `ComplianceWorkerEmployeeNoInUse`.
+  Checked only here; the old page keeps saving existing duplicates. A mobile number another worker uses is already
+  refused by the shared save (`PhoneIsAlreadyInUse`), on both pages, so the view adds no check of its own.
 - `referencePeriodMonths` in {4, 12} or null; `roleId` a live role; `reason` 1..5 or null; `reasonText` only with 5.
 - No group: allowed. The dialog shows "Medarbejderen er ikke i en gruppe og får derfor ingen opgaver i Adhoc og
   Kontroller. Du kan godt gemme." (M2 wording.)
@@ -145,10 +146,10 @@ All under `api/backend-configuration-pn/compliance-module`, admin, 404 while the
 
 | Call | Body / query | Answer |
 |---|---|---|
-| `GET workers` | `tab=active\|resigned, search, roleId, tagId, propertyId, language` | `{ total, rows: WorkerListRow[] }` |
-| `POST workers` | `WorkerSaveModel` | `siteId` |
-| `PUT workers/{siteId}` | `WorkerSaveModel` | |
-| `POST workers/{siteId}/resign` | `{ lastWorkingDay, reason?, reasonText? }` | |
+| `GET workers` | `tab=active\|resigned, search, roleId, tagId, propertyId` | `{ rows: WorkerListRow[], activeCount, resignedCount }` |
+| `POST workers` | `WorkerSaveModel` | `{ siteId, initials, warnings }` |
+| `PUT workers/{siteId}` | `WorkerSaveModel` | `{ siteId, initials, warnings }` |
+| `POST workers/{siteId}/resign` | `{ resignedAt, reason, reasonText? }` | |
 | `POST workers/{siteId}/rehire` | | |
 | `GET worker-roles` | | `[{ id, key, name, sortOrder }]` |
 
@@ -215,8 +216,9 @@ Texts are translation keys `Compliance workers: …` in da, en-US, de-DE and uk-
   - Ophør writes SDK worker and AssignedSite with the same flag and date and stores the reason; Genansæt clears the
     flag on both sides and clears the reason;
   - Ophør of a worker on an active event is refused with the shared key and stores no reason;
-  - the index back-fills initials for legacy workers by site id and shows null role and hire date;
-  - `PartEightTableGuard` for the new tables. It repeats the mechanism of `PartFiveTableGuard` in a new file rather than
+  - Redigér of a worker made on the old page writes its profile with initials and warns that the hire date is missing;
+  - `PartEightTableGuard` for WorkerProfiles and WorkerGroupSettings (WorkerRoles is reference data seeded by the base migration, so it is
+    not guarded). It repeats the mechanism of `PartFiveTableGuard` in a new file rather than
     sharing a base class, because extracting one would edit an existing test file.
 - **Playwright** (CI, shard zp, `compliance-medarbejdere.spec.ts`): module off → `workers` route refused and the API
   404; Opret without Ansættelsesdato refused, with it the row shows in Aktive with initials; Redigér of a worker made on
