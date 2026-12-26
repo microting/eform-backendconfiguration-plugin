@@ -12,8 +12,7 @@
       {{ 'Compliance workers: Create worker' | translate }}
     </button>
   </div>
-  <!-- No "Medarbejdere" tab yet (pending): no tab is marked active. -->
-  <app-compliance-module-tabs [active]="$any(null)"></app-compliance-module-tabs>
+  <app-compliance-module-tabs active="workers"></app-compliance-module-tabs>
 
   <div class="tabs" role="group" id="complianceWorkersTabs">
     <button type="button" class="tab" id="complianceWorkersTab-active" [class.tab--active]="tab === 'active'"

@@ -14,7 +14,7 @@
       {{ 'Compliance groups: New group' | translate }}
     </button>
   </div>
-  <!-- No "Medarbejdere" tab yet (pending): no tab is marked active. -->
+  <!-- Grupper has no tab of its own: it is part of Medarbejdere, which stays a link here. -->
   <app-compliance-module-tabs [active]="$any(null)"></app-compliance-module-tabs>
   <p class="body-text mb-0">
     {{ 'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.' | translate }}
