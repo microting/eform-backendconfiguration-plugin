@@ -49,15 +49,14 @@ public static class BackendConfigurationPropertiesServiceHelper
                         "PropertyAlreadyExists");
                 }
 
-                if (!currentListOfChrNumbers.Contains(propertyCreateModel.Chr) &&
-                    currentListOfChrNumbers.Count >= maxChrNumbers)
+                // Q-R7c: the limits count distinct numbers; an empty number uses no licence.
+                if (ExceedsLicence(currentListOfChrNumbers, propertyCreateModel.Chr, maxChrNumbers))
                 {
                     return new OperationDataResult<int>(false,
                         "MaxChrNumbersReached");
                 }
 
-                if (!currentListOfCvrNumbers.Contains(propertyCreateModel.Cvr) &&
-                    currentListOfCvrNumbers.Count >= maxCvrNumbers)
+                if (ExceedsLicence(currentListOfCvrNumbers, propertyCreateModel.Cvr, maxCvrNumbers))
                 {
                     return new OperationDataResult<int>(false,
                         "MaxCvrNumbersReached");
@@ -169,6 +168,21 @@ public static class BackendConfigurationPropertiesServiceHelper
                 return new OperationDataResult<int>(false,
                     "ErrorWhileCreatingProperties");
             }
+    }
+
+    /// <summary>
+    /// True when <paramref name="number"/> is new and the distinct non-empty numbers in use already reach
+    /// <paramref name="limit"/>; an empty number never counts.
+    /// </summary>
+    private static bool ExceedsLicence(IEnumerable<string?> numbersInUse, string? number, int limit)
+    {
+        if (string.IsNullOrEmpty(number))
+        {
+            return false;
+        }
+
+        var inUse = numbersInUse.Where(x => !string.IsNullOrEmpty(x)).ToHashSet();
+        return !inUse.Contains(number) && inUse.Count >= limit;
     }
 
     /// <summary>
@@ -299,7 +313,8 @@ public static class BackendConfigurationPropertiesServiceHelper
     public static async Task<OperationResult> Update(PropertiesUpdateModel updateModel, Core core, IUserService userService,
         BackendConfigurationPnDbContext backendConfigurationPnDbContext,
         ItemsPlanningPnDbContext itemsPlanningPnDbContext,
-        IBackendConfigurationLocalizationService? localizationService, PropertySaveOptions? options = null)
+        IBackendConfigurationLocalizationService? localizationService, PropertySaveOptions? options = null,
+        int? maxChrNumbers = null, int? maxCvrNumbers = null)
     {
         if (string.IsNullOrWhiteSpace(updateModel.Name))
         {
@@ -321,16 +336,30 @@ public static class BackendConfigurationPropertiesServiceHelper
                 return new OperationResult(false, "PropertyNotFound");
             }
 
-            // The new page (R7) has run PropertyValidator already; the old page keeps today's check.
-            if (options == null && backendConfigurationPnDbContext.Properties.Any(x =>
-                    x.WorkflowState != Constants.WorkflowStates.Removed
-                    && x.CHR == updateModel.Chr
-                    && x.CVR == updateModel.Cvr
-                    && x.Name == updateModel.Name
-                    && x.Address == updateModel.Address
-                    && x.Id != updateModel.Id))
+            // The new page (R7) has run PropertyValidator already. The old page (Q-R7b, Q-R7c): only a CHR or CVR this
+            // save changes is checked, so properties that already share a pair, or exceed a limit, keep saving.
+            var chrChanged = (property.CHR ?? "") != (updateModel.Chr ?? "");
+            var cvrChanged = (property.CVR ?? "") != (updateModel.Cvr ?? "");
+            if (options == null && (chrChanged || cvrChanged))
             {
-                return new OperationResult(false, "PropertyAlreadyExists");
+                var others = backendConfigurationPnDbContext.Properties.Where(x =>
+                    x.WorkflowState != Constants.WorkflowStates.Removed && x.Id != updateModel.Id);
+                if (await others.AnyAsync(x => x.CHR == updateModel.Chr && x.CVR == updateModel.Cvr).ConfigureAwait(false))
+                {
+                    return new OperationResult(false, "PropertyAlreadyExists");
+                }
+
+                if (chrChanged && maxChrNumbers is { } maxChr && ExceedsLicence(
+                        await others.Select(x => x.CHR).ToListAsync().ConfigureAwait(false), updateModel.Chr, maxChr))
+                {
+                    return new OperationResult(false, "MaxChrNumbersReached");
+                }
+
+                if (cvrChanged && maxCvrNumbers is { } maxCvr && ExceedsLicence(
+                        await others.Select(x => x.CVR).ToListAsync().ConfigureAwait(false), updateModel.Cvr, maxCvr))
+                {
+                    return new OperationResult(false, "MaxCvrNumbersReached");
+                }
             }
 
             var pooleForm =

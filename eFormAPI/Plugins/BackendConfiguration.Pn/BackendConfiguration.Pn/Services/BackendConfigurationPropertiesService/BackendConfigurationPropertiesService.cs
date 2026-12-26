@@ -235,7 +235,9 @@ public class BackendConfigurationPropertiesService(
     {
         var result = await BackendConfigurationPropertiesServiceHelper.Update(updateModel,
             await coreHelper.GetCore(), userService, backendConfigurationPnDbContext,
-            itemsPlanningPnDbContext, backendConfigurationLocalizationService).ConfigureAwait(false);
+            itemsPlanningPnDbContext, backendConfigurationLocalizationService,
+            maxChrNumbers: options.Value.MaxChrNumbers,
+            maxCvrNumbers: options.Value.MaxCvrNumbers).ConfigureAwait(false);
 
         if (result.Success && updateModel.TailBiteEnabled is { } tailBiteEnabled
             && tailBiteEnabled != await IsTailBiteEnabledAsync(updateModel.Id).ConfigureAwait(false))
