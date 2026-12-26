@@ -210,10 +210,12 @@ test.describe.serial('The new Compliance module, switched on', () => {
       // they were on. A fresh page.goto would instead cancel the INITIAL navigation: the URL becomes '/' with no page
       // rendered at all, which is not a state worth pinning. The URL is pushed and announced with popstate, the
       // browser's own back/forward signal the router listens to, so no reload happens.
-      // The sidebar renders only once the landing navigation has ended, so this is the last page the router activated.
-      const landing = userPage.url();
-      expect(new URL(landing).pathname, 'the non-admin starts on a page of their own, not the module')
-        .not.toContain('/compliance-module');
+      // The sidebar can render on '/' before the sign-in's redirect to the group's redirectLink has run, and that
+      // redirect then lands after the pushState below (seen in CI: expected '/', got '/files'). Wait for the landing
+      // page itself, so it is the last page the router activated.
+      const landing = `${BASE_URL}${plainUser.redirectLink}`;
+      await expect(userPage, 'the non-admin lands on their group\'s redirect page').toHaveURL(landing,
+        { timeout: API_TIMEOUT });
       await userPage.evaluate(path => {
         history.pushState(null, '', path);
         window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
