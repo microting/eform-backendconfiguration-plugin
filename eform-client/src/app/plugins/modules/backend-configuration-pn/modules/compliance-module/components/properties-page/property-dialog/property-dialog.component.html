@@ -1,0 +1,100 @@
+<h3 mat-dialog-title id="compliancePropertyDialogTitle">
+  @if (isEdit) {
+    {{ 'Compliance properties: Edit property' | translate }}
+  } @else {
+    {{ 'Compliance properties: New property' | translate }}
+  }
+</h3>
+<!-- No flex-column on mat-dialog-content (see office-registration-dialog): the column is the inner div. -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="compliancePropertyDialog">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="compliancePropertyDialogError">{{ error | translate }}</div>
+    }
+
+    <div class="d-flex flex-wrap gap-12">
+      <div class="field">
+        <label for="compliancePropertyStreet">{{ 'Compliance properties: Street and number' | translate }} *</label>
+        <input type="text" id="compliancePropertyStreet" style="width: 260px" [ngModel]="street"
+               (ngModelChange)="onStreetChange($event)" [attr.aria-invalid]="errors.street || null">
+        @if (errors.street) {
+          <span class="helper-text text-danger" id="compliancePropertyStreetError">
+            {{ 'Compliance properties: Enter the street and number' | translate }}
+          </span>
+        }
+      </div>
+      <div class="field">
+        <label for="compliancePropertyZipCode">{{ 'Compliance properties: Postcode' | translate }} *</label>
+        <input type="text" id="compliancePropertyZipCode" inputmode="numeric" maxlength="4" style="width: 90px"
+               [ngModel]="zipCode" (ngModelChange)="onZipCodeChange($event)" [attr.aria-invalid]="errors.zipCode || null">
+        @if (errors.zipCode) {
+          <span class="helper-text text-danger" id="compliancePropertyZipCodeError">
+            {{ 'Compliance properties: Four digits' | translate }}
+          </span>
+        }
+      </div>
+      <div class="field">
+        <label for="compliancePropertyCity">{{ 'Compliance properties: Town' | translate }} *</label>
+        <input type="text" id="compliancePropertyCity" [ngModel]="city" (ngModelChange)="onCityChange($event)"
+               [attr.aria-invalid]="errors.city || null">
+        @if (errors.city) {
+          <span class="helper-text text-danger" id="compliancePropertyCityError">
+            {{ 'Compliance properties: Enter the town' | translate }}
+          </span>
+        }
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-12">
+      <div class="field">
+        <label for="compliancePropertyCvr">{{ 'Compliance properties: CVR number (optional)' | translate }}</label>
+        <input type="text" id="compliancePropertyCvr" inputmode="numeric" [ngModel]="cvr"
+               (ngModelChange)="onCvrChange($event)">
+      </div>
+      <div class="field">
+        <label for="compliancePropertyChr">{{ 'Compliance properties: CHR number (optional)' | translate }}</label>
+        <input type="text" id="compliancePropertyChr" inputmode="numeric" [(ngModel)]="chr">
+      </div>
+      <div class="field">
+        <label for="compliancePropertyOwner">{{ 'Compliance properties: Owner (organisation)' | translate }}</label>
+        <input type="text" id="compliancePropertyOwner" style="width: 260px" [(ngModel)]="ownerName">
+        @if (lookingUp) {
+          <span class="helper-text" id="compliancePropertyOwnerLookup">
+            {{ 'Compliance properties: Fetching the owner from CVR … (saving works without it)' | translate }}
+          </span>
+        }
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="compliancePropertyName">{{ 'Compliance properties: Name' | translate }} *</label>
+      <input type="text" id="compliancePropertyName" style="width: 100%" [ngModel]="name"
+             (ngModelChange)="onNameChange($event)" [attr.aria-invalid]="errors.name || null">
+      @if (errors.name) {
+        <span class="helper-text text-danger" id="compliancePropertyNameError">
+          {{ 'Compliance properties: Enter a name' | translate }}
+        </span>
+      }
+    </div>
+
+    <p class="helper-text" style="margin: 0" id="compliancePropertyDialogNote">
+      @if (isEdit) {
+        {{ 'Compliance properties: Workers with access to the property keep it.' | translate }}
+      } @else {
+        {{ 'Compliance properties: The property gets the address as its name. Kontrolplan, Miljøteknologi and Gyllebeholdere are set up under Compliance › Opsætning.' | translate }}
+      }
+    </p>
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel mr-auto" id="compliancePropertyCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="compliancePropertySaveBtn" [disabled]="!canSave" (click)="save()">
+    @if (isEdit) {
+      {{ 'Save' | translate }}
+    } @else {
+      {{ 'Compliance properties: Create property' | translate }}
+    }
+  </button>
+</div>

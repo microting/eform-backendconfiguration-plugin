@@ -1,0 +1,119 @@
+<div id="compliancePropertiesPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="compliancePropertiesTitle">{{ 'Compliance properties: Properties' | translate }}</span>
+    </h2>
+    <button type="button" class="btn-cancel ml-auto" id="compliancePropertiesSetupLink" (click)="openSetup()">
+      {{ 'Compliance properties: Setup' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="compliancePropertiesCreate" (click)="openCreate()">
+      {{ 'Compliance properties: New property' | translate }}
+    </button>
+  </div>
+  <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
+
+  <div class="d-flex flex-wrap align-items-end gap-12" id="compliancePropertiesFilters">
+    <div class="field">
+      <label for="compliancePropertiesSearch">{{ 'Search' | translate }}</label>
+      <input type="search" id="compliancePropertiesSearch" style="width: 250px"
+             [placeholder]="'Compliance properties: Search address, CHR or CVR' | translate"
+             [ngModel]="search" (ngModelChange)="onSearchChange($event)">
+    </div>
+    <div class="field">
+      <label for="compliancePropertiesZip">{{ 'Compliance properties: Postcode' | translate }}</label>
+      <select id="compliancePropertiesZip" [ngModel]="zip" (ngModelChange)="onZipChange($event)">
+        <option [ngValue]="null">{{ 'Compliance properties: All postcodes ({{count}})' | translate: {count: total} }}</option>
+        @for (code of zipCodes; track code.zip) {
+          <option [ngValue]="code.zip">{{ zipLabel(code) }}</option>
+        }
+      </select>
+    </div>
+    <span class="helper-text ml-auto" id="compliancePropertiesShowing">
+      {{ 'Compliance properties: Showing {{count}} of {{total}} properties' | translate: {count: rows.length, total: total} }}
+    </span>
+  </div>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="compliancePropertiesError">{{ error | translate }}</div>
+}
+
+<div class="table-scroll">
+  <table class="table" id="compliancePropertiesTable">
+    <thead>
+      <tr>
+        <th>{{ 'Compliance properties: Property' | translate }}</th>
+        <th>{{ 'Compliance properties: Postcode and town' | translate }}</th>
+        <th>{{ 'Compliance properties: Areas' | translate }}</th>
+        <th>{{ 'Compliance properties: CHR no.' | translate }}</th>
+        <th>{{ 'Compliance properties: CVR no.' | translate }}</th>
+        <th>{{ 'Compliance properties: Owner (organisation)' | translate }}</th>
+        <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows; track row.id; let i = $index) {
+        <tr [attr.data-property-id]="row.id">
+          <td>
+            <a class="compliancePropertyName" [id]="'compliancePropertyName-' + i" href="" (click)="$event.preventDefault(); openCard(row)">
+              <b>{{ row.name }}</b>
+            </a>
+            @if (addressUnder(row); as address) {
+              <div class="helper-text compliancePropertyAddress">{{ address }}</div>
+            }
+          </td>
+          <td class="compliancePropertyZipCity">
+            @if (zipCity(row); as text) { {{ text }} } @else { <span class="helper-text">–</span> }
+          </td>
+          <td class="compliancePropertyAreas">
+            @if (row.openTypedAreaCount) {
+              <a href="" class="align-items-center gap-4" style="display: inline-flex" [id]="'compliancePropertyAreas-' + i"
+                 (click)="$event.preventDefault(); openCard(row)">
+                @for (colour of row.typeColours; track $index) {
+                  <span class="compliancePropertyAreaDot" [style.background]="colour || 'var(--md-outline)'"
+                        style="display: inline-block; width: 10px; height: 10px; border-radius: 50%"></span>
+                }
+                <span>
+                  @if (row.openTypedAreaCount === 1) {
+                    {{ 'Compliance properties: 1 area' | translate }}
+                  } @else {
+                    {{ 'Compliance properties: {{count}} areas' | translate: {count: row.openTypedAreaCount} }}
+                  }
+                </span>
+              </a>
+            } @else {
+              <a href="" [id]="'compliancePropertyAddAreas-' + i" (click)="$event.preventDefault(); openSetup()">
+                + {{ 'Compliance properties: Add areas' | translate }}
+              </a>
+            }
+          </td>
+          <td class="compliancePropertyChr">@if (row.chr) { {{ row.chr }} } @else { <span class="helper-text">–</span> }</td>
+          <td class="compliancePropertyCvr">@if (row.cvr) { {{ row.cvr }} } @else { <span class="helper-text">–</span> }</td>
+          <td class="compliancePropertyOwner">@if (row.ownerName) { {{ row.ownerName }} } @else { <span class="helper-text">–</span> }</td>
+          <td class="actions-cell">
+            <button mat-icon-button type="button" [id]="'compliancePropertyEdit-' + i" (click)="edit(row)"
+                    [matTooltip]="'Compliance properties: Edit' | translate"
+                    [attr.aria-label]="'Compliance properties: Edit {{name}}' | translate: {name: row.name}">
+              <mat-icon fontSet="material-symbols-outlined">edit</mat-icon>
+            </button>
+          </td>
+        </tr>
+      } @empty {
+        @if (loaded) {
+          <tr>
+            <td colspan="7" class="helper-text" id="compliancePropertiesEmpty">
+              @if (total) {
+                {{ 'Compliance properties: No properties match.' | translate }}
+              } @else {
+                {{ 'Compliance properties: There are no properties yet. Use New property.' | translate }}
+              }
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>
+</div>

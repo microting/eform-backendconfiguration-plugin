@@ -7,8 +7,8 @@
       <span id="complianceAreaMatrixTitle">{{ 'Compliance area matrix: Setup' | translate }}</span>
     </h2>
   </div>
-  <!-- The Ejendomme tab comes with the property overview (R7); until then no tab is marked. -->
-  <app-compliance-module-tabs [active]="$any(null)"></app-compliance-module-tabs>
+  <!-- Opsætning belongs to Ejendomme (R7): its tab is marked here too. -->
+  <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
   <p class="body-text mb-0" id="complianceAreaMatrixLead">
     {{ 'Compliance area matrix: The number of areas of each type on each property. The names come from' | translate }}
     <a id="complianceAreaMatrixTypesLink" [routerLink]="areaTypesLink" [queryParams]="{tab: 'types'}">{{

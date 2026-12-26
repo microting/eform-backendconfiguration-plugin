@@ -1,0 +1,50 @@
+#nullable enable
+namespace BackendConfiguration.Pn.Controllers;
+
+using System;
+using System.Threading.Tasks;
+using Infrastructure.Models.ComplianceProperties;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Services.BackendConfigurationLocalizationService;
+using Services.ComplianceProperties;
+
+/// <summary>
+/// "Compliance (ny)" › "Ejendomme" (R7): the overview, "Ny ejendom", "Redigér ejendom" and the CVR lookup that
+/// prefills Ejer. Admin only, and 404 while the module is off. The old properties endpoints are not used.
+/// </summary>
+[Authorize(Roles = EformRole.Admin)]
+[ServiceFilter(typeof(ComplianceModuleFilter))]
+[Route("api/backend-configuration-pn/compliance-module")]
+public class CompliancePropertiesController(
+    CompliancePropertiesService properties,
+    IBackendConfigurationLocalizationService localization) : Controller
+{
+    [HttpGet("properties")]
+    public Task<OperationDataResult<PropertyOverviewModel>> Index([FromQuery] PropertyOverviewRequest request) =>
+        RunRefusals(() => properties.IndexAsync(request, HttpContext.RequestAborted),
+            message => new OperationDataResult<PropertyOverviewModel>(false, message));
+
+    [HttpPost("properties")]
+    public Task<OperationDataResult<PropertySaveResultModel>> Create([FromBody] PropertySaveModel? model) =>
+        RunRefusals(() => properties.CreateAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
+            message => new OperationDataResult<PropertySaveResultModel>(false, message));
+
+    [HttpPut("properties/{id:int}")]
+    public Task<OperationResult> Update(int id, [FromBody] PropertySaveModel? model) =>
+        RunRefusals(() => properties.UpdateAsync(id, ComplianceModuleResponses.Required(model),
+                HttpContext.RequestAborted),
+            message => new OperationResult(false, message));
+
+    /// <summary>Best effort: <c>ownerName</c> is null when the register did not answer.</summary>
+    [HttpGet("cvr-lookup/{cvr}")]
+    public Task<OperationDataResult<CvrLookupResultModel>> CvrLookup(string cvr) =>
+        RunRefusals(() => properties.CvrLookupAsync(cvr, HttpContext.RequestAborted),
+            message => new OperationDataResult<CvrLookupResultModel>(false, message));
+
+    /// <summary>Every call: a refusal answers HTTP 200 with the failure result, so the dialog can show the reason.</summary>
+    private Task<TResult> RunRefusals<TResult>(Func<Task<TResult>> action, Func<string, TResult> failure) =>
+        ComplianceModuleResponses.RunRefusalsAsResultAsync(localization, action, failure);
+}
