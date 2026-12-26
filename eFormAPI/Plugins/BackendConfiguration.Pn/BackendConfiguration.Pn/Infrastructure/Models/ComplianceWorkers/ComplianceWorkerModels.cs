@@ -18,6 +18,9 @@ public sealed class WorkerListRow
     public string FirstName { get; set; } = "";
     public string LastName { get; set; } = "";
     public string? Initials { get; set; }
+
+    /// <summary>The photo's file name (N7), or null; the client's cache key for GET workers/{siteId}/photo.</summary>
+    public string? PhotoKey { get; set; }
     public string EmployeeNo { get; set; } = "";
     public int? RoleId { get; set; }
     public string? RoleName { get; set; }
@@ -110,4 +113,10 @@ public sealed class WorkerListRequest
     public int? RoleId { get; set; }
     public int? TagId { get; set; }
     public int? PropertyId { get; set; }
+}
+
+/// <summary>"Vælg fil" (N7): the stored photo's file name.</summary>
+public sealed class WorkerPhotoModel
+{
+    public string? PhotoKey { get; set; }
 }

@@ -17,6 +17,8 @@ public static class ComplianceWorkerErrors
     public const string ResignReasonTextInvalid = "ComplianceWorkerResignReasonTextInvalid";
     public const string NotFound = "ComplianceWorkerNotFound";
     public const string InitialsExhausted = "ComplianceWorkerInitialsExhausted";
+    public const string PhotoInvalid = "ComplianceWorkerPhotoInvalid";
+    public const string PhotoNotFound = "ComplianceWorkerPhotoNotFound";
 
     /// <summary>A note, not a refusal: Redigér of a worker who has no "Ansættelsesdato".</summary>
     public const string HireDateMissing = "ComplianceWorkerHireDateMissing";

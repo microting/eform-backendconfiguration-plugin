@@ -5,6 +5,7 @@ import {ApiBaseService} from 'src/app/common/services';
 import {
   WorkerListModel,
   WorkerListRequest,
+  WorkerPhotoModel,
   WorkerResignModel,
   WorkerRoleModel,
   WorkerSaveModel,
@@ -61,8 +62,27 @@ export class ComplianceWorkersService {
     return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/${siteId}/resign`, model);
   }
 
+  /** "Vælg fil" (N7): a JPEG, already cropped and scaled by the dialog. */
+  uploadPhoto(siteId: number, file: File): Observable<OperationDataResult<WorkerPhotoModel>> {
+    return this.apiBaseService.postFormData(this.photoUrl(siteId), {file});
+  }
+
+  /** "Fjern billede" (N7). */
+  removePhoto(siteId: number): Observable<OperationResult> {
+    return this.apiBaseService.delete(this.photoUrl(siteId));
+  }
+
+  /** The photo's bytes, read with the admin's token (there is no public address, X3). */
+  photo(siteId: number): Observable<Blob> {
+    return this.apiBaseService.getBlobData(this.photoUrl(siteId));
+  }
+
   /** "Genansæt". */
   rehire(siteId: number): Observable<OperationResult> {
     return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/${siteId}/rehire`, {});
+  }
+
+  private photoUrl(siteId: number): string {
+    return `${ComplianceWorkersMethods.Workers}/${siteId}/photo`;
   }
 }

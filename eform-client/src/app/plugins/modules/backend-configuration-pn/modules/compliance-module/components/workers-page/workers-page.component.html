@@ -120,9 +120,12 @@
         <tr [attr.data-site-id]="row.siteId">
           <td>
             <div class="d-flex align-items-center gap-12">
-              @if (row.initials) {
-                <span class="badge badge-neutral complianceWorkerInitials" [id]="'complianceWorkerInitials-' + i">{{ row.initials }}</span>
-              }
+              <app-compliance-worker-photo [siteId]="row.siteId" [photoKey]="row.photoKey"
+                                           [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName(row)}">
+                @if (row.initials) {
+                  <span class="badge badge-neutral complianceWorkerInitials" [id]="'complianceWorkerInitials-' + i">{{ row.initials }}</span>
+                }
+              </app-compliance-worker-photo>
               <div>
                 <div><b class="complianceWorkerName">{{ fullName(row) }}</b></div>
                 <div class="helper-text complianceWorkerSub">

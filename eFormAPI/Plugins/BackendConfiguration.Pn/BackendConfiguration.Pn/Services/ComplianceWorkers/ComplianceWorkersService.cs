@@ -253,6 +253,9 @@ public sealed class ComplianceWorkersService(
         return result.Model;
     }
 
+    /// <summary>An active worker of the view, or ComplianceWorkerNotFound (the photo, N7).</summary>
+    internal Task<DeviceUserModel> ActiveWorkerAsync(int siteId) => CurrentAsync(siteId, resigned: false);
+
     private async Task<DeviceUserModel> CurrentAsync(int siteId, bool resigned) =>
         Find(await DeviceUsersAsync(resigned).ConfigureAwait(false), siteId);
 
@@ -298,7 +301,7 @@ public sealed class ComplianceWorkersService(
     /// Creates or updates the worker's profile (one per site, a removed one included: SiteId is unique). New initials
     /// only when it has none; the unique index on Initials settles a race with a parallel save, which then retries.
     /// </summary>
-    private async Task<WorkerProfile> SaveProfileAsync(int siteId, string? firstName, string? lastName,
+    internal async Task<WorkerProfile> SaveProfileAsync(int siteId, string? firstName, string? lastName,
         Action<WorkerProfile> apply, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
@@ -378,6 +381,7 @@ public sealed class ComplianceWorkersService(
         FirstName = user.UserFirstName ?? "",
         LastName = user.UserLastName ?? "",
         Initials = profile?.Initials,
+        PhotoKey = profile?.PhotoKey,
         EmployeeNo = user.EmployeeNo ?? "",
         RoleId = profile?.RoleId,
         RoleName = profile?.RoleId is { } roleId ? roles.GetValueOrDefault(roleId) : null,
