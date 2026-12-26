@@ -151,7 +151,9 @@ public sealed class ComplianceWorkerImportService(
             var created = await workers.CreateAsync(row.Model, CancellationToken.None).ConfigureAwait(false);
             if (created.Success)
             {
-                return Result(row, WorkerImportOutcomes.Imported, created.Model.SiteId, null);
+                return row.TimeRegistration
+                    ? await TimeRegistrationAsync(row, created.Model.SiteId).ConfigureAwait(false)
+                    : Result(row, WorkerImportOutcomes.Imported, created.Model.SiteId, null);
             }
 
             message = localization.GetString(created.Message ?? "");
@@ -178,6 +180,38 @@ public sealed class ComplianceWorkerImportService(
             ? Result(row, WorkerImportOutcomes.Partial, siteId,
                 $"{message} {localization.GetString(WorkerImportErrors.Partial)}".Trim())
             : Result(row, WorkerImportOutcomes.Failed, null, message);
+    }
+
+    /// <summary>
+    /// "Timeregistrering = Ja" after Opret. A failure leaves the worker created and says so (partial, with the reason);
+    /// nothing is rolled back.
+    /// </summary>
+    private async Task<WorkerImportRowResultModel> TimeRegistrationAsync(WorkerImportCheckedRow row, int siteId)
+    {
+        string reason;
+        try
+        {
+            var saved = await workers.EnableTimeRegistrationAsync(siteId).ConfigureAwait(false);
+            if (saved.Success)
+            {
+                return Result(row, WorkerImportOutcomes.Imported, siteId, null);
+            }
+
+            reason = saved.Message ?? "";
+        }
+        catch (ComplianceRequestException e)
+        {
+            reason = Refusal(e);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Worker import: time registration of row {Row} could not be saved", row.Row.RowNumber);
+            reason = localization.GetString(ComplianceTemplateErrors.UnexpectedError);
+        }
+
+        db.ChangeTracker.Clear();
+        return Result(row, WorkerImportOutcomes.Partial, siteId,
+            $"{localization.GetString(WorkerImportErrors.TimeRegistrationNotSaved)} {reason}".Trim());
     }
 
     private static WorkerImportRowResultModel Result(WorkerImportCheckedRow row, string outcome, int? siteId,

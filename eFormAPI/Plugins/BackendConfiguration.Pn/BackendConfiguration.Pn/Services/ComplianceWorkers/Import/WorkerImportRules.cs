@@ -38,6 +38,9 @@ internal sealed class WorkerImportCheckedRow
     public required List<string> Groups { get; init; }
     public required List<string> Properties { get; init; }
     public required List<WorkerImportIssue> Issues { get; init; }
+
+    /// <summary>"Timeregistrering = Ja": switched on after Opret (open question 1, B).</summary>
+    public bool TimeRegistration { get; init; }
 }
 
 internal static class WorkerImportStatuses
@@ -200,12 +203,7 @@ internal static class WorkerImportRules
         var timeRegistration = row[WorkerImportColumn.TimeRegistration];
         if (timeRegistration.Length > 0)
         {
-            if (IsYes(timeRegistration))
-            {
-                // Open question 1, A: Opret creates every worker with time registration off.
-                Warning(WorkerImportIssueCodes.TimeRegistrationNotSet);
-            }
-            else if (!IsNo(timeRegistration))
+            if (!IsYes(timeRegistration) && !IsNo(timeRegistration))
             {
                 Error(WorkerImportIssueCodes.TimeRegistrationInvalid);
             }
@@ -245,7 +243,8 @@ internal static class WorkerImportRules
             RoleName = ShownRoleName(role, roleName, lookup),
             Groups = groups,
             Properties = properties,
-            Issues = exists ? [new WorkerImportIssue(WorkerImportIssueCodes.Exists, false)] : issues
+            Issues = exists ? [new WorkerImportIssue(WorkerImportIssueCodes.Exists, false)] : issues,
+            TimeRegistration = IsYes(timeRegistration)
         };
     }
 
