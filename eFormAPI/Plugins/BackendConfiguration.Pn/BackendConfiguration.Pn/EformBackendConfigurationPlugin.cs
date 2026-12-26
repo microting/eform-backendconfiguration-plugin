@@ -343,6 +343,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.SharedAreas.SharedAreasRegistrations.Add(services);
         // Area types (Compliance part 6): the customer's list of types, with default modules, colour and "Afslut".
         Services.SharedAreas.AreaTypesRegistrations.Add(services);
+        // Opsætning's "Godkend og overfør" (N3): writes through the shared areas and the area types above.
+        Services.SharedAreas.AreaMatrixApplyRegistrations.Add(services);
         // "Compliance (ny)" › "Medarbejdere" (R9): saves go through the shared device-user calls, then the worker profile.
         Services.ComplianceWorkers.ComplianceWorkersRegistrations.Add(services);
         // "Compliance (ny)" › "Ejendomme" (R7): the overview and Ny/Redigér ejendom on the shared property helpers.

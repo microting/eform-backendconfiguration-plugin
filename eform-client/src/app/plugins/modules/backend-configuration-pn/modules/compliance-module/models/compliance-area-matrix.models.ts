@@ -32,7 +32,56 @@ export interface AreaMatrixModel {
   rows: AreaMatrixRowModel[];
   /** The properties that match the search, on every page. */
   total: number;
+  /** Whose browser draft this is (N3): the user on this tenant. Absent: the draft is not kept. */
+  draftScope?: string;
 }
+
+/** "Godkend og overfør" (N3): one changed cell, as AreaMatrixChangeModel. */
+export interface AreaMatrixChangeModel {
+  propertyId: number;
+  typeId: number;
+  targetCount: number;
+  /** The cell's count when the draft first changed it; the server refuses the cell when it is no longer so. */
+  expectedCount: number;
+  /** Which of the cell's areas to close when the count goes down; needed when the cell holds 2 or more. */
+  closeLocationIds: number[] | null;
+}
+
+export interface AreaMatrixAppliedCell {
+  propertyId: number;
+  typeId: number;
+  added: number;
+  closed: number;
+  /** A type default the property could not take; '' for none. */
+  note: string;
+}
+
+export interface AreaMatrixRefusedCell {
+  propertyId: number;
+  typeId: number;
+  /** The localization keys, comma separated. */
+  reason: string;
+  /** The reason as the screen shows it. */
+  message: string;
+  /** The area that refused, or ''. */
+  detail: string;
+}
+
+export interface AreaMatrixApplyResult {
+  added: number;
+  closed: number;
+  applied: AreaMatrixAppliedCell[];
+  refused: AreaMatrixRefusedCell[];
+}
+
+/** An area a cell counts. */
+export interface AreaMatrixCellArea {
+  id: number;
+  name: string;
+}
+
+/** The most areas of one type a cell may hold (AreaMatrixApplyService.MaxCellCount). */
+export const AREA_MATRIX_MAX_CELL_COUNT = 20;
 
 /** The query of one page. */
 export interface AreaMatrixQuery {

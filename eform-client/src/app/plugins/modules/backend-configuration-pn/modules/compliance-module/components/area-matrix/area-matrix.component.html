@@ -16,7 +16,12 @@
       <tr>
         @for (type of columns; track type.id) {
           <th class="area-matrix-type" [id]="'complianceAreaMatrixType-' + type.id"
-              style="text-align: center; min-width: 84px; max-width: 110px; white-space: normal">
+              style="text-align: center; min-width: 84px; max-width: 110px; white-space: normal"
+              [style.cursor]="editable ? 'pointer' : null"
+              [attr.role]="editable ? 'button' : null" [attr.tabindex]="editable ? 0 : null"
+              [matTooltip]="editable ? ('Compliance area matrix: Click: set or clear on every shown property' | translate) : ''"
+              (click)="editable && columnToggle.emit(type)"
+              (keydown.enter)="editable && columnToggle.emit(type)">
             @if (type.color) {
               <span class="area-matrix-dot" aria-hidden="true" [style.background]="type.color"
                     style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px"></span>
@@ -30,17 +35,47 @@
       @for (row of rows; track row.propertyId) {
         <tr class="area-matrix-row" [id]="'complianceAreaMatrixRow-' + row.propertyId">
           <td style="position: sticky; left: 0; z-index: 1; background: inherit">
-            <div class="area-matrix-name">{{ row.name }}</div>
-            @if (addressLine(row); as address) {
-              <div class="helper-text area-matrix-address">{{ address }}</div>
-            }
+            <div class="d-flex align-items-start gap-8">
+              <div style="flex: 1">
+                <div class="area-matrix-name">{{ row.name }}</div>
+                @if (addressLine(row); as address) {
+                  <div class="helper-text area-matrix-address">{{ address }}</div>
+                }
+              </div>
+              @if (editable) {
+                <button type="button" class="btn-icon area-matrix-copy" [id]="'complianceAreaMatrixCopy-' + row.propertyId"
+                        [attr.aria-label]="'Compliance area matrix: Use this setup on every shown property' | translate"
+                        [matTooltip]="'Compliance area matrix: Use this setup on every shown property' | translate"
+                        (click)="rowCopy.emit(row)">
+                  <mat-icon aria-hidden="true" style="font-size: 16px; width: 16px; height: 16px">content_copy</mat-icon>
+                </button>
+              }
+            </div>
           </td>
           @for (type of columns; track type.id) {
-            <td class="area-matrix-cell" [attr.data-type-id]="type.id" style="text-align: center">
-              @if (count(row, type.id); as n) {
-                {{ n }}
-              }
-            </td>
+            @if (editable) {
+              @let n = target(row, type.id);
+              @let delta = change(row, type.id);
+              <td class="area-matrix-cell" [attr.data-type-id]="type.id" [attr.data-change]="delta"
+                  style="text-align: center; white-space: nowrap"
+                  [style.background]="cellBackground(delta)">
+                <!-- The box shows the draft: put back what the click changed, and let [checked] follow the draft. -->
+                <input #tick type="checkbox" class="area-matrix-tick" [checked]="n > 0"
+                       [attr.aria-label]="type.name + ' · ' + row.name"
+                       (change)="tick.checked = n > 0; cellToggle.emit({row, type})">
+                @if (n > 0) {
+                  <button type="button" class="area-matrix-count" style="border: 0; background: none; padding: 0 2px; text-decoration: underline; cursor: pointer"
+                          [attr.aria-label]="'Compliance area matrix: Areas of the type on the property' | translate"
+                          (click)="cellOpen.emit({row, type})">{{ n }}</button>
+                }
+              </td>
+            } @else {
+              <td class="area-matrix-cell" [attr.data-type-id]="type.id" style="text-align: center">
+                @if (count(row, type.id); as n) {
+                  {{ n }}
+                }
+              </td>
+            }
           }
           <td class="helper-text area-matrix-untyped">
             @if (row.untypedCount > 0) {

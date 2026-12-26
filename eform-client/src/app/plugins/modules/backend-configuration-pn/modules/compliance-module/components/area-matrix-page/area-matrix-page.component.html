@@ -14,6 +14,9 @@
     <a id="complianceAreaMatrixTypesLink" [routerLink]="areaTypesLink" [queryParams]="{tab: 'types'}">{{
       'Compliance area matrix: Compliance (new) › Areas' | translate }}</a>.
   </p>
+  <p class="body-text mb-0" id="complianceAreaMatrixDraftLead">
+    {{ 'Compliance area matrix: The changes are a draft until you press Approve and transfer.' | translate }}
+  </p>
 </mat-card>
 
 <mat-card class="d-flex flex-column gap-12 p-3">
@@ -24,6 +27,17 @@
              [placeholder]="'Compliance area matrix: Search property, address, CHR or CVR' | translate"
              [ngModel]="search" (ngModelChange)="onSearchChange($event)">
     </div>
+    @if (loaded && chips.length) {
+      <div class="d-flex align-items-center gap-8" id="complianceAreaMatrixChips">
+        <span class="helper-text">{{ 'Compliance area matrix: Show:' | translate }}</span>
+        @for (chip of chips; track chip.kind) {
+          <button type="button" class="btn-secondary area-matrix-chip" [id]="'complianceAreaMatrixChip-' + chip.kind"
+                  [attr.aria-pressed]="!hiddenKinds.has(chip.kind)"
+                  [style.opacity]="hiddenKinds.has(chip.kind) ? 0.5 : 1"
+                  (click)="toggleKind(chip.kind)">{{ chip.label | translate }}</button>
+        }
+      </div>
+    }
     @if (loaded) {
       <span class="helper-text ml-auto" id="complianceAreaMatrixShown">
         {{ 'Compliance area matrix: Showing {{from}}–{{to}} of {{total}}' | translate:
@@ -43,7 +57,18 @@
       </div>
     }
     @if (rows.length) {
-      <app-compliance-area-matrix [types]="types" [rows]="rows"></app-compliance-area-matrix>
+      @if (skippedCells > 0) {
+        <div class="helper-text" role="status" id="complianceAreaMatrixSkipped">
+          {{ 'Compliance area matrix: {{n}} cells with 2 or more areas were not changed. Choose in the cell which ones to close.' | translate: {n: skippedCells} }}
+        </div>
+      }
+      <app-compliance-area-matrix [types]="shownTypes" [rows]="rows" [editable]="true" [draft]="draft"
+                                  (cellToggle)="onCellToggle($event)" (cellOpen)="openCell($event)"
+                                  (columnToggle)="onColumnToggle($event)" (rowCopy)="onRowCopy($event)">
+      </app-compliance-area-matrix>
+      <p class="helper-text mb-0" id="complianceAreaMatrixLegend">
+        {{ 'Compliance area matrix: Blue = added · Red = closed (data is kept). Click a type to set it on every shown property; the copy icon copies a row to every shown property.' | translate }}
+      </p>
     } @else {
       <div class="helper-text" id="complianceAreaMatrixEmpty">
         {{ (loadedSearch ? 'Compliance area matrix: No properties match the search.'
@@ -62,6 +87,11 @@
         </button>
       </div>
     }
+  }
+  @if (loaded) {
+    <app-compliance-draft-bar [plus]="totals.plus" [minus]="totals.minus" [scopeCount]="totals.properties"
+                              scopeLabel="Compliance draft bar: properties" [busy]="applying"
+                              (undo)="undoDraft()" (approve)="approve()"></app-compliance-draft-bar>
   }
 </mat-card>
 </div>

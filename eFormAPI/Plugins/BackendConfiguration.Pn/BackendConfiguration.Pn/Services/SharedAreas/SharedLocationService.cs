@@ -182,78 +182,88 @@ public sealed class SharedLocationService(
         SharedLocationCreateModel model, CancellationToken ct)
     {
         var types = RequireAreaTypes();
-        var name = ValidName(model.Name);
-        var (id, skipped) = await WriteAsync(propertyId, async () =>
-        {
-            var type = await types.RequireChoosableAsync(typeId, ct).ConfigureAwait(false);
-            var parentModules = await ParentModulesAsync(propertyId, model.ParentId, ct).ConfigureAwait(false);
-            var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
-            var allowed = AllowedModules(available, parentModules, []);
-            // An explicit empty list is refused, as on the untyped path; only a list that the filter below empties
-            // falls back to 6a's default.
-            if (model.Modules is { Count: 0 })
-            {
-                throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
-            }
-
-            var requested = model.Modules?.Distinct().Order().ToList()
-                            ?? await types.DefaultsAsync(type.Id, ct).ConfigureAwait(false);
-            // A requested list is held to the kind's defaults too (Halebid only on a stable type), as the type's own
-            // defaults are; modules no type can carry keep the other reasons.
-            var kindAllows = AreaTypeRules.AllowedDefaults(type.Kind);
-            DefaultSkip? SkipReason(LocationModule m)
-            {
-                if (!allowed.Contains(m))
-                {
-                    return available.Contains(m) ? DefaultSkip.NotOnParent : DefaultSkip.NotOnProperty;
-                }
-
-                if (AreaTypeRules.OfferedDefaults.Contains(m) && !kindAllows.Contains(m))
-                {
-                    return DefaultSkip.NotForKind;
-                }
-
-                return null;
-            }
-
-            var skipped = requested.Select(m => (Module: m, Reason: SkipReason(m)))
-                .Where(x => x.Reason is not null)
-                .Select(x => new SkippedDefault(x.Module, x.Reason!.Value))
-                .ToList();
-            var kept = requested.Where(m => SkipReason(m) is null).ToList();
-            var wanted = kept.Count > 0 ? kept : DefaultModules(available, parentModules);
-            RequireAllowed(wanted, allowed);
-
-            var sibling = await SharedAreaStore.FindSiblingAsync(db, propertyId, model.ParentId, name, null, ct)
-                .ConfigureAwait(false);
-            if (sibling is not null)
-            {
-                RequireOpenSibling(sibling);
-                var takesType = sibling.AreaTypeId is null && sibling.Kind == type.Kind;
-                var own = await LiveModulesAsync(propertyId, sibling.Id, ct).ConfigureAwait(false) ?? [];
-                var missing = wanted.Except(own).ToList();
-                if (!takesType && (sibling.AreaTypeId != type.Id || missing.Count == 0))
-                {
-                    throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameTaken);
-                }
-
-                if (takesType)
-                {
-                    var tracked = await db.PropertyLocations.SingleAsync(x => x.Id == sibling.Id, ct)
-                        .ConfigureAwait(false);
-                    tracked.AreaTypeId = type.Id;
-                    await tracked.Update(db).ConfigureAwait(false);
-                }
-
-                await AddModulesAsync(sibling.Id, missing, ct).ConfigureAwait(false);
-                return (sibling.Id, skipped);
-            }
-
-            var id = await CreateAreaAsync(propertyId, model.ParentId, type.Kind, type.Id, name, wanted, ct)
-                .ConfigureAwait(false);
-            return (id, skipped);
-        }, ct).ConfigureAwait(false);
+        ValidName(model.Name);
+        var (id, skipped) = await WriteAsync(propertyId,
+            () => CreateFromTypeInWriteAsync(propertyId, typeId, model, ct), ct).ConfigureAwait(false);
         return new OperationDataResult<int>(true, types.DescribeSkipped(skipped), id);
+    }
+
+    /// <summary>
+    /// The database part of <see cref="CreateFromTypeAsync"/>, inside a write the caller holds
+    /// (<see cref="RunInWriteAsync{T}"/>): the Ejendomme matrix (N3) adds its areas through it.
+    /// </summary>
+    internal async Task<(int Id, List<SkippedDefault> Skipped)> CreateFromTypeInWriteAsync(int propertyId, int typeId,
+        SharedLocationCreateModel model, CancellationToken ct)
+    {
+        var types = RequireAreaTypes();
+        var name = ValidName(model.Name);
+        var type = await types.RequireChoosableAsync(typeId, ct).ConfigureAwait(false);
+        var parentModules = await ParentModulesAsync(propertyId, model.ParentId, ct).ConfigureAwait(false);
+        var available = await WriteAvailableAsync(propertyId, ct).ConfigureAwait(false);
+        var allowed = AllowedModules(available, parentModules, []);
+        // An explicit empty list is refused, as on the untyped path; only a list that the filter below empties
+        // falls back to 6a's default.
+        if (model.Modules is { Count: 0 })
+        {
+            throw ComplianceRequestException.BadRequest(SharedLocationErrors.NeedsModule);
+        }
+
+        var requested = model.Modules?.Distinct().Order().ToList()
+                        ?? await types.DefaultsAsync(type.Id, ct).ConfigureAwait(false);
+        // A requested list is held to the kind's defaults too (Halebid only on a stable type), as the type's own
+        // defaults are; modules no type can carry keep the other reasons.
+        var kindAllows = AreaTypeRules.AllowedDefaults(type.Kind);
+        DefaultSkip? SkipReason(LocationModule m)
+        {
+            if (!allowed.Contains(m))
+            {
+                return available.Contains(m) ? DefaultSkip.NotOnParent : DefaultSkip.NotOnProperty;
+            }
+
+            if (AreaTypeRules.OfferedDefaults.Contains(m) && !kindAllows.Contains(m))
+            {
+                return DefaultSkip.NotForKind;
+            }
+
+            return null;
+        }
+
+        var skipped = requested.Select(m => (Module: m, Reason: SkipReason(m)))
+            .Where(x => x.Reason is not null)
+            .Select(x => new SkippedDefault(x.Module, x.Reason!.Value))
+            .ToList();
+        var kept = requested.Where(m => SkipReason(m) is null).ToList();
+        var wanted = kept.Count > 0 ? kept : DefaultModules(available, parentModules);
+        RequireAllowed(wanted, allowed);
+
+        var sibling = await SharedAreaStore.FindSiblingAsync(db, propertyId, model.ParentId, name, null, ct)
+            .ConfigureAwait(false);
+        if (sibling is not null)
+        {
+            RequireOpenSibling(sibling);
+            var takesType = sibling.AreaTypeId is null && sibling.Kind == type.Kind;
+            var own = await LiveModulesAsync(propertyId, sibling.Id, ct).ConfigureAwait(false) ?? [];
+            var missing = wanted.Except(own).ToList();
+            if (!takesType && (sibling.AreaTypeId != type.Id || missing.Count == 0))
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameTaken);
+            }
+
+            if (takesType)
+            {
+                var tracked = await db.PropertyLocations.SingleAsync(x => x.Id == sibling.Id, ct)
+                    .ConfigureAwait(false);
+                tracked.AreaTypeId = type.Id;
+                await tracked.Update(db).ConfigureAwait(false);
+            }
+
+            await AddModulesAsync(sibling.Id, missing, ct).ConfigureAwait(false);
+            return (sibling.Id, skipped);
+        }
+
+        var id = await CreateAreaAsync(propertyId, model.ParentId, type.Kind, type.Id, name, wanted, ct)
+            .ConfigureAwait(false);
+        return (id, skipped);
     }
 
     /// <summary>
@@ -590,34 +600,56 @@ public sealed class SharedLocationService(
             }
         }
 
-        await WriteAsync(propertyId, async () =>
-        {
-            var area = await LiveAreaAsync(id, ct, allowClosed: true).ConfigureAwait(false);
-            if (area.ClosedAt is not null)
-            {
-                return;
-            }
-
-            // Read again under the lock: an area added below, a control linked or an outbreak opened meanwhile.
-            var now = await OpenSubtreeAsync(propertyId, id, ct).ConfigureAwait(false);
-            await tailBite.RequireNoOpenOutbreakAsync(propertyId, now, ct).ConfigureAwait(false);
-            await RequireNoChemicalsAsync(now, ct).ConfigureAwait(false);
-            if (await LiveLinks(now).AnyAsync(ct).ConfigureAwait(false))
-            {
-                throw ComplianceRequestException.Conflict(ComplianceLocationErrors.HasLiveControls);
-            }
-
-            var closedAt = DateTime.UtcNow;
-            foreach (var closing in await db.PropertyLocations.Where(x => now.Contains(x.Id))
-                         .ToListAsync(ct).ConfigureAwait(false))
-            {
-                closing.ClosedAt = closedAt;
-                closing.ClosedByUserId = userService?.UserId;
-                await closing.Update(db).ConfigureAwait(false);
-            }
-        }, ct).ConfigureAwait(false);
+        await WriteAsync(propertyId, () => CloseInWriteAsync(propertyId, id, ct), ct).ConfigureAwait(false);
         return new OperationResult(true);
     }
+
+    /// <summary>
+    /// The database part of <see cref="CloseAsync"/>, inside a write the caller holds (<see cref="RunInWriteAsync{T}"/>).
+    /// It never closes a control: live controls, an open outbreak or placed chemicals in the open subtree refuse it.
+    /// The Ejendomme matrix (N3) closes its areas through it, without the pre-checks, since it never closes controls.
+    /// </summary>
+    internal async Task CloseInWriteAsync(int propertyId, int id, CancellationToken ct)
+    {
+        var area = await LiveAreaAsync(id, ct, allowClosed: true).ConfigureAwait(false);
+        if (area.ClosedAt is not null)
+        {
+            return;
+        }
+
+        // Read again under the lock: an area added below, a control linked or an outbreak opened meanwhile.
+        var now = await OpenSubtreeAsync(propertyId, id, ct).ConfigureAwait(false);
+        await tailBite.RequireNoOpenOutbreakAsync(propertyId, now, ct).ConfigureAwait(false);
+        await RequireNoChemicalsAsync(now, ct).ConfigureAwait(false);
+        if (await LiveLinks(now).AnyAsync(ct).ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.Conflict(ComplianceLocationErrors.HasLiveControls);
+        }
+
+        var closedAt = DateTime.UtcNow;
+        foreach (var closing in await db.PropertyLocations.Where(x => now.Contains(x.Id))
+                     .ToListAsync(ct).ConfigureAwait(false))
+        {
+            closing.ClosedAt = closedAt;
+            closing.ClosedByUserId = userService?.UserId;
+            await closing.Update(db).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> as one write on the property: in Halebid's property lock where Halebid was set up,
+    /// else one transaction (<see cref="SharedAreaWriter"/>). The <c>…InWriteAsync</c> methods run inside it.
+    /// </summary>
+    internal Task<T> RunInWriteAsync<T>(int propertyId, Func<Task<T>> work, CancellationToken ct) =>
+        WriteAsync(propertyId, work, ct);
+
+    /// <summary>
+    /// A live control on the area or any open area below it: the matrix (N3) asks this first inside its write, as the
+    /// single "Afslut" asks it before its write, so both answer live controls before an outbreak or chemicals.
+    /// </summary>
+    internal async Task<bool> HasLiveControlsAsync(int propertyId, int areaId, CancellationToken ct) =>
+        await LiveLinks(await OpenSubtreeAsync(propertyId, areaId, ct).ConfigureAwait(false)).AnyAsync(ct)
+            .ConfigureAwait(false);
 
     /// <summary>
     /// "Genåbn": clears <c>ClosedAt</c> on the area and on the areas below it that were closed with it (the same

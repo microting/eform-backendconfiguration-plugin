@@ -1,0 +1,49 @@
+<h3 mat-dialog-title id="complianceAreaMatrixCellTitle">{{ data.typeName }} · {{ data.propertyName }}</h3>
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" style="min-width: 360px">
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceAreaMatrixCellError">{{ error | translate }}</div>
+    }
+    @if (countChanged) {
+      <div class="alert alert--error" role="alert" id="complianceAreaMatrixCellChanged">
+        {{ 'Compliance area matrix: The cell changed after the matrix was read. Reload the page first.' | translate }}
+      </div>
+    }
+    @if (loaded) {
+      @if (areas.length) {
+        <div class="d-flex flex-column gap-4" id="complianceAreaMatrixCellAreas">
+          @for (area of areas; track area.id) {
+            <label class="d-flex align-items-center gap-8 area-matrix-cell-area">
+              <input type="checkbox" [id]="'complianceAreaMatrixCellClose-' + area.id" [checked]="closing.has(area.id)"
+                     [disabled]="adding > 0 || countChanged" (change)="toggleClose(area.id, $any($event.target).checked)">
+              <span class="area-matrix-cell-area-name">{{ area.name }}</span>
+              <span class="helper-text">{{ 'Compliance area matrix: Close' | translate }}</span>
+            </label>
+          }
+        </div>
+        <p class="helper-text mb-0">
+          {{ 'Compliance area matrix: Closing an area also closes the areas below it. Data and history are kept.' | translate }}
+        </p>
+      }
+      <div class="d-flex align-items-center gap-8">
+        <span class="body-text">{{ 'Compliance area matrix: New areas' | translate }}</span>
+        <button type="button" class="btn-secondary" id="complianceAreaMatrixCellFewer"
+                [disabled]="closing.size > 0 || adding === 0 || countChanged" (click)="step(-1)"
+                [attr.aria-label]="'Compliance area matrix: Fewer' | translate">−</button>
+        <b id="complianceAreaMatrixCellAdding">{{ adding }}</b>
+        <button type="button" class="btn-secondary" id="complianceAreaMatrixCellMore"
+                [disabled]="closing.size > 0 || adding >= maxAdding || countChanged" (click)="step(1)"
+                [attr.aria-label]="'Compliance area matrix: More' | translate">+</button>
+      </div>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceAreaMatrixCellCancel" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceAreaMatrixCellDone" [disabled]="!loaded || countChanged"
+          (click)="done()">
+    {{ 'Compliance area matrix: Done' | translate }}
+  </button>
+</div>
