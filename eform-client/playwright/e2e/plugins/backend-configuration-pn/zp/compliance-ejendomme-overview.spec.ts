@@ -182,6 +182,18 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
     await captureNewPage(page, 'r7-01-ejendomme-overview');
   });
 
+  test('Opsætning opens the area matrix (R5) with the Ejendomme tab marked', async ({ page }) => {
+    test.setTimeout(BUDGET.PAGE);
+    await openPage(page);
+    const matrix = waitForApiResponse(page, 'GET compliance-module/area-matrix (Opsætning)',
+      r => isApi(r, 'GET', `${MODULE_API}/area-matrix`), API_TIMEOUT);
+    ignoreUnhandledRejections(matrix);
+    await page.locator('#compliancePropertiesSetupLink').click({ timeout: UI_TIMEOUT });
+    await okBody(await matrix, 'the area matrix');
+    await expect(page).toHaveURL(`${BASE_URL}${PROPERTIES_PATH}/setup`, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceModuleTab-properties')).toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });
+  });
+
   test('search finds the owner, the CVR and the address; the postcode filter keeps its list', async ({ page }) => {
     test.setTimeout(BUDGET.FILTERS);
     const all = await openPage(page);
