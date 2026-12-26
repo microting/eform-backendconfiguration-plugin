@@ -15,6 +15,8 @@ import {CommonDictionaryModel} from 'src/app/common/models';
 import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
 import {
+  WorkerBulkKind,
+  WorkerBulkWorkerResultModel,
   WorkerListRow,
   WorkerRoleModel,
   WorkerTab,
@@ -35,6 +37,11 @@ import {ComplianceMiljoeteamBannerComponent} from '../miljoeteam-banner/miljoete
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceWorkerResignDialogComponent, WorkerResignDialogData} from './resign-dialog/resign-dialog.component';
 import {ComplianceWorkerPhotoComponent} from './worker-photo/worker-photo.component';
+import {
+  ComplianceWorkerBulkAssignDialogComponent,
+  WorkerBulkDialogData,
+  WorkerBulkDialogResult,
+} from './bulk-assign/bulk-assign-dialog.component';
 import {
   ComplianceWorkerDialogComponent,
   WorkerDialogData,
@@ -107,8 +114,12 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   error: string | null = null;
   /** The Miljøteam rule for the banner (R11); null until the ensure has answered, or when it failed. */
   miljoeteam: MiljoeteamStatusModel | null = null;
-  /** The success text of the last "Tildel Miljøteam". */
+  /** The success text of the last "Tildel Miljøteam" or bulk "Tildel". */
   message: string | null = null;
+  /** R13: the workers chosen for a bulk "Tildel" (Aktive only), by site id. */
+  selected = new Set<number>();
+  /** R13: the workers the last bulk "Tildel" could not change, with the reason. */
+  bulkFailures: WorkerBulkWorkerResultModel[] = [];
 
   /** The search the last list call was sent with: the debounced search reloads only when it differs. */
   private loadedSearch = '';
@@ -133,6 +144,9 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
       }
       this.error = null;
       this.rows = result.model?.rows ?? [];
+      // Only the chosen workers still shown stay chosen (a tab or a filter changed the list).
+      const shown = new Set(this.rows.map(r => r.siteId));
+      this.selected = new Set([...this.selected].filter(id => shown.has(id)));
       this.activeCount = result.model?.activeCount ?? 0;
       this.resignedCount = result.model?.resignedCount ?? 0;
       this.loaded = true;
@@ -185,6 +199,52 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
     this.tagId = null;
     this.propertyId = null;
     this.reloads.next();
+  }
+
+  /** R13: every row shown is chosen. */
+  get allSelected(): boolean {
+    return this.rows.length > 0 && this.rows.every(r => this.selected.has(r.siteId));
+  }
+
+  toggleSelected(siteId: number): void {
+    if (!this.selected.delete(siteId)) {
+      this.selected.add(siteId);
+    }
+  }
+
+  /** The header box: every row shown, or none. */
+  toggleAll(): void {
+    this.selected = this.allSelected ? new Set() : new Set(this.rows.map(r => r.siteId));
+  }
+
+  clearSelection(): void {
+    this.selected = new Set();
+    this.bulkFailures = [];
+    this.message = null;
+  }
+
+  /** R13: "Tildel ejendom / gruppe / sprog" for the chosen workers. */
+  openBulk(kind: WorkerBulkKind): void {
+    const rows = this.rows.filter(r => this.selected.has(r.siteId));
+    if (!rows.length) {
+      return;
+    }
+    this.message = null;
+    this.bulkFailures = [];
+    const data: WorkerBulkDialogData = {
+      kind, rows, properties: this.properties, tags: this.tags, languages: this.languages,
+    };
+    this.dialog.open<ComplianceWorkerBulkAssignDialogComponent, WorkerBulkDialogData, WorkerBulkDialogResult>(
+      ComplianceWorkerBulkAssignDialogComponent, {data, minWidth: 560, maxWidth: '95vw'})
+      .afterClosed().subscribe(result => {
+        if (!result) {
+          return;
+        }
+        this.message = result.message;
+        this.bulkFailures = result.failures;
+        this.selected = new Set();
+        this.changed();
+      });
   }
 
   /** "Sprog": the language's name, else its code. */

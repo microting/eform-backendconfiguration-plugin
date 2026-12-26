@@ -3,6 +3,10 @@ import {Observable} from 'rxjs';
 import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
+  WorkerBulkGroupsModel,
+  WorkerBulkLanguageModel,
+  WorkerBulkPropertiesModel,
+  WorkerBulkResultModel,
   WorkerListModel,
   WorkerListRequest,
   WorkerPhotoModel,
@@ -61,6 +65,21 @@ export class ComplianceWorkersService {
   /** "Ophør"; R10: while a gap is unresolved it answers success false with the coverage. */
   resign(siteId: number, model: WorkerResignModel): Observable<OperationDataResult<WorkerResignResultModel>> {
     return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/${siteId}/resign`, model);
+  }
+
+  /** R13 "Tildel ejendom"; while a gap is unresolved it answers success false with the coverage. */
+  bulkProperties(model: WorkerBulkPropertiesModel): Observable<OperationDataResult<WorkerBulkResultModel>> {
+    return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/bulk/properties`, model);
+  }
+
+  /** R13 "Tildel gruppe"; while a gap is unresolved it answers success false with the coverage. */
+  bulkGroups(model: WorkerBulkGroupsModel): Observable<OperationDataResult<WorkerBulkResultModel>> {
+    return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/bulk/groups`, model);
+  }
+
+  /** R13 "Tildel sprog". */
+  bulkLanguage(model: WorkerBulkLanguageModel): Observable<OperationDataResult<WorkerBulkResultModel>> {
+    return this.apiBaseService.post(`${ComplianceWorkersMethods.Workers}/bulk/language`, model);
   }
 
   /** "Vælg fil" (N7): a JPEG, already cropped and scaled by the dialog. */

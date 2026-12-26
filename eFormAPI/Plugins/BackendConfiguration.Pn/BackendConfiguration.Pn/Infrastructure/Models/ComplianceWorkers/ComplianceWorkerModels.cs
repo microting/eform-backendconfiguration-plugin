@@ -196,3 +196,68 @@ public sealed class WorkerPhotoModel
 {
     public string? PhotoKey { get; set; }
 }
+
+/// <summary>R13: the modes of the bulk "Tildel" calls.</summary>
+public static class WorkerBulkModes
+{
+    /// <summary>"Tilføj": the chosen ones on top of what the workers have.</summary>
+    public const string Add = "add";
+
+    /// <summary>"Erstat": only the chosen ones.</summary>
+    public const string Replace = "replace";
+
+    /// <summary>"Fjern" (groups only): the chosen ones taken off.</summary>
+    public const string Remove = "remove";
+}
+
+/// <summary>R13: POST workers/bulk/properties ("Tildel ejendom"), mode add or replace.</summary>
+public sealed class WorkerBulkPropertiesModel
+{
+    public List<int>? SiteIds { get; set; }
+    public List<int>? PropertyIds { get; set; }
+    public string? Mode { get; set; }
+
+    /// <summary>R10: who takes over each gap the change leaves; sent only after the coverage refusal.</summary>
+    public List<WorkerTakeoverModel>? Takeovers { get; set; }
+
+    public bool SkipMiljoeteam { get; set; }
+}
+
+/// <summary>R13: POST workers/bulk/groups ("Tildel gruppe"), mode add, replace or remove.</summary>
+public sealed class WorkerBulkGroupsModel
+{
+    public List<int>? SiteIds { get; set; }
+    public List<int>? TagIds { get; set; }
+    public string? Mode { get; set; }
+
+    /// <summary>R10: who takes over each gap the change leaves; sent only after the coverage refusal.</summary>
+    public List<WorkerTakeoverModel>? Takeovers { get; set; }
+
+    public bool SkipMiljoeteam { get; set; }
+}
+
+/// <summary>R13: POST workers/bulk/language ("Tildel sprog").</summary>
+public sealed class WorkerBulkLanguageModel
+{
+    public List<int>? SiteIds { get; set; }
+    public string? LanguageCode { get; set; }
+}
+
+/// <summary>R13: the answer of a bulk call: one result per worker, or (refused, nothing written) the coverage.</summary>
+public sealed class WorkerBulkResultModel
+{
+    public List<WorkerBulkWorkerResultModel> Results { get; set; } = [];
+
+    /// <summary>R10: set only on the coverage refusal (success false, no message).</summary>
+    public WorkerCoverageModel? Coverage { get; set; }
+}
+
+public sealed class WorkerBulkWorkerResultModel
+{
+    public int SiteId { get; set; }
+    public string Name { get; set; } = "";
+    public bool Success { get; set; }
+
+    /// <summary>The localised refusal, or a note (R9's "ikke i en gruppe") on success.</summary>
+    public string? Message { get; set; }
+}

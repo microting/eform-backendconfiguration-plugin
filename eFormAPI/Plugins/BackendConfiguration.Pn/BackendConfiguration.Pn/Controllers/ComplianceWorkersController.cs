@@ -13,8 +13,8 @@ using Services.BackendConfigurationLocalizationService;
 using Services.ComplianceWorkers;
 
 /// <summary>
-/// "Compliance (ny)" › "Medarbejdere" (R9): Oversigt, Opret, Redigér, Ophør and Genansæt; Redigér and Ophør run the
-/// coverage pre-check and takeover first (R10). Admin only; 404 while the
+/// "Compliance (ny)" › "Medarbejdere" (R9): Oversigt, Opret, Redigér, Ophør and Genansæt; Redigér, Ophør and the bulk
+/// Tildel (R13) run the coverage pre-check and takeover first (R10). Admin only; 404 while the
 /// module is off. A refusal answers HTTP 200 with a failure result, so the host keeps the message.
 /// </summary>
 [Authorize(Roles = EformRole.Admin)]
@@ -23,6 +23,7 @@ using Services.ComplianceWorkers;
 public class ComplianceWorkersController(
     ComplianceWorkersService workers,
     ComplianceWorkerCoverageService coverage,
+    ComplianceWorkerBulkService bulk,
     IBackendConfigurationLocalizationService localization) : Controller
 {
     /// <summary>One tab ("active" or "resigned") with both tab counts.</summary>
@@ -61,6 +62,25 @@ public class ComplianceWorkersController(
     public Task<OperationDataResult<WorkerCoverageModel>> CoverageCheck([FromBody] WorkerCoverageCheckModel? model) =>
         RunRefusals(() => coverage.CheckAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
             message => new OperationDataResult<WorkerCoverageModel>(false, message));
+
+    /// <summary>
+    /// R13 bulk "Tildel ejendom" / "Tildel gruppe" / "Tildel sprog": one result per worker. A change that would leave a
+    /// gap answers success false with no message and the coverage, as Redigér does (R10).
+    /// </summary>
+    [HttpPost("workers/bulk/properties")]
+    public Task<OperationDataResult<WorkerBulkResultModel>> BulkProperties([FromBody] WorkerBulkPropertiesModel? model) =>
+        RunRefusals(() => bulk.PropertiesAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
+            message => new OperationDataResult<WorkerBulkResultModel>(false, message));
+
+    [HttpPost("workers/bulk/groups")]
+    public Task<OperationDataResult<WorkerBulkResultModel>> BulkGroups([FromBody] WorkerBulkGroupsModel? model) =>
+        RunRefusals(() => bulk.GroupsAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
+            message => new OperationDataResult<WorkerBulkResultModel>(false, message));
+
+    [HttpPost("workers/bulk/language")]
+    public Task<OperationDataResult<WorkerBulkResultModel>> BulkLanguage([FromBody] WorkerBulkLanguageModel? model) =>
+        RunRefusals(() => bulk.LanguageAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted),
+            message => new OperationDataResult<WorkerBulkResultModel>(false, message));
 
     /// <summary>"Genansæt".</summary>
     [HttpPost("workers/{siteId:int}/rehire")]

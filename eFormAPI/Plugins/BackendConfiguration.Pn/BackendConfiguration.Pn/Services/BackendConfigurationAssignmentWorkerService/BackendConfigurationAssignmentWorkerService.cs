@@ -310,6 +310,15 @@ public class BackendConfigurationAssignmentWorkerService(
         return new OperationResult(result.Success, backendConfigurationLocalizationService.GetString(result.Message));
     }
 
+    public async Task<OperationResult> Assign(PropertyAssignWorkersModel model)
+    {
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        var result = await PropertyWorkerAssignHelper.AssignAsync(model, core, userService,
+            backendConfigurationPnDbContext, caseTemplatePnDbContext, backendConfigurationLocalizationService, logger)
+            .ConfigureAwait(false);
+        return new OperationResult(result.Success, backendConfigurationLocalizationService.GetString(result.Message));
+    }
+
     public async Task<OperationResult> Update(PropertyAssignWorkersModel updateModel)
     {
         var core = await coreHelper.GetCore().ConfigureAwait(false);

@@ -26,6 +26,18 @@ public static class ComplianceWorkerErrors
     /// <summary>R10: another Ophør or Redigér is being saved; try again.</summary>
     public const string Busy = "ComplianceWorkerBusy";
 
+    /// <summary>R13: a bulk "Tildel" with no property or group chosen.</summary>
+    public const string BulkNothingChosen = "ComplianceWorkerBulkNothingChosen";
+
+    /// <summary>R13: a bulk mode the call does not have.</summary>
+    public const string BulkModeInvalid = "ComplianceWorkerBulkModeInvalid";
+
+    /// <summary>R13: a chosen group is not a live group.</summary>
+    public const string BulkGroupNotFound = "ComplianceWorkerBulkGroupNotFound";
+
+    /// <summary>R13: the chosen language is not an active language.</summary>
+    public const string BulkLanguageInvalid = "ComplianceWorkerBulkLanguageInvalid";
+
     /// <summary>A note, not a refusal: Redigér of a worker who has no "Ansættelsesdato".</summary>
     public const string HireDateMissing = "ComplianceWorkerHireDateMissing";
 

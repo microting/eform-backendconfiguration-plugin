@@ -104,7 +104,7 @@ public sealed class ComplianceWorkersService(
             })
             .ToListAsync(ct).ConfigureAwait(false));
 
-    /// <summary>Opret: CreateDeviceUser, then the property assignment, then the profile with initials.</summary>
+    /// <summary>Opret: CreateDeviceUser, then the shared assign service (R13), then the profile with initials.</summary>
     public async Task<OperationDataResult<WorkerSaveResultModel>> CreateAsync(WorkerSaveModel model,
         CancellationToken ct = default)
     {
@@ -132,7 +132,8 @@ public sealed class ComplianceWorkersService(
         }
 
         var siteId = created.Model;
-        var assigned = await workers.Create(new PropertyAssignWorkersModel
+        // The shared assign service (R13): live checks, and the rows removed again when the deploy fails.
+        var assigned = await workers.Assign(new PropertyAssignWorkersModel
         {
             SiteId = siteId,
             Assignments = Assignments(model.PropertyIds!)
