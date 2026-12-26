@@ -5,13 +5,13 @@ import { SLOW_API_TIMEOUT, UI_TIMEOUT } from '../wait-helpers';
 import { setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { captureNewPage } from './compliance-ejendomme.helpers';
 import { GROUPS_API, createGroupsPropertyViaApi, openGroupsPage, selectGroup } from './compliance-grupper.helpers';
-import { DEFAULT_ROLE_KEY, createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
+import { DEFAULT_ROLE_KEY, createWorkerViaApi, openWorkersPage, workerRoles } from './compliance-medarbejdere.helpers';
 
 /**
  * The CI screenshots of "Grupper" (roadmap step R11, shard zp), for comparing with the Skallen mockup before merge:
  * grupper-oversigt (a group with a member), grupper-miljoeteam (the locked group), grupper-standard-preview and
- * grupper-ny-gruppe. They are written with captureNewPage into playwright-results/compliance-ejendomme/, the folder the
- * PR workflow uploads. The page's own checks decide each test; the screenshots assert nothing.
+ * grupper-ny-gruppe, and on Medarbejdere medarbejdere-miljoeteam-banner and medarbejdere-tildel-miljoeteam. They are
+ * written with captureNewPage into playwright-results/compliance-ejendomme/, the folder the PR workflow uploads. The page's own checks decide each test; the screenshots assert nothing.
  *
  * Setup makes, through the API, a property, a worker and a group with the worker in it. The dialogs and Ny gruppe are
  * opened and cancelled. The names differ from compliance-grupper.spec.ts.
@@ -23,6 +23,7 @@ const LOGIN_AND_PAGE_TIMEOUT = 300000;
 const SETUP_TIMEOUT = 420000;
 
 let groupId = 0;
+let propertyId = 0;
 let miljoeteamId = 0;
 
 test.describe('Screenshots of Grupper', () => {
@@ -32,7 +33,7 @@ test.describe('Screenshots of Grupper', () => {
     test.setTimeout(SETUP_TIMEOUT);
     const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createGroupsPropertyViaApi(request, token, 'R11 Skærmbilleder ejendom', '54312');
+    propertyId = await createGroupsPropertyViaApi(request, token, 'R11 Skærmbilleder ejendom', '54312');
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     const siteId = await createWorkerViaApi(request, token, {
       firstName: 'Karen', lastName: 'Holm', employeeNo: '5201', phoneNumber: '55669911', email: '', languageCode: 'da',
@@ -77,6 +78,21 @@ test.describe('Screenshots of Grupper', () => {
     await expect(page.locator('#complianceStandardGroupsList li')).toHaveCount(8, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'grupper-standard-preview');
     await page.locator('#complianceStandardGroupsCancel').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('mat-dialog-container')).toHaveCount(0, { timeout: UI_TIMEOUT });
+  });
+
+  test('medarbejdere-miljoeteam-banner', async ({ page }) => {
+    await openWorkersPage(page);
+    await expect(page.locator('#complianceMiljoeteamBanner')).toBeVisible({ timeout: UI_TIMEOUT });
+    await captureNewPage(page, 'medarbejdere-miljoeteam-banner');
+  });
+
+  test('medarbejdere-tildel-miljoeteam', async ({ page }) => {
+    await openWorkersPage(page);
+    await page.locator(`#complianceMiljoeteamAssign-${propertyId}`).click({ timeout: UI_TIMEOUT });
+    await dialogReady(page, page.locator('#complianceMiljoeteamAssignSave'));
+    await captureNewPage(page, 'medarbejdere-tildel-miljoeteam');
+    await page.locator('#complianceMiljoeteamAssignCancel').click({ timeout: UI_TIMEOUT });
     await expect(page.locator('mat-dialog-container')).toHaveCount(0, { timeout: UI_TIMEOUT });
   });
 

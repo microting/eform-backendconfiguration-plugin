@@ -28,7 +28,8 @@ export const WORKERS_PATH = `/plugins/${PLUGIN}/compliance-module/workers`;
 const PN_API = `/api/${PLUGIN}`;
 const PROPERTIES_API = `${PN_API}/properties`;
 const PROPERTIES_DICTIONARY_API = `${PN_API}/properties/dictionary`;
-const WORKER_TAGS_API = `${PN_API}/worker-tags`;
+const WORKER_GROUPS_API = `${MODULE_API}/worker-groups`;
+const WORKER_GROUPS_ENSURE_API = `${WORKER_GROUPS_API}/miljoeteam/ensure`;
 const LANGUAGES_API = '/api/settings/languages';
 
 /** The Danish texts the specs read (i18n/da.ts). */
@@ -143,10 +144,16 @@ export async function openWorkersPage(page: Page): Promise<any[]> {
   const list = waitForWorkersList(page, 'active', 'the page opens');
   const pickers = [
     ['GET compliance-module/worker-roles', WORKER_ROLES_API],
-    ['GET worker-tags', WORKER_TAGS_API],
     ['GET properties/dictionary', PROPERTIES_DICTIONARY_API],
     ['GET settings/languages', LANGUAGES_API],
   ].map(([what, path]) => waitForApiResponse(page, `${what} on Medarbejdere`, r => isApi(r, 'GET', path), API_TIMEOUT));
+  // The Gruppe picker reads Grupper's list (R11) after the Miljøteam ensure, which may create the SDK tag.
+  pickers.push(
+    waitForApiResponse(page, 'POST worker-groups/miljoeteam/ensure on Medarbejdere',
+      r => isApi(r, 'POST', WORKER_GROUPS_ENSURE_API), SLOW_API_TIMEOUT),
+    waitForApiResponse(page, 'GET compliance-module/worker-groups on Medarbejdere',
+      r => isApi(r, 'GET', WORKER_GROUPS_API), SLOW_API_TIMEOUT),
+  );
   ignoreUnhandledRejections(...pickers);
   await page.goto(`${BASE_URL}${WORKERS_PATH}`, { timeout: API_TIMEOUT });
   const rows = await list;

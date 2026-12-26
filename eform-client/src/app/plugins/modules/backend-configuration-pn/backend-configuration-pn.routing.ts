@@ -258,7 +258,7 @@ export const routes: Routes = [
       {
         // Compliance module (new), "Medarbejdere" (R9), with the module's guards. A sibling of 'compliance-module' and
         // declared before it (Angular matches in declaration order), not a child in compliance-module.routing.ts:
-        // that table's spec pins its children, and the page is reached by URL until its module tab is decided.
+        // that table's spec pins its children. The module tab "Medarbejdere" links here.
         path: 'compliance-module/workers',
         canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
         loadComponent: () =>

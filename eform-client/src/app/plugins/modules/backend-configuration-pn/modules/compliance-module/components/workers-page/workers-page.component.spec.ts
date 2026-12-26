@@ -9,8 +9,8 @@ import {AppSettingsStateService} from 'src/app/modules/application-settings/comp
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
-import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
 import {WorkerListModel, WorkerListRow} from '../../models/compliance-workers.models';
+import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceWorkerResignDialogComponent} from './resign-dialog/resign-dialog.component';
 import {ComplianceWorkerDialogComponent} from './worker-dialog/worker-dialog.component';
@@ -63,8 +63,13 @@ describe('ComplianceWorkersPageComponent', () => {
         {provide: BackendConfigurationPnPropertiesService, useValue: {
           getAllPropertiesDictionary: vi.fn(() => of({success: true, message: '', model: [{id: 3, name: 'Hedegård'}]})),
         }},
-        {provide: BackendConfigurationPnWorkerTagsService, useValue: {
-          getWorkerTags: vi.fn(() => of({success: true, message: '', model: [{id: 7, name: 'Stald'}]})),
+        {provide: ComplianceWorkerGroupsService, useValue: {
+          ensureMiljoeteam: vi.fn(() => of({success: true, message: '', model: {
+            state: 'ok', tagId: 1, name: 'Miljøteam', propertyCount: 1, without: [],
+          }})),
+          list: vi.fn(() => of({success: true, message: '', model: {groups: [{
+            tagId: 7, name: 'Stald', description: null, kind: 'normal', locked: false, members: [], openTasks: [],
+          }]}})),
         }},
         {provide: AppSettingsStateService, useValue: {
           getLanguages: vi.fn(() => of({success: true, message: '', model: {languages: [

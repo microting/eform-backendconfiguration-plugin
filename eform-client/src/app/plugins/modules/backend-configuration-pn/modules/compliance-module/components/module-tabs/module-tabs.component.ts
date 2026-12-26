@@ -5,14 +5,15 @@ import {TranslatePipe} from '@ngx-translate/core';
 /** Where the module lives in the app. */
 export const COMPLIANCE_MODULE_URL = '/plugins/backend-configuration-pn/compliance-module';
 
-export type ComplianceModuleTab = 'templates' | 'program' | 'planning' | 'areas' | 'calendar' | 'status' | 'reports';
+export type ComplianceModuleTab =
+  'templates' | 'program' | 'planning' | 'areas' | 'calendar' | 'status' | 'reports' | 'workers';
 
 /** The tabs that show one property and read it from `?propertyId=`. */
 const PROPERTY_TABS: ComplianceModuleTab[] = ['planning', 'areas'];
 
 /**
- * The module's own tabs, "Skabeloner", "Program", "Planlægning", "Områder", "Kalender", "Status" and "Rapporter" (the
- * navigation menu keeps its single entry).
+ * The module's own tabs, in the order of `tabs` (the navigation menu keeps its single entry). Grupper has no tab: it
+ * is reached from Medarbejdere.
  * Plain links that navigate through the router, so a page renders them without RouterLink's wiring. A page with a
  * chosen property passes it, and the tabs that show one property ("Planlægning", "Områder") open on it.
  */
@@ -36,6 +37,7 @@ export class ComplianceModuleTabsComponent {
     {tab: 'calendar', label: 'Compliance module: Calendar'},
     {tab: 'status', label: 'Compliance module: Status'},
     {tab: 'reports', label: 'Compliance module: Reports'},
+    {tab: 'workers', label: 'Compliance workers: Workers'},
   ];
 
   url(tab: ComplianceModuleTab): string {
