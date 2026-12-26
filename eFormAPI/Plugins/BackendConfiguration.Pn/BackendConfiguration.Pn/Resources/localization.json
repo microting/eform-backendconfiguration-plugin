@@ -17265,5 +17265,67 @@
       "el-GR": "The worker is in no group and gets no tasks assigned to groups.",
       "is-IS": "The worker is in no group and gets no tasks assigned to groups."
     }
+  },
+  {
+    "Key": "ComplianceWorkerPhotoInvalid",
+    "LocalizedValue": {
+      "da": "Billedet skal være en JPEG-fil på højst 5 MB.",
+      "de": "Das Foto muss eine JPEG-Datei von höchstens 5 MB sein.",
+      "en-US": "The photo must be a JPEG file of at most 5 MB.",
+      "uk-UA": "Фото має бути файлом JPEG розміром не більше 5 МБ.",
+      "pl-PL": "The photo must be a JPEG file of at most 5 MB.",
+      "no-NO": "The photo must be a JPEG file of at most 5 MB.",
+      "sv-SE": "The photo must be a JPEG file of at most 5 MB.",
+      "es-ES": "The photo must be a JPEG file of at most 5 MB.",
+      "fr-FR": "The photo must be a JPEG file of at most 5 MB.",
+      "it-IT": "The photo must be a JPEG file of at most 5 MB.",
+      "nl-NL": "The photo must be a JPEG file of at most 5 MB.",
+      "pt-BR": "The photo must be a JPEG file of at most 5 MB.",
+      "pt-PT": "The photo must be a JPEG file of at most 5 MB.",
+      "fi-FI": "The photo must be a JPEG file of at most 5 MB.",
+      "et-ET": "The photo must be a JPEG file of at most 5 MB.",
+      "lv-LV": "The photo must be a JPEG file of at most 5 MB.",
+      "lt-LT": "The photo must be a JPEG file of at most 5 MB.",
+      "ro-RO": "The photo must be a JPEG file of at most 5 MB.",
+      "hr-HR": "The photo must be a JPEG file of at most 5 MB.",
+      "sl-SL": "The photo must be a JPEG file of at most 5 MB.",
+      "cs-CZ": "The photo must be a JPEG file of at most 5 MB.",
+      "sk-SK": "The photo must be a JPEG file of at most 5 MB.",
+      "hu-HU": "The photo must be a JPEG file of at most 5 MB.",
+      "bg-BG": "The photo must be a JPEG file of at most 5 MB.",
+      "el-GR": "The photo must be a JPEG file of at most 5 MB.",
+      "is-IS": "The photo must be a JPEG file of at most 5 MB."
+    }
+  },
+  {
+    "Key": "ComplianceWorkerPhotoNotFound",
+    "LocalizedValue": {
+      "da": "Medarbejderen har intet billede.",
+      "de": "Der Mitarbeiter hat kein Foto.",
+      "en-US": "The worker has no photo.",
+      "uk-UA": "Працівник не має фото.",
+      "pl-PL": "The worker has no photo.",
+      "no-NO": "The worker has no photo.",
+      "sv-SE": "The worker has no photo.",
+      "es-ES": "The worker has no photo.",
+      "fr-FR": "The worker has no photo.",
+      "it-IT": "The worker has no photo.",
+      "nl-NL": "The worker has no photo.",
+      "pt-BR": "The worker has no photo.",
+      "pt-PT": "The worker has no photo.",
+      "fi-FI": "The worker has no photo.",
+      "et-ET": "The worker has no photo.",
+      "lv-LV": "The worker has no photo.",
+      "lt-LT": "The worker has no photo.",
+      "ro-RO": "The worker has no photo.",
+      "hr-HR": "The worker has no photo.",
+      "sl-SL": "The worker has no photo.",
+      "cs-CZ": "The worker has no photo.",
+      "sk-SK": "The worker has no photo.",
+      "hu-HU": "The worker has no photo.",
+      "bg-BG": "The worker has no photo.",
+      "el-GR": "The worker has no photo.",
+      "is-IS": "The worker has no photo."
+    }
   }
 ]

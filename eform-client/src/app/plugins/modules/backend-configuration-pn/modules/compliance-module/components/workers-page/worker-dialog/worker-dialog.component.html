@@ -12,12 +12,36 @@
       <div class="alert alert--error" role="alert" id="complianceWorkerDialogError">{{ error | translate }}</div>
     }
 
-    @if (row?.initials; as initials) {
+    @if (row; as worker) {
       <div class="d-flex align-items-center gap-12" id="complianceWorkerPhotoBox">
-        <span class="badge badge-neutral" id="complianceWorkerAvatar">{{ initials }}</span>
-        <span class="helper-text" id="complianceWorkerAvatarNote">
-          {{ 'Compliance workers: Without a photo the initials {{initials}} are shown' | translate: {initials: initials} }}
-        </span>
+        <app-compliance-worker-photo [siteId]="worker.siteId" [photoKey]="photoKey" [large]="true"
+                                     [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName}">
+          @if (worker.initials) {
+            <span class="badge badge-neutral" id="complianceWorkerAvatar">{{ worker.initials }}</span>
+          }
+        </app-compliance-worker-photo>
+        <div class="d-flex flex-column gap-4">
+          <b class="body-text">{{ 'Compliance workers: Photo' | translate }}</b>
+          @if (worker.initials) {
+            <span class="helper-text" id="complianceWorkerAvatarNote">
+              {{ 'Compliance workers: Without a photo the initials {{initials}} are shown' | translate: {initials: worker.initials} }}
+            </span>
+          }
+          <div class="d-flex flex-wrap gap-12">
+            <button type="button" class="btn-secondary" id="complianceWorkerPhotoChoose" [disabled]="photoBusy"
+                    (click)="photoInput.click()">
+              {{ 'Compliance workers: Choose file' | translate }}
+            </button>
+            <input #photoInput type="file" id="complianceWorkerPhotoInput" accept="image/*" hidden
+                   (change)="choosePhoto($event)">
+            @if (photoKey) {
+              <button type="button" class="btn-secondary" id="complianceWorkerPhotoRemove" [disabled]="photoBusy"
+                      (click)="removePhoto()">
+                {{ 'Compliance workers: Remove photo' | translate }}
+              </button>
+            }
+          </div>
+        </div>
       </div>
     }
 

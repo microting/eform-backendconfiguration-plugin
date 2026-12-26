@@ -24,6 +24,8 @@ export interface WorkerListRow {
   lastName: string;
   /** Unique initials ("MLU"); null only until the profile is written. */
   initials?: string | null;
+  /** The photo's file name (N7), or null without one; the cache key of GET workers/{siteId}/photo. */
+  photoKey?: string | null;
   employeeNo: string;
   roleId?: number | null;
   roleName?: string | null;
@@ -72,6 +74,11 @@ export interface WorkerSaveModel {
   referencePeriodMonths: WorkerReferencePeriod | null;
   propertyIds: number[];
   tagIds: number[];
+}
+
+/** "Vælg fil" (N7): the stored photo's file name. */
+export interface WorkerPhotoModel {
+  photoKey: string | null;
 }
 
 export interface WorkerSaveResultModel {

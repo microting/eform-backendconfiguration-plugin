@@ -3,7 +3,7 @@ import {FormsModule} from '@angular/forms';
 import {MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle} from '@angular/material/dialog';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
-import {finalize} from 'rxjs';
+import {finalize, from, switchMap} from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
 import {
   DEFAULT_ROLE_KEY,
@@ -17,6 +17,11 @@ import {
 } from '../../../models/compliance-workers.models';
 import {complianceErrorText, requireSuccess} from '../../../services/compliance-errors';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
+import {squareJpeg} from '../worker-photo/worker-photo-image';
+import {ComplianceWorkerPhotoComponent} from '../worker-photo/worker-photo.component';
+
+/** squareJpeg could not decode the chosen file: nothing was sent. */
+const PHOTO_UNREADABLE = Object.freeze({photoUnreadable: true});
 
 /** A language the app offers ("Sprog i appen"). */
 export interface WorkerLanguageOption {
@@ -33,8 +38,15 @@ export interface WorkerDialogData {
   languages: WorkerLanguageOption[];
 }
 
-/** What the dialog closes with: the save's result, or "Ophør medarbejder" asked from Redigér. */
-export type WorkerDialogResult = {saved: WorkerSaveResultModel} | {resign: true};
+/**
+ * What the dialog closes with: the save's result, or "Ophør medarbejder" asked from Redigér; `photoChanged` when a photo
+ * was uploaded or removed (that takes effect at once, so even a cancel may leave the list stale).
+ */
+export interface WorkerDialogResult {
+  saved?: WorkerSaveResultModel;
+  resign?: true;
+  photoChanged?: true;
+}
 
 /**
  * "Opret medarbejder" and "Redigér", sections Person, Kontakt, Adgang og grupper and Tid (spec R9, Screens). Opret
@@ -45,7 +57,7 @@ export type WorkerDialogResult = {saved: WorkerSaveResultModel} | {resign: true}
  */
 @Component({
   selector: 'app-compliance-worker-dialog',
-  imports: [FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe],
+  imports: [FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe, ComplianceWorkerPhotoComponent],
   templateUrl: './worker-dialog.component.html',
 })
 export class ComplianceWorkerDialogComponent {
@@ -72,6 +84,13 @@ export class ComplianceWorkerDialogComponent {
 
   saving = false;
   error: string | null = null;
+
+  /** Redigér's photo (N7): uploaded and removed at once, not on Gem. */
+  photoKey = this.row?.photoKey ?? null;
+  photoBusy = false;
+  private photoChanged = false;
+  /** The crop and scale before upload; a spec swaps it, since jsdom cannot decode images. */
+  scalePhoto: (file: Blob) => Promise<Blob> = squareJpeg;
 
   /** Redigér of a worker made before the view: no "Ansættelsesdato" yet. */
   get hireDateMissing(): boolean {
@@ -121,19 +140,68 @@ export class ComplianceWorkerDialogComponent {
         for (const warning of result.model?.warnings ?? []) {
           this.toastr.warning(warning);
         }
-        this.dialogRef.close({saved: result.model});
+        this.close({saved: result.model});
       },
       error: e => (this.error = complianceErrorText(e)),
     });
   }
 
+  /** "Vælg fil": the centred square as a 400 × 400 JPEG, stored at once. */
+  choosePhoto(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.row) {
+      return;
+    }
+    const siteId = this.row.siteId;
+    this.photoBusy = true;
+    this.error = null;
+    from(this.scalePhoto(file).catch(() => {
+      throw PHOTO_UNREADABLE;
+    })).pipe(
+      switchMap(jpeg => this.service.uploadPhoto(siteId, new File([jpeg], 'photo.jpg', {type: 'image/jpeg'}))),
+      requireSuccess(),
+      finalize(() => (this.photoBusy = false)),
+    ).subscribe({
+      next: result => {
+        this.photoKey = result.model?.photoKey ?? null;
+        this.photoChanged = true;
+      },
+      error: e => (this.error = e === PHOTO_UNREADABLE
+        ? 'Compliance workers: The photo could not be read'
+        : complianceErrorText(e)),
+    });
+  }
+
+  /** "Fjern billede". */
+  removePhoto(): void {
+    if (!this.row) {
+      return;
+    }
+    this.photoBusy = true;
+    this.error = null;
+    this.service.removePhoto(this.row.siteId).pipe(requireSuccess(), finalize(() => (this.photoBusy = false)))
+      .subscribe({
+        next: () => {
+          this.photoKey = null;
+          this.photoChanged = true;
+        },
+        error: e => (this.error = complianceErrorText(e)),
+      });
+  }
+
   /** "Ophør medarbejder": the page opens the resign dialog. */
   resign(): void {
-    this.dialogRef.close({resign: true});
+    this.close({resign: true});
   }
 
   cancel(): void {
-    this.dialogRef.close();
+    this.close();
+  }
+
+  private close(result?: WorkerDialogResult): void {
+    this.dialogRef.close(this.photoChanged ? {...result, photoChanged: true} : result);
   }
 
   private defaultRoleId(): number | null {

@@ -31,6 +31,7 @@ import {complianceErrorText, requireSuccess} from '../../services/compliance-err
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceWorkerResignDialogComponent, WorkerResignDialogData} from './resign-dialog/resign-dialog.component';
+import {ComplianceWorkerPhotoComponent} from './worker-photo/worker-photo.component';
 import {
   ComplianceWorkerDialogComponent,
   WorkerDialogData,
@@ -60,7 +61,7 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
   selector: 'app-compliance-workers-page',
   imports: [
     FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
-    ComplianceModuleTabsComponent,
+    ComplianceModuleTabsComponent, ComplianceWorkerPhotoComponent,
   ],
   templateUrl: './workers-page.component.html',
 })
@@ -228,9 +229,11 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
         if (!result) {
           return;
         }
-        if ('saved' in result) {
+        // A photo is saved at once (N7), so even a cancelled Redigér may have changed the list.
+        if ('saved' in result || result.photoChanged) {
           this.reloads.next();
-        } else if (row) {
+        }
+        if (result.resign && row) {
           this.resign(row);
         }
       });
