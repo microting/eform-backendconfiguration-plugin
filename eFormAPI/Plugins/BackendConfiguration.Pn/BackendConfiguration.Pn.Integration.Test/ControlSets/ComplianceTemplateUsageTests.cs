@@ -16,6 +16,10 @@ using BcProperty = Microting.EformBackendConfigurationBase.Infrastructure.Data.E
 [TestFixture]
 public class ComplianceTemplateUsageTests : ControlSetsServiceTestBase
 {
+    // Explicit ids out of the bases' ranges: an auto-increment property would move the counter onto the ids the
+    // next SetUp inserts (FieldFrequencyTestBase seeds its property with an explicit id).
+    private static int _nextPropertyId = 885_000;
+
     [SetUp]
     public async Task NoOwnPoints()
     {
@@ -26,7 +30,10 @@ public class ComplianceTemplateUsageTests : ControlSetsServiceTestBase
     private async Task<int> PropertyAsync(string name, bool removed = false)
     {
         await using var db = CreateFreshBackendConfigurationDbContext();
-        var property = new BcProperty { Name = name, CreatedByUserId = 1, UpdatedByUserId = 1 };
+        var property = new BcProperty
+        {
+            Id = Interlocked.Increment(ref _nextPropertyId), Name = name, CreatedByUserId = 1, UpdatedByUserId = 1
+        };
         await property.Create(db);
         if (removed)
         {
