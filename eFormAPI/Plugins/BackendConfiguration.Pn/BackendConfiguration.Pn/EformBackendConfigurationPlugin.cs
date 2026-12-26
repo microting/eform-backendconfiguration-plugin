@@ -343,6 +343,10 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.SharedAreas.SharedAreasRegistrations.Add(services);
         // Area types (Compliance part 6): the customer's list of types, with default modules, colour and "Afslut".
         Services.SharedAreas.AreaTypesRegistrations.Add(services);
+        // "Compliance (ny)" › "Medarbejdere" (R9): saves go through the shared device-user calls, then the worker profile.
+        Services.ComplianceWorkers.ComplianceWorkersRegistrations.Add(services);
+        // "Compliance (ny)" › "Grupper" (R11): groups on SDK tags plus WorkerGroupSetting, Miljøteam on first use.
+        services.AddTransient<Services.ComplianceWorkerGroups.ComplianceWorkerGroupsService>();
         // Clean-up of controls when a property is deleted (p3s7); the properties service takes it as an optional parameter.
         services.AddTransient<Services.ComplianceCleanup.IControlCleanupService, Services.ComplianceCleanup.ControlCleanupService>();
         // Compliance part 3, p3s1: control sets, and draft and publish (the draft service takes the template service

@@ -37,7 +37,7 @@ public class ChemicalAuthorityListTests
 
     private static ChemicalInventoryModel Inventory(bool stock, IReadOnlyList<ChemicalPlacementModel> placements, IReadOnlyList<ChemicalRegisterEntryModel> entries) => new(
         [new ChemicalPropertyAccessModel(1, "Hovedgården", ChemicalPermissionFlagsModel.All, stock, null)],
-        [new ChemicalLocationModel(10, 1, "Værksted", "", null, 2, false, Now), new ChemicalLocationModel(11, 1, "Lade", "", null, 1, false, Now)],
+        [new ChemicalLocationModel(10, 1, "Værksted", "", null, 2, false, Now, "Værksted", []), new ChemicalLocationModel(11, 1, "Lade", "", null, 1, false, Now, "Lade", [])],
         placements, [], entries, "", true);
 
     [Test]

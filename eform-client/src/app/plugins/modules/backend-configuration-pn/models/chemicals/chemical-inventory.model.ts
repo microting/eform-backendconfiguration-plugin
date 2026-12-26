@@ -20,6 +20,10 @@ export interface ChemicalLocationModel {
   sortOrder: number;
   archived: boolean;
   updatedAt: string;
+  /** The names from the top-level area down, joined with " › "; a top-level area's is its name (R15). */
+  path: string;
+  /** LocationModule values of the other modules that use the area; non-empty = a shared place. */
+  alsoUsedIn: number[];
 }
 
 export interface ChemicalPlacementModel {

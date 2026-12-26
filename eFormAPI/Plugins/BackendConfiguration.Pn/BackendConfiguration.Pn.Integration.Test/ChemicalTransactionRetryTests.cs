@@ -21,6 +21,8 @@ SOFTWARE.
 using System.Data.Common;
 using BackendConfiguration.Pn.Infrastructure.Models.Chemicals;
 using BackendConfiguration.Pn.Services.ChemicalInventoryService;
+using BackendConfiguration.Pn.Services.SharedAreas;
+using BackendConfiguration.Pn.Services.TailBite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -100,7 +102,8 @@ public class ChemicalTransactionRetryTests : ChemicalTestBase
         _contexts.Add(context);
 
         var sut = new ChemicalInventoryService(context, new ChemicalPermissionService(context),
-            new ChemicalRegisterReader(ChemicalsDbContext!), Names, PhotoStorage, ChemicalBase, TimeProvider.System);
+            new ChemicalRegisterReader(ChemicalsDbContext!), Names, PhotoStorage, ChemicalBase, TimeProvider.System,
+            new SharedAreaWriter(context, new TailBitePropertyLock(context)));
         return (sut, fault);
     }
 
@@ -119,7 +122,7 @@ public class ChemicalTransactionRetryTests : ChemicalTestBase
 
     private List<Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities.ChemicalPlacement> PlacementsAt(params int[] locationIds) =>
         BackendConfigurationPnDbContext!.ChemicalPlacements.AsNoTracking()
-            .Where(p => locationIds.Contains(p.LocationId))
+            .Where(p => locationIds.Contains(p.PropertyLocationId))
             .OrderBy(p => p.Id)
             .ToList();
 
@@ -140,7 +143,7 @@ public class ChemicalTransactionRetryTests : ChemicalTestBase
         Assert.That(placements, Has.Count.EqualTo(2), "the source and exactly one moved copy");
         var open = placements.Where(p => p.RemovedAt == null).ToList();
         Assert.That(open, Has.Count.EqualTo(1), "exactly one open placement after the move");
-        Assert.That(open.Single().LocationId, Is.EqualTo(a.OtherLocationId));
+        Assert.That(open.Single().PropertyLocationId, Is.EqualTo(a.OtherLocationId));
         Assert.That(placements.Single(p => p.Id == sourceId).RemovalReason, Is.EqualTo(ChemicalRemovalReasonEnum.Moved));
         Assert.That(change.Placements.Single(p => p.Id != sourceId).Balance, Is.EqualTo(5m));
         Assert.That(change.Placements.Single(p => p.Id == sourceId).Balance, Is.EqualTo(0m));
@@ -212,10 +215,11 @@ public class ChemicalTransactionRetryTests : ChemicalTestBase
         await sut.ReorderLocationsAsync(caller, a.PropertyId, [a.OtherLocationId, a.LocationId]);
 
         Assert.That(fault.Failures, Is.EqualTo(1));
-        var stored = BackendConfigurationPnDbContext!.ChemicalLocations.AsNoTracking()
-            .Where(l => l.PropertyId == a.PropertyId)
-            .OrderBy(l => l.SortOrder)
-            .Select(l => l.Id)
+        var ids = new[] { a.LocationId, a.OtherLocationId };
+        var stored = BackendConfigurationPnDbContext!.ChemicalPlaceDetails.AsNoTracking()
+            .Where(d => ids.Contains(d.PropertyLocationId))
+            .OrderBy(d => d.SortOrder)
+            .Select(d => d.PropertyLocationId)
             .ToList();
         Assert.That(stored, Is.EqualTo(new[] { a.OtherLocationId, a.LocationId }));
     }

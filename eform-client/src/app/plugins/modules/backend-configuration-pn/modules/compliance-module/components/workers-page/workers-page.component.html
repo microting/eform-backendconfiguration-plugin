@@ -1,0 +1,227 @@
+<div id="complianceWorkersPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="complianceWorkersTitle">{{ 'Compliance workers: Workers' | translate }}</span>
+    </h2>
+    <button type="button" class="btn-cancel ml-auto" id="complianceWorkersGroupsLink" (click)="openGroups()">
+      {{ 'Compliance groups: Groups' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceWorkersCreate" (click)="openCreate()">
+      {{ 'Compliance workers: Create worker' | translate }}
+    </button>
+  </div>
+  <app-compliance-module-tabs active="workers"></app-compliance-module-tabs>
+
+  <div class="tabs" role="group" id="complianceWorkersTabs">
+    <button type="button" class="tab" id="complianceWorkersTab-active" [class.tab--active]="tab === 'active'"
+            [attr.aria-pressed]="tab === 'active'" (click)="setTab('active')">
+      {{ 'Compliance workers: Active {{count}}' | translate: {count: activeCount} }}
+    </button>
+    <button type="button" class="tab" id="complianceWorkersTab-resigned" [class.tab--active]="tab === 'resigned'"
+            [attr.aria-pressed]="tab === 'resigned'" (click)="setTab('resigned')">
+      {{ 'Compliance workers: Resigned {{count}}' | translate: {count: resignedCount} }}
+    </button>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-end gap-12" id="complianceWorkersFilters">
+    <div class="field">
+      <label for="complianceWorkersSearch">{{ 'Search' | translate }}</label>
+      <input type="search" id="complianceWorkersSearch" style="width: 250px"
+             [placeholder]="'Compliance workers: Search name, mobile or employee number' | translate"
+             [ngModel]="search" (ngModelChange)="onSearchChange($event)">
+    </div>
+    <div class="field">
+      <label for="complianceWorkersRole">{{ 'Compliance workers: Role' | translate }}</label>
+      <select id="complianceWorkersRole" [ngModel]="roleId" (ngModelChange)="roleId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'All' | translate }}</option>
+        @for (role of roles; track role.id) {
+          <option [ngValue]="role.id">{{ role.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="complianceWorkersGroup">{{ 'Compliance workers: Group' | translate }}</label>
+      <select id="complianceWorkersGroup" [ngModel]="tagId" (ngModelChange)="tagId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'All' | translate }}</option>
+        @for (tag of tags; track tag.id) {
+          <option [ngValue]="tag.id">{{ tag.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="complianceWorkersProperty">{{ 'Property' | translate }}</label>
+      <select id="complianceWorkersProperty" [ngModel]="propertyId" (ngModelChange)="propertyId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'All' | translate }}</option>
+        @for (property of properties; track property.id) {
+          <option [ngValue]="property.id">{{ property.name }}</option>
+        }
+      </select>
+    </div>
+    @if (hasFilters) {
+      <button type="button" class="btn-cancel" id="complianceWorkersReset" (click)="resetFilters()">
+        {{ 'Compliance workers: Reset' | translate }}
+      </button>
+    }
+    <span class="helper-text ml-auto" id="complianceWorkersShowing">
+      {{ 'Compliance workers: Showing {{count}} of {{total}}' | translate: {count: rows.length, total: tabTotal} }}
+    </span>
+  </div>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceWorkersError">{{ error | translate }}</div>
+}
+
+@if (message) {
+  <div class="alert alert--success mb-3" role="status" id="complianceWorkersMessage">{{ message }}</div>
+}
+
+@if (tab === 'active') {
+  <app-compliance-miljoeteam-banner [status]="miljoeteam" (assigned)="onMiljoeteamAssigned($event)"></app-compliance-miljoeteam-banner>
+}
+
+@if (rehiring) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert" id="complianceWorkersRehireConfirm">
+    <span>{{ 'Compliance workers: Rehire {{name}}?' | translate: {name: fullName(rehiring)} }}</span>
+    <button type="button" class="btn-cancel ml-auto" id="complianceWorkersRehireCancelBtn" (click)="rehiring = null">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceWorkersRehireConfirmBtn" (click)="confirmRehire()">
+      {{ 'Compliance workers: Rehire' | translate }}
+    </button>
+  </div>
+}
+
+@if (tab === 'resigned') {
+  <div class="alert alert--info mb-3" role="note" id="complianceWorkersResignedNote">
+    {{ 'Compliance workers: Resigned workers have no access to AppM6. Their hours and registrations stay.' | translate }}
+  </div>
+}
+
+<div class="table-scroll">
+  <table class="table" id="complianceWorkersTable" [attr.data-tab]="tab">
+    <thead>
+      <tr>
+        <th>{{ 'Compliance workers: Name' | translate }}</th>
+        <th>{{ 'Compliance workers: Role' | translate }}</th>
+        @if (tab === 'active') {
+          <th>{{ 'Compliance workers: Mobile number' | translate }}</th>
+        }
+        <th>{{ 'Compliance workers: Groups' | translate }}</th>
+        @if (tab === 'active') {
+          <th>{{ 'Compliance workers: Properties' | translate }}</th>
+          <th>{{ 'Compliance workers: Functions' | translate }}</th>
+          <th>{{ 'Compliance workers: Language' | translate }}</th>
+        }
+        <th>{{ 'Compliance workers: Hired' | translate }}</th>
+        @if (tab === 'active') {
+          <th>{{ 'Compliance workers: 48 h' | translate }}</th>
+        } @else {
+          <th>{{ 'Compliance workers: Resigned' | translate }}</th>
+        }
+        <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows; track row.siteId; let i = $index) {
+        @let groupCell = groups(row.tags);
+        <tr [attr.data-site-id]="row.siteId">
+          <td>
+            <div class="d-flex align-items-center gap-12">
+              <app-compliance-worker-photo [siteId]="row.siteId" [photoKey]="row.photoKey"
+                                           [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName(row)}">
+                @if (row.initials) {
+                  <span class="badge badge-neutral complianceWorkerInitials" [id]="'complianceWorkerInitials-' + i">{{ row.initials }}</span>
+                }
+              </app-compliance-worker-photo>
+              <div>
+                <div><b class="complianceWorkerName">{{ fullName(row) }}</b></div>
+                <div class="helper-text complianceWorkerSub">
+                  {{ row.initials || '—' }}@if (row.employeeNo) { · {{ row.employeeNo }}}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="complianceWorkerRole">{{ row.roleName ?? '—' }}</td>
+          @if (tab === 'active') {
+            <td class="complianceWorkerPhone" style="white-space: nowrap">{{ row.phone || '—' }}</td>
+          }
+          <td class="complianceWorkerGroups">
+            @if (groupCell.names.length) {
+              <div class="chip-row">
+                @for (name of groupCell.names; track $index) {
+                  <span class="chip">{{ name }}</span>
+                }
+                @if (groupCell.more) {
+                  <span class="helper-text">+{{ groupCell.more }}</span>
+                }
+              </div>
+            } @else {
+              <span class="helper-text">—</span>
+            }
+          </td>
+          @if (tab === 'active') {
+            <td class="complianceWorkerProperties">
+              @if (row.properties.length) {
+                <span [matTooltip]="propertyNames(row.properties)">{{ towns(row.properties) }}</span>
+              } @else {
+                <span class="helper-text">—</span>
+              }
+            </td>
+            <td class="complianceWorkerFunctions" style="white-space: nowrap">
+              {{ functions(row).key | translate: functions(row).params }}
+            </td>
+            <td class="complianceWorkerLanguage">{{ languageName(row.languageCode) | translate }}</td>
+          }
+          <td class="complianceWorkerHired" style="white-space: nowrap">{{ hireMonth(row.hireDate) }}</td>
+          @if (tab === 'active') {
+            <td class="complianceWorkerPeriod" style="white-space: nowrap">{{ period(row.referencePeriodMonths) }}</td>
+          } @else {
+            <td class="complianceWorkerResignedAt" style="white-space: nowrap">
+              {{ day(row.resignedAt) }}@if (reasonLabel(row.resignReason); as reason) { · {{ reason | translate }}}
+              @if (row.resignReasonText) {
+                <div class="helper-text">{{ row.resignReasonText }}</div>
+              }
+            </td>
+          }
+          <td class="actions-cell">
+            <div [id]="'action-items-' + i">
+              <button mat-icon-button type="button" [id]="'actionMenu' + i" [matMenuTriggerFor]="rowMenu"
+                      [matTooltip]="'Actions' | translate" [attr.aria-label]="'Actions' | translate">
+                <mat-icon>more_vert</mat-icon>
+              </button>
+              <mat-menu #rowMenu="matMenu">
+                @if (tab === 'active') {
+                  <button mat-menu-item [id]="'complianceWorkerEdit-' + i" (click)="edit(row)">
+                    <mat-icon fontSet="material-symbols-outlined">edit_square</mat-icon>
+                    <span>{{ 'Compliance workers: Edit' | translate }}</span>
+                  </button>
+                  <button mat-menu-item [id]="'complianceWorkerResign-' + i" (click)="resign(row)">
+                    <mat-icon color="warn" fontSet="material-symbols-outlined">person_off</mat-icon>
+                    <span>{{ 'Compliance workers: Resign' | translate }}</span>
+                  </button>
+                } @else {
+                  <button mat-menu-item [id]="'complianceWorkerRehire-' + i" (click)="askRehire(row)">
+                    <mat-icon fontSet="material-symbols-outlined">undo</mat-icon>
+                    <span>{{ 'Compliance workers: Rehire' | translate }}</span>
+                  </button>
+                }
+              </mat-menu>
+            </div>
+          </td>
+        </tr>
+      } @empty {
+        @if (loaded) {
+          <tr>
+            <td [attr.colspan]="tab === 'active' ? 10 : 6" class="helper-text" id="complianceWorkersEmpty">
+              {{ 'Compliance workers: No workers match' | translate }}
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>
+</div>

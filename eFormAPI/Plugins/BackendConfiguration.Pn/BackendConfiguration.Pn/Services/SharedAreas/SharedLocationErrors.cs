@@ -18,4 +18,5 @@ public static class SharedLocationErrors
     public const string AreaClosed = "SharedLocationAreaClosed";
     public const string ParentClosed = "SharedLocationParentClosed";
     public const string NameTakenByClosed = "SharedLocationNameTakenByClosed";
+    public const string LiveChemicals = "SharedLocationLiveChemicals";
 }

@@ -228,26 +228,34 @@ public class ChemicalPrimitivesTests
     [TestCase(null)]
     [TestCase("")]
     [TestCase("garbage")]
-    [TestCase("v1:")]
-    [TestCase("v1:abc")]
-    [TestCase("v2:638000000000000000")]
-    [TestCase("v1:-5")]
+    [TestCase("v2:")]
+    [TestCase("v2:abc")]
+    [TestCase("v3:638000000000000000")]
+    [TestCase("v2:-5")]
     public void SyncToken_UnusableTokens_MeanFullLoad(string token)
     {
         Assert.That(ChemicalSyncToken.Parse(token, Now), Is.Null);
     }
 
     [Test]
+    public void SyncToken_V1FromBeforeR15_MeansFullLoad_EvenWhenItsTimeIsValid()
+    {
+        var token = "v1:" + (Now.Ticks - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.That(ChemicalSyncToken.Parse(token, Now), Is.Null, "v1 tokens predate the shared places");
+        Assert.That(ChemicalSyncToken.Create(Now), Does.StartWith("v2:"));
+    }
+
+    [Test]
     public void SyncToken_ExactlyNow_IsAccepted()
     {
-        var token = "v1:" + Now.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var token = "v2:" + Now.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Assert.That(ChemicalSyncToken.Parse(token, Now), Is.EqualTo(Now));
     }
 
     [Test]
     public void SyncToken_OneTickInTheFuture_MeansFullLoad()
     {
-        var token = "v1:" + (Now.Ticks + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var token = "v2:" + (Now.Ticks + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         Assert.That(ChemicalSyncToken.Parse(token, Now), Is.Null);
     }
 

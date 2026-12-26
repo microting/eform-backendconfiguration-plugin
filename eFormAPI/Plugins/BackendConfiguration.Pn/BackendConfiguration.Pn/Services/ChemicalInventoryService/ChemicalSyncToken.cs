@@ -24,14 +24,15 @@ using System;
 using System.Globalization;
 
 /// <summary>
-/// Opaque GetMyInventory token: "v1:" + UTC ticks of the query start minus
+/// Opaque GetMyInventory token: "v2:" + UTC ticks of the query start minus
 /// <see cref="Overlap"/>. The overlap resends rows committed while the
 /// previous sync ran; clients upsert idempotently, so a duplicate is harmless
 /// and a miss is impossible.
 /// </summary>
 public static class ChemicalSyncToken
 {
-    private const string Prefix = "v1:";
+    // v2 since R15: location ids are area ids now, so a "v1:" token gets a full load.
+    private const string Prefix = "v2:";
 
     public static readonly TimeSpan Overlap = TimeSpan.FromSeconds(5);
 

@@ -5,10 +5,18 @@ import {switchMap} from 'rxjs/operators';
 import {OperationDataResult} from 'src/app/common/models';
 import {ChemicalLocationModel} from '../../../../models';
 import {BackendConfigurationPnChemicalsService} from '../../../../services';
-import {ChemicalLocationRow, cancelChemicalDialog, closeWhenSaved, discardContext, validateLocationPhoto} from '../../helpers';
+import {
+  ChemicalLocationRow,
+  cancelChemicalDialog,
+  closeWhenSaved,
+  discardContext,
+  isSharedLocation,
+  sharedLocationModules,
+  validateLocationPhoto,
+} from '../../helpers';
 import {NgIf, AsyncPipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
-import {TranslatePipe} from '@ngx-translate/core';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {AuthImagePipe} from 'src/app/common/pipes';
 import {MatFormField, MatLabel} from '@angular/material/form-field';
 import {MatInput} from '@angular/material/input';
@@ -38,6 +46,11 @@ export class ChemicalLocationDialogComponent implements OnDestroy {
   private dialogRef = inject(MatDialogRef<ChemicalLocationDialogComponent, boolean>);
   private discardContext = discardContext(this.dialogRef);
   readonly data: ChemicalLocationDialogData = inject(MAT_DIALOG_DATA);
+  private translate = inject(TranslateService);
+
+  /** Another module also uses the place: its name is changed under "Compliance (ny)" › "Områder" (R15). */
+  readonly nameLocked = !!this.data.row && isSharedLocation(this.data.row.location);
+  readonly sharedModules = this.nameLocked ? sharedLocationModules(this.data.row.location, this.translate) : '';
 
   /** The saved name and description: what Cancel compares with. */
   private savedName = this.data.row?.location.name ?? '';

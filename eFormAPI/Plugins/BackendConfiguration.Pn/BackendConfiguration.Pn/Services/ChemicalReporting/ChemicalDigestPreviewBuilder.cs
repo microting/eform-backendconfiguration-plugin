@@ -80,12 +80,11 @@ public class ChemicalDigestPreviewBuilder(
         // The preview stands for the next digest, which Plan D evaluates on the slot's Monday, not today.
         var slotDate = NextSlotDate(utcNow);
 
-        var locations = await dbContext.ChemicalLocations.AsNoTracking()
-            .Where(l => l.PropertyId == propertyId)
-            .ToDictionaryAsync(l => l.Id, l => l.Name).ConfigureAwait(false);
-        var locationIds = locations.Keys.ToArray();
+        // Placements are read by their area (any state), shown with its path.
+        var paths = await ChemicalPlaces.PathsAsync(dbContext, [propertyId]).ConfigureAwait(false);
+        var locationIds = paths.Keys.ToArray();
         var open = await dbContext.ChemicalPlacements.AsNoTracking()
-            .Where(p => locationIds.Contains(p.LocationId) && p.WorkflowState != Removed && p.RemovedAt == null)
+            .Where(p => locationIds.Contains(p.PropertyLocationId) && p.WorkflowState != Removed && p.RemovedAt == null)
             .ToListAsync().ConfigureAwait(false);
         var since = NewRegistrationsSince(utcNow);
         var recent = open.Where(p => p.MovedFromPlacementId == null && p.RegisteredAt >= since && p.RegisteredAt <= utcNow).ToList();
@@ -112,14 +111,14 @@ public class ChemicalDigestPreviewBuilder(
                     continue;
                 }
 
-                var item = Item(placement, entry, locations) with { DeadlineKind = kind, Deadline = deadline, Threshold = threshold };
+                var item = Item(placement, entry, paths) with { DeadlineKind = kind, Deadline = deadline, Threshold = threshold };
                 var target = threshold == ChemicalAlertThresholdEnum.Passed ? passed : upcoming;
                 target.Add(item);
             }
 
             if (ChemicalAlertRules.IsActionStatus(entry.Status))
             {
-                statuses.Add(Item(placement, entry, locations));
+                statuses.Add(Item(placement, entry, paths));
             }
         }
 
@@ -128,7 +127,7 @@ public class ChemicalDigestPreviewBuilder(
         {
             if (entries.TryGetValue(placement.ChemicalId, out var entry))
             {
-                fresh.Add(Item(placement, entry, locations) with
+                fresh.Add(Item(placement, entry, paths) with
                 {
                     RegisteredByName = userNames.TryGetValue(placement.RegisteredByUserId, out var name) ? name : string.Empty,
                     RegisteredAt = DateTime.SpecifyKind(placement.RegisteredAt, DateTimeKind.Utc),
@@ -164,9 +163,9 @@ public class ChemicalDigestPreviewBuilder(
     private static ChemicalDigestItemModel Item(
         ChemicalPlacement placement,
         ChemicalRegisterEntryModel entry,
-        IReadOnlyDictionary<int, string> locations) =>
+        IReadOnlyDictionary<int, string> paths) =>
         new(placement.Id, placement.ChemicalId, entry.Name, entry.RegistrationNo,
-            locations.TryGetValue(placement.LocationId, out var location) ? location : string.Empty,
+            paths.TryGetValue(placement.PropertyLocationId, out var path) ? path : string.Empty,
             placement.PlacementNote ?? string.Empty,
             null, null, null, entry.Status, entry.StatusText, string.Empty, null);
 }

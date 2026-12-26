@@ -12,7 +12,7 @@ public class ChemicalRegisterPdfNameTests
 {
     private static ChemicalInventoryService CreateSut() => new(
         null!, Substitute.For<IChemicalPermissionService>(), Substitute.For<IChemicalRegisterReader>(), null!, null!,
-        Substitute.For<IChemicalBaseClient>(), TimeProvider.System);
+        Substitute.For<IChemicalBaseClient>(), TimeProvider.System, null!);
 
     private static readonly ChemicalCaller Caller = ChemicalCaller.App(3, 42);
 

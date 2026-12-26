@@ -61,7 +61,7 @@ public partial class ChemicalInventoryService
 
             var placement = new ChemicalPlacement
             {
-                LocationId = location.Id,
+                PropertyLocationId = location.Id,
                 ChemicalId = product.ChemicalId,
                 ProductId = product.ProductId,
                 PlacementNote = note,
@@ -96,7 +96,7 @@ public partial class ChemicalInventoryService
                 throw new ArgumentException("A placement can only move to a location on the same property.");
             }
 
-            if (target.Id == source.LocationId)
+            if (target.Id == source.PropertyLocationId)
             {
                 throw new ArgumentException("The placement is already at that location.");
             }
@@ -127,7 +127,7 @@ public partial class ChemicalInventoryService
 
             var created = new ChemicalPlacement
             {
-                LocationId = target.Id,
+                PropertyLocationId = target.Id,
                 ChemicalId = source.ChemicalId,
                 ProductId = source.ProductId,
                 PlacementNote = note,
@@ -286,7 +286,7 @@ public partial class ChemicalInventoryService
         var ids = placementIds.Distinct().ToArray();
         var rows = await (
                 from placement in dbContext.ChemicalPlacements.AsNoTracking()
-                join location in dbContext.ChemicalLocations.AsNoTracking() on placement.LocationId equals location.Id
+                join location in dbContext.PropertyLocations.AsNoTracking() on placement.PropertyLocationId equals location.Id
                 where ids.Contains(placement.Id)
                 orderby placement.Id
                 select new { Placement = placement, location.PropertyId })
@@ -313,7 +313,7 @@ public partial class ChemicalInventoryService
             var p = r.Placement;
             var last = entriesByPlacement[p.Id].LastOrDefault();
             return new ChemicalPlacementModel(
-                p.Id, p.LocationId, r.PropertyId, p.ChemicalId, p.ProductId, p.PlacementNote ?? string.Empty,
+                p.Id, p.PropertyLocationId, r.PropertyId, p.ChemicalId, p.ProductId, p.PlacementNote ?? string.Empty,
                 p.RegisteredByUserId, userNames.GetValueOrDefault(p.RegisteredByUserId, string.Empty), Utc(p.RegisteredAt),
                 p.RemovedByUserId,
                 p.RemovedByUserId is { } removedBy ? userNames.GetValueOrDefault(removedBy, string.Empty) : string.Empty,
@@ -439,7 +439,7 @@ public partial class ChemicalInventoryService
     {
         var row = await (
                       from placement in dbContext.ChemicalPlacements
-                      join location in dbContext.ChemicalLocations on placement.LocationId equals location.Id
+                      join location in dbContext.PropertyLocations on placement.PropertyLocationId equals location.Id
                       where placement.Id == placementId && placement.WorkflowState != Removed
                       select new { Placement = placement, location.PropertyId })
                   .FirstOrDefaultAsync().ConfigureAwait(false)
