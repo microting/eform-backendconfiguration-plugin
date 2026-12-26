@@ -9,12 +9,11 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {
-  Observable, Subject, Subscription, catchError, debounceTime, forkJoin, map, of, switchMap,
+  Observable, Subject, Subscription, catchError, debounceTime, forkJoin, map, of, switchMap, tap,
 } from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
 import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
-import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
 import {
   WorkerListRow,
   WorkerRoleModel,
@@ -28,8 +27,11 @@ import {
   resignReasonLabel,
   workerFullName,
 } from '../../models/compliance-workers.models';
+import {MiljoeteamStatusModel} from '../../models/compliance-worker-groups.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
+import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
+import {ComplianceMiljoeteamBannerComponent} from '../miljoeteam-banner/miljoeteam-banner.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceWorkerResignDialogComponent, WorkerResignDialogData} from './resign-dialog/resign-dialog.component';
 import {ComplianceWorkerPhotoComponent} from './worker-photo/worker-photo.component';
@@ -62,14 +64,14 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
   selector: 'app-compliance-workers-page',
   imports: [
     FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
-    ComplianceModuleTabsComponent, ComplianceWorkerPhotoComponent,
+    ComplianceModuleTabsComponent, ComplianceWorkerPhotoComponent, ComplianceMiljoeteamBannerComponent,
   ],
   templateUrl: './workers-page.component.html',
 })
 export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceWorkersService);
   private propertiesService = inject(BackendConfigurationPnPropertiesService);
-  private tagsService = inject(BackendConfigurationPnWorkerTagsService);
+  private groupsService = inject(ComplianceWorkerGroupsService);
   private appSettings = inject(AppSettingsStateService);
   private dialog = inject(MatDialog);
   private router = inject(Router);
@@ -103,6 +105,10 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   /** The row whose "Genansæt" waits for confirmation. */
   rehiring: WorkerListRow | null = null;
   error: string | null = null;
+  /** The Miljøteam rule for the banner (R11); null until the ensure has answered, or when it failed. */
+  miljoeteam: MiljoeteamStatusModel | null = null;
+  /** The success text of the last "Tildel Miljøteam". */
+  message: string | null = null;
 
   /** The search the last list call was sent with: the debounced search reloads only when it differs. */
   private loadedSearch = '';
@@ -160,6 +166,7 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
     }
     this.tab = tab;
     this.rehiring = null;
+    this.message = null;
     this.reloads.next();
   }
 
@@ -199,18 +206,20 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   }
 
   resign(row: WorkerListRow): void {
+    this.message = null;
     const data: WorkerResignDialogData = {row};
     this.dialog.open<ComplianceWorkerResignDialogComponent, WorkerResignDialogData, boolean>(
       ComplianceWorkerResignDialogComponent, {data, minWidth: 480, maxWidth: '95vw'})
       .afterClosed().subscribe(resigned => {
         if (resigned) {
-          this.reloads.next();
+          this.changed();
         }
       });
   }
 
   askRehire(row: WorkerListRow): void {
     this.error = null;
+    this.message = null;
     this.rehiring = row;
   }
 
@@ -221,12 +230,35 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.service.rehire(row.siteId).pipe(requireSuccess()).subscribe({
-      next: () => this.reloads.next(),
+      next: () => this.changed(),
       error: e => (this.error = complianceErrorText(e)),
     });
   }
 
+  /** "Tildel Miljøteam" saved: its text, the list and the rule again. */
+  onMiljoeteamAssigned(text: string): void {
+    this.message = text;
+    this.changed();
+  }
+
+  /** A save that can change groups or property access: the list and the Miljøteam rule again. */
+  private changed(): void {
+    this.reloads.next();
+    this.ensureMiljoeteam().subscribe();
+  }
+
+  /** Miljøteam on first use (M9), and the banner's coverage. A failure leaves the banner hidden. */
+  private ensureMiljoeteam(): Observable<MiljoeteamStatusModel | null> {
+    return this.groupsService.ensureMiljoeteam().pipe(
+      requireSuccess(),
+      map(r => r.model ?? null),
+      catchError(() => of(null)),
+      tap(status => (this.miljoeteam = status)),
+    );
+  }
+
   private openWorkerDialog(row: WorkerListRow | null): void {
+    this.message = null;
     const data: WorkerDialogData = {
       row, roles: this.roles, tags: this.tags, properties: this.properties, languages: this.languages,
     };
@@ -236,8 +268,11 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
         if (!result) {
           return;
         }
-        // A photo is saved at once (N7), so even a cancelled Redigér may have changed the list.
-        if ('saved' in result || result.photoChanged) {
+        if ('saved' in result) {
+          // A save can change groups or property access: the Miljøteam rule too.
+          this.changed();
+        } else if (result.photoChanged) {
+          // A photo is saved at once (N7), so even a cancelled Redigér may have changed the list.
           this.reloads.next();
         }
         if (result.resign && row) {
@@ -251,9 +286,12 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
     // requireSuccess turns a refusal and the interceptor's empty completion into an error, so forkJoin always emits.
     const safe = <R extends {success?: boolean; model?: unknown}, T>(source: Observable<R>, pick: (result: R) => T[])
       : Observable<T[]> => source.pipe(requireSuccess(), map(pick), catchError(() => of([] as T[])));
+    // The Gruppe picker and filter list the groups of Grupper (R11), after the ensure so Miljøteam is among them.
+    const groups = this.ensureMiljoeteam().pipe(switchMap(() => safe(this.groupsService.list(),
+      r => (r.model?.groups ?? []).map(g => ({id: g.tagId, name: g.name}) as CommonDictionaryModel))));
     forkJoin([
       safe(this.service.roles(), r => [...(r.model ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)),
-      safe(this.tagsService.getWorkerTags(), r => r.model ?? []),
+      groups,
       safe(this.propertiesService.getAllPropertiesDictionary(), r => r.model ?? []),
       safe(this.appSettings.getLanguages(), r => (r.model?.languages ?? []).filter(l => l.isActive)
         .map(l => ({languageCode: l.languageCode, name: l.name}))),

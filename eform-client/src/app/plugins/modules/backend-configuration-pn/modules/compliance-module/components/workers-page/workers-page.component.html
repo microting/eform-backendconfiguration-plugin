@@ -75,6 +75,14 @@
   <div class="alert alert--error mb-3" role="alert" id="complianceWorkersError">{{ error | translate }}</div>
 }
 
+@if (message) {
+  <div class="alert alert--success mb-3" role="status" id="complianceWorkersMessage">{{ message }}</div>
+}
+
+@if (tab === 'active') {
+  <app-compliance-miljoeteam-banner [status]="miljoeteam" (assigned)="onMiljoeteamAssigned($event)"></app-compliance-miljoeteam-banner>
+}
+
 @if (rehiring) {
   <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert" id="complianceWorkersRehireConfirm">
     <span>{{ 'Compliance workers: Rehire {{name}}?' | translate: {name: fullName(rehiring)} }}</span>

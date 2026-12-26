@@ -1,8 +1,8 @@
 import { test, expect, Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk, loginAs } from '../archive-api-helpers';
 import { dialogReady } from '../dialog-helpers';
-import { UI_TIMEOUT } from '../wait-helpers';
-import { expectNotFound, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
+import { SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
+import { expectNotFound, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { expectRouteRefused } from './compliance-ejendomme.helpers';
 import {
   ENSURE_API,
@@ -21,7 +21,7 @@ import {
   selectGroup,
   workerTagIds,
 } from './compliance-grupper.helpers';
-import { DEFAULT_ROLE_KEY, createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
+import { DEFAULT_ROLE_KEY, createWorkerViaApi, openWorkersPage, workerRoles } from './compliance-medarbejdere.helpers';
 
 /**
  * Roadmap step R11 (phase 8b): "Grupper" of Compliance (ny), end to end (shard zp).
@@ -49,6 +49,7 @@ const GROUP = { name: 'R11 Fodergruppe', description: 'Fodring, silo og vand' };
 
 let token = '';
 let siteId = 0;
+let propertyId = 0;
 let groupId = 0;
 
 async function signIn(page: Page): Promise<void> {
@@ -68,7 +69,7 @@ test.describe('Grupper (Compliance (ny)), switched on', () => {
     test.setTimeout(BUDGET.SETUP);
     token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createGroupsPropertyViaApi(request, token, PROPERTY_NAME, '54311');
+    propertyId = await createGroupsPropertyViaApi(request, token, PROPERTY_NAME, '54311');
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     siteId = await createWorkerViaApi(request, token, {
@@ -193,6 +194,42 @@ test.describe('Grupper (Compliance (ny)), switched on', () => {
       expect(names.filter(n => n === name), `one ${name}`).toHaveLength(1);
     }
     expect(groups.map(g => g.tagId), 'nothing is deleted').toEqual(expect.arrayContaining(existing.map(g => g.tagId)));
+  });
+
+  test('Medarbejdere shows the Miljøteam rule; Tildel gives the worker Miljøteam and the property leaves it', async ({ page }) => {
+    await openWorkersPage(page);
+    const banner = page.locator('#complianceMiljoeteamBanner');
+    const row = page.locator(`#complianceMiljoeteamWithout-${propertyId}`);
+    await expect(banner, 'the property without Miljøteam is listed').toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(row).toContainText(PROPERTY_NAME, { timeout: UI_TIMEOUT });
+
+    await row.locator(`#complianceMiljoeteamAssign-${propertyId}`).click({ timeout: UI_TIMEOUT });
+    await dialogReady(page, page.locator('#complianceMiljoeteamAssignSave'));
+    await expect(page.locator('#complianceMiljoeteamAssignTitle')).toHaveText(`Tildel Miljøteam på ${PROPERTY_NAME}`, {
+      timeout: UI_TIMEOUT,
+    });
+    // The worker has access to the property, so they are in the first section.
+    await page.locator(`#complianceMiljoeteamAssignWithAccess #complianceMiljoeteamAssignWorker-${siteId}`)
+      .check({ timeout: UI_TIMEOUT });
+
+    // The assign saves through the SDK; then the page reads its list and the rule again.
+    const assigned = waitForApiResponse(page, 'POST worker-groups/miljoeteam/assign',
+      r => isApi(r, 'POST', `${GROUPS_API}/miljoeteam/assign`), SLOW_API_TIMEOUT);
+    const ensured = waitForApiResponse(page, 'POST worker-groups/miljoeteam/ensure after Tildel',
+      r => isApi(r, 'POST', ENSURE_API), SLOW_API_TIMEOUT);
+    ignoreUnhandledRejections(assigned, ensured);
+    await page.locator('#complianceMiljoeteamAssignSave').click({ timeout: UI_TIMEOUT });
+    const body = await okBody(await assigned, 'assigning Miljøteam');
+    expect(body.model?.names, 'the answer names the worker').toEqual(['Signe Grubbe']);
+    const status = (await okBody(await ensured, 'the rule after Tildel')).model;
+    expect(status.without.map((p: any) => p.id), 'the property is covered').not.toContain(propertyId);
+
+    await expect(page.locator('mat-dialog-container'), 'the dialog closes').toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkersMessage'))
+      .toHaveText(`Signe Grubbe er nu i Miljøteam på ${PROPERTY_NAME}.`, { timeout: UI_TIMEOUT });
+    await expect(row, 'the property leaves the banner').toHaveCount(0, { timeout: UI_TIMEOUT });
+    const miljoeteamId = (await groupsViaApi(page.request, token)).find(g => g.kind === 'miljoeteam')?.tagId;
+    expect(await workerTagIds(page.request, token, siteId), 'the worker carries Miljøteam').toContain(miljoeteamId);
   });
 });
 
