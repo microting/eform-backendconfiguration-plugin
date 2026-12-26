@@ -89,6 +89,8 @@ export class ComplianceWorkerDialogComponent {
   photoKey = this.row?.photoKey ?? null;
   photoBusy = false;
   private photoChanged = false;
+  /** The crop and scale before upload; a spec swaps it, since jsdom cannot decode images. */
+  scalePhoto: (file: Blob) => Promise<Blob> = squareJpeg;
 
   /** Redigér of a worker made before the view: no "Ansættelsesdato" yet. */
   get hireDateMissing(): boolean {
@@ -155,7 +157,7 @@ export class ComplianceWorkerDialogComponent {
     const siteId = this.row.siteId;
     this.photoBusy = true;
     this.error = null;
-    from(squareJpeg(file).catch(() => {
+    from(this.scalePhoto(file).catch(() => {
       throw PHOTO_UNREADABLE;
     })).pipe(
       switchMap(jpeg => this.service.uploadPhoto(siteId, new File([jpeg], 'photo.jpg', {type: 'image/jpeg'}))),

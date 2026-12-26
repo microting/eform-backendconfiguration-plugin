@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {Mock} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
@@ -8,10 +9,7 @@ import {da} from '../../../../../i18n/da';
 import {detectChanges} from '../../../../../testing/detect-changes';
 import {WorkerListRow} from '../../../models/compliance-workers.models';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
-import {squareJpeg} from '../worker-photo/worker-photo-image';
 import {ComplianceWorkerDialogComponent, WorkerDialogData} from './worker-dialog.component';
-
-vi.mock('../worker-photo/worker-photo-image', () => ({squareJpeg: vi.fn()}));
 
 /** Redigér's photo box (N7): "Vælg fil" and "Fjern billede" take effect at once, and the dialog says so on close. */
 describe('ComplianceWorkerDialogComponent photo', () => {
@@ -20,6 +18,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
   let fixture: ComponentFixture<ComplianceWorkerDialogComponent>;
   let dialogRef: {close: ReturnType<typeof vi.fn>};
   let service: Record<string, ReturnType<typeof vi.fn>>;
+  let scale: Mock<(file: Blob) => Promise<Blob>>;
 
   function row(extra: Partial<WorkerListRow> = {}): WorkerListRow {
     return {
@@ -45,6 +44,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
     translate.setTranslation('da', da);
     translate.use('da');
     fixture = TestBed.createComponent(ComplianceWorkerDialogComponent);
+    fixture.componentInstance.scalePhoto = scale;
     await settle();
   }
 
@@ -73,7 +73,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
       removePhoto: vi.fn(() => of({success: true, message: ''})),
       photo: vi.fn(() => of(jpeg)),
     };
-    vi.mocked(squareJpeg).mockResolvedValue(jpeg);
+    scale = vi.fn<(file: Blob) => Promise<Blob>>().mockResolvedValue(jpeg);
   });
 
   afterEach(() => {
@@ -102,7 +102,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
 
     await choose(chosen);
 
-    expect(squareJpeg).toHaveBeenCalledWith(chosen);
+    expect(scale).toHaveBeenCalledWith(chosen);
     const [siteId, sent] = service.uploadPhoto.mock.calls[0] as [number, File];
     expect(siteId).toBe(42);
     expect(sent.type).toBe('image/jpeg');
@@ -115,7 +115,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
 
   it('a file the browser cannot read is not sent', async () => {
     await render(row());
-    vi.mocked(squareJpeg).mockRejectedValue(new Error('decode'));
+    scale.mockRejectedValue(new Error('decode'));
 
     await choose(new File(['?'], 'x.heic', {type: 'image/heic'}));
 

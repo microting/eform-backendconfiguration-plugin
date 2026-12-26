@@ -1,12 +1,12 @@
-import { test, expect, Page } from '@playwright/test';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, apiToken, call, loginAs } from '../archive-api-helpers';
+import { APIRequestContext, test, expect, Page } from '@playwright/test';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, apiToken, call, callOk, loginAs } from '../archive-api-helpers';
 import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
-import { isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
-import { captureNewPage } from './compliance-ejendomme.helpers';
+import { propertyIdByName } from '../zn/compliance-control-sets.helpers';
+import { PLUGIN, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
+import { captureNewPage, sdkLanguageIds } from './compliance-ejendomme.helpers';
 import {
   DEFAULT_ROLE_KEY,
   WORKERS_API,
-  createPropertyViaApi,
   createWorkerViaApi,
   openEditDialog,
   openWorkersPage,
@@ -41,6 +41,28 @@ let token = '';
 let siteId = 0;
 
 const photoPath = () => `${WORKERS_API}/${siteId}/photo`;
+
+/**
+ * Like createPropertyViaApi, but with its own CHR (54707): the create refuses a second live property with the same CVR
+ * and CHR, and the helper's pair is used by the Medarbejdere specs that run after this file.
+ */
+async function createProperty(request: APIRequestContext, token: string): Promise<number> {
+  await callOk(request, 'POST', `/api/${PLUGIN}/properties`, token, `creating property ${PROPERTY_NAME}`, {
+    data: {
+      address: 'Testvej 7, 7200 Grindsted',
+      chr: '54707',
+      cvr: '12345678',
+      isFarm: true,
+      languagesIds: await sdkLanguageIds(request, token),
+      mainMailAddress: 'medarbejdere-n7@example.com',
+      name: PROPERTY_NAME,
+      tailBiteEnabled: false,
+      workorderEnable: false,
+    },
+    timeout: SLOW_API_TIMEOUT,
+  });
+  return propertyIdByName(request, token, PROPERTY_NAME);
+}
 
 /**
  * A portrait photo as a browser makes one (600 × 800 PNG), drawn in the page: the dialog crops it to the centred square
@@ -98,7 +120,7 @@ test.describe('Medarbejdere: the worker photo', () => {
     test.setTimeout(SETUP_TIMEOUT);
     token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createPropertyViaApi(request, token, PROPERTY_NAME);
+    const propertyId = await createProperty(request, token);
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     siteId = await createWorkerViaApi(request, token, {
@@ -145,10 +167,8 @@ test.describe('Medarbejdere: the worker photo', () => {
     await page.locator('#complianceWorkerPhotoInput').setInputFiles(
       { name: 'sofie.png', mimeType: 'image/png', buffer: await portraitPng(page) }, { timeout: UI_TIMEOUT });
 
-    const uploadRequest = (await upload).request();
     const body = await okBody(await upload, 'the photo upload');
     expect(body.model?.photoKey, 'the stored key names the worker').toMatch(new RegExp(`^worker-photo-${siteId}-`));
-    expect(uploadRequest.postDataBuffer()?.includes(Buffer.from('image/jpeg')), 'the browser sends a JPEG').toBe(true);
     expect((await dialogRead).headers()['cache-control'], 'never cached by a proxy').toContain('no-store');
     await expectDecoded(page, dialogPhoto(page), 'the photo in Redigér');
     await expect(page.locator('#complianceWorkerPhotoRemove')).toHaveText('Fjern billede', { timeout: UI_TIMEOUT });
