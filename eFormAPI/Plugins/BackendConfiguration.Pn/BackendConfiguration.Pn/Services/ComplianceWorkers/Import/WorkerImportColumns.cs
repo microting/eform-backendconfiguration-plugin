@@ -81,6 +81,9 @@ internal static class WorkerImportErrors
 
     /// <summary>A note after a failed row whose worker Opret kept (R9).</summary>
     public const string Partial = "ComplianceWorkerImportPartial";
+
+    /// <summary>The worker was created, but switching time registration on failed. Nothing is rolled back.</summary>
+    public const string TimeRegistrationNotSaved = "ComplianceWorkerImportTimeRegistrationNotSaved";
 }
 
 /// <summary>
@@ -98,7 +101,6 @@ internal static class WorkerImportIssueCodes
     public const string PropertyNotFound = "PropertyNotFound";
     public const string PropertyAmbiguous = "PropertyAmbiguous";
     public const string TimeRegistrationInvalid = "TimeRegistrationInvalid";
-    public const string TimeRegistrationNotSet = "TimeRegistrationNotSet";
     public const string ReferencePeriodInvalid = "ReferencePeriodInvalid";
     public const string PhoneTwiceInFile = "PhoneTwiceInFile";
     public const string Exists = "Exists";

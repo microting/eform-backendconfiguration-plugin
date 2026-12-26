@@ -5,8 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Xml;
 using ComplianceTemplates;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -28,6 +30,16 @@ internal static class WorkerImportParser
     public const int MaxRows = 200;
     public const long MaxBytes = 2 * 1024 * 1024;
 
+    /// <summary>The XLSX file unzipped, all parts together: a 2 MB upload must not grow into gigabytes.</summary>
+    internal const long MaxUncompressedBytes = 50L * 1024 * 1024;
+
+    /// <summary>One XML part (sheet, shared strings) at most this many characters.</summary>
+    internal const long MaxCharactersInPart = 20_000_000;
+
+    /// <summary>Excel's own limits: 1,048,576 rows and 16,384 columns (index 16,383).</summary>
+    internal const int MaxRowNumber = 1_048_576;
+    internal const int MaxColumnIndex = 16_383;
+
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static List<WorkerImportFileRow> Parse(string? fileName, byte[] content)
@@ -47,19 +59,69 @@ internal static class WorkerImportParser
         return Rows(table);
     }
 
-    /// <summary>Row 1 is the header; empty rows are skipped; the required columns must be there.</summary>
-    private static List<WorkerImportFileRow> Rows(List<List<Cell>> table)
+    /// <summary>
+    /// The file as read: rows by their spreadsheet row number, cells by column index. Gaps are not padded, so a far row
+    /// number or column reference costs nothing. Rows after the header with text in a column the import reads are
+    /// counted while reading, and reading stops with TooManyRows once there are more than <see cref="MaxRows"/>.
+    /// </summary>
+    private sealed class Table
     {
-        if (table.Count == 0)
+        public SortedDictionary<int, Dictionary<int, Cell>> Rows { get; } = new();
+        private int dataRows;
+
+        /// <summary>The columns of row 1 the import reads; null until row 1 is read (then any column counts).</summary>
+        private HashSet<int>? known;
+
+        /// <summary>A row after the header with no text where it would be read is not kept (it would be skipped).</summary>
+        public void Add(int rowNumber, Dictionary<int, Cell> cells)
+        {
+            if (rowNumber < 1 || rowNumber > MaxRowNumber)
+            {
+                throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
+            }
+
+            if (rowNumber == 1)
+            {
+                known = cells.Where(x => WorkerImportColumns.FromHeader(x.Value.Text) != null).Select(x => x.Key)
+                    .ToHashSet();
+            }
+            else if (!cells.Any(x => (known == null || known.Contains(x.Key))
+                                     && !string.IsNullOrWhiteSpace(x.Value.Text)))
+            {
+                return;
+            }
+
+            if (Rows.TryGetValue(rowNumber, out var existing))
+            {
+                foreach (var (column, cell) in cells)
+                {
+                    existing[column] = cell;
+                }
+            }
+            else
+            {
+                Rows[rowNumber] = cells;
+                if (rowNumber > 1 && ++dataRows > MaxRows)
+                {
+                    throw ComplianceRequestException.BadRequest(WorkerImportErrors.TooManyRows);
+                }
+            }
+        }
+    }
+
+    /// <summary>Row 1 is the header; empty rows are skipped; the required columns must be there.</summary>
+    private static List<WorkerImportFileRow> Rows(Table table)
+    {
+        if (table.Rows.Count == 0)
         {
             throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
         }
 
         var columns = new Dictionary<int, WorkerImportColumn>();
-        var header = table[0];
-        for (var i = 0; i < header.Count; i++)
+        var header = table.Rows.GetValueOrDefault(1) ?? [];
+        foreach (var (i, cell) in header.OrderBy(x => x.Key))
         {
-            if (WorkerImportColumns.FromHeader(header[i].Text) is { } column && !columns.ContainsValue(column))
+            if (WorkerImportColumns.FromHeader(cell.Text) is { } column && !columns.ContainsValue(column))
             {
                 columns[i] = column;
             }
@@ -72,17 +134,16 @@ internal static class WorkerImportParser
         }
 
         var rows = new List<WorkerImportFileRow>();
-        for (var r = 1; r < table.Count; r++)
+        foreach (var (rowNumber, fileCells) in table.Rows.Where(x => x.Key > 1))
         {
             var cells = new Dictionary<WorkerImportColumn, string>();
             foreach (var (index, column) in columns)
             {
-                if (index >= table[r].Count)
+                if (!fileCells.TryGetValue(index, out var cell))
                 {
                     continue;
                 }
 
-                var cell = table[r][index];
                 cells[column] = column == WorkerImportColumn.HireDate && cell.DateSerial is { } serial
                     ? DateText(serial)
                     : cell.Text.Trim();
@@ -93,12 +154,7 @@ internal static class WorkerImportParser
                 continue;
             }
 
-            if (rows.Count == MaxRows)
-            {
-                throw ComplianceRequestException.BadRequest(WorkerImportErrors.TooManyRows);
-            }
-
-            rows.Add(new WorkerImportFileRow(r + 1, cells));
+            rows.Add(new WorkerImportFileRow(rowNumber, cells));
         }
 
         return rows;
@@ -120,7 +176,7 @@ internal static class WorkerImportParser
     /// <summary>A cell's text, and for a number cell its value (a date cell in Excel is a number).</summary>
     private sealed record Cell(string Text, double? DateSerial = null);
 
-    private static List<List<Cell>> ReadCsv(byte[] content)
+    private static Table ReadCsv(byte[] content)
     {
         string text;
         try
@@ -138,8 +194,9 @@ internal static class WorkerImportParser
         }
 
         var separator = Separator(text);
-        var rows = new List<List<Cell>>();
-        var row = new List<Cell>();
+        var rows = new Table();
+        var line = 0;
+        var row = new Dictionary<int, Cell>();
         var field = new StringBuilder();
         var quoted = false;
         for (var i = 0; i < text.Length; i++)
@@ -167,7 +224,12 @@ internal static class WorkerImportParser
             }
             else if (c == separator)
             {
-                row.Add(new Cell(field.ToString()));
+                if (row.Count > MaxColumnIndex)
+                {
+                    throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
+                }
+
+                row[row.Count] = new Cell(field.ToString());
                 field.Clear();
             }
             else if (c is '\r' or '\n')
@@ -177,9 +239,9 @@ internal static class WorkerImportParser
                     i++;
                 }
 
-                row.Add(new Cell(field.ToString()));
+                row[row.Count] = new Cell(field.ToString());
                 field.Clear();
-                rows.Add(row);
+                rows.Add(++line, row);
                 row = [];
             }
             else
@@ -190,8 +252,8 @@ internal static class WorkerImportParser
 
         if (field.Length > 0 || row.Count > 0)
         {
-            row.Add(new Cell(field.ToString()));
-            rows.Add(row);
+            row[row.Count] = new Cell(field.ToString());
+            rows.Add(++line, row);
         }
 
         return rows;
@@ -225,50 +287,82 @@ internal static class WorkerImportParser
         return commas > semicolons ? ',' : ';';
     }
 
-    private static List<List<Cell>> ReadXlsx(byte[] content)
+    private static Table ReadXlsx(byte[] content)
     {
         try
         {
+            ThrowIfUnzipsTooLarge(content);
             using var stream = new MemoryStream(content);
-            using var document = SpreadsheetDocument.Open(stream, false);
+            using var document = SpreadsheetDocument.Open(stream, false,
+                new OpenSettings { MaxCharactersInPart = MaxCharactersInPart });
             var workbook = document.WorkbookPart ?? throw new InvalidDataException();
             var sheet = workbook.Workbook?.Sheets?.Elements<Sheet>().FirstOrDefault() ?? throw new InvalidDataException();
             var worksheet = (WorksheetPart)workbook.GetPartById(sheet.Id?.Value ?? throw new InvalidDataException());
             var shared = workbook.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>()
                 .Select(x => x.InnerText).ToList() ?? [];
-            var rows = new List<List<Cell>>();
-            var rowIndex = 0;
-            foreach (var row in (worksheet.Worksheet ?? throw new InvalidDataException()).Descendants<Row>())
+            var rows = new Table();
+            var previous = 0;
+            // Streamed: reading stops at the first refusal (a far row, too many rows) without loading the sheet.
+            using var reader = new OpenXmlPartReader(worksheet,
+                new OpenXmlPartReaderOptions { MaxCharactersInPart = MaxCharactersInPart });
+            while (reader.Read())
             {
-                // Rows the sheet leaves out are empty rows: keep the spreadsheet's row numbers.
-                var index = (int)(row.RowIndex?.Value ?? (uint)(rowIndex + 1));
-                while (rows.Count < index - 1)
+                if (reader.ElementType != typeof(Row) || !reader.IsStartElement)
                 {
-                    rows.Add([]);
+                    continue;
                 }
 
-                rowIndex = index;
-                var cells = new List<Cell>();
+                var row = (Row)reader.LoadCurrentElement()!;
+                var rowNumber = previous + 1;
+                if (row.RowIndex?.Value is { } index)
+                {
+                    // Compared as uint, before the cast: a RowIndex past int.MaxValue must not wrap.
+                    if (index > MaxRowNumber)
+                    {
+                        throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
+                    }
+
+                    rowNumber = (int)index;
+                }
+
+                previous = rowNumber;
+                var cells = new Dictionary<int, Cell>();
                 foreach (var cell in row.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>())
                 {
                     var column = cell.CellReference?.Value is { } reference ? ColumnIndex(reference) : cells.Count;
-                    while (cells.Count < column)
+                    if (column > MaxColumnIndex)
                     {
-                        cells.Add(new Cell(""));
+                        throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
                     }
 
-                    cells.Add(ReadCell(cell, shared));
+                    cells[column] = ReadCell(cell, shared);
                 }
 
-                rows.Add(cells);
+                rows.Add(rowNumber, cells);
             }
 
             return rows;
         }
         catch (Exception e) when (e is OpenXmlPackageException or InvalidDataException or FileFormatException
-                                      or InvalidOperationException or ArgumentException or KeyNotFoundException)
+                                      or InvalidOperationException or ArgumentException or KeyNotFoundException
+                                      or XmlException or IOException)
         {
             throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
+        }
+    }
+
+    /// <summary>The ZIP's declared sizes, before anything is unzipped; a part over its size is caught while reading.</summary>
+    private static void ThrowIfUnzipsTooLarge(byte[] content)
+    {
+        using var zip = new ZipArchive(new MemoryStream(content), ZipArchiveMode.Read);
+        long total = 0;
+        foreach (var entry in zip.Entries)
+        {
+            total += entry.Length;
+            if (total > MaxUncompressedBytes)
+            {
+                throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileTooLarge);
+            }
         }
     }
 
@@ -299,13 +393,17 @@ internal static class WorkerImportParser
             : new Cell(value);
     }
 
-    /// <summary>"C7" → 2.</summary>
+    /// <summary>"C7" → 2. A column past Excel's last (XFD, index 16,383) makes the file unreadable.</summary>
     private static int ColumnIndex(string reference)
     {
         var index = 0;
         foreach (var c in reference.TakeWhile(char.IsAsciiLetter))
         {
             index = index * 26 + (char.ToUpperInvariant(c) - 'A' + 1);
+            if (index - 1 > MaxColumnIndex)
+            {
+                throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
+            }
         }
 
         return Math.Max(index - 1, 0);

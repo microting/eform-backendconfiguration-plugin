@@ -148,6 +148,17 @@ public sealed class ComplianceWorkersService(
         return Saved(siteId, profile, model, hireDateMissing: false);
     }
 
+    /// <summary>
+    /// N6 "Timeregistrering = Ja": time registration on for a worker Opret just created, through the old page's save
+    /// (UpdateDeviceUser), which also gives the worker its TimePlanning site.
+    /// </summary>
+    internal async Task<OperationResult> EnableTimeRegistrationAsync(int siteId)
+    {
+        var current = await CurrentAsync(siteId, resigned: false).ConfigureAwait(false);
+        current.TimeRegistrationEnabled = true;
+        return await workers.UpdateDeviceUser(current).ConfigureAwait(false);
+    }
+
     /// <summary>Redigér: the worker's current model with the view's fields laid over it, so nothing else changes.</summary>
     public async Task<OperationDataResult<WorkerSaveResultModel>> UpdateAsync(int siteId, WorkerSaveModel model,
         CancellationToken ct = default)

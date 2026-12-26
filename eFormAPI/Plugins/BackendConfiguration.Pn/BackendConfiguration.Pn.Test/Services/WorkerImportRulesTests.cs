@@ -190,12 +190,13 @@ public class WorkerImportRulesTests
     [TestCase("ja", true)]
     [TestCase("Nej", false)]
     [TestCase("", false)]
-    public void TimeRegistration_JaIsAWarning_AsOpretCreatesItOff(string text, bool warned)
+    public void TimeRegistration_JaIsSwitchedOnAfterOpret_WithoutAnyIssue(string text, bool on)
     {
         var row = One(Row(time: text));
 
         Assert.That(row.Status, Is.EqualTo(WorkerImportStatuses.Ok));
-        Assert.That(Codes(row).Contains(WorkerImportIssueCodes.TimeRegistrationNotSet), Is.EqualTo(warned));
+        Assert.That(row.TimeRegistration, Is.EqualTo(on));
+        Assert.That(row.Issues, Is.Empty);
     }
 
     [TestCase("1-3-2026")]
