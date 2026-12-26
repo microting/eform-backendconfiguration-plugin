@@ -26,6 +26,9 @@ export interface PropertyOverviewRow {
   openTypedAreaCount: number;
   /** The type colour of the first five areas; null for a type without one. */
   typeColours: (string | null)[];
+  /** "Klar til drift" (N5): the items done and shown, from the card's rule. The tag is shown only with readyTotal. */
+  readyCount?: number;
+  readyTotal?: number;
 }
 
 export interface PropertyOverviewRequest {

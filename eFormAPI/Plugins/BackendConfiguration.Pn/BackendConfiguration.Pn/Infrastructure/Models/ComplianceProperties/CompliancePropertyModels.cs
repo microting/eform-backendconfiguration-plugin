@@ -42,6 +42,11 @@ public sealed class PropertyOverviewRow
 
     /// <summary>The type colour of the first five of those areas.</summary>
     public List<string?> TypeColours { get; set; } = [];
+
+    /// <summary>"Klar til drift" (N5): the items done and the items shown, from the card's rule.</summary>
+    public int ReadyCount { get; set; }
+
+    public int ReadyTotal { get; set; }
 }
 
 public sealed class PropertyOverviewRequest

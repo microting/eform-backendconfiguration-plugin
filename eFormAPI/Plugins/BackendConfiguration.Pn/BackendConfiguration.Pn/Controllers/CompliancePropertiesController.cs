@@ -10,21 +10,29 @@ using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Services.BackendConfigurationLocalizationService;
 using Services.ComplianceProperties;
+using Services.CompliancePropertyCard;
 
 /// <summary>
 /// "Compliance (ny)" › "Ejendomme" (R7): the overview, "Ny ejendom", "Redigér ejendom" and the CVR lookup that
-/// prefills Ejer. Admin only, and 404 while the module is off. The old properties endpoints are not used.
+/// prefills Ejer. Admin only, and 404 while the module is off. The old properties endpoints are not used. Each row of
+/// the overview carries "Klar til drift" (N5) from <see cref="PropertyReadinessService"/>, the card's own rule.
 /// </summary>
 [Authorize(Roles = EformRole.Admin)]
 [ServiceFilter(typeof(ComplianceModuleFilter))]
 [Route("api/backend-configuration-pn/compliance-module")]
 public class CompliancePropertiesController(
     CompliancePropertiesService properties,
+    PropertyReadinessService readiness,
     IBackendConfigurationLocalizationService localization) : Controller
 {
     [HttpGet("properties")]
     public Task<OperationDataResult<PropertyOverviewModel>> Index([FromQuery] PropertyOverviewRequest request) =>
-        RunRefusals(() => properties.IndexAsync(request, HttpContext.RequestAborted),
+        RunRefusals(async () =>
+            {
+                var result = await properties.IndexAsync(request, HttpContext.RequestAborted);
+                await readiness.FillAsync(result.Model.Items, HttpContext.RequestAborted);
+                return result;
+            },
             message => new OperationDataResult<PropertyOverviewModel>(false, message));
 
     [HttpPost("properties")]

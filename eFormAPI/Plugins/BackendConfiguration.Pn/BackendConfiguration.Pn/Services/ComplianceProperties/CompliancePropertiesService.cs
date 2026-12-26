@@ -63,7 +63,9 @@ public sealed partial class CompliancePropertiesService(
             })
             .ToListAsync(ct).ConfigureAwait(false);
 
-        var areas = (await TopLevelTypedAreasAsync(ct).ConfigureAwait(false)).ToLookup(x => x.PropertyId);
+        var areas = (await CountedAreas(db).ToListAsync(ct).ConfigureAwait(false))
+            .OrderBy(x => x.TypeSortOrder).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .ToLookup(x => x.PropertyId);
         foreach (var row in properties)
         {
             var own = areas[row.Id].ToList();
@@ -217,22 +219,34 @@ public sealed partial class CompliancePropertiesService(
 
     /// <summary>
     /// The areas Opsætning (R5, E7) counts, per property: live and open on a live property, with a live and open type,
-    /// not the property root, and at the top (no parent, or a parent that is the root or not live and open). Ordered
-    /// by the type's and then the area's sort order.
+    /// not the property root, and at the top (no parent, or a parent that is the root or not live and open). The
+    /// overview orders them by the type's and then the area's sort order. "Klar til drift" (N5) reads the same rows,
+    /// so its "Stalde og områder" item and the Områder column can never disagree.
     /// </summary>
-    private async Task<List<(int PropertyId, string? Colour)>> TopLevelTypedAreasAsync(CancellationToken ct)
+    internal static IQueryable<CountedArea> CountedAreas(BackendConfigurationPnDbContext db)
     {
         var open = SharedAreaStore.LiveAndOpen(db);
-        var rows = await open
+        return open
             .Where(x => x.AreaTypeId != null && x.Kind != PropertyLocationKind.PropertyRoot)
             .Where(x => x.ParentId == null
                         || !open.Any(p => p.Id == x.ParentId && p.Kind != PropertyLocationKind.PropertyRoot))
             .Join(db.AreaTypes.Where(t => t.WorkflowState != Removed && t.ClosedAt == null), x => x.AreaTypeId,
-                t => t.Id, (x, t) => new { x.PropertyId, x.SortOrder, x.Id, TypeSortOrder = t.SortOrder, t.Color })
-            .AsNoTracking()
-            .ToListAsync(ct).ConfigureAwait(false);
-        return rows.OrderBy(x => x.TypeSortOrder).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
-            .Select(x => (x.PropertyId, (string?)x.Color)).ToList();
+                t => t.Id, (x, t) => new CountedArea
+                {
+                    PropertyId = x.PropertyId, Id = x.Id, SortOrder = x.SortOrder, TypeSortOrder = t.SortOrder,
+                    Colour = t.Color
+                })
+            .AsNoTracking();
+    }
+
+    /// <summary>A member-initialised class, not a positional record: EF composes filters over it.</summary>
+    internal sealed class CountedArea
+    {
+        public int PropertyId { get; init; }
+        public int Id { get; init; }
+        public int SortOrder { get; init; }
+        public int TypeSortOrder { get; init; }
+        public string? Colour { get; init; }
     }
 
     private static bool Matches(PropertyOverviewRow row, string search) =>
