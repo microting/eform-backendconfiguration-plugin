@@ -90,7 +90,7 @@ describe('NotificationsTableComponent (devices and type)', () => {
     expect(panel.querySelector('h4')?.textContent).toBe('Firebase answer per device');
     const cards = Array.from(panel.querySelectorAll('.sl-dev'));
     expect(cards).toHaveLength(2);
-    expect(cards[0].textContent).toContain('{{count}} devices accepted by Firebase');
+    expect(cards[0].textContent).toContain('1 device accepted by Firebase');
     expect(cards[0].querySelector('.nt-chip--sent')?.textContent).toContain('Accepted by Firebase');
     expect(cards[1].textContent).toContain('SM-A536B');
     expect(cards[1].textContent).toContain('Invalid token removed');
@@ -114,10 +114,32 @@ describe('NotificationsTableComponent (devices and type)', () => {
     expect(code?.textContent).toBe('unregistered');
   });
 
+  it('words one device in the singular and two in the plural, in the panel and the timeline', () => {
+    const one = {...send, deviceCount: 1, successCount: 1, failureCount: 0, prunedCount: 0, failures: []};
+    fixture.componentRef.setInput('rows', [
+      row(6, {dispatches: [one], targetDeviceCount: 1}),
+      row(7, {dispatches: [{...one, deviceCount: 2, successCount: 2}]}),
+      row(8, {sentAtUtc: null, state: NotificationState.Pending, targetDeviceCount: 1}),
+      row(9, {sentAtUtc: null, state: NotificationState.Pending, targetDeviceCount: 2}),
+    ]);
+    fixture.detectChanges();
+    open(6);
+    expect($('#notificationDevicePanel-6')!.textContent).toContain('1 device accepted by Firebase');
+    expect($('#notificationTimeline-6')!.textContent).toContain('Sent to 1 device');
+    expect($('#notificationTimeline-6')!.textContent).toContain('Accepted by Firebase on 1 device');
+    open(7);
+    expect($('#notificationDevicePanel-7')!.textContent).toContain('{{count}} devices accepted by Firebase');
+    expect($('#notificationTimeline-7')!.textContent).toContain('Sent to {{count}} devices');
+    open(8);
+    expect($('#notificationDevicePanel-8')!.textContent).toContain('Not sent yet – 1 device would get it now.');
+    open(9);
+    expect($('#notificationDevicePanel-9')!.textContent).toContain('Not sent yet – {{count}} devices would get it now.');
+  });
+
   it('says so, muted and without an error, when no send is logged', () => {
     open(2);
     expect($('#notificationDevicePanel-2 .nt-exp-empty')?.textContent)
-      .toContain('Not sent yet – {{count}} devices would get it now.');
+      .toContain('Not sent yet – 1 device would get it now.');
     open(3);
     expect($('#notificationDevicePanel-3 .nt-exp-empty')?.textContent)
       .toContain('No per-device answer is logged for this reminder.');

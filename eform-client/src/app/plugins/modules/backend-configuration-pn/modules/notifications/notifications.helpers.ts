@@ -112,6 +112,25 @@ export function deviceName(failure: NotificationSendLogFailureModel): string | n
   return failure.deviceModel || failure.platform || null;
 }
 
+/**
+ * Singular wording of the device-count keys (one separate key per language entry, like the other singular/plural key
+ * pairs). Every key here has "{{count}} devices" in its plural form and "1 device" in its singular one.
+ */
+const SINGULAR_DEVICE_KEYS: Record<string, string> = {
+  'Sent to {{count}} devices': 'Sent to 1 device',
+  'Withdraw sent to {{count}} devices': 'Withdraw sent to 1 device',
+  'Accepted by Firebase on {{count}} devices': 'Accepted by Firebase on 1 device',
+  '{{count}} devices accepted by Firebase': '1 device accepted by Firebase',
+  '{{count}} devices failed without an answer per device': '1 device failed without an answer per device',
+  '{{count}} devices not tried': '1 device not tried',
+  'Not sent yet – {{count}} devices would get it now.': 'Not sent yet – 1 device would get it now.',
+};
+
+/** The i18n key for a device count: the singular key when count is 1, else the given plural key. */
+export function deviceCountKey(pluralKey: string, count: number | null | undefined): string {
+  return count === 1 ? (SINGULAR_DEVICE_KEYS[pluralKey] ?? pluralKey) : pluralKey;
+}
+
 /** The code the send log stores for a device that was pruned without failing first (no Firebase error to show). */
 export const PRUNED_ONLY_ERROR_CODE = 'pruned';
 
@@ -127,12 +146,14 @@ export function dispatchTimeline(send: NotificationLogDispatchModel, unknownDevi
     return [{atUtc: at, label: 'No device to send to', tone: 'err', code: send.errorCode}];
   }
   const entries: TimelineEntry[] = [{
-    atUtc: at, label: withdraw ? 'Withdraw sent to {{count}} devices' : 'Sent to {{count}} devices',
+    atUtc: at,
+    label: deviceCountKey(withdraw ? 'Withdraw sent to {{count}} devices' : 'Sent to {{count}} devices', send.deviceCount),
     params: {count: send.deviceCount}, tone: '',
   }];
   if (send.successCount > 0) {
     entries.push({
-      atUtc: at, label: 'Accepted by Firebase on {{count}} devices', params: {count: send.successCount}, tone: '',
+      atUtc: at, label: deviceCountKey('Accepted by Firebase on {{count}} devices', send.successCount),
+      params: {count: send.successCount}, tone: '',
     });
   }
   for (const f of send.failures) {
@@ -144,8 +165,9 @@ export function dispatchTimeline(send: NotificationLogDispatchModel, unknownDevi
   }
   if (send.unansweredCount > 0) {
     entries.push({
-      atUtc: at, label: '{{count}} devices failed without an answer per device', params: {count: send.unansweredCount},
-      tone: 'err', code: send.errorCode,
+      atUtc: at,
+      label: deviceCountKey('{{count}} devices failed without an answer per device', send.unansweredCount),
+      params: {count: send.unansweredCount}, tone: 'err', code: send.errorCode,
     });
   }
   return entries;

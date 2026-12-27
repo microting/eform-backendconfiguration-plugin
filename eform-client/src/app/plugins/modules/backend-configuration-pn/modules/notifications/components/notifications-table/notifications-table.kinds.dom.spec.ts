@@ -138,11 +138,11 @@ describe('NotificationsTableComponent (rows of every kind)', () => {
     const cards = Array.from(panel.querySelectorAll('app-notification-device-answers .sl-dev'));
     expect(cards.map((c) => c.className)).toEqual(['sl-dev sl-dev--warn', 'sl-dev sl-dev--err']);
     expect(cards[0].textContent).toContain('SM-A536B');
-    expect(cards[1].textContent).toContain('{{count}} devices failed without an answer per device');
+    expect(cards[1].textContent).toContain('1 device failed without an answer per device');
 
     const timeline = Array.from($(`#notificationTimeline-${key}`)!.querySelectorAll('.nt-tl li'));
     expect(timeline.map((li) => li.querySelector('.nt-what')?.textContent?.trim().split(/\s+/)[0])).toEqual([
-      'Sent', '{{device}}:', '{{count}}']);
+      'Sent', '{{device}}:', '1']);
     expect(timeline.map((li) => li.className)).toEqual(['', 'nt-tl-warn', 'nt-tl-err']);
     expect($(`#notificationTimeline-${key}`)!.textContent).not.toContain('Task starts');
     expect(el().textContent).not.toMatch(/deliver/i);
@@ -156,6 +156,6 @@ describe('NotificationsTableComponent (rows of every kind)', () => {
       .querySelectorAll('.nt-tl li'));
     expect(reminder.some((li) => li.textContent?.includes('Task starts'))).toBe(true);
     expect(push.map((li) => li.querySelector('.nt-what')?.textContent?.trim())).toEqual([
-      'Sent to {{count}} devices', 'Accepted by Firebase on {{count}} devices']);
+      'Sent to 1 device', 'Accepted by Firebase on 1 device']);
   });
 });

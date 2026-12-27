@@ -9,6 +9,7 @@ import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {NotificationDispatchKind, NotificationLogRowModel} from '../../../../models';
 import {
   TimelineEntry,
+  deviceCountKey,
   isRowToggleClick,
   kindMeta,
   rowDevices,
@@ -62,6 +63,7 @@ export class NotificationsTableComponent {
   @ViewChild(MtxGrid, {static: true}) private grid!: MtxGrid;
 
   readonly stateMeta = stateMeta;
+  readonly deviceCountKey = deviceCountKey;
   readonly kindMeta = kindMeta;
   readonly rowKey = rowKey;
   readonly rowSend = rowSend;

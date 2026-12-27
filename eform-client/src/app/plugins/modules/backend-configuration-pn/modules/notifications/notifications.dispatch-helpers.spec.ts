@@ -6,7 +6,7 @@ import {
   NotificationLogRowModel,
   NotificationState,
 } from '../../models';
-import {buildTimeline, deviceName, dispatchTimeline, reminderSend, rowDevices} from './notifications.helpers';
+import {buildTimeline, deviceCountKey, deviceName, dispatchTimeline, reminderSend, rowDevices} from './notifications.helpers';
 
 const now = new Date('2026-12-09T12:00:00Z');
 
@@ -53,11 +53,35 @@ describe('notification overview: logged sends', () => {
     }));
     expect(entries.map((e) => [e.label, e.params, e.tone, e.code ?? null])).toEqual([
       ['Sent to {{count}} devices', {count: 3}, '', null],
-      ['Accepted by Firebase on {{count}} devices', {count: 1}, '', null],
+      ['Accepted by Firebase on 1 device', {count: 1}, '', null],
       ['{{device}}: invalid token – removed', {device: 'SM-A536B'}, 'warn', 'unregistered'],
       ['{{device}}: rejected by Firebase', {device: 'ios'}, 'err', 'quota-exceeded'],
     ]);
     expect(JSON.stringify(entries)).not.toMatch(/deliver/i);
+  });
+
+  it('dispatchTimeline uses the singular keys for one device and the plural keys for two', () => {
+    const one = dispatchTimeline(send({deviceCount: 1, successCount: 1, failureCount: 0, prunedCount: 0, failures: []}));
+    expect(one.map((e) => e.label)).toEqual(['Sent to 1 device', 'Accepted by Firebase on 1 device']);
+    const withdrawOne = dispatchTimeline(send({kind: NotificationDispatchKind.TaskReminderWithdraw, deviceCount: 1,
+      successCount: 0, failureCount: 0, prunedCount: 0, failures: []}));
+    expect(withdrawOne[0].label).toBe('Withdraw sent to 1 device');
+    const two = dispatchTimeline(send({deviceCount: 2, successCount: 2, failureCount: 0, prunedCount: 0, failures: []}));
+    expect(two.map((e) => e.label)).toEqual(['Sent to {{count}} devices', 'Accepted by Firebase on {{count}} devices']);
+    expect(dispatchTimeline(send({deviceCount: 1, successCount: 0, failureCount: 1, failures: [], unansweredCount: 1}))
+      .at(-1)?.label).toBe('1 device failed without an answer per device');
+    expect(dispatchTimeline(send({deviceCount: 2, successCount: 0, failureCount: 2, failures: [], unansweredCount: 2}))
+      .at(-1)?.label).toBe('{{count}} devices failed without an answer per device');
+  });
+
+  it('deviceCountKey: count 1 is the singular key, any other count (also 0 and null) the plural key', () => {
+    const plural = '{{count}} devices not tried';
+    expect(deviceCountKey(plural, 1)).toBe('1 device not tried');
+    expect(deviceCountKey(plural, 2)).toBe(plural);
+    expect(deviceCountKey(plural, 0)).toBe(plural);
+    expect(deviceCountKey(plural, null)).toBe(plural);
+    expect(deviceCountKey('Not sent yet – {{count}} devices would get it now.', 1))
+      .toBe('Not sent yet – 1 device would get it now.');
   });
 
   it('dispatchTimeline: no device is one red entry; a prune-only line has no code; unanswered failures are red', () => {
@@ -84,7 +108,7 @@ describe('notification overview: logged sends', () => {
   it('buildTimeline puts the send events in order and drops the row\'s own "Accepted by Firebase" for the logged one', () => {
     const labels = buildTimeline(row({dispatches: [send({})]}), now).map((e) => e.label);
     expect(labels).toEqual([
-      'Planned', 'Due to be sent', 'Sent to {{count}} devices', 'Accepted by Firebase on {{count}} devices',
+      'Planned', 'Due to be sent', 'Sent to {{count}} devices', 'Accepted by Firebase on 1 device',
       '{{device}}: invalid token – removed', 'Task starts',
     ]);
     expect(buildTimeline(row({dispatches: []}), now).map((e) => e.label)).toContain('Accepted by Firebase');

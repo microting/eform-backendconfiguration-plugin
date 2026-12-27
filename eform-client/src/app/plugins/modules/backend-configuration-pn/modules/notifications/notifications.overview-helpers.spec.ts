@@ -77,7 +77,7 @@ describe('overview rows of every kind', () => {
     });
     const timeline = rowTimeline(row, new Date('2026-12-09T12:00:00Z'));
     expect(timeline.map((e) => e.label)).toEqual([
-      'Sent to {{count}} devices', 'Accepted by Firebase on {{count}} devices', '{{device}}: invalid token – removed',
+      'Sent to {{count}} devices', 'Accepted by Firebase on 1 device', '{{device}}: invalid token – removed',
     ]);
     expect(timeline.map((e) => e.label)).not.toContain('Task starts');
     const noDevice = pushRow(NotificationDispatchKind.AdhocReminder, {
