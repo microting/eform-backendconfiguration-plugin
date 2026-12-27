@@ -12,6 +12,9 @@
   <p class="body-text mb-0" id="complianceWorkerFunctionsLead">
     {{ 'Compliance worker functions: Give the workers access to the functions at once. The changes are a draft until you press Approve and transfer.' | translate }}
   </p>
+  @if (roleRightsEnabled !== null) {
+    <app-compliance-role-rights-toggle [enabled]="roleRightsEnabled" (changed)="reload()"></app-compliance-role-rights-toggle>
+  }
 </mat-card>
 
 <mat-card class="d-flex flex-column gap-12 p-3">
@@ -99,7 +102,8 @@
                     <div style="flex: 1">
                       <div class="worker-function-name">{{ fullName(row) }}</div>
                       <div class="helper-text worker-function-sub">
-                        {{ row.initials || '—' }}@if (row.roleName) { · {{ row.roleName }}}
+                        {{ row.initials || '—' }}@if (row.roleName) { · {{ row.roleName }}}@if (row.roleLeader) { · <span
+                          class="worker-function-role-leader">{{ 'Compliance role rights: Leader (from the role)' | translate }}</span>}
                       </div>
                     </div>
                     <button type="button" class="btn-icon worker-function-copy"

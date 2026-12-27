@@ -9,6 +9,9 @@ public sealed class WorkerFunctionsModel
     /// <summary>Separates the browser drafts of users and tenants (as the area matrix's, N3).</summary>
     public string DraftScope { get; set; } = "";
 
+    /// <summary>The Rolle-rettigheder switch (R17a), shown as the page's toggle.</summary>
+    public bool RoleRightsEnabled { get; set; }
+
     public List<WorkerFunctionsRow> Rows { get; set; } = [];
 }
 
@@ -22,6 +25,10 @@ public sealed class WorkerFunctionsRow
     public string EmployeeNo { get; set; } = "";
     public int? RoleId { get; set; }
     public string? RoleName { get; set; }
+
+    /// <summary>"Leder (fra rollen)": the switch is on, the role has IsLeader and the site has no tick (R17a).</summary>
+    public bool RoleLeader { get; set; }
+
     public List<int> TagIds { get; set; } = [];
     public bool Compliance { get; set; }
     public bool Adhoc { get; set; }

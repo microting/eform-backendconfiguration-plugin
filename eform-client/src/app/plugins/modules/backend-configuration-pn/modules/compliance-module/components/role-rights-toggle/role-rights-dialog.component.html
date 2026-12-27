@@ -1,0 +1,57 @@
+<h3 mat-dialog-title id="complianceRoleRightsDialogTitle">
+  {{ (data.mode === 'on' ? 'Compliance role rights: Turn role rights on?'
+    : 'Compliance role rights: Turn role rights off?') | translate }}
+</h3>
+<!-- The column is the inner div: a flex-column on mat-dialog-content collapses it (see start-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" style="min-width: 420px; max-width: 640px">
+    @if (data.mode === 'on') {
+      <p class="helper-text mb-0" id="complianceRoleRightsDialogLead">
+        {{ 'Compliance role rights: These workers gain when role rights are turned on. Nobody loses anything, and nothing changes on the web.' | translate }}
+      </p>
+      @if (data.workers.length) {
+        <div class="d-flex flex-column gap-4" id="complianceRoleRightsPreview">
+          @for (worker of data.workers; track worker.siteId) {
+            <div class="role-rights-preview-worker d-flex align-items-baseline gap-12"
+                 [id]="'complianceRoleRightsPreview-' + worker.siteId"
+                 style="padding: 3px 0; border-bottom: 1px solid var(--mat-sys-outline-variant, #e1e7ef)">
+              <div style="min-width: 200px; flex: none">
+                <b class="role-rights-preview-name">{{ fullName(worker) }}</b>
+                @if (worker.roleName) {
+                  <div class="helper-text role-rights-preview-role">{{ worker.roleName }}</div>
+                }
+              </div>
+              <div style="flex: 1; min-width: 0">
+                @for (gain of worker.gains; track gain) {
+                  <div class="role-rights-preview-gain" style="color: var(--mat-sys-primary, #1565c0)">
+                    + {{ gainText(gain) | translate }}
+                  </div>
+                }
+                <div class="helper-text role-rights-preview-properties">
+                  {{ worker.properties.length ? worker.properties.join(', ')
+                    : ('Compliance role rights: No property' | translate) }}
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="body-text mb-0" id="complianceRoleRightsPreviewEmpty">
+          {{ 'Compliance role rights: Nobody gains anything.' | translate }}
+        </p>
+      }
+    } @else {
+      <p class="body-text mb-0" id="complianceRoleRightsDialogLead">
+        {{ 'Compliance role rights: Workers who are leaders from their role are no longer leaders in the app. Leder ticks are not changed.' | translate }}
+      </p>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceRoleRightsCancel" (click)="cancel()">
+    {{ 'Compliance role rights: Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceRoleRightsConfirm" (click)="confirm()">
+    {{ (data.mode === 'on' ? 'Compliance role rights: Turn on' : 'Compliance role rights: Turn off') | translate }}
+  </button>
+</div>

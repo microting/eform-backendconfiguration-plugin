@@ -2861,6 +2861,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
     /// </summary>
     private static void EnsureComplianceModuleEntry(BaseDbContext baseDb)
     {
+        var sync = new PluginMenuSyncService(baseDb);
+        // R17-menu A: at every startup, the entry stays on the "eForm admins" group alone (a hand-added group is removed).
+        sync.KeepOnlyAdminGroup(ComplianceModuleMenuE2EId);
         const int enabledStatus = 2; // eFormAPI.Web.Hosting.Enums.PluginStatus.Enabled (host enum)
         var pluginRowId = baseDb.EformPlugins.AsNoTracking()
             .Where(x => x.PluginId == Id && x.Status == enabledStatus)
@@ -2873,7 +2876,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             return;
         }
 
-        new PluginMenuSyncService(baseDb).EnsureAdminOnlyLink(pluginRowId.Value, ComplianceModuleMenuEntry());
+        sync.EnsureAdminOnlyLink(pluginRowId.Value, ComplianceModuleMenuEntry());
     }
 
     public PluginPermissionsManager GetPermissionsManager(string connectionString)

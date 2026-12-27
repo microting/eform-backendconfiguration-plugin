@@ -77,7 +77,8 @@ public partial class BackendConfigurationAdhocService
             .Select(pw => pw.WorkerId)
             .Distinct()
             .ToListAsync();
-        var leaders = (await LederAssignmentStore.LiveSiteIdsAsync(dbContext, propertySites))
+        // Leader push and e-mail go to the worker, as the app does: a role leader counts (R17a).
+        var leaders = (await LederAssignmentStore.AppLederSiteIdsAsync(dbContext, propertySites))
             .Where(site => !access.IsOwnSite(site))
             .Order()
             .ToList();

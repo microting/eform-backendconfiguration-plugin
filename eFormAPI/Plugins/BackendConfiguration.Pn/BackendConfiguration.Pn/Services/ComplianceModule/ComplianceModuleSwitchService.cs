@@ -51,8 +51,10 @@ public class ComplianceModuleSwitchService(
                                   .Select(x => (int?)x.Id)
                                   .FirstOrDefaultAsync(ct)
                               ?? throw new InvalidOperationException("The plugin is not installed");
-            new PluginMenuSyncService.PluginMenuSyncService(baseDbContext).EnsureAdminOnlyLink(
-                pluginRowId, EformBackendConfigurationPlugin.ComplianceModuleMenuEntry());
+            var sync = new PluginMenuSyncService.PluginMenuSyncService(baseDbContext);
+            sync.EnsureAdminOnlyLink(pluginRowId, EformBackendConfigurationPlugin.ComplianceModuleMenuEntry());
+            // R17-menu A: an entry left from before keeps the "eForm admins" group alone.
+            sync.KeepOnlyAdminGroup(EformBackendConfigurationPlugin.ComplianceModuleMenuE2EId);
             await WriteOnAsync(ct);
         }
         catch (Exception e)

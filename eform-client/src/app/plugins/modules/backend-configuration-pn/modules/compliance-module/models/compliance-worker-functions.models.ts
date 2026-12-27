@@ -3,6 +3,8 @@ import {workerFullName} from './compliance-workers.models';
 /** "Medarbejdere › Opsætning" (R12): the answer of GET worker-functions. */
 export interface WorkerFunctionsModel {
   draftScope: string;
+  /** The Rolle-rettigheder switch (R17a); absent from an older server, which shows no toggle. */
+  roleRightsEnabled?: boolean;
   rows: WorkerFunctionsRow[];
 }
 
@@ -19,6 +21,8 @@ export interface WorkerFunctionsRow {
   employeeNo: string;
   roleId?: number | null;
   roleName?: string | null;
+  /** "Leder (fra rollen)": the switch is on, the role has IsLeader and the worker has no Leder tick (R17a). */
+  roleLeader?: boolean;
   tagIds: number[];
   compliance: boolean;
   adhoc: boolean;

@@ -43,6 +43,7 @@ import {
 } from '../approve-transfer-dialog/approve-transfer-dialog.component';
 import {ComplianceDraftBarComponent} from '../draft-bar/draft-bar.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {ComplianceRoleRightsToggleComponent} from '../role-rights-toggle/role-rights-toggle.component';
 
 /** Shown when the matrix did not arrive (a refusal without a reason, or no answer at all). */
 export const WORKER_FUNCTIONS_LOAD_ERROR = 'Compliance worker functions: The functions could not be loaded';
@@ -58,7 +59,7 @@ const FUNCTION_LABELS: Record<WritableWorkerFunction, string> = {adhoc: 'Adhoc',
 @Component({
   selector: 'app-compliance-worker-functions-page',
   imports: [FormsModule, MatCard, MatIcon, MatTooltip, TranslatePipe, ComplianceModuleTabsComponent,
-    ComplianceDraftBarComponent],
+    ComplianceDraftBarComponent, ComplianceRoleRightsToggleComponent],
   providers: [ComplianceWorkerFunctionsService],
   templateUrl: './worker-functions-page.component.html',
 })
@@ -84,6 +85,8 @@ export class ComplianceWorkerFunctionsPageComponent implements OnInit, OnDestroy
   tagId: number | null = null;
   loaded = false;
   error: string | null = null;
+  /** The Rolle-rettigheder switch (R17a); null until the server said (no toggle then). */
+  roleRightsEnabled: boolean | null = null;
 
   draft: WorkerFunctionsDraft = {};
   totals = workerDraftTotals({});
@@ -111,6 +114,7 @@ export class ComplianceWorkerFunctionsPageComponent implements OnInit, OnDestroy
       }
       this.error = null;
       this.rows = model.rows;
+      this.roleRightsEnabled = model.roleRightsEnabled ?? null;
       this.restoreDraft(model.draftScope);
       this.loaded = true;
     }));
@@ -120,6 +124,11 @@ export class ComplianceWorkerFunctionsPageComponent implements OnInit, OnDestroy
     this.subscriptions.add(this.groupsService.list().pipe(requireSuccess(), catchError(() => of(null)))
       .subscribe(result => this.groups = (result?.model?.groups ?? [])
         .map(g => ({id: g.tagId, name: g.name}) as CommonDictionaryModel)));
+  }
+
+  /** Reads the matrix again (after the Rolle-rettigheder switch changed). */
+  reload(): void {
+    this.reloads.next();
   }
 
   ngOnDestroy(): void {
