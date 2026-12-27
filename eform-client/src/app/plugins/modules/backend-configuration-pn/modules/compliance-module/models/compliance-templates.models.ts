@@ -26,6 +26,11 @@ export enum FieldRuleCondition {
   BelowMin = 3,
   AboveMax = 4,
   OutsideLimits = 5,
+  /** Number: the answer is below the rule's own limit (ConditionValue, an invariant number). */
+  LessThan = 6,
+  LessOrEqual = 7,
+  GreaterThan = 8,
+  GreaterOrEqual = 9,
 }
 
 /** Microting.EformBackendConfigurationBase FieldRuleAction. */
@@ -193,10 +198,13 @@ export interface ComplianceOptionTextModel {
 /** "If the answer ... then ...". Stored only in part 2. */
 export interface ComplianceFieldRuleModel {
   condition: FieldRuleCondition;
-  /** An option key (checked/unchecked for a CheckBox) for Equals and NotEquals; else empty. */
+  /**
+   * An option key (checked/unchecked for a CheckBox) for Equals and NotEquals; the limit (a number, "," or ".") for
+   * LessThan to GreaterOrEqual; else empty.
+   */
   conditionValue: string | null;
   action: FieldRuleAction;
-  /** Days (1 to 365) for CreateFollowUp and SendReminder; else empty. */
+  /** Days (1 to 365) and options for CreateFollowUp and SendReminder (rule-action-value.ts); else empty. */
   actionValue: string | null;
 }
 

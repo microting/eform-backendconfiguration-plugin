@@ -11,6 +11,7 @@ using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ComplianceOfficeRegistration;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
+using BackendConfiguration.Pn.Services.GrpcServices;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -68,6 +69,10 @@ public sealed class ControlRuleConsequences(
     /// it changed the row. A test makes it throw to stand in for a Galera certification failure.
     /// </summary>
     internal Func<ControlRuleHit, DateTime, Task<bool>>? ClaimAttempt { get; set; }
+
+    /// <summary>C1: reads one stored photo; a test replaces it (the SDK's S3 client is process-static).</summary>
+    internal Func<eFormCore.Core, string, Task<System.IO.Stream>> GetFileFromStorageAsync { get; set; } =
+        async (core, fileName) => (await core.GetFileFromS3Storage(fileName).ConfigureAwait(false)).ResponseStream;
 
     public async Task FinishAsync(int caseId, CancellationToken ct = default)
     {
@@ -208,13 +213,16 @@ public sealed class ControlRuleConsequences(
     {
         var value = ValueOf(hit, facts.ActionValues);
         var label = facts.FieldLabels.GetValueOrDefault(hit.FieldId, "");
+        var evidence = await EvidenceAsync(hit, value).ConfigureAwait(false);
         return new AdhocFollowUpCreateModel
         {
             SourceRef = ControlFollowUpText.EntrySourceRef(hit),
             PropertyId = hit.PropertyId,
-            Title = ControlFollowUpText.Title(facts.LogbookName, label),
-            Description = ControlFollowUpText.Description(label, hit.Text, facts.PropertyName, facts.EntryDate),
-            Photos = [],
+            Title = ControlFollowUpText.OwnTitle(value) ?? ControlFollowUpText.Title(facts.LogbookName, label),
+            Description = ControlFollowUpText.WithComment(
+                ControlFollowUpText.Description(label, hit.Text, facts.PropertyName, facts.EntryDate),
+                evidence.Comment),
+            Photos = evidence.Photos,
             DeadlineDate = ControlFollowUpText.Deadline(facts.EntryDate, value.Days),
             CreatorName = ComplianceOfficeRegistrationService.FollowUpCreator,
             WorkerTagId = await GroupOnPropertyAsync(hit, value.WorkerTagId).ConfigureAwait(false),
@@ -230,20 +238,70 @@ public sealed class ControlRuleConsequences(
     {
         var value = ValueOf(hit, facts.ActionValues);
         var label = facts.FieldLabels.GetValueOrDefault(hit.FieldId, "");
+        var evidence = await EvidenceAsync(hit, value).ConfigureAwait(false);
         return new AdhocFollowUpCreateModel
         {
             SourceRef = ControlFollowUpText.SourceRef(hit),
             PropertyId = hit.PropertyId,
-            Title = ControlFollowUpText.Title(facts.ControlNames.GetValueOrDefault(hit.ControlTaskLinkId, ""), label),
-            Description = ControlFollowUpText.Description(label, hit.Text, facts.PropertyName,
-                facts.RoundDates.GetValueOrDefault(hit.ComplianceId, facts.AnswerDate)),
-            Photos = [],
+            Title = ControlFollowUpText.OwnTitle(value)
+                    ?? ControlFollowUpText.Title(facts.ControlNames.GetValueOrDefault(hit.ControlTaskLinkId, ""), label),
+            Description = ControlFollowUpText.WithComment(
+                ControlFollowUpText.Description(label, hit.Text, facts.PropertyName,
+                    facts.RoundDates.GetValueOrDefault(hit.ComplianceId, facts.AnswerDate)),
+                evidence.Comment),
+            Photos = evidence.Photos,
             DeadlineDate = ControlFollowUpText.Deadline(facts.AnswerDate, value.Days),
             CreatorName = ComplianceOfficeRegistrationService.FollowUpCreator,
             WorkerTagId = await GroupOnPropertyAsync(hit, value.WorkerTagId).ConfigureAwait(false),
             Urgent = value.Urgent,
             PropertyLocationId = facts.Areas.GetValueOrDefault(hit.ControlTaskLinkId)
         };
+    }
+
+    /// <summary>
+    /// C1: the round's photos and comment for a follow-up whose rule carries them (<c>c=1</c>), from an app's round or
+    /// a logbook entry; nothing for any other rule, so a rule saved before C1 makes today's follow-up, and nothing for
+    /// an office registration. A photo that cannot be read is skipped (ids only in the log): the follow-up is still
+    /// made.
+    /// </summary>
+    private async Task<(List<AdhocFollowUpPhotoModel> Photos, string? Comment)> EvidenceAsync(ControlRuleHit hit,
+        RuleActionValue value)
+    {
+        if (!value.CarriesEvidence || hit.Source == ControlHitSource.Office || hit.MicrotingSdkCaseId <= 0)
+        {
+            return ([], null);
+        }
+
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        await using var sdk = core.DbContextHelper.GetDbContext();
+        var custom = await sdk.Cases.AsNoTracking().Where(x => x.Id == hit.MicrotingSdkCaseId)
+            .Select(x => x.Custom).FirstOrDefaultAsync().ConfigureAwait(false);
+        var photos = new List<AdhocFollowUpPhotoModel>();
+        foreach (var (fileName, extension) in await ControlCaseEvidence
+                     .FollowUpPhotosAsync(sdk, hit.MicrotingSdkCaseId, custom, null).ConfigureAwait(false))
+        {
+            try
+            {
+                await using var stream = await GetFileFromStorageAsync(core, fileName).ConfigureAwait(false);
+                using var bytes = new System.IO.MemoryStream();
+                await stream.CopyToAsync(bytes).ConfigureAwait(false);
+                if (bytes.Length > 0)
+                {
+                    photos.Add(new AdhocFollowUpPhotoModel
+                    {
+                        ContentType = ControlCaseEvidence.ContentTypeOf(extension),
+                        Content = bytes.ToArray()
+                    });
+                }
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "A photo of case {CaseId} could not be read for the follow-up of rule hit {HitId}",
+                    hit.MicrotingSdkCaseId, hit.Id);
+            }
+        }
+
+        return (photos, EventsGrpcService.CommentTextOf(custom));
     }
 
     /// <summary>

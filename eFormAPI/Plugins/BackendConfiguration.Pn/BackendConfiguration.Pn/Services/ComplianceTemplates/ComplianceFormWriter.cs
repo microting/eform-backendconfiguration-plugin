@@ -131,7 +131,10 @@ public sealed class ComplianceFormWriter : IComplianceFormWriter
         for (var i = 0; i < rules.Count; i++)
         {
             var wanted = rules[i];
-            var conditionValue = EmptyToNull(wanted.ConditionValue);
+            // C1's limit operators store their limit as a point number ("2,5" is "2.5").
+            var conditionValue = ComplianceTemplateValidator.IsLimitOperator(wanted.Condition)
+                ? ComplianceTemplateValidator.NormalizeLimit(wanted.ConditionValue)
+                : EmptyToNull(wanted.ConditionValue);
             var actionValue = EmptyToNull(wanted.ActionValue);
             if (i >= current.Count)
             {

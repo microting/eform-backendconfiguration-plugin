@@ -75,6 +75,12 @@ internal static class ControlRuleEvaluator
                     FieldRuleCondition.BelowMin => below,
                     FieldRuleCondition.AboveMax => above,
                     FieldRuleCondition.OutsideLimits => below || above,
+                    // C1: the limit is the rule's own number; a limit that is no number fires nothing.
+                    FieldRuleCondition.LessThan => TryParseNumber(rule.ConditionValue, out var lt) && number < lt,
+                    FieldRuleCondition.LessOrEqual => TryParseNumber(rule.ConditionValue, out var le) && number <= le,
+                    FieldRuleCondition.GreaterThan => TryParseNumber(rule.ConditionValue, out var gt) && number > gt,
+                    FieldRuleCondition.GreaterOrEqual =>
+                        TryParseNumber(rule.ConditionValue, out var ge) && number >= ge,
                     _ => false
                 };
             default:

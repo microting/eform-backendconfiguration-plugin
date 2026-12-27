@@ -73,22 +73,4 @@ public class LogbookEntryStepsTests
         };
         Assert.That(others, Has.Count.EqualTo(4).And.No.Member(etag));
     }
-
-    [TestCase(FieldRuleCondition.LessThan)]
-    [TestCase(FieldRuleCondition.LessOrEqual)]
-    [TestCase(FieldRuleCondition.GreaterThan)]
-    [TestCase(FieldRuleCondition.GreaterOrEqual)]
-    public void ValidateField_LimitOperators_RuleInvalid(FieldRuleCondition condition)
-    {
-        var field = new ComplianceFieldModel
-        {
-            FieldType = "Number",
-            Texts = [new ComplianceFieldTextModel { LanguageId = 1, Label = "Fælder" }],
-            MaxValue = "8",
-            Rules = [new ComplianceFieldRuleModel { Condition = condition, ConditionValue = "5",
-                Action = FieldRuleAction.RequirePhoto }]
-        };
-        Assert.That(ComplianceTemplateValidator.ValidateField(field),
-            Does.Contain(ComplianceTemplateErrors.RuleInvalid));
-    }
 }

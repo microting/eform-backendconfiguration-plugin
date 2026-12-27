@@ -168,6 +168,11 @@
           </li>
         }
       </ul>
+      @if (!isLogbook) {
+        <div class="helper-text" id="complianceEditorFreeRowInfo">
+          {{ 'Compliance module: At the bottom of every checklist the row Add a comment or photo lets the worker add a comment and photos if they want' | translate }}
+        </div>
+      }
       @if (!readOnly) {
         <div>
           <button type="button" class="btn-quiet" id="complianceEditorAddField" (click)="addField()">

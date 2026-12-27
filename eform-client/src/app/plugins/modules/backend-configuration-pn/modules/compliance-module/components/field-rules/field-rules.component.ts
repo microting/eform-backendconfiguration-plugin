@@ -15,8 +15,10 @@ import {
 import {
   ActionValueDraft,
   RULE_MAX_DAYS,
+  RULE_MAX_TEXT_LENGTH,
   RULE_MIN_DAYS,
   formatActionValue,
+  isValidRuleText,
   parseActionValue,
   readActionValueForEditing,
 } from './rule-action-value';
@@ -32,7 +34,19 @@ const CONDITION_LABELS: Record<FieldRuleCondition, string> = {
   [FieldRuleCondition.BelowMin]: 'Compliance module: Below min',
   [FieldRuleCondition.AboveMax]: 'Compliance module: Above max',
   [FieldRuleCondition.OutsideLimits]: 'Compliance module: Outside the limits',
+  [FieldRuleCondition.LessThan]: 'Compliance module: Under',
+  [FieldRuleCondition.LessOrEqual]: 'Compliance module: At most',
+  [FieldRuleCondition.GreaterThan]: 'Compliance module: Over',
+  [FieldRuleCondition.GreaterOrEqual]: 'Compliance module: At least',
 };
+
+/** The conditions that test the answer against the rule's own limit, in the editor's order. */
+const LIMIT_CONDITIONS = [
+  FieldRuleCondition.LessThan,
+  FieldRuleCondition.LessOrEqual,
+  FieldRuleCondition.GreaterThan,
+  FieldRuleCondition.GreaterOrEqual,
+];
 
 export const RULE_ACTIONS: {action: FieldRuleAction; label: string}[] = [
   {action: FieldRuleAction.RequirePhoto, label: 'Compliance module: Require a photo'},
@@ -44,6 +58,8 @@ export const RULE_ACTIONS: {action: FieldRuleAction; label: string}[] = [
 export const RULE_DAYS_ERROR = 'Compliance module: Enter a number of days from 1 to 365';
 export const RULE_ANSWER_ERROR = 'Compliance module: Choose the answer the condition tests';
 export const RULE_LIMIT_ERROR = 'Compliance module: The condition needs the limit it tests';
+export const RULE_LIMIT_NUMBER_ERROR = 'Compliance module: The limit must be a number';
+export const RULE_TEXT_ERROR = 'Compliance module: The task text must be 1 to 200 characters on one line';
 /** Shown under "Kræv foto" when the template has no Picture field shown "Altid". A warning only: it never blocks "Gem". */
 export const RULE_PHOTO_WARNING =
   'Compliance module: Require a photo works only when the template has a picture field shown Always';
@@ -67,13 +83,24 @@ export function conditionsFor(fieldType: string): FieldRuleCondition[] {
     return [FieldRuleCondition.Equals, FieldRuleCondition.NotEquals];
   }
   if (fieldType === 'Number') {
-    return [FieldRuleCondition.BelowMin, FieldRuleCondition.AboveMax, FieldRuleCondition.OutsideLimits];
+    return [FieldRuleCondition.BelowMin, FieldRuleCondition.AboveMax, FieldRuleCondition.OutsideLimits,
+      ...LIMIT_CONDITIONS];
   }
   return [];
 }
 
 export function conditionTestsAnswer(condition: FieldRuleCondition): boolean {
   return condition === FieldRuleCondition.Equals || condition === FieldRuleCondition.NotEquals;
+}
+
+/** The condition compares the answer with the rule's own limit ("Under 5"). */
+export function conditionTakesLimit(condition: FieldRuleCondition): boolean {
+  return LIMIT_CONDITIONS.includes(condition);
+}
+
+/** A limit as the server reads it: an optional minus, digits, and a decimal part after "," or ".". */
+export function isRuleLimit(value: string | null | undefined): boolean {
+  return /^-?[0-9]+([.,][0-9]+)?$/.test((value ?? '').trim());
 }
 
 export function actionTakesDays(action: FieldRuleAction): boolean {
@@ -103,12 +130,20 @@ export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, ans
   if (!limitSet) {
     return RULE_LIMIT_ERROR;
   }
+  if (conditionTakesLimit(rule.condition) && !isRuleLimit(rule.conditionValue)) {
+    return RULE_LIMIT_NUMBER_ERROR;
+  }
   if (actionTakesDays(rule.action)) {
+    const draft = readActionValueForEditing(rule.actionValue);
+    if (draft.text && !isValidRuleText(draft.text)) {
+      return RULE_TEXT_ERROR;
+    }
     const value = parseActionValue(rule.actionValue);
     if (!value) {
       return RULE_DAYS_ERROR;
     }
-    if (rule.action === FieldRuleAction.SendReminder && (value.workerTagId != null || value.urgent)) {
+    if (rule.action === FieldRuleAction.SendReminder
+      && (value.workerTagId != null || value.urgent || value.carriesEvidence || value.text !== undefined)) {
       return RULE_DAYS_ERROR;
     }
   }
@@ -117,8 +152,10 @@ export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, ans
 
 /**
  * "Betingelser" of one field: "if the answer is X / is not X / is below the minimum / above the maximum / outside
- * the limits, then require a photo / a comment / create a follow-up or send a reminder in N days". Edits the rules
- * in place; the section is absent for a field type that offers no condition.
+ * the limits / under, at most, over or at least a limit of its own, then require a photo / a comment / create a
+ * follow-up (with its own task text) or send a reminder in N days". Edits the rules in place; the section is absent
+ * for a field type that offers no condition. A rule turned into a follow-up here carries the round's photos and
+ * comment (";c=1"); a saved follow-up keeps what it has.
  */
 @Component({
   selector: 'app-compliance-field-rules',
@@ -139,6 +176,12 @@ export class ComplianceFieldRulesComponent {
   /** The worker tags a follow-up can be given to ("Gruppe"). */
   @Input() workerTags: WorkerTagOption[] = [];
 
+  /** A Number's unit, shown after a limit. */
+  @Input() unit: string | null = null;
+
+  /** The field's label: the default task text of a follow-up, shown as the placeholder. */
+  @Input() fieldLabel = '';
+
   /** A Logbook's field: "Send påmindelse" is not offered (a rule that has it still shows it, so it can be changed). */
   @Input() noReminder = false;
 
@@ -148,6 +191,7 @@ export class ComplianceFieldRulesComponent {
   readonly actionsWithoutReminder = RULE_ACTIONS.filter(a => a.action !== FieldRuleAction.SendReminder);
   readonly minDays = RULE_MIN_DAYS;
   readonly maxDays = RULE_MAX_DAYS;
+  readonly maxTextLength = RULE_MAX_TEXT_LENGTH;
 
   /** The actions a rule may choose: all of them, or without "Send påmindelse" on a Logbook unless the rule has it. */
   actionsFor(rule: ComplianceFieldRuleModel): {action: FieldRuleAction; label: string}[] {
@@ -164,6 +208,10 @@ export class ComplianceFieldRulesComponent {
 
   testsAnswer(rule: ComplianceFieldRuleModel): boolean {
     return conditionTestsAnswer(rule.condition);
+  }
+
+  takesLimit(rule: ComplianceFieldRuleModel): boolean {
+    return conditionTakesLimit(rule.condition);
   }
 
   takesDays(rule: ComplianceFieldRuleModel): boolean {
@@ -184,6 +232,10 @@ export class ComplianceFieldRulesComponent {
 
   urgentOf(rule: ComplianceFieldRuleModel): boolean {
     return readActionValueForEditing(rule.actionValue).urgent;
+  }
+
+  textOf(rule: ComplianceFieldRuleModel): string {
+    return readActionValueForEditing(rule.actionValue).text;
   }
 
   /** A saved group that is no longer in the list stays selectable so it is not dropped silently. */
@@ -212,7 +264,12 @@ export class ComplianceFieldRulesComponent {
 
   onConditionChange(rule: ComplianceFieldRuleModel, condition: FieldRuleCondition): void {
     rule.condition = condition;
-    rule.conditionValue = conditionTestsAnswer(condition) ? rule.conditionValue ?? this.answers[0]?.key ?? null : null;
+    if (conditionTestsAnswer(condition)) {
+      rule.conditionValue = rule.conditionValue ?? this.answers[0]?.key ?? null;
+    } else if (!conditionTakesLimit(condition) || !isRuleLimit(rule.conditionValue)) {
+      // A limit is kept when another limit condition is chosen ("Over 25" → "Mindst 25").
+      rule.conditionValue = null;
+    }
   }
 
   onActionChange(rule: ComplianceFieldRuleModel, action: FieldRuleAction): void {
@@ -220,8 +277,11 @@ export class ComplianceFieldRulesComponent {
     if (!actionTakesDays(action)) {
       rule.actionValue = null;
     } else if (action === FieldRuleAction.SendReminder) {
-      // A reminder takes days only: drop a group and urgency chosen on a follow-up.
-      rule.actionValue = this.compose(rule, {workerTagId: null, urgent: false});
+      // A reminder takes days only: drop what was chosen on a follow-up.
+      rule.actionValue = this.compose(rule, {workerTagId: null, urgent: false, carriesEvidence: false, text: ''});
+    } else {
+      // A new follow-up carries the round's photos and comment (C1).
+      rule.actionValue = this.compose(rule, {carriesEvidence: true});
     }
   }
 
@@ -236,6 +296,10 @@ export class ComplianceFieldRulesComponent {
 
   onUrgentChange(rule: ComplianceFieldRuleModel, urgent: boolean): void {
     rule.actionValue = this.compose(rule, {urgent});
+  }
+
+  onTextChange(rule: ComplianceFieldRuleModel, text: string | null): void {
+    rule.actionValue = this.compose(rule, {text: text ?? ''});
   }
 
   onDaysChange(rule: ComplianceFieldRuleModel, days: number | string | null): void {

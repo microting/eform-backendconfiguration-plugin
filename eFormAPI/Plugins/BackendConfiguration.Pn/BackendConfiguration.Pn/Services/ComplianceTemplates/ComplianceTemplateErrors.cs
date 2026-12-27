@@ -19,6 +19,8 @@ public static class ComplianceTemplateErrors
     public const string RuleDaysOutOfRange = "ComplianceRuleDaysOutOfRange";
     public const string RuleValueNotAllowed = "ComplianceRuleValueNotAllowed";
     public const string RuleOptionsOnlyForFollowUp = "ComplianceRuleOptionsOnlyForFollowUp";
+    public const string RuleLimitNotANumber = "ComplianceRuleLimitNotANumber";
+    public const string RuleTextInvalid = "ComplianceRuleTextInvalid";
     public const string RuleGroupUnknown = "ComplianceRuleGroupUnknown";
     public const string FieldNotAnswerable = "ComplianceFieldNotAnswerable";
     public const string SopNotPdf = "ComplianceSopNotPdf";
