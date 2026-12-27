@@ -302,6 +302,49 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     }
 
     /// <summary>
+    /// Keeps every menu item with <paramref name="e2eId"/> on exactly the <see cref="AdminSecurityGroupName"/> group
+    /// (R17-menu A, the Compliance (ny) entry): any other group an admin added by hand in the menu editor is removed,
+    /// and the admin group is added where it is missing. Returns how many rows it changed. Runs at every sync, unlike
+    /// <see cref="ApplyAdminOnlyOnce"/>. No item, or no admin group (nothing is stripped then), is a no-op.
+    /// </summary>
+    public int KeepOnlyAdminGroup(string e2eId)
+    {
+        var changed = 0;
+        InTransaction(() =>
+        {
+            changed = 0;
+            var adminGroupId = dbContext.SecurityGroups
+                .Where(x => x.Name == AdminSecurityGroupName)
+                .OrderBy(x => x.Id)
+                .Select(x => (int?)x.Id)
+                .FirstOrDefault();
+            var itemIds = dbContext.MenuItems.Where(x => x.E2EId == e2eId).Select(x => x.Id).ToList();
+            if (adminGroupId == null || itemIds.Count == 0)
+            {
+                return [];
+            }
+
+            var rows = dbContext.MenuItemSecurityGroups.Where(x => itemIds.Contains(x.MenuItemId)).ToList();
+            var others = rows.Where(x => x.SecurityGroupId != adminGroupId).ToList();
+            var linked = rows.Where(x => x.SecurityGroupId == adminGroupId).Select(x => x.MenuItemId).ToHashSet();
+            var missing = itemIds.Where(id => !linked.Contains(id))
+                .Select(id => new MenuItemSecurityGroup { MenuItemId = id, SecurityGroupId = adminGroupId.Value })
+                .ToList();
+            if (others.Count == 0 && missing.Count == 0)
+            {
+                return [];
+            }
+
+            dbContext.MenuItemSecurityGroups.RemoveRange(others);
+            dbContext.MenuItemSecurityGroups.AddRange(missing);
+            dbContext.SaveChanges();
+            changed = others.Count + missing.Count;
+            return [e2eId];
+        }).ForEach(x => Console.WriteLine($"PluginMenuSync kept menu item {x} on the \"{AdminSecurityGroupName}\" group only"));
+        return changed;
+    }
+
+    /// <summary>
     /// Deletes every menu item with <paramref name="e2eId"/> and every MenuTemplate with it, with their translations,
     /// security-group and permission rows, in one transaction. Without the template the host's menu editor no longer
     /// offers the entry. Nothing to delete is not an error.

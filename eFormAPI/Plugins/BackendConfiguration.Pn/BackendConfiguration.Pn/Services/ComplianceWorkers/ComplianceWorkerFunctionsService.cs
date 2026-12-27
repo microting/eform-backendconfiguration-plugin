@@ -10,11 +10,13 @@ using System.Threading.Tasks;
 using BackendConfigurationAssignmentWorkerService;
 using BackendConfigurationLocalizationService;
 using ChemicalInventoryService;
+using ComplianceRoleRights;
 using ComplianceTemplates;
 using Infrastructure.Models;
 using Infrastructure.Models.AssignmentWorker;
 using Infrastructure.Models.Chemicals;
 using Infrastructure.Models.ComplianceWorkers;
+using Leder;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -54,6 +56,12 @@ public sealed class ComplianceWorkerFunctionsService(
                 select new { p.SiteId, p.Initials, p.RoleId, RoleName = r == null ? null : r.Name })
             .ToDictionaryAsync(x => x.SiteId, ct).ConfigureAwait(false);
         var sets = await FactSetsAsync(siteIds, ct).ConfigureAwait(false);
+        // R17a: "Leder (fra rollen)" marks a role leader without a tick, only while the switch is on.
+        var roleRights = await ComplianceRoleRightsSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false);
+        var roleLeaders = roleRights
+            ? await LederAssignmentStore.RoleLeaderSiteIdsAsync(db, siteIds).ConfigureAwait(false)
+            : [];
+        roleLeaders.ExceptWith(await LederAssignmentStore.LiveSiteIdsAsync(db, roleLeaders).ConfigureAwait(false));
 
         var rows = active.Select(user =>
         {
@@ -68,6 +76,7 @@ public sealed class ComplianceWorkerFunctionsService(
                 EmployeeNo = user.EmployeeNo ?? "",
                 RoleId = profile?.RoleId,
                 RoleName = profile?.RoleName,
+                RoleLeader = roleLeaders.Contains(user.SiteId),
                 TagIds = user.Tags ?? [],
                 // M6: Compliance follows the groups in Kontroller; shown ticked for a worker with property access.
                 Compliance = sets.Live.Contains(user.SiteId),
@@ -89,6 +98,7 @@ public sealed class ComplianceWorkerFunctionsService(
         return new OperationDataResult<WorkerFunctionsModel>(true, new WorkerFunctionsModel
         {
             DraftScope = ComplianceDraftScope.For(db, userService.UserId),
+            RoleRightsEnabled = roleRights,
             Rows = rows.OrderBy(x => x.FirstName, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.LastName, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.SiteId).ToList()
         });

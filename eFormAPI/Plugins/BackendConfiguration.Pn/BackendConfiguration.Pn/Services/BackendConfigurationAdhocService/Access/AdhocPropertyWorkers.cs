@@ -41,7 +41,8 @@ internal static class AdhocPropertyWorkers
         var enforced = await AdhocSettings.IsAccessEnforcedAsync(db, ct);
         var sites = rows.Where(r => !enforced || r.TaskManagementEnabled != false).Select(r => r.WorkerId).ToHashSet();
         var withoutTaskManagement = rows.Select(r => r.WorkerId).Where(id => !sites.Contains(id)).ToList();
-        sites.UnionWith(await LederAssignmentStore.LiveSiteIdsAsync(db, withoutTaskManagement));
+        // The app audience: a role leader counts while the Rolle-rettigheder switch is on (R17a).
+        sites.UnionWith(await LederAssignmentStore.AppLederSiteIdsAsync(db, withoutTaskManagement));
         return sites;
     }
 }

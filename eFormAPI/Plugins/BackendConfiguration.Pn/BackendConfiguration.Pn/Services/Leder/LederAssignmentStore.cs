@@ -6,13 +6,16 @@ using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using BackendConfiguration.Pn.Services.ComplianceRoleRights;
 using static Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates;
 
 namespace BackendConfiguration.Pn.Services.Leder;
 
 /// <summary>
 /// The one owner of the Leder flag (D-L15): a LederAssignments row per SDK site (the Sites.Id of a Medarbejdere row),
-/// for all time. The unique index on SiteId has no WorkflowState filter, so grant and revoke flip that one row between
+/// for all time. The reads named Live*/Any* are the stored flag (tick) only, and every web right reads them. Only the
+/// App* reads also count a role leader while the Rolle-rettigheder switch is on (R17a: role leader = app only, the web
+/// stays tick-only); the role never writes a row. The unique index on SiteId has no WorkflowState filter, so grant and revoke flip that one row between
 /// created and removed; the version table (written by PnBase) is the audit trail. The flag alone does not make a
 /// Leder: ILederService also requires an active login whose live sites include the flagged one (D-L18). Rows keyed by
 /// EformUserId (D-L13) are legacy; LederLegacyConversionService moves them to sites at startup (D-L19).
@@ -106,6 +109,45 @@ public static class LederAssignmentStore
         }
 
         return (await LiveForSites(db, siteIds).Select(x => x.SiteId!.Value).ToListAsync()).ToHashSet();
+    }
+
+    /// <summary>
+    /// APP ONLY (R17a): the Leder sites of <paramref name="siteIds"/> for app and device paths (Adhoc in the app, its
+    /// live audience and the leader notifications): a live tick, or, while the Rolle-rettigheder switch is on, a live
+    /// profile whose live role has IsLeader. Never call it from a web right: those stay tick-only
+    /// (<see cref="LiveSiteIdsAsync"/>).
+    /// </summary>
+    public static async Task<HashSet<int>> AppLederSiteIdsAsync(BackendConfigurationPnDbContext db,
+        IReadOnlyCollection<int> siteIds)
+    {
+        var sites = await LiveSiteIdsAsync(db, siteIds);
+        if (siteIds.Count > 0 && await ComplianceRoleRightsSwitch.IsEnabledAsync(db))
+        {
+            sites.UnionWith(await RoleLeaderSiteIdsAsync(db, siteIds));
+        }
+
+        return sites;
+    }
+
+    /// <summary>
+    /// The ones of <paramref name="siteIds"/> whose live profile has a live role with IsLeader, whatever the switch
+    /// says: the switch-on preview and Opsætning's "Leder (fra rollen)" read it. Grants nothing by itself.
+    /// </summary>
+    public static async Task<HashSet<int>> RoleLeaderSiteIdsAsync(BackendConfigurationPnDbContext db,
+        IReadOnlyCollection<int> siteIds)
+    {
+        if (siteIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = siteIds.ToList();
+        return (await (from profile in db.WorkerProfiles.AsNoTracking()
+                join role in db.WorkerRoles.AsNoTracking() on profile.RoleId equals role.Id
+                where profile.WorkflowState != Removed && role.WorkflowState != Removed && role.IsLeader
+                      && ids.Contains(profile.SiteId)
+                select profile.SiteId)
+            .ToListAsync()).ToHashSet();
     }
 
     /// <summary>Live rows still keyed by login (SiteId null), oldest first, tracked (the conversion reads their ids, then locks and re-reads each).</summary>

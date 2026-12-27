@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Leder;
+using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -38,7 +39,10 @@ public sealed class AdhocAccessResolver(BackendConfigurationPnDbContext db) : IA
                 .Select(pw => new { pw.PropertyId, SiteId = pw.WorkerId, pw.TaskManagementEnabled })
                 .ToListAsync(ct);
 
-        var leaderSites = await LederAssignmentStore.LiveSiteIdsAsync(db, siteIds);
+        // R17a: a role leader is a leader in the app only; a web user's leader rights stay tick-only.
+        var leaderSites = actor.Channel == AdhocChannel.App
+            ? await LederAssignmentStore.AppLederSiteIdsAsync(db, siteIds)
+            : await LederAssignmentStore.LiveSiteIdsAsync(db, siteIds);
 
         var employeeRows = rows.Where(r => !enforced || r.TaskManagementEnabled != false).ToList();
         var siteIdsByProperty = employeeRows
