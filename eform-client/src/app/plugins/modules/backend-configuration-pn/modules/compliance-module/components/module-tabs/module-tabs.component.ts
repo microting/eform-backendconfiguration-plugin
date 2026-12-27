@@ -15,7 +15,8 @@ const PROPERTY_TABS: ComplianceModuleTab[] = ['planning', 'areas'];
  * The module's own tabs, in the order of `tabs` (the navigation menu keeps its single entry). Grupper has no tab: it
  * is reached from Medarbejdere.
  * Plain links that navigate through the router, so a page renders them without RouterLink's wiring. A page with a
- * chosen property passes it, and the tabs that show one property ("Planlægning", "Områder") open on it.
+ * chosen property passes it, and the tabs that show one property ("Planlægning", "Områder") open on it. Clicking the
+ * active tab does nothing on its own page; on one of its sub-pages it goes back to the tab's page.
  */
 @Component({
   selector: 'app-compliance-module-tabs',
@@ -53,7 +54,7 @@ export class ComplianceModuleTabsComponent {
 
   open(event: Event, tab: ComplianceModuleTab): void {
     event.preventDefault();
-    if (tab === this.active) {
+    if (tab === this.active && this.isOnOwnPage(tab)) {
       return;
     }
     const propertyId = this.propertyIdFor(tab);
@@ -62,6 +63,15 @@ export class ComplianceModuleTabsComponent {
     } else {
       this.router.navigate([this.url(tab)], {queryParams: {propertyId}});
     }
+  }
+
+  /**
+   * Whether the current address is the tab's own page, not one of its sub-pages (e.g. "Ejendomme" on
+   * properties/setup or a property card). The query string, fragment and a trailing slash are ignored.
+   */
+  private isOnOwnPage(tab: ComplianceModuleTab): boolean {
+    const path = (this.router.url ?? '').split(/[?#]/)[0].replace(/\/+$/, '');
+    return path === this.url(tab);
   }
 
   private propertyIdFor(tab: ComplianceModuleTab): number | null {
