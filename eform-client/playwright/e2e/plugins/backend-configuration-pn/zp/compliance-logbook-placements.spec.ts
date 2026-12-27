@@ -1,13 +1,12 @@
-import { test, expect, Page } from '@playwright/test';
+import { APIRequestContext, test, expect, Page } from '@playwright/test';
 import { generateRandmString } from '../../../helper-functions';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk, loginAs } from '../archive-api-helpers';
 import { customerDatabase, runMariadbSql } from '../db-helpers';
 import { dialogReady } from '../dialog-helpers';
 import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
-import { openProgram } from '../zn/compliance-control-sets.helpers';
-import { MODULE_API, STATUS_API, TEMPLATES_API, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
-import { captureNewPage } from './compliance-ejendomme.helpers';
-import { createPropertyViaApi } from './compliance-medarbejdere.helpers';
+import { openProgram, propertyIdByName } from '../zn/compliance-control-sets.helpers';
+import { MODULE_API, PLUGIN, STATUS_API, TEMPLATES_API, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
+import { captureNewPage, sdkLanguageIds } from './compliance-ejendomme.helpers';
 
 /**
  * Roadmap L3 (phase 10c, shard zp): a logbook is placed on properties in Program. With the logbook switch on, Program
@@ -16,7 +15,10 @@ import { createPropertyViaApi } from './compliance-medarbejdere.helpers';
  * logbog-placering-dialog, written with captureNewPage into the folder the PR workflow uploads.
  *
  * The switch row (BackendConfigurationSettings:ComplianceLogbooksEnabled) is seeded by SQL before and removed after,
- * so the later specs of the shard see today's pages. The names are unique to this spec.
+ * so the later specs of the shard see today's pages. The names are unique to this spec, and so are the properties' CHR
+ * and CVR: a property is refused when another has the same pair (R7), so createPropertyViaApi
+ * (compliance-medarbejdere.helpers, fixed numbers) would make the second property fail and leave one that blocks later
+ * specs.
  */
 
 // Sign-in (up to a minute and a half on a cold app) plus Program and three dialog saves (60 s each): 6 minutes.
@@ -48,6 +50,24 @@ async function setLogbooks(on: boolean): Promise<void> {
     `set ${SETTING} ${on ? 'on' : 'off'}`,
     BC_DB,
   );
+}
+
+function digits(n: number): string {
+  return Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+}
+
+/** A property through the old create endpoint with its own CHR/CVR pair; returns its id. As in
+ * compliance-ejendomme-matrix-apply.spec.ts: change both together. */
+async function createProperty(request: APIRequestContext, token: string, name: string): Promise<number> {
+  await callOk(request, 'POST', `/api/${PLUGIN}/properties`, token, `creating property ${name}`, {
+    data: {
+      address: `Logbogvej ${rand}`, chr: digits(5), cvr: digits(8), isFarm: true,
+      languagesIds: await sdkLanguageIds(request, token), mainMailAddress: 'logbog-l3@example.com', name,
+      tailBiteEnabled: false, workorderEnable: false,
+    },
+    timeout: SLOW_API_TIMEOUT,
+  });
+  return propertyIdByName(request, token, name);
 }
 
 const placementsApi = (): string => `${LOGBOOKS_API}/${logbookId}/placements`;
@@ -110,12 +130,33 @@ test.describe.serial('Logbog: placements in Program (L3)', () => {
       data: { name: logbookName, type: LOGBOOK, folderId: null },
       timeout: SLOW_API_TIMEOUT,
     })).model;
-    firstId = await createPropertyViaApi(request, token, firstName);
-    secondId = await createPropertyViaApi(request, token, secondName);
+    firstId = await createProperty(request, token, firstName);
+    secondId = await createProperty(request, token, secondName);
   });
 
-  test.afterAll(async () => {
-    await setLogbooks(false);
+  test.afterAll(async ({ request }) => {
+    // Two SDK-backed property deletes (60 s each) and three short calls: 5 minutes.
+    test.setTimeout(SETUP_TIMEOUT);
+    try {
+      const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
+      try {
+        if (logbookId > 0) {
+          // Placed, the Logbog cannot be deleted (409 TemplateInUse): unplace it first, while the switch is still on.
+          await callOk(request, 'PUT', placementsApi(), token, 'removing every placement', { data: { propertyIds: [] } });
+          await callOk(request, 'DELETE', `${TEMPLATES_API}/${logbookId}`, token, `deleting ${logbookName}`);
+        }
+      } finally {
+        // The properties go even when the Logbog's cleanup failed (that failure is still reported).
+        for (const [id, name] of [[firstId, firstName], [secondId, secondName]] as const) {
+          if (id > 0) {
+            await callOk(request, 'DELETE', `/api/${PLUGIN}/properties?propertyId=${id}`, token, `deleting ${name}`,
+              { timeout: SLOW_API_TIMEOUT });
+          }
+        }
+      }
+    } finally {
+      await setLogbooks(false);
+    }
   });
 
   test.beforeEach(async ({ page }) => {
