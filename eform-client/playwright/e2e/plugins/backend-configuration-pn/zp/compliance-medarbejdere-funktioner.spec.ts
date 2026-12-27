@@ -1,6 +1,6 @@
 import { Locator, Page, Response, expect, test } from '@playwright/test';
 import { generateRandmString } from '../../../helper-functions';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, apiToken, loginAs } from '../archive-api-helpers';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, apiToken, callOk, loginAs } from '../archive-api-helpers';
 import { dialogReady } from '../dialog-helpers';
 import {
   API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, leaveCurrentDocument, settleTransitions,
@@ -18,13 +18,14 @@ import {
  * version.
  *
  * Setup makes, through the API, a property and two workers with a random suffix: A on the property with a login e-mail,
- * B without a property or an e-mail (so B's Adhoc, Arkiv and Kemi are locked). The test opens Opsætning from
+ * B without an e-mail. Creating a worker needs a property, so B is then taken off it through the old assignment
+ * endpoint (so B's Adhoc, Arkiv and Kemi are locked). The test opens Opsætning from
  * Medarbejdere, gives A Adhoc and Arkiv by cell and Kemi by the column header (B is skipped and the page says so),
  * reloads (the draft stays), approves, and reads the result back. It writes r12-funktioner, r12-funktioner-draft,
  * r12-approve-transfer and r12-approve-transfer-result into the zp screenshot folder.
  */
 
-// Setup: token, the switch (SDK-backed), a property and two workers (SDK-backed, 60 s each) and the roles: 5 min.
+// Setup: token, switch (SDK-backed), property, two workers and B's unassignment (SDK-backed, 60 s each), roles: 5 min.
 // Teardown: token and the switch: 2 min. The test: a sign-in (up to a minute and a half on a cold app), Medarbejdere
 // (five pickers, 60 s each), three matrix loads and one apply of three SDK-backed saves (60 s each): 12 min.
 const BUDGET = { SETUP: 300000, TEARDOWN: 120000, TEST: 720000 } as const;
@@ -36,6 +37,8 @@ const WORKER_B = { firstName: 'Tomasz', lastName: `Funktion ${rand} B` };
 
 const FUNCTIONS_API = `${MODULE_API}/worker-functions`;
 const SETUP_PATH = `/plugins/${PLUGIN}/compliance-module/workers/setup`;
+/** Old-page assignment save: the listed properties replace the worker's (SDK-backed). */
+const ASSIGNMENT_API = `/api/${PLUGIN}/properties/assignment`;
 
 /** R12's own mobile range (6681xxxx), so no other zp spec collides with it; A and B differ by one. */
 const PHONE = 66810000 + Math.floor(Math.random() * 9000);
@@ -91,7 +94,13 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
     siteA = await createWorkerViaApi(request, token, {
       ...WORKER_A, ...base, phoneNumber: `${PHONE}`, email: `r12-${rand.toLowerCase()}@example.com`, propertyIds: [propertyId],
     });
-    siteB = await createWorkerViaApi(request, token, { ...WORKER_B, ...base, phoneNumber: `${PHONE + 1}`, email: '', propertyIds: [] });
+    siteB = await createWorkerViaApi(request, token, {
+      ...WORKER_B, ...base, phoneNumber: `${PHONE + 1}`, email: '', propertyIds: [propertyId],
+    });
+    await callOk(request, 'PUT', ASSIGNMENT_API, token, `taking ${WORKER_B.lastName} off the property`, {
+      data: { siteId: siteB, assignments: [], timeRegistrationEnabled: false, taskManagementEnabled: false },
+      timeout: SLOW_API_TIMEOUT,
+    });
   });
 
   test.afterAll(async ({ request }) => {
