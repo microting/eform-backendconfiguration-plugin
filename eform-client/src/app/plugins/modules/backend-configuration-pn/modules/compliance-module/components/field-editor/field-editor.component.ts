@@ -167,6 +167,8 @@ export class ComplianceFieldEditorComponent {
   @Input() photoFieldAlways = true;
   /** The worker tags a follow-up rule can be given to. */
   @Input() workerTags: WorkerTagOption[] = [];
+  /** The template is a Logbook: no "Vis feltet" (every field is always shown) and no "Send påmindelse". */
+  @Input() logbook = false;
 
   @Output() remove = new EventEmitter<void>();
   /** A PDF was attached or removed: the saved form changed, so the preview is stale. */

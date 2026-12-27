@@ -30,6 +30,8 @@ import {
 } from '../folder-tree/folder-tree.component';
 import {ComplianceTemplateUsageDialogComponent, TemplateUsageDialogData} from '../template-usage-dialog/template-usage-dialog.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
+import {openTemplateTypeDialog} from '../template-type-dialog/template-type-dialog.component';
 
 /** Where the module's pages live in the app. */
 export const COMPLIANCE_TEMPLATES_URL = '/plugins/backend-configuration-pn/compliance-module/templates';
@@ -76,6 +78,8 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceTemplatesService);
   private router = inject(Router);
   private dialog = inject(MatDialog);
+  /** Logbooks on: "+ Ny tjekliste" asks for the type first, and rows get "Kopiér som …". */
+  readonly flags = inject(ComplianceFeatureFlagsStore);
 
   readonly typeChips: {type: ControlTemplateType | null; label: string}[] = [
     {type: null, label: 'All'},
@@ -99,6 +103,8 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
 
   creating = false;
   newName = '';
+  /** The type the create bar creates: a scheduled control unless the type dialog chose another. */
+  newType = ControlTemplateType.ScheduledControl;
   /** The row whose "Slet" waits for confirmation. */
   deleting: ComplianceTemplateListItemModel | null = null;
   error: string | null = null;
@@ -257,11 +263,22 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** With logbooks on, the type is chosen first ("Hvilken type tjekliste?"), then the name bar opens as before. */
   startCreate(): void {
+    if (!this.flags.logbooks()) {
+      this.openCreateBar(ControlTemplateType.ScheduledControl);
+      return;
+    }
+    openTemplateTypeDialog(this.dialog, {mode: 'create'}).subscribe(type => this.openCreateBar(type));
+  }
+
+  private openCreateBar(type: ControlTemplateType): void {
     this.creating = true;
     this.newName = '';
+    this.newType = type;
     this.error = null;
   }
+
 
   cancelCreate(): void {
     this.creating = false;
@@ -273,7 +290,7 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
     if (!name) {
       return;
     }
-    this.service.createTemplate({name, type: ControlTemplateType.ScheduledControl, folderId: this.tenantFolderId})
+    this.service.createTemplate({name, type: this.newType, folderId: this.tenantFolderId})
       .subscribe({
         next: result => result?.success ? this.openEditor(result.model) : this.showError(result),
         error: e => this.showError(e),
@@ -284,9 +301,18 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
     this.openEditor(row.id);
   }
 
-  copy(row: ComplianceTemplateListItemModel): void {
+  /** "Kopiér som …" (logbooks on): the type dialog in copy mode, then a copy of that type. */
+  copyAs(row: ComplianceTemplateListItemModel): void {
     this.error = null;
-    this.service.copyTemplate(row.id, {folderId: this.tenantFolderId}).subscribe({
+    openTemplateTypeDialog(this.dialog, {mode: 'copy', name: row.name, templateId: row.id})
+      .subscribe(type => this.copy(row, type));
+  }
+
+  copy(row: ComplianceTemplateListItemModel, targetType?: ControlTemplateType): void {
+    this.error = null;
+    this.service.copyTemplate(row.id, targetType == null
+      ? {folderId: this.tenantFolderId}
+      : {folderId: this.tenantFolderId, targetType}).subscribe({
       next: result => result?.success ? this.openEditor(result.model) : this.showError(result),
       error: e => this.showError(e),
     });

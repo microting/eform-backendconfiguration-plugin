@@ -12,7 +12,8 @@ namespace BackendConfiguration.Pn.Services.ComplianceTemplates;
 
 /// <summary>
 /// What the server accepts in a compliance template. Every check returns localization keys
-/// (<see cref="ComplianceTemplateErrors"/>), empty when the input is accepted; nothing here changes its input.
+/// (<see cref="ComplianceTemplateErrors"/>), empty when the input is accepted; nothing here changes its input, except
+/// <see cref="ClearFrequencies"/>.
 /// </summary>
 public static class ComplianceTemplateValidator
 {
@@ -45,7 +46,7 @@ public static class ComplianceTemplateValidator
     /// <summary>ShowPdf and info text: shown to the worker, never answered, so never required.</summary>
     public static bool IsAnswerable(string fieldType) => fieldType is not (FieldTypes.ShowPdf or FieldTypes.None);
 
-    /// <summary>The name (in Danish) and every field.</summary>
+    /// <summary>The name (in Danish), every field, and that every field fits the template's type.</summary>
     public static IReadOnlyList<string> Validate(ComplianceTemplateModel model, int danishLanguageId)
     {
         var errors = new List<string>(ValidateName(
@@ -55,7 +56,29 @@ public static class ComplianceTemplateValidator
             errors.AddRange(ValidateField(field));
         }
 
+        if (!model.Fields.All(x => FitsType(model.Type, x)))
+        {
+            errors.Add(ComplianceTemplateErrors.FieldsDoNotFit);
+        }
+
         return errors.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// Whether a field fits a template of the type. A Logbook accepts every field a scheduled control accepts, but no
+    /// SendReminder rule: a reminder re-notifies a planned task, and a logbook entry has none.
+    /// </summary>
+    public static bool FitsType(ControlTemplateType type, ComplianceFieldModel field) =>
+        type != ControlTemplateType.Logbook || field.Rules.All(x => x.Action != FieldRuleAction.SendReminder);
+
+    /// <summary>A Logbook has no frequency ("Vis feltet"): every field is always shown (design bug D2).</summary>
+    public static void ClearFrequencies(IEnumerable<ComplianceFieldModel> fields)
+    {
+        foreach (var field in fields)
+        {
+            field.FrequencyUnit = null;
+            field.FrequencyEvery = null;
+        }
     }
 
     /// <summary>

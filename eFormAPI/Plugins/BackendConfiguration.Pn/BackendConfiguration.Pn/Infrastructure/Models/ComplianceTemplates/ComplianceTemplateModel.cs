@@ -17,6 +17,16 @@ public sealed class ComplianceTemplateModel
     public int? FolderId { get; set; }
     public bool IsLocked { get; set; }
     public int? SourceVersion { get; set; }
+
+    /// <summary>
+    /// Read only, and only while the logbook switch is on: the template is in use, so its type cannot change
+    /// (ComplianceTemplateTypeLocked). Null otherwise, and then not written, so the answer is as before. Never read
+    /// from a request.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public bool? TypeLocked { get; set; }
+
     public List<ComplianceTextModel> Texts { get; set; } = new();
     public List<ComplianceFieldModel> Fields { get; set; } = new();
 }

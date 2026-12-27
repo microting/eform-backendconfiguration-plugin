@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.ComplianceControlSets;
+using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
@@ -164,6 +165,12 @@ public sealed class ComplianceTemplateService(
         var row = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var stored = await LoadAsync(sdk, row, ct).ConfigureAwait(false);
+        if (await LogbooksSwitch.IsEnabledAsync(dbContext, ct).ConfigureAwait(false))
+        {
+            stored.Model.TypeLocked = await ControlTemplateTypeLock.IsLockedAsync(dbContext, row.Id, ct)
+                .ConfigureAwait(false);
+        }
+
         return new OperationDataResult<ComplianceTemplateModel>(true, stored.Model);
     }
 
@@ -193,11 +200,7 @@ public sealed class ComplianceTemplateService(
     public async Task<OperationDataResult<int>> CreateAsync(ComplianceTemplateCreateModel model,
         CancellationToken ct = default)
     {
-        if (model.Type != ControlTemplateType.ScheduledControl)
-        {
-            throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateTypeNotCreatable);
-        }
-
+        await RequireCreatableTypeAsync(model.Type, ct).ConfigureAwait(false);
         if (!ComplianceTemplateValidator.IsValidName(model.Name))
         {
             throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateNameInvalid);
@@ -258,9 +261,21 @@ public sealed class ComplianceTemplateService(
     private async Task<OperationResult> SaveAsync(ControlTemplate row, ComplianceTemplateModel model,
         CancellationToken ct)
     {
-        if (model.Type != row.Type && model.Type != ControlTemplateType.ScheduledControl)
+        // A type change: the target must be creatable (with the logbook switch off only a scheduled control, as
+        // before), and the type of a template in use never changes (Q-S2).
+        if (model.Type != row.Type)
         {
-            throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateTypeNotCreatable);
+            await RequireCreatableTypeAsync(model.Type, ct).ConfigureAwait(false);
+            if (await ControlTemplateTypeLock.IsLockedAsync(dbContext, row.Id, ct).ConfigureAwait(false))
+            {
+                throw ComplianceRequestException.Conflict(ComplianceTemplateErrors.TemplateTypeLocked);
+            }
+        }
+
+        // The validator then refuses a field that does not fit the type (a SendReminder rule on a Logbook).
+        if (model.Type == ControlTemplateType.Logbook)
+        {
+            ComplianceTemplateValidator.ClearFrequencies(model.Fields);
         }
 
         await using var sdk = await SdkAsync().ConfigureAwait(false);
@@ -402,19 +417,36 @@ public sealed class ComplianceTemplateService(
         var source = await LiveTemplateAsync(id, ct).ConfigureAwait(false);
         await RequireOwnTaskNotLiveAsync(source.Id, ct).ConfigureAwait(false);
         await ComplianceFolderService.RequireUnlockedFolderAsync(dbContext, model.FolderId, ct).ConfigureAwait(false);
+        var type = model.TargetType ?? source.Type;
+        if (type != source.Type)
+        {
+            await RequireCreatableTypeAsync(type, ct).ConfigureAwait(false);
+        }
+
         await using var sdk = await SdkAsync().ConfigureAwait(false);
         var stored = await LoadAsync(sdk, source, ct).ConfigureAwait(false);
 
+        // A retired field is no longer part of the source's current version, so the copy leaves it out.
+        var fields = stored.Model.Fields.Where(x => !x.Retired).ToList();
+
+        // "Kopiér som Logbog": no frequency, and every field must fit, before anything is written.
+        if (type == ControlTemplateType.Logbook && source.Type != ControlTemplateType.Logbook)
+        {
+            ComplianceTemplateValidator.ClearFrequencies(fields);
+            if (!fields.All(x => ComplianceTemplateValidator.FitsType(type, x)))
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.FieldsDoNotFit);
+            }
+        }
+
         var copy = new ControlTemplate
         {
-            CheckListId = 0, Type = source.Type, ControlFolderId = model.FolderId, SourceTemplateId = source.Id
+            CheckListId = 0, Type = type, ControlFolderId = model.FolderId, SourceTemplateId = source.Id
         };
         await copy.Create(dbContext).ConfigureAwait(false);
         var formId = await formWriter.CreateFormAsync(sdk, new ComplianceFormSpec(stored.Model.Texts), false, ct)
             .ConfigureAwait(false);
 
-        // A retired field is no longer part of the source's current version, so the copy leaves it out.
-        var fields = stored.Model.Fields.Where(x => !x.Retired).ToList();
         var specs = fields.Select((field, index) => ToSpec(field, null, NewKey(), index, _ => true, (_, _) => true))
             .ToList();
         var fieldIds = await formWriter.UpsertFieldsAsync(sdk, formId, specs, ct).ConfigureAwait(false);
@@ -569,6 +601,22 @@ public sealed class ComplianceTemplateService(
         {
             throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.RuleGroupUnknown);
         }
+    }
+
+    /// <summary>
+    /// A type a template may be created as, copied into or switched to: a scheduled control, or a Logbook while the
+    /// logbook switch is on; else 400. The eBoard task is refused until EB3.
+    /// </summary>
+    private async Task RequireCreatableTypeAsync(ControlTemplateType type, CancellationToken ct)
+    {
+        if (type == ControlTemplateType.ScheduledControl ||
+            (type == ControlTemplateType.Logbook &&
+             await LogbooksSwitch.IsEnabledAsync(dbContext, ct).ConfigureAwait(false)))
+        {
+            return;
+        }
+
+        throw ComplianceRequestException.BadRequest(ComplianceTemplateErrors.TemplateTypeNotCreatable);
     }
 
     /// <summary>An own-points template behind a live own-points task: 409 (its link sits on the main template's id).</summary>

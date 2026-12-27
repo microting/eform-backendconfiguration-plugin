@@ -3,6 +3,7 @@ import {FormsModule} from '@angular/forms';
 import {ActivatedRoute, Router} from '@angular/router';
 import {CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray} from '@angular/cdk/drag-drop';
 import {MatCard} from '@angular/material/card';
+import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, Subscription, defaultIfEmpty, forkJoin, of} from 'rxjs';
@@ -35,6 +36,17 @@ import {ComplianceFolderRow, flattenFolders, folderIndent} from '../folder-tree/
 import {CompliancePreviewComponent} from '../template-preview/template-preview.component';
 import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
 import {COMPLIANCE_TEMPLATES_URL, TEMPLATE_TYPE_LABELS} from '../templates-page/templates-page.component';
+import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
+import {
+  TEMPLATE_TYPE_CARDS,
+  TemplateTypeCard,
+  openTemplateTypeDialog,
+} from '../template-type-dialog/template-type-dialog.component';
+
+/** The editor's lock line once the template is in use (the server's ComplianceTemplateTypeLocked). */
+export const TYPE_LOCKED_TEXT =
+  'Compliance logbook: The type cannot be changed once the template is in use. Use Copy as another type.';
+export const LOGBOOK_APP_TEXT = 'Compliance logbook: The worker finds it under + › Create logbook.';
 
 /**
  * The answer presets of "+ OK / Ikke OK" and "+ Ja / Nej" (Skallen's okikke and janej): a single choice with two
@@ -77,8 +89,16 @@ const IN_USE_STATUS = 409;
  */
 export function toSaveModel(model: ComplianceTemplateModel): ComplianceTemplateModel {
   const copy: ComplianceTemplateModel = structuredClone(model);
+  // Read only: the server works it out on every read.
+  delete copy.typeLocked;
+  const logbook = copy.type === ControlTemplateType.Logbook;
   copy.fields.forEach((field, index) => {
     field.displayIndex = index;
+    if (logbook) {
+      // A Logbook has no frequency (the server clears it too).
+      field.frequencyUnit = null;
+      field.frequencyEvery = null;
+    }
     if (field.fieldType === 'Number') {
       field.minValue = normalizeLimit(field.minValue);
       field.maxValue = normalizeLimit(field.maxValue);
@@ -123,6 +143,11 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceTemplatesService);
   private drafts = inject(ComplianceControlSetsService, {optional: true});
   private injector = inject(Injector);
+  private dialog = inject(MatDialog);
+  /** Logbooks on: the type select becomes a chip with its text, the lock line and "Skift type". */
+  readonly flags = inject(ComplianceFeatureFlagsStore);
+  readonly typeLockedText = TYPE_LOCKED_TEXT;
+  readonly logbookAppText = LOGBOOK_APP_TEXT;
 
   /** The worker tags a follow-up rule can be given to. */
   workerTags: WorkerTagOption[] = [];
@@ -130,6 +155,7 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
 
   readonly typeOptions = [ControlTemplateType.ScheduledControl, ControlTemplateType.Logbook, ControlTemplateType.BoardTask]
     .map(type => ({type, label: TEMPLATE_TYPE_LABELS[type]}));
+  readonly typeLabels = TEMPLATE_TYPE_LABELS;
   readonly templatesUrl = COMPLIANCE_TEMPLATES_URL;
   readonly presets = Object.entries(FIELD_PRESETS).map(([id, preset]) => ({id: id as FieldPreset, label: preset.label}));
   readonly folderIndent = folderIndent;
@@ -235,7 +261,8 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
           }
           // After a direct save beside an old draft the editor shows what was saved, not the draft.
           this.setModel(draftModel && !this.staleDraft
-            ? {...draftModel, id, isLocked: template.model.isLocked, sourceVersion: template.model.sourceVersion}
+            ? {...draftModel, id, isLocked: template.model.isLocked, sourceVersion: template.model.sourceVersion,
+              typeLocked: template.model.typeLocked}
             : template.model);
         } else {
           this.showError(template);
@@ -306,6 +333,34 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   /** Only a scheduled control can be created or chosen in part 2; a template keeps the type it has. */
   typeSelectable(type: ControlTemplateType): boolean {
     return type === ControlTemplateType.ScheduledControl || type === this.model?.type;
+  }
+
+  get isLogbook(): boolean {
+    return this.model?.type === ControlTemplateType.Logbook;
+  }
+
+  /** The type card of the template's type (icon, label and what it is for). */
+  get typeCard(): TemplateTypeCard | null {
+    return TEMPLATE_TYPE_CARDS.find(card => card.type === this.model?.type) ?? null;
+  }
+
+  /** "Skift type" is offered while the type can change: an editable template that is not in use. */
+  get typeChangeable(): boolean {
+    return !this.readOnly && !this.model?.typeLocked;
+  }
+
+  /** "Skift type": the type dialog in switch mode; the new type is saved with "Gem". */
+  changeType(): void {
+    const model = this.model;
+    if (!model || !this.typeChangeable) {
+      return;
+    }
+    openTemplateTypeDialog(this.dialog, {mode: 'switch', currentType: model.type, fields: model.fields})
+      .subscribe(type => {
+        if (this.model === model) {
+          model.type = type;
+        }
+      });
   }
 
   /** A template can not go into a locked Microting folder (it keeps the one it is in). */

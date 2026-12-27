@@ -139,11 +139,20 @@ export class ComplianceFieldRulesComponent {
   /** The worker tags a follow-up can be given to ("Gruppe"). */
   @Input() workerTags: WorkerTagOption[] = [];
 
+  /** A Logbook's field: "Send påmindelse" is not offered (a rule that has it still shows it, so it can be changed). */
+  @Input() noReminder = false;
+
   readonly photoWarning = RULE_PHOTO_WARNING;
 
   readonly actions = RULE_ACTIONS;
+  readonly actionsWithoutReminder = RULE_ACTIONS.filter(a => a.action !== FieldRuleAction.SendReminder);
   readonly minDays = RULE_MIN_DAYS;
   readonly maxDays = RULE_MAX_DAYS;
+
+  /** The actions a rule may choose: all of them, or without "Send påmindelse" on a Logbook unless the rule has it. */
+  actionsFor(rule: ComplianceFieldRuleModel): {action: FieldRuleAction; label: string}[] {
+    return this.noReminder && rule.action !== FieldRuleAction.SendReminder ? this.actionsWithoutReminder : this.actions;
+  }
 
   get conditions(): {condition: FieldRuleCondition; label: string}[] {
     return conditionsFor(this.fieldType).map(condition => ({condition, label: CONDITION_LABELS[condition]}));

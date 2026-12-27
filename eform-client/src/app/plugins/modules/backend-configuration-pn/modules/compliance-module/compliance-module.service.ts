@@ -13,7 +13,7 @@ export class ComplianceModuleService {
   private apiBaseService = inject(ApiBaseService);
 
   /** No toast: the route guard reads it, and a failure only means "off". */
-  getStatus(): Observable<OperationDataResult<{enabled: boolean}>> {
+  getStatus(): Observable<OperationDataResult<{enabled: boolean; logbooksEnabled?: boolean}>> {
     return this.apiBaseService.getNoToast(ComplianceModuleMethods.Status);
   }
 }
