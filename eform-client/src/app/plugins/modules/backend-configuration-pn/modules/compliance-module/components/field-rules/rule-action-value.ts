@@ -60,14 +60,14 @@ export function parseActionValue(value: string | null | undefined): ActionValue 
   if (text !== undefined && !isValidRuleText(text)) {
     return null;
   }
-  const value: ActionValue = {days, workerTagId, urgent: match[3] !== undefined};
+  const parsed: ActionValue = {days, workerTagId, urgent: match[3] !== undefined};
   if (match[4] !== undefined) {
-    value.carriesEvidence = true;
+    parsed.carriesEvidence = true;
   }
   if (text !== undefined) {
-    value.text = text;
+    parsed.text = text;
   }
-  return value;
+  return parsed;
 }
 
 /** The value to store. Empty days stay empty (the editor then flags them) so the options are not lost. */
