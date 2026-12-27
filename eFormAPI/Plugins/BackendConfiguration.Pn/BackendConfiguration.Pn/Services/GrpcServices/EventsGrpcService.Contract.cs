@@ -146,7 +146,8 @@ public partial class EventsGrpcService
         var response = new GetServerInfoResponse { ContractVersion = ContractVersion };
         response.Capabilities.AddRange(ContractCapabilities);
         // Part 4b, after the contract's own capabilities: only while the compliance module is on.
-        if (await AdvertisesFieldRulesAsync(context.CancellationToken).ConfigureAwait(false))
+        var fieldRules = await AdvertisesFieldRulesAsync(context.CancellationToken).ConfigureAwait(false);
+        if (fieldRules)
         {
             response.Capabilities.Add(FieldRulesCapability);
         }
@@ -155,6 +156,12 @@ public partial class EventsGrpcService
         if (await AdvertisesLogbooksAsync(context.CancellationToken).ConfigureAwait(false))
         {
             response.Capabilities.Add(LogbooksCapability);
+        }
+
+        // C1, last: with field_rules, and only to an app that announced it (an old app's answer is today's).
+        if (fieldRules && AnnouncesRules2)
+        {
+            response.Capabilities.Add(Services.ControlRules.ClientRules.FieldRules2);
         }
 
         var settings = appSettings?.Value;

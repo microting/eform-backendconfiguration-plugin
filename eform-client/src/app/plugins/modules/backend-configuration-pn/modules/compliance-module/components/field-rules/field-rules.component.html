@@ -7,7 +7,7 @@
           <label [for]="idPrefix + 'Condition-' + i">{{ 'Compliance module: If the answer' | translate }}</label>
           <select [id]="idPrefix + 'Condition-' + i" [disabled]="readOnly"
                   [ngModel]="rule.condition" (ngModelChange)="onConditionChange(rule, $event)">
-            @for (c of conditions; track c.condition) {
+            @for (c of conditionsOf(rule); track c.condition) {
               <option [ngValue]="c.condition">{{ c.label | translate }}</option>
             }
           </select>
@@ -20,6 +20,13 @@
                 <option [ngValue]="a.key">{{ fieldType === 'CheckBox' ? (a.label | translate) : a.label }}</option>
               }
             </select>
+          </div>
+        }
+        @if (takesLimit(rule)) {
+          <div class="field">
+            <label [for]="idPrefix + 'Limit-' + i">{{ 'Compliance module: Limit' | translate }}{{ unit ? ' (' + unit + ')' : '' }}</label>
+            <input type="text" inputmode="decimal" [id]="idPrefix + 'Limit-' + i" [disabled]="readOnly"
+                   [(ngModel)]="rule.conditionValue">
           </div>
         }
         <div class="field">
@@ -55,6 +62,17 @@
             </div>
           }
           <div class="field">
+            <label [for]="idPrefix + 'Text-' + i">{{ 'Compliance module: Task text' | translate }}</label>
+            <input type="text" [id]="idPrefix + 'Text-' + i" [maxlength]="maxTextLength" [disabled]="readOnly"
+                   [placeholder]="fieldLabel" [ngModel]="textOf(rule)" (ngModelChange)="onTextChange(rule, $event)">
+          </div>
+          <div class="field">
+            <mat-checkbox [id]="idPrefix + 'Evidence-' + i" [disabled]="readOnly"
+                          [ngModel]="evidenceOf(rule)" (ngModelChange)="onEvidenceChange(rule, $event)">
+              {{ 'Compliance module: With the photos and comment of the round' | translate }}
+            </mat-checkbox>
+          </div>
+          <div class="field">
             <mat-checkbox [id]="idPrefix + 'Urgent-' + i" [disabled]="readOnly"
                           [ngModel]="urgentOf(rule)" (ngModelChange)="onUrgentChange(rule, $event)">
               {{ 'Compliance module: Urgent' | translate }}
@@ -78,6 +96,11 @@
         <button type="button" class="btn-quiet" [id]="idPrefix + 'Add'" (click)="add()">
           {{ 'Compliance module: + Condition' | translate }}
         </button>
+        @if (limitConditions.length) {
+          <button type="button" class="btn-quiet" [id]="idPrefix + 'AddLimit'" (click)="addLimit()">
+            {{ 'Compliance module: + Limit' | translate }}
+          </button>
+        }
       </div>
     }
   </div>

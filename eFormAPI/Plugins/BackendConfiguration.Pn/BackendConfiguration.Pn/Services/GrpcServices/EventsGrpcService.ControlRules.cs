@@ -93,7 +93,26 @@ public partial class EventsGrpcService
     /// facts service, the switch on and the case's form a control-template form, and then a Signature field of the
     /// form takes the upload. A failed read answers false: refused as today.
     /// </summary>
-    private async Task<bool> AcceptsSignatureUploadAsync(int? rootCheckListId, CancellationToken ct)
+    private Task<bool> AcceptsSignatureUploadAsync(int? rootCheckListId, CancellationToken ct) =>
+        IsSwitchedOnControlFormAsync(rootCheckListId,
+            "EventsGrpcService.UploadPhoto: could not read whether form {CheckListId} takes a signature; refusing as today",
+            ct);
+
+    /// <summary>
+    /// C1: whether UploadPhoto takes a free photo on a case of the form: the facts service, the switch on and a
+    /// control-template form. A failed read answers false (refused).
+    /// </summary>
+    private Task<bool> AcceptsFreePhotoAsync(int? rootCheckListId, CancellationToken ct) =>
+        IsSwitchedOnControlFormAsync(rootCheckListId,
+            "EventsGrpcService.UploadPhoto: could not read whether form {CheckListId} takes a free photo; refusing",
+            ct);
+
+    /// <summary>
+    /// Whether there is the facts service, the switch is on and <paramref name="rootCheckListId"/> is a
+    /// control-template form. A failed read logs <paramref name="failureMessage"/> and answers false.
+    /// </summary>
+    private async Task<bool> IsSwitchedOnControlFormAsync(int? rootCheckListId, string failureMessage,
+        CancellationToken ct)
     {
         if (controlFormFields == null || rootCheckListId is not > 0)
         {
@@ -107,9 +126,9 @@ public partial class EventsGrpcService
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.LogWarning(e,
-                "EventsGrpcService.UploadPhoto: could not read whether form {CheckListId} takes a signature; refusing as today",
-                rootCheckListId);
+#pragma warning disable CA2254 // Each caller passes a constant template.
+            logger.LogWarning(e, failureMessage, rootCheckListId);
+#pragma warning restore CA2254
             return false;
         }
     }
@@ -151,14 +170,16 @@ public partial class EventsGrpcService
     /// switch is on, whose hash also covers its form's stamp. So a switch turned on or off, or a template saved,
     /// changes the hash and the next incremental call reads and sends the fields again.
     /// </summary>
-    private static ulong RowHashWithRules(ulong rowHash, int eformId, ControlRulesState? state)
+    private ulong RowHashWithRules(ulong rowHash, int eformId, ControlRulesState? state)
     {
         if (state is not { SwitchedOn: true } || !state.Stamps.TryGetValue(eformId, out var stamp))
         {
             return rowHash;
         }
 
-        var text = string.Create(CultureInfo.InvariantCulture, $"{rowHash:x16}|field_rules|{stamp}");
+        // C1: an app that announces field_rules_2 reads other fields, so an app that upgrades gets them sent again.
+        var level = AnnouncesRules2 ? "|field_rules_2" : "";
+        var text = string.Create(CultureInfo.InvariantCulture, $"{rowHash:x16}|field_rules|{stamp}{level}");
         return BinaryPrimitives.ReadUInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
@@ -227,6 +248,9 @@ public partial class EventsGrpcService
             var facts = await controlFormFields
                 .ReadAsync(candidates.Select(x => x.Id).Distinct().ToList(), languageId, withRules: on, ct)
                 .ConfigureAwait(false);
+            var rules2 = on && AnnouncesRules2
+                ? await ClientRulesWireAsync(facts.Values, ct).ConfigureAwait(false)
+                : null;
             foreach (var field in candidates)
             {
                 if (!facts.TryGetValue(field.Id, out var fact))
@@ -236,7 +260,7 @@ public partial class EventsGrpcService
 
                 if (on)
                 {
-                    ControlFieldWire.Apply(field, fact);
+                    ControlFieldWire.Apply(field, fact, rules2);
                 }
                 else
                 {
@@ -249,5 +273,24 @@ public partial class EventsGrpcService
             logger.LogWarning(e,
                 "EventsGrpcService: could not read the control fields of the forms; the fields are sent without rules");
         }
+    }
+
+    /// <summary>C1: whether this request's app announced <see cref="ClientRules.FieldRules2"/>.</summary>
+    private bool AnnouncesRules2 => ClientRules.Announces(httpContextAccessor?.HttpContext);
+
+    /// <summary>C1: the names of the worker groups the follow-up rules of <paramref name="facts"/> name (SDK tags).</summary>
+    private async Task<ClientRulesWire> ClientRulesWireAsync(IEnumerable<ControlFieldFacts> facts,
+        CancellationToken ct)
+    {
+        var tagIds = ControlFollowUpGroups.TagIdsOf(facts);
+        if (tagIds.Count == 0)
+        {
+            return ClientRulesWire.NoGroups;
+        }
+
+        // Only with a group to name is the SDK's context opened.
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        await using var sdk = core.DbContextHelper.GetDbContext();
+        return await ClientRulesWire.ReadAsync(sdk, tagIds, ct).ConfigureAwait(false);
     }
 }

@@ -40,7 +40,9 @@ public sealed class LogbookEntryService(
     IControlFormFields controlFormFields,
     ILogbookWorkerAccess workerAccess,
     ILogbookEntryRules entryRules,
-    ILogger<LogbookEntryService> logger)
+    ILogger<LogbookEntryService> logger,
+    // C1: the request, for the app's "x-client-capabilities" header (ClientRules). Null: today's wire.
+    Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
@@ -78,6 +80,8 @@ public sealed class LogbookEntryService(
         var formIds = templates.Select(x => x.CheckListId).ToList();
         var texts = await LogbookNames.TextsAsync(sdk, formIds, [language.Id, danishId], ct).ConfigureAwait(false);
         var stamps = await controlFormFields.ReadRuleStampsAsync(formIds, ct).ConfigureAwait(false);
+        // C1: an app that announced field_rules_2 gets the limit operators and follow-up details, under its own etag.
+        var announces = ClientRules.Announces(httpContextAccessor?.HttpContext);
 
         var logbooks = new List<Wire.Logbook>();
         foreach (var template in templates)
@@ -93,22 +97,27 @@ public sealed class LogbookEntryService(
             var facts = await controlFormFields
                 .ReadAsync(fields.Select(x => x.Id).Distinct().ToList(), language.Id, withRules: true, ct)
                 .ConfigureAwait(false);
+            var rules2 = announces
+                ? await ClientRulesWire.ReadAsync(sdk, ControlFollowUpGroups.TagIdsOf(facts.Values), ct)
+                    .ConfigureAwait(false)
+                : null;
             foreach (var field in fields)
             {
                 if (facts.TryGetValue(field.Id, out var fact))
                 {
-                    ControlFieldWire.Apply(field, fact);
+                    ControlFieldWire.Apply(field, fact, rules2);
                 }
             }
 
             var (name, description) = texts.GetValueOrDefault(template.CheckListId, (string.Empty, string.Empty));
+            var stamp = stamps.GetValueOrDefault(template.CheckListId);
             var logbook = new Wire.Logbook
             {
                 Id = template.Id.ToString(CultureInfo.InvariantCulture),
                 Name = name,
                 Description = description,
                 Etag = LogbookEntrySteps.Etag(template.Id, template.Version, template.UpdatedAt,
-                    stamps.GetValueOrDefault(template.CheckListId))
+                    announces ? stamp + "|" + ClientRules.FieldRules2 : stamp)
             };
             logbook.Fields.AddRange(fields);
             logbooks.Add(logbook);

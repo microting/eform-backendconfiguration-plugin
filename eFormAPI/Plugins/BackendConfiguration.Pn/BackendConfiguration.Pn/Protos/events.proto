@@ -195,6 +195,14 @@ message UploadPhotoMeta {
   // new upload). Non-empty: a repeat of an applied request returns the same
   // storage_id and writes nothing.
   string request_id = 8;
+  // Capability "field_rules_2" (C1, "Tilføj kommentar eller billede"): a
+  // photo of the round that belongs to no field. Sent with field_id = 0. The
+  // server stores it in the case envelope only (no FieldValue row) and only
+  // on a control-template form while the compliance module is on; otherwise
+  // INVALID_ARGUMENT, before anything is stored. A server without the
+  // capability would bind it to the first Picture field: send it only when
+  // GetServerInfo lists "field_rules_2".
+  bool free = 9;
 }
 message UploadPhotoResponse {
   string storage_id = 1;
@@ -535,13 +543,28 @@ message FieldRuleWire {
   // FieldRules row id.
   int32 id = 1;
   // FieldRuleCondition: 1 Equals, 2 NotEquals, 3 BelowMin, 4 AboveMax,
-  // 5 OutsideLimits.
+  // 5 OutsideLimits; capability "field_rules_2" (C1): 6 LessThan,
+  // 7 LessOrEqual, 8 GreaterThan, 9 GreaterOrEqual, sent only to a request
+  // whose "x-client-capabilities" header lists "field_rules_2".
   int32 condition = 2;
   // SingleSelect / MultiSelect: the 0-based option index (as FormField.value
-  // encodes an answer); CheckBox: "1" / "0"; Number conditions: "".
+  // encodes an answer); CheckBox: "1" / "0"; Number conditions 3-5: "";
+  // conditions 6-9: the limit, an invariant number ("5", "25.5").
   string condition_value = 3;
   // FieldRuleAction: 1 RequirePhoto, 2 RequireComment, 3 CreateFollowUp,
   // 4 SendReminder. An unknown condition or action (a later server) is
   // ignored by the app.
   int32 action = 4;
+  // Fields 5-8: capability "field_rules_2", set only for a request whose
+  // "x-client-capabilities" header lists "field_rules_2". What the app says
+  // the rule will do when the round is saved.
+  // CreateFollowUp: the follow-up's own task text, or the field's label.
+  optional string follow_up_title = 5;
+  // CreateFollowUp: the follow-up is urgent ("Haster").
+  optional bool urgent = 6;
+  // CreateFollowUp: the worker group it goes to; "" = to the leader for
+  // distribution ("til fordeling").
+  optional string group_name = 7;
+  // CreateFollowUp: deadline days; SendReminder: the reminder's days.
+  optional int32 days = 8;
 }

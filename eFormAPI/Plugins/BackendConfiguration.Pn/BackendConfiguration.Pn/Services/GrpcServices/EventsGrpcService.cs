@@ -134,7 +134,10 @@ public partial class EventsGrpcService(
     // field as today and lists no "field_rules" capability.
     IControlFormFields? controlFormFields = null,
     // Part 4b: the answer rules run on a completion. Null (fixtures only) runs no rules, as today.
-    IControlRuleRunner? controlRuleRunner = null)
+    IControlRuleRunner? controlRuleRunner = null,
+    // C1: the request, for the app's "x-client-capabilities" header (ClientRules). Null (fixtures, jobs) is an app
+    // that announces nothing: today's wire.
+    Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
     : Events.EventsBase
 {
     public override async Task<ListPropertiesResponse> ListProperties(
@@ -3435,6 +3438,16 @@ public partial class EventsGrpcService(
                 $"Event {eventId}: compliance {compliance.Id} references missing SDK case {compliance.MicrotingSdkCaseId}."));
         }
 
+        // C1 ("Tilføj kommentar eller billede"): a free photo belongs to no field, and only a control round takes one.
+        // Checked before the bytes are read or stored.
+        if (meta.Free && (meta.FieldId != 0
+                          || !await AcceptsFreePhotoAsync(foundCase.CheckListId, context.CancellationToken)
+                              .ConfigureAwait(false)))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument,
+                "free photos are taken only with field_id 0, on a control round while the compliance module is on."));
+        }
+
         // 4. Reassemble bytes from subsequent chunks. We allocate to
         // MemoryStream rather than a File or pooled buffer; with 20MB cap
         // and image-upload latency, this is well under typical request
@@ -3515,7 +3528,12 @@ public partial class EventsGrpcService(
                 // skips it.
                 var leftOut = await LeftOutFieldIdsAsync(core, foundCase.Id).ConfigureAwait(false);
                 int resolvedFieldId;
-                if (meta.FieldId > 0 && leftOut.Contains(meta.FieldId))
+                if (meta.Free)
+                {
+                    // C1: a free photo is kept in the envelope only, never on a field.
+                    resolvedFieldId = 0;
+                }
+                else if (meta.FieldId > 0 && leftOut.Contains(meta.FieldId))
                 {
                     LogIgnoredValue(nameof(UploadPhoto), foundCase.Id, meta.FieldId);
                     resolvedFieldId = 0;
@@ -3589,7 +3607,8 @@ public partial class EventsGrpcService(
                     Slot = meta.Slot,
                     UploadedDataId = uploadedData.Id,
                     TsUnix = ToUnixSeconds(commentAtUtc),
-                    ContentType = contentType
+                    ContentType = contentType,
+                    Free = meta.Free ? true : null
                 });
 
                 if (recordRequestId.Length > 0)

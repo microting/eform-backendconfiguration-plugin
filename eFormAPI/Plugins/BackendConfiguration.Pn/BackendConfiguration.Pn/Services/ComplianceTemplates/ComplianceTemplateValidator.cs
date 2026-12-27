@@ -154,9 +154,7 @@ public static class ComplianceTemplateValidator
     private static IEnumerable<string> ValidateRule(ComplianceFieldRuleModel rule, string fieldType,
         IReadOnlyCollection<string> optionKeys, decimal? min, decimal? max)
     {
-        // The limit operators (LessThan..GreaterOrEqual, base release C) are stored only once C1 ships: until then
-        // they would evaluate to nothing and reach old apps, so they are refused as an unknown condition.
-        if (!Enum.IsDefined(rule.Condition) || !Enum.IsDefined(rule.Action) || IsLimitOperator(rule.Condition))
+        if (!Enum.IsDefined(rule.Condition) || !Enum.IsDefined(rule.Action))
         {
             yield return ComplianceTemplateErrors.RuleInvalid;
             yield break;
@@ -178,6 +176,19 @@ public static class ComplianceTemplateValidator
                     {
                         yield return ComplianceTemplateErrors.RuleUnknownOption;
                     }
+                }
+
+                break;
+            case FieldRuleCondition.LessThan or FieldRuleCondition.LessOrEqual or FieldRuleCondition.GreaterThan
+                or FieldRuleCondition.GreaterOrEqual:
+                // C1's limit operators: the limit is the rule's own number, so no Min/Max is needed.
+                if (fieldType != FieldTypes.Number)
+                {
+                    yield return ComplianceTemplateErrors.RuleConditionNotForFieldType;
+                }
+                else if (!TryParseLimit(rule.ConditionValue, out var limit) || limit == null)
+                {
+                    yield return ComplianceTemplateErrors.RuleLimitNotANumber;
                 }
 
                 break;
@@ -214,9 +225,14 @@ public static class ComplianceTemplateValidator
             {
                 yield return ComplianceTemplateErrors.RuleDaysOutOfRange;
             }
-            else if (rule.Action == FieldRuleAction.SendReminder && (value.WorkerTagId != null || value.Urgent))
+            else if (rule.Action == FieldRuleAction.SendReminder
+                     && (value.WorkerTagId != null || value.Urgent || value.HasFollowUpExtras))
             {
                 yield return ComplianceTemplateErrors.RuleOptionsOnlyForFollowUp;
+            }
+            else if (value.Text != null && !RuleActionValue.IsValidText(value.Text))
+            {
+                yield return ComplianceTemplateErrors.RuleTextInvalid;
             }
         }
         else if (!string.IsNullOrEmpty(rule.ActionValue))
@@ -225,7 +241,7 @@ public static class ComplianceTemplateValidator
         }
     }
 
-    /// <summary>C1's limit operators (rules 4c), not yet accepted: <see cref="ValidateRule"/> refuses them.</summary>
+    /// <summary>C1's limit operators (rules 4c): the rule's ConditionValue is the limit.</summary>
     internal static bool IsLimitOperator(FieldRuleCondition condition) =>
         condition is FieldRuleCondition.LessThan or FieldRuleCondition.LessOrEqual or FieldRuleCondition.GreaterThan
             or FieldRuleCondition.GreaterOrEqual;

@@ -1,8 +1,14 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Events;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
+using Microsoft.EntityFrameworkCore;
+using Microting.eForm.Infrastructure;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using FieldTypes = Microting.eForm.Infrastructure.Constants.Constants.FieldTypes;
 
@@ -26,7 +32,14 @@ internal static class ControlFieldWire
     /// and only when set; every rule whose condition the app can read, in the template's order. Applying it twice
     /// gives the same field.
     /// </summary>
-    public static void Apply(FormField field, ControlFieldFacts facts)
+    public static void Apply(FormField field, ControlFieldFacts facts) => Apply(field, facts, null);
+
+    /// <summary>
+    /// As <see cref="Apply(FormField, ControlFieldFacts)"/>; with <paramref name="rules2"/> (C1, the app announced
+    /// <see cref="ClientRules.FieldRules2"/>) also the limit operators and the follow-up details. Null is today's wire:
+    /// no limit operator and no field 5-8.
+    /// </summary>
+    public static void Apply(FormField field, ControlFieldFacts facts, ClientRulesWire? rules2)
     {
         field.Control = true;
         field.RulesRequired = facts.Mandatory;
@@ -47,20 +60,49 @@ internal static class ControlFieldWire
         field.Rules.Clear();
         foreach (var rule in facts.Rules)
         {
-            var conditionValue = WireConditionValue(facts, rule);
+            var conditionValue = WireConditionValue(facts, rule, rules2);
             if (conditionValue == null)
             {
                 continue;
             }
 
-            field.Rules.Add(new FieldRuleWire
+            var wire = new FieldRuleWire
             {
                 Id = rule.RuleId,
                 Condition = (int)rule.Condition,
                 ConditionValue = conditionValue,
                 Action = (int)rule.Action
-            });
+            };
+            if (rules2 != null)
+            {
+                AddFollowUpDetails(wire, field, rule, rules2);
+            }
+
+            field.Rules.Add(wire);
         }
+    }
+
+    /// <summary>
+    /// C1: what the app says the rule will do (FieldRuleWire 5-8): a follow-up's title (its own text, or the field's
+    /// label), urgency, group name ("" = til fordeling) and days; a reminder's days.
+    /// </summary>
+    private static void AddFollowUpDetails(FieldRuleWire wire, FormField field, RuleSpec rule, ClientRulesWire rules2)
+    {
+        if (rule.Action is not (FieldRuleAction.CreateFollowUp or FieldRuleAction.SendReminder)
+            || !RuleActionValue.TryParse(rule.ActionValue, out var value))
+        {
+            return;
+        }
+
+        wire.Days = value.Days;
+        if (rule.Action != FieldRuleAction.CreateFollowUp)
+        {
+            return;
+        }
+
+        wire.FollowUpTitle = ControlFollowUpText.OwnTitle(value) ?? field.Label;
+        wire.Urgent = value.Urgent;
+        wire.GroupName = value.WorkerTagId is { } tag ? rules2.GroupNames.GetValueOrDefault(tag, "") : "";
     }
 
     /// <summary>
@@ -80,8 +122,17 @@ internal static class ControlFieldWire
     /// for a Number's limit conditions. Null (not sent) for a key that is no longer an option, or a condition the
     /// field's type cannot have.
     /// </summary>
-    private static string? WireConditionValue(ControlFieldFacts facts, RuleSpec rule)
+    private static string? WireConditionValue(ControlFieldFacts facts, RuleSpec rule, ClientRulesWire? rules2)
     {
+        if (ComplianceTemplateValidator.IsLimitOperator(rule.Condition))
+        {
+            // C1: only to an app that reads them, and only with a limit it can read.
+            return rules2 != null && facts.FieldType == FieldTypes.Number
+                   && ControlRuleEvaluator.TryParseNumber(rule.ConditionValue, out var limit)
+                ? limit.ToString(CultureInfo.InvariantCulture)
+                : null;
+        }
+
         if (rule.Condition is not (FieldRuleCondition.Equals or FieldRuleCondition.NotEquals))
         {
             return facts.FieldType == FieldTypes.Number ? string.Empty : null;
@@ -114,4 +165,18 @@ internal static class ControlFieldWire
 
         return -1;
     }
+}
+
+/// <summary>C1: what the wire of an app that announced <see cref="ClientRules.FieldRules2"/> needs besides the facts.</summary>
+internal sealed record ClientRulesWire(IReadOnlyDictionary<int, string> GroupNames)
+{
+    public static readonly ClientRulesWire NoGroups = new(new Dictionary<int, string>());
+
+    /// <summary>The names of the worker groups (SDK tags) <paramref name="tagIds"/>; none read for no id.</summary>
+    internal static async Task<ClientRulesWire> ReadAsync(MicrotingDbContext sdk, IReadOnlyCollection<int> tagIds,
+        CancellationToken ct) =>
+        tagIds.Count == 0
+            ? NoGroups
+            : new ClientRulesWire(await sdk.Tags.AsNoTracking().Where(t => tagIds.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id, t => t.Name ?? "", ct).ConfigureAwait(false));
 }

@@ -165,7 +165,9 @@ public sealed class ControlRuleRunner(
             : EventsGrpcService.CommentTextOf(sdkCase.Custom);
         // The office uploads no photo: a RequirePhoto hit of an office registration is always EvidenceMissing.
         var hasPhoto = run.Source != ControlHitSource.Office
-                       && await HasPhotoAsync(sdk, run.CaseId, roundFieldIds, ct).ConfigureAwait(false);
+                       && (await HasPhotoAsync(sdk, run.CaseId, roundFieldIds, ct).ConfigureAwait(false)
+                           || await ControlCaseEvidence.HasFreePhotoAsync(sdk, sdkCase.Custom, ct)
+                               .ConfigureAwait(false));
         var evidence = new RuleEvidence(hasPhoto, !string.IsNullOrWhiteSpace(comment));
         var fired = ControlRuleEvaluator.Evaluate(ruleFields.Select(ToRuleField).ToList(), answers, evidence);
         if (fired.Count == 0)
@@ -260,7 +262,9 @@ public sealed class ControlRuleRunner(
             var answers = await AnswersAsync(sdk, caseId, ruleFields.Select(x => x.FieldId).ToList(), ct)
                 .ConfigureAwait(false);
             var comment = EventsGrpcService.CommentTextOf(sdkCase.Custom);
-            var hasPhoto = await HasPhotoAsync(sdk, caseId, fieldIds, ct).ConfigureAwait(false);
+            var hasPhoto = await HasPhotoAsync(sdk, caseId, fieldIds, ct).ConfigureAwait(false)
+                           || await ControlCaseEvidence.HasFreePhotoAsync(sdk, sdkCase.Custom, ct)
+                               .ConfigureAwait(false);
             var fired = ControlRuleEvaluator.Evaluate(ruleFields.Select(ToRuleField).ToList(), answers,
                 new RuleEvidence(hasPhoto, !string.IsNullOrWhiteSpace(comment)));
             if (fired.Count == 0)

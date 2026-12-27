@@ -41,4 +41,12 @@ internal static class ControlFollowUpText
     /// <summary>"&lt;felt&gt; · &lt;ejendom&gt;", at most the outbox's body width.</summary>
     internal static string ReminderBody(string field, string property) =>
         TaskReminderText.Fit($"{field} · {property}", TaskReminderText.BodyMax);
+
+    /// <summary>C1: the rule's own task text, trimmed, or null for today's title.</summary>
+    internal static string? OwnTitle(RuleActionValue value) =>
+        string.IsNullOrWhiteSpace(value.Text) ? null : value.Text.Trim();
+
+    /// <summary>C1: the description with the round's comment as a second line, when there is one.</summary>
+    internal static string WithComment(string description, string? comment) =>
+        string.IsNullOrWhiteSpace(comment) ? description : $"{description}\nKommentar: {comment.Trim()}";
 }

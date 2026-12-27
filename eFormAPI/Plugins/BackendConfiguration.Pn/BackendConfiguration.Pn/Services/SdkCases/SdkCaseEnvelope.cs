@@ -78,6 +78,12 @@ internal sealed class SdkCasePhotoBody
 
     [JsonPropertyName("content_type")]
     public string ContentType { get; set; } = string.Empty;
+
+    // C1: a photo of the "Tilføj kommentar eller billede" row, on no field. Written only when true, so every other
+    // envelope stays byte-identical.
+    [JsonPropertyName("free")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Free { get; set; }
 }
 
 /// <summary>One remembered request id in the <c>Case.Custom</c> envelope.</summary>
