@@ -1875,6 +1875,8 @@ export const enUS= {
   'Compliance module: At least': 'At least',
   'Compliance module: Limit': 'Limit',
   'Compliance module: Task text': 'Task text',
+  'Compliance module: + Limit': '+ Limit',
+  'Compliance module: With the photos and comment of the round': 'With the photos and comment of the round',
   'Compliance module: The limit must be a number': 'The limit must be a number',
   'Compliance module: The task text must be 1 to 200 characters on one line': 'The task text must be 1 to 200 characters on one line',
   'Compliance module: At the bottom of every checklist the row Add a comment or photo lets the worker add a comment and photos if they want': 'At the bottom of every checklist: the row \'Add a comment or photo\', where the worker can add a comment and photos if they want.',

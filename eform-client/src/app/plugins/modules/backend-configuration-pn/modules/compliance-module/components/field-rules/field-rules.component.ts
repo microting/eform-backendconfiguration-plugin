@@ -77,16 +77,23 @@ export interface RuleAnswer {
   label: string;
 }
 
-/** The conditions a field type offers (ComplianceTemplateValidator): answers on CheckBox and selects, limits on Number. */
+/**
+ * The conditions "+ Betingelse" offers a field type (ComplianceTemplateValidator): answers on CheckBox and selects,
+ * the field's min and max on Number. A Number's own limits come from "+ Grænse" ([limitConditionsFor]).
+ */
 export function conditionsFor(fieldType: string): FieldRuleCondition[] {
   if (ANSWER_FIELD_TYPES.includes(fieldType)) {
     return [FieldRuleCondition.Equals, FieldRuleCondition.NotEquals];
   }
   if (fieldType === 'Number') {
-    return [FieldRuleCondition.BelowMin, FieldRuleCondition.AboveMax, FieldRuleCondition.OutsideLimits,
-      ...LIMIT_CONDITIONS];
+    return [FieldRuleCondition.BelowMin, FieldRuleCondition.AboveMax, FieldRuleCondition.OutsideLimits];
   }
   return [];
+}
+
+/** The limit conditions of a rule's own limit ("Grænseværdier", rules 4c): Number only. */
+export function limitConditionsFor(fieldType: string): FieldRuleCondition[] {
+  return fieldType === 'Number' ? LIMIT_CONDITIONS : [];
 }
 
 export function conditionTestsAnswer(condition: FieldRuleCondition): boolean {
@@ -118,7 +125,7 @@ export const CHECKBOX_ANSWERS: RuleAnswer[] = [
  */
 export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, answers: string[],
                           limits: {min: boolean; max: boolean}): string | null {
-  if (!conditionsFor(fieldType).includes(rule.condition)) {
+  if (![...conditionsFor(fieldType), ...limitConditionsFor(fieldType)].includes(rule.condition)) {
     return 'Compliance module: The condition does not fit the field type';
   }
   if (conditionTestsAnswer(rule.condition) && !answers.includes(rule.conditionValue ?? '')) {
@@ -154,8 +161,8 @@ export function ruleError(rule: ComplianceFieldRuleModel, fieldType: string, ans
  * "Betingelser" of one field: "if the answer is X / is not X / is below the minimum / above the maximum / outside
  * the limits / under, at most, over or at least a limit of its own, then require a photo / a comment / create a
  * follow-up (with its own task text) or send a reminder in N days". Edits the rules in place; the section is absent
- * for a field type that offers no condition. A rule turned into a follow-up here carries the round's photos and
- * comment (";c=1"); a saved follow-up keeps what it has.
+ * for a field type that offers no condition. A follow-up may carry the round's photos and comment (";c=1"): ticked
+ * when a limit row is made a follow-up, otherwise by the admin; a saved follow-up keeps what it has.
  */
 @Component({
   selector: 'app-compliance-field-rules',
@@ -202,6 +209,15 @@ export class ComplianceFieldRulesComponent {
     return conditionsFor(this.fieldType).map(condition => ({condition, label: CONDITION_LABELS[condition]}));
   }
 
+  get limitConditions(): {condition: FieldRuleCondition; label: string}[] {
+    return limitConditionsFor(this.fieldType).map(condition => ({condition, label: CONDITION_LABELS[condition]}));
+  }
+
+  /** A row's condition list: a limit row offers the limit conditions, any other row today's. */
+  conditionsOf(rule: ComplianceFieldRuleModel): {condition: FieldRuleCondition; label: string}[] {
+    return conditionTakesLimit(rule.condition) ? this.limitConditions : this.conditions;
+  }
+
   get answers(): RuleAnswer[] {
     return this.fieldType === 'CheckBox' ? CHECKBOX_ANSWERS : this.options;
   }
@@ -234,6 +250,14 @@ export class ComplianceFieldRulesComponent {
     return readActionValueForEditing(rule.actionValue).urgent;
   }
 
+  evidenceOf(rule: ComplianceFieldRuleModel): boolean {
+    return readActionValueForEditing(rule.actionValue).carriesEvidence;
+  }
+
+  onEvidenceChange(rule: ComplianceFieldRuleModel, carriesEvidence: boolean): void {
+    rule.actionValue = this.compose(rule, {carriesEvidence});
+  }
+
   textOf(rule: ComplianceFieldRuleModel): string {
     return readActionValueForEditing(rule.actionValue).text;
   }
@@ -253,6 +277,16 @@ export class ComplianceFieldRulesComponent {
     this.rules.push({
       condition,
       conditionValue: conditionTestsAnswer(condition) ? this.answers[0]?.key ?? null : null,
+      action: FieldRuleAction.RequireComment,
+      actionValue: null,
+    });
+  }
+
+  /** "+ Grænse": a rule on a limit of its own, "Over …" until changed. */
+  addLimit(): void {
+    this.rules.push({
+      condition: FieldRuleCondition.GreaterThan,
+      conditionValue: null,
       action: FieldRuleAction.RequireComment,
       actionValue: null,
     });
@@ -279,8 +313,9 @@ export class ComplianceFieldRulesComponent {
     } else if (action === FieldRuleAction.SendReminder) {
       // A reminder takes days only: drop what was chosen on a follow-up.
       rule.actionValue = this.compose(rule, {workerTagId: null, urgent: false, carriesEvidence: false, text: ''});
-    } else {
-      // A new follow-up carries the round's photos and comment (C1).
+    } else if (conditionTakesLimit(rule.condition)) {
+      // A limit made a follow-up carries the round's photos and comment, as Skallen's "Grænseværdier" do; any
+      // other follow-up keeps today's value until the admin ticks it.
       rule.actionValue = this.compose(rule, {carriesEvidence: true});
     }
   }

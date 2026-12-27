@@ -50,10 +50,12 @@ Design source: the original Skallen "Skallen for M6", `adm/kontroller_skabeloner
    working, and Min/Max stay the app's display hint).
 4. **Own task text and "with evidence" live in `ActionValue`** (CreateFollowUp only), grammar
    `days[;g=<tag>][;u=1][;c=1][;t=<text>]`. `t=` is the rest of the string: 1..200 characters after trim, no line
-   break. `c=1` means "the follow-up carries the round's photos and comment". The web editor writes `c=1` when a rule is
-   made a follow-up in it (choosing "Opret opfølgning" as the action); a follow-up rule loaded from the database
-   keeps its value when its days, group, urgency or text are edited, so a rule saved before C1 never gains photos or
-   a comment unless an admin picks the action again (hard rule). There is no separate toggle (Skallen shows none). A value without `t=`/`c=` parses and formats exactly as 4b's.
+   break. `c=1` means "the follow-up carries the round's photos and comment". The web editor shows it as a checkbox
+   "Med billeder og kommentar fra kontrollen" on every follow-up; it is ticked by itself when a limit row (decision
+   8) is made a follow-up, as Skallen's "Grænseværdier" carry photo and comment. A 4b-condition row made a follow-up
+   stays bare (`"3"`) unless the admin ticks it, and a rule loaded from the database keeps its value, so a rule saved
+   before C1 never gains photos or a comment by itself (hard rule; the 4b editor specs and e2e pin `"3"` and
+   `"7;g=<id>;u=1"`). A value without `t=`/`c=` parses and formats exactly as 4b's.
 5. **Follow-up content.** Title: the own text when set, otherwise today's "<kontrol> – <felt>". With `c=1`:
    - Photos: the round's photos, in upload order: live uploads of the round's Picture fields and the round's free
      photos (decision 6), at most 10, read from storage; a photo that cannot be read is skipped and logged (ids only),
@@ -75,10 +77,12 @@ Design source: the original Skallen "Skallen for M6", `adm/kontroller_skabeloner
    field the demand opens the "Tilføj kommentar eller billede" row with "Billede kræves" but still does not block
    "Afslut" (René's 4b ruling Q2 "warn only" stays; the server records `EvidenceMissing` if none is given). A demanded
    comment opens the row and blocks as today.
-8. **Web editor.** The existing row editor stays (no redesign into Skallen's grouped cards in C1): the condition list
-   of a Number field gains "Under", "Højst", "Over", "Mindst" with a value box and the unit; a follow-up gains
-   "Opgavetekst" (placeholder: the default title); under the field list an info line says the free row is at the
-   bottom of every control in the app.
+8. **Web editor.** The existing row editor stays (no redesign into Skallen's grouped cards in C1). A Number field
+   gets a second button "+ Grænse" next to "+ Betingelse": it adds a limit row whose condition list is "Under",
+   "Højst", "Over", "Mindst", with a value box and the unit (Skallen's "Grænseværdier" list). "+ Betingelse" and its
+   condition list stay exactly as in 4b. A follow-up gains "Opgavetekst" (placeholder: the field label) and the
+   evidence checkbox (decision 4); under the field list an info line says the free row is at the bottom of every
+   control in the app.
 
 ## Server (plugin)
 

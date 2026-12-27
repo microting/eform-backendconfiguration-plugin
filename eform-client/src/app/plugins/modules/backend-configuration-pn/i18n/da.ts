@@ -1773,6 +1773,8 @@ export const da = {
   'Compliance module: At least': 'Mindst',
   'Compliance module: Limit': 'Grænse',
   'Compliance module: Task text': 'Opgavetekst',
+  'Compliance module: + Limit': '+ Grænse',
+  'Compliance module: With the photos and comment of the round': 'Med billeder og kommentar fra kontrollen',
   'Compliance module: The limit must be a number': 'Grænsen skal være et tal',
   'Compliance module: The task text must be 1 to 200 characters on one line': 'Opgaveteksten skal være 1 til 200 tegn på én linje',
   'Compliance module: At the bottom of every checklist the row Add a comment or photo lets the worker add a comment and photos if they want': 'Nederst i alle tjeklister: rækken \'Tilføj kommentar eller billede\', hvor medarbejderen kan tilføje en kommentar og billeder, hvis de vil.',

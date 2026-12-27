@@ -1495,6 +1495,8 @@ export const ukUA = {
   'Compliance module: At least': 'Не менше',
   'Compliance module: Limit': 'Межа',
   'Compliance module: Task text': 'Текст завдання',
+  'Compliance module: + Limit': '+ Межа',
+  'Compliance module: With the photos and comment of the round': 'З фото та коментарем обходу',
   'Compliance module: The limit must be a number': 'Межа має бути числом',
   'Compliance module: The task text must be 1 to 200 characters on one line': 'Текст завдання має містити від 1 до 200 символів в одному рядку',
   'Compliance module: At the bottom of every checklist the row Add a comment or photo lets the worker add a comment and photos if they want': 'Унизу кожного чекліста: рядок \'Додати коментар або фото\', де працівник може за бажанням додати коментар і фото.',

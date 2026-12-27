@@ -1791,6 +1791,8 @@ export const deDE = {
   'Compliance module: At least': 'Mindestens',
   'Compliance module: Limit': 'Grenzwert',
   'Compliance module: Task text': 'Aufgabentext',
+  'Compliance module: + Limit': '+ Grenzwert',
+  'Compliance module: With the photos and comment of the round': 'Mit Fotos und Kommentar der Runde',
   'Compliance module: The limit must be a number': 'Der Grenzwert muss eine Zahl sein',
   'Compliance module: The task text must be 1 to 200 characters on one line': 'Der Aufgabentext muss 1 bis 200 Zeichen in einer Zeile lang sein',
   'Compliance module: At the bottom of every checklist the row Add a comment or photo lets the worker add a comment and photos if they want': 'Unten in jeder Checkliste: die Zeile \'Kommentar oder Foto hinzufügen\', in der der Mitarbeiter einen Kommentar und Fotos hinzufügen kann, wenn er möchte.',

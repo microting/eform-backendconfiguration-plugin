@@ -14,6 +14,7 @@ import {
   RULE_LIMIT_NUMBER_ERROR,
   RULE_TEXT_ERROR,
   conditionsFor,
+  limitConditionsFor,
   ruleError,
 } from './field-rules.component';
 import {formatActionValue, parseActionValue, readActionValueForEditing} from './rule-action-value';
@@ -67,33 +68,45 @@ describe('Rules 4c: limits of a rule\'s own and the task text', () => {
     await refresh();
   }
 
-  it('a Number offers Under, Højst, Over and Mindst after the 4b conditions', async () => {
+  it('"+ Grænse" adds a limit row that offers Under, Højst, Over and Mindst; "+ Betingelse" stays as in 4b', async () => {
     await render({condition: FieldRuleCondition.BelowMin, conditionValue: null,
       action: FieldRuleAction.RequirePhoto, actionValue: null});
-    const options = Array.from(q<HTMLSelectElement>('#rCondition-0')!.options).map(o => o.textContent!.trim());
-    expect(options).toHaveLength(7);
-    expect(options.slice(3)).toEqual(['Under', 'Højst', 'Over', 'Mindst']);
-    expect(conditionsFor('Text')).toEqual([]);
-    expect(conditionsFor('CheckBox')).not.toContain(FieldRuleCondition.GreaterThan);
-  });
-
-  it('a limit condition shows the limit with the unit and writes it to the rule', async () => {
-    await render({condition: FieldRuleCondition.BelowMin, conditionValue: null,
-      action: FieldRuleAction.RequirePhoto, actionValue: null});
+    const optionsOf = (i: number) =>
+      Array.from(q<HTMLSelectElement>(`#rCondition-${i}`)!.options).map(o => o.textContent!.trim());
+    expect(optionsOf(0)).toEqual(['Under min', 'Over maks', 'Uden for grænserne']);
     expect(q('#rLimit-0')).toBeNull();
 
-    await choose('#rCondition-0', 'Over');
+    q<HTMLButtonElement>('#rAddLimit')!.click();
+    await refresh();
+    expect(rules[1]).toEqual({condition: FieldRuleCondition.GreaterThan, conditionValue: null,
+      action: FieldRuleAction.RequireComment, actionValue: null});
+    expect(optionsOf(1)).toEqual(['Under', 'Højst', 'Over', 'Mindst']);
+    expect(conditionsFor('Number')).not.toContain(FieldRuleCondition.GreaterThan);
+    expect(limitConditionsFor('Text')).toEqual([]);
+  });
+
+  it('a limit row shows its limit with the unit and keeps it across limit conditions', async () => {
+    await render({condition: FieldRuleCondition.GreaterThan, conditionValue: null,
+      action: FieldRuleAction.RequirePhoto, actionValue: null});
     expect(q('label[for="rLimit-0"]')!.textContent!.trim()).toBe('Grænse (°C)');
     await type('#rLimit-0', '25,5');
-
     expect(rules[0]).toEqual({condition: FieldRuleCondition.GreaterThan, conditionValue: '25,5',
       action: FieldRuleAction.RequirePhoto, actionValue: null});
 
     await choose('#rCondition-0', 'Mindst');
+    expect(rules[0].condition).toBe(FieldRuleCondition.GreaterOrEqual);
     expect(rules[0].conditionValue).toBe('25,5');
-    await choose('#rCondition-0', 'Over maks');
-    expect(rules[0].condition).toBe(FieldRuleCondition.AboveMax);
-    expect(rules[0].conditionValue).toBeNull();
+  });
+
+  it('the "+ Grænse" button is for Number only', async () => {
+    rules = [];
+    fixture = TestBed.createComponent(ComplianceFieldRulesComponent);
+    fixture.componentRef.setInput('rules', rules);
+    fixture.componentRef.setInput('fieldType', 'CheckBox');
+    fixture.componentRef.setInput('idPrefix', 'r');
+    await refresh();
+    expect(q('#rAdd')).not.toBeNull();
+    expect(q('#rAddLimit')).toBeNull();
   });
 
   it('a limit that is no number is flagged, as the server refuses it', () => {
@@ -108,7 +121,7 @@ describe('Rules 4c: limits of a rule\'s own and the task text', () => {
     }
   });
 
-  it('a rule made a follow-up carries the photos and comment; its task text has the label as placeholder', async () => {
+  it('a limit row made a follow-up carries the photos and comment; its task text has the label as placeholder', async () => {
     await render({condition: FieldRuleCondition.GreaterThan, conditionValue: '25',
       action: FieldRuleAction.RequirePhoto, actionValue: null});
     await choose('#rAction-0', 'Opret opfølgning');
@@ -125,6 +138,23 @@ describe('Rules 4c: limits of a rule\'s own and the task text', () => {
 
     await type('#rText-0', '');
     expect(rules[0].actionValue).toBe('7;c=1');
+  });
+
+  it('a 4b row made a follow-up stays bare; "Med billeder og kommentar" adds and removes ;c=1', async () => {
+    await render({condition: FieldRuleCondition.AboveMax, conditionValue: null,
+      action: FieldRuleAction.RequirePhoto, actionValue: null});
+    await choose('#rAction-0', 'Opret opfølgning');
+    await type('#rDays-0', '3');
+    expect(rules[0].actionValue).toBe('3');
+    const evidence = () => q<HTMLInputElement>('#rEvidence-0 input[type="checkbox"]')!;
+    expect(evidence().checked).toBe(false);
+
+    evidence().click();
+    await refresh();
+    expect(rules[0].actionValue).toBe('3;c=1');
+    evidence().click();
+    await refresh();
+    expect(rules[0].actionValue).toBe('3');
   });
 
   it('a saved follow-up keeps its value; a reminder drops the follow-up options', async () => {
