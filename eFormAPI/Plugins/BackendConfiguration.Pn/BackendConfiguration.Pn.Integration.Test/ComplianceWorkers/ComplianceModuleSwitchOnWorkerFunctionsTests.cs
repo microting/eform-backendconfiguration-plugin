@@ -16,6 +16,7 @@ using BackendConfiguration.Pn.Services.TailBite;
 using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.TimePlanningBase.Infrastructure.Data.Entities;
 using NSubstitute;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
@@ -45,7 +46,7 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
             Substitute.For<IAdhocPhotoStorage>(), Substitute.For<IChemicalBaseClient>(), TimeProvider.System,
             new SharedAreaWriter(db, new TailBitePropertyLock(db)));
         return new ComplianceWorkerFunctionsService(workers ?? AdminService(), coverage, chemicals, db,
-            ServiceCaller(ActorId, isAdmin: true), localization);
+            ServiceCaller(ActorId, isAdmin: true), localization, LederTestData.CoreHelper(Core), TimePlanningPnDbContext!);
     }
 
     private async Task<WorkerFunctionsRow> RowAsync(Worker w)
@@ -135,7 +136,7 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
     }
 
     [Test]
-    public async Task Chemical_TickGivesViewAndRegister_UntickTakesThem_AndKeepsTheOtherFlags()
+    public async Task Chemical_TickGivesViewAndRegister_UntickTakesThem_AndATickKeepsTheOtherFlags()
     {
         var worker = await WorkerOnPropertyAsync();
 
@@ -150,8 +151,6 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
         });
         Assert.That((await RowAsync(worker)).Chemical, Is.True);
 
-        await BackendConfigurationPnDbContext!.ChemicalWorkerPermissions.Where(x => x.Id == given.Id)
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.Stock, true));
         var off = await ApplyAsync(Change(worker, WorkerFunctionNames.Chemical, false));
         Assert.That(off.Applied, Is.EqualTo(1), string.Join(",", off.Refused.Select(x => x.Reason + ":" + x.Message)));
         var taken = (await PermissionsAsync(worker)).Single();
@@ -159,7 +158,19 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
         {
             Assert.That(taken.View, Is.False);
             Assert.That(taken.Register, Is.False);
-            Assert.That(taken.Stock, Is.True, "option B: only View and Register");
+        });
+
+        // Option B: a tick writes only View and Register. (An untick with another flag set is locked, see below.)
+        await BackendConfigurationPnDbContext!.ChemicalWorkerPermissions.Where(x => x.Id == given.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.Stock, true));
+        var again = await ApplyAsync(Change(worker, WorkerFunctionNames.Chemical, true));
+        Assert.That(again.Applied, Is.EqualTo(1), string.Join(",", again.Refused.Select(x => x.Reason + ":" + x.Message)));
+        var kept = (await PermissionsAsync(worker)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(kept.View, Is.True);
+            Assert.That(kept.Register, Is.True);
+            Assert.That(kept.Stock, Is.True, "option B: only View and Register");
         });
     }
 
@@ -278,6 +289,9 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
         return workers;
     }
 
+    private static Task<AssignedSite> LiveAssignedSiteAsync(IQueryable<AssignedSite> sites, Worker w) =>
+        sites.SingleAsync(x => x.SiteId == w.SiteUid && x.WorkflowState != Constants.WorkflowStates.Removed);
+
     private async Task ResignAsync(Worker worker)
     {
         var resigned = await UpdateAsync(worker, Admin, resigned: true);
@@ -384,6 +398,51 @@ public class ComplianceModuleSwitchOnWorkerFunctionsTests : LederWorkerTestBase
                 (WorkerFunctionNames.Archive, ComplianceWorkerErrors.FunctionsNotApplied)
             }));
             Assert.That((await ListAsync()).Any(x => x.SiteId == worker.SiteId), Is.False, "the worker stays resigned");
+        });
+    }
+
+    /// <summary>
+    /// Another request turns mobile access on between the Adhoc and the Arkiv write. The read before the Arkiv save
+    /// must see that change, not the row this request's time-planning context already tracks, or the save undoes it.
+    /// </summary>
+    [Test]
+    public async Task AMobileAccessChangeFromAnotherRequestDuringTheApply_IsNotUndone()
+    {
+        var worker = await CreateWorkerAsync(timeRegistration: true);
+        await LinkAsync((await PropertyAsync()).Id, worker.SiteId);
+        bool? saved = null;
+        var workers = Forwarder(beforeUpdateDeviceUser: model =>
+        {
+            saved = model.EnableMobileAccess;
+            return Task.CompletedTask;
+        }, afterUpdate: async model =>
+        {
+            if (model.SiteId == worker.SiteId)
+            {
+                await using var other = CreateFreshTimePlanningDbContext();
+                var assigned = await LiveAssignedSiteAsync(other.AssignedSites, worker);
+                assigned.EnableMobileAccess = true;
+                await other.SaveChangesAsync();
+            }
+        });
+
+        var result = await Sut(workers).ApplyAsync(new WorkerFunctionsApplyModel
+        {
+            Changes = [Change(worker, WorkerFunctionNames.Adhoc, true), Change(worker, WorkerFunctionNames.Archive, true)]
+        });
+
+        Assert.That(result.Success, Is.True, result.Message);
+        _ = workers.Received(1).UpdateDeviceUser(Arg.Any<DeviceUserModel>());
+        await using var check = CreateFreshTimePlanningDbContext();
+        var after = await LiveAssignedSiteAsync(check.AssignedSites.AsNoTracking(), worker);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Model.Refused, Is.Empty);
+            Assert.That(result.Model.Applied, Is.EqualTo(2));
+            // The model the Arkiv save writes: a tracked, stale row would hand it the old value (EF would then skip the
+            // unchanged column, so the stored value alone does not show it).
+            Assert.That(saved, Is.True, "the Arkiv save carries the other request's value");
+            Assert.That(after.EnableMobileAccess, Is.True, "the other request's change stays");
         });
     }
 }

@@ -21,6 +21,8 @@ using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
+using Microting.TimePlanningBase.Infrastructure.Data;
+using Microting.TimePlanningBase.Infrastructure.Data.Entities;
 using SharedAreas;
 
 /// <summary>
@@ -35,7 +37,9 @@ public sealed class ComplianceWorkerFunctionsService(
     IChemicalInventoryService chemicals,
     BackendConfigurationPnDbContext db,
     IUserService userService,
-    IBackendConfigurationLocalizationService localization)
+    IBackendConfigurationLocalizationService localization,
+    IEFormCoreService coreHelper,
+    TimePlanningPnDbContext timePlanning)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
@@ -251,9 +255,36 @@ public sealed class ComplianceWorkerFunctionsService(
         return null;
     }
 
-    /// <summary>The active worker as the old page lists it, or null.</summary>
-    private async Task<DeviceUserModel?> ActiveWorkerOrNullAsync(int siteId) =>
-        (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false)).FirstOrDefault(x => x.SiteId == siteId);
+    /// <summary>
+    /// The active worker as the old page lists it, or null, read fresh. IndexDeviceUser reads AssignedSites with a
+    /// tracking query on the request's scoped time-planning context, so tracked rows are detached first; otherwise a
+    /// change another request made (EnableMobileAccess, shift settings) comes back stale and is saved again.
+    /// </summary>
+    private async Task<DeviceUserModel?> ActiveWorkerOrNullAsync(int siteId)
+    {
+        var sdk = (await coreHelper.GetCore().ConfigureAwait(false)).DbContextHelper.GetDbContext();
+        var active = await (from site in sdk.Sites.AsNoTracking()
+                join siteWorker in sdk.SiteWorkers.AsNoTracking() on site.Id equals siteWorker.SiteId
+                join worker in sdk.Workers.AsNoTracking() on siteWorker.WorkerId equals worker.Id
+                where site.Id == siteId && site.WorkflowState != Removed && !worker.Resigned
+                select site.Id)
+            .AnyAsync().ConfigureAwait(false);
+        if (!active)
+        {
+            return null;
+        }
+
+        DetachTrackedAssignedSites();
+        return (await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false)).FirstOrDefault(x => x.SiteId == siteId);
+    }
+
+    private void DetachTrackedAssignedSites()
+    {
+        foreach (var entry in timePlanning.ChangeTracker.Entries<AssignedSite>().ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
 
     /// <summary>What the cell shows: the same app flags the old page's columns and Oversigt's "n af 6" read.</summary>
     private static bool Value(DeviceUserModel user, string fn) => fn switch
