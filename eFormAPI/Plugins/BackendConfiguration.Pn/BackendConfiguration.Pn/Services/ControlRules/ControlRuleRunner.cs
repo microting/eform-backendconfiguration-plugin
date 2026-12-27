@@ -208,6 +208,108 @@ public sealed class ControlRuleRunner(
         return true;
     }
 
+    /// <summary>
+    /// L3: the rules of a submitted logbook entry, on its own local case. The hits carry the entry
+    /// (<c>LogbookEntryId</c>), no link and no compliance (both 0). A SendReminder rule is skipped (a Logbook has
+    /// none: L1's validator). Never throws: a failure is logged (ids only) and a repeat runs it again; a repeat adds
+    /// nothing (the same key).
+    /// </summary>
+    internal async Task RunEntryAsync(LogbookEntry entry, CancellationToken ct = default)
+    {
+        try
+        {
+            var core = await coreHelper.GetCore().ConfigureAwait(false);
+            await using var sdk = core.DbContextHelper.GetDbContext();
+            var caseId = entry.MicrotingSdkCaseId;
+            var sdkCase = await sdk.Cases.AsNoTracking()
+                .Where(x => x.Id == caseId)
+                .Select(x => new { x.CheckListId, x.Custom })
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (caseId <= 0 || sdkCase?.CheckListId is not { } formId)
+            {
+                return;
+            }
+
+            var root = await sdk.CheckLists.AsNoTracking()
+                .Where(x => x.Id == formId)
+                .Select(x => x.ParentId ?? x.Id)
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (!await controlFormFields.IsControlFormAsync(root, ct).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            // A Logbook has no frequency: every field of the form is in the entry.
+            var fieldIds = await sdk.Fields.AsNoTracking()
+                .Where(f => f.CheckListId == root || f.CheckList.ParentId == root)
+                .Select(f => f.Id)
+                .ToListAsync(ct).ConfigureAwait(false);
+            var danishId = await ControlNaming.DanishLanguageIdAsync(sdk, ct).ConfigureAwait(false);
+            var facts = await controlFormFields.ReadAsync(fieldIds, danishId, withRules: true, ct)
+                .ConfigureAwait(false);
+            var ruleFields = facts.Values
+                .Select(x => x with { Rules = x.Rules.Where(r => r.Action != FieldRuleAction.SendReminder).ToList() })
+                .Where(x => x.Rules.Count > 0)
+                .OrderBy(x => x.FieldId)
+                .ToList();
+            if (ruleFields.Count == 0)
+            {
+                return;
+            }
+
+            var answers = await AnswersAsync(sdk, caseId, ruleFields.Select(x => x.FieldId).ToList(), ct)
+                .ConfigureAwait(false);
+            var comment = EventsGrpcService.CommentTextOf(sdkCase.Custom);
+            var hasPhoto = await HasPhotoAsync(sdk, caseId, fieldIds, ct).ConfigureAwait(false);
+            var fired = ControlRuleEvaluator.Evaluate(ruleFields.Select(ToRuleField).ToList(), answers,
+                new RuleEvidence(hasPhoto, !string.IsNullOrWhiteSpace(comment)));
+            if (fired.Count == 0)
+            {
+                return;
+            }
+
+            var recorded = (await dbContext.ControlRuleHits.AsNoTracking()
+                    .Where(x => x.MicrotingSdkCaseId == caseId)
+                    .Select(x => new { x.FieldId, x.FieldRuleId })
+                    .ToListAsync(ct).ConfigureAwait(false))
+                .Select(x => (x.FieldId, x.FieldRuleId))
+                .ToHashSet();
+            var owed = fired.Where(x => !recorded.Contains((x.FieldId, x.RuleId))).ToList();
+            if (owed.Count == 0)
+            {
+                return;
+            }
+
+            var optionTexts = await OptionTextsAsync(sdk,
+                owed.Select(x => facts[x.FieldId]).Where(IsSelect).Select(x => x.FieldId).Distinct().ToList(),
+                danishId, ct).ConfigureAwait(false);
+            foreach (var rule in owed)
+            {
+                await InsertAsync(new ControlRuleHit
+                {
+                    ControlTaskLinkId = 0,
+                    PropertyId = entry.PropertyId,
+                    ComplianceId = 0,
+                    LogbookEntryId = entry.Id,
+                    MicrotingSdkCaseId = caseId,
+                    FieldId = rule.FieldId,
+                    FieldRuleId = rule.RuleId,
+                    Action = rule.Action,
+                    Source = ControlHitSource.App,
+                    EvidenceMissing = rule.EvidenceMissing,
+                    Text = AnswerText(facts[rule.FieldId], answers.GetValueOrDefault(rule.FieldId), optionTexts)
+                }).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e)
+        {
+            DetachUnsavedHits();
+            SentrySdk.CaptureException(e, scope => scope.SetExtra("logbookEntryId", entry.Id));
+            logger.LogError(e, "The rule run of logbook entry {LogbookEntryId} (case {CaseId}) failed; a repeat runs it "
+                               + "again", entry.Id, entry.MicrotingSdkCaseId);
+        }
+    }
+
     /// <summary>One hit; one another request inserted first is skipped and leaves the shared context.</summary>
     private async Task InsertAsync(ControlRuleHit hit)
     {

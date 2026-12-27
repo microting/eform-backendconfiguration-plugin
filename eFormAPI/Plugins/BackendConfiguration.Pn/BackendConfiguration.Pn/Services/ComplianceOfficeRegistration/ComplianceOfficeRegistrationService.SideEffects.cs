@@ -172,13 +172,13 @@ internal sealed partial class ComplianceOfficeRegistrationService
         List<int> taskIds = [];
         try
         {
-            var pending = await dbContext.ControlRuleHits.AsNoTracking()
+            var pending = await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null)
                 // Office deviations only: the office's rule hits (part 4b) are made, unassigned, by the rule run.
                 .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId == 0)
                 .Where(ControlFollowUpRules.Owed)
                 .OrderBy(x => x.Id)
                 .ToListAsync(ct).ConfigureAwait(false);
-            if (pending.Count > 0 && await dbContext.ControlRuleHits.AsNoTracking()
+            if (pending.Count > 0 && await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null)
                     .Where(x => x.MicrotingSdkCaseId == caseId)
                     .AnyAsync(ControlFollowUpRules.AppRuled, ct).ConfigureAwait(false))
             {
@@ -202,7 +202,7 @@ internal sealed partial class ComplianceOfficeRegistrationService
                 }
             }
 
-            taskIds = await dbContext.ControlRuleHits.AsNoTracking()
+            taskIds = await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null)
                 .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId == 0 && x.WorkflowState != Removed
                             && x.AdhocTaskId != null)
                 .OrderBy(x => x.Id)

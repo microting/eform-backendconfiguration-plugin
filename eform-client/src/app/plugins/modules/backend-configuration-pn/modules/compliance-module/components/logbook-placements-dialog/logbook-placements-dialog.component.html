@@ -1,0 +1,42 @@
+<h3 mat-dialog-title id="complianceLogbookPlacementsTitle">
+  {{ titleKey | translate: {name: data.name} }}
+</h3>
+<!-- The column is the inner div: a flex-column on mat-dialog-content collapses it (see start-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12" id="complianceLogbookPlacements">
+    <p class="helper-text m-0">{{ 'Compliance logbook: The worker sees the logbook in the app only on the ticked properties.' | translate }}</p>
+    @if (error) {
+      <div class="alert alert--error" role="alert" id="complianceLogbookPlacementsError">{{ error | translate }}</div>
+    }
+    @if (loaded) {
+      <div>
+        <button type="button" class="adhoc-link-btn" id="complianceLogbookPlaceAll" [disabled]="allTicked"
+                (click)="placeAll()">{{ 'Compliance logbook: Place on all properties' | translate }}</button>
+      </div>
+      @for (property of properties; track property.propertyId) {
+        <div class="d-flex flex-column" [attr.data-property-id]="property.propertyId">
+          <div class="d-flex align-items-center gap-12">
+            <mat-checkbox [id]="'complianceLogbookPlacement-' + property.propertyId"
+                          [checked]="ticked.has(property.propertyId)"
+                          (change)="toggle(property, $event.checked)">{{ property.propertyName }}</mat-checkbox>
+            <span class="helper-text ml-auto" [id]="'complianceLogbookPlacementEntries-' + property.propertyId">
+              {{ entriesKey | translate: {count: property.entryCount} }}
+            </span>
+          </div>
+          @if (removesEntries(property)) {
+            <span class="helper-text" [id]="'complianceLogbookPlacementWarning-' + property.propertyId">
+              {{ warningKey | translate: {count: property.entryCount} }}
+            </span>
+          }
+        </div>
+      } @empty {
+        <div class="helper-text" id="complianceLogbookNoProperties">{{ 'Compliance logbook: No properties yet.' | translate }}</div>
+      }
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceLogbookPlacementsCancel" (click)="cancel()">{{ 'Cancel' | translate }}</button>
+  <button type="button" class="btn-primary" id="complianceLogbookPlacementsSave" [disabled]="!loaded || saving"
+          (click)="save()">{{ 'Save' | translate }}</button>
+</div>

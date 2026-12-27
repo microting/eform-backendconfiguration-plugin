@@ -87,6 +87,15 @@ internal static class ComplianceNamedLocks
     internal static string OfficeLockNameFor(string database, int caseId) =>
         LockName(OfficeLockPrefix, $"{database}:{caseId}");
 
+    private const string LogbookEntryLockPrefix = "crlbk:";
+
+    /// <summary>
+    /// "crlbk:&lt;database&gt;:&lt;entry id&gt;", hashed as <see cref="FolderLockNameFor"/> when longer than 64
+    /// characters: one lock per logbook entry, serialising its create, photo attach and submit (L3).
+    /// </summary>
+    internal static string LogbookEntryLockNameFor(string database, int logbookEntryId) =>
+        LockName(LogbookEntryLockPrefix, $"{database}:{logbookEntryId}");
+
     private static string LockName(string prefix, string key)
     {
         var name = prefix + key;

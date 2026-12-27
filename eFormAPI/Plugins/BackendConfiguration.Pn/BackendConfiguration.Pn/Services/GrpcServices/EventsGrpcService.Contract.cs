@@ -5,11 +5,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Events;
 using BackendConfiguration.Pn.Infrastructure.Models.Calendar;
+using BackendConfiguration.Pn.Services.SdkCases;
 using Google.Protobuf;
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +18,9 @@ using Microting.eForm.Infrastructure;
 using Microting.eForm.Infrastructure.Constants;
 using Compliance = Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities.Compliance;
 using SdkCase = Microting.eForm.Infrastructure.Data.Entities.Case;
+using EventCustomEnvelope = BackendConfiguration.Pn.Services.SdkCases.SdkCaseEnvelope;
+using EventCommentBody = BackendConfiguration.Pn.Services.SdkCases.SdkCaseCommentBody;
+using AppliedRequestRecord = BackendConfiguration.Pn.Services.SdkCases.SdkCaseAppliedRequest;
 
 namespace BackendConfiguration.Pn.Services.GrpcServices;
 
@@ -90,7 +93,7 @@ public partial class EventsGrpcService
     /// repeat older than this many later writes on the same case is applied
     /// again (the pre-contract behaviour).
     /// </summary>
-    internal const int MaxAppliedRequests = 16;
+    internal const int MaxAppliedRequests = SdkCaseEnvelopes.MaxAppliedRequests;
 
     /// <summary>
     /// How long a request that lost the completion claim to a concurrent
@@ -146,6 +149,12 @@ public partial class EventsGrpcService
         if (await AdvertisesFieldRulesAsync(context.CancellationToken).ConfigureAwait(false))
         {
             response.Capabilities.Add(FieldRulesCapability);
+        }
+
+        // L3, after field_rules: only while the logbook switch is on (LogbookGrpc answers UNIMPLEMENTED otherwise).
+        if (await AdvertisesLogbooksAsync(context.CancellationToken).ConfigureAwait(false))
+        {
+            response.Capabilities.Add(LogbooksCapability);
         }
 
         var settings = appSettings?.Value;
@@ -480,27 +489,12 @@ public partial class EventsGrpcService
 
     private static AppliedRequestRecord? FindAppliedRequest(
         EventCustomEnvelope? envelope, string requestId, string operation) =>
-        envelope?.AppliedRequests?.LastOrDefault(r => r.Id == requestId && r.Operation == operation);
+        SdkCaseEnvelopes.FindAppliedRequest(envelope, requestId, operation);
 
     /// <summary>Appends a record, dropping the oldest beyond <see cref="MaxAppliedRequests"/>.</summary>
     private static void AddAppliedRequest(
-        EventCustomEnvelope envelope, string requestId, string operation, string result)
-    {
-        envelope.AppliedRequests ??= [];
-        envelope.AppliedRequests.RemoveAll(r => r.Id == requestId && r.Operation == operation);
-        envelope.AppliedRequests.Add(new AppliedRequestRecord
-        {
-            Id = requestId,
-            Operation = operation,
-            Result = result,
-            TsUnix = ToUnixSeconds(DateTime.UtcNow)
-        });
-        var excess = envelope.AppliedRequests.Count - MaxAppliedRequests;
-        if (excess > 0)
-        {
-            envelope.AppliedRequests.RemoveRange(0, excess);
-        }
-    }
+        EventCustomEnvelope envelope, string requestId, string operation, string result) =>
+        SdkCaseEnvelopes.AddAppliedRequest(envelope, requestId, operation, result);
 
     /// <summary>
     /// Per-occurrence mutex for request-id writes: a short plugin-DB
@@ -1320,23 +1314,5 @@ public partial class EventsGrpcService
     {
         var utc = DateTime.SpecifyKind(stamp, DateTimeKind.Utc);
         return (utc - DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerMicrosecond;
-    }
-
-    /// <summary>One remembered request id in the <c>Case.Custom</c> envelope.</summary>
-    private sealed class AppliedRequestRecord
-    {
-        [JsonPropertyName("id")]
-        public string Id { get; set; } = string.Empty;
-
-        [JsonPropertyName("op")]
-        public string Operation { get; set; } = string.Empty;
-
-        // Operation-specific recorded result: the storage id for
-        // upload_photo, the outcome for remove_photo, empty otherwise.
-        [JsonPropertyName("result")]
-        public string Result { get; set; } = string.Empty;
-
-        [JsonPropertyName("ts_unix")]
-        public long TsUnix { get; set; }
     }
 }

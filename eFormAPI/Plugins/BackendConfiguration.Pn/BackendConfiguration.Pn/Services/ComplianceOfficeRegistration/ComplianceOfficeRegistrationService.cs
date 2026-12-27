@@ -282,7 +282,7 @@ internal sealed partial class ComplianceOfficeRegistrationService(
         try
         {
             var staleBefore = UtcNow() - ControlRuleConsequences.StaleClaimAfter;
-            return await dbContext.ControlRuleHits.AsNoTracking()
+            return await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null)
                 .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId > 0
                             && (x.Version == 1 || x.UpdatedAt < staleBefore))
                 .AnyAsync(owed, CancellationToken.None).ConfigureAwait(false);
@@ -322,7 +322,7 @@ internal sealed partial class ComplianceOfficeRegistrationService(
     {
         var caseId = compliance.MicrotingSdkCaseId;
         if (caseId <= 0 || controlRuleConsequences == null
-            || !await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.MicrotingSdkCaseId == caseId)
+            || !await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null).Where(x => x.MicrotingSdkCaseId == caseId)
                 .AnyAsync(ControlFollowUpRules.AppOwed, ct).ConfigureAwait(false))
         {
             return false;
@@ -353,7 +353,7 @@ internal sealed partial class ComplianceOfficeRegistrationService(
         var result = new OfficeRegistrationResultModel { CaseId = caseId, AlreadyRegistered = true };
         try
         {
-            result.FollowUpTaskIds = await dbContext.ControlRuleHits.AsNoTracking()
+            result.FollowUpTaskIds = await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null)
                 .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId > 0 && x.WorkflowState != Removed
                             && x.Action == FieldRuleAction.CreateFollowUp && x.AdhocTaskId != null)
                 .OrderBy(x => x.Id)

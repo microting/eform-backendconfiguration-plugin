@@ -163,7 +163,7 @@ internal sealed class ComplianceStatusService(
                 .ToDictionary(g => g.Key, g => g.First().RegisteredByName);
         var hits = caseIds.Count == 0
             ? []
-            : await dbContext.ControlRuleHits.AsNoTracking()
+            : await dbContext.ControlRuleHits.AsNoTracking().Where(x => x.LogbookEntryId == null)
                 .Where(x => caseIds.Contains(x.MicrotingSdkCaseId) && x.WorkflowState != Removed)
                 .OrderBy(x => x.Id)
                 .ToListAsync(ct).ConfigureAwait(false);

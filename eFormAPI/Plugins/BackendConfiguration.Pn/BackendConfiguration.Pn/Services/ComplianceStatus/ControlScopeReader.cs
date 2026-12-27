@@ -172,6 +172,7 @@ internal sealed class ControlScopeReader(BackendConfigurationPnDbContext dbConte
         var open = await (from hit in dbContext.ControlRuleHits.AsNoTracking()
                           join task in OpenAdhocTasks() on hit.AdhocTaskId equals task.Id
                           where linkIds.Contains(hit.ControlTaskLinkId) && hit.WorkflowState != Removed
+                                && hit.LogbookEntryId == null
                           select new { hit.ControlTaskLinkId, TaskId = task.Id })
             .ToListAsync(ct).ConfigureAwait(false);
         return open.GroupBy(x => controlOfLink[x.ControlTaskLinkId])

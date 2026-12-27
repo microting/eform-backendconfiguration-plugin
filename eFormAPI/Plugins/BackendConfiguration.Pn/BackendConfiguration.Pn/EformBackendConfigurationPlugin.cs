@@ -366,6 +366,11 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         Services.CompliancePlanning.CompliancePlanningRegistrations.Add(services);
         // p4s1/p4s2: answer rules and follow-ups (the SOP of a ShowPdf field, ...).
         Services.ControlRules.ControlRulesRegistrations.Add(services);
+        // L3: Program's logbooks and the app's logbook entries (LogbookGrpc), behind the logbook switch.
+        services.AddScoped<Controllers.LogbooksFilter>();
+        services.AddTransient<Services.ComplianceLogbooks.ILogbookPlacementService, Services.ComplianceLogbooks.LogbookPlacementService>();
+        services.AddTransient<Services.ComplianceLogbooks.ILogbookWorkerAccess, Services.ComplianceLogbooks.LogbookWorkerAccess>();
+        services.AddTransient<Services.ComplianceLogbooks.LogbookEntryService>();
         // p4s3: the "Status" tab.
         services.AddTransient<Services.ComplianceStatus.IComplianceStatusService>(
             Services.ComplianceStatus.ComplianceStatusService.Create);
@@ -1216,6 +1221,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             endpoints.MapGrpcService<Services.GrpcServices.SettingsGrpcService>();
             endpoints.MapGrpcService<Services.GrpcServices.ChemicalsGrpcService>();
             endpoints.MapGrpcService<Services.GrpcServices.TailBiteGrpcService>();
+            endpoints.MapGrpcService<Services.GrpcServices.LogbookGrpcService>();
             endpoints.MapBackendConfigurationLiveHub();
         });
     }

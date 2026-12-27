@@ -6,24 +6,31 @@ import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
+import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {complianceErrorText} from '../../services/compliance-errors';
+import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceRolloutDialogComponent, RolloutDialogData} from '../rollout-dialog/rollout-dialog.component';
 import {ComplianceSetEditorComponent} from '../set-editor/set-editor.component';
 
 /**
  * "Program": the sets ("Sæt", a lock on Microting's) beside the selected set's templates, "+ Nyt sæt", and
- * "Udrul til ejendomme", which opens the rollout dialog for the set.
+ * "Udrul til ejendomme", which opens the rollout dialog for the set. While logbooks are on, "Logbøger" sits below
+ * "Sæt" (ComplianceLogbookRailComponent); off, it is never created.
  */
 @Component({
   selector: 'app-compliance-program-page',
-  imports: [FormsModule, MatCard, MatIcon, TranslatePipe, ComplianceModuleTabsComponent, ComplianceSetEditorComponent],
+  imports: [
+    FormsModule, MatCard, MatIcon, TranslatePipe, ComplianceLogbookRailComponent, ComplianceModuleTabsComponent,
+    ComplianceSetEditorComponent,
+  ],
   templateUrl: './program-page.component.html',
 })
 export class ComplianceProgramPageComponent implements OnInit {
   private service = inject(ComplianceControlSetsService);
   private dialog = inject(MatDialog);
   private injector = inject(Injector);
+  readonly flags = inject(ComplianceFeatureFlagsStore);
 
   sets: ControlSetListItemModel[] = [];
   selectedSetId: number | null = null;

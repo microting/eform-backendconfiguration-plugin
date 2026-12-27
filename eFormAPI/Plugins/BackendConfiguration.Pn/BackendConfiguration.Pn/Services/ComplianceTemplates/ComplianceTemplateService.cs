@@ -501,8 +501,8 @@ public sealed class ComplianceTemplateService(
     public async Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default)
     {
         var row = await UnlockedTemplateAsync(id, ct).ConfigureAwait(false);
-        if (await ControlTemplateUsage.IsInSetAsync(dbContext, row.Id, ct).ConfigureAwait(false) ||
-            await ControlTemplateUsage.HasLiveLinkAsync(dbContext, row.Id, ct).ConfigureAwait(false))
+        // In a set, behind a live control, placed as a logbook or with logbook entries (SK16): the type lock's uses.
+        if (await ControlTemplateTypeLock.IsLockedAsync(dbContext, row.Id, ct).ConfigureAwait(false))
         {
             throw ComplianceRequestException.Conflict(ComplianceControlSetErrors.TemplateInUse);
         }
