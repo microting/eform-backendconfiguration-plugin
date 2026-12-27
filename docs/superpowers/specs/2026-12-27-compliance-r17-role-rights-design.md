@@ -174,6 +174,31 @@ standards are keyed by `WorkerRole.Key`. So R17a and R17b are built on the six k
   save dialog says which functions will change.
 - `GET compliance-module/worker-functions` gains `roleStandard: string[]` and `ownChoice: string[]` per row
   (additive).
+- **Build notes (R17b, 27.12).**
+  - The writes are R12's, moved unchanged into `PN/Services/ComplianceWorkers/WorkerFunctionWriter.cs`.
+    `ComplianceRoleStandardsSync` runs them under R10's lock.
+  - Turning the switch on does not read old own choices. It applies `flag || standard` and stores the own choices
+    afresh from the flags, so nothing reads `WorkerFunctionChoices` while the switch is off, the preview included.
+  - A worker's first role (Opret, the import, or Redigér from no role) is treated like switch-on: gains only.
+  - A change to no role or to an unknown key runs no sync.
+  - Bulk Tildel sets no role, so the role saves are Opret, Redigér and the import.
+  - The Redigér dialog shows the change before Gem through `GET role-rights/role-change`. After Gem it shows what was
+    written and refused as notes.
+  - If Opret finds the lock busy, the worker is still saved, and a note says that the standard was not applied.
+  - A role save (`ComplianceRoleStandardsSync.SaveRoleAsync`) writes the role and the role standard's functions
+    together, ordered so that a failure leaves fewer rights, never more. The function writes cannot join one
+    transaction: Arkiv goes through UpdateDeviceUser into the SDK's database, Adhoc through the assignment Update,
+    which deploys eForms through the SDK, and Kemi through Kemi's own transaction. The order is:
+    1. The revokes are written.
+    2. One plugin-database transaction commits the profile (the role) and the `WorkerFunctionChoices` rows.
+    3. The grants are written.
+  - If the save fails before the commit, the old role stays and only revokes have landed. The next save plans again
+    from the committed role, the own choices and the flags (there is no remembered key), and it reaches the same result.
+  - A grant that does not land after the commit stays off, becomes an own choice, and is named in the notes.
+  - A PUT that turns the switch on while it is already on changes nothing.
+  - At switch-on, a worker whose writes fail is refused and logged, and the remaining workers still run.
+  - R17-switchon A ("nothing is taken away") holds only when the switch is turned on, and for a worker's first role.
+    On a later role change the old standard's functions without an own choice go and the new one's come.
 
 ### Template rights (R17-egen A, R17-edit A)
 

@@ -28,6 +28,9 @@ export const ROLE_RIGHTS_ERROR = 'Compliance role rights: The role rights could 
       <span class="helper-text" id="complianceRoleRightsHint">
         {{ 'Compliance role rights: A role from Afsnitsleder up makes the worker a leader in the app.' | translate }}
       </span>
+      <span class="helper-text" id="complianceRoleRightsStandardsHint">
+        {{ 'Compliance role rights: A worker without an own choice gets the role standard functions.' | translate }}
+      </span>
       @if (error) {
         <span class="text-danger" role="alert" id="complianceRoleRightsError">{{ error | translate }}</span>
       }
@@ -48,12 +51,14 @@ export class ComplianceRoleRightsToggleComponent {
     const target = !this.enabled;
     this.error = null;
     this.busy = true;
-    const workers$: Observable<RoleRightsDialogData['workers']> = target
-      ? this.service.preview().pipe(requireSuccess(), map(result => result.model.workers))
-      : of([]);
-    workers$.pipe(
-      switchMap(workers => this.dialog.open<ComplianceRoleRightsDialogComponent, RoleRightsDialogData, boolean>(
-        ComplianceRoleRightsDialogComponent, {data: {mode: target ? 'on' : 'off', workers}, autoFocus: false})
+    const preview$: Observable<Pick<RoleRightsDialogData, 'workers' | 'keepCount'>> = target
+      ? this.service.preview().pipe(requireSuccess(),
+        // keepCount only when the server sent one (R17b): an older answer gives the R17a dialog unchanged.
+        map(({model}) => ({workers: model.workers, ...(model.keepCount ? {keepCount: model.keepCount} : {})})))
+      : of({workers: []});
+    preview$.pipe(
+      switchMap(preview => this.dialog.open<ComplianceRoleRightsDialogComponent, RoleRightsDialogData, boolean>(
+        ComplianceRoleRightsDialogComponent, {data: {mode: target ? 'on' : 'off', ...preview}, autoFocus: false})
         .afterClosed()),
       filter(confirmed => !!confirmed),
       switchMap(() => this.service.set(target).pipe(requireSuccess())),

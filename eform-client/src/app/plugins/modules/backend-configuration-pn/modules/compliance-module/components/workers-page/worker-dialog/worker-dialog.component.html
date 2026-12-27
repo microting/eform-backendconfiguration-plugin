@@ -63,12 +63,23 @@
       </div>
       <div class="field">
         <label for="complianceWorkerRole">{{ 'Compliance workers: Role' | translate }}</label>
-        <select id="complianceWorkerRole" [(ngModel)]="roleId">
+        <select id="complianceWorkerRole" [(ngModel)]="roleId" (ngModelChange)="onRoleChange()">
           <option [ngValue]="null">—</option>
           @for (role of data.roles; track role.id) {
             <option [ngValue]="role.id">{{ role.name }}</option>
           }
         </select>
+        @if (roleChange?.changes?.length) {
+          <div class="helper-text" id="complianceWorkerRoleChange" role="status">
+            {{ 'Compliance role rights: On save the functions follow the new role:' | translate }} {{ roleChangeText }}
+          </div>
+        }
+        @for (refusal of roleChange?.refused ?? []; track refusal.fn) {
+          <div class="helper-text worker-role-change-refused">
+            {{ 'Compliance role rights: {{fn}} stays as it is:' | translate: {fn: functionLabel(refusal.fn)} }}
+            {{ refusal.message }}
+          </div>
+        }
       </div>
       <div class="field">
         <label for="complianceWorkerEmployeeNo">{{ 'Compliance workers: Employee number' | translate }}</label>

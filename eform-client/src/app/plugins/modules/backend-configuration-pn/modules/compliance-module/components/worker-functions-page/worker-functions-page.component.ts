@@ -14,6 +14,7 @@ import {
   WorkerFunctionsApplyResult,
   WorkerFunctionsRow,
   WritableWorkerFunction,
+  followsRoleStandard,
   matchesWorkerSearch,
   workerFunctionsDraftStorageKey,
 } from '../../models/compliance-worker-functions.models';
@@ -158,6 +159,11 @@ export class ComplianceWorkerFunctionsPageComponent implements OnInit, OnDestroy
       return null;
     }
     return value ? 'add' : 'remove';
+  }
+
+  /** R17b: "· standard" after the tick while the cell (or its draft) follows the role's standard. */
+  followsStandard(row: WorkerFunctionsRow, column: WorkerFunctionColumn): boolean {
+    return !!column.fn && followsRoleStandard(row, column.fn, workerDraftValue(this.draft, row, column.fn));
   }
 
   lock(row: WorkerFunctionsRow, column: WorkerFunctionColumn): string | null {

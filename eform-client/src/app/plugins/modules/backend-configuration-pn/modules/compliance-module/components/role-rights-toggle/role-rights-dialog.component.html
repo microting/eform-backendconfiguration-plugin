@@ -27,6 +27,12 @@
                     + {{ gainText(gain) | translate }}
                   </div>
                 }
+                @for (refusal of worker.refused ?? []; track refusal.fn) {
+                  <div class="role-rights-preview-refused helper-text">
+                    {{ 'Compliance role rights: {{fn}} stays as it is:' | translate: {fn: functionLabel(refusal.fn)} }}
+                    {{ refusal.message }}
+                  </div>
+                }
                 <div class="helper-text role-rights-preview-properties">
                   {{ worker.properties.length ? worker.properties.join(', ')
                     : ('Compliance role rights: No property' | translate) }}
@@ -38,6 +44,11 @@
       } @else {
         <p class="body-text mb-0" id="complianceRoleRightsPreviewEmpty">
           {{ 'Compliance role rights: Nobody gains anything.' | translate }}
+        </p>
+      }
+      @if (data.keepCount) {
+        <p class="helper-text mb-0" id="complianceRoleRightsPreviewKeep">
+          {{ 'Compliance role rights: {{n}} workers keep a right their role standard does not give. It is kept as their own choice.' | translate: {n: data.keepCount} }}
         </p>
       }
     } @else {

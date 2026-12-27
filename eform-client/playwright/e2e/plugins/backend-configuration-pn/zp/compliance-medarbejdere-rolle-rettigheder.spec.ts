@@ -142,15 +142,19 @@ test.describe('Medarbejdere › Opsætning (R17a), Rolle-rettigheder', () => {
     ignoreUnhandledRejections(preview);
     await toggle(page).click({ timeout: UI_TIMEOUT });
     const previewModel = (await okBody(await preview, 'the preview')).model;
-    expect(previewModel.workers.map((w: any) => w.siteId), 'M (Medarbejder) gains nothing').not.toContain(siteM);
+    // R17b: M (Medarbejder) is no leader; it gains only its role standard's Adhoc.
+    expect(previewModel.workers.find((w: any) => w.siteId === siteM)?.gains, 'M gains Adhoc only').toEqual(['adhoc']);
     await expect(page.locator('#complianceRoleRightsDialogTitle')).toHaveText('Slå rolle-rettigheder til?',
       { timeout: UI_TIMEOUT });
     const rowL = page.locator(`#complianceRoleRightsPreview-${siteL}`);
     await expect(rowL.locator('.role-rights-preview-name')).toHaveText(`${LEADER.firstName} ${LEADER.lastName}`,
       { timeout: UI_TIMEOUT });
-    await expect(rowL.locator('.role-rights-preview-gain')).toHaveText('+ bliver leder i appen', { timeout: UI_TIMEOUT });
+    // R17b: L also gains its role standard's Adhoc and Kemi.
+    await expect(rowL.locator('.role-rights-preview-gain')).toHaveText(
+      ['+ bliver leder i appen', '+ får Adhoc (rollens standard)', '+ får Kemi (rollens standard)'], { timeout: UI_TIMEOUT });
     await expect(rowL.locator('.role-rights-preview-properties')).toHaveText(PROPERTY, { timeout: UI_TIMEOUT });
-    await expect(page.locator(`#complianceRoleRightsPreview-${siteM}`)).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#complianceRoleRightsPreview-${siteM} .role-rights-preview-gain`))
+      .toHaveText(['+ får Adhoc (rollens standard)'], { timeout: UI_TIMEOUT });
     await dialogReady(page, page.locator('#complianceRoleRightsConfirm'));
     await rowL.scrollIntoViewIfNeeded({ timeout: UI_TIMEOUT });
     await settleTransitions(page);
