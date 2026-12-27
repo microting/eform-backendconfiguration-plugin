@@ -40,6 +40,8 @@ const SETUP_PATH = `/plugins/${PLUGIN}/compliance-module/workers/setup`;
 /** Old-page assignment save: the listed properties replace the worker's (SDK-backed). */
 const ASSIGNMENT_API = `/api/${PLUGIN}/properties/assignment`;
 
+/** R12's own CHR, so no other zp spec's property collides with it. */
+const R12_CHR = '54351';
 /** R12's own mobile range (6681xxxx), so no other zp spec collides with it; A and B differ by one. */
 const PHONE = 66810000 + Math.floor(Math.random() * 9000);
 
@@ -86,7 +88,7 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
     test.setTimeout(BUDGET.SETUP);
     const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createPropertyViaApi(request, token, PROPERTY);
+    const propertyId = await createPropertyViaApi(request, token, PROPERTY, R12_CHR);
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     const base = { employeeNo: '', languageCode: 'da', roleId, hireDate: '2026-02-01', referencePeriodMonths: 4 as const,
