@@ -108,8 +108,11 @@ standards are keyed by `WorkerRole.Key`. So R17a and R17b are built on the six k
   (`BackendConfigurationAdhocService.Notifications.cs`). The existing reads `LiveSiteIdsAsync`, `AnyLiveSiteAsync`,
   `AnySiteLederAsync` and `IsSiteLederAsync` stay tick-only and unchanged, so every web right keeps reading the
   tick alone: `ILederService.IsLederOrAdminAsync` (archive management, `[ArchiveManager]` / `CanManage`, worker-tag
-  editing D-L12), Adhoc for a web user (`AdhocActor.WebUser`), the H2 login protection and the old Medarbejdere
-  page's Leder read-back. There is no flag parameter: a web path cannot pick up the role by accident. The switch is
+  editing D-L12), Adhoc for a web user (`AdhocActor.WebUser`) and the old Medarbejdere page's Leder read-back.
+  There is no flag parameter: a web path cannot pick up the role by accident. The H2 login protection
+  (`WorkerHasLederSiteAsync` / `LoginHasLederSiteAsync`) reads the app union, so a non-admin cannot move the login of
+  a worker who holds app leader rights. It only refuses and grants nothing, and it is gated on the switch like the
+  rule itself, so with the switch off it is today's tick check. The switch is
   read like `LogbooksSwitch` and only while it is on are `WorkerProfiles` read, so a tenant with the module off reads
   nothing new. A resigned worker is not a leader (the gRPC resolver refuses a resigned worker, and the preview
   lists active workers only). The rule is checked live per request, like today's Leder.

@@ -199,7 +199,7 @@ public class ComplianceRoleRightsTests : LederWorkerTestBase
         await SwitchAsync(true);
 
         Assert.That(await LederAssignmentStore.LiveSiteIdsAsync(Db, [leader.SiteId]), Is.Empty);
-        Assert.That(await LederAssignmentStore.AnyLiveSiteAsync(Db, [leader.SiteId]), Is.False, "H2 login protection");
+        Assert.That(await LederAssignmentStore.AnyLiveSiteAsync(Db, [leader.SiteId]), Is.False, "the web reads stay tick-only");
         Assert.That(await LederAssignmentStore.AnySiteLederAsync(Db), Is.False, "LederService's tenant pre-check");
         Assert.That(await LederAssignmentStore.IsSiteLederAsync(Db, leader.SiteId), Is.False);
     }
@@ -234,6 +234,57 @@ public class ComplianceRoleRightsTests : LederWorkerTestBase
 
         Assert.That(Row(rows, roleLeader).IsLeader, Is.False, "the old page's Leder box shows the stored tick only");
         Assert.That(Row(rows, ticked).IsLeader, Is.True);
+    }
+
+    // ------------------------------------------------------------------ H2: a role leader's login is protected while on
+
+    [Test]
+    public async Task H2_Update_NonAdminChangingARoleLeadersAddress_IsRefusedWhileOn_AndWorksAsTodayWhileOff()
+    {
+        var (_, protectedLeader) = await RoleWorkerAsync("owner");
+        await SwitchAsync(true);
+
+        var refused = await UpdateAsync(protectedLeader, NonAdmin, email: NewEmail("example.org"));
+
+        Assert.That(refused.Success, Is.False);
+        Assert.That(refused.Message, Is.EqualTo(LederMessages.LederLoginChangeRequiresAdmin));
+        Assert.That((await LoginOfAsync(protectedLeader)).Email, Is.EqualTo(protectedLeader.Email), "the login is unchanged");
+
+        await SwitchAsync(false);
+        var saved = await UpdateAsync(protectedLeader, NonAdmin, email: NewEmail("example.org"));
+        Assert.That(saved.Success, Is.True, $"switch off: today's behaviour, {saved.Message}");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task H2_Create_NonAdminLinkingARoleLeadersDriftedLogin_IsRefusedOnlyWhileOn(bool switchOn)
+    {
+        // A role leader's login (in "Kun arkiv", so a create may link to it) whose UserName drifted to an address no
+        // worker has: a create there would link and rename it.
+        var leader = await CreateWorkerAsync(web: false, archive: true);
+        await ProfileAsync(leader.SiteId, "owner");
+        var loginId = await LoginIdOfAsync(leader);
+        var drifted = NewEmail();
+        var tracked = await UserManager.FindByIdAsync(loginId.ToString());
+        tracked!.UserName = drifted;
+        Assert.That((await UserManager.UpdateAsync(tracked)).Succeeded, Is.True, "precondition");
+        await SwitchAsync(switchOn);
+        var lastName = NewLastName();
+
+        var result = await TryCreateAsync(NonAdmin, lastName, drifted, web: false, archive: true);
+
+        if (switchOn)
+        {
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Message, Is.EqualTo(LederMessages.LederLoginChangeRequiresAdmin));
+            Assert.That(await SiteExistsAsync(lastName), Is.False, "nothing is created");
+            var login = await LoginByIdAsync(loginId);
+            Assert.That((login.Email, login.UserName), Is.EqualTo((leader.Email, drifted)), "the login is unchanged");
+        }
+        else
+        {
+            Assert.That(result.Success, Is.True, $"switch off: today's behaviour, {result.Message}");
+        }
     }
 
     // ------------------------------------------------------------------ the switch

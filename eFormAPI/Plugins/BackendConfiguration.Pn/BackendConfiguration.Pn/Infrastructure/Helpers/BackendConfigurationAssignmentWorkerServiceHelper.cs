@@ -257,7 +257,8 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
 
     /// <summary>
     /// True when <paramref name="siteId"/> or any other live site of the SDK worker <paramref name="workerId"/> has a
-    /// live Leder flag (H2).
+    /// live Leder flag, or, while the Rolle-rettigheder switch is on, a leader role (H2). H2 protects the login that
+    /// holds the app leader rights too (R17a), so it reads the app union; it only restricts non-admins.
     /// </summary>
     private static async Task<bool> WorkerHasLederSiteAsync(BackendConfigurationPnDbContext dbContext,
         MicrotingDbContext sdkDbContext, int workerId, int siteId)
@@ -268,12 +269,13 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
             siteIds.Add(siteId);
         }
 
-        return await LederAssignmentStore.AnyLiveSiteAsync(dbContext, siteIds).ConfigureAwait(false);
+        return await HasAppLederSiteAsync(dbContext, siteIds).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// The login's current e-mail belongs to a worker whose live site has a flag. Resigned workers count: their flag
-    /// is inert but comes back on rehire (D-L18), so their login stays protected (H2).
+    /// The login's current e-mail belongs to a worker whose live site has a flag, or a leader role while the
+    /// Rolle-rettigheder switch is on (R17a). Resigned workers count: their flag is inert but comes back on rehire
+    /// (D-L18), so their login stays protected (H2).
     /// </summary>
     private static async Task<bool> LoginHasLederSiteAsync(BackendConfigurationPnDbContext dbContext,
         MicrotingDbContext sdkDbContext, string? loginEmail)
@@ -284,8 +286,16 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
         }
 
         var siteIds = await CallerSites.SitesOfWorkersAsync(sdkDbContext, loginEmail).ConfigureAwait(false);
-        return await LederAssignmentStore.AnyLiveSiteAsync(dbContext, siteIds).ConfigureAwait(false);
+        return await HasAppLederSiteAsync(dbContext, siteIds).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// H2's question: does any of <paramref name="siteIds"/> carry Leder rights anywhere (a tick, or an app leader
+    /// role while the switch is on)? With the switch off it is today's tick check. Not a web right: it only refuses.
+    /// </summary>
+    private static async Task<bool> HasAppLederSiteAsync(BackendConfigurationPnDbContext dbContext,
+        IReadOnlyCollection<int> siteIds) =>
+        (await LederAssignmentStore.AppLederSiteIdsAsync(dbContext, siteIds).ConfigureAwait(false)).Count > 0;
 
     /// <summary>Writes an admin's Leder change (LederSaveRules.FlagChange) to the worker's site (D-L15).</summary>
     private static async Task ApplyLederChangeAsync(BackendConfigurationPnDbContext dbContext, LederCaller? caller,
