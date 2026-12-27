@@ -61,6 +61,9 @@
         {{ 'Compliance module: + New set' | translate }}
       </button>
     </div>
+    @if (flags.logbooks()) {
+      <app-compliance-logbook-rail></app-compliance-logbook-rail>
+    }
   </nav>
 
   <div class="adhoc-center">

@@ -1,0 +1,25 @@
+<div id="complianceLogbookRail">
+  <div class="archive-rail__head">
+    <span>{{ 'Compliance logbook: Logbooks' | translate }}</span>
+  </div>
+  @for (logbook of logbooks; track logbook.templateId) {
+    <div class="archive-folder-row adhoc-folder-row" [attr.data-logbook-id]="logbook.templateId">
+      <span class="archive-folder-row__toggle"></span>
+      <button type="button" class="archive-folder-row__main" [id]="'complianceLogbook-' + logbook.templateId"
+              (click)="open(logbook)">
+        <span class="d-flex flex-column" style="min-width: 0">
+          <span class="archive-folder-row__name">{{ logbook.name }}</span>
+          <span class="helper-text" [id]="'complianceLogbookProperties-' + logbook.templateId">
+            {{ propertyCountKey(logbook) | translate: {count: logbook.propertyCount} }}
+          </span>
+        </span>
+      </button>
+    </div>
+  } @empty {
+    @if (loaded) {
+      <div class="helper-text p-3" id="complianceNoLogbooks">
+        {{ 'Compliance logbook: No logbooks yet. Create one in Templates.' | translate }}
+      </div>
+    }
+  }
+</div>

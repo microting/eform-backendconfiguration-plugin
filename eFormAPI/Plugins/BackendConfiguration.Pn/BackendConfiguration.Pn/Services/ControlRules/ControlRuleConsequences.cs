@@ -79,7 +79,8 @@ public sealed class ControlRuleConsequences(
             }
 
             var hits = await dbContext.ControlRuleHits.AsNoTracking()
-                .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId > 0 && x.WorkflowState != Removed)
+                .Where(x => x.MicrotingSdkCaseId == caseId && x.FieldRuleId > 0 && x.WorkflowState != Removed
+                            && x.LogbookEntryId == null)
                 .OrderBy(x => x.Id)
                 .ToListAsync(ct).ConfigureAwait(false);
             if (hits.Count == 0)
@@ -106,7 +107,7 @@ public sealed class ControlRuleConsequences(
             var facts = await FactsAsync(caseId, followUps.Concat(reminders).ToList(), ct).ConfigureAwait(false);
             foreach (var hit in followUps)
             {
-                await FollowUpAsync(hit, facts).ConfigureAwait(false);
+                await FollowUpAsync(hit, () => ControlFollowUpModelAsync(hit, facts)).ConfigureAwait(false);
             }
 
             foreach (var hit in reminders)
@@ -120,10 +121,136 @@ public sealed class ControlRuleConsequences(
         }
     }
 
+    /// <summary>
+    /// L3: the follow-ups of a submitted logbook entry's CreateFollowUp hits, on the entry's property, made through the
+    /// same claimed Adhoc create as a control's. No area (a logbook is placed per property) and no reminder (a Logbook
+    /// has no SendReminder rule). Never throws: a failure is logged (ids only) and the hit waits for the next finish.
+    /// </summary>
+    internal async Task FinishEntryAsync(int logbookEntryId, CancellationToken ct = default)
+    {
+        try
+        {
+            var hits = await dbContext.ControlRuleHits.AsNoTracking()
+                .Where(x => x.LogbookEntryId == logbookEntryId && x.FieldRuleId > 0 && x.WorkflowState != Removed
+                            && x.Action == FieldRuleAction.CreateFollowUp && x.AdhocTaskId == null)
+                .OrderBy(x => x.Id)
+                .ToListAsync(ct).ConfigureAwait(false);
+            if (hits.Count == 0)
+            {
+                return;
+            }
+
+            await RepairVersionsAsync(hits, ct).ConfigureAwait(false);
+            var facts = await EntryFactsAsync(logbookEntryId, hits, ct).ConfigureAwait(false);
+            foreach (var hit in hits)
+            {
+                await FollowUpAsync(hit, () => EntryFollowUpModelAsync(hit, facts)).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e)
+        {
+            DetachPending();
+            SentrySdk.CaptureException(e, scope =>
+            {
+                scope.SetExtra("logbookEntryId", logbookEntryId);
+                scope.SetExtra("consequence", "logbook follow-up");
+            });
+            logger.LogError(e,
+                "The follow-ups of logbook entry {LogbookEntryId} could not be made; the next finish tries again",
+                logbookEntryId);
+        }
+    }
+
+    /// <summary>What a logbook entry's follow-ups are made of, read once.</summary>
+    private sealed record EntryFacts(
+        DateOnly EntryDate,
+        string LogbookName,
+        string PropertyName,
+        IReadOnlyDictionary<int, string> FieldLabels,
+        IReadOnlyDictionary<int, string?> ActionValues);
+
+    private async Task<EntryFacts> EntryFactsAsync(int logbookEntryId, IReadOnlyList<ControlRuleHit> hits,
+        CancellationToken ct)
+    {
+        var entry = await dbContext.LogbookEntries.AsNoTracking().Where(x => x.Id == logbookEntryId)
+            .Select(x => new { x.ControlTemplateId, x.PropertyId, x.SubmittedAt, x.CreatedAt })
+            .SingleAsync(ct).ConfigureAwait(false);
+        var formId = await dbContext.ControlTemplates.AsNoTracking().Where(x => x.Id == entry.ControlTemplateId)
+            .Select(x => x.CheckListId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var propertyName = await dbContext.Properties.AsNoTracking().Where(x => x.Id == entry.PropertyId)
+            .Select(x => x.Name).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        await using var sdk = core.DbContextHelper.GetDbContext();
+        var danishId = await ControlNaming.DanishLanguageIdAsync(sdk, ct).ConfigureAwait(false);
+        var logbookName = await sdk.CheckListTranslations.AsNoTracking()
+            .Where(x => x.CheckListId == formId && x.LanguageId == danishId && x.WorkflowState != Removed)
+            .OrderBy(x => x.Id).Select(x => x.Text).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var fieldIds = hits.Select(x => x.FieldId).Distinct().ToList();
+        var labels = (await sdk.FieldTranslations.AsNoTracking()
+                .Where(x => fieldIds.Contains(x.FieldId) && x.LanguageId == danishId && x.WorkflowState != Removed)
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.FieldId, x.Text })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(x => x.FieldId)
+            .ToDictionary(g => g.Key, g => g.First().Text ?? "");
+
+        var ruleIds = hits.Select(x => x.FieldRuleId).Distinct().ToList();
+        var values = await dbContext.FieldRules.AsNoTracking().Where(x => ruleIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => (string?)x.ActionValue, ct).ConfigureAwait(false);
+        var entryDate = DateOnly.FromDateTime(
+            ComplianceFutureTaskGuard.DateInCopenhagen(entry.SubmittedAt ?? entry.CreatedAt));
+        return new EntryFacts(entryDate, logbookName ?? "", propertyName ?? "", labels, values);
+    }
+
+    /// <summary>The follow-up of a logbook entry's hit: titled by the logbook, with the entry's own reference.</summary>
+    private async Task<AdhocFollowUpCreateModel> EntryFollowUpModelAsync(ControlRuleHit hit, EntryFacts facts)
+    {
+        var value = ValueOf(hit, facts.ActionValues);
+        var label = facts.FieldLabels.GetValueOrDefault(hit.FieldId, "");
+        return new AdhocFollowUpCreateModel
+        {
+            SourceRef = ControlFollowUpText.EntrySourceRef(hit),
+            PropertyId = hit.PropertyId,
+            Title = ControlFollowUpText.Title(facts.LogbookName, label),
+            Description = ControlFollowUpText.Description(label, hit.Text, facts.PropertyName, facts.EntryDate),
+            Photos = [],
+            DeadlineDate = ControlFollowUpText.Deadline(facts.EntryDate, value.Days),
+            CreatorName = ComplianceOfficeRegistrationService.FollowUpCreator,
+            WorkerTagId = await GroupOnPropertyAsync(hit, value.WorkerTagId).ConfigureAwait(false),
+            Urgent = value.Urgent,
+            PropertyLocationId = null
+        };
+    }
+
     // ------------------------------------------------------------------ follow-ups
 
-    /// <summary>The follow-up of one CreateFollowUp hit, if this finisher wins the hit's claim.</summary>
-    private async Task FollowUpAsync(ControlRuleHit hit, Facts facts)
+    /// <summary>The follow-up of a control's hit: titled by the control, on the control's area.</summary>
+    private async Task<AdhocFollowUpCreateModel> ControlFollowUpModelAsync(ControlRuleHit hit, Facts facts)
+    {
+        var value = ValueOf(hit, facts.ActionValues);
+        var label = facts.FieldLabels.GetValueOrDefault(hit.FieldId, "");
+        return new AdhocFollowUpCreateModel
+        {
+            SourceRef = ControlFollowUpText.SourceRef(hit),
+            PropertyId = hit.PropertyId,
+            Title = ControlFollowUpText.Title(facts.ControlNames.GetValueOrDefault(hit.ControlTaskLinkId, ""), label),
+            Description = ControlFollowUpText.Description(label, hit.Text, facts.PropertyName,
+                facts.RoundDates.GetValueOrDefault(hit.ComplianceId, facts.AnswerDate)),
+            Photos = [],
+            DeadlineDate = ControlFollowUpText.Deadline(facts.AnswerDate, value.Days),
+            CreatorName = ComplianceOfficeRegistrationService.FollowUpCreator,
+            WorkerTagId = await GroupOnPropertyAsync(hit, value.WorkerTagId).ConfigureAwait(false),
+            Urgent = value.Urgent,
+            PropertyLocationId = facts.Areas.GetValueOrDefault(hit.ControlTaskLinkId)
+        };
+    }
+
+    /// <summary>
+    /// The follow-up of one CreateFollowUp hit, if this finisher wins the hit's claim. <paramref name="model"/> is
+    /// built only after the claim is won, and a failure there releases the claim as a failed create does.
+    /// </summary>
+    private async Task FollowUpAsync(ControlRuleHit hit, Func<Task<AdhocFollowUpCreateModel>> model)
     {
         var claimedAt = UtcNow();
         if (!await TryClaimAsync(hit, claimedAt).ConfigureAwait(false))
@@ -135,24 +262,7 @@ public sealed class ControlRuleConsequences(
 
         try
         {
-            var value = ValueOf(hit, facts);
-            var label = facts.FieldLabels.GetValueOrDefault(hit.FieldId, "");
-            var model = new AdhocFollowUpCreateModel
-            {
-                SourceRef = ControlFollowUpText.SourceRef(hit),
-                PropertyId = hit.PropertyId,
-                Title = ControlFollowUpText.Title(facts.ControlNames.GetValueOrDefault(hit.ControlTaskLinkId, ""),
-                    label),
-                Description = ControlFollowUpText.Description(label, hit.Text, facts.PropertyName,
-                    facts.RoundDates.GetValueOrDefault(hit.ComplianceId, facts.AnswerDate)),
-                Photos = [],
-                DeadlineDate = ControlFollowUpText.Deadline(facts.AnswerDate, value.Days),
-                CreatorName = ComplianceOfficeRegistrationService.FollowUpCreator,
-                WorkerTagId = await GroupOnPropertyAsync(hit, value.WorkerTagId).ConfigureAwait(false),
-                Urgent = value.Urgent,
-                PropertyLocationId = facts.Areas.GetValueOrDefault(hit.ControlTaskLinkId)
-            };
-            var taskId = await CreateAsync(model, hit).ConfigureAwait(false);
+            var taskId = await CreateAsync(await model().ConfigureAwait(false), hit).ConfigureAwait(false);
             await dbContext.ControlRuleHits
                 .Where(x => x.Id == hit.Id && x.AdhocTaskId == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.AdhocTaskId, taskId), CancellationToken.None)
@@ -310,7 +420,7 @@ public sealed class ControlRuleConsequences(
     {
         try
         {
-            var day = facts.AnswerDate.AddDays(ValueOf(hit, facts).Days);
+            var day = facts.AnswerDate.AddDays(ValueOf(hit, facts.ActionValues).Days);
             await PlanReminderAsync(hit, facts, day).ConfigureAwait(false);
 
             var remindOn = (DateTime?)day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
@@ -358,9 +468,9 @@ public sealed class ControlRuleConsequences(
     }
 
     /// <summary>The rule's action value; one that cannot be read (never saved so) is the office's 7 days.</summary>
-    private RuleActionValue ValueOf(ControlRuleHit hit, Facts facts)
+    private RuleActionValue ValueOf(ControlRuleHit hit, IReadOnlyDictionary<int, string?> actionValues)
     {
-        if (RuleActionValue.TryParse(facts.ActionValues.GetValueOrDefault(hit.FieldRuleId), out var value))
+        if (RuleActionValue.TryParse(actionValues.GetValueOrDefault(hit.FieldRuleId), out var value))
         {
             return value;
         }
@@ -424,6 +534,7 @@ public sealed class ControlRuleConsequences(
         Source = hit.Source,
         EvidenceMissing = hit.EvidenceMissing,
         AdhocTaskId = null,
+        LogbookEntryId = hit.LogbookEntryId,
         RemindOn = null,
         Text = hit.Text,
         Version = 1,

@@ -19218,5 +19218,67 @@
       "el-GR": "The same name is in the file twice",
       "is-IS": "The same name is in the file twice"
     }
+  },
+  {
+    "Key": "ComplianceLogbookNotFound",
+    "LocalizedValue": {
+      "da": "Logbogen findes ikke.",
+      "de": "Das Logbuch existiert nicht.",
+      "en-US": "The logbook does not exist.",
+      "uk-UA": "Журнал не існує.",
+      "pl-PL": "The logbook does not exist.",
+      "no-NO": "The logbook does not exist.",
+      "sv-SE": "The logbook does not exist.",
+      "es-ES": "The logbook does not exist.",
+      "fr-FR": "The logbook does not exist.",
+      "it-IT": "The logbook does not exist.",
+      "nl-NL": "The logbook does not exist.",
+      "pt-BR": "The logbook does not exist.",
+      "pt-PT": "The logbook does not exist.",
+      "fi-FI": "The logbook does not exist.",
+      "et-ET": "The logbook does not exist.",
+      "lv-LV": "The logbook does not exist.",
+      "lt-LT": "The logbook does not exist.",
+      "ro-RO": "The logbook does not exist.",
+      "hr-HR": "The logbook does not exist.",
+      "sl-SL": "The logbook does not exist.",
+      "cs-CZ": "The logbook does not exist.",
+      "sk-SK": "The logbook does not exist.",
+      "hu-HU": "The logbook does not exist.",
+      "bg-BG": "The logbook does not exist.",
+      "el-GR": "The logbook does not exist.",
+      "is-IS": "The logbook does not exist."
+    }
+  },
+  {
+    "Key": "ComplianceLogbookPropertyUnknown",
+    "LocalizedValue": {
+      "da": "En eller flere ejendomme findes ikke.",
+      "de": "Eine oder mehrere Liegenschaften existieren nicht.",
+      "en-US": "One or more properties do not exist.",
+      "uk-UA": "Одного або кількох об'єктів не існує.",
+      "pl-PL": "One or more properties do not exist.",
+      "no-NO": "One or more properties do not exist.",
+      "sv-SE": "One or more properties do not exist.",
+      "es-ES": "One or more properties do not exist.",
+      "fr-FR": "One or more properties do not exist.",
+      "it-IT": "One or more properties do not exist.",
+      "nl-NL": "One or more properties do not exist.",
+      "pt-BR": "One or more properties do not exist.",
+      "pt-PT": "One or more properties do not exist.",
+      "fi-FI": "One or more properties do not exist.",
+      "et-ET": "One or more properties do not exist.",
+      "lv-LV": "One or more properties do not exist.",
+      "lt-LT": "One or more properties do not exist.",
+      "ro-RO": "One or more properties do not exist.",
+      "hr-HR": "One or more properties do not exist.",
+      "sl-SL": "One or more properties do not exist.",
+      "cs-CZ": "One or more properties do not exist.",
+      "sk-SK": "One or more properties do not exist.",
+      "hu-HU": "One or more properties do not exist.",
+      "bg-BG": "One or more properties do not exist.",
+      "el-GR": "One or more properties do not exist.",
+      "is-IS": "One or more properties do not exist."
+    }
   }
 ]

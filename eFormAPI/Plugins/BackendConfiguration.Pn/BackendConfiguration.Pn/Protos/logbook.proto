@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+// Compliance (ny) logbooks (roadmap L3, spec
+// docs/superpowers/specs/2026-12-27-compliance-logbook-l0-design.md). Every RPC
+// answers UNIMPLEMENTED while the tenant's logbook switch is off; GetServerInfo
+// then lists no "logbooks" capability. Ids are decimal strings. The app keeps a
+// copy at packages/microting_mobile/proto/logbook.proto.
+
+package backend_configuration;
+
+option csharp_namespace = "BackendConfiguration.Pn.Grpc.Logbook";
+
+import "events.proto";
+
+service LogbookGrpc {
+  rpc ListLogbooks(ListLogbooksRequest) returns (ListLogbooksResponse);
+  rpc CreateLogbookEntry(CreateLogbookEntryRequest) returns (LogbookEntryResponse);
+  rpc UploadEntryPhoto(stream UploadEntryPhotoChunk) returns (UploadEntryPhotoResponse);
+  rpc SubmitLogbookEntry(SubmitLogbookEntryRequest) returns (LogbookEntryResponse);
+}
+
+message ListLogbooksRequest { string property_id = 1; }
+message ListLogbooksResponse { repeated Logbook logbooks = 1; }
+message Logbook {
+  string id = 1;                    // ControlTemplate id, decimal string
+  string name = 2;                  // in the worker's language
+  string description = 3;
+  string etag = 4;                  // changes when the form or its rules change
+  repeated FormField fields = 5;    // with the field_rules extensions (10-16)
+}
+
+message CreateLogbookEntryRequest {
+  string entry_key = 1;             // client UUID, at most 64 chars; idempotency key
+  string property_id = 2;
+  string logbook_id = 3;
+  string logbook_etag = 4;          // the etag the form was filled against; logged only, not compared
+  repeated FieldValueWrite field_values = 5;
+  string comment = 6;
+  int64 client_ts_unix = 7;
+}
+message LogbookEntryResponse {
+  string entry_id = 1;
+  LogbookEntryState state = 2;
+  bool replayed = 3;                // the entry_key was already applied
+}
+enum LogbookEntryState {
+  LOGBOOK_ENTRY_STATE_UNSPECIFIED = 0;
+  LOGBOOK_ENTRY_STATE_OPEN = 1;
+  LOGBOOK_ENTRY_STATE_SUBMITTED = 2;
+}
+
+message UploadEntryPhotoChunk { oneof kind { UploadEntryPhotoMeta meta = 1; bytes chunk = 2; } }
+message UploadEntryPhotoMeta {
+  string entry_key = 1;
+  int32 field_id = 2;               // a Picture (or Signature) field of the form
+  string content_type = 3;
+  int64 client_ts_unix = 4;
+  string request_id = 5;            // per upload; a repeat returns the same storage_id
+}
+message UploadEntryPhotoResponse { string storage_id = 1; bool replayed = 2; }
+
+message SubmitLogbookEntryRequest { string entry_key = 1; int64 client_ts_unix = 2; }

@@ -32,6 +32,17 @@ internal static class ControlTemplateUsage
             .AnyAsync(x => x.ControlTemplateId == controlTemplateId && x.WorkflowState != Removed &&
                            x.State != ControlState.Closed, ct);
 
+    /// <summary>A live placement of the template (a Logbook), on any property (L3).</summary>
+    internal static Task<bool> IsPlacedAsync(BackendConfigurationPnDbContext db, int controlTemplateId,
+        CancellationToken ct) =>
+        db.LogbookPlacements.AsNoTracking()
+            .AnyAsync(x => x.ControlTemplateId == controlTemplateId && x.WorkflowState != Removed, ct);
+
+    /// <summary>Any logbook entry of the template, removed or not (L3): an entry never goes away for the lock.</summary>
+    internal static Task<bool> HasEntriesAsync(BackendConfigurationPnDbContext db, int controlTemplateId,
+        CancellationToken ct) =>
+        db.LogbookEntries.AsNoTracking().AnyAsync(x => x.ControlTemplateId == controlTemplateId, ct);
+
     /// <summary>
     /// Per template: the live properties with a live control of it that is not Closed, each with whether it has live
     /// own points for the template ("· M med egne punkter"). Templates on no property are left out.
@@ -46,6 +57,13 @@ internal static class ControlTemplateUsage
             .Select(x => new { x.ControlTemplateId, x.PropertyId })
             .Distinct()
             .ToListAsync(ct).ConfigureAwait(false);
+        // A Logbook is "used" where it is placed (SK6); only Logbooks have placements.
+        var placed = await db.LogbookPlacements.AsNoTracking()
+            .Where(x => controlTemplateIds.Contains(x.ControlTemplateId) && x.WorkflowState != Removed &&
+                        db.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed))
+            .Select(x => new { x.ControlTemplateId, x.PropertyId })
+            .ToListAsync(ct).ConfigureAwait(false);
+        used = used.Concat(placed).Distinct().ToList();
         if (used.Count == 0)
         {
             return new Dictionary<int, List<(int, bool)>>();

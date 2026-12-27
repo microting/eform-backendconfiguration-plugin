@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Events;
+using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ControlRules;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,33 @@ public partial class EventsGrpcService
             logger.LogWarning(e,
                 "EventsGrpcService.GetServerInfo: could not read the compliance module switch; answering without {Capability}",
                 FieldRulesCapability);
+            return false;
+        }
+    }
+
+    /// <summary>The capability GetServerInfo appends while the logbook switch is on (L3).</summary>
+    internal const string LogbooksCapability = "logbooks";
+
+    /// <summary>
+    /// Whether GetServerInfo lists <see cref="LogbooksCapability"/>: only with the facts service (a logbook's fields
+    /// carry the field_rules extensions) and <see cref="LogbooksSwitch"/> on. A failed read answers without it.
+    /// </summary>
+    private async Task<bool> AdvertisesLogbooksAsync(CancellationToken ct)
+    {
+        if (controlFormFields == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await LogbooksSwitch.IsEnabledAsync(dbContext, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e,
+                "EventsGrpcService.GetServerInfo: could not read the logbook switch; answering without {Capability}",
+                LogbooksCapability);
             return false;
         }
     }

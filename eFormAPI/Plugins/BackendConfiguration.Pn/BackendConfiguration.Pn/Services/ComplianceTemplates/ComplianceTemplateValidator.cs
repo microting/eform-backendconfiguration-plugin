@@ -154,7 +154,9 @@ public static class ComplianceTemplateValidator
     private static IEnumerable<string> ValidateRule(ComplianceFieldRuleModel rule, string fieldType,
         IReadOnlyCollection<string> optionKeys, decimal? min, decimal? max)
     {
-        if (!Enum.IsDefined(rule.Condition) || !Enum.IsDefined(rule.Action))
+        // The limit operators (LessThan..GreaterOrEqual, base release C) are stored only once C1 ships: until then
+        // they would evaluate to nothing and reach old apps, so they are refused as an unknown condition.
+        if (!Enum.IsDefined(rule.Condition) || !Enum.IsDefined(rule.Action) || IsLimitOperator(rule.Condition))
         {
             yield return ComplianceTemplateErrors.RuleInvalid;
             yield break;
@@ -222,6 +224,11 @@ public static class ComplianceTemplateValidator
             yield return ComplianceTemplateErrors.RuleValueNotAllowed;
         }
     }
+
+    /// <summary>C1's limit operators (rules 4c), not yet accepted: <see cref="ValidateRule"/> refuses them.</summary>
+    internal static bool IsLimitOperator(FieldRuleCondition condition) =>
+        condition is FieldRuleCondition.LessThan or FieldRuleCondition.LessOrEqual or FieldRuleCondition.GreaterThan
+            or FieldRuleCondition.GreaterOrEqual;
 
     /// <summary>
     /// A limit as it is stored: trimmed, a decimal comma as a point ("2,5" is "2.5"), null when empty. Only for a

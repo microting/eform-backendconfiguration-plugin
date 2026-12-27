@@ -13,5 +13,9 @@ internal static class ControlRulesRegistrations
         services.AddTransient<IControlFormFields, ControlFormFields>();
         services.AddTransient<IControlRuleConsequences, ControlRuleConsequences>();
         services.AddTransient<IControlRuleRunner, ControlRuleRunner>();
+        // L3: the rules of a logbook entry, over the runner's and the consequences' internal entry methods.
+        services.AddTransient<ControlRuleRunner>();
+        services.AddTransient<ControlRuleConsequences>();
+        services.AddTransient<ILogbookEntryRules, LogbookEntryRules>();
     }
 }

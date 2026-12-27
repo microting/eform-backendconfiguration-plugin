@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Grpc.Documents;
@@ -19,10 +16,10 @@ using BackendConfiguration.Pn.Services.EventDeployService;
 using BackendConfiguration.Pn.Services.FieldFrequency;
 using BackendConfiguration.Pn.Services.LiveChanges;
 using BackendConfiguration.Pn.Services.PastOccurrenceCatchUp;
+using BackendConfiguration.Pn.Services.SdkCases;
 using BackendConfiguration.Pn.Services.UserPropertyAccess;
 using Google.Protobuf;
 using Grpc.Core;
-using ImageMagick;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure.Constants;
@@ -36,6 +33,9 @@ using Microting.ItemsPlanningBase.Infrastructure.Data;
 using SdkUploadedData = Microting.eForm.Infrastructure.Data.Entities.UploadedData;
 using SdkDataItem = Microting.eForm.Infrastructure.Models.DataItem;
 using SdkElement = Microting.eForm.Infrastructure.Models.Element;
+using EventCustomEnvelope = BackendConfiguration.Pn.Services.SdkCases.SdkCaseEnvelope;
+using EventCommentBody = BackendConfiguration.Pn.Services.SdkCases.SdkCaseCommentBody;
+using EventPhotoBody = BackendConfiguration.Pn.Services.SdkCases.SdkCasePhotoBody;
 
 namespace BackendConfiguration.Pn.Services.GrpcServices;
 
@@ -1078,23 +1078,7 @@ public partial class EventsGrpcService(
     /// <c>null</c> if the value is missing, empty, or not in the expected
     /// shape (legacy free-form strings, garbage).
     /// </summary>
-    private static EventCustomEnvelope? TryParseEnvelope(string customJson)
-    {
-        if (string.IsNullOrWhiteSpace(customJson))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<EventCustomEnvelope>(customJson);
-        }
-        catch (JsonException)
-        {
-            // Non-envelope / pre-existing free-form string — treat as empty.
-            return null;
-        }
-    }
+    private static EventCustomEnvelope? TryParseEnvelope(string customJson) => SdkCaseEnvelopes.TryParse(customJson);
 
     /// <summary>
     /// Watch window for the streaming RPC: tasks scheduled within
@@ -1985,10 +1969,7 @@ public partial class EventsGrpcService(
                     .ConfigureAwait(false);
             }
 
-            foundCase.DoneAtUserModifiable = userModifiable;
-            foundCase.DoneAt = userModifiable;
-            foundCase.SiteId = sdkSiteId;
-            foundCase.Status = 100;
+            SdkCaseCompletion.MarkDone(foundCase, userModifiable, sdkSiteId);
             // Direct WorkflowState assignment (not entity.Delete) is the
             // legitimate REVIVAL operation, mirroring
             // BackendConfigurationCompliancesService.Update line 259. A
@@ -3270,7 +3251,7 @@ public partial class EventsGrpcService(
     /// <c>InvalidArgument</c> mid-flight (we don't know the size up front
     /// because the client is streaming).
     /// </summary>
-    private const int MaxPhotoBytes = 20 * 1024 * 1024;
+    private const int MaxPhotoBytes = SdkCasePhotoStorage.MaxPhotoBytes;
 
     /// <summary>
     /// Maximum number of photo slots per event. Slots are addressed
@@ -3367,13 +3348,9 @@ public partial class EventsGrpcService(
         // without a leading dot — this is a column-level divergence the
         // parity harness already accepts in exchange for matching the
         // consumer URL template that ships everywhere in the SDK + plugin.
-        var extension = contentType switch
-        {
-            "image/jpeg" or "image/jpg" => "jpg",
-            "image/png" => "png",
-            _ => throw new RpcException(new Status(StatusCode.InvalidArgument,
-                "content_type must be image/jpeg, image/jpg, or image/png."))
-        };
+        var extension = SdkCasePhotoStorage.ExtensionOf(contentType)
+                        ?? throw new RpcException(new Status(StatusCode.InvalidArgument,
+                            "content_type must be image/jpeg, image/jpg, or image/png."));
 
         // 3. Auth + property access. Mirrors CompleteEvent / SetComment.
         var arp = await dbContext.AreaRulePlannings
@@ -3500,129 +3477,8 @@ public partial class EventsGrpcService(
             // storage writes. Steps 6-7 (AttachUploadAsync) bind it to the case.
             // Legacy requests run both back to back, exactly as before; the
             // request-id path runs only AttachUploadAsync under the lock.
-            async Task<SdkUploadedData> PutUploadAsync()
-            {
-                // 5. Compute checksum + create UploadedData row + write to S3.
-                // Order matches TaskManagementService.CreateTask: create
-                // UploadedData first to get its Id, then build the filename,
-                // then upload. The Update() at the end commits the FileName
-                // back so reads can locate the bytes.
-                string checksum;
-                using (var md5 = MD5.Create())
-                {
-                    checksum = BitConverter.ToString(await md5.ComputeHashAsync(ms).ConfigureAwait(false))
-                        .Replace("-", string.Empty)
-                        .ToLowerInvariant();
-                }
-                ms.Position = 0;
-
-                // FileLocation mirrors angular's intermediate-file path shape
-                // (EFormFilesController.AddNewImage line 282/298:
-                //     Path.Combine(Path.GetTempPath(), "cases-temp-files",
-                //                  $"{DateTime.Now.Ticks}.{ext}")
-                // ). Mobile is S3-only — no local file is materialised — but
-                // the column is populated with the same string shape so the
-                // parity harness sees identical UploadedDatas.FileLocation
-                // metadata. The path is column metadata only; nothing on the
-                // mobile read path inspects it as a filesystem location.
-                var fileLocation = Path.Combine(
-                    Path.GetTempPath(),
-                    "cases-temp-files",
-                    $"{DateTime.Now.Ticks}.{extension}");
-
-                // FileName is written in two phases to mirror angular line 297 + 302
-                // (EFormFilesController.AddNewImage):
-                //   phase 1 (Create): FileName = $"{hash}.{ext}"
-                //   phase 2 (Update): FileName = $"{Id}_{FileName}"
-                // The initial UploadedDataVersions row therefore carries the
-                // hash-only form, the second version carries "<id>_<hash>.<ext>".
-                // Both versions are visible to the parity harness; matching the
-                // two-phase shape collapses the column-level divergence on
-                // UploadedDataVersions.
-                var uploadedData = new SdkUploadedData
-                {
-                    Checksum = checksum,
-                    FileName = $"{checksum}.{extension}",
-                    FileLocation = fileLocation,
-                    // Stored WITH leading dot (".png" / ".jpg") to match the
-                    // SDK + plugin thumbnail-URL template convention
-                    // ($"{Id}_700_{Checksum}{Extension}"). See the contract block
-                    // at the top of this method for the full rationale.
-                    // FileName / fileLocation above keep the explicit "." literal
-                    // because they use the local `extension` variable (no dot),
-                    // not uploadedData.Extension.
-                    Extension = $".{extension}"
-                };
-                await uploadedData.Create(sdkDbContext).ConfigureAwait(false);
-
-                var fileName = $"{uploadedData.Id}_{uploadedData.FileName}";
-                uploadedData.FileName = fileName;
-                await uploadedData.Update(sdkDbContext).ConfigureAwait(false);
-
-                // Materialise bytes once: AWS SDK v4 sets AutoCloseStream=true on
-                // PutObjectRequest, so each PutFileToS3Storage call disposes the
-                // stream it receives. We re-use the bytes for the original + both
-                // thumbnails by handing each upload a fresh MemoryStream over the
-                // same byte[] (mirrors BackendConfigurationTaskManagementService.cs:530-534).
-                ms.Position = 0;
-                var photoBytes = ms.ToArray();
-
-                using (var originalMs = new MemoryStream(photoBytes))
-                {
-                    await PutFileToS3StorageAsync(core, originalMs, fileName).ConfigureAwait(false);
-                }
-
-                // Thumbnail generation for raster images, SDK parity. Best-effort:
-                // any failure here is logged but does NOT throw, so the FieldValue /
-                // envelope writes below still run. The original photo is already on
-                // S3 + UploadedData row persisted, so a thumbnail failure means
-                // consumers fall back to the original (acceptable degradation) — far
-                // better than orphaning the row by short-circuiting the rest of the
-                // handler. (uploadedData.Extension is normalized to ".jpg"/".png"
-                // by the earlier content-type switch + ".{ext}" stored form, so we
-                // only check those two literal values.)
-                //
-                // Thumbnail templates intentionally have NO dot literal because
-                // uploadedData.Extension already carries the leading "." — this
-                // matches BackendConfigurationTaskManagementService.cs:526-527 and
-                // the consumer-side URL template
-                // ($"{Id}_700_{Checksum}{Extension}") that SDK + plugin clients
-                // build to fetch our thumbnails.
-                if (uploadedData.Extension is ".jpg" or ".png")
-                {
-                    var smallFilename = $"{uploadedData.Id}_300_{uploadedData.Checksum}{uploadedData.Extension}";
-                    var bigFilename = $"{uploadedData.Id}_700_{uploadedData.Checksum}{uploadedData.Extension}";
-
-                    async Task WriteResizedAsync(uint targetWidth, string targetFilename)
-                    {
-                        using var image = new MagickImage(photoBytes);
-                        image.AutoOrient();
-                        if (image.Width == 0 || image.Height == 0) return;
-                        var ratio = image.Height / (decimal)image.Width;
-                        var newHeight = Math.Max(1u, (uint)Math.Round(ratio * targetWidth));
-                        image.Resize(targetWidth, newHeight);
-                        image.Crop(targetWidth, newHeight);    // SDK parity — Resize may round; Crop pins exact dims
-                        using var resizedMs = new MemoryStream();
-                        await image.WriteAsync(resizedMs).ConfigureAwait(false);
-                        resizedMs.Position = 0;
-                        await PutFileToS3StorageAsync(core, resizedMs, targetFilename).ConfigureAwait(false);
-                    }
-
-                    try
-                    {
-                        await WriteResizedAsync(300, smallFilename).ConfigureAwait(false);
-                        await WriteResizedAsync(700, bigFilename).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogWarning(ex,
-                            "Thumbnail generation failed for UploadedData {Id}; original photo persisted, consumers will fall back to it",
-                            uploadedData.Id);
-                    }
-                }
-
-                return uploadedData;
-            }
+            Task<SdkUploadedData> PutUploadAsync() =>
+                SdkCasePhotoStorage.PutAsync(core, sdkDbContext, ms, extension, PutFileToS3StorageAsync, logger);
 
             // Steps 6-7. A non-empty recordRequestId (contract_version 1 only)
             // is recorded in the envelope in the same Case update as the
@@ -4000,85 +3856,12 @@ public partial class EventsGrpcService(
     /// value instead of <c>{}</c> after the worker clears the comment and
     /// removes the last photo.
     /// </summary>
-    private static string SerializeEnvelopeOrEmpty(EventCustomEnvelope envelope)
-    {
-        var hasComment = envelope.EventComment != null
-            && !string.IsNullOrEmpty(envelope.EventComment.Text);
-        var hasPhotos = envelope.EventPhotos is { Count: > 0 };
-        // Request-id records keep the envelope alive; they are only ever
-        // present when a contract-version-1 request wrote them.
-        var hasRequestRecords = !string.IsNullOrEmpty(envelope.CompletedRequestId)
-            || !string.IsNullOrEmpty(envelope.CompletingRequestId)
-            || envelope.AppliedRequests is { Count: > 0 };
-        if (!hasComment && !hasPhotos && !hasRequestRecords)
-        {
-            return string.Empty;
-        }
-        return JsonSerializer.Serialize(envelope);
-    }
+    private static string SerializeEnvelopeOrEmpty(EventCustomEnvelope envelope) =>
+        SdkCaseEnvelopes.SerializeOrEmpty(envelope);
 
     private static long ToUnixSeconds(DateTime utc)
     {
         return new DateTimeOffset(utc, TimeSpan.Zero).ToUnixTimeSeconds();
-    }
-
-    private sealed class EventCustomEnvelope
-    {
-        // Nullable: SetComment with empty text clears the comment slot; a
-        // null entry survives serialisation because of the null-handling
-        // option below in the writer (System.Text.Json defaults omit nulls
-        // only when explicitly opted in, but we accept the trailing null
-        // here since the absence on read is what matters).
-        [JsonPropertyName("event_comment")]
-        public EventCommentBody? EventComment { get; set; }
-
-        [JsonPropertyName("event_photos")]
-        public List<EventPhotoBody>? EventPhotos { get; set; }
-
-        // Contract-version-1 request-id bookkeeping (EventsGrpcService.Contract.cs).
-        // Omitted when unset so envelopes written by requests without a
-        // request id stay byte-identical to what older servers wrote.
-        [JsonPropertyName("completed_request_id")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string CompletedRequestId { get; set; }
-
-        // Set while a request-id completion is between its case update and
-        // the end of its bundled answers (see StampCompletionInFlight).
-        [JsonPropertyName("completing_request_id")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string CompletingRequestId { get; set; }
-
-        [JsonPropertyName("completing_ts_unix")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public long? CompletingTsUnix { get; set; }
-
-        [JsonPropertyName("applied_requests")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public List<AppliedRequestRecord> AppliedRequests { get; set; }
-    }
-
-    private sealed class EventCommentBody
-    {
-        [JsonPropertyName("text")]
-        public string Text { get; set; } = string.Empty;
-
-        [JsonPropertyName("ts_unix")]
-        public long TsUnix { get; set; }
-    }
-
-    private sealed class EventPhotoBody
-    {
-        [JsonPropertyName("slot")]
-        public int Slot { get; set; }
-
-        [JsonPropertyName("uploaded_data_id")]
-        public int UploadedDataId { get; set; }
-
-        [JsonPropertyName("ts_unix")]
-        public long TsUnix { get; set; }
-
-        [JsonPropertyName("content_type")]
-        public string ContentType { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -4238,10 +4021,7 @@ public partial class EventsGrpcService(
         // is the FieldValues table PK, not the eForm template field.Id. Without this
         // lookup the SDK silently fails (or updates a random unrelated FieldValue row
         // that happens to have Id == request.FieldId).
-        var fieldValueRowId = await sdkDbContext.FieldValues
-            .Where(fv => fv.CaseId == caseId && fv.FieldId == request.FieldId)
-            .Select(fv => fv.Id)
-            .FirstOrDefaultAsync()
+        var fieldValueRowId = await SdkCaseFieldWriter.ValueRowIdAsync(sdkDbContext, caseId, request.FieldId)
             .ConfigureAwait(false);
 
         if (fieldValueRowId == 0)
@@ -4262,13 +4042,7 @@ public partial class EventsGrpcService(
         // localized label ("Ja", "Nej"), or the canonical key ("1"). We
         // normalize here so the device UI does not need to know the storage
         // convention. Other field types pass through unchanged.
-        var fieldTypeName = await sdkDbContext.Fields
-            .Where(f => f.Id == request.FieldId)
-            .Join(sdkDbContext.FieldTypes,
-                f => f.FieldTypeId,
-                ft => ft.Id,
-                (f, ft) => ft.Type)
-            .FirstOrDefaultAsync()
+        var fieldTypeName = await SdkCaseFieldWriter.FieldTypeNameAsync(sdkDbContext, request.FieldId)
             .ConfigureAwait(false);
 
         var rawValue = request.Value ?? string.Empty;
@@ -4292,7 +4066,8 @@ public partial class EventsGrpcService(
                 // user's optimistic value with the template default, leaving the
                 // user confused. FailedPrecondition is treated by the Flutter side
                 // as a permanent error → conflict modal → user can retry.
-                var ok = await core.CaseUpdate(caseId, fieldValueList, []).ConfigureAwait(false);
+                var ok = await SdkCaseFieldWriter.ApplyAsync(core, caseId, fieldValueList, language)
+                    .ConfigureAwait(false);
                 if (!ok)
                 {
                     logger.LogError(
@@ -4301,7 +4076,6 @@ public partial class EventsGrpcService(
                     throw new RpcException(new Status(StatusCode.FailedPrecondition,
                         "Field value persistence failed in SDK CaseUpdate"));
                 }
-                await core.CaseUpdateFieldValues(caseId, language).ConfigureAwait(false);
             }
             catch (RpcException)
             {
@@ -4582,221 +4356,14 @@ public partial class EventsGrpcService(
         return result;
     }
 
-    /// <summary>
-    /// Normalize an incoming SetFieldValue value into the canonical wire form
-    /// the angular admin path produces. The reference implementation is
-    /// <c>CaseUpdateHelper.GetFieldValuesByRequestField</c>
-    /// (eFormApi.BasePn/Infrastructure/Helpers/CaseUpdateHelper.cs:63-186); the
-    /// SDK lookups expect:
-    ///   * CheckBox  → "checked" / "unchecked" (SqlController.cs:1303-1310,
-    ///     2249-2261). Anything truthy ("1", "true", "checked", "yes", "ja") →
-    ///     "checked"; anything falsy or empty → "unchecked".
-    ///   * SingleSelect / MultiSelect → <c>FieldOption.Key</c> (numeric
-    ///     option id), not the localized translation text. SDK matches on
-    ///     <c>FieldOption.Key == FieldValue.Value</c> at SqlController.cs:3787
-    ///     and 3812. If the caller sent a label instead of a key, we resolve
-    ///     it via FieldOptionTranslations against the language (any language
-    ///     match counts — labels are unique within a field), and fall back to
-    ///     the raw value if no match is found.
-    /// All other field types pass through unchanged.
-    /// </summary>
-    private static async Task<string> CanonicalizeFieldValueAsync(
+    /// <summary>The storage form of a worker's value (<see cref="SdkCaseFieldWriter.CanonicalizeAsync"/>).</summary>
+    private static Task<string> CanonicalizeFieldValueAsync(
         Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
         int fieldId,
         string? fieldTypeName,
         string rawValue,
-        int languageId)
-    {
-        if (string.IsNullOrEmpty(fieldTypeName))
-        {
-            return rawValue;
-        }
-
-        switch (fieldTypeName)
-        {
-            case Constants.FieldTypes.CheckBox:
-            {
-                var v = rawValue.Trim();
-                if (v.Length == 0)
-                {
-                    return "unchecked";
-                }
-                var lower = v.ToLowerInvariant();
-                if (lower is "1" or "true" or "checked" or "yes" or "ja")
-                {
-                    return "checked";
-                }
-                if (lower is "0" or "false" or "unchecked" or "no" or "nej")
-                {
-                    return "unchecked";
-                }
-                // Unknown literal — pass through; the SDK's default branch
-                // (SqlController.cs:1309) preserves whatever was stored.
-                return v;
-            }
-
-            case Constants.FieldTypes.SingleSelect:
-            {
-                if (string.IsNullOrEmpty(rawValue))
-                {
-                    return rawValue;
-                }
-                return await ResolveFieldOptionKeyAsync(
-                    sdkDbContext, fieldId, rawValue, languageId).ConfigureAwait(false);
-            }
-
-            case Constants.FieldTypes.MultiSelect:
-            {
-                if (string.IsNullOrEmpty(rawValue))
-                {
-                    return rawValue;
-                }
-                // MultiSelect wire format is pipe-joined keys (SqlController.cs:3804).
-                // Resolve each segment independently so callers may send either keys,
-                // labels, or any mix.
-                var segments = rawValue.Split('|');
-                var resolved = new List<string>(segments.Length);
-                foreach (var seg in segments)
-                {
-                    if (string.IsNullOrEmpty(seg))
-                    {
-                        resolved.Add(seg);
-                        continue;
-                    }
-                    resolved.Add(await ResolveFieldOptionKeyAsync(
-                        sdkDbContext, fieldId, seg, languageId).ConfigureAwait(false));
-                }
-                return string.Join("|", resolved);
-            }
-
-            default:
-                return rawValue;
-        }
-    }
-
-    /// <summary>
-    /// Map a single SingleSelect/MultiSelect input value back to the
-    /// canonical <c>FieldOption.Key</c>. Order of resolution:
-    ///   1. If <paramref name="rawValue"/> parses as a non-negative integer,
-    ///      treat it as an index into the ordered options list (FieldOptions
-    ///      for this field, ordered by DisplayOrder ascending — same ordering
-    ///      the read side uses in <see cref="AppendKeyValuePairOptions"/>).
-    ///      This is the Flutter wire format produced by
-    ///      <c>_MultiSelectFieldState._encode</c> /
-    ///      <c>_SingleSelectFieldState._encode</c> in
-    ///      <c>form_fields_block.dart</c>. Index resolution runs FIRST
-    ///      because option keys frequently look like small integers
-    ///      ("1", "2", "3" — see SqlController CheckListCreate seeding) and
-    ///      a naive "is this an existing Key?" check at step 1 would
-    ///      ambiguously consume the Flutter index "1" as Key="1" (the
-    ///      FIRST option) when the worker actually tapped the SECOND option
-    ///      (index 1). Putting indices first is unambiguous because mobile
-    ///      callers (the only ones routed through this gRPC service) ALWAYS
-    ///      send indices.
-    ///   2. Otherwise, if <paramref name="rawValue"/> matches an existing
-    ///      FieldOption.Key for this field, return it as-is — non-mobile
-    ///      callers (e.g. tooling exercising SetFieldValue directly) that
-    ///      send non-integer keys fall through here.
-    ///   3. Otherwise, look up FieldOptionTranslations by Text == rawValue
-    ///      for this field. Match on the requested language first; if no
-    ///      hit, fall back to any language (translations of the same option
-    ///      across languages are mutually exclusive at the Key level).
-    ///   4. If nothing matched, return the raw value unchanged so the SDK's
-    ///      existing not-found behaviour (newValue stays empty) is preserved —
-    ///      diagnosing the failure shifts to the CaseUpdateFieldValues read
-    ///      path rather than corrupting writes.
-    /// </summary>
-    private static async Task<string> ResolveFieldOptionKeyAsync(
-        Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext,
-        int fieldId,
-        string rawValue,
-        int languageId)
-    {
-        // Step 1 — Flutter index-based encoding. The mobile client emits
-        // positions in the ordered options list (see AppendKeyValuePairOptions
-        // for the read-side symmetric encoding). FieldOption.DisplayOrder is
-        // a string in the SDK schema; parse defensively with int.MaxValue
-        // fallback so unparseable rows sort last — mirroring the read path.
-        // Indices take precedence over direct key matches to avoid the
-        // collision documented in the contract block above.
-        if (int.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture,
-                out var index) && index >= 0)
-        {
-            var orderedKeys = await sdkDbContext.FieldOptions
-                .Where(fo => fo.FieldId == fieldId
-                             && fo.WorkflowState !=
-                                Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed)
-                .Select(fo => new { fo.Key, fo.DisplayOrder })
-                .ToListAsync()
-                .ConfigureAwait(false);
-
-            var ordered = orderedKeys
-                .OrderBy(x => int.TryParse(x.DisplayOrder, NumberStyles.Integer,
-                    CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue)
-                .Select(x => x.Key)
-                .ToList();
-
-            if (index < ordered.Count)
-            {
-                var keyAtIndex = ordered[index];
-                if (!string.IsNullOrEmpty(keyAtIndex))
-                {
-                    return keyAtIndex;
-                }
-            }
-        }
-
-        // Step 2 — caller already sent a key (non-integer, or integer that
-        // didn't resolve as an index above).
-        var keyMatch = await sdkDbContext.FieldOptions
-            .Where(fo => fo.FieldId == fieldId
-                         && fo.WorkflowState != Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed
-                         && fo.Key == rawValue)
-            .Select(fo => fo.Key)
-            .FirstOrDefaultAsync()
-            .ConfigureAwait(false);
-        if (!string.IsNullOrEmpty(keyMatch))
-        {
-            return keyMatch;
-        }
-
-        // Step 3a — translate label → key, prefer the requested language.
-        var preferred = await (
-            from fo in sdkDbContext.FieldOptions
-            join fot in sdkDbContext.FieldOptionTranslations
-                on fo.Id equals fot.FieldOptionId
-            where fo.FieldId == fieldId
-                  && fo.WorkflowState !=
-                     Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed
-                  && fot.LanguageId == languageId
-                  && fot.Text == rawValue
-            select fo.Key
-        ).FirstOrDefaultAsync().ConfigureAwait(false);
-        if (!string.IsNullOrEmpty(preferred))
-        {
-            return preferred;
-        }
-
-        // Step 3b — fall back to any language (handles flutter clients that
-        // request a different locale than the worker's primary).
-        var anyLang = await (
-            from fo in sdkDbContext.FieldOptions
-            join fot in sdkDbContext.FieldOptionTranslations
-                on fo.Id equals fot.FieldOptionId
-            where fo.FieldId == fieldId
-                  && fo.WorkflowState !=
-                     Microting.eForm.Infrastructure.Constants.Constants.WorkflowStates.Removed
-                  && fot.Text == rawValue
-            select fo.Key
-        ).FirstOrDefaultAsync().ConfigureAwait(false);
-        if (!string.IsNullOrEmpty(anyLang))
-        {
-            return anyLang;
-        }
-
-        // Step 4 — no match; pass through.
-        return rawValue;
-    }
+        int languageId) =>
+        SdkCaseFieldWriter.CanonicalizeAsync(sdkDbContext, fieldId, fieldTypeName, rawValue, languageId);
 
     /// <summary>
     /// Load <c>AreaRulePlanningFile</c> rows for a given <paramref name="areaRulePlanningId"/>,

@@ -16,6 +16,13 @@ internal static class ControlFollowUpText
     internal static string SourceRef(ControlRuleHit hit) =>
         string.Create(CultureInfo.InvariantCulture, $"ctl:{hit.ComplianceId}:{hit.FieldId}:{hit.FieldRuleId}");
 
+    /// <summary>
+    /// A logbook entry's follow-up reference (L3): one per entry, field and rule. The control reference would be
+    /// <c>ctl:0:…</c> for every entry, and the Adhoc create answers the first task for a repeated reference.
+    /// </summary>
+    internal static string EntrySourceRef(ControlRuleHit hit) =>
+        string.Create(CultureInfo.InvariantCulture, $"lbk:{hit.LogbookEntryId}:{hit.FieldId}:{hit.FieldRuleId}");
+
     /// <summary>"&lt;kontrol&gt; – &lt;felt&gt;", as 4a's office follow-ups are titled.</summary>
     internal static string Title(string control, string field) =>
         ComplianceOfficeRegistrationService.FollowUpTitle(control, field);
