@@ -103,5 +103,11 @@ internal static class WorkerImportIssueCodes
     public const string TimeRegistrationInvalid = "TimeRegistrationInvalid";
     public const string ReferencePeriodInvalid = "ReferencePeriodInvalid";
     public const string PhoneTwiceInFile = "PhoneTwiceInFile";
+
+    /// <summary>Opret's "TheEmployeeAlreadyExist": a live SDK site already has the full name.</summary>
+    public const string NameInUse = "NameInUse";
+
+    /// <summary>The same full name on two rows: Opret would refuse the second.</summary>
+    public const string NameTwiceInFile = "NameTwiceInFile";
     public const string Exists = "Exists";
 }

@@ -256,6 +256,15 @@ export const routes: Routes = [
           ),
       },
       {
+        // "Medarbejdere › Opsætning" (R12): a sibling of compliance-module/workers, for the reason given there.
+        path: 'compliance-module/workers/setup',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/worker-functions-page/worker-functions-page.component').then(
+            (m) => m.ComplianceWorkerFunctionsPageComponent
+          ),
+      },
+      {
         // Compliance module (new), "Medarbejdere" (R9), with the module's guards. A sibling of 'compliance-module' and
         // declared before it (Angular matches in declaration order), not a child in compliance-module.routing.ts:
         // that table's spec pins its children. The module tab "Medarbejdere" links here.

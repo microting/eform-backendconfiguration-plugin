@@ -8,6 +8,9 @@
     <button type="button" class="btn-cancel ml-auto" id="complianceWorkersGroupsLink" (click)="openGroups()">
       {{ 'Compliance groups: Groups' | translate }}
     </button>
+    <button type="button" class="btn-cancel" id="complianceWorkersSetupLink" (click)="openSetup()">
+      {{ 'Compliance worker functions: Setup' | translate }}
+    </button>
     <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceWorkersImport" (click)="openImport()">
       <mat-icon>upload_file</mat-icon>{{ 'Compliance import: Import workers' | translate }}
     </button>
@@ -197,7 +200,7 @@
               <div>
                 <div><b class="complianceWorkerName">{{ fullName(row) }}</b>
                   @if (imported.has(row.siteId)) {
-                    <span class="badge badge-success complianceWorkerImported">{{ 'Compliance import: Imported' | translate }}</span>
+                    <span class="badge badge-success complianceWorkerImported ml-2">{{ 'Compliance import: Imported' | translate }}</span>
                   }
                 </div>
                 <div class="helper-text complianceWorkerSub">

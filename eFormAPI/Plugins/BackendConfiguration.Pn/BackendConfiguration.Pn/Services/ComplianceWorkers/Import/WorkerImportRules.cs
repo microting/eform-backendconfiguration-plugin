@@ -23,6 +23,12 @@ internal sealed class WorkerImportLookup
 
     /// <summary>The trimmed employee numbers of active workers (R9's rule).</summary>
     public required IReadOnlySet<string> EmployeeNos { get; init; }
+
+    /// <summary>
+    /// The names of live SDK sites, ignoring case as the database compares them: Opret refuses a worker whose
+    /// "first last" is one of them ("TheEmployeeAlreadyExist").
+    /// </summary>
+    public IReadOnlySet<string> SiteNames { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>One issue of a row: an Opret refusal key or an import code, with the name it is about.</summary>
@@ -65,17 +71,18 @@ internal static class WorkerImportRules
     {
         var phonesAbove = new HashSet<string>(StringComparer.Ordinal);
         var employeeNosAbove = new HashSet<string>(StringComparer.Ordinal);
+        var namesAbove = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var result = new List<WorkerImportCheckedRow>(rows.Count);
         foreach (var row in rows)
         {
-            result.Add(CheckRow(row, lookup, phonesAbove, employeeNosAbove));
+            result.Add(CheckRow(row, lookup, phonesAbove, employeeNosAbove, namesAbove));
         }
 
         return result;
     }
 
     private static WorkerImportCheckedRow CheckRow(WorkerImportFileRow row, WorkerImportLookup lookup,
-        HashSet<string> phonesAbove, HashSet<string> employeeNosAbove)
+        HashSet<string> phonesAbove, HashSet<string> employeeNosAbove, HashSet<string> namesAbove)
     {
         var issues = new List<WorkerImportIssue>();
         void Error(string code, string? value = null) => issues.Add(new WorkerImportIssue(code, true, value));
@@ -225,6 +232,22 @@ internal static class WorkerImportRules
         }
 
         var exists = phone != null && lookup.Phones.Contains(phone);
+
+        // Opret's name rule (CreateDeviceUser refuses a live site named "first last", "TheEmployeeAlreadyExist"), so a
+        // row is not Klar and then fails at commit. Only rows that would be created count: a row that is skipped or
+        // already has an error makes no worker, so it neither clashes nor blocks a later row of the same name.
+        if (!exists && !issues.Any(x => x.IsError) && FullName(model) is { } fullName)
+        {
+            if (lookup.SiteNames.Contains(fullName))
+            {
+                Error(WorkerImportIssueCodes.NameInUse, fullName);
+            }
+            else if (!namesAbove.Add(fullName))
+            {
+                Error(WorkerImportIssueCodes.NameTwiceInFile, fullName);
+            }
+        }
+
         var status = WorkerImportStatuses.Ok;
         if (exists)
         {
@@ -275,6 +298,14 @@ internal static class WorkerImportRules
                && (!compact.StartsWith("+45", StringComparison.Ordinal) || compact.Length == 11)
             ? compact
             : null;
+    }
+
+    /// <summary>The site name Opret gives the worker ("first last", each trimmed), or null when a name is missing.</summary>
+    public static string? FullName(WorkerSaveModel model)
+    {
+        var first = model.FirstName?.Trim() ?? "";
+        var last = model.LastName?.Trim() ?? "";
+        return first.Length == 0 || last.Length == 0 ? null : $"{first} {last}";
     }
 
     /// <summary>"Ja" / "Nej" (also yes/no, true/false, 1/0), ignoring case.</summary>

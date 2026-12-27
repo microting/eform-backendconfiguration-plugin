@@ -271,6 +271,8 @@ public sealed class ComplianceWorkerImportService(
             .Select(x => x.LanguageCode).ToListAsync(ct).ConfigureAwait(false);
         var liveWorkers = await sdk.Workers.AsNoTracking().Where(x => x.WorkflowState != Removed)
             .Select(x => new { x.PhoneNumber, x.EmployeeNo, x.Resigned }).ToListAsync(ct).ConfigureAwait(false);
+        var siteNames = await sdk.Sites.AsNoTracking().Where(x => x.WorkflowState != Removed && x.Name != null)
+            .Select(x => x.Name!).ToListAsync(ct).ConfigureAwait(false);
         return new WorkerImportLookup
         {
             Roles = roles.Select(x => (x.Id, x.Key ?? "", x.Name ?? "")).ToList(),
@@ -281,7 +283,8 @@ public sealed class ComplianceWorkerImportService(
             Phones = liveWorkers.Select(x => WorkerImportRules.ToE164(x.PhoneNumber)).OfType<string>()
                 .ToHashSet(StringComparer.Ordinal),
             EmployeeNos = liveWorkers.Where(x => !x.Resigned && !string.IsNullOrWhiteSpace(x.EmployeeNo))
-                .Select(x => x.EmployeeNo!.Trim()).ToHashSet(StringComparer.Ordinal)
+                .Select(x => x.EmployeeNo!.Trim()).ToHashSet(StringComparer.Ordinal),
+            SiteNames = siteNames.ToHashSet(StringComparer.OrdinalIgnoreCase)
         };
     }
 }

@@ -26,9 +26,11 @@
       <p class="helper-text mb-0" id="complianceApproveTransferLead">{{ data.lead | translate }}</p>
       <div class="d-flex flex-column gap-4" id="complianceApproveTransferDiff">
         @for (group of data.groups; track $index) {
-          <div class="approve-transfer-group d-flex flex-wrap gap-8">
-            <b class="approve-transfer-group-title">{{ group.title }}</b>
-            <span>
+          <!-- Two columns, as Skallen sets them: the title, then the changes. -->
+          <div class="approve-transfer-group d-flex align-items-baseline gap-12"
+               style="padding: 3px 0; border-bottom: 1px solid var(--mat-sys-outline-variant, #e1e7ef)">
+            <b class="approve-transfer-group-title" style="min-width: 200px; flex: none">{{ group.title }}</b>
+            <span style="flex: 1; min-width: 0">
               @for (item of group.items; track $index; let last = $last) {
                 <span class="approve-transfer-item"
                       [style.color]="item.change === 'add' ? 'var(--mat-sys-primary, #1565c0)' : 'var(--mat-sys-error, #c62828)'">{{

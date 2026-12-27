@@ -274,6 +274,11 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/worker-groups`]);
   }
 
+  /** "Opsætning" (R12): the functions matrix. */
+  openSetup(): void {
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/workers/setup`]);
+  }
+
   openCreate(): void {
     this.openWorkerDialog(null);
   }
