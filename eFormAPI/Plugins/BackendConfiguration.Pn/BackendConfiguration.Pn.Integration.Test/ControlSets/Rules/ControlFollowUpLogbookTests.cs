@@ -31,7 +31,7 @@ using LogbookEntryRow = Microting.EformBackendConfigurationBase.Infrastructure.D
 /// </summary>
 [Parallelizable(ParallelScope.Fixtures)]
 [TestFixture]
-public class ControlFollowUpLogbookTests : ControlFollowUpTestBase
+public partial class ControlFollowUpLogbookTests : ControlFollowUpTestBase
 {
     private const int NumberField = 0;
     private const int CheckBoxField = 1;
@@ -129,7 +129,7 @@ public class ControlFollowUpLogbookTests : ControlFollowUpTestBase
         LogbookId = logbook.TemplateId.ToString(),
         LogbookEtag = "etag",
         Comment = comment,
-        ClientTsUnix = 1_800_000_000,
+        ClientTsUnix = 1_790_000_000, // 2026-09-21: a past device time, within the accepted range
         FieldValues =
         {
             new FieldValueWrite { FieldId = logbook.FieldIds[NumberField], Value = number },

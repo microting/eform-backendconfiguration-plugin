@@ -5,6 +5,7 @@ using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using global::Grpc.Core;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
@@ -30,11 +31,44 @@ public static class LogbookEntrySteps
     /// <summary>The longest entry_key (the ClientKey column).</summary>
     public const int MaxKeyLength = 64;
 
-    /// <summary>The envelope operation recorded once a create's values and comment are written.</summary>
-    internal const string CreateOperation = "logbook_create";
-
     /// <summary>The envelope operation of an entry photo upload (its request_id).</summary>
     internal const string UploadOperation = "logbook_upload_photo";
+
+    /// <summary>
+    /// The most photos one entry takes. No number in the spec (my call): the envelope's request-id window
+    /// (<see cref="SdkCases.SdkCaseEnvelopes.MaxAppliedRequests"/>), so every upload's request_id stays replayable.
+    /// </summary>
+    internal const int MaxPhotosPerEntry = SdkCases.SdkCaseEnvelopes.MaxAppliedRequests;
+
+    /// <summary>The earliest client time accepted (2020-01-01 UTC); earlier is a broken clock or a forged value.</summary>
+    internal static readonly DateTime MinClientTime = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>How far ahead of the server a client clock may run; later is refused, closer is clamped to now.</summary>
+    internal static readonly TimeSpan MaxClientClockAhead = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// A client's <c>*_ts_unix</c> as a UTC time: null for 0 (not sent); INVALID_ARGUMENT before
+    /// <see cref="MinClientTime"/> or more than <see cref="MaxClientClockAhead"/> after <paramref name="nowUtc"/>;
+    /// a time after now is clamped to now, as CompleteEvent clamps its done-at.
+    /// </summary>
+    internal static DateTime? ClientTime(long tsUnix, DateTime nowUtc, string name)
+    {
+        if (tsUnix == 0)
+        {
+            return null;
+        }
+
+        var min = new DateTimeOffset(MinClientTime).ToUnixTimeSeconds();
+        var max = new DateTimeOffset(nowUtc + MaxClientClockAhead).ToUnixTimeSeconds();
+        if (tsUnix < min || tsUnix > max)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument,
+                $"{name} is outside the accepted range."));
+        }
+
+        var at = DateTimeOffset.FromUnixTimeSeconds(tsUnix).UtcDateTime;
+        return at > nowUtc ? nowUtc : at;
+    }
 
     /// <param name="existing">The entry with the key, in any state; null when the key is unknown.</param>
     /// <param name="createDone">The entry's case records the create (its values and comment are written).</param>

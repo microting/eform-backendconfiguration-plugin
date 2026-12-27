@@ -47,6 +47,13 @@ internal sealed class SdkCaseEnvelope
     [JsonPropertyName("applied_requests")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<SdkCaseAppliedRequest> AppliedRequests { get; set; }
+
+    // L3: the entry_key of the logbook entry whose create finished on this case. Kept out of the bounded
+    // applied_requests list so no number of photo uploads can evict it; never set on an event's case, so those
+    // envelopes stay byte-identical.
+    [JsonPropertyName("logbook_created_key")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string LogbookCreatedKey { get; set; }
 }
 
 internal sealed class SdkCaseCommentBody
@@ -132,7 +139,8 @@ internal static class SdkCaseEnvelopes
         // present when a contract-version-1 request wrote them.
         var hasRequestRecords = !string.IsNullOrEmpty(envelope.CompletedRequestId)
             || !string.IsNullOrEmpty(envelope.CompletingRequestId)
-            || envelope.AppliedRequests is { Count: > 0 };
+            || envelope.AppliedRequests is { Count: > 0 }
+            || !string.IsNullOrEmpty(envelope.LogbookCreatedKey);
         if (!hasComment && !hasPhotos && !hasRequestRecords)
         {
             return string.Empty;

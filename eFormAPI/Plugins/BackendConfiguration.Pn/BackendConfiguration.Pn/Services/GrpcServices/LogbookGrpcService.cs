@@ -36,7 +36,10 @@ public class LogbookGrpcService(IGrpcSiteResolver siteResolver, LogbookEntryServ
         await entries.SubmitAsync(await siteResolver.GetSdkSiteIdAsync().ConfigureAwait(false), request,
             context.CancellationToken).ConfigureAwait(false);
 
-    /// <summary>The meta chunk first, then the bytes, capped as Events.UploadPhoto caps them.</summary>
+    /// <summary>
+    /// The meta chunk first, authorised before any byte is read; then the bytes, refused as soon as they pass the
+    /// cap of Events.UploadPhoto.
+    /// </summary>
     public override async Task<UploadEntryPhotoResponse> UploadEntryPhoto(
         IAsyncStreamReader<UploadEntryPhotoChunk> requestStream, ServerCallContext context)
     {
@@ -47,7 +50,14 @@ public class LogbookGrpcService(IGrpcSiteResolver siteResolver, LogbookEntryServ
                 "The first UploadEntryPhotoChunk must carry the meta oneof variant."));
         }
 
-        var meta = requestStream.Current.Meta;
+        // Every check that needs no image byte runs before the first byte chunk is read.
+        var upload = await entries.AuthorizeUploadAsync(await siteResolver.GetSdkSiteIdAsync().ConfigureAwait(false),
+            requestStream.Current.Meta, context.CancellationToken).ConfigureAwait(false);
+        if (upload.Replay != null)
+        {
+            return upload.Replay;
+        }
+
         await using var bytes = new MemoryStream();
         while (await requestStream.MoveNext(context.CancellationToken).ConfigureAwait(false))
         {
@@ -67,7 +77,6 @@ public class LogbookGrpcService(IGrpcSiteResolver siteResolver, LogbookEntryServ
             chunk.Chunk.WriteTo(bytes);
         }
 
-        return await entries.UploadPhotoAsync(await siteResolver.GetSdkSiteIdAsync().ConfigureAwait(false), meta,
-            bytes, context.CancellationToken).ConfigureAwait(false);
+        return await entries.StoreUploadAsync(upload, bytes, context.CancellationToken).ConfigureAwait(false);
     }
 }

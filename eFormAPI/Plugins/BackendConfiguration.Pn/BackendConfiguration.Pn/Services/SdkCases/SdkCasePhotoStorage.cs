@@ -2,6 +2,7 @@
 #nullable disable
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using ImageMagick;
@@ -30,13 +31,67 @@ internal static class SdkCasePhotoStorage
         _ => null
     };
 
+    /// <summary>The longest side a logbook photo may have (pixels).</summary>
+    internal const uint MaxImageSide = 12_000;
+
+    /// <summary>The most pixels a logbook photo may have (width × height).</summary>
+    internal const ulong MaxImagePixels = 60_000_000;
+
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>Whether the bytes start with the signature of the extension's format (JPEG SOI, PNG signature).</summary>
+    internal static bool HasSignatureOf(ReadOnlySpan<byte> bytes, string extension) => extension switch
+    {
+        "jpg" => bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF,
+        "png" => bytes.Length >= PngSignature.Length && bytes[..PngSignature.Length].SequenceEqual(PngSignature),
+        _ => false
+    };
+
+    /// <summary>Read settings that let ImageMagick decode only the declared format.</summary>
+    internal static MagickReadSettings PinnedReadSettings(string extension) => new()
+    {
+        Format = extension == "png" ? MagickFormat.Png : MagickFormat.Jpeg
+    };
+
+    /// <summary>
+    /// The reason the logbook path refuses a photo, or null: the bytes must carry the declared format's signature
+    /// and its header (read with the decoder pinned to that format, without decoding the pixels) must give a size
+    /// within <see cref="MaxImageSide"/> and <see cref="MaxImagePixels"/>. Per call, not ImageMagick's process-wide
+    /// <c>ResourceLimits</c>, so the Events and other photo paths keep their behaviour.
+    /// </summary>
+    internal static string RefusalOf(byte[] bytes, string extension)
+    {
+        if (!HasSignatureOf(bytes, extension))
+        {
+            return "The photo's bytes do not match its content_type.";
+        }
+
+        try
+        {
+            var info = new MagickImageInfo(bytes, PinnedReadSettings(extension));
+            if (info.Width == 0 || info.Height == 0)
+            {
+                return "The photo has no size.";
+            }
+
+            return info.Width > MaxImageSide || info.Height > MaxImageSide
+                   || (ulong)info.Width * info.Height > MaxImagePixels
+                ? $"The photo exceeds {MaxImageSide} px a side or {MaxImagePixels} pixels."
+                : null;
+        }
+        catch (MagickException)
+        {
+            return "The photo is not a readable image of its content_type.";
+        }
+    }
+
     /// <summary>
     /// Stores the bytes of <paramref name="ms"/> (from its start) under a new <c>UploadedData</c> row and returns the
     /// row. <paramref name="putFile"/> writes one object to storage.
     /// </summary>
     internal static async Task<SdkUploadedData> PutAsync(eFormCore.Core core,
         Microting.eForm.Infrastructure.MicrotingDbContext sdkDbContext, MemoryStream ms, string extension,
-        Func<eFormCore.Core, Stream, string, Task> putFile, ILogger logger)
+        Func<eFormCore.Core, Stream, string, Task> putFile, ILogger logger, MagickReadSettings readSettings = null)
     {
         // 5. Compute checksum + create UploadedData row + write to S3.
         // Order matches TaskManagementService.CreateTask: create
@@ -131,7 +186,8 @@ internal static class SdkCasePhotoStorage
 
             async Task WriteResizedAsync(uint targetWidth, string targetFilename)
             {
-                using var image = new MagickImage(photoBytes);
+                // A caller's settings pin the decoder (the logbook path); without them as Events always did.
+                using var image = readSettings == null ? new MagickImage(photoBytes) : new MagickImage(photoBytes, readSettings);
                 image.AutoOrient();
                 if (image.Width == 0 || image.Height == 0) return;
                 var ratio = image.Height / (decimal)image.Width;

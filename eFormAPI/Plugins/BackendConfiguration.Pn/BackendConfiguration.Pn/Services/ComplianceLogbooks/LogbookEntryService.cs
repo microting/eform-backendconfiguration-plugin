@@ -128,6 +128,7 @@ public sealed class LogbookEntryService(
         var key = RequireKey(request.EntryKey);
         var propertyId = ParseId(request.PropertyId, "property_id");
         var templateId = ParseId(request.LogbookId, "logbook_id");
+        var clientAt = LogbookEntrySteps.ClientTime(request.ClientTsUnix, DateTime.UtcNow, "client_ts_unix");
         await RequireAccessAsync(sdkSiteId, propertyId, ct).ConfigureAwait(false);
 
         var entry = await EntryByKeyAsync(key, ct).ConfigureAwait(false);
@@ -146,25 +147,35 @@ public sealed class LogbookEntryService(
             "CreateLogbookEntry: entry {EntryKey} on logbook {TemplateId} (etag {Etag}) at property {PropertyId}",
             key, templateId, request.LogbookEtag, propertyId);
 
-        entry ??= await InsertEntryAsync(key, sdkSiteId, propertyId, templateId, placementId, request.ClientTsUnix,
-            ct).ConfigureAwait(false);
-        if (entry.SdkSiteId != sdkSiteId || entry.PropertyId != propertyId || entry.ControlTemplateId != templateId)
-        {
-            // A concurrent create of another worker or place won the key.
-            throw KeyInUse();
-        }
+        entry ??= await InsertEntryAsync(key, sdkSiteId, propertyId, templateId, placementId, clientAt, ct)
+            .ConfigureAwait(false);
 
-        var core = await coreHelper.GetCore().ConfigureAwait(false);
-        await using var sdk = core.DbContextHelper.GetDbContext();
-        var language = await SiteLanguageAsync(sdk, sdkSiteId, ct).ConfigureAwait(false);
-        if (entry.MicrotingSdkCaseId == 0)
+        // Steps 3-5 under the entry's lock: a concurrent create of the same key waits, then finds the case and the
+        // marker and replays, so an entry never gets two cases.
+        return await WithEntryLockAsync(entry, async () =>
         {
-            await CreateCaseAsync(core, sdk, entry, formId, language, ct).ConfigureAwait(false);
-        }
+            switch (LogbookEntrySteps.Decide(entry, sdkSiteId, propertyId, templateId,
+                        await CreateRecordedAsync(entry, ct).ConfigureAwait(false)))
+            {
+                case LogbookCreateDecision.KeyInUse:
+                    // A concurrent create of another worker or place won the key.
+                    throw KeyInUse();
+                case LogbookCreateDecision.Replay:
+                    return Reply(entry, replayed: true);
+            }
 
-        await WriteValuesAsync(core, sdk, entry, request.FieldValues, language).ConfigureAwait(false);
-        await WriteCommentAsync(sdk, entry, request).ConfigureAwait(false);
-        return Reply(entry, replayed: false);
+            var core = await coreHelper.GetCore().ConfigureAwait(false);
+            await using var sdk = core.DbContextHelper.GetDbContext();
+            var language = await SiteLanguageAsync(sdk, sdkSiteId, ct).ConfigureAwait(false);
+            if (entry.MicrotingSdkCaseId == 0)
+            {
+                await CreateCaseAsync(core, sdk, entry, formId, language, ct).ConfigureAwait(false);
+            }
+
+            await WriteValuesAsync(core, sdk, entry, request.FieldValues, language).ConfigureAwait(false);
+            await WriteCommentAsync(sdk, entry, request.Comment, clientAt).ConfigureAwait(false);
+            return Reply(entry, replayed: false);
+        }, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -201,7 +212,7 @@ public sealed class LogbookEntryService(
 
     /// <summary>Step 2: the entry, Open. A concurrent create with the same key wins: its row is answered.</summary>
     private async Task<LogbookEntry> InsertEntryAsync(string key, int sdkSiteId, int propertyId, int templateId,
-        int placementId, long clientTsUnix, CancellationToken ct)
+        int placementId, DateTime? clientCreatedAt, CancellationToken ct)
     {
         var entry = new LogbookEntry
         {
@@ -211,7 +222,7 @@ public sealed class LogbookEntryService(
             PropertyId = propertyId,
             SdkSiteId = sdkSiteId,
             State = LogbookEntryState.Open,
-            ClientCreatedAt = clientTsUnix > 0 ? DateTimeOffset.FromUnixTimeSeconds(clientTsUnix).UtcDateTime : null
+            ClientCreatedAt = clientCreatedAt
         };
         try
         {
@@ -220,12 +231,10 @@ public sealed class LogbookEntryService(
         }
         catch (DbUpdateException e) when (BackendAdhoc.AdhocIdempotency.IsDuplicateKey(e))
         {
-            // The winner may still be creating the case: retrying then resumes, never makes a second case.
+            // The winner's row; the entry lock decides who makes the case.
             dbContext.ChangeTracker.Clear();
-            var winner = await EntryByKeyAsync(key, ct).ConfigureAwait(false);
-            return winner is { MicrotingSdkCaseId: > 0 }
-                ? winner
-                : throw new RpcException(new Status(StatusCode.Aborted, "entry_key is being created; retry."));
+            return await EntryByKeyAsync(key, ct).ConfigureAwait(false)
+                   ?? throw new RpcException(new Status(StatusCode.Aborted, "entry_key is being created; retry."));
         }
     }
 
@@ -288,42 +297,53 @@ public sealed class LogbookEntryService(
     /// Step 5: the comment in the case's envelope, where the rule run reads it, together with the record that the
     /// create is complete (a repeat is then a replay).
     /// </summary>
-    private async Task WriteCommentAsync(MicrotingDbContext sdk, LogbookEntry entry,
-        Wire.CreateLogbookEntryRequest request)
+    private async Task WriteCommentAsync(MicrotingDbContext sdk, LogbookEntry entry, string? requestComment,
+        DateTime? clientAt)
     {
         var sdkCase = await sdk.Cases.SingleAsync(x => x.Id == entry.MicrotingSdkCaseId).ConfigureAwait(false);
         var envelope = SdkCaseEnvelopes.TryParse(sdkCase.Custom) ?? new SdkCaseEnvelope();
-        var comment = request.Comment?.Trim() ?? string.Empty;
+        var comment = requestComment?.Trim() ?? string.Empty;
         envelope.EventComment = comment.Length == 0
             ? null
             : new SdkCaseCommentBody
             {
                 Text = comment,
-                TsUnix = request.ClientTsUnix > 0 ? request.ClientTsUnix : DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                TsUnix = new DateTimeOffset(clientAt ?? DateTime.UtcNow, TimeSpan.Zero).ToUnixTimeSeconds()
             };
-        SdkCaseEnvelopes.AddAppliedRequest(envelope, entry.ClientKey, LogbookEntrySteps.CreateOperation, string.Empty);
+        envelope.LogbookCreatedKey = entry.ClientKey;
         sdkCase.Custom = SdkCaseEnvelopes.SerializeOrEmpty(envelope);
         await sdkCase.Update(sdk).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ UploadEntryPhoto
 
+    /// <summary>What <see cref="AuthorizeUploadAsync"/> allowed: the photo's entry, field and format.</summary>
+    public sealed record LogbookUpload(LogbookEntry Entry, int FieldId, int? FieldCheckListId, string Extension,
+        string RequestId, Wire.UploadEntryPhotoResponse? Replay);
+
     /// <summary>
-    /// One photo of an entry's Picture (or Signature) field, stored as Events.UploadPhoto stores it, with a value row
-    /// on the entry's case. <paramref name="bytes"/> holds the image (the RPC reads and caps the stream). A repeated
-    /// request_id answers the stored id.
+    /// One photo of an entry's Picture (or Signature) field: <see cref="AuthorizeUploadAsync"/> then
+    /// <see cref="StoreUploadAsync"/>. <paramref name="bytes"/> holds the image. For tests: the RPC calls the two
+    /// steps itself, so it authorises before it reads any byte.
     /// </summary>
-    public async Task<Wire.UploadEntryPhotoResponse> UploadPhotoAsync(int sdkSiteId, Wire.UploadEntryPhotoMeta meta,
-        MemoryStream bytes, CancellationToken ct = default)
+    internal async Task<Wire.UploadEntryPhotoResponse> UploadPhotoAsync(int sdkSiteId, Wire.UploadEntryPhotoMeta meta,
+        MemoryStream bytes, CancellationToken ct = default) =>
+        await StoreUploadAsync(await AuthorizeUploadAsync(sdkSiteId, meta, ct).ConfigureAwait(false), bytes, ct)
+            .ConfigureAwait(false);
+
+    /// <summary>
+    /// Every check of an upload that needs no image byte, run on the meta chunk before the RPC reads the bytes:
+    /// the switch, the caller, the caller's own Open entry with a finished create, the property, the content type,
+    /// the field, the photo cap. A repeated request_id comes back as <see cref="LogbookUpload.Replay"/>.
+    /// </summary>
+    public async Task<LogbookUpload> AuthorizeUploadAsync(int sdkSiteId, Wire.UploadEntryPhotoMeta meta,
+        CancellationToken ct = default)
     {
         await RequireSwitchAsync(ct).ConfigureAwait(false);
+        RequireCaller(sdkSiteId);
         var entry = await OwnEntryAsync(sdkSiteId, meta.EntryKey, ct).ConfigureAwait(false);
         await RequireAccessAsync(sdkSiteId, entry.PropertyId, ct).ConfigureAwait(false);
-        if (entry.State == LogbookEntryState.Submitted)
-        {
-            throw new RpcException(new Status(StatusCode.FailedPrecondition, "The entry is already submitted."));
-        }
-
+        RequireOpen(entry);
         if (entry.MicrotingSdkCaseId == 0)
         {
             throw CreateNotFinished();
@@ -332,19 +352,14 @@ public sealed class LogbookEntryService(
         var extension = SdkCasePhotoStorage.ExtensionOf(meta.ContentType?.Trim() ?? string.Empty)
                         ?? throw new RpcException(new Status(StatusCode.InvalidArgument,
                             "content_type must be image/jpeg, image/jpg, or image/png."));
-        if (bytes.Length == 0)
-        {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "UploadEntryPhoto contained no image bytes."));
-        }
-
         var requestId = meta.RequestId?.Trim() ?? string.Empty;
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         await using var sdk = core.DbContextHelper.GetDbContext();
-        var sdkCase = await sdk.Cases.SingleAsync(x => x.Id == entry.MicrotingSdkCaseId, ct).ConfigureAwait(false);
-        if (requestId.Length > 0 && SdkCaseEnvelopes.FindAppliedRequest(SdkCaseEnvelopes.TryParse(sdkCase.Custom),
-                requestId, LogbookEntrySteps.UploadOperation) is { } applied)
+        var custom = await sdk.Cases.AsNoTracking().Where(x => x.Id == entry.MicrotingSdkCaseId)
+            .Select(x => x.Custom).SingleAsync(ct).ConfigureAwait(false);
+        if (ReplayOf(custom, requestId) is { } replay)
         {
-            return new Wire.UploadEntryPhotoResponse { StorageId = applied.Result, Replayed = true };
+            return new LogbookUpload(entry, meta.FieldId, null, extension, requestId, replay);
         }
 
         var field = await sdk.Fields.AsNoTracking()
@@ -359,29 +374,95 @@ public sealed class LogbookEntryService(
                 $"field_id {meta.FieldId} is not a Picture or Signature field of the entry's form."));
         }
 
-        bytes.Position = 0;
-        var uploaded = await SdkCasePhotoStorage.PutAsync(core, sdk, bytes, extension, PutFileToS3StorageAsync, logger)
-            .ConfigureAwait(false);
-        await new Microting.eForm.Infrastructure.Data.Entities.FieldValue
-        {
-            FieldId = field.Id,
-            CaseId = sdkCase.Id,
-            CheckListId = field.CheckListId,
-            WorkerId = sdkCase.WorkerId,
-            DoneAt = DateTime.UtcNow,
-            UploadedDataId = uploaded.Id
-        }.Create(sdk).ConfigureAwait(false);
+        await RequirePhotoRoomAsync(sdk, entry, ct).ConfigureAwait(false);
+        return new LogbookUpload(entry, field.Id, field.CheckListId, extension, requestId, null);
+    }
 
-        var storageId = uploaded.Id.ToString(CultureInfo.InvariantCulture);
-        if (requestId.Length > 0)
+    /// <summary>
+    /// Stores an authorised photo: the bytes must be an image of the declared format within the size limits; the
+    /// storage write runs outside the entry's lock, the attach (value row and request record) inside it, after the
+    /// entry is read again and is still Open, the request_id still new and the cap still free.
+    /// </summary>
+    public async Task<Wire.UploadEntryPhotoResponse> StoreUploadAsync(LogbookUpload upload, MemoryStream bytes,
+        CancellationToken ct = default)
+    {
+        if (upload.Replay != null)
         {
-            var envelope = SdkCaseEnvelopes.TryParse(sdkCase.Custom) ?? new SdkCaseEnvelope();
-            SdkCaseEnvelopes.AddAppliedRequest(envelope, requestId, LogbookEntrySteps.UploadOperation, storageId);
-            sdkCase.Custom = SdkCaseEnvelopes.SerializeOrEmpty(envelope);
-            await sdkCase.Update(sdk).ConfigureAwait(false);
+            return upload.Replay;
         }
 
-        return new Wire.UploadEntryPhotoResponse { StorageId = storageId };
+        if (bytes.Length == 0)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "UploadEntryPhoto contained no image bytes."));
+        }
+
+        if (SdkCasePhotoStorage.RefusalOf(bytes.ToArray(), upload.Extension) is { } refusal)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, refusal));
+        }
+
+        var entry = upload.Entry;
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        await using var sdk = core.DbContextHelper.GetDbContext();
+        bytes.Position = 0;
+        var uploaded = await SdkCasePhotoStorage.PutAsync(core, sdk, bytes, upload.Extension, PutFileToS3StorageAsync,
+            logger, SdkCasePhotoStorage.PinnedReadSettings(upload.Extension)).ConfigureAwait(false);
+        var storageId = uploaded.Id.ToString(CultureInfo.InvariantCulture);
+
+        return await WithEntryLockAsync(entry, async () =>
+        {
+            RequireOpen(entry);
+            var sdkCase = await sdk.Cases.SingleAsync(x => x.Id == entry.MicrotingSdkCaseId, ct).ConfigureAwait(false);
+            if (ReplayOf(sdkCase.Custom, upload.RequestId) is { } replay)
+            {
+                // A concurrent copy of this request attached first; the bytes just stored stay unreferenced.
+                logger.LogInformation("UploadEntryPhoto: request {RequestId} of entry {EntryId} attached concurrently; "
+                                      + "UploadedData {UploadedDataId} left unattached", upload.RequestId, entry.Id,
+                    uploaded.Id);
+                return replay;
+            }
+
+            await RequirePhotoRoomAsync(sdk, entry, ct).ConfigureAwait(false);
+            await new Microting.eForm.Infrastructure.Data.Entities.FieldValue
+            {
+                FieldId = upload.FieldId,
+                CaseId = sdkCase.Id,
+                CheckListId = upload.FieldCheckListId,
+                WorkerId = sdkCase.WorkerId,
+                DoneAt = DateTime.UtcNow,
+                UploadedDataId = uploaded.Id
+            }.Create(sdk).ConfigureAwait(false);
+
+            if (upload.RequestId.Length > 0)
+            {
+                var envelope = SdkCaseEnvelopes.TryParse(sdkCase.Custom) ?? new SdkCaseEnvelope();
+                SdkCaseEnvelopes.AddAppliedRequest(envelope, upload.RequestId, LogbookEntrySteps.UploadOperation,
+                    storageId);
+                sdkCase.Custom = SdkCaseEnvelopes.SerializeOrEmpty(envelope);
+                await sdkCase.Update(sdk).ConfigureAwait(false);
+            }
+
+            return new Wire.UploadEntryPhotoResponse { StorageId = storageId };
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static Wire.UploadEntryPhotoResponse? ReplayOf(string? custom, string requestId) =>
+        requestId.Length > 0 && SdkCaseEnvelopes.FindAppliedRequest(SdkCaseEnvelopes.TryParse(custom ?? string.Empty),
+            requestId, LogbookEntrySteps.UploadOperation) is { } applied
+            ? new Wire.UploadEntryPhotoResponse { StorageId = applied.Result, Replayed = true }
+            : null;
+
+    /// <summary>RESOURCE_EXHAUSTED once the entry holds <see cref="LogbookEntrySteps.MaxPhotosPerEntry"/> photos.</summary>
+    private static async Task RequirePhotoRoomAsync(MicrotingDbContext sdk, LogbookEntry entry, CancellationToken ct)
+    {
+        var photos = await sdk.FieldValues.AsNoTracking()
+            .CountAsync(x => x.CaseId == entry.MicrotingSdkCaseId && x.UploadedDataId != null
+                             && x.WorkflowState != Removed, ct).ConfigureAwait(false);
+        if (photos >= LogbookEntrySteps.MaxPhotosPerEntry)
+        {
+            throw new RpcException(new Status(StatusCode.ResourceExhausted,
+                $"An entry takes at most {LogbookEntrySteps.MaxPhotosPerEntry} photos."));
+        }
     }
 
     // ------------------------------------------------------------------ SubmitLogbookEntry
@@ -395,37 +476,44 @@ public sealed class LogbookEntryService(
         CancellationToken ct = default)
     {
         await RequireSwitchAsync(ct).ConfigureAwait(false);
+        RequireCaller(sdkSiteId);
         var entry = await OwnEntryAsync(sdkSiteId, request.EntryKey, ct).ConfigureAwait(false);
         await RequireAccessAsync(sdkSiteId, entry.PropertyId, ct).ConfigureAwait(false);
-        if (entry.State == LogbookEntryState.Submitted)
+        var now = DateTime.UtcNow;
+        var doneAt = LogbookEntrySteps.ClientTime(request.ClientTsUnix, now, "client_ts_unix") ?? now;
+
+        // Under the entry's lock, so no photo attaches after the state flips (UploadEntryPhoto re-checks inside it).
+        var replayed = await WithEntryLockAsync(entry, async () =>
         {
-            await entryRules.ProcessSubmittedAsync(entry.Id, CancellationToken.None).ConfigureAwait(false);
-            return Reply(entry, replayed: true);
-        }
+            if (entry.State == LogbookEntryState.Submitted)
+            {
+                return true;
+            }
 
-        if (entry.MicrotingSdkCaseId == 0 || !await CreateRecordedAsync(entry, ct).ConfigureAwait(false))
-        {
-            throw CreateNotFinished();
-        }
+            if (entry.MicrotingSdkCaseId == 0 || !await CreateRecordedAsync(entry, ct).ConfigureAwait(false))
+            {
+                throw CreateNotFinished();
+            }
 
-        var doneAt = request.ClientTsUnix > 0
-            ? DateTimeOffset.FromUnixTimeSeconds(request.ClientTsUnix).UtcDateTime
-            : DateTime.UtcNow;
-        var core = await coreHelper.GetCore().ConfigureAwait(false);
-        await using (var sdk = core.DbContextHelper.GetDbContext())
-        {
-            var sdkCase = await sdk.Cases.SingleAsync(x => x.Id == entry.MicrotingSdkCaseId, ct).ConfigureAwait(false);
-            SdkCaseCompletion.MarkDone(sdkCase, doneAt, sdkSiteId);
-            await sdkCase.Update(sdk).ConfigureAwait(false);
-        }
+            var core = await coreHelper.GetCore().ConfigureAwait(false);
+            await using (var sdk = core.DbContextHelper.GetDbContext())
+            {
+                var sdkCase = await sdk.Cases.SingleAsync(x => x.Id == entry.MicrotingSdkCaseId, ct)
+                    .ConfigureAwait(false);
+                SdkCaseCompletion.MarkDone(sdkCase, doneAt, sdkSiteId);
+                await sdkCase.Update(sdk).ConfigureAwait(false);
+            }
 
-        entry.State = LogbookEntryState.Submitted;
-        entry.SubmittedAt = DateTime.UtcNow;
-        await entry.Update(dbContext).ConfigureAwait(false);
+            entry.State = LogbookEntryState.Submitted;
+            entry.SubmittedAt = DateTime.UtcNow;
+            await entry.Update(dbContext).ConfigureAwait(false);
+            return false;
+        }, ct).ConfigureAwait(false);
 
-        // The entry is written: a client that disconnects must not cut its rules in half.
+        // The entry is written: a client that disconnects must not cut its rules in half. A repeat finishes any
+        // follow-up a crash left.
         await entryRules.ProcessSubmittedAsync(entry.Id, CancellationToken.None).ConfigureAwait(false);
-        return Reply(entry, replayed: false);
+        return Reply(entry, replayed);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -435,6 +523,48 @@ public sealed class LogbookEntryService(
         if (!await LogbooksSwitch.IsEnabledAsync(dbContext, ct).ConfigureAwait(false))
         {
             throw new RpcException(new Status(StatusCode.Unimplemented, "Logbooks are not enabled."));
+        }
+    }
+
+    /// <summary>How long a call waits for an entry's lock (seconds) before it answers ABORTED.</summary>
+    internal int EntryLockTimeoutSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Runs <paramref name="body"/> under the entry's named lock (create, photo attach and submit of one entry run
+    /// one at a time), with the entry read again first; ABORTED "busy" while another call holds it.
+    /// </summary>
+    private async Task<T> WithEntryLockAsync<T>(LogbookEntry entry, Func<Task<T>> body, CancellationToken ct)
+    {
+        var name = ComplianceRollouts.ComplianceNamedLocks.LogbookEntryLockNameFor(
+            await ComplianceRollouts.ComplianceNamedLocks.DatabaseNameAsync(dbContext, ct).ConfigureAwait(false),
+            entry.Id);
+        T result = default!;
+        if (!await ComplianceRollouts.ComplianceNamedLocks.WithNamedLockAsync(dbContext, name, EntryLockTimeoutSeconds,
+                async () =>
+                {
+                    await dbContext.Entry(entry).ReloadAsync(ct).ConfigureAwait(false);
+                    result = await body().ConfigureAwait(false);
+                }, ct).ConfigureAwait(false))
+        {
+            throw new RpcException(new Status(StatusCode.Aborted, "The entry is busy; retry."));
+        }
+
+        return result;
+    }
+
+    private static void RequireCaller(int sdkSiteId)
+    {
+        if (sdkSiteId <= 0)
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "The caller is not a worker."));
+        }
+    }
+
+    private static void RequireOpen(LogbookEntry entry)
+    {
+        if (entry.State == LogbookEntryState.Submitted)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "The entry is already submitted."));
         }
     }
 
@@ -471,8 +601,7 @@ public sealed class LogbookEntryService(
         await using var sdk = core.DbContextHelper.GetDbContext();
         var custom = await sdk.Cases.AsNoTracking().Where(x => x.Id == entry.MicrotingSdkCaseId)
             .Select(x => x.Custom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return SdkCaseEnvelopes.FindAppliedRequest(SdkCaseEnvelopes.TryParse(custom ?? string.Empty), entry.ClientKey,
-            LogbookEntrySteps.CreateOperation) != null;
+        return SdkCaseEnvelopes.TryParse(custom ?? string.Empty)?.LogbookCreatedKey == entry.ClientKey;
     }
 
     /// <summary>The live fields of a form and its pages.</summary>
