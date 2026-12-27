@@ -57,6 +57,7 @@ public class PropertiesController : Controller
     }
 
     [HttpPost]
+    [Authorize(Roles = EformRole.Admin)]
     public Task<OperationResult> Create([FromBody] PropertyCreateModel createModel)
     {
         return _backendConfigurationPropertiesService.Create(createModel);

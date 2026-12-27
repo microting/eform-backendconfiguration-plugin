@@ -248,7 +248,7 @@ public class CompliancePropertiesServiceTests : CompliancePropertiesTestBase
     [Test]
     public async Task OldUpdate_MakesAMissingFolder_AndDropsStructuredFieldsThatNoLongerMatchTheAddress()
     {
-        var id = (await Sut().CreateAsync(WithAddressName(Model()))).Model!.Id;
+        var id = (await Sut().CreateAsync(WithAddressName(Model(chr: Unique(6), cvr: Unique(8))))).Model!.Id;
         var property = await BackendConfigurationPnDbContext!.Properties.SingleAsync(x => x.Id == id);
         property.FolderId = null;
         await property.Update(BackendConfigurationPnDbContext);
