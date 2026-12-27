@@ -1,9 +1,9 @@
-# Compliance (ny) R17: role rights, role standards in Opsætning, template rights (phase 9a)
+# Compliance (ny) R17: role rights, role standards and the leader rule (phase 9a)
 
-Status: draft, 27 December. Roadmap step R17 (phase 9a). Deps N4, R9, R12 and L1 are merged. Q-S10 puts this step
-after the Logbook phase and before eBoard (9b). **The rights per role are René's and Niels's decision.** This spec
-proposes a default and lists every real choice under "Open points for René". Nothing is built until those choices
-are made.
+Status: updated 27 December with René's answers (decision page "Open decisions – Compliance (new) and CI, 26.12",
+cards R17-*). Roadmap step R17 (phase 9a). Deps N4, R9, R12 and L1 are merged. eBoard is no longer part of the
+roadmap (René, 27 December), so this spec has no eBoard step, function, hold or template rule in it. One point is
+still open: the role names (R17-names2). The sub-steps below say which can start before it is answered.
 
 Paths are relative to `/home/rene/Documents/workspace/microting/eform-backendconfiguration-plugin/` unless they say
 otherwise. `PN` stands for `eFormAPI/Plugins/BackendConfiguration.Pn/BackendConfiguration.Pn`, and `CM` for
@@ -12,295 +12,247 @@ otherwise. `PN` stands for `eFormAPI/Plugins/BackendConfiguration.Pn/BackendConf
 ## Intent
 
 Today a role on a worker (`WorkerProfile.RoleId`, N4/R9) is only a label (M1: "one role per employee now; rights
-decided later with Niels; Leder stays as is"). R17 gives the role three meanings, each opt-in:
+decided later with Niels; Leder stays as is"). R17 gives the role two meanings. Both work only after an admin turns
+a per-customer switch on:
 
-1. **Role standards (R17a).** Each role has a standard set of functions. In Medarbejdere › Opsætning an admin can
-   apply it to workers. The overview shows "· standard" when a worker's functions match it.
-2. **Template rights and "Egen" (R17b).** Top management (Ejer, Produktionschef) changes the tenant's checklists.
-   Operations management (Driftsleder) may use and copy them, and may create and edit its own ("Egen") eBoard
-   tasks. This is Niels's rule from 12 December in the Skallen copy, `adm/kontroller_skabeloner.html`.
-3. **Web access per role (R17c, P4 re-scoped).** P4 kept roles out (step p4s7, "admin only, roles later"). Here a
-   leading role with a web login gets a property-scoped part of Compliance (ny), meaning Status, reports, "Udfør fra
-   kontoret" and Skabeloner, on its own properties only.
+1. **Leader rule.** A role from Afsnitsleder up (Ejer, Produktionschef, Driftsleder, Afsnitsleder) counts as Leder,
+   as Skallen draws it. Leder drives Adhoc leader rights and Arkiv management today.
+2. **Role standards.** Each role has a standard set of functions. A worker with no own choice for a function has
+   the role's standard, and Medarbejdere › Opsætning shows it as "· standard".
 
-Design source: René's copy "Skallen for M6 (kopi)" (19 December): `adm/fn-data.js` (role standards),
-`adm/opsmed.html` (Opsætning) and `adm/kontroller_skabeloner.html` (Vis som, Egen, locks). The Skallen copy has no
-role × right matrix. The only rights it draws are the template rights.
+R17 does **not** open Compliance (ny) on the web to anyone but admins. René (R17-login C): "It stays only admin until
+told otherwiser [sic] specifically."
+
+Design source: the original "Skallen for M6" (Niels, 21 December): `adm/medarbejdere.html` (roles, LEDER),
+`adm/fn-data.js` (role standards), `adm/opsmed.html` (Opsætning) and `adm/kontroller_skabeloner.html` (template
+rights).
+
+### Skallen check (27.12)
+
+The real Skallen was read on 27 December. The earlier draft was based on René's 19 December copy.
+
+- The roles are now exactly the six seeded roles (Niels, 21.12): Ejer, Produktionschef, Driftsleder, Afsnitsleder,
+  Medarbejder, Elev/medhjælper. `LEDER` = Ejer, Produktionschef, Driftsleder, Afsnitsleder.
+- Niels's line in `adm/medarbejdere.html`: "Rettigheder (hvem må hvad) gennemgås senere og er ikke koblet til rollen
+  endnu." Skallen has not settled the rights yet. It does confirm that rights come from the role, not from hold or
+  group: "Hverken hold eller grupper giver rettigheder (det gør rollen)."
+- The standards in `adm/fn-data.js` give the writable functions exactly the content René confirmed (see R17b).
+- Everything Skallen ties to eBoard is out: the "eboard" function, hold (an eBoard-only group), the template type
+  "eBoard-opgave", and Drift's own ("Egen") eBoard templates ("Driftsledelsen kan kun oprette eBoard-opgaver").
+
+## Decisions (27.12)
+
+| Card | Answer | What it means here |
+|---|---|---|
+| R17-names | B, "Move to the seven Skallen names now" | Superseded by R17-names2 (open). See "Role names". |
+| R17-props | A | Only the properties the worker is on. Today this applies to the leader rule (Leder is per site). It would also scope any later web access. |
+| R17-login | C, with René's note | Compliance (ny) on the web stays admin-only. No plugin-managed group, no automatic logins. See "Web access". |
+| R17-switch | A | A switch per customer, off by default, with a "who gains what" preview. |
+| R17-leder | B | A role from Afsnitsleder up counts as Leder, only once the switch is on. |
+| R17-standard | B | Live fallback: no own choice means the role's standard, shown as "· standard". No button, no "afviger". |
+| R17-egen | A | Drift owns nothing. It reads and copies only. No "Egen" mark. |
+| R17-edit | A | Moot: there are no Egen templates under R17-egen A. |
+| R17-untick | A | Deferred. The Compliance tick stays read-only. |
+| R17-pages | A | Program, Områder, Ejendomme and Medarbejdere stay admin-only. Under R17-login C this only describes what a hand-added group would see (see "Web access"). |
+
+## Role names (OPEN, pending R17-names2)
+
+René answered R17-names B, but that card was written from the 19.12 copy. In the real Skallen, Niels moved to the
+six seeded roles on 21.12, so "follow Skallen" and "the seven names" now differ. Card R17-names2 asks René to
+confirm. This spec does not decide it.
+
+- **If R17-names2 = A (the six roles we have):** nothing to build. The seed, the Rolle dropdown and every key below
+  stay as they are.
+- **If R17-names2 = B (the seven 19.12 names: Ejer, Driftsleder, Fodermester, Staldmedarbejder, Markmedarbejder,
+  Administration, Teknik og vedligehold):** a base data migration renames and adds `WorkerRole` rows and maps
+  workers who already have a role. Produktionschef, Afsnitsleder, Medarbejder and Elev/medhjælper have no direct
+  match. René also has to give each new name its `IsLeader` value and its standard functions. That is step R17c.
+
+Both rights in this spec are keyed by role, not by name. The leader rule reads `WorkerRole.IsLeader`, and the
+standards are keyed by `WorkerRole.Key`. So R17a and R17b can be built on the six keys now. Option B changes only
+data and the standards map.
 
 ## What exists today
 
 | Topic | Code |
 |---|---|
-| Roles | `WorkerRole(Key, Name, SortOrder, IsLeader)` in eform-backendconfiguration-base is seeded reference data with six roles: Ejer, Produktionschef, Driftsleder, Afsnitsleder, Medarbejder, Elev/medhjælper. `IsLeader` is read only for display (`PN/Services/ComplianceWorkers/ComplianceWorkersService.cs:103`). One role per worker, keyed by SDK site id. |
-| Functions | R12 is a facade over today's flags, and nothing new is stored (`PN/Services/ComplianceWorkers/ComplianceWorkerFunctionsService.cs`). Adhoc (`PropertyWorker.TaskManagementEnabled`), Arkiv (security group "Kun arkiv") and Kemi (`ChemicalWorkerPermission`) are writable. Timeregistrering, Halebid and Compliance are read-only. Writes go worker by worker under R10's lock through the old dialog's code. |
-| Leder | This is the only role-like flag that grants rights today. `LederAssignment(SiteId, EformUserId)`. `ILederService.IsLederOrAdminAsync` checks it live per request, never from a JWT claim (`PN/Services/Leder/ILederService.cs`). It drives Adhoc leader rights on the properties of the Leder's sites (`PN/Services/BackendConfigurationAdhocService/Access/AdhocAccessResolver.cs`, `AdhocPolicy.cs`) and archive management (`PN/Controllers/ArchiveManagerAttribute.cs`). |
-| Web login ↔ worker | A login maps to SDK sites by e-mail (`PN/Services/ArchiveAccess/CallerSites.cs`). Web access is the "eForm users" security group, and archive-only access is "Kun arkiv". `PluginManagedSecurityGroupNames` in `PN/Infrastructure/Helpers/BackendConfigurationAssignmentWorkerServiceHelper.cs:138` lists the groups the plugin may manage. |
-| Compliance (ny) gate | Every controller under `api/backend-configuration-pn/compliance-module` has `[Authorize(Roles = EformRole.Admin)]` and `ComplianceModuleFilter`. `PN/../BackendConfiguration.Pn.Test/Controllers/ComplianceModuleControllersTests.cs` pins this by reflection. The Angular routes have `[AuthGuard, IsAdminGuard, complianceModuleGuard]`, pinned exactly by `backend-configuration-pn.routing.spec.ts` and `CM/components/properties-page/properties-page.route.spec.ts`. The menu entry is created with the "eForm admins" group (`PluginMenuSyncService.EnsureAdminOnlyLink`, which takes a group name). |
-| Templates | `ControlTemplate(CheckListId, ControlFolderId, Type, IsLocked, SourceKey, SourceVersion, SourceTemplateId, …)`. Types: ScheduledControl = 1, Logbook = 2, eBoard-opgave = 3 (EB3 makes it creatable). Microting templates are `IsLocked` (PUT answers 409) and offer "Kopiér til egen". There is no owner field. |
+| Roles | `WorkerRole(Key, Name, SortOrder, IsLeader)` in eform-backendconfiguration-base is seeded reference data with six roles. The keys are `owner`, `production-manager`, `operations-manager`, `section-manager`, `employee` and `apprentice`. `IsLeader` is 1 for the first four, which is exactly Skallen's `LEDER`. Today it is read only for display (`PN/Services/ComplianceWorkers/ComplianceWorkersService.cs:103`). One role per worker, keyed by SDK site id. |
+| Functions | R12 is a facade over today's flags, and nothing new is stored (`PN/Services/ComplianceWorkers/ComplianceWorkerFunctionsService.cs`). Adhoc (`PropertyWorker.TaskManagementEnabled`), Arkiv (written through `UpdateDeviceUser`) and Kemi (`ChemicalWorkerPermission`; a tick is View + Register, R12-kemi B) are writable. Timeregistrering, Halebid and Compliance are read-only. Writes go worker by worker under R10's lock, with R12's refusals. |
+| Leder | `LederAssignment(SiteId, …)`, one row per SDK site. `LederAssignmentStore` (`PN/Services/Leder/LederAssignmentStore.cs`) is its only owner. Its reads are `LiveSiteIdsAsync`, `AnyLiveSiteAsync`, `AnySiteLederAsync` and `IsSiteLederAsync`. Rights readers: `ILederService.IsLederOrAdminAsync` (live per request, never from a JWT claim), Adhoc access (`AdhocAccessResolver.cs`, `AdhocPropertyWorkers.cs`), Adhoc notifications (`BackendConfigurationAdhocService.Notifications.cs`), archive management (`PN/Controllers/ArchiveManagerAttribute.cs`), and the worker-tag rights in `BackendConfigurationAssignmentWorkerServiceHelper.cs`. Display reader: the old Medarbejdere page's Leder read-back (`BackendConfigurationAssignmentWorkerService.cs:621`). |
+| Compliance (ny) gate | Every controller under `api/backend-configuration-pn/compliance-module` has `[Authorize(Roles = EformRole.Admin)]` and `ComplianceModuleFilter`, pinned by `ComplianceModuleControllersTests`. The Angular routes have `[AuthGuard, IsAdminGuard, complianceModuleGuard]`, pinned by the route specs. The menu entry is created with the "eForm admins" group. |
+| Templates | `ControlTemplate(…, Type, IsLocked, …)`. Microting templates are `IsLocked` and offer "Kopiér til egen". There is no owner field, and R17 adds none. Type 3 (`ControlTemplateType.BoardTask`) exists in code, but R17 gives it no rule because eBoard is out. |
 | Switch pattern | `PN/Services/ComplianceLogbooks/LogbooksSwitch.cs` plus `PN/Controllers/LogbooksFilter.cs`: a per-tenant flag in `PluginConfigurationValues`, off by default and never seeded. |
 
 ## What changes
 
-R17 ships as three plugin releases (a → b → c) and one small base release before b. Each release is useful on its own.
+### R17a: the role-rights switch, the preview and the leader rule
 
-### R17a: role standards in Opsætning
+- **Switch.** `ComplianceRoleRightsSwitch`, a per-tenant flag in `PluginConfigurationValues`, off by default and
+  never seeded. It is read like `LogbooksSwitch`, so it counts only while the module is on. An admin writes it
+  through a new admin controller, `ComplianceRoleRightsController` under `compliance-module/role-rights` (admin +
+  `ComplianceModuleFilter`, so the existing reflection test covers it unedited). The controller offers
+  `GET preview` and `PUT {enabled}`, using the same insert-once-then-update as `ComplianceModuleSwitchService`.
+- **Where.** A "Rolle-rettigheder" toggle in Medarbejdere › Opsætning (admin-only, as the page is). Turning it on
+  opens the preview dialog first, with "Annullér" and "Slå til". Turning it off asks for a plain confirmation.
+- **Preview ("who gains what").** It lists every worker who gains something, by name, role and property, with one
+  line per gain:
+  - "bliver Leder (Adhoc og Arkiv-styring)" on the properties of that worker's sites (R17-props A);
+  - from R17b on, each function the role standard would add.
+  It also counts the workers who keep a right that differs from their standard (R17b). Nobody loses a right by
+  turning the switch on.
+- **Leader rule (R17-leder B).** A worker's site counts as a Leder site when:
+  - it has a live `LederAssignment` row (today's tick), **or**
+  - the switch is on and the site has a live `WorkerProfile` whose live `WorkerRole` has `IsLeader`.
 
-- **Standards table in code.** This follows Skallen ("Microting ejer listen over funktioner"). `RoleStandards` is a
-  static map from `WorkerRole.Key` to the writable functions, so a rename (a data change) does not break it. The
-  proposed content is in the matrix below (open point 6). The read-only functions are never applied.
-- **Applied only by an explicit action** (no live fallback, see open point 6):
-  - In Opsætning, a new toolbar button "Brug rollens standard" works on the shown (filtered) workers. It writes the
-    differences into the existing browser draft. "Godkend og overfør" then applies them through R12's
-    `ApplyAsync`, with the same refusals and the same lock. Nothing is written without the dialog.
-  - On the row, "· standard" is shown when the writable functions equal the role's standard. Otherwise the row says
-    "afviger". A worker without a role shows nothing.
-- No new table and no migration. `GET compliance-module/worker-functions` gains `roleStandard: string[]` per row
+  This union lives in `LederAssignmentStore`, in the reads that grant rights: `LiveSiteIdsAsync`,
+  `AnyLiveSiteAsync`, `AnySiteLederAsync` (the quick "any Leder at all" check `LederService.cs:43` makes first, so
+  a customer with role leaders but no ticks is not skipped). The store reads the switch
+  itself (the same `PluginConfigurationValues` read as `LogbooksSwitch`), so the rights readers listed under
+  "Leder" above follow it without their own change. A resigned worker is not a leader. The rule is checked live
+  per request, like today's Leder.
+- **Tick-only read.** Two places must keep showing the stored tick, not the union: the old Medarbejdere page's
+  Leder read-back (`BackendConfigurationAssignmentWorkerService.cs:621`, which calls `LiveSiteIdsAsync` today) and
+  Opsætning's "Leder (fra rollen)" text. The store gets a separate tick-only read (for example
+  `LiveTickSiteIdsAsync`), and that one call site switches to it. `IsSiteLederAsync` stays tick-only, because only
+  tests call it, to check the stored tick. This is the only change in old code; what the old
+  page shows stays exactly as today.
+- **How the two combine.**
+  - Switch off: today's tick alone, unchanged.
+  - Switch on: the tick still counts. A ticked Medarbejder stays Leder, and a role leader without a tick becomes one.
+  - The role never writes, clears or converts a `LederAssignment` row. The old Medarbejdere page's Leder checkbox
+    still shows and writes only the stored tick.
+  - Turning the switch off takes away only the role-derived leader rights. Ticks are untouched.
+- **Opsætning.** With the switch on, the row's Rolle cell shows "Leder (fra rollen)" for a role-derived
+  leader without a tick, so the admin can see why the worker has leader rights.
+- No base change and no migration.
+
+### R17b: role standards as a live fallback (R17-standard B)
+
+- **Standards map in code**, keyed by `WorkerRole.Key` (Microting owns the function list, as Skallen says). Only the
+  writable functions are listed, and the read-only functions are never applied:
+
+  | Role (key) | Standard |
+  |---|---|
+  | Ejer (`owner`), Produktionschef (`production-manager`), Driftsleder (`operations-manager`) | Adhoc, Arkiv, Kemi |
+  | Afsnitsleder (`section-manager`) | Adhoc, Kemi |
+  | Medarbejder (`employee`), Elev/medhjælper (`apprentice`) | Adhoc |
+
+  An unknown key has no standard, so its worker keeps today's flags.
+- **Own choices (base release).** A new table `WorkerFunctionChoices(SiteId, Function, Enabled)` with its Versions
+  twin in eform-backendconfiguration-base. It holds a row only where a worker's function differs from the role
+  standard. No back-fill, because the switch-on step below writes it.
+- **Effective value** of a writable function:
+  - switch off, or no role: today's flag, exactly as now;
+  - switch on and a role: the own choice if there is one, otherwise the role's standard.
+- **Enforcement stays on today's flags.** Adhoc, Arkiv, Kemi, the app and the old pages keep reading the same flags.
+  A standards sync writes the effective values into the flags through R12's `ApplyAsync`, under the same lock and
+  with the same refusals. Arkiv is written through `UpdateDeviceUser`, as R12 does today. A refused cell (for example
+  a Kemi cell R12 locks) is stored as an own choice and listed in the sync result (the preview, or the save dialog's
+  result). The sync runs:
+  - when the switch is turned on, after the preview;
+  - when a worker's role is saved (R9 Redigér, N6 import, bulk Tildel), for that worker;
+  - when an Opsætning change is approved ("Godkend og overfør").
+- **Turning the switch on.** For each worker with a role, a flag that is on where the standard is off is kept and
+  stored as an own choice, so nobody loses a right. A flag that is off where the standard is on is a gain. It is
+  listed in the preview and written by the sync. (This split is a proposal; see open point 1.)
+- **Changes made elsewhere.** The old Medarbejdere page and Kemi › Rettigheder write the flags and are not touched.
+  So one rule guards every later sync: before the sync writes a flag, it compares the flag with the worker's
+  effective value *before this event* (for a role change, the old role's standard). A flag that differs and has no
+  own choice was changed elsewhere. It is stored as an own choice and not overwritten. No "last synced" value is
+  stored.
+- **In Opsætning** (switch on), a function with no own choice shows "· standard" after its tick. An own choice shows
+  only the tick. There is no "Brug rollens standard" button and no "afviger" text. Ticking a cell back to the
+  standard deletes the own choice, so the worker follows the standard again. A worker without a role shows nothing
+  extra.
+- **On a role change**, the functions with no own choice follow the new role's standard, and own choices stay. The
+  save dialog says which functions will change.
+- `GET compliance-module/worker-functions` gains `roleStandard: string[]` and `ownChoice: string[]` per row
   (additive).
 
-### R17b: template rights and the "Egen" owner mark
+### Template rights (R17-egen A, R17-edit A)
 
-- **Base release R17** (eform-backendconfiguration-base, one migration): `ControlTemplate.OwnerKind` (int, null) and
-  `ControlTemplate.OwnerUserId` (int, null). `null` = global, the meaning of every existing row. `1` = Egen, with the
-  creating login in `OwnerUserId`. `CreatedByUserId` cannot be used: `ComplianceTemplateService` never sets it
-  (`:213`, `:442`). No back-fill.
-- **One policy class**, `PN/Services/ComplianceAccess/TemplateRights.cs`. It plays the role `AdhocPolicy` plays for
-  Adhoc and is the only place that decides:
-  - `MayEditGlobal` = admin or level Top.
-  - `MayEdit(template)` = `MayEditGlobal`, or (`OwnerKind == Egen` and level ≥ Drift).
-  - `MayCopy(template)` = `MayEditGlobal`, or (level Drift and the template's type is eBoard-opgave).
-  - `MayCreate(type)` = `MayEditGlobal`, or (level Drift and type eBoard-opgave). Drift saves get `OwnerKind = Egen`.
-  - `MayDelete` = not `IsLocked` and `MayEdit`.
-  - Folders (create, rename, delete tree), move and the locked-folder actions: `MayEditGlobal` only.
-  - SOP file upload/delete, preview, usage and the draft saves (`IComplianceTemplateDraftService`) follow `MayEdit`
-    of their template, so no side path bypasses the rule.
-- **Caller plumbing.** The template, folder and draft services gain an optional `TemplateCaller(level, userId)`
-  parameter. The admin controllers pass nothing, which means "admin", so they do not change behaviour and still
-  write `OwnerKind = null`. Only the `compliance-access` controllers (R17c) pass a caller. Until R17c ships, R17b's
-  rules are reachable only by tests.
-- In code the eBoard-opgave type is `ControlTemplateType.BoardTask` (3).
-- **Angular (`CM/components/templates-page`, `template-editor`, `template-type-dialog`):**
-  - an "Egen" chip with the tooltip "Oprettet af driftsledelsen. Kan rettes af driftsledelsen.";
-  - for a Drift user, the lock tooltip "Kun Ejer eller Produktionschef kan ændre skabeloner";
-  - in the type dialog, the cards other than eBoard-opgave are disabled with "Driftsledelsen kan kun oprette
-    eBoard-opgaver."
-  - Admins see none of this, except the chip on Egen rows. Skallen's mock-only "Vis som" and "Nulstil mine
-    ændringer" are not built.
-- Until EB3, Drift can only read and copy (open point 7).
+Admins have every template right, as today, and only admins reach Compliance (ny) (see "Web access"). So R17 builds
+no template-rights code now. The rule René chose is kept here for the day web access opens:
 
-### R17c: web access per role (P4 re-scoped)
+- Top (Ejer, Produktionschef) creates, edits and deletes the customer's templates and folders.
+- Drift (Driftsleder, Afsnitsleder) reads and copies. It owns nothing, so there is no "Egen" mark, no
+  `OwnerKind`/`OwnerUserId` column and no base migration for templates. A Drift copy becomes an ordinary customer
+  template, which only Top or an admin can change afterwards.
+- Skallen is stricter: its Drift may copy only eBoard templates, so with eBoard out it copies nothing. René's
+  answer (A) allows copying, and this spec follows René.
 
-- **Rights levels in code.** `RoleLevels` maps `WorkerRole.Key` to `None | Drift | Top` (proposal below, open
-  point 1). New roles from Niels need one line here plus a seed row.
-- **Tenant switch** `ComplianceRoleRightsSwitch`, off by default. It is read like `LogbooksSwitch` (it counts only
-  while the module is on). Unlike the logbook flag, an admin writes it: the new admin controller
-  `ComplianceRoleRightsController` under `compliance-module/role-rights` (admin + `ComplianceModuleFilter`, so the
-  existing reflection test covers it unedited) offers `GET preview` and `PUT {enabled}`. The write uses the same
-  insert-once-then-update as `ComplianceModuleSwitchService`. The status controller and model are not touched. Before it is turned on, a preview lists every login that would gain access, with its
-  role, level and properties: "Disse 3 personer får adgang til Compliance (ny) på deres ejendomme". The dialog has
-  "Annullér" and "Slå til".
-- **Resolving the caller.** New scoped `IComplianceRoleAccess`, live per request like `ILederService` and never from
-  a claim:
-  - an admin is level Top on every property;
-  - for anyone else, the switch must be on and the login active (`CallerSites.ResolveAsync`, not
-    `AllWorkersResigned`). Its level is the highest level among the live sites' live `WorkerProfile` rows with a
-    live `WorkerRole`. Its properties are all live `PropertyWorkers` rows of those sites. This is the leader-style
-    set, not filtered by `TaskManagementEnabled`, so unticking Adhoc does not remove web access (open point 2).
-- **Menu and group.**
-  - The group "Compliance (ny) adgang" is created through the helper's `GetOrCreateSecurityGroupId`, with a new arm
-    that gives it the plugin-access claim (`backend_configuration_plugin_access`), as "Kun arkiv" has. Without it,
-    the plugin layout's `PermissionGuard` refuses the login.
-  - `EnsureAdminOnlyLink` leaves an existing menu item alone, so a new `PluginMenuSyncService.LinkGroup/UnlinkGroup`
-    adds or removes the group's `MenuItemSecurityGroup` row on the existing item. `ComplianceModuleSwitchService.
-    TurnOnAsync` re-links it when the role-rights switch is on, because module off deletes the item.
-  - The membership sync is the only writer of the group. It runs when the switch changes, on a role save in R9/N6
-    and at startup, and covers logins at level ≥ Drift. Turning the switch off empties it. The old page's per-flag
-    code touches only its own named groups.
-  - The group is added to `PluginManagedSecurityGroupNames`, so the old Medarbejdere page still treats these logins
-    as plugin-managed (open point 3).
-- **API.** A new route prefix, `api/backend-configuration-pn/compliance-access`, outside the pinned
-  `compliance-module` prefix. Every controller there has `[Authorize]`, `ComplianceModuleFilter` and a new
-  `ComplianceRoleRightsFilter`, which answers 404 while the switch is off and 403 below Drift. A new reflection test,
-  `ComplianceAccessControllersTests`, pins this. The endpoints:
-  - `GET me` returns `{ level, propertyIds, templateRights }`;
-  - Status: `control-status/sets`, `sets/{id}` and `controls/{linkId}/rounds`. The aggregates are counted over the
-    caller's properties only, and a set with none of them is not listed;
-  - Rapporter: `reports/render` (download) for the caller's properties only. The saved reports, the monthly
-    auto-update and the archive stay admin-only, because they are tenant-wide;
-  - office registration (`Udfør fra kontoret`) on rounds of the caller's properties;
-  - Skabeloner: the template, folder, SOP and draft calls, each through `TemplateRights` (R17b).
+### Web access (R17-login C: admin-only)
 
-  Each endpoint calls the existing service with an optional property scope or caller. A null value is today's
-  behaviour.
-- **Angular.** A new route tree `compliance-access/...` with `[AuthGuard, complianceAccessGuard]`. The guard reads
-  `GET compliance-access/me`. It reuses the Status, Reports and Skabeloner page components in a scoped mode: the
-  service base URL comes from an injection token, the module tabs show only those three pages, and the property
-  pickers list only `me.propertyIds`. The tree sits inside the plugin layout (so `PermissionGuard` applies), and the
-  guard sets `ComplianceFeatureFlagsStore` as `complianceModuleGuard` does. The menu entry still links to
-  `compliance-module/templates`. `backend-configuration-pn.routing.ts` gains one `canMatch` on the
-  `compliance-module` route that sends non-admins to `compliance-access/templates`. The existing `canActivate`
-  arrays, which the route specs pin, are unchanged, and `IsAdminGuard` keeps guarding the admin tree. Typed URLs
-  of the admin-only siblings (`compliance-module/workers` and so on) still hit `IsAdminGuard`.
-- **Not opened to roles** (admin only, as today): Program and rollouts, Planlægning, Områder, Ejendomme,
-  Medarbejdere, Grupper, Opsætning, the shared calendars, the switches.
-- **The app is unchanged.** What a worker sees and may do in the eForm app stays the same: controls follow groups,
-  Adhoc follows Leder and `TaskManagementEnabled`, and logbooks follow `ILogbookWorkerAccess`. M6 stays deferred
-  (open point 9).
+- Compliance (ny) on the web stays admin-only. Controllers, routes, guards and the menu entry are unchanged, and
+  the existing reflection and route specs stay as they are.
+- R17 creates no plugin-managed security group and no web logins. It adds nothing to `PluginManagedSecurityGroupNames`
+  and opens no `compliance-access` API or route tree. The switch grants no web access.
+- An admin may add a host security group to the menu item by hand. Nothing in R17 does that automatically. Because
+  the API and the routes still require the admin role, such a group sees the menu entry but cannot use the pages
+  until René says otherwise.
+- **If René opens the web later**, R17-props A and R17-pages A give its scope: leading roles see Status, report
+  download, "Udfør fra kontoret" and Skabeloner, on the properties they are on only. Program, Områder, Ejendomme
+  and Medarbejdere stay admin-only. The template rights above apply. That is a later step (R17d), not scheduled.
 
-### Proposed default matrix
+### Not changed
 
-Admins (role or "eForm admins") have every right everywhere, as today.
+- The app: controls follow groups, logbooks follow `ILogbookWorkerAccess`, and Adhoc follows the flags and the
+  Leder sites.
+- Unticking Compliance on a worker stays read-only (R17-untick A, M6 deferred again).
+- The old Medarbejdere page, its Leder checkbox and refusals, the old Compliance page, Kemi › Rettigheder and the
+  legacy Halebid path.
 
-| Role | Level | Web Compliance (ny) | Status + report download | Udfør fra kontoret | Global templates | Copy templates | Own (Egen) eBoard-opgaver | Role standard (R17a) |
-|---|---|---|---|---|---|---|---|---|
-| Ejer | Top | own properties | ✓ | ✓ | create, edit, delete | ✓ | ✓ | Adhoc, Arkiv, Kemi |
-| Produktionschef | Top | own properties | ✓ | ✓ | create, edit, delete | ✓ | ✓ | Adhoc, Arkiv, Kemi |
-| Driftsleder | Drift | own properties | ✓ | ✓ | read | eBoard only | ✓ | Adhoc, Arkiv, Kemi |
-| Afsnitsleder | Drift | own properties | ✓ | ✓ | read | eBoard only | ✓ | Adhoc, Kemi |
-| Medarbejder | None | – | – | – | – | – | – | Adhoc |
-| Elev/medhjælper | None | – | – | – | – | – | – | Adhoc |
+## What existing customers see
 
-Reasoning:
+**Nothing changes unless an admin turns the switch on.**
 
-- Top and Drift follow Niels's template rule word for word.
-- Giving Drift Status, reports and "Udfør fra kontoret" on its own properties is what P4's Q7 asked for ("roles per
-  property for top and operations management"). It only reads or registers, and never changes the program.
-- Medarbejder works in the app only, which matches Skallen, where no staff role has web functions.
-- The standards are Skallen's `fn-data.js`, mapped onto the seeded names:
-  - roles that are not in Skallen's table (Ejer, Driftsleder) get everything;
-  - Afsnitsleder follows Fodermester/Teamleder (Kemi, no Arkiv);
-  - staff get Adhoc.
+- **With Compliance (ny) off:** the switch endpoint answers 404, and nothing else is new.
+- **With the module on and the switch off:** everything is exactly as today. Opsætning shows the "Rolle-rettigheder"
+  toggle, set to off. There is no "· standard" text, no role-derived leader and no sync.
+- **When an admin turns the switch on:** after the preview, the listed workers become Leder on their properties and
+  get the listed standard functions. Nobody loses a right. No one gets web access to Compliance (ny).
+- **When an admin turns it off again:** role-derived leader rights end at once. The flags keep the values they have,
+  and nothing is written back.
 
-## What existing tenants see
+## Sub-steps
 
-**Nothing changes unless an admin acts.**
+| Step | Content | Waits on | Can start before R17-names2? |
+|---|---|---|---|
+| R17a | Switch, preview dialog, leader rule (`IsLeader` ∪ tick, switch-gated), "Leder (fra rollen)" in Opsætning. Plugin only. | Nothing | Yes (reads `IsLeader`, not names) |
+| R17b-base | `WorkerFunctionChoices` + Versions table, one migration, base release and cascade. | Nothing (open point 1 does not change the table) | Yes |
+| R17b | Standards map keyed by role key, live fallback, standards sync through `ApplyAsync`, "· standard" in Opsætning, function gains in the preview. | R17a (switch, preview), R17b-base, open point 1 | Yes (keyed by the six role keys) |
+| R17c | Only if R17-names2 = B: base data migration for the seven names, mapping of existing workers, `IsLeader` and standards for the new keys. If R17-names2 = A, this step is dropped. | R17-names2, then René's levels and standards for the new names | No |
+| R17d | Web access for leading roles (scoped Status, reports, "Udfør fra kontoret", Skabeloner and template rights). Not scheduled. | René saying explicitly that the web opens (R17-login note) | Not scheduled |
 
-- **With Compliance (ny) off:** every new endpoint answers 404, no new route can be reached, no group is created and
-  the menu is unchanged.
-- **With the module on and the role-rights switch off:** the module is admin-only, exactly as today. R17a adds only
-  the "Brug rollens standard" button and the "· standard"/"afviger" text in Opsætning. The button writes nothing
-  until "Godkend og overfør" is pressed. The R17b chip appears only on Egen rows, which need the switch on and
-  EB3.
-- **When an admin turns the switch on:** after the preview, the listed logins see "Compliance (ny)" in the menu with
-  the reduced tabs. No one else sees a change.
-- **Never touched:** the old Medarbejdere page, its Leder flag and refusals, the old Compliance page, Adhoc, Arkiv,
-  Kemi › Rettigheder, the app, and the legacy Halebid path. Existing templates keep `OwnerKind = null` (global),
-  which is what they mean today.
+R17a ships first and can ship on its own. R17b follows its base release.
 
 ## Tests
 
 - **Unit.**
-  - `TemplateRights`: every cell of the matrix, locked never deletable.
-  - `RoleStandards` and `RoleLevels`: every seeded key has an entry, and an unknown key gives None and no standard.
-  - The `ComplianceAccessControllersTests` reflection test (`[Authorize]`, both filters, no `[AllowAnonymous]`), and
-    a module-off baseline for the `compliance-access` prefix like `ComplianceModuleBaselineTests` (every action 404).
-  - The existing `ComplianceModuleControllersTests` stays unedited and green.
+  - The leader rule: tick only, role only, both, the switch off (role ignored), a resigned worker, no ticks at all
+    on the customer with a role leader and the switch on (`IsLederOrAdminAsync()` without `known` returns true), the
+    old page's read-back still tick-only, a role without
+    `IsLeader`.
+  - The standards map: every seeded key has an entry, and an unknown key gives no standard.
+  - Effective value: switch off, no role, own choice, no own choice.
+  - The existing `ComplianceModuleControllersTests` stays unedited and green and covers the new controller.
 - **Integration (Testcontainers MariaDB locally, CI the gate):**
-  - The base migration on a tenant with templates, with every row `OwnerKind` null.
-  - `IComplianceRoleAccess`:
-    - the switch off gives 404;
-    - a login with no site gives 403;
-    - the highest level of several sites wins;
-    - properties come from live `PropertyWorkers` only;
-    - a resigned worker is refused.
-  - A scoped status or report does not return another property's rounds.
-  - Office registration on a foreign property is refused.
-  - Group sync on switch on and off, on a role change and after module off/on (the menu link is restored), with
-    the group's claim and the old page's managed-login rules unchanged.
-  - An Egen template keeps `OwnerUserId`. A Drift caller cannot reach a global template through folder move, SOP or
-    draft.
-  - "Brug rollens standard" through `ApplyAsync` writes what the old dialog writes.
-- **Angular (vitest):**
-  - `complianceAccessGuard`;
-  - scoped tabs;
-  - the template chip, lock tooltip and disabled type cards per level;
-  - the existing route specs stay unedited.
-- **Playwright (CI):**
-  - module-off baseline unchanged (N8);
-  - a Driftsleder login with the switch off sees no menu entry;
-  - with the switch on it sees Status, Rapporter and Skabeloner for its property only and cannot open
-    `compliance-module/program`;
-  - "Brug rollens standard" → draft → "Godkend og overfør".
+  - Switch on and off. The Adhoc access, notifications and archive management of a role leader follow the switch,
+    and a tick keeps working in both states.
+  - The preview lists exactly what the switch-on writes.
+  - Switch-on keeps every flag that is on (no loss) and writes the gains through `ApplyAsync`.
+  - A role change moves the functions without an own choice and keeps own choices.
+  - A flag changed on the old page is kept as an own choice, never overwritten.
+  - The base migration on a tenant with workers adds the table and changes no row.
+- **Angular (vitest):** the toggle and preview dialog, "· standard" and "Leder (fra rollen)" in Opsætning, and
+  ticking back to the standard. The existing route specs stay unedited.
+- **Playwright (CI):** module-off baseline unchanged (N8); switch off gives today's Opsætning; switch on → preview →
+  "Slå til" → "· standard" shown.
 
 ## Open points for René
 
-Each point lists options, impact and a recommendation. "Visible" means a screen changes; those points get a
-before/after page before René decides.
-
-1. **Role names and their level.** The N4 seed has six roles: Ejer, Produktionschef, Driftsleder, Afsnitsleder,
-   Medarbejder, Elev/medhjælper. The 19 December copy of Skallen has seven: Ejer, Driftsleder, Fodermester,
-   Staldmedarbejder, Markmedarbejder, Administration, Teknik og vedligehold. Its template rule names Driftsdirektør,
-   where the page says Produktionschef.
-   - A: keep the seed and the levels in the matrix now. Rename later if Niels wants; that is only data, because the
-     levels are keyed by `Key`.
-   - B: move to the seven names now. This needs a data migration that renames and adds rows, plus a mapping for
-     workers who already have a role, and a level for each new name.
-
-   Recommendation: A, with the final names asked of Niels. Visible: only for B (the Rolle dropdown).
-2. **Which properties a role sees.**
-   - A: only the properties the worker is on (live `PropertyWorkers`), like Leder and the app.
-   - B: Top sees every property, and Drift its own.
-
-   A keeps one rule and leaves access under the admin's existing property ticks. B saves the admin from adding an
-   Ejer to every property. Recommendation: A. Visible: no (same screens, different properties listed).
-3. **How a role reaches the web.**
-   - A: only workers who already have a web login. A plugin-managed group "Compliance (ny) adgang" puts the menu
-     entry in front of them.
-   - B: a leading role creates a web login automatically.
-   - C: the admin adds the group by hand in the host's security groups.
-
-   A grants nothing beyond what the admin already gave (a login) plus the switch. B creates accounts silently. C is
-   error-prone and invisible in Compliance (ny). Recommendation: A. Visible: yes (the menu entry for those logins).
-4. **Turning rights on.**
-   - A: a per-tenant switch, off by default, with a preview of who gains what.
-   - B: rights take effect as soon as a role is set.
-
-   B breaks the no-change rule for tenants who set roles in R9/N6 already. Recommendation: A. Visible: yes (the
-   switch and the preview dialog).
-5. **Leder and role.**
-   - A: keep them separate in v1, so Leder still drives Adhoc and Arkiv management and the role drives Compliance
-     (ny).
-   - B: a Drift or Top role also counts as Leder.
-   - C: convert Leder flags into roles.
-
-   B and C change Adhoc and Arkiv rights for existing workers, which is the no-change rule again. A leaves two
-   concepts that an admin must keep in step. Recommendation: A, revisited after eBoard. Visible: no.
-6. **Role standards: where and how.**
-   - A: a fixed table in code. It is applied only by "Brug rollens standard" through the draft, and Opsætning shows
-     "· standard"/"afviger".
-   - B: Skallen's live fallback: store an own choice per function, so that no choice means the standard. This needs
-     a new table, and the old page would show values the new view derives.
-   - C: as A, but each tenant can edit the standards per role. This needs a new page and a table.
-
-   Also confirm the proposed content in the matrix. Recommendation: A. Visible: yes (the "Brug rollens standard"
-   button and the "· standard"/"afviger" text in Opsætning; Opret is unchanged).
-7. **What Drift may own ("Egen").**
-   - A: eBoard-opgave only (Niels, 12 December). The chip and creation appear with EB3, and before that Drift only
-     reads and copies.
-   - B: eBoard-opgave and Logbog, so the chip appears now.
-   - C: every type.
-
-   B and C let operations management create checklists outside top management's control, which goes against
-   Niels's rule. Recommendation: A. Visible: yes (the chip, the disabled type cards and the lock tooltip).
-8. **Who edits an Egen template.**
-   - A: any Drift or Top user (Skallen: "Kan rettes af driftsledelsen").
-   - B: only its creator, plus Top.
-
-   A matches the mock. B protects one leader's work from another (it uses `OwnerUserId`). Recommendation: A. Visible: no.
-9. **What unticking Compliance on a worker means (M6, deferred "with the role rights").**
-   - A: defer again and keep it read-only.
-   - B: unticked means the worker cannot be picked for controls, enforced on the server.
-   - C: the app also hides controls and logbooks.
-
-   B and C collide with the group-based rollout and the coverage rule, and C needs an app release.
-   Recommendation: A. Visible: no for A, yes for B and C.
-10. **Admin-only pages for Top.** In the proposal, Program, Områder, Ejendomme and Medarbejdere stay admin-only.
-    - A: keep them admin-only.
-    - B: Top also gets Program and rollouts on its properties.
-
-    B is a bigger scope, because the rollouts and the calendar would need property scoping. Recommendation: A.
-    Visible: yes for B (more tabs for Top).
-
-## Release order
-
-R17a needs no base change and ships first, once René settles points 1 and 6. The base release
-(`ControlTemplate.OwnerKind`, `OwnerUserId`) and its cascade come before R17b. R17c comes last.
+1. **Switch-on for flags that are off where the standard is on.** The proposal is to apply these gains (they are
+   listed in the preview) and keep every flag that is on. The alternative is to store them as own choices too, so
+   turning the switch on changes no function and only later role changes apply standards. Recommendation: apply the
+   gains, because that is what the preview is for. Visible: yes (the preview content).
+2. **R17-names2** (on the decision page): the six seeded roles, or the seven 19.12 names. See "Role names".
