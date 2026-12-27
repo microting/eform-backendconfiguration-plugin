@@ -185,6 +185,14 @@ standards are keyed by `WorkerRole.Key`. So R17a and R17b are built on the six k
   - The Redigér dialog shows the change before Gem through `GET role-rights/role-change`. After Gem it shows what was
     written and refused as notes.
   - If Opret finds the lock busy, the worker is still saved, and a note says that the standard was not applied.
+  - The role commits before the sync writes the flags. One transaction cannot hold both, because the writes span the
+    SDK, Kemi and TimePlanning. A row `ComplianceRoleStandardsPending:{siteId}` in `PluginConfigurationValues` keeps
+    the role key the flags still follow until the sync is done. It is written before the role commits (or before
+    Opret's sync), it keeps its first old key, and it is cleared only when the sync finishes. The next role save and
+    the Redigér preview read it as the old key, so a sync that failed or found the lock busy runs again. The sync
+    itself cannot be cancelled. Switch-on clears every mark, because it re-baselines every worker.
+  - R17-switchon A ("nothing is taken away") holds only when the switch is turned on, and for a worker's first role.
+    On a later role change the old standard's functions without an own choice go and the new one's come.
 
 ### Template rights (R17-egen A, R17-edit A)
 

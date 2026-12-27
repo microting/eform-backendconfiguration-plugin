@@ -292,6 +292,55 @@ public class ComplianceRoleStandardsTests : LederWorkerTestBase
     }
 
     [Test]
+    public async Task RoleChange_ASyncThatDiesAfterTheRoleIsSaved_RunsAgainOnTheNextSave_AndKeepsOwnChoices()
+    {
+        var (worker, propertyId) = await RoleWorkerAsync("section-manager");
+        await SwitchOnAsync();
+        // Opsætning: Adhoc off is an own choice (the section-manager standard has Adhoc).
+        Assert.That((await ApplyAsync(worker, Adhoc, false)).Refused, Is.Empty);
+        Assert.That(Flags(await RowAsync(worker)), Is.EqualTo(new Dictionary<string, bool>
+            { [Adhoc] = false, [Archive] = false, [Chemical] = true }));
+
+        // A demotion to Medarbejder whose sync dies after the role is committed: the save's first half only.
+        var save = await Standards().BeforeRoleSaveAsync(worker.SiteId);
+        Assert.That(save!.OldRoleKey, Is.EqualTo("section-manager"));
+        var profile = await Db.WorkerProfiles.SingleAsync(x => x.SiteId == worker.SiteId
+            && x.WorkflowState != Constants.WorkflowStates.Removed);
+        profile.RoleId = await RoleIdAsync("employee");
+        await profile.Update(Db);
+        Assert.That(Flags(await RowAsync(worker))[Chemical], Is.True, "the drift: Kemi of the old role is still on");
+
+        // The preview and the next save (the role unchanged) read the old role the flags still follow.
+        var preview = (await RoleRights().RoleChangePreviewAsync(worker.SiteId, await RoleIdAsync("employee"))).Model;
+        Assert.That(preview.Changes.Select(x => (x.Fn, x.Value)), Is.EqualTo(new[] { (Chemical, false) }));
+
+        var saved = await RedigerAsync(worker, propertyId, "employee");
+
+        Assert.That(saved.Warnings, Does.Contain($"{ComplianceRoleStandardsSync.AppliedKey}:− Kemi"));
+        Assert.That(Flags(await RowAsync(worker)), Is.EqualTo(new Dictionary<string, bool>
+            { [Adhoc] = false, [Archive] = false, [Chemical] = false }), "Kemi goes, the own choice Adhoc off stays");
+        Assert.That(await ChoicesAsync(worker), Is.EqualTo(new Dictionary<string, bool> { [Adhoc] = false }));
+
+        // Done: the pending mark is gone.
+        Assert.That(await Db.PluginConfigurationValues.AsNoTracking().AnyAsync(x =>
+            x.Name == $"ComplianceRoleStandardsPending:{worker.SiteId}"
+            && x.WorkflowState != Constants.WorkflowStates.Removed), Is.False);
+
+        // A mark left while the switch was off names a role the flags no longer follow: switch-on removes it.
+        await Standards().BeforeRoleSaveAsync(worker.SiteId);
+        await ComplianceRoleRightsSwitch.SetAsync(Db, false);
+        profile.RoleId = await RoleIdAsync("section-manager");
+        await profile.Update(Db);
+        await SwitchOnAsync();
+        Assert.That(Flags(await RowAsync(worker)), Is.EqualTo(new Dictionary<string, bool>
+            { [Adhoc] = true, [Archive] = false, [Chemical] = true }), "switch-on: gains only, old own choices not read");
+        // The stale mark says employee; read as the old key it would make this demotion move nothing.
+        var demoted = (await RoleRights().RoleChangePreviewAsync(worker.SiteId, await RoleIdAsync("employee"))).Model;
+        Assert.That(demoted.Changes.Select(x => (x.Fn, x.Value)), Is.EqualTo(new[] { (Chemical, false) }),
+            "the flags follow section-manager: its Kemi goes");
+    }
+
+    [Test]
     public async Task Opret_WithTheSwitchOn_GivesTheNewWorkerTheRoleStandard()
     {
         await SwitchOnAsync();

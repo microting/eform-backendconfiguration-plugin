@@ -89,6 +89,7 @@ public sealed class ComplianceRoleStandardsSync(
         LockedAsync(async () =>
         {
             await ComplianceRoleRightsSwitch.SetAsync(db, true, ct).ConfigureAwait(false);
+            await PendingRoleStandards.ClearAllAsync(db, ct).ConfigureAwait(false);
             var active = await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false);
             return await RunAsync(await SwitchOnPlansAsync(active, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         });
@@ -104,44 +105,73 @@ public sealed class ComplianceRoleStandardsSync(
             return null;
         }
 
-        return new RoleSave(siteId is { } id
-            ? await RoleStandardsChoices.RoleKeyOfSiteAsync(db, id, ct).ConfigureAwait(false)
-            : null);
+        if (siteId is not { } id)
+        {
+            return new RoleSave(null);
+        }
+
+        // Marked before the role commits, so a save that dies after it still leaves the old key for the retry.
+        var oldKey = await OldRoleKeyAsync(id, ct).ConfigureAwait(false);
+        await PendingRoleStandards.MarkAsync(db, id, oldKey, ct).ConfigureAwait(false);
+        return new RoleSave(oldKey);
     }
 
-    /// <summary>The worker's role key before the save, or null (no role, or a new worker).</summary>
+    /// <summary>
+    /// The worker's role key before the save, or null (no role, or a new worker). After a sync that did not finish it
+    /// is the key the flags still follow, not the role saved since.
+    /// </summary>
     public sealed record RoleSave(string? OldRoleKey);
 
     /// <summary>
-    /// After a role save: the functions without an own choice follow the new role's standard, own choices stay, and a
-    /// flag changed elsewhere is kept as an own choice. A worker who had no standard before gets the gains only, as at
-    /// switch-on. Nothing runs when the role key did not change or the new role has no standard. Returns the save's
-    /// notes (what changed, what was refused). <paramref name="holdsLock"/>: the caller holds R10's worker lock.
+    /// After a role save: the functions without an own choice follow the new role's standard (the old standard's
+    /// functions go, the new one's come), own choices stay, and a flag changed elsewhere is kept as an own choice. A
+    /// worker who had no standard before gets the gains only, as at switch-on. Nothing runs when the role key did not
+    /// change or the new role has no standard. Returns the save's notes (what changed, what was refused).
+    /// <paramref name="holdsLock"/>: the caller holds R10's worker lock. The role is committed already, so the sync is
+    /// not cancellable, and it stays marked pending (<see cref="PendingRoleStandards"/>) until it is done: one that
+    /// fails or finds the lock busy runs again on the worker's next role save.
     /// </summary>
-    public async Task<List<string>> AfterRoleSaveAsync(RoleSave save, int siteId, bool holdsLock,
-        CancellationToken ct = default)
+    public async Task<List<string>> AfterRoleSaveAsync(RoleSave save, int siteId, bool holdsLock)
     {
-        var newKey = await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, ct).ConfigureAwait(false);
+        var none = CancellationToken.None;
+        // Opret: Before had no site to mark. For Redigér this changes nothing (a mark keeps its first old key).
+        await PendingRoleStandards.MarkAsync(db, siteId, save.OldRoleKey, none).ConfigureAwait(false);
+        var newKey = await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, none).ConfigureAwait(false);
         if (newKey == save.OldRoleKey || RoleStandards.For(newKey) is not { } after)
         {
+            await PendingRoleStandards.ClearAsync(db, siteId, none).ConfigureAwait(false);
             return [];
         }
 
+        Task<RoleStandardsSyncResult> Sync() => RoleChangeAsync(siteId, save.OldRoleKey, after, none);
+        RoleStandardsSyncResult result;
         if (holdsLock)
         {
-            return Notes(await RoleChangeAsync(siteId, save.OldRoleKey, after, ct).ConfigureAwait(false));
+            result = await Sync().ConfigureAwait(false);
+        }
+        else
+        {
+            try
+            {
+                result = await LockedAsync(Sync).ConfigureAwait(false);
+            }
+            catch (ComplianceRequestException)
+            {
+                // Opret has saved the worker already: a busy lock must not answer the save as failed (a retry would
+                // make a second worker). The standard is applied on the worker's next save; the note says so.
+                return [localization.GetString(BusyKey)];
+            }
         }
 
-        try
-        {
-            return Notes(await LockedAsync(() => RoleChangeAsync(siteId, save.OldRoleKey, after, ct)).ConfigureAwait(false));
-        }
-        catch (ComplianceRequestException)
-        {
-            // Opret has saved the worker already: a busy lock must not answer the save as failed (a retry would make
-            // a second worker). The standard is not applied; the note says so.
-            return [localization.GetString(BusyKey)];
-        }
+        await PendingRoleStandards.ClearAsync(db, siteId, none).ConfigureAwait(false);
+        return Notes(result);
+    }
+
+    /// <summary>The role key the worker's flags follow: a pending sync's old key, otherwise the current role's.</summary>
+    private async Task<string?> OldRoleKeyAsync(int siteId, CancellationToken ct)
+    {
+        var (pending, oldKey) = await PendingRoleStandards.TryGetOldKeyAsync(db, siteId, ct).ConfigureAwait(false);
+        return pending ? oldKey : await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -156,7 +186,7 @@ public sealed class ComplianceRoleStandardsSync(
             return preview;
         }
 
-        var oldKey = await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, ct).ConfigureAwait(false);
+        var oldKey = await OldRoleKeyAsync(siteId, ct).ConfigureAwait(false);
         var newKey = await RoleStandardsChoices.RoleKeyAsync(db, roleId, ct).ConfigureAwait(false);
         if (newKey == oldKey || RoleStandards.For(newKey) is not { } after)
         {
