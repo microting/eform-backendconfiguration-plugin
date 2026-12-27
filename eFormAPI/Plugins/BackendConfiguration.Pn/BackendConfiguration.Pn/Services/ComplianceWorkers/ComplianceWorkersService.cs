@@ -147,12 +147,10 @@ public sealed class ComplianceWorkersService(
             return new OperationDataResult<WorkerSaveResultModel>(false, assigned.Message);
         }
 
-        var roleSave = standards == null ? null : await standards.BeforeRoleSaveAsync(null, ct).ConfigureAwait(false);
-        var profile = await SaveProfileAsync(siteId, model.FirstName, model.LastName,
-            p => ApplySaveFields(p, model), ct).ConfigureAwait(false);
-        // Opret is not under R10's worker lock: the sync takes it.
-        return await WithRoleStandardsAsync(Saved(siteId, profile, model, hireDateMissing: false), roleSave, siteId,
+        // Opret is not under R10's worker lock: the standards sync takes it.
+        var (profile, notes) = await SaveProfileWithRoleAsync(siteId, model.FirstName, model.LastName, model,
             holdsLock: false, ct).ConfigureAwait(false);
+        return WithNotes(Saved(siteId, profile, model, hireDateMissing: false), notes);
     }
 
     /// <summary>
@@ -202,25 +200,29 @@ public sealed class ComplianceWorkersService(
             return new OperationDataResult<WorkerSaveResultModel>(false, assigned.Message);
         }
 
-        var roleSave = standards == null ? null : await standards.BeforeRoleSaveAsync(siteId, ct).ConfigureAwait(false);
-        var profile = await SaveProfileAsync(siteId, current.UserFirstName, current.UserLastName,
-            p => ApplySaveFields(p, model), ct).ConfigureAwait(false);
         // Redigér runs under R10's worker lock (ComplianceWorkerCoverageService.UpdateAsync).
-        return await WithRoleStandardsAsync(Saved(siteId, profile, model, hireDateMissing: model.HireDate == null),
-            roleSave, siteId, holdsLock: true, ct).ConfigureAwait(false);
+        var (profile, notes) = await SaveProfileWithRoleAsync(siteId, current.UserFirstName, current.UserLastName,
+            model, holdsLock: true, ct).ConfigureAwait(false);
+        return WithNotes(Saved(siteId, profile, model, hireDateMissing: model.HireDate == null), notes);
     }
 
-    /// <summary>R17b: after a saved role, the standards sync's notes join the save's warnings.</summary>
-    private async Task<OperationDataResult<WorkerSaveResultModel>> WithRoleStandardsAsync(
-        OperationDataResult<WorkerSaveResultModel> saved, ComplianceRoleStandardsSync.RoleSave? roleSave,
-        int siteId, bool holdsLock, CancellationToken ct)
+    /// <summary>
+    /// The profile save of Opret and Redigér. With R17b's sync the role and the role standard's functions are saved
+    /// together (<see cref="ComplianceRoleStandardsSync.SaveRoleAsync"/>).
+    /// </summary>
+    private async Task<(WorkerProfile Profile, List<string> Notes)> SaveProfileWithRoleAsync(int siteId,
+        string? firstName, string? lastName, WorkerSaveModel model, bool holdsLock, CancellationToken ct)
     {
-        if (roleSave != null && standards != null)
-        {
-            saved.Model.Warnings.AddRange(await standards.AfterRoleSaveAsync(roleSave, siteId, holdsLock)
-                .ConfigureAwait(false));
-        }
+        Task<WorkerProfile> Save() => SaveProfileAsync(siteId, firstName, lastName, p => ApplySaveFields(p, model), ct);
+        return standards == null
+            ? (await Save().ConfigureAwait(false), [])
+            : await standards.SaveRoleAsync(siteId, model.RoleId, Save, holdsLock, ct).ConfigureAwait(false);
+    }
 
+    private static OperationDataResult<WorkerSaveResultModel> WithNotes(OperationDataResult<WorkerSaveResultModel> saved,
+        List<string> notes)
+    {
+        saved.Model.Warnings.AddRange(notes);
         return saved;
     }
 

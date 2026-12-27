@@ -185,12 +185,18 @@ standards are keyed by `WorkerRole.Key`. So R17a and R17b are built on the six k
   - The Redigér dialog shows the change before Gem through `GET role-rights/role-change`. After Gem it shows what was
     written and refused as notes.
   - If Opret finds the lock busy, the worker is still saved, and a note says that the standard was not applied.
-  - The role commits before the sync writes the flags. One transaction cannot hold both, because the writes span the
-    SDK, Kemi and TimePlanning. A row `ComplianceRoleStandardsPending:{siteId}` in `PluginConfigurationValues` keeps
-    the role key the flags still follow until the sync is done. It is written before the role commits (or before
-    Opret's sync), it keeps its first old key, and it is cleared only when the sync finishes. The next role save and
-    the Redigér preview read it as the old key, so a sync that failed or found the lock busy runs again. The sync
-    itself cannot be cancelled. Switch-on clears every mark, because it re-baselines every worker.
+  - A role save (`ComplianceRoleStandardsSync.SaveRoleAsync`) writes the role and the role standard's functions
+    together, ordered so that a failure leaves fewer rights, never more. The function writes cannot join one
+    transaction: Arkiv goes through UpdateDeviceUser into the SDK's database, Adhoc through the assignment Update,
+    which deploys eForms through the SDK, and Kemi through Kemi's own transaction. The order is:
+    1. The revokes are written.
+    2. One plugin-database transaction commits the profile (the role) and the `WorkerFunctionChoices` rows.
+    3. The grants are written.
+  - If the save fails before the commit, the old role stays and only revokes have landed. The next save plans again
+    from the committed role, the own choices and the flags (there is no remembered key), and it reaches the same result.
+  - A grant that does not land after the commit stays off, becomes an own choice, and is named in the notes.
+  - A PUT that turns the switch on while it is already on changes nothing.
+  - At switch-on, a worker whose writes fail is refused and logged, and the remaining workers still run.
   - R17-switchon A ("nothing is taken away") holds only when the switch is turned on, and for a worker's first role.
     On a later role change the old standard's functions without an own choice go and the new one's come.
 

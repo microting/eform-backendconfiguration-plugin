@@ -15,11 +15,12 @@ using InboundMail;
 using Infrastructure.Models;
 using Infrastructure.Models.ComplianceRoleRights;
 using Infrastructure.Models.ComplianceWorkers;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using Microting.TimePlanningBase.Infrastructure.Data;
-using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 /// <summary>
 /// The role standards sync (R17b, spec 2026-12-27-compliance-r17-role-rights-design.md). Enforcement stays on today's
@@ -83,95 +84,82 @@ public sealed class ComplianceRoleStandardsSync(
 
     /// <summary>
     /// Turns the switch on and applies the gains of every active worker's role standard, under R10's worker lock.
-    /// Nothing is taken away; a flag on where the standard is off is stored as an own choice.
+    /// Nothing is taken away; a flag on where the standard is off is stored as an own choice. A PUT while the switch is
+    /// on already changes nothing.
     /// </summary>
     public Task<RoleStandardsSyncResult> SwitchOnAsync(CancellationToken ct = default) =>
         LockedAsync(async () =>
         {
+            // A PUT while the switch is on already gives nothing: switch-on does not read own choices, so running it
+            // again would give back a function an admin has taken away since.
+            if (await ComplianceRoleRightsSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false))
+            {
+                return new RoleStandardsSyncResult();
+            }
+
             await ComplianceRoleRightsSwitch.SetAsync(db, true, ct).ConfigureAwait(false);
-            await PendingRoleStandards.ClearAllAsync(db, ct).ConfigureAwait(false);
             var active = await WorkerJoin.ActiveWorkersAsync(workers).ConfigureAwait(false);
             return await RunAsync(await SwitchOnPlansAsync(active, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         });
 
+    /// <summary>Tests only: runs inside the role save's transaction, right before it commits.</summary>
+    internal Func<Task>? BeforeRoleCommitForTests { get; set; }
+
     /// <summary>
-    /// Read before a role save (Opret: <paramref name="siteId"/> null). Null while the switch is off: then the save
-    /// changes nothing here, and no profile is read.
+    /// A role save (Opret, Redigér, the import) with the standards sync. <paramref name="saveProfile"/> writes the
+    /// worker's profile, the role included. With the switch off, or when the role key does not change, or when the new
+    /// role has no standard, it is only that save, and nothing else is read. Otherwise the functions without an own
+    /// choice follow the new role's standard: the old standard's functions go, the new one's come. Own choices stay,
+    /// and a flag changed elsewhere is kept as an own choice. A worker with no standard before gets the gains only, as
+    /// at switch-on.
+    /// <para>The flags are written through R12's writes, which cannot join one transaction with the role. Arkiv goes
+    /// through UpdateDeviceUser (the SDK's database), Adhoc through the assignment Update (the SDK's eForm deploys), and
+    /// Kemi through Kemi's own transaction. So the order is what keeps a failure safe, with fewer rights and never
+    /// more:</para>
+    /// <list type="number">
+    /// <item>The revokes are written.</item>
+    /// <item>One transaction commits the profile (the role) and the own choices.</item>
+    /// <item>The grants are written.</item>
+    /// </list>
+    /// <para>If the save fails before the commit, the old role stays and only revokes have landed. The next save plans
+    /// again from the committed role and the own choices, and reaches the same result. If a grant does not land after
+    /// the commit, it stays off and becomes an own choice, and the save's notes name it.</para>
+    /// <para><paramref name="holdsLock"/>: the caller holds R10's worker lock. Returns the profile and the save's notes
+    /// (what changed, what was refused).</para>
     /// </summary>
-    public async Task<RoleSave?> BeforeRoleSaveAsync(int? siteId, CancellationToken ct = default)
+    public async Task<(WorkerProfile Profile, List<string> Notes)> SaveRoleAsync(int siteId, int? newRoleId,
+        Func<Task<WorkerProfile>> saveProfile, bool holdsLock, CancellationToken ct = default)
+    {
+        if (await RoleChangeOrNullAsync(siteId, newRoleId, ct).ConfigureAwait(false) is not var (oldKey, after))
+        {
+            return (await saveProfile().ConfigureAwait(false), []);
+        }
+
+        Task<(WorkerProfile, List<string>)> Save() => RoleChangeAsync(siteId, oldKey, after, saveProfile, ct);
+        return holdsLock
+            ? await Save().ConfigureAwait(false)
+            : await InboxNamedLock.RunAsync(db, ComplianceWorkerCoverageService.LockName, Save,
+                // Opret has created the worker already: a busy lock must not fail the save (a retry would make a
+                // second worker). The role is saved without its standard (fewer rights), and the note says so.
+                async () => (await saveProfile().ConfigureAwait(false), [localization.GetString(BusyKey)]),
+                logger).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The worker's committed role key and the standard of <paramref name="roleId"/>, or null while the switch is off,
+    /// when the role key does not change, or when the new role has no standard.
+    /// </summary>
+    private async Task<(string? OldKey, IReadOnlySet<string> After)?> RoleChangeOrNullAsync(int siteId, int? roleId,
+        CancellationToken ct)
     {
         if (!await ComplianceRoleRightsSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false))
         {
             return null;
         }
 
-        if (siteId is not { } id)
-        {
-            return new RoleSave(null);
-        }
-
-        // Marked before the role commits, so a save that dies after it still leaves the old key for the retry.
-        var oldKey = await OldRoleKeyAsync(id, ct).ConfigureAwait(false);
-        await PendingRoleStandards.MarkAsync(db, id, oldKey, ct).ConfigureAwait(false);
-        return new RoleSave(oldKey);
-    }
-
-    /// <summary>
-    /// The worker's role key before the save, or null (no role, or a new worker). After a sync that did not finish it
-    /// is the key the flags still follow, not the role saved since.
-    /// </summary>
-    public sealed record RoleSave(string? OldRoleKey);
-
-    /// <summary>
-    /// After a role save: the functions without an own choice follow the new role's standard (the old standard's
-    /// functions go, the new one's come), own choices stay, and a flag changed elsewhere is kept as an own choice. A
-    /// worker who had no standard before gets the gains only, as at switch-on. Nothing runs when the role key did not
-    /// change or the new role has no standard. Returns the save's notes (what changed, what was refused).
-    /// <paramref name="holdsLock"/>: the caller holds R10's worker lock. The role is committed already, so the sync is
-    /// not cancellable, and it stays marked pending (<see cref="PendingRoleStandards"/>) until it is done: one that
-    /// fails or finds the lock busy runs again on the worker's next role save.
-    /// </summary>
-    public async Task<List<string>> AfterRoleSaveAsync(RoleSave save, int siteId, bool holdsLock)
-    {
-        var none = CancellationToken.None;
-        // Opret: Before had no site to mark. For Redigér this changes nothing (a mark keeps its first old key).
-        await PendingRoleStandards.MarkAsync(db, siteId, save.OldRoleKey, none).ConfigureAwait(false);
-        var newKey = await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, none).ConfigureAwait(false);
-        if (newKey == save.OldRoleKey || RoleStandards.For(newKey) is not { } after)
-        {
-            await PendingRoleStandards.ClearAsync(db, siteId, none).ConfigureAwait(false);
-            return [];
-        }
-
-        Task<RoleStandardsSyncResult> Sync() => RoleChangeAsync(siteId, save.OldRoleKey, after, none);
-        RoleStandardsSyncResult result;
-        if (holdsLock)
-        {
-            result = await Sync().ConfigureAwait(false);
-        }
-        else
-        {
-            try
-            {
-                result = await LockedAsync(Sync).ConfigureAwait(false);
-            }
-            catch (ComplianceRequestException)
-            {
-                // Opret has saved the worker already: a busy lock must not answer the save as failed (a retry would
-                // make a second worker). The standard is applied on the worker's next save; the note says so.
-                return [localization.GetString(BusyKey)];
-            }
-        }
-
-        await PendingRoleStandards.ClearAsync(db, siteId, none).ConfigureAwait(false);
-        return Notes(result);
-    }
-
-    /// <summary>The role key the worker's flags follow: a pending sync's old key, otherwise the current role's.</summary>
-    private async Task<string?> OldRoleKeyAsync(int siteId, CancellationToken ct)
-    {
-        var (pending, oldKey) = await PendingRoleStandards.TryGetOldKeyAsync(db, siteId, ct).ConfigureAwait(false);
-        return pending ? oldKey : await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, ct).ConfigureAwait(false);
+        var oldKey = await RoleStandardsChoices.RoleKeyOfSiteAsync(db, siteId, ct).ConfigureAwait(false);
+        var newKey = await RoleStandardsChoices.RoleKeyAsync(db, roleId, ct).ConfigureAwait(false);
+        return newKey == oldKey || RoleStandards.For(newKey) is not { } after ? null : (oldKey, after);
     }
 
     /// <summary>
@@ -181,14 +169,7 @@ public sealed class ComplianceRoleStandardsSync(
     public async Task<RoleChangePreviewModel> RoleChangePreviewAsync(int siteId, int? roleId, CancellationToken ct = default)
     {
         var preview = new RoleChangePreviewModel();
-        if (!await ComplianceRoleRightsSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false))
-        {
-            return preview;
-        }
-
-        var oldKey = await OldRoleKeyAsync(siteId, ct).ConfigureAwait(false);
-        var newKey = await RoleStandardsChoices.RoleKeyAsync(db, roleId, ct).ConfigureAwait(false);
-        if (newKey == oldKey || RoleStandards.For(newKey) is not { } after)
+        if (await RoleChangeOrNullAsync(siteId, roleId, ct).ConfigureAwait(false) is not var (oldKey, after))
         {
             return preview;
         }
@@ -205,14 +186,108 @@ public sealed class ComplianceRoleStandardsSync(
         return preview;
     }
 
-    private async Task<RoleStandardsSyncResult> RoleChangeAsync(int siteId, string? oldKey, IReadOnlySet<string> after,
-        CancellationToken ct)
+    private async Task<(WorkerProfile, List<string>)> RoleChangeAsync(int siteId, string? oldKey,
+        IReadOnlySet<string> after, Func<Task<WorkerProfile>> saveProfile, CancellationToken ct)
     {
         var user = await writer.ActiveWorkerOrNullAsync(siteId).ConfigureAwait(false);
-        return user == null
-            ? new RoleStandardsSyncResult()
-            : await RunAsync([await PlanAsync(user, RoleStandards.For(oldKey), after, ct).ConfigureAwait(false)], ct)
+        if (user == null)
+        {
+            return (await saveProfile().ConfigureAwait(false), []);
+        }
+
+        var plan = await PlanAsync(user, RoleStandards.For(oldKey), after, ct).ConfigureAwait(false);
+        var result = new WorkerFunctionsApplyResult();
+        var applied = new List<WorkerFunctionChange>();
+
+        // 1. The revokes, before the role commits. A failure from here on leaves fewer rights, never more.
+        var landed = await WriteAsync(siteId, plan.Changes.Where(x => !x.Value).ToList(), result, applied, ct)
+            .ConfigureAwait(false) ?? user;
+
+        // 2. One transaction holds the role and the own choices as they will be once the grants have landed.
+        var grants = plan.Changes.Where(x => x.Value).ToList();
+        var expected = RoleStandardsChoices.Flags(landed);
+        foreach (var grant in plan.Allowed.Where(x => x.Value))
+        {
+            expected[grant.Fn] = true;
+        }
+
+        var profile = await InTransactionAsync(async () =>
+        {
+            var saved = await saveProfile().ConfigureAwait(false);
+            await WorkerFunctionChoiceStore.RecordAsync(db, siteId, expected, after, userService.UserId, ct)
                 .ConfigureAwait(false);
+            if (BeforeRoleCommitForTests != null)
+            {
+                await BeforeRoleCommitForTests().ConfigureAwait(false);
+            }
+
+            return saved;
+        }).ConfigureAwait(false);
+
+        // 3. The grants, after the commit. A grant that does not land stays off and becomes an own choice.
+        DeviceUserModel? final;
+        try
+        {
+            final = await WriteAsync(siteId, grants, result, applied, ct).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "R17b: the role standard's grants for site {SiteId} did not land", siteId);
+            foreach (var grant in grants.Where(x => applied.All(a => a.Fn != x.Fn) && result.Refused.All(r => r.Fn != x.Fn)))
+            {
+                writer.Refuse(result, grant, ComplianceWorkerErrors.FunctionsNotApplied);
+            }
+
+            final = await writer.ActiveWorkerOrNullAsync(siteId).ConfigureAwait(false);
+        }
+
+        if (final != null && WorkerFunctionNames.Writable.Any(fn => WorkerFunctionWriter.Value(final, fn) != expected[fn]))
+        {
+            await WorkerFunctionChoiceStore.RecordAsync(db, siteId, RoleStandardsChoices.Flags(final), after,
+                userService.UserId, ct).ConfigureAwait(false);
+        }
+
+        return (profile, Notes(new RoleStandardsSyncResult { Applied = applied, Refused = result.Refused }));
+    }
+
+    /// <summary>R12's writes of one worker's cells; the ones that land join <paramref name="applied"/>.</summary>
+    private async Task<DeviceUserModel?> WriteAsync(int siteId, List<WorkerFunctionChange> cells,
+        WorkerFunctionsApplyResult result, List<WorkerFunctionChange> applied, CancellationToken ct)
+    {
+        return cells.Count == 0
+            ? await writer.ActiveWorkerOrNullAsync(siteId).ConfigureAwait(false)
+            : await ApplyCellsAsync(siteId, cells, result, applied, ct).ConfigureAwait(false);
+    }
+
+    private async Task<DeviceUserModel?> ApplyCellsAsync(int siteId, List<WorkerFunctionChange> cells,
+        WorkerFunctionsApplyResult result, List<WorkerFunctionChange> applied, CancellationToken ct)
+    {
+        var refusedBefore = result.Refused.Count;
+        var landed = await writer.ApplyWorkerAsync(siteId, cells, result, ct).ConfigureAwait(false);
+        var refused = result.Refused.Skip(refusedBefore).Select(x => x.Fn).ToHashSet();
+        applied.AddRange(cells.Where(x => !refused.Contains(x.Fn)));
+        return landed;
+    }
+
+    /// <summary>
+    /// One unit of work in a transaction inside the execution strategy (the plugin's context retries on failure),
+    /// as Kemi's InTransactionAsync: a retry clears the change tracker and runs the whole unit again.
+    /// </summary>
+    private async Task<T> InTransactionAsync<T>(Func<Task<T>> work)
+    {
+        var attempt = 0;
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            if (attempt++ > 0)
+            {
+                db.ChangeTracker.Clear();
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync().ConfigureAwait(false);
+            var result = await work().ConfigureAwait(false);
+            await transaction.CommitAsync().ConfigureAwait(false);
+            return result;
+        }).ConfigureAwait(false);
     }
 
     private async Task<WorkerPlan> PlanAsync(DeviceUserModel user, IReadOnlySet<string>? before,
@@ -252,22 +327,35 @@ public sealed class ComplianceRoleStandardsSync(
     }
 
     /// <summary>
-    /// Writes the plans worker by worker in site id order (the writer reads each worker again before its writes), then
-    /// stores each worker's own choices from the flags as they landed.
+    /// The switch-on writer: the plans worker by worker in site id order (the writer reads each worker again before its
+    /// writes), then each worker's own choices from the flags as they landed. A worker whose writes fail is logged and
+    /// refused, its own choices are stored from a fresh read, and the next worker runs: switch-on only gives, so a
+    /// failure leaves fewer rights.
     /// </summary>
-    private async Task<RoleStandardsSyncResult> RunAsync(IEnumerable<WorkerPlan> plans, CancellationToken ct)
+    private async Task<RoleStandardsSyncResult> RunAsync(List<WorkerPlan> plans, CancellationToken ct)
     {
         var written = new WorkerFunctionsApplyResult();
         var applied = new List<WorkerFunctionChange>();
         foreach (var plan in plans.OrderBy(x => x.User.SiteId))
         {
-            var landed = plan.User;
-            if (plan.Changes.Count > 0)
+            DeviceUserModel? landed;
+            try
             {
-                var refusedBefore = written.Refused.Count;
-                landed = await writer.ApplyWorkerAsync(plan.User.SiteId, plan.Changes, written, ct).ConfigureAwait(false);
-                var refused = written.Refused.Skip(refusedBefore).Select(x => x.Fn).ToHashSet();
-                applied.AddRange(plan.Changes.Where(x => !refused.Contains(x.Fn)));
+                landed = plan.Changes.Count == 0
+                    ? plan.User
+                    : await ApplyCellsAsync(plan.User.SiteId, plan.Changes, written, applied, ct).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "R17b: the switch-on gains for site {SiteId} did not land", plan.User.SiteId);
+                foreach (var change in plan.Changes.Where(x =>
+                             applied.All(a => a.SiteId != x.SiteId || a.Fn != x.Fn)
+                             && written.Refused.All(r => r.SiteId != x.SiteId || r.Fn != x.Fn)))
+                {
+                    writer.Refuse(written, change, ComplianceWorkerErrors.FunctionsNotApplied);
+                }
+
+                landed = await writer.ActiveWorkerOrNullAsync(plan.User.SiteId).ConfigureAwait(false);
             }
 
             if (landed != null)
