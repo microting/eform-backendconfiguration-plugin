@@ -105,14 +105,12 @@ export async function resignWorkerViaApi(request: APIRequestContext, token: stri
 }
 
 /** A property through the old create endpoint (SDK-backed: folders, sites); returns its id. The CHR has 5 digits, so no
- * CHR lookup is made. CHR and CVR together must be unique among live properties: a second spec in the shard that
- * creates one passes its own CHR. */
-export async function createPropertyViaApi(request: APIRequestContext, token: string, name: string,
-  chr = '54321'): Promise<number> {
+ * CHR lookup is made. */
+export async function createPropertyViaApi(request: APIRequestContext, token: string, name: string): Promise<number> {
   await callOk(request, 'POST', PROPERTIES_API, token, `creating property ${name}`, {
     data: {
       address: 'Testvej 9, 7200 Grindsted',
-      chr,
+      chr: '54321',
       cvr: '12345678',
       isFarm: true,
       languagesIds: await sdkLanguageIds(request, token),

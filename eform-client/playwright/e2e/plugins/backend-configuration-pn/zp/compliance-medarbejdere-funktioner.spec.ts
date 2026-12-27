@@ -8,9 +8,8 @@ import {
 } from '../wait-helpers';
 import { MODULE_API, PLUGIN, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { captureNewPage } from './compliance-ejendomme.helpers';
-import {
-  DEFAULT_ROLE_KEY, createPropertyViaApi, createWorkerViaApi, openWorkersPage, workerRoles,
-} from './compliance-medarbejdere.helpers';
+import { createGroupsPropertyViaApi } from './compliance-grupper.helpers';
+import { DEFAULT_ROLE_KEY, createWorkerViaApi, openWorkersPage, workerRoles } from './compliance-medarbejdere.helpers';
 
 /**
  * Roadmap step R12 (shard zp): "Medarbejdere › Opsætning", every active worker × the functions. Adhoc, Arkiv and Kemi
@@ -88,7 +87,7 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
     test.setTimeout(BUDGET.SETUP);
     const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const propertyId = await createPropertyViaApi(request, token, PROPERTY, R12_CHR);
+    const propertyId = await createGroupsPropertyViaApi(request, token, PROPERTY, R12_CHR);
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     const base = { employeeNo: '', languageCode: 'da', roleId, hireDate: '2026-02-01', referencePeriodMonths: 4 as const,
