@@ -116,7 +116,7 @@
         } @else if (row.targetDeviceCount === 0) {
           <p class="nt-exp-empty">{{ 'Not sent yet – the worker has no device with task reminders on.' | translate }}</p>
         } @else if (row.targetDeviceCount != null) {
-          <p class="nt-exp-empty">{{ 'Not sent yet – {{count}} devices would get it now.' | translate: {count: row.targetDeviceCount} }}</p>
+          <p class="nt-exp-empty">{{ deviceCountKey('Not sent yet – {{count}} devices would get it now.', row.targetDeviceCount) | translate: {count: row.targetDeviceCount} }}</p>
         } @else {
           <p class="nt-exp-empty">{{ 'No per-device answer is logged for this reminder.' | translate }}</p>
         }

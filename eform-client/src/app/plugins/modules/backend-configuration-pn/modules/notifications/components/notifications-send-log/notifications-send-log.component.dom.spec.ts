@@ -132,7 +132,7 @@ describe('NotificationsSendLogComponent (DOM)', () => {
     expect(el().textContent).not.toMatch(/deliver/i);
     const lines = Array.from(panel.querySelectorAll('.sl-dev'));
     expect(lines).toHaveLength(3);
-    expect(lines[0].textContent).toContain('{{count}} devices accepted by Firebase');
+    expect(lines[0].textContent).toContain('1 device accepted by Firebase');
     expect(lines[1].textContent).toContain('SM-A536B');
     expect(lines[1].textContent).toContain('Invalid token removed');
     expect(lines[1].textContent).toContain('unregistered');

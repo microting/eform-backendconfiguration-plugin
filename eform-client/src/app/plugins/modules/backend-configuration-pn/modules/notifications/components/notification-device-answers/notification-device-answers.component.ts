@@ -2,7 +2,7 @@ import {Component, Input} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {NotificationSendLogDetailModel, NotificationSendLogFailureModel, NotificationSendLogRowModel} from '../../../../models';
-import {deviceIcon, deviceName, untriedDevices} from '../../notifications.helpers';
+import {deviceCountKey, deviceIcon, deviceName, untriedDevices} from '../../notifications.helpers';
 
 /** The counters of one logged send that the panel needs (a send-log row or a reminder's logged send). */
 export type DeviceAnswersSend = Pick<NotificationSendLogRowModel,
@@ -26,6 +26,7 @@ export class NotificationDeviceAnswersComponent {
   readonly deviceIcon = deviceIcon;
   readonly deviceName = deviceName;
   readonly untriedDevices = untriedDevices;
+  readonly deviceCountKey = deviceCountKey;
 
   /** "android Android 14": the platform and OS version the device had at send time. */
   deviceMeta(failure: NotificationSendLogFailureModel): string {

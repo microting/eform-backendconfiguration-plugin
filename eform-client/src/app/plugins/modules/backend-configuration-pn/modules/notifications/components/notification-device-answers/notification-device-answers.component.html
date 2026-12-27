@@ -4,7 +4,7 @@
   @if (send.successCount > 0) {
     <div class="sl-dev sl-dev--ok">
       <mat-icon aria-hidden="true">check_circle</mat-icon>
-      <b>{{ '{{count}} devices accepted by Firebase' | translate: {count: send.successCount} }}</b>
+      <b>{{ deviceCountKey('{{count}} devices accepted by Firebase', send.successCount) | translate: {count: send.successCount} }}</b>
       <span class="nt-chip nt-chip--sent">{{ 'Accepted by Firebase' | translate }}</span>
     </div>
   }
@@ -27,14 +27,14 @@
   @if (detail.unansweredCount > 0) {
     <div class="sl-dev sl-dev--err">
       <mat-icon aria-hidden="true">error</mat-icon>
-      <b>{{ '{{count}} devices failed without an answer per device' | translate: {count: detail.unansweredCount} }}</b>
+      <b>{{ deviceCountKey('{{count}} devices failed without an answer per device', detail.unansweredCount) | translate: {count: detail.unansweredCount} }}</b>
       @if (send.errorCode) { <span class="nt-code">{{ send.errorCode }}</span> }
     </div>
   }
   @if (untriedDevices(send) > 0) {
     <div class="sl-dev">
       <mat-icon aria-hidden="true">more_horiz</mat-icon>
-      <b>{{ '{{count}} devices not tried' | translate: {count: untriedDevices(send)} }}</b>
+      <b>{{ deviceCountKey('{{count}} devices not tried', untriedDevices(send)) | translate: {count: untriedDevices(send)} }}</b>
     </div>
   }
 }
