@@ -371,6 +371,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceLogbooks.ILogbookPlacementService, Services.ComplianceLogbooks.LogbookPlacementService>();
         services.AddTransient<Services.ComplianceLogbooks.ILogbookWorkerAccess, Services.ComplianceLogbooks.LogbookWorkerAccess>();
         services.AddTransient<Services.ComplianceLogbooks.LogbookEntryService>();
+        // L5: the logbook packs on Status and the logbook reports of Rapporter.
+        services.AddTransient<Services.ComplianceLogbooks.ILogbookStatusReader, Services.ComplianceLogbooks.LogbookStatusReader>();
+        services.AddTransient<Services.ComplianceReports.ILogbookReportService, Services.ComplianceReports.LogbookReportService>();
         // p4s3: the "Status" tab.
         services.AddTransient<Services.ComplianceStatus.IComplianceStatusService>(
             Services.ComplianceStatus.ComplianceStatusService.Create);

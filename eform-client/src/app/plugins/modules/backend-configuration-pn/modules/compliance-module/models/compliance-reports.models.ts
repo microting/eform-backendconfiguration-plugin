@@ -63,6 +63,8 @@ export interface ControlReportSpecModel {
   tableLayout: ControlReportTableLayout;
   orientation: ControlReportOrientation;
   content: ControlReportContent;
+  /** L5: a logbook report ("Logbog · navn") instead of a set's; read only while logbooks are on. */
+  logbookTemplateId?: number | null;
 }
 
 /** The choices of the form: the live sets, and for the chosen set its properties and folders (ControlReportFormModel). */
@@ -76,6 +78,15 @@ export interface ControlReportFormModel {
   folders: ControlReportFolderOptionModel[];
   /** The set's templates in no live control folder. */
   templates: ControlReportTemplateOptionModel[];
+  /** L5: the logbooks a report can be made of; only sent while logbooks are on. */
+  logbooks?: ControlReportLogbookOptionModel[];
+}
+
+/** A logbook of the form: the properties it is placed on or has registrations on, by name. */
+export interface ControlReportLogbookOptionModel {
+  id: number;
+  name: string;
+  properties: ControlReportPropertyOptionModel[];
 }
 
 export interface ControlReportSetOptionModel {

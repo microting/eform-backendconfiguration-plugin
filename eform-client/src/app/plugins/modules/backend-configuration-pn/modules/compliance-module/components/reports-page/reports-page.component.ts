@@ -20,12 +20,14 @@ import {
 } from '../../models/compliance-reports.models';
 import {copenhagenDateKey} from '../../../../helpers';
 import {complianceErrorMessage} from '../../services/compliance-templates.service';
+import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {requireAnswer} from '../../services/compliance-errors';
 import {
   ComplianceReportsService,
   REPORT_RENDER_ERROR,
   REPORTS_LOAD_ERROR,
 } from '../../services/compliance-reports.service';
+import {ComplianceLogbookReportPanelComponent} from '../logbook-report-panel/logbook-report-panel.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceReportSaveDialogComponent, ReportSaveDialogData} from '../report-save-dialog/report-save-dialog.component';
 import {ComplianceSavedReportsListComponent} from '../saved-reports-list/saved-reports-list.component';
@@ -78,17 +80,22 @@ function folderTemplates(folder: ControlReportFolderOptionModel): ReportTemplate
  * top folder) with its controls to untick, Periode, Tabel, Datoformat, Side and Indhold. "Gem som PDF" downloads the
  * PDF (the zip for several properties) under the server's name; "Gem i Arkivet" opens the save dialog, and a saved
  * report is put first in "Gemt i Arkivet". The defaults are those of ControlReportSpecModel. A server refusal is shown
- * as it comes.
+ * as it comes. While logbooks are on and the form sends its logbooks, "Logbogsrapport" sits below the form
+ * (ComplianceLogbookReportPanelComponent); off, it is never created.
  */
 @Component({
   selector: 'app-compliance-reports-page',
-  imports: [FormsModule, MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceSavedReportsListComponent],
+  imports: [
+    FormsModule, MatCard, TranslatePipe, ComplianceLogbookReportPanelComponent, ComplianceModuleTabsComponent,
+    ComplianceSavedReportsListComponent,
+  ],
   templateUrl: './reports-page.component.html',
 })
 export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceReportsService);
   private dialog = inject(MatDialog);
   private now = inject(COMPLIANCE_NOW);
+  readonly flags = inject(ComplianceFeatureFlagsStore);
 
   @ViewChild(ComplianceSavedReportsListComponent) savedList?: ComplianceSavedReportsListComponent;
 

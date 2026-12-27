@@ -41,6 +41,15 @@ public class ControlReportSpecModel
                                                          | ControlReportContent.CommentsAndReminders
                                                          | ControlReportContent.Deviations
                                                          | ControlReportContent.ImageAppendix;
+
+    /// <summary>
+    /// L5: a logbook report ("Logbog · navn") instead of a set's; <see cref="SetId"/>, the folder and the unticked
+    /// templates are then not read. Read only while the logbook switch is on; null (and never written) otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public int? LogbookTemplateId { get; set; }
 }
 
 /// <summary>The choices of the "Rapporter" form: the live sets, and for a chosen set its properties and folders.</summary>
@@ -60,6 +69,25 @@ public sealed class ControlReportFormModel
 
     /// <summary>The set's templates that lie in no live control folder.</summary>
     public List<ControlReportTemplateOptionModel> Templates { get; set; } = [];
+
+    /// <summary>
+    /// L5: the logbooks a report can be made of, by name, each with its properties. Only while the logbook switch is
+    /// on; null, and then not written, so the answer is as before.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public List<ControlReportLogbookOptionModel>? Logbooks { get; set; }
+}
+
+/// <summary>A logbook of the form (L5): its properties are those it is placed on or has entries on, by name.</summary>
+public sealed class ControlReportLogbookOptionModel
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<ControlReportPropertyOptionModel> Properties { get; set; } = [];
 }
 
 public sealed class ControlReportSetOptionModel
