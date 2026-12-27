@@ -1640,7 +1640,7 @@ public static class BackendConfigurationAssignmentWorkerServiceHelper
                             }
 
                             var propertyWorkers = await backendConfigurationPnDbContext.PropertyWorkers
-                                .Where(x => x.WorkerId == worker.Id)
+                                .Where(x => x.WorkerId == site.Id)
                                 .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
                                 .ToListAsync().ConfigureAwait(false);
 
