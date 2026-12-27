@@ -40,6 +40,12 @@ internal static class WorkerImportParser
     internal const int MaxRowNumber = 1_048_576;
     internal const int MaxColumnIndex = 16_383;
 
+    /// <summary>One cell at most this many characters (names, emails, phones and dates are far shorter).</summary>
+    internal const int MaxCellCharacters = 4000;
+
+    /// <summary>All kept cells together at most this many characters: a shared string used by many cells must not multiply.</summary>
+    internal const int MaxTotalCellCharacters = 2_000_000;
+
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static List<WorkerImportFileRow> Parse(string? fileName, byte[] content)
@@ -68,6 +74,7 @@ internal static class WorkerImportParser
     {
         public SortedDictionary<int, Dictionary<int, Cell>> Rows { get; } = new();
         private int dataRows;
+        private int totalCharacters;
 
         /// <summary>The columns of row 1 the import reads; null until row 1 is read (then any column counts).</summary>
         private HashSet<int>? known;
@@ -89,6 +96,12 @@ internal static class WorkerImportParser
                                      && !string.IsNullOrWhiteSpace(x.Value.Text)))
             {
                 return;
+            }
+
+            totalCharacters += cells.Values.Sum(x => x.Text.Length);
+            if (totalCharacters > MaxTotalCellCharacters)
+            {
+                throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
             }
 
             if (Rows.TryGetValue(rowNumber, out var existing))
@@ -176,6 +189,11 @@ internal static class WorkerImportParser
     /// <summary>A cell's text, and for a number cell its value (a date cell in Excel is a number).</summary>
     private sealed record Cell(string Text, double? DateSerial = null);
 
+    /// <summary>The text of one cell, refused when longer than <see cref="MaxCellCharacters"/>.</summary>
+    private static string Checked(string text) => text.Length > MaxCellCharacters
+        ? throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable)
+        : text;
+
     private static Table ReadCsv(byte[] content)
     {
         string text;
@@ -229,7 +247,7 @@ internal static class WorkerImportParser
                     throw ComplianceRequestException.BadRequest(WorkerImportErrors.FileUnreadable);
                 }
 
-                row[row.Count] = new Cell(field.ToString());
+                row[row.Count] = new Cell(Checked(field.ToString()));
                 field.Clear();
             }
             else if (c is '\r' or '\n')
@@ -239,7 +257,7 @@ internal static class WorkerImportParser
                     i++;
                 }
 
-                row[row.Count] = new Cell(field.ToString());
+                row[row.Count] = new Cell(Checked(field.ToString()));
                 field.Clear();
                 rows.Add(++line, row);
                 row = [];
@@ -252,7 +270,7 @@ internal static class WorkerImportParser
 
         if (field.Length > 0 || row.Count > 0)
         {
-            row[row.Count] = new Cell(field.ToString());
+            row[row.Count] = new Cell(Checked(field.ToString()));
             rows.Add(++line, row);
         }
 
@@ -298,8 +316,9 @@ internal static class WorkerImportParser
             var workbook = document.WorkbookPart ?? throw new InvalidDataException();
             var sheet = workbook.Workbook?.Sheets?.Elements<Sheet>().FirstOrDefault() ?? throw new InvalidDataException();
             var worksheet = (WorksheetPart)workbook.GetPartById(sheet.Id?.Value ?? throw new InvalidDataException());
+            // Trimmed once here, not per referencing cell.
             var shared = workbook.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>()
-                .Select(x => x.InnerText).ToList() ?? [];
+                .Select(x => x.InnerText.Trim()).ToList() ?? [];
             var rows = new Table();
             var previous = 0;
             // Streamed: reading stops at the first refusal (a far row, too many rows) without loading the sheet.
@@ -370,7 +389,7 @@ internal static class WorkerImportParser
     {
         if (cell.DataType?.Value == CellValues.InlineString)
         {
-            return new Cell(cell.InlineString?.InnerText ?? "");
+            return new Cell(Checked(cell.InlineString?.InnerText ?? ""));
         }
 
         var value = cell.CellValue?.Text ?? "";
@@ -378,7 +397,7 @@ internal static class WorkerImportParser
         {
             return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) && i >= 0
                                                                                                       && i < shared.Count
-                ? new Cell(shared[i])
+                ? new Cell(Checked(shared[i]))
                 : new Cell("");
         }
 
@@ -390,7 +409,7 @@ internal static class WorkerImportParser
         var isNumber = cell.DataType == null || cell.DataType.Value == CellValues.Number;
         return isNumber && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
             ? new Cell(number.ToString(CultureInfo.InvariantCulture), number)
-            : new Cell(value);
+            : new Cell(Checked(value));
     }
 
     /// <summary>"C7" → 2. A column past Excel's last (XFD, index 16,383) makes the file unreadable.</summary>
