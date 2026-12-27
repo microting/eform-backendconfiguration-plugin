@@ -8,8 +8,9 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 /// <summary>
-/// The old Ejendomme page's rules after Q-R7b and Q-R7c: Update refuses only a CHR/CVR this save changes into a pair
-/// another live property holds, and checks the licence only for a changed number; Create counts distinct numbers.
+/// The old Ejendomme page's rules after Q-R7b and Q-R7c (René: A, A): Update refuses any save whose CHR + CVR another
+/// live property holds, even a pair the property already shared, and checks the licence only for a number no live
+/// property uses yet; Create counts distinct numbers.
 /// Today's Create duplicate check (the same CHR and CVR, empty values alike) is unchanged. Unique numbers per test.
 /// </summary>
 [Parallelizable(ParallelScope.Fixtures)]
@@ -70,7 +71,7 @@ public class OldPropertyRulesTests : LederWorkerTestBase
             .Select(x => x.CVR).Distinct().ToListAsync()).Count;
 
     [Test]
-    public async Task Update_OfAPropertyThatAlreadySharesItsPair_Saves()
+    public async Task Update_OfAPropertyThatAlreadySharesItsPair_IsRefused()
     {
         var chr = Unique(6);
         var cvr = Unique(8);
@@ -78,7 +79,9 @@ public class OldPropertyRulesTests : LederWorkerTestBase
         var second = await CreateAsync(Unique(6), cvr);
         await SetPairAsync(second, chr, cvr);
 
-        Assert.That(await UpdateRefusalAsync(second, chr, cvr), Is.Null, "the pair does not change: no refusal");
+        Assert.That(await UpdateRefusalAsync(second, chr, cvr), Is.EqualTo("PropertyAlreadyExists"),
+            "no before/after comparison: a shared pair is refused even when unchanged");
+        Assert.That(await UpdateRefusalAsync(second, Unique(6), cvr), Is.Null, "moving to a free pair saves");
     }
 
     [Test]
@@ -94,15 +97,20 @@ public class OldPropertyRulesTests : LederWorkerTestBase
     }
 
     [Test]
-    public async Task Update_ChecksTheLicenceOnlyForAChangedNumber()
+    public async Task Update_ChecksTheLicenceOnlyForANumberNotInUse()
     {
         var chr = Unique(6);
         var cvr = Unique(8);
         var id = await CreateAsync(chr, cvr);
+        var otherCvr = Unique(8);
+        await CreateAsync(Unique(6), otherCvr);
         var cvrInUse = await CvrNumbersInUseAsync();
 
         Assert.That(await UpdateRefusalAsync(id, chr, cvr, maxCvr: 0), Is.Null,
             "an unchanged number over the limit keeps saving");
+        Assert.That(await UpdateRefusalAsync(id, chr, otherCvr, maxCvr: 0), Is.Null,
+            "a number another live property uses takes no new licence");
+        Assert.That(await UpdateRefusalAsync(id, chr, cvr), Is.Null, "back to its own number");
         Assert.That(await UpdateRefusalAsync(id, chr, Unique(8), maxCvr: cvrInUse - 1),
             Is.EqualTo("MaxCvrNumbersReached"));
         Assert.That(await UpdateRefusalAsync(id, chr, Unique(8), maxCvr: cvrInUse), Is.Null,

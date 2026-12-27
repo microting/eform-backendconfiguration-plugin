@@ -336,11 +336,10 @@ public static class BackendConfigurationPropertiesServiceHelper
                 return new OperationResult(false, "PropertyNotFound");
             }
 
-            // The new page (R7) has run PropertyValidator already. The old page (Q-R7b, Q-R7c): only a CHR or CVR this
-            // save changes is checked, so properties that already share a pair, or exceed a limit, keep saving.
-            var chrChanged = (property.CHR ?? "") != (updateModel.Chr ?? "");
-            var cvrChanged = (property.CVR ?? "") != (updateModel.Cvr ?? "");
-            if (options == null && (chrChanged || cvrChanged))
+            // The new page (R7) has run PropertyValidator already. The old page: a save is refused when another live
+            // property holds the same CHR + CVR (Q-R7b), and a CHR or CVR no live property uses yet must fit the
+            // licence limit (Q-R7c).
+            if (options == null)
             {
                 var others = backendConfigurationPnDbContext.Properties.Where(x =>
                     x.WorkflowState != Constants.WorkflowStates.Removed && x.Id != updateModel.Id);
@@ -349,13 +348,14 @@ public static class BackendConfigurationPropertiesServiceHelper
                     return new OperationResult(false, "PropertyAlreadyExists");
                 }
 
-                if (chrChanged && maxChrNumbers is { } maxChr && ExceedsLicence(
+                // This property's current number is in use, so keeping it never needs a new licence.
+                if (updateModel.Chr != property.CHR && maxChrNumbers is { } maxChr && ExceedsLicence(
                         await others.Select(x => x.CHR).ToListAsync().ConfigureAwait(false), updateModel.Chr, maxChr))
                 {
                     return new OperationResult(false, "MaxChrNumbersReached");
                 }
 
-                if (cvrChanged && maxCvrNumbers is { } maxCvr && ExceedsLicence(
+                if (updateModel.Cvr != property.CVR && maxCvrNumbers is { } maxCvr && ExceedsLicence(
                         await others.Select(x => x.CVR).ToListAsync().ConfigureAwait(false), updateModel.Cvr, maxCvr))
                 {
                     return new OperationResult(false, "MaxCvrNumbersReached");

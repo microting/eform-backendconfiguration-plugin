@@ -30,7 +30,6 @@ namespace BackendConfiguration.Pn.Controllers;
 using Infrastructure.Helpers;
 using Infrastructure.Models.Properties;
 using Microsoft.AspNetCore.Authorization;
-using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microsoft.AspNetCore.Mvc;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
@@ -58,7 +57,7 @@ public class PropertiesController : Controller
     }
 
     [HttpPost]
-    [Authorize(Policy = BackendConfigurationClaims.CreateProperties)]
+    [Authorize(Roles = EformRole.Admin)]
     public Task<OperationResult> Create([FromBody] PropertyCreateModel createModel)
     {
         return _backendConfigurationPropertiesService.Create(createModel);
