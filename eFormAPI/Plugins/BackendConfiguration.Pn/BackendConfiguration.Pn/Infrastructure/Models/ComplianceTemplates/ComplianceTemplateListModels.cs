@@ -69,4 +69,10 @@ public sealed class ComplianceTemplateCreateModel
 public sealed class ComplianceTemplateCopyModel
 {
     public int? FolderId { get; set; }
+
+    /// <summary>
+    /// "Kopiér som …": the copy's type. Null (today's callers) copies as the source's type. Another type than the
+    /// source's must be creatable: a scheduled control, or a Logbook while the logbook switch is on.
+    /// </summary>
+    public ControlTemplateType? TargetType { get; set; }
 }

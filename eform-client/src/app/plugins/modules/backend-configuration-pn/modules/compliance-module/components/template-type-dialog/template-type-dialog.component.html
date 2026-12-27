@@ -1,0 +1,26 @@
+<h3 mat-dialog-title id="complianceTypeDialogTitle">{{ titleKey | translate: {name: data.name ?? ''} }}</h3>
+<!-- The column is the inner div: a flex-column on mat-dialog-content collapses it (see start-dialog). -->
+<div mat-dialog-content>
+  <div class="d-flex flex-column gap-12">
+    <p class="helper-text m-0" id="complianceTypeDialogLead">{{ leadKey | translate }}</p>
+    @for (card of cards; track card.type) {
+      @let why = reason(card);
+      <button type="button" class="btn-quiet d-flex align-items-start gap-12" [id]="'complianceTypeCard-' + card.type"
+              style="text-align: left; white-space: normal; height: auto; padding: 12px; border: 1px solid currentColor; border-radius: 8px;"
+              [disabled]="!loaded || !!why" (click)="choose(card)">
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{ card.icon }}</mat-icon>
+        <span class="d-flex flex-column gap-4">
+          <b>{{ card.label | translate }}</b>
+          <span>{{ card.description | translate }}</span>
+          <span class="helper-text">{{ card.examples | translate }}</span>
+          @if (why) {
+            <span class="helper-text" [id]="'complianceTypeCardReason-' + card.type">{{ why.key | translate: why.params }}</span>
+          }
+        </span>
+      </button>
+    }
+  </div>
+</div>
+<div mat-dialog-actions class="d-flex justify-content-end gap-12">
+  <button type="button" class="btn-cancel" id="complianceTypeDialogCancel" (click)="cancel()">{{ 'Cancel' | translate }}</button>
+</div>

@@ -26,7 +26,7 @@
           <label [for]="idPrefix + 'Action-' + i">{{ 'Compliance module: then' | translate }}</label>
           <select [id]="idPrefix + 'Action-' + i" [disabled]="readOnly"
                   [ngModel]="rule.action" (ngModelChange)="onActionChange(rule, $event)">
-            @for (a of actions; track a.action) {
+            @for (a of actionsFor(rule); track a.action) {
               <option [ngValue]="a.action">{{ a.label | translate }}</option>
             }
           </select>

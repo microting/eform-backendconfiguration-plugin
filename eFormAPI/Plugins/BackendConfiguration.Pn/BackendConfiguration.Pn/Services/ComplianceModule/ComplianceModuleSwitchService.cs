@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceModule;
+using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
@@ -32,7 +33,11 @@ public class ComplianceModuleSwitchService(
     IEnumerable<IComplianceModuleActivationStep> activationSteps) : IComplianceModuleSwitchService
 {
     public async Task<OperationDataResult<ComplianceModuleStatusModel>> GetStatusAsync(CancellationToken ct = default) =>
-        new(true, new ComplianceModuleStatusModel { Enabled = await ComplianceModuleSwitch.IsEnabledAsync(dbContext, ct) });
+        new(true, new ComplianceModuleStatusModel
+        {
+            Enabled = await ComplianceModuleSwitch.IsEnabledAsync(dbContext, ct),
+            LogbooksEnabled = await LogbooksSwitch.IsEnabledAsync(dbContext, ct)
+        });
 
     public async Task<OperationResult> SetAsync(bool enabled, CancellationToken ct = default) =>
         enabled ? await TurnOnAsync(ct) : await TurnOffAsync(ct);

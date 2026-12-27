@@ -113,6 +113,8 @@ export interface ComplianceTemplateCreateModel {
 
 export interface ComplianceTemplateCopyModel {
   folderId: number | null;
+  /** "Kopiér som …": the copy's type; left out, the copy keeps the source's type. */
+  targetType?: ControlTemplateType;
 }
 
 // ---------------------------------------------------------------- editor
@@ -124,6 +126,8 @@ export interface ComplianceTemplateModel {
   folderId: number | null;
   isLocked: boolean;
   sourceVersion: number | null;
+  /** Read only, sent only while logbooks are on: the template is in use, so its type cannot change. */
+  typeLocked?: boolean;
   texts: ComplianceTextModel[];
   fields: ComplianceFieldModel[];
 }

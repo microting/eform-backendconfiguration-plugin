@@ -25,6 +25,8 @@ public static class ComplianceTemplateErrors
     public const string SopNotFound = "ComplianceSopNotFound";
     public const string SopStorageUnavailable = "ComplianceSopStorageUnavailable";
     public const string TemplateTypeNotCreatable = "ComplianceTemplateTypeNotCreatable";
+    public const string TemplateTypeLocked = "ComplianceTemplateTypeLocked";
+    public const string FieldsDoNotFit = "ComplianceTemplateFieldsDoNotFit";
     public const string TemplateLocked = "ComplianceTemplateLocked";
     public const string FolderLocked = "ComplianceFolderLocked";
     public const string FolderNotEmpty = "ComplianceFolderNotEmpty";

@@ -29,6 +29,7 @@ public sealed class ComplianceTemplateDraftService(
     {
         await UnlockedTemplateAsync(templateId, ct).ConfigureAwait(false);
         model.Id = templateId;
+        model.TypeLocked = null; // read only: worked out on every read, never stored
         var json = JsonSerializer.Serialize(model);
         var draft = await dbContext.ControlTemplateDrafts
             .FirstOrDefaultAsync(x => x.ControlTemplateId == templateId, ct).ConfigureAwait(false);

@@ -36,6 +36,8 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
                               on row.ControlTemplateId equals template.Id
                           where row.ControlSetId == rollout.ControlSetId && row.WorkflowState != Removed
                                 && template.WorkflowState != Removed
+                                // Only a scheduled control is ever rolled out (a set holds no other type).
+                                && template.Type == ControlTemplateType.ScheduledControl
                           orderby row.SortOrder, row.Id
                           select new
                           {

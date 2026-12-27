@@ -157,6 +157,12 @@
                       <mat-icon fontSet="material-symbols-outlined">content_copy</mat-icon>
                       <span>{{ 'Compliance module: Copy to own' | translate }}</span>
                     </button>
+                    @if (flags.logbooks()) {
+                      <button mat-menu-item [id]="'complianceTemplateCopyAs-' + i" (click)="copyAs(row)">
+                        <mat-icon fontSet="material-symbols-outlined">swap_horiz</mat-icon>
+                        <span>{{ 'Compliance logbook: Copy as …' | translate }}</span>
+                      </button>
+                    }
                     @if (!row.isLocked) {
                       <button mat-menu-item [id]="'complianceTemplateDelete-' + i" (click)="askDelete(row)">
                         <mat-icon color="warn" fontSet="material-symbols-outlined">delete</mat-icon>

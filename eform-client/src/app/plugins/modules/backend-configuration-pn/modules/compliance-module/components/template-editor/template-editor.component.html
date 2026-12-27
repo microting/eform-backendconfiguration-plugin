@@ -75,14 +75,16 @@
           <label for="complianceEditorName">{{ 'Name' | translate }}</label>
           <input type="text" id="complianceEditorName" maxlength="250" [disabled]="readOnly" [(ngModel)]="text.name">
         </div>
-        <div class="field">
-          <label for="complianceEditorType">{{ 'Type' | translate }}</label>
-          <select id="complianceEditorType" [disabled]="readOnly" [(ngModel)]="model.type">
-            @for (option of typeOptions; track option.type) {
-              <option [ngValue]="option.type" [disabled]="!typeSelectable(option.type)">{{ option.label | translate }}</option>
-            }
-          </select>
-        </div>
+        @if (!flags.logbooks()) {
+          <div class="field">
+            <label for="complianceEditorType">{{ 'Type' | translate }}</label>
+            <select id="complianceEditorType" [disabled]="readOnly" [(ngModel)]="model.type">
+              @for (option of typeOptions; track option.type) {
+                <option [ngValue]="option.type" [disabled]="!typeSelectable(option.type)">{{ option.label | translate }}</option>
+              }
+            </select>
+          </div>
+        }
         <div class="field">
           <label for="complianceEditorFolder">{{ 'Folder' | translate }}</label>
           <select id="complianceEditorFolder" [disabled]="readOnly" [(ngModel)]="model.folderId">
@@ -93,6 +95,35 @@
           </select>
         </div>
       </div>
+      @if (flags.logbooks()) {
+        <div class="d-flex flex-wrap align-items-center gap-12" id="complianceEditorTypeRow">
+          <span class="badge badge-neutral d-inline-flex align-items-center gap-4" id="complianceEditorTypeChip">
+            @if (typeCard; as card) {
+              <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{ card.icon }}</mat-icon>
+            }
+            {{ typeLabels[model.type] | translate }}
+          </span>
+          <span class="helper-text" id="complianceEditorTypeText">
+            @if (typeCard; as card) {
+              <span>{{ card.description | translate }}</span>
+            }
+            @if (isLogbook) {
+              <span> {{ logbookAppText | translate }}</span>
+            }
+          </span>
+          @if (typeChangeable) {
+            <button type="button" class="btn-quiet" id="complianceEditorChangeType" (click)="changeType()">
+              <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">swap_horiz</mat-icon>
+              {{ 'Compliance logbook: Change type' | translate }}
+            </button>
+          } @else if (model.typeLocked) {
+            <span class="helper-text d-inline-flex align-items-center gap-4" id="complianceEditorTypeLocked">
+              <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">lock</mat-icon>
+              {{ typeLockedText | translate }}
+            </span>
+          }
+        </div>
+      }
       <div class="field">
         <label for="complianceEditorDescription">{{ 'Description' | translate }}</label>
         <textarea id="complianceEditorDescription" rows="2" [disabled]="readOnly" [(ngModel)]="text.description"></textarea>
@@ -111,8 +142,10 @@
                 <span>{{ fieldLabel(field) || ('Compliance module: New field' | translate) }}</span>
               </button>
               <span class="helper-text">{{ fieldTypeLabel(field) | translate }}</span>
-              @let frequency = frequencyLabel(field);
-              <span class="helper-text">{{ frequency.key | translate: frequency.params }}</span>
+              @if (!isLogbook) {
+                @let frequency = frequencyLabel(field);
+                <span class="helper-text">{{ frequency.key | translate: frequency.params }}</span>
+              }
               @if (field.retired) {
                 <span class="badge badge-neutral">{{ 'Compliance module: retired' | translate }}</span>
               }
@@ -127,6 +160,7 @@
                 [templateId]="model.id"
                 [photoFieldAlways]="photoFieldAlways"
                 [workerTags]="workerTags"
+                [logbook]="isLogbook"
                 (remove)="removeField(i)"
                 (sopChange)="loadPreview()"
               ></app-compliance-field-editor>
