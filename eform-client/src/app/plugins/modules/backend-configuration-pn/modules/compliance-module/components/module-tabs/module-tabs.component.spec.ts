@@ -8,10 +8,10 @@ import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from './module-tab
 
 describe('ComplianceModuleTabsComponent', () => {
   let fixture: ComponentFixture<ComplianceModuleTabsComponent>;
-  let router: {navigate: ReturnType<typeof vi.fn>};
+  let router: {navigate: ReturnType<typeof vi.fn>; url: string};
 
   beforeEach(() => {
-    router = {navigate: vi.fn()};
+    router = {navigate: vi.fn(), url: '/plugins/backend-configuration-pn/compliance-module/program'};
     TestBed.configureTestingModule({
       imports: [ComplianceModuleTabsComponent, TranslateModule.forRoot()],
       providers: [{provide: Router, useValue: router}],
@@ -60,5 +60,52 @@ describe('ComplianceModuleTabsComponent', () => {
       [[`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 12}}],
       [[`${COMPLIANCE_MODULE_URL}/templates`]],
     ]);
+  });
+
+  describe('clicking the active tab', () => {
+    const tabLink = (tab: string) => fixture.nativeElement.querySelector(`#complianceModuleTab-${tab}`) as HTMLAnchorElement;
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('active', 'properties');
+      detectChanges(fixture);
+    });
+
+    it('goes from "Ejendomme › Opsætning" back to the "Ejendomme" overview', () => {
+      router.url = `${COMPLIANCE_MODULE_URL}/properties/setup`;
+      tabLink('properties').click();
+      expect(router.navigate.mock.calls).toEqual([[[`${COMPLIANCE_MODULE_URL}/properties`]]]);
+    });
+
+    it('goes from a property card back to the "Ejendomme" overview', () => {
+      router.url = `${COMPLIANCE_MODULE_URL}/properties/12?tab=areas#top`;
+      tabLink('properties').click();
+      expect(router.navigate.mock.calls).toEqual([[[`${COMPLIANCE_MODULE_URL}/properties`]]]);
+    });
+
+    it('does nothing on the tab\'s own page, whatever its query string, fragment or trailing slash', () => {
+      for (const url of [
+        `${COMPLIANCE_MODULE_URL}/properties`,
+        `${COMPLIANCE_MODULE_URL}/properties?page=2`,
+        `${COMPLIANCE_MODULE_URL}/properties#list`,
+        `${COMPLIANCE_MODULE_URL}/properties/`,
+      ]) {
+        router.url = url;
+        tabLink('properties').click();
+      }
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('treats a path that only starts with the tab\'s path as another page', () => {
+      fixture.componentRef.setInput('active', 'calendar');
+      detectChanges(fixture);
+      router.url = `${COMPLIANCE_MODULE_URL}/calendar/7`;
+      tabLink('calendar').click();
+      router.url = `${COMPLIANCE_MODULE_URL}/calendarx`;
+      tabLink('calendar').click();
+      expect(router.navigate.mock.calls).toEqual([
+        [[`${COMPLIANCE_MODULE_URL}/calendar`]],
+        [[`${COMPLIANCE_MODULE_URL}/calendar`]],
+      ]);
+    });
   });
 });
