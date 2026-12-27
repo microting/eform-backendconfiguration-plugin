@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceReport;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceReports;
+using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
@@ -27,7 +28,8 @@ internal sealed class ControlReportService(
     IControlReportRenderer renderer,
     IControlScopeReader scope,
     IEFormCoreService coreHelper,
-    IUserService userService) : IControlReportService
+    IUserService userService,
+    ILogbookReportService? logbookReports = null) : IControlReportService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string MimePdf = "application/pdf";
@@ -53,7 +55,12 @@ internal sealed class ControlReportService(
             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Id)
             .ToList();
-        var form = new ControlReportFormModel { Sets = sets };
+        var form = new ControlReportFormModel
+        {
+            Sets = sets, Logbooks = await LogbooksOnAsync(ct).ConfigureAwait(false)
+                ? await logbookReports!.OptionsAsync(ct).ConfigureAwait(false)
+                : null
+        };
         if (setId is not { } id)
         {
             return new OperationDataResult<ControlReportFormModel>(true, form);
@@ -80,6 +87,14 @@ internal sealed class ControlReportService(
         CancellationToken ct = default)
     {
         await RequireOnAsync(ct).ConfigureAwait(false);
+        // L5: with the logbook switch off the field is not read, so the render is a set's as before.
+        if (spec.LogbookTemplateId != null && await LogbooksOnAsync(ct).ConfigureAwait(false))
+        {
+            return await logbookReports!.RenderAsync(spec,
+                await userService.GetCurrentUserLanguage().ConfigureAwait(false),
+                ComplianceFutureTaskGuard.TodayInCopenhagen(UtcNow()), ct).ConfigureAwait(false);
+        }
+
         var propertyIds = await renderer.ResolvePropertiesAsync(spec, ct).ConfigureAwait(false);
         if (propertyIds.Count > MaxPropertiesPerRender)
         {
@@ -112,12 +127,12 @@ internal sealed class ControlReportService(
 
         var setName = await dbContext.ControlSets.AsNoTracking().Where(x => x.Id == spec.SetId)
             .Select(x => x.Name).FirstAsync(ct).ConfigureAwait(false);
-        return Ok(await ZipAsync(reports, ct).ConfigureAwait(false), ControlReportFileNames.ZipName(setName, ControlReportFileNames.PeriodText(spec.PeriodKind,
+        return Ok(await ZipAsync(reports.Select(x => (x.FileName, x.Pdf)).ToList(), ct).ConfigureAwait(false), ControlReportFileNames.ZipName(setName, ControlReportFileNames.PeriodText(spec.PeriodKind,
             from, to)), MimeZip);
     }
 
     /// <summary>One entry per report, named by <see cref="UniqueNames"/>; rewound and ready to answer.</summary>
-    private static async Task<MemoryStream> ZipAsync(IReadOnlyList<RenderedControlReport> reports,
+    internal static async Task<MemoryStream> ZipAsync(IReadOnlyList<(string FileName, byte[] Pdf)> reports,
         CancellationToken ct)
     {
         var zip = new MemoryStream();
@@ -247,6 +262,10 @@ internal sealed class ControlReportService(
 
         return (Nodes(0, 0), unfiled);
     }
+
+    /// <summary>Logbook reports are offered while the logbook switch is on and the service is registered (L5).</summary>
+    private async Task<bool> LogbooksOnAsync(CancellationToken ct) =>
+        logbookReports != null && await LogbooksSwitch.IsEnabledAsync(dbContext, ct).ConfigureAwait(false);
 
     private async Task RequireOnAsync(CancellationToken ct)
     {

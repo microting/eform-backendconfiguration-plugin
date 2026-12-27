@@ -146,4 +146,8 @@
   </div>
 </mat-card>
 
+@if (flags.logbooks() && form?.logbooks) {
+  <app-compliance-logbook-report-panel [logbooks]="form!.logbooks!"></app-compliance-logbook-report-panel>
+}
+
 <app-compliance-saved-reports-list></app-compliance-saved-reports-list>

@@ -16,9 +16,11 @@ import {
 import {OfficeRegistrationResultModel} from '../../models/compliance-office-registration.models';
 import {localDateString} from '../../models/compliance-rollouts.models';
 import {complianceErrorText, requireAnswer} from '../../services/compliance-errors';
+import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {complianceErrorMessage} from '../../services/compliance-templates.service';
 import {ComplianceOfficeRegistrationService} from '../../services/compliance-office-registration.service';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
+import {ComplianceLogbookStatusPanelComponent} from '../logbook-status-panel/logbook-status-panel.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {
   ComplianceOfficeRegistrationDialogComponent,
@@ -62,13 +64,14 @@ export function resolvePeriod(preset: StatusPeriodPreset, today: Date): {from: s
  * control's "Udført" opens its rounds in the side panel. A new period reloads the table and the open set and closes
  * the panel; while the chosen period is not valid the table is empty. A round's red chip in the panel opens "Udfør fra
  * kontoret"; after a registration the table, the open set and the panel are read again, and the panel shows the
- * follow-ups made and the server's warnings. "Opret opfølgninger igen" does the same (see `retryFollowUps`).
+ * follow-ups made and the server's warnings. "Opret opfølgninger igen" does the same (see `retryFollowUps`). While
+ * logbooks are on, the logbook packs sit below the sets (ComplianceLogbookStatusPanelComponent); off, it is never created.
  */
 @Component({
   selector: 'app-compliance-status-page',
   imports: [
-    FormsModule, MatCard, RouterLink, TranslatePipe, ComplianceModuleTabsComponent, ComplianceStatusSetTreeComponent,
-    ComplianceStatusRoundsPanelComponent,
+    FormsModule, MatCard, RouterLink, TranslatePipe, ComplianceLogbookStatusPanelComponent,
+    ComplianceModuleTabsComponent, ComplianceStatusSetTreeComponent, ComplianceStatusRoundsPanelComponent,
   ],
   templateUrl: './status-page.component.html',
 })
@@ -77,6 +80,7 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   private dialog = inject(MatDialog);
   // The office service is resolved on first use: only a retry needs it here (the dialog brings its own).
   private injector = inject(Injector);
+  readonly flags = inject(ComplianceFeatureFlagsStore);
 
   readonly adhocUrl = ADHOC_TASKS_URL;
 

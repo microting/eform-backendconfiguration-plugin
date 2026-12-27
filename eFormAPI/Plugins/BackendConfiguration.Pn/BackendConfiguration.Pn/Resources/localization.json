@@ -19251,6 +19251,37 @@
     }
   },
   {
+    "Key": "ControlReportPropertyNotInLogbook",
+    "LocalizedValue": {
+      "da": "Ejendommen har ingen placering eller registreringer i logbogen",
+      "de": "Die Liegenschaft hat keine Platzierung oder Einträge des Logbuchs",
+      "en-US": "The property has no entries or placement of the logbook",
+      "uk-UA": "Об'єкт не має розміщення або записів журналу",
+      "pl-PL": "The property has no entries or placement of the logbook",
+      "no-NO": "The property has no entries or placement of the logbook",
+      "sv-SE": "The property has no entries or placement of the logbook",
+      "es-ES": "The property has no entries or placement of the logbook",
+      "fr-FR": "The property has no entries or placement of the logbook",
+      "it-IT": "The property has no entries or placement of the logbook",
+      "nl-NL": "The property has no entries or placement of the logbook",
+      "pt-BR": "The property has no entries or placement of the logbook",
+      "pt-PT": "The property has no entries or placement of the logbook",
+      "fi-FI": "The property has no entries or placement of the logbook",
+      "et-ET": "The property has no entries or placement of the logbook",
+      "lv-LV": "The property has no entries or placement of the logbook",
+      "lt-LT": "The property has no entries or placement of the logbook",
+      "ro-RO": "The property has no entries or placement of the logbook",
+      "hr-HR": "The property has no entries or placement of the logbook",
+      "sl-SL": "The property has no entries or placement of the logbook",
+      "cs-CZ": "The property has no entries or placement of the logbook",
+      "sk-SK": "The property has no entries or placement of the logbook",
+      "hu-HU": "The property has no entries or placement of the logbook",
+      "bg-BG": "The property has no entries or placement of the logbook",
+      "el-GR": "The property has no entries or placement of the logbook",
+      "is-IS": "The property has no entries or placement of the logbook"
+    }
+  },
+  {
     "Key": "ComplianceLogbookPropertyUnknown",
     "LocalizedValue": {
       "da": "En eller flere ejendomme findes ikke.",

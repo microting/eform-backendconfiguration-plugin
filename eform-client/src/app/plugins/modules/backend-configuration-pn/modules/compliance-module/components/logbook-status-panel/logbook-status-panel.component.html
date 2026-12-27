@@ -1,0 +1,133 @@
+<div id="complianceLogbookStatus" class="mt-3">
+  @if (error) {
+    <div class="alert alert--error mb-3" role="alert" id="complianceLogbookStatusError">{{ error | translate }}</div>
+  }
+  <table class="table status-table" id="complianceLogbookStatusTable">
+    <thead>
+      <tr>
+        <th>{{ 'Compliance logbook: Logbooks' | translate }}</th>
+        <th>{{ 'Compliance module: Properties' | translate }}</th>
+        <th>{{ 'Compliance logbook: Registrations' | translate }}</th>
+        <th>{{ 'Compliance logbook: With a deviation' | translate }}</th>
+        <th>{{ 'Compliance module: Open follow-ups' | translate }}</th>
+      </tr>
+    </thead>
+    @for (logbook of logbooks; track logbook.templateId) {
+      <tbody [attr.data-logbook-id]="logbook.templateId">
+        <tr data-level="logbook" data-depth="0">
+          <td>
+            <button type="button" class="status-plain-button status-name"
+                    [id]="'complianceLogbookStatusToggle-' + logbook.templateId"
+                    [attr.aria-expanded]="openTemplateId === logbook.templateId" (click)="toggle(logbook)">
+              <b>{{ 'Compliance logbook: Logbook · {{name}} · filled in when needed' | translate: {name: logbook.name} }}</b>
+            </button>
+          </td>
+          <td>{{ logbook.propertyCount }}</td>
+          <td [id]="'complianceLogbookStatusEntries-' + logbook.templateId">{{ logbook.entryCount }}</td>
+          <td>
+            @if (logbook.deviationCount > 0) {
+              <span class="badge badge-error">{{ logbook.deviationCount }}</span>
+            } @else {
+              –
+            }
+          </td>
+          <td>{{ logbook.openFollowUps > 0 ? logbook.openFollowUps : '–' }}</td>
+        </tr>
+        @if (openTemplateId === logbook.templateId && entries) {
+          <tr data-level="entries" data-depth="1">
+            <td colspan="5">
+              @if (entries.length) {
+                <table class="table" [id]="'complianceLogbookStatusRows-' + logbook.templateId">
+                  <thead>
+                    <tr>
+                      <th>{{ 'Compliance logbook: No.' | translate }}</th>
+                      <th>{{ 'Compliance logbook: Date and time' | translate }}</th>
+                      <th>{{ 'Compliance logbook: Property' | translate }}</th>
+                      <th>{{ 'Compliance logbook: Created by' | translate }}</th>
+                      <th>{{ 'Compliance logbook: Follow-up' | translate }}</th>
+                      <th>{{ 'Compliance module: Status' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (entry of entries; track entry.entryId) {
+                      <tr class="complianceLogbookEntry" [attr.data-entry-id]="entry.entryId">
+                        <td>
+                          <button type="button" class="status-plain-button"
+                                  [id]="'complianceLogbookEntryToggle-' + entry.entryId"
+                                  [attr.aria-expanded]="openEntries.has(entry.entryId)"
+                                  (click)="toggleEntry(entry.entryId)">{{ entry.entryId }}</button>
+                        </td>
+                        <td>{{ entryTime(entry.submittedAt) }}</td>
+                        <td>{{ entry.propertyName }}</td>
+                        <td>{{ entry.workerInitials ?? '' }}</td>
+                        <td>
+                          @for (taskId of entry.followUpTaskIds; track taskId) {
+                            <a [routerLink]="adhocUrl" [queryParams]="{task: taskId}"
+                               [id]="'complianceLogbookEntryAdhoc-' + entry.entryId + '-' + taskId">#{{ taskId }}</a>
+                            @if (!isOpenFollowUp(entry, taskId)) {
+                              <span class="helper-text"> ✔</span>
+                            }
+                          } @empty {
+                            –
+                          }
+                        </td>
+                        <td>
+                          @if (entry.status === 'followUpOpen') {
+                            <span class="badge badge-error" [id]="'complianceLogbookEntryStatus-' + entry.entryId">
+                              {{ 'Compliance logbook: Follow-up open' | translate }}</span>
+                          } @else {
+                            <span class="badge badge-success" [id]="'complianceLogbookEntryStatus-' + entry.entryId">
+                              {{ 'Compliance logbook: Registered' | translate }}</span>
+                          }
+                        </td>
+                      </tr>
+                      @if (openEntries.has(entry.entryId)) {
+                        <tr [id]="'complianceLogbookEntryAnswers-' + entry.entryId">
+                          <td colspan="6">
+                            <div class="d-flex flex-column gap-4">
+                              @for (answer of entry.answers; track answer.fieldId) {
+                                <div class="d-flex gap-12 complianceLogbookAnswer" [attr.data-field-id]="answer.fieldId">
+                                  <span class="helper-text">{{ answer.label }}</span>
+                                  <span class="body-text">{{ answer.value }}
+                                    @if (answer.deviation) {
+                                      <span class="badge badge-error">(!)</span>
+                                    }
+                                  </span>
+                                </div>
+                              } @empty {
+                                <span class="helper-text">{{ 'Compliance logbook: No answers' | translate }}</span>
+                              }
+                              @if (entry.comment) {
+                                <div class="d-flex gap-12">
+                                  <span class="helper-text">{{ 'Compliance logbook: Comment' | translate }}</span>
+                                  <span class="body-text">{{ entry.comment }}</span>
+                                </div>
+                              }
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                <span class="helper-text" [id]="'complianceLogbookStatusNoRows-' + logbook.templateId">
+                  {{ 'Compliance logbook: No registrations in the period' | translate }}</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    } @empty {
+      @if (loaded) {
+        <tbody>
+          <tr>
+            <td colspan="5" class="helper-text" id="complianceLogbookStatusEmpty">
+              {{ 'Compliance logbook: No logbooks yet. Create one in Templates.' | translate }}
+            </td>
+          </tr>
+        </tbody>
+      }
+    }
+  </table>
+</div>

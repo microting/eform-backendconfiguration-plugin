@@ -13,11 +13,12 @@ internal static class ControlReportFileNames
     private static string Who(string propertyName, string? chr) =>
         string.IsNullOrWhiteSpace(chr) ? Part(propertyName) : $"{ControlReportTexts.Chr} {Part(chr)}";
 
-    internal static string PdfName(string setName, string propertyName, string? chr, string periodText) =>
-        $"{ControlReportTexts.Report} {Part(setName)} – {Who(propertyName, chr)} – {Part(periodText)}.pdf";
+    internal static string PdfName(string setName, string propertyName, string? chr, string periodText,
+        string prefix = ControlReportTexts.Report) =>
+        $"{prefix} {Part(setName)} – {Who(propertyName, chr)} – {Part(periodText)}.pdf";
 
-    internal static string ZipName(string setName, string periodText) =>
-        $"{ControlReportTexts.Reports} {Part(setName)} – {Part(periodText)}.zip";
+    internal static string ZipName(string setName, string periodText, string prefix = ControlReportTexts.Reports) =>
+        $"{prefix} {Part(setName)} – {Part(periodText)}.zip";
 
     /// <summary>The archive name, with no extension (the archive adds its own).</summary>
     internal static string ArchiveName(string setName, string propertyName, string? chr, int year) =>

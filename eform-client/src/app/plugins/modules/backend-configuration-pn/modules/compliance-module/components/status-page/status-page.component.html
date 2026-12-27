@@ -59,6 +59,9 @@
         }
       }
     </table>
+    @if (flags.logbooks() && validPeriod) {
+      <app-compliance-logbook-status-panel [from]="from" [to]="to"></app-compliance-logbook-status-panel>
+    }
   </div>
   @if (rounds) {
     <mat-card class="status-panel-card p-3">
