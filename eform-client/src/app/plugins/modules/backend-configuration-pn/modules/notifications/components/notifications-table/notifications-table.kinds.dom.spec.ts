@@ -142,7 +142,7 @@ describe('NotificationsTableComponent (rows of every kind)', () => {
 
     const timeline = Array.from($(`#notificationTimeline-${key}`)!.querySelectorAll('.nt-tl li'));
     expect(timeline.map((li) => li.querySelector('.nt-what')?.textContent?.trim().split(/\s+/)[0])).toEqual([
-      'Sent', '{{device}}:', '{{count}}']);
+      'Sent', '{{device}}:', '1']);
     expect(timeline.map((li) => li.className)).toEqual(['', 'nt-tl-warn', 'nt-tl-err']);
     expect($(`#notificationTimeline-${key}`)!.textContent).not.toContain('Task starts');
     expect(el().textContent).not.toMatch(/deliver/i);
