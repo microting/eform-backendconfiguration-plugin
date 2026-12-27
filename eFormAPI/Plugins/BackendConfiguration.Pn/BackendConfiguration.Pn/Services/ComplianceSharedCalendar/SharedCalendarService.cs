@@ -281,16 +281,19 @@ public sealed class SharedCalendarService(
     /// <summary>
     /// The live link of a code (spec section 5, step 5), one query on the unique index: not withdrawn, not removed,
     /// <c>ExpiresAt</c> null or on/after <paramref name="today"/> (the end date is the last working day), and its
-    /// property live. Anything else is null.
+    /// property live. Anything else is null. The column compares case-insensitively, so the row is matched again
+    /// with an ordinal compare: a code in another case is as unknown as any other code. The unique index cannot hold
+    /// two codes that differ only in case, so the query returns at most one row.
     /// </summary>
     public async Task<SharedCalendarLink?> FindLiveLinkAsync(string code, DateOnly today, CancellationToken ct)
     {
         var day = ToUtcDay(today);
-        return await dbContext.SharedCalendarLinks.AsNoTracking()
+        var link = await dbContext.SharedCalendarLinks.AsNoTracking()
             .Where(x => x.Code == code && x.RevokedAt == null && x.WorkflowState != Removed
                         && (x.ExpiresAt == null || x.ExpiresAt >= day)
                         && dbContext.Properties.Any(p => p.Id == x.PropertyId && p.WorkflowState != Removed))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return link != null && string.Equals(link.Code, code, StringComparison.Ordinal) ? link : null;
     }
 
     /// <summary>
