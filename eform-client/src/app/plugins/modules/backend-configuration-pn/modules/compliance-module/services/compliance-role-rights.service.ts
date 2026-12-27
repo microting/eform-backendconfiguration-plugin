@@ -1,8 +1,8 @@
 import {Injectable, inject} from '@angular/core';
 import {Observable} from 'rxjs';
-import {OperationDataResult, OperationResult} from 'src/app/common/models';
+import {OperationDataResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
-import {RoleRightsPreviewModel} from '../models/compliance-role-rights.models';
+import {RoleRightsPreviewModel, RoleStandardsSyncResult} from '../models/compliance-role-rights.models';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 
 /** Routes of ComplianceRoleRightsController.cs. */
@@ -20,7 +20,8 @@ export class ComplianceRoleRightsService {
     return this.apiBaseService.get(ComplianceRoleRightsMethods.Preview);
   }
 
-  set(enabled: boolean): Observable<OperationResult> {
+  /** On also applies the role standards' gains (R17b) and answers what was written and refused. */
+  set(enabled: boolean): Observable<OperationDataResult<RoleStandardsSyncResult>> {
     return this.apiBaseService.put(ComplianceRoleRightsMethods.RoleRights, {enabled});
   }
 }

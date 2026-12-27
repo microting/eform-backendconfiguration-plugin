@@ -18,12 +18,15 @@ import {
   WorkerSaveModel,
   WorkerSaveResultModel,
 } from '../models/compliance-workers.models';
+import {RoleChangePreviewModel} from '../models/compliance-role-rights.models';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 
 /** Routes of ComplianceWorkersController.cs. */
 export const ComplianceWorkersMethods = {
   Workers: `${COMPLIANCE_API_ROOT}/workers`,
   WorkerRoles: `${COMPLIANCE_API_ROOT}/worker-roles`,
+  /** ComplianceRoleRightsController.cs (R17b). */
+  RoleChange: `${COMPLIANCE_API_ROOT}/role-rights/role-change`,
 };
 
 /**
@@ -52,6 +55,15 @@ export class ComplianceWorkersService {
 
   roles(): Observable<OperationDataResult<WorkerRoleModel[]>> {
     return this.apiBaseService.get(ComplianceWorkersMethods.WorkerRoles);
+  }
+
+  /** R17b: what saving the role on the worker would change in its functions; empty while the switch is off. */
+  roleChange(siteId: number, roleId: number | null): Observable<OperationDataResult<RoleChangePreviewModel>> {
+    const params: Record<string, number> = {siteId};
+    if (roleId != null) {
+      params.roleId = roleId;
+    }
+    return this.apiBaseService.get(ComplianceWorkersMethods.RoleChange, params);
   }
 
   /** "Opret medarbejder". */

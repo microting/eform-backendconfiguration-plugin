@@ -137,6 +137,11 @@
                              [disabled]="locked"
                              [attr.aria-label]="column.label + ' · ' + fullName(row)"
                              (change)="tick.checked = value(row, column); onCellToggle(row, column)">
+                      @if (followsStandard(row, column)) {
+                        <span class="helper-text worker-function-standard" style="margin-left: 4px; white-space: nowrap">
+                          · {{ 'Compliance role rights: standard' | translate }}
+                        </span>
+                      }
                     </td>
                   }
                 }

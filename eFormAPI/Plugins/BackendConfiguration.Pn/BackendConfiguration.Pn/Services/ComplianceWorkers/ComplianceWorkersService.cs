@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BackendConfigurationAssignmentWorkerService;
 using BackendConfigurationLocalizationService;
+using ComplianceRoleRights;
 using ComplianceTemplates;
 using Infrastructure.Models;
 using Infrastructure.Models.AssignmentWorker;
@@ -23,14 +24,17 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 /// "Compliance (ny)" › "Medarbejdere" (R9). Every save goes through the same shared calls the old page uses
 /// (CreateDeviceUser / UpdateDeviceUser, then the property assignment), and only then writes the worker's
 /// <see cref="WorkerProfile"/>: so the SDK worker, the time-planning site and the start-up sync see exactly what an old
-/// page save would write. A legacy worker gets a profile (and initials) on its first save in this view.
+/// page save would write. A legacy worker gets a profile (and initials) on its first save in this view. While the
+/// Rolle-rettigheder switch is on, a save that changes the role runs the role standards sync for the worker (R17b);
+/// without <paramref name="standards"/> (older tests) it does not.
 /// </summary>
 public sealed class ComplianceWorkersService(
     IBackendConfigurationAssignmentWorkerService workers,
     BackendConfigurationPnDbContext db,
     IEFormCoreService coreHelper,
     IUserService userService,
-    IBackendConfigurationLocalizationService localization)
+    IBackendConfigurationLocalizationService localization,
+    ComplianceRoleStandardsSync? standards = null)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string Created = Constants.WorkflowStates.Created;
@@ -143,9 +147,12 @@ public sealed class ComplianceWorkersService(
             return new OperationDataResult<WorkerSaveResultModel>(false, assigned.Message);
         }
 
+        var roleSave = standards == null ? null : await standards.BeforeRoleSaveAsync(null, ct).ConfigureAwait(false);
         var profile = await SaveProfileAsync(siteId, model.FirstName, model.LastName,
             p => ApplySaveFields(p, model), ct).ConfigureAwait(false);
-        return Saved(siteId, profile, model, hireDateMissing: false);
+        // Opret is not under R10's worker lock: the sync takes it.
+        return await WithRoleStandardsAsync(Saved(siteId, profile, model, hireDateMissing: false), roleSave, siteId,
+            holdsLock: false, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -195,9 +202,26 @@ public sealed class ComplianceWorkersService(
             return new OperationDataResult<WorkerSaveResultModel>(false, assigned.Message);
         }
 
+        var roleSave = standards == null ? null : await standards.BeforeRoleSaveAsync(siteId, ct).ConfigureAwait(false);
         var profile = await SaveProfileAsync(siteId, current.UserFirstName, current.UserLastName,
             p => ApplySaveFields(p, model), ct).ConfigureAwait(false);
-        return Saved(siteId, profile, model, hireDateMissing: model.HireDate == null);
+        // Redigér runs under R10's worker lock (ComplianceWorkerCoverageService.UpdateAsync).
+        return await WithRoleStandardsAsync(Saved(siteId, profile, model, hireDateMissing: model.HireDate == null),
+            roleSave, siteId, holdsLock: true, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>R17b: after a saved role, the standards sync's notes join the save's warnings.</summary>
+    private async Task<OperationDataResult<WorkerSaveResultModel>> WithRoleStandardsAsync(
+        OperationDataResult<WorkerSaveResultModel> saved, ComplianceRoleStandardsSync.RoleSave? roleSave,
+        int siteId, bool holdsLock, CancellationToken ct)
+    {
+        if (roleSave != null && standards != null)
+        {
+            saved.Model.Warnings.AddRange(await standards.AfterRoleSaveAsync(roleSave, siteId, holdsLock, ct)
+                .ConfigureAwait(false));
+        }
+
+        return saved;
     }
 
     /// <summary>

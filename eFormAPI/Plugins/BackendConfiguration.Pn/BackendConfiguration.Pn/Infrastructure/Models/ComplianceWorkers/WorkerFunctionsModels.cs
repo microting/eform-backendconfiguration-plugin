@@ -38,6 +38,18 @@ public sealed class WorkerFunctionsRow
     public bool TimeRegistration { get; set; }
 
     public WorkerFunctionLocks Locks { get; set; } = new();
+
+    /// <summary>
+    /// R17b, only while the switch is on and the worker has a role with a standard: the writable functions the role
+    /// gives by default. Null otherwise (nothing extra is shown).
+    /// </summary>
+    public List<string>? RoleStandard { get; set; }
+
+    /// <summary>
+    /// R17b: the writable functions that do not follow the standard (an own choice, or a flag changed elsewhere that
+    /// the next sync stores as one). The others show "· standard".
+    /// </summary>
+    public List<string> OwnChoice { get; set; } = [];
 }
 
 /// <summary>Per writable cell: why it cannot be changed now (localised), or null.</summary>

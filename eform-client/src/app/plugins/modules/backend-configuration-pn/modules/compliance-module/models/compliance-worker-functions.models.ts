@@ -32,6 +32,10 @@ export interface WorkerFunctionsRow {
   timeRegistration: boolean;
   /** Why a writable cell cannot be changed now (localised), or null. */
   locks: Partial<Record<WritableWorkerFunction, string | null>>;
+  /** R17b: the role's standard functions, only while the switch is on and the role has one; else absent or null. */
+  roleStandard?: WritableWorkerFunction[] | null;
+  /** R17b: the functions that do not follow the standard (own choices); the others show "· standard". */
+  ownChoice?: WritableWorkerFunction[];
 }
 
 /** One changed cell: the draft entry and the PUT's change are the same shape. */
@@ -89,4 +93,15 @@ export function matchesWorkerSearch(row: WorkerFunctionsRow, search: string): bo
   const needle = search.trim().toLocaleLowerCase('da');
   return !needle || [workerFullName(row), row.initials ?? '', row.employeeNo]
     .some(value => value.toLocaleLowerCase('da').includes(needle));
+}
+
+/**
+ * R17b "· standard": the cell follows the role's standard. Unchanged, it does unless it is an own choice; in the draft,
+ * it does when the draft value is the standard's (approving deletes the own choice).
+ */
+export function followsRoleStandard(row: WorkerFunctionsRow, fn: WritableWorkerFunction, value: boolean): boolean {
+  if (!row.roleStandard) {
+    return false;
+  }
+  return value === row[fn] ? !(row.ownChoice ?? []).includes(fn) : value === row.roleStandard.includes(fn);
 }

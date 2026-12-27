@@ -3,7 +3,7 @@ import {FormsModule} from '@angular/forms';
 import {MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle} from '@angular/material/dialog';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
-import {finalize, from, switchMap} from 'rxjs';
+import {Subscription, catchError, finalize, from, of, switchMap} from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
 import {
   DEFAULT_ROLE_KEY,
@@ -19,6 +19,10 @@ import {
   isReferencePeriod,
   workerFullName,
 } from '../../../models/compliance-workers.models';
+import {
+  RoleChangePreviewModel,
+  roleStandardFunctionLabel,
+} from '../../../models/compliance-role-rights.models';
 import {complianceErrorText, requireSuccess} from '../../../services/compliance-errors';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {squareJpeg} from '../worker-photo/worker-photo-image';
@@ -93,6 +97,9 @@ export class ComplianceWorkerDialogComponent {
 
   saving = false;
   error: string | null = null;
+  /** R17b, Redigér: what saving the chosen role changes in the worker's functions; null until asked. */
+  roleChange: RoleChangePreviewModel | null = null;
+  private roleChangeRequest?: Subscription;
   /** R10: the gaps the server answered with; the takeover step is shown while set. */
   coverage: WorkerCoverageModel | null = null;
   /** R10: the choices of the takeover step, kept across "Tilbage" and a second coverage refusal. */
@@ -133,6 +140,32 @@ export class ComplianceWorkerDialogComponent {
       propertyIds: this.data.properties.map(p => p.id).filter(id => this.propertyIds.has(id)),
       tagIds: this.data.tags.map(t => t.id).filter(id => this.tagIds.has(id)),
     };
+  }
+
+  /** "+ Arkiv, − Kemi": the functions the role change moves to the new role's standard. */
+  get roleChangeText(): string {
+    return (this.roleChange?.changes ?? [])
+      .map(x => `${x.value ? '+' : '−'} ${roleStandardFunctionLabel(x.fn)}`).join(', ');
+  }
+
+  readonly functionLabel = roleStandardFunctionLabel;
+
+  /** R17b, Redigér: asks what the new role would change (nothing while the switch is off). */
+  onRoleChange(): void {
+    this.roleChange = null;
+    this.roleChangeRequest?.unsubscribe();
+    if (!this.row) {
+      return;
+    }
+    const roleId = this.roleId;
+    this.roleChangeRequest = this.service.roleChange(this.row.siteId, roleId).pipe(
+      requireSuccess(),
+      catchError(() => of(null)),
+    ).subscribe(result => {
+      if (roleId === this.roleId) {
+        this.roleChange = result?.model ?? null;
+      }
+    });
   }
 
   toggle(set: Set<number>, id: number): void {
