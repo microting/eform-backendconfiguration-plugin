@@ -1,6 +1,7 @@
 <!--
   The number columns of every row: Ejendomme, Kontrolpunkter, Udført (bar and n/N; a button that opens a control's
-  rounds), Udført %, Ikke udført, Åbne opf. `properties` and `points` are left empty where the row has none.
+  rounds), Udført %, Ikke udført, Udført fra kontoret, Åbne opf. `properties` and `points` are left empty where the
+  row has none. The last column (the set row's chevron) is each row's own.
 -->
 <ng-template #numberCells let-n let-properties="properties" let-points="points" let-control="control">
   <td>{{ properties ?? '' }}</td>
@@ -29,7 +30,20 @@
       –
     }
   </td>
-  <td>{{ n.openFollowUps > 0 ? n.openFollowUps : '–' }}</td>
+  <td>
+    @if (n.officeDone > 0) {
+      <span class="badge badge-success status-office-done">{{ n.officeDone }}</span>
+    } @else {
+      –
+    }
+  </td>
+  <td>
+    @if (n.openFollowUps > 0) {
+      <span class="badge badge-warning status-open-follow-ups"><mat-icon inline>pending</mat-icon> {{ n.openFollowUps }}</span>
+    } @else {
+      –
+    }
+  </td>
 </ng-template>
 
 <ng-template #doneContent let-n>
@@ -48,6 +62,7 @@
       [attr.data-tone]="tone(control.numbers.percent)">
     <td><span class="status-name">{{ control.name }}</span></td>
     <ng-container *ngTemplateOutlet="numberCells; context: {$implicit: control.numbers, control: control}"></ng-container>
+    <td></td>
   </tr>
 </ng-template>
 
@@ -55,14 +70,20 @@
   <td>
     <button type="button" class="status-plain-button status-name" [id]="'complianceStatusToggle-' + row.setId"
             [attr.aria-expanded]="open" (click)="toggle.emit()">
-      <b>{{ row.name }}</b>
       @if (row.isLocked) {
-        <mat-icon inline class="status-lock ml-2">lock</mat-icon>
+        <mat-icon inline class="status-lock mr-2">lock</mat-icon>
       }
+      <b>{{ row.name }}</b>
     </button>
   </td>
   <ng-container *ngTemplateOutlet="numberCells;
     context: {$implicit: row.numbers, properties: row.propertyCount, points: row.numbers.controlPoints}"></ng-container>
+  <td>
+    <button type="button" class="status-plain-button" [id]="'complianceStatusDrill-' + row.setId"
+            [attr.aria-expanded]="open" [attr.aria-label]="row.name" (click)="toggle.emit()">
+      <mat-icon class="text-primary">{{ open ? 'expand_more' : 'chevron_right' }}</mat-icon>
+    </button>
+  </td>
 </tr>
 
 @if (open && tree) {
@@ -78,6 +99,7 @@
       </td>
       <ng-container *ngTemplateOutlet="numberCells;
         context: {$implicit: property.numbers, points: property.numbers.controlPoints}"></ng-container>
+      <td></td>
     </tr>
     @if (isOpen(propertyKey(property))) {
       @for (group of property.groups; track group.folderId) {
@@ -96,6 +118,7 @@
           </td>
           <ng-container *ngTemplateOutlet="numberCells;
             context: {$implicit: group.numbers, points: group.numbers.controlPoints}"></ng-container>
+          <td></td>
         </tr>
         @if (isOpen(groupKey(property, group))) {
           @for (control of group.controls; track control.linkId) {
@@ -110,7 +133,7 @@
                     {{ 'Compliance module: Not on the property' | translate }}
                   </span>
                 </td>
-                <td colspan="6"></td>
+                <td colspan="8"></td>
               </tr>
             } @else {
               <tr data-level="area" data-depth="3" [attr.data-location-id]="area.propertyLocationId"
@@ -118,6 +141,7 @@
                 <td><span class="status-name">{{ area.name }}</span></td>
                 <ng-container *ngTemplateOutlet="numberCells;
                   context: {$implicit: area.numbers, points: area.numbers.controlPoints}"></ng-container>
+                <td></td>
               </tr>
               @for (control of area.controls; track control.linkId) {
                 <ng-container *ngTemplateOutlet="controlRow; context: {$implicit: control, depth: 4}"></ng-container>

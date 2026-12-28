@@ -320,9 +320,19 @@ internal sealed class ComplianceStatusService(
         var rounds = ControlScopeReader.Counted(await reports.ReadControlRoundsAsync(controls.SelectMany(x => x.PlanningIds).ToHashSet(),
             controls.Select(x => x.PropertyId).Distinct().ToList(), from, to, today, ct).ConfigureAwait(false));
 
+        // "Udført fra kontoret": the done rounds whose case has a live office registration.
+        var doneCaseIds = rounds.Where(x => x.Done && x.MicrotingSdkCaseId > 0).Select(x => x.MicrotingSdkCaseId)
+            .Distinct().ToList();
+        HashSet<int> officeCaseIds = doneCaseIds.Count == 0
+            ? []
+            : (await dbContext.ControlOfficeRegistrations.AsNoTracking()
+                .Where(x => doneCaseIds.Contains(x.MicrotingSdkCaseId) && x.WorkflowState != Removed)
+                .Select(x => x.MicrotingSdkCaseId)
+                .ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+
         var shownProperties = propertyIds.ToDictionary(x => x, x => properties[x]);
         return (new StatusInput(sets, controls, rounds, openFollowUps, missing, shownProperties, folderNames, placeNames,
-            today), propertyCounts);
+            today, officeCaseIds), propertyCounts);
     }
 
     // ------------------------------------------------------------------ small rules

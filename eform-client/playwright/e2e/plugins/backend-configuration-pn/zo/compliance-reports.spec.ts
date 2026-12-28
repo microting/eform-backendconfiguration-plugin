@@ -19,6 +19,7 @@ import {
   ARCHIVE_FILES_URL,
   REPORTS_TEXT,
   RENDER_TIMEOUT,
+  REPORT_PDF_DIR,
   SAVED_API,
   SavedReport,
   createArchiveFolder,
@@ -339,5 +340,34 @@ test.describe('The Rapporter tab, switched on', () => {
         await expect(panel.locator('#archivePanelPath')).toContainText(folderName, { timeout: UI_TIMEOUT });
         expect(new URL(page.url()).origin, 'still inside the app').toBe(BASE_URL);
       });
+    });
+
+  test('P5: Rapporter opens on the list, Miljøtilsyn first with its properties (one report per CHR); its row opens the builder',
+    async ({ page }) => {
+      // Share a few seconds; largest wait SLOW_API_TIMEOUT for the set's form (+1 min): the PDF budget covers it.
+      test.setTimeout(BUDGET.PDF);
+      const { form } = await openReportsPage(page);
+      await page.locator('#complianceReportsBack').click({ timeout: UI_TIMEOUT });
+      const list = page.locator('#complianceReportsList');
+      await expect(list, '"Alle kontroller" goes back to the list').toBeVisible({ timeout: UI_TIMEOUT });
+      const count = (form.sets[0] as any).propertyCount;
+      expect(count, 'Miljøtilsyn is rolled out to this spec\'s two properties at least').toBeGreaterThanOrEqual(2);
+      const first = list.locator('tr.complianceReportsRow').nth(0);
+      await expect(first.locator('td'), 'Kontroller, Ejendomme, Rapporter, Periode, the chevron').toHaveText([
+        `lock${MILJOETILSYN}`,
+        String(count),
+        new RegExp(`^${count}\\s*\\(én pr\\. CHR\\)$`),
+        /^År til dato \(1\. jan\. \d{4} – \d{1,2}\. \S+ \d{4}\)$/,
+        'chevron_right',
+      ], { timeout: UI_TIMEOUT });
+      await expect(list.locator('tr.complianceReportsRow[data-set-id]'), 'one row per set').toHaveCount(form.sets.length,
+        { timeout: UI_TIMEOUT });
+      await page.screenshot({ path: `${REPORT_PDF_DIR}/p5-rapporter-liste.png`, fullPage: true, timeout: UI_TIMEOUT });
+
+      await first.locator('button.status-name').click({ timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceReportsForm'), 'the row opens the builder').toBeVisible({ timeout: UI_TIMEOUT });
+      await expect(selectedOption(page, '#complianceReportsSet'), 'for Miljøtilsyn').toHaveText(MILJOETILSYN,
+        { timeout: UI_TIMEOUT });
+      await page.screenshot({ path: `${REPORT_PDF_DIR}/p5-rapporter-bygger.png`, fullPage: true, timeout: UI_TIMEOUT });
     });
 });

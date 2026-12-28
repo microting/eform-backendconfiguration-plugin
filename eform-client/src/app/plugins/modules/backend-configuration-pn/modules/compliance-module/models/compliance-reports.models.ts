@@ -93,6 +93,8 @@ export interface ControlReportSetOptionModel {
   id: number;
   name: string;
   isLocked: boolean;
+  /** The set's live rollout properties: one report each (the list's Ejendomme and Rapporter). */
+  propertyCount?: number;
 }
 
 /** Shown as "navn – CHR nr"; the client joins the two. */

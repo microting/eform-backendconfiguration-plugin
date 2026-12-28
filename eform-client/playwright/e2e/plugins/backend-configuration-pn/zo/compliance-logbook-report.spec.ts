@@ -5,7 +5,7 @@ import { ADMIN_EMAIL, ADMIN_PASSWORD, loginAs } from '../archive-api-helpers';
 import { UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
 import { isApi, waitForSidebar } from '../zn/compliance-module.helpers';
 import { fixture, useLogbookFixture } from '../zp/compliance-logbook.helpers';
-import { RENDER_API, RENDER_TIMEOUT, REPORT_PDF_DIR, openReportsPage, within } from './compliance-reports.helpers';
+import { RENDER_API, RENDER_TIMEOUT, REPORT_PDF_DIR, openLogbookReport, openReportsPage, within } from './compliance-reports.helpers';
 
 /**
  * Roadmap L5 (phase 10e, shard zo: the shard with LibreOffice): "Logbogsrapport" on Rapporter renders the logbook's
@@ -30,7 +30,7 @@ test.describe.serial('Logbog: the logbook report as a PDF (L5)', () => {
 
   test('Gem som PDF renders the Logbog for its property', async ({ page }) => {
     await openReportsPage(page);
-    const panel = page.locator('#complianceLogbookReport');
+    const panel = await openLogbookReport(page, fixture.logbookId);
     await panel.locator('#complianceLogbookReportLogbook').selectOption({ label: fixture.logbookName },
       { timeout: UI_TIMEOUT });
 

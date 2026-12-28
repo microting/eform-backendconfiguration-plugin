@@ -1,4 +1,5 @@
 import {Component, Input, OnChanges, OnDestroy, inject} from '@angular/core';
+import {MatIcon} from '@angular/material/icon';
 import {RouterLink} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Subscription} from 'rxjs';
@@ -26,15 +27,17 @@ export function logbookEntryTime(value: string | Date | null | undefined): strin
 }
 
 /**
- * Status's logbook packs, below the sets: "Logbog · navn · udfyldes ved behov" with Ejendomme, Registreringer, Med
- * afvigelse and Åbne opf. for the period (a logbook has no due rounds, so no "Udført %"). A pack opens into one row
- * per registration (Nr., Dato kl., Ejendom, Oprettet af, Opfølgning, Status), and a row opens into its answers. A
- * follow-up links to Adhoc. Created by status-page only while logbooks are on, so nothing here is injected or
- * fetched for a tenant without them. A new period reloads the packs and closes them.
+ * Status's logbook rows, in the set table (this is one of its <tbody>, so the rows share its nine columns): the name
+ * with "Logbog · udfyldes ved behov", Ejendomme, Kontrolpunkter (one per placement: a logbook is one control on each
+ * property it is placed on), Udført as "n registreringer", Åbne opf. and the drill-in chevron. A logbook has no due
+ * rounds, so Udført %, Ikke udført and Udført fra kontoret are "–". A row opens into one row per registration (Nr.,
+ * Dato kl., Ejendom, Oprettet af, Opfølgning, Status), and a registration into its answers. A follow-up links to Adhoc.
+ * Created by status-page only while logbooks are on, so nothing here is injected or fetched for a tenant without them.
+ * A new period reloads the rows and closes them.
  */
 @Component({
-  selector: 'app-compliance-logbook-status-panel',
-  imports: [RouterLink, TranslatePipe],
+  selector: 'tbody[app-compliance-logbook-status-panel]',
+  imports: [MatIcon, RouterLink, TranslatePipe],
   templateUrl: './logbook-status-panel.component.html',
 })
 export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestroy {
@@ -59,7 +62,7 @@ export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestr
   private entriesSub?: Subscription;
 
   ngOnChanges(): void {
-    this.closePack();
+    this.closeEntries();
     this.error = null;
     this.logbooks = [];
     this.loaded = false;
@@ -84,10 +87,10 @@ export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestr
 
   toggle(logbook: LogbookStatusRowModel): void {
     if (this.openTemplateId === logbook.templateId) {
-      this.closePack();
+      this.closeEntries();
       return;
     }
-    this.closePack();
+    this.closeEntries();
     this.openTemplateId = logbook.templateId;
     this.entriesSub = this.service.getEntries(logbook.templateId, this.from, this.to).pipe(requireAnswer()).subscribe({
       next: result => {
@@ -111,7 +114,7 @@ export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestr
     return entry.openFollowUpTaskIds.includes(taskId);
   }
 
-  private closePack(): void {
+  private closeEntries(): void {
     this.entriesSub?.unsubscribe();
     this.openTemplateId = null;
     this.entries = null;

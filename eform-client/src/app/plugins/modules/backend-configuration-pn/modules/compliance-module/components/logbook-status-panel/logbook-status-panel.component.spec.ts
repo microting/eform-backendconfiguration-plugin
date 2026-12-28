@@ -61,8 +61,9 @@ describe('ComplianceLogbookStatusPanelComponent', () => {
     render();
 
     expect(service.getLogbooks).toHaveBeenCalledWith('2026-01-01', '2026-12-20');
-    expect(all('tbody[data-logbook-id="7"] tr[data-level="logbook"] td').map(clean))
-      .toEqual(['Logbog · Skadedyr · udfyldes ved behov', '2', '3', '1', '1']);
+    expect(all('tr[data-logbook-id="7"][data-level="logbook"] td').map(clean))
+      .toEqual(['Skadedyrmenu_book Logbog · udfyldes ved behov', '2', '2', '3 registreringer', '–', '–', '–', 'pending 1',
+        'chevron_right']);
     expect(service.getEntries).not.toHaveBeenCalled();
   });
 

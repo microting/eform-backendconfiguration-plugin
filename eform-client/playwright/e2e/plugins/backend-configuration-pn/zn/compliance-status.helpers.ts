@@ -68,6 +68,8 @@ export interface StatusNumbers {
   due: number;
   percent: number | null;
   notDone: number;
+  /** P5: the done rounds the office registered ("Udført fra kontoret"). */
+  officeDone: number;
   openFollowUps: number;
   controlPoints: number;
 }
@@ -517,8 +519,11 @@ export async function expectNumbers(row: Locator, numbers: StatusNumbers, what: 
   } else {
     await expect(cell(5), `${what}: nothing not done`).toHaveText(STATUS_TEXT.dash, { timeout: UI_TIMEOUT });
   }
-  await expect(cell(6), `${what}: Åbne opf.`).toHaveText(numbers.openFollowUps > 0 ? String(numbers.openFollowUps)
+  // P5: Udført fra kontoret before Åbne opf.; the open follow-ups sit in a chip after its "pending" icon.
+  await expect(cell(6), `${what}: Udført fra kontoret`).toHaveText(numbers.officeDone > 0 ? String(numbers.officeDone)
     : STATUS_TEXT.dash, { timeout: UI_TIMEOUT });
+  await expect(cell(7), `${what}: Åbne opf.`).toHaveText(numbers.openFollowUps > 0
+    ? new RegExp(`^\\s*pending\\s*${numbers.openFollowUps}\\s*$`) : STATUS_TEXT.dash, { timeout: UI_TIMEOUT });
 }
 
 // ---------------------------------------------------------------------------------------------------- raw answers

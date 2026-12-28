@@ -329,7 +329,20 @@ export async function openReportsPage(page: Page): Promise<OpenedReportsPage> {
   const list = (await saved()).model ?? [];
   await expect(page.locator('#complianceReportsTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
   await expect(page.locator('#complianceSavedReportsTitle')).toHaveText(savedTitle(list.length), { timeout: UI_TIMEOUT });
+  // P5: Rapporter opens on the list; the first set's row opens its builder (its form is read already).
+  await expect(page.locator('#complianceReportsList'), 'Rapporter opens on the list').toBeVisible({ timeout: UI_TIMEOUT });
+  await page.locator(`#complianceReportsOpenSet-${first.sets[0].id}`).click({ timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceReportsForm'), 'the row opens the builder').toBeVisible({ timeout: UI_TIMEOUT });
   return { form: { ...form, sets: first.sets }, saved: list };
+}
+
+/** P5: from a builder, "Alle kontroller" back to the list, then the logbook's row: "Logbogsrapport" for it. */
+export async function openLogbookReport(page: Page, logbookId: number): Promise<Locator> {
+  await page.locator('#complianceReportsBack').click({ timeout: UI_TIMEOUT });
+  await page.locator(`#complianceReportsOpenLogbook-${logbookId}`).click({ timeout: UI_TIMEOUT });
+  const panel = page.locator('#complianceLogbookReport');
+  await expect(panel, 'the logbook row opens Logbogsrapport').toBeVisible({ timeout: UI_TIMEOUT });
+  return panel;
 }
 
 interface ReceivedReport {
