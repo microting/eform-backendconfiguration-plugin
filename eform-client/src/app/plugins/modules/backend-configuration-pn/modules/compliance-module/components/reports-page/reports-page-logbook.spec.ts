@@ -48,8 +48,10 @@ describe('ComplianceReportsPageComponent with logbooks', () => {
     expect(q('#complianceLogbookReport')).toBeNull();
   });
 
-  it('flag on: Logbogsrapport below the form, with the form\'s logbooks', () => {
+  it('flag on: the logbook\'s row opens Logbogsrapport, with the form\'s logbooks', () => {
     render(true, {logbooks: LOGBOOKS});
+    q('#complianceReportsOpenLogbook-7')!.click();
+    detectChanges(fixture);
 
     expect(q('#complianceLogbookReport')).not.toBeNull();
     expect(q('#complianceLogbookReportTitle')!.textContent!.trim()).toBe('Logbogsrapport');

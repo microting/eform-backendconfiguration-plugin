@@ -88,8 +88,13 @@ describe('ComplianceReportsPageComponent', () => {
     vi.restoreAllMocks();
   });
 
+  /** The page, opened on the first set's row (P5: Rapporter opens on the list; the builder is behind a row). */
   async function render(): Promise<void> {
     fixture = TestBed.createComponent(ComplianceReportsPageComponent);
+    detectChanges(fixture);
+    await fixture.whenStable();
+    detectChanges(fixture);
+    fixture.nativeElement.querySelector('#complianceReportsOpenSet-1').click();
     detectChanges(fixture);
     await fixture.whenStable();
     detectChanges(fixture);

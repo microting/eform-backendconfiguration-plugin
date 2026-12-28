@@ -1,9 +1,9 @@
 import { test, expect, Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, loginAs } from '../archive-api-helpers';
 import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
-import { isApi, okBody, waitForSidebar } from '../zn/compliance-module.helpers';
+import { isApi, okBody, selectedOption, waitForSidebar } from '../zn/compliance-module.helpers';
 import { CONTROL_STATUS_API, openStatusPage } from '../zn/compliance-status.helpers';
-import { openReportsPage, propertyLabel } from '../zo/compliance-reports.helpers';
+import { openLogbookReport, openReportsPage, propertyLabel } from '../zo/compliance-reports.helpers';
 import { captureNewPage } from './compliance-ejendomme.helpers';
 import { fixture, setLogbooks, useLogbookFixture } from './compliance-logbook.helpers';
 
@@ -28,7 +28,8 @@ async function openStatusWithLogbooks(page: Page): Promise<any[]> {
   ignoreUnhandledRejections(packs);
   await openStatusPage(page);
   const list = (await okBody(await packs, 'the logbook packs')).model ?? [];
-  await expect(page.locator('#complianceLogbookStatusTable')).toBeVisible({ timeout: UI_TIMEOUT });
+  // P5: the logbook rows are a <tbody> of the set table.
+  await expect(page.locator('#complianceStatusTable > tbody#complianceLogbookStatus')).toBeVisible({ timeout: UI_TIMEOUT });
   return list;
 }
 
@@ -68,8 +69,11 @@ test.describe.serial('Logbog: Status and Rapporter (L5)', () => {
       'one property, two registrations, no deviation').toEqual([1, 2, 0, 0]);
 
     const toggle = page.locator(`#complianceLogbookStatusToggle-${fixture.logbookId}`);
-    await expect(toggle).toHaveText(`Logbog · ${logbookName} · udfyldes ved behov`, { timeout: UI_TIMEOUT });
-    await expect(page.locator(`#complianceLogbookStatusEntries-${fixture.logbookId}`)).toHaveText('2', { timeout: UI_TIMEOUT });
+    await expect(toggle).toHaveText(logbookName, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`tr[data-logbook-id="${fixture.logbookId}"] .complianceLogbookStatusChip`))
+      .toHaveText(/Logbog · udfyldes ved behov/, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#complianceLogbookStatusEntries-${fixture.logbookId}`)).toHaveText('2 registreringer',
+      { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'logbog-status-pakke');
 
     const entries = waitForApiResponse(page, `GET control-status/logbooks/${fixture.logbookId}/entries`,
@@ -103,7 +107,7 @@ test.describe.serial('Logbog: Status and Rapporter (L5)', () => {
     expect(mine?.properties.map((p: any) => p.id), 'the report offers the placed property only')
       .toEqual([fixture.placedId]);
 
-    const panel = page.locator('#complianceLogbookReport');
+    const panel = await openLogbookReport(page, fixture.logbookId);
     await expect(panel.locator('#complianceLogbookReportTitle')).toHaveText('Logbogsrapport', { timeout: UI_TIMEOUT });
     await panel.locator('#complianceLogbookReportLogbook').selectOption({ label: logbookName }, { timeout: UI_TIMEOUT });
     await expect(panel.locator('#complianceLogbookReportProperty option'))
@@ -112,4 +116,38 @@ test.describe.serial('Logbog: Status and Rapporter (L5)', () => {
       { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'logbog-rapport');
   });
+
+  test('P5: Status has the logbook row in the set table; Rapporter opens on the list with the logbook row',
+    async ({ page }) => {
+      await openStatusWithLogbooks(page);
+      const statusRow = page.locator(`#complianceStatusTable tr[data-logbook-id="${fixture.logbookId}"]`);
+      await expect(statusRow.locator('td'), 'the logbook row has the set table\'s columns')
+        .toHaveCount(await page.locator('#complianceStatusTable thead th').count(), { timeout: UI_TIMEOUT });
+      await expect(page.locator(`#complianceLogbookStatusDrill-${fixture.logbookId}`)).toHaveAttribute(
+        'aria-expanded', 'false', { timeout: UI_TIMEOUT });
+      await captureNewPage(page, 'p5-status');
+
+      await openReportsPage(page);
+      await page.locator('#complianceReportsBack').click({ timeout: UI_TIMEOUT });
+      const list = page.locator('#complianceReportsList');
+      await expect(list, '"Alle kontroller" goes back to the list').toBeVisible({ timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceReportsForm')).toHaveCount(0, { timeout: UI_TIMEOUT });
+      const row = list.locator(`tr[data-logbook-id="${fixture.logbookId}"]`);
+      await expect(row.locator('td'), 'Kontroller, Ejendomme, Rapporter, Periode, the chevron').toHaveText([
+        new RegExp(`^${logbookName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*menu_book\\s*Logbog · udfyldes ved behov$`),
+        '1',
+        /^1\s*\(én pr\. CHR\)$/,
+        /^År til dato \(1\. jan\. \d{4} – \d{1,2}\. \S+ \d{4}\)$/,
+        'chevron_right',
+      ], { timeout: UI_TIMEOUT });
+      await captureNewPage(page, 'p5-rapporter-liste');
+
+      // Already on the list: the logbook's row opens Logbogsrapport directly.
+      await page.locator(`#complianceReportsOpenLogbook-${fixture.logbookId}`).click({ timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceLogbookReport'), 'the logbook row opens Logbogsrapport').toBeVisible(
+        { timeout: UI_TIMEOUT });
+      await expect(selectedOption(page, '#complianceLogbookReportLogbook'), 'the row\'s logbook is chosen')
+        .toHaveText(logbookName, { timeout: UI_TIMEOUT });
+      await captureNewPage(page, 'p5-rapporter-logbog');
+    });
 });

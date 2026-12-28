@@ -55,6 +55,26 @@ internal sealed class ControlReportService(
             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Id)
             .ToList();
+        // Each set's live property count, in one read: one report per property (the list's Ejendomme and Rapporter).
+        // The same scope as IControlScopeReader.LivePropertiesAsync: live rollouts, their live properties.
+        var setIds = sets.Select(x => x.Id).ToList();
+        var propertyCounts = await (from rollout in dbContext.ControlRollouts.AsNoTracking()
+                                    join row in dbContext.ControlRolloutProperties.AsNoTracking()
+                                        on rollout.Id equals row.ControlRolloutId
+                                    join property in dbContext.Properties.AsNoTracking()
+                                        on row.PropertyId equals property.Id
+                                    where setIds.Contains(rollout.ControlSetId) && rollout.WorkflowState != Removed
+                                          && row.WorkflowState != Removed && property.WorkflowState != Removed
+                                    select new { rollout.ControlSetId, row.PropertyId })
+            .Distinct()
+            .GroupBy(x => x.ControlSetId)
+            .Select(g => new { SetId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SetId, x => x.Count, ct).ConfigureAwait(false);
+        foreach (var set in sets)
+        {
+            set.PropertyCount = propertyCounts.GetValueOrDefault(set.Id);
+        }
+
         var form = new ControlReportFormModel
         {
             Sets = sets, Logbooks = await LogbooksOnAsync(ct).ConfigureAwait(false)

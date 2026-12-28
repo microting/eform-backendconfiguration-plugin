@@ -35,7 +35,8 @@ internal sealed record StatusInput(
     IReadOnlyDictionary<int, StatusProperty> Properties,
     IReadOnlyDictionary<int, string> FolderNames,
     IReadOnlyDictionary<int, string> PlaceNames,
-    DateTime Today);
+    DateTime Today,
+    IReadOnlySet<int>? OfficeCaseIds = null);
 
 /// <summary>
 /// Groups rounds by set, property, group, area and control and counts them with the Compliance page's rule. Pure:
@@ -58,22 +59,28 @@ internal static class ControlStatusAggregator
         return deadline < today.Date || (deadline == today.Date && round.Done);
     }
 
-    /// <summary>Done counts only due rounds; a late round is done.</summary>
-    private static (int Done, int Due) Tally(IEnumerable<ControlRound> rounds, DateTime today)
+    /// <summary>
+    /// Done counts only due rounds; a late round is done. OfficeDone counts the done ones whose case the office
+    /// registered (<paramref name="officeCaseIds"/>; none when null).
+    /// </summary>
+    private static (int Done, int Due, int OfficeDone) Tally(IEnumerable<ControlRound> rounds, DateTime today,
+        IReadOnlySet<int>? officeCaseIds = null)
     {
-        int due = 0, done = 0;
+        int due = 0, done = 0, officeDone = 0;
         foreach (var round in rounds.Where(r => IsDue(r, today)))
         {
             due++;
-            if (round.Done) done++;
+            if (!round.Done) continue;
+            done++;
+            if (officeCaseIds?.Contains(round.MicrotingSdkCaseId) == true) officeDone++;
         }
 
-        return (done, due);
+        return (done, due, officeDone);
     }
 
     internal static ControlStatusNumbers Count(IEnumerable<ControlRound> rounds, DateTime today)
     {
-        var (done, due) = Tally(rounds, today);
+        var (done, due, _) = Tally(rounds, today);
         return Numbers(done, due, 0, 0);
     }
 
@@ -126,8 +133,8 @@ internal static class ControlStatusAggregator
 
         return input.Controls.ToDictionary(c => c.LinkId, c =>
         {
-            var (done, due) = Tally(byLink[c.LinkId], input.Today);
-            return Numbers(done, due, input.OpenFollowUpsByLinkId.GetValueOrDefault(c.LinkId), 1);
+            var (done, due, officeDone) = Tally(byLink[c.LinkId], input.Today, input.OfficeCaseIds);
+            return Numbers(done, due, input.OpenFollowUpsByLinkId.GetValueOrDefault(c.LinkId), 1, officeDone);
         });
     }
 
@@ -205,21 +212,24 @@ internal static class ControlStatusAggregator
     /// <summary>Summed Done/Due, never an average of the children's percentages.</summary>
     private static ControlStatusNumbers Sum(IEnumerable<ControlStatusNumbers> parts)
     {
-        int done = 0, due = 0, followUps = 0, points = 0;
+        int done = 0, due = 0, followUps = 0, points = 0, officeDone = 0;
         foreach (var n in parts)
         {
             done += n.Done;
             due += n.Due;
             followUps += n.OpenFollowUps;
             points += n.ControlPoints;
+            officeDone += n.OfficeDone;
         }
 
-        return Numbers(done, due, followUps, points);
+        return Numbers(done, due, followUps, points, officeDone);
     }
 
-    private static ControlStatusNumbers Numbers(int done, int due, int openFollowUps, int controlPoints) => new()
+    private static ControlStatusNumbers Numbers(int done, int due, int openFollowUps, int controlPoints,
+        int officeDone = 0) => new()
     {
-        Done = done, Due = due, NotDone = due - done, OpenFollowUps = openFollowUps, ControlPoints = controlPoints,
+        Done = done, Due = due, NotDone = due - done, OfficeDone = officeDone, OpenFollowUps = openFollowUps,
+        ControlPoints = controlPoints,
         Percent = due == 0 ? null : (int)Math.Round((decimal)done / due * 100, MidpointRounding.AwayFromZero)
     };
 }

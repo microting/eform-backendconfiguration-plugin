@@ -44,7 +44,9 @@
           <th>{{ 'Compliance module: Done' | translate }}</th>
           <th>{{ 'Compliance module: Done %' | translate }}</th>
           <th>{{ 'Compliance module: Not done' | translate }}</th>
+          <th>{{ 'Compliance module: Done from the office' | translate }}</th>
           <th>{{ 'Compliance module: Open follow-ups' | translate }}</th>
+          <th></th>
         </tr>
       </thead>
       @for (set of sets; track set.setId) {
@@ -54,14 +56,14 @@
       } @empty {
         @if (loaded) {
           <tbody>
-            <tr><td colspan="7" class="helper-text" id="complianceStatusEmpty">{{ 'Compliance module: No sets' | translate }}</td></tr>
+            <tr><td colspan="9" class="helper-text" id="complianceStatusEmpty">{{ 'Compliance module: No sets' | translate }}</td></tr>
           </tbody>
         }
       }
+      @if (flags.logbooks() && validPeriod) {
+        <tbody app-compliance-logbook-status-panel id="complianceLogbookStatus" [from]="from" [to]="to"></tbody>
+      }
     </table>
-    @if (flags.logbooks() && validPeriod) {
-      <app-compliance-logbook-status-panel [from]="from" [to]="to"></app-compliance-logbook-status-panel>
-    }
   </div>
   @if (rounds) {
     <mat-card class="status-panel-card p-3">

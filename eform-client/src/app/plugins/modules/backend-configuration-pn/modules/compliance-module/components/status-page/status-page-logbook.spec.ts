@@ -48,13 +48,13 @@ describe('ComplianceStatusPageComponent with logbooks', () => {
     expect(getLogbooks).not.toHaveBeenCalled();
   });
 
-  it('flag on: the packs sit below the sets, read for the page\'s period', () => {
+  it('flag on: the logbook rows sit in the set table, read for the page\'s period', () => {
     render(true);
 
-    expect(q('.table-scroll #complianceStatusTable + app-compliance-logbook-status-panel #complianceLogbookStatus'))
+    expect(q('#complianceStatusTable > tbody#complianceLogbookStatus[app-compliance-logbook-status-panel]'))
       .not.toBeNull();
     const component = fixture.componentInstance;
     expect(getLogbooks).toHaveBeenCalledWith(component.from, component.to);
-    expect(q('#complianceLogbookStatusToggle-7')!.textContent!.trim()).toBe('Logbog · Skadedyr · udfyldes ved behov');
+    expect(q('#complianceLogbookStatusToggle-7')!.textContent!.trim()).toBe('Skadedyr');
   });
 });

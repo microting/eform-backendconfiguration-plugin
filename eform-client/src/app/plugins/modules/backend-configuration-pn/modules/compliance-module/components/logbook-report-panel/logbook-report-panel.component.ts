@@ -44,7 +44,8 @@ export class ComplianceLogbookReportPanelComponent implements OnDestroy {
     {orientation: ControlReportOrientation.Landscape, id: 'landscape', label: 'Compliance module: Landscape'},
   ];
 
-  logbookId: number | null = null;
+  /** The logbook to start with (Rapporter's opened row); null: the first. */
+  @Input() logbookId: number | null = null;
   /** null: every property of the logbook. */
   propertyId: number | null = null;
   preset: StatusPeriodPreset = 'ytd';

@@ -9,6 +9,8 @@ export interface ControlStatusNumbers {
   due: number;
   percent: number | null;
   notDone: number;
+  /** The done rounds the office registered ("Udført fra kontoret"); optional so a fixture without it reads as 0. */
+  officeDone?: number;
   openFollowUps: number;
   controlPoints: number;
 }

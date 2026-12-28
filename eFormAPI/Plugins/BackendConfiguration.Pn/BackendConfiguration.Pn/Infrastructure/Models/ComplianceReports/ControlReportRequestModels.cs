@@ -97,6 +97,9 @@ public sealed class ControlReportSetOptionModel
     public string Name { get; set; } = "";
 
     public bool IsLocked { get; set; }
+
+    /// <summary>The set's live rollout properties: one report each ("Rapporter (én pr. CHR)" on the list).</summary>
+    public int PropertyCount { get; set; }
 }
 
 /// <summary>A property as the form lists it ("navn – CHR nr"); the client joins the two.</summary>

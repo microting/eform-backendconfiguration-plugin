@@ -11,6 +11,9 @@ public sealed class ControlStatusNumbers
     public int Due { get; init; }
     public int? Percent { get; init; }
     public int NotDone { get; init; }
+
+    /// <summary>The done rounds of <see cref="Done"/> the office registered ("Udført fra kontoret").</summary>
+    public int OfficeDone { get; init; }
     public int OpenFollowUps { get; init; }
     public int ControlPoints { get; init; }
 }
