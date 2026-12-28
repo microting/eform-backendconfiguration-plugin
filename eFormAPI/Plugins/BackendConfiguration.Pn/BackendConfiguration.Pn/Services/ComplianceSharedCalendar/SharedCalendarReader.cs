@@ -143,9 +143,10 @@ public sealed class SharedCalendarReader(
     }
 
     /// <summary>
-    /// The one rule for sets (spec section 2): the chosen sets (<see cref="SharedCalendarSet"/>, live rows) that
-    /// still exist as a live set with a control on the property; with none left, every live (not removed) set with a
-    /// control on the property. Ordered as the answer keys them: the locked set first, then by name.
+    /// The one rule for sets (spec section 2): with no choice saved, every live (not removed) set with a control on
+    /// the property; otherwise only chosen sets (<see cref="SharedCalendarSet"/>, live rows), never an unchosen one:
+    /// those with a live control on the property, else the chosen sets' history, possibly none. Ordered as the
+    /// answer keys them: the locked set first, then by name.
     /// </summary>
     public async Task<IReadOnlyList<ControlSet>> EffectiveSetsAsync(int propertyId, CancellationToken ct) =>
         (await EffectiveSetsAsync([propertyId], ct).ConfigureAwait(false))[propertyId];
@@ -161,8 +162,8 @@ public sealed class SharedCalendarReader(
 
     /// <summary>
     /// Per asked property, its links (<see cref="LinksInSetsAsync"/>) limited to the effective sets: the chosen sets
-    /// among them, or all of them when none is chosen or the chosen sets lost their live links. None when every
-    /// chosen set was deleted: a chosen calendar never widens to every set.
+    /// among them, all of them only when no choice is saved. A saved choice never widens to unchosen sets: when no
+    /// chosen set has a live link left, only the chosen sets' history stays (none for a deleted set).
     /// </summary>
     private async Task<Dictionary<int, List<LinkInSet>>> EffectiveLinksAsync(IReadOnlyCollection<int> propertyIds,
         CancellationToken ct)
@@ -178,17 +179,17 @@ public sealed class SharedCalendarReader(
         {
             var all = links[id].ToList();
             var chosenIds = chosen[id].ToHashSet();
-            if (chosenIds.Count > 0 && !all.Any(x => chosenIds.Contains(x.Set.Id)))
+            if (chosenIds.Count == 0)
             {
-                // Every chosen set was deleted: fail closed, never widen a chosen calendar to every set.
-                return [];
+                return all; // no choice saved: every set
             }
 
-            // A chosen set counts only while it has a live main control link on the property (the same test the
-            // save applies); removed links stay in the answer as history of the effective sets.
+            // Fail closed (see summary): a chosen set counts while it has a live main control link on the property (the
+            // same test the save applies); with none left, only the chosen sets' history (removed links) stays.
             var liveChosen = all.Where(x => x.Link.WorkflowState != Removed && x.Link.Part == ControlTaskPart.Main)
                 .Select(x => x.Set.Id).Intersect(chosenIds).ToHashSet();
-            return liveChosen.Count > 0 ? all.Where(x => liveChosen.Contains(x.Set.Id)).ToList() : all;
+            var shown = liveChosen.Count > 0 ? liveChosen : chosenIds;
+            return all.Where(x => shown.Contains(x.Set.Id)).ToList();
         });
     }
 
