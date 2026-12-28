@@ -7,14 +7,15 @@ import {
 import { isApi, okBody, setComplianceModule, waitForSidebar } from './compliance-module.helpers';
 import {
   MILJOETILSYN, PLANNING_API, PLANNING_URL, ROLLOUTS_API, SETS_API, STATE_CLOSED, STATE_RUNNING, captureState,
-  escapeRegExp, hasPath, planningOf, propertyIdByName, seedPropertiesAndWorkers, today, workerGroupByName,
+  escapeRegExp, hasPath, openProgram, planningOf, propertyIdByName, seedPropertiesAndWorkers, today, workerGroupByName,
 } from './compliance-control-sets.helpers';
 
 /**
  * "Planlægning" as Skallen's list of saved setups (E2), switched ON (shard zn): the Miljøtilsyn setup is listed with
  * its properties, tasks, status and "Senest gemt"; "Start planlagte" starts its planned controls; a row opens the
- * setup's controls on its first property; and deleting the setup (the same action as "Nulstil kørsel", decision
- * E0-reset A) closes the running controls, keeping their history, and removes the setup from the list.
+ * setup's controls on its first property; Program's "Nulstil kørsel" asks first; and deleting the setup (the same
+ * action as "Nulstil kørsel", decision E0-reset A) closes the running controls, keeping their history, and removes
+ * the setup from the list.
  *
  * Setup turns the switch on, seeds two properties, each with a worker in a group of its own, and saves and runs the
  * Miljøtilsyn control on both through the API (one group per property). The tests build on each other (listed, then
@@ -60,6 +61,7 @@ const TEXT = {
   started: (n: number) => `${n} opgaver er startet.`,
   deleteTitle: `Slet "${MILJOETILSYN}"?`,
   deleted: `Opsætningen "${MILJOETILSYN}" er slettet i Planlægning.`,
+  resetTitle: `Nulstil kørsel af "${MILJOETILSYN}"?`,
 };
 
 let p1 = 0;
@@ -67,10 +69,11 @@ let p2 = 0;
 let rolloutId = 0;
 /** Miljøtilsyn's tasks, and the controls its run made on each (new) property: one per task on the property itself. */
 let taskCount = 0;
+let miljoetilsynSetId = 0;
 let perProperty = 0;
 
 function seeded(): void {
-  expect(p1 * p2 * rolloutId * perProperty, 'the setup saved and ran the Miljøtilsyn setup').toBeGreaterThan(0);
+  expect(p1 * p2 * rolloutId * perProperty * miljoetilsynSetId, 'the setup saved and ran the Miljøtilsyn setup').toBeGreaterThan(0);
 }
 
 function setupRow(page: Page) {
@@ -118,6 +121,7 @@ test.describe.serial('"Planlægning": the saved setups, switched on', () => {
       const miljoetilsyn = sets.find((s: any) => s.isLocked && s.name === MILJOETILSYN);
       expect(miljoetilsyn, 'the switch published Microting\'s Miljøtilsyn').toBeTruthy();
       taskCount = miljoetilsyn.templateCount;
+      miljoetilsynSetId = miljoetilsyn.id;
       // Saved without a plan per task, as before E2: each property with its own group, so both are planned.
       rolloutId = (await callOk(page.request, 'POST', ROLLOUTS_API, token, 'saving the Miljøtilsyn setup', {
         data: {
@@ -226,6 +230,25 @@ test.describe.serial('"Planlægning": the saved setups, switched on', () => {
     }
   });
 
+  test('Program: "Nulstil kørsel" of Miljøtilsyn is on while its setup exists, asks first, and Annuller keeps it', async ({
+    page,
+  }) => {
+    seeded();
+    await openProgram(page);
+    const reset = page.locator(`#complianceControlList #complianceControlReset-${miljoetilsynSetId}`);
+    await expect(reset).toBeEnabled({ timeout: UI_TIMEOUT });
+    await reset.click({ timeout: UI_TIMEOUT });
+    const confirm = page.locator('#complianceControlResetConfirm');
+    await expect(confirm.locator('.confirm-title')).toHaveText(TEXT.resetTitle, { timeout: UI_TIMEOUT });
+    await captureState(page, '13a-program-reset-confirm');
+    await page.locator('#complianceControlResetCancelBtn').click({ timeout: UI_TIMEOUT });
+    await expect(confirm).toBeHidden({ timeout: UI_TIMEOUT });
+
+    // Annuller sent nothing: the setup is still listed.
+    const setups = await openSetups(page);
+    expect(setups.map((x: any) => x.rolloutId), 'the setup stays').toContain(rolloutId);
+  });
+
   test('deleting the setup asks first, closes its running controls with their history and takes it off the list', async ({
     page,
   }) => {
@@ -254,5 +277,10 @@ test.describe.serial('"Planlægning": the saved setups, switched on', () => {
       expect((await planningOf(page.request, token, propertyId)).controls.map(c => c.state),
         `every control on property ${propertyId} is closed and kept`).toEqual(Array(perProperty).fill(STATE_CLOSED));
     }
+
+    // With no setup left, Program has nothing to reset.
+    await openProgram(page);
+    await expect(page.locator(`#complianceControlList #complianceControlReset-${miljoetilsynSetId}`)).toBeDisabled(
+      { timeout: UI_TIMEOUT });
   });
 });

@@ -2832,4 +2832,11 @@ export const enUS= {
   'Compliance setups: {{n}} running': '{{n}} running',
   'Compliance setups: {{n}} tasks started': '{{n}} tasks started.',
   'Compliance setups: {{n}} without a group not started': '{{n}} without a worker group not started.',
+  'Compliance module: Reset run of "{{name}}"?': 'Reset the run of "{{name}}"?',
+  'Compliance module: Reset text': 'The setup {{name}} is deleted from Planning with {{n}} properties, tasks, start dates, assignments and the manager\'s adjustments to the checklists.',
+  'Compliance module: Reset text one': 'The setup {{name}} is deleted from Planning with 1 property, tasks, start dates, assignments and the manager\'s adjustments to the checklists.',
+  'Compliance module: Reset history note': 'Tasks that have not started are deleted; tasks that are running or paused are closed, and their completed rounds and reports are kept.',
+  'Compliance module: Reset own note': 'The control and its choice of tasks stay.',
+  'Compliance module: Reset templates note': 'The templates in Compliance › Templates are not changed. The next run starts over as run 1.',
+  'Compliance module: The run of "{{name}}" is reset': 'The run of "{{name}}" is reset.',
 };

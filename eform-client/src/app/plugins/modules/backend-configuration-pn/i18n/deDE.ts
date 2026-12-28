@@ -2748,4 +2748,11 @@ export const deDE = {
   'Compliance setups: {{n}} running': '{{n}} laufen',
   'Compliance setups: {{n}} tasks started': '{{n}} Aufgaben gestartet.',
   'Compliance setups: {{n}} without a group not started': '{{n}} ohne Mitarbeitergruppe nicht gestartet.',
+  'Compliance module: Reset run of "{{name}}"?': 'Lauf von „{{name}}“ zurücksetzen?',
+  'Compliance module: Reset text': 'Die Einrichtung {{name}} wird aus der Planung gelöscht, mit {{n}} Liegenschaften, Aufgaben, Startdaten, Zuweisungen und den Anpassungen der Betriebsleitung an den Checklisten.',
+  'Compliance module: Reset text one': 'Die Einrichtung {{name}} wird aus der Planung gelöscht, mit 1 Liegenschaft, Aufgaben, Startdaten, Zuweisungen und den Anpassungen der Betriebsleitung an den Checklisten.',
+  'Compliance module: Reset history note': 'Nicht gestartete Aufgaben werden gelöscht; laufende oder pausierte Aufgaben werden geschlossen, ihre erledigten Runden und Berichte bleiben erhalten.',
+  'Compliance module: Reset own note': 'Die Kontrolle und ihre Auswahl an Aufgaben bleiben bestehen.',
+  'Compliance module: Reset templates note': 'Die Vorlagen unter Compliance › Vorlagen bleiben unverändert. Der nächste Lauf beginnt neu als Lauf 1.',
+  'Compliance module: The run of "{{name}}" is reset': 'Der Lauf von „{{name}}“ wurde zurückgesetzt.',
 };

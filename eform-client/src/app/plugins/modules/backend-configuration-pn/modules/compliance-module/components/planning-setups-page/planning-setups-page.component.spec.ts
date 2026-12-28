@@ -230,8 +230,8 @@ describe('CompliancePlanningSetupsPageComponent', () => {
     await fixture.whenStable();
 
     expect(router.navigate).toHaveBeenCalledWith([], {queryParams: {propertyId: 11, rolloutId: 2}, replaceUrl: true});
-    expect(router.navigate).toHaveBeenLastCalledWith([`${COMPLIANCE_MODULE_URL}/areas`],
-      {queryParams: {propertyId: 11, tab: 'places'}});
+    expect(router.navigate).toHaveBeenLastCalledWith([COMPLIANCE_MODULE_URL, 'properties', 11],
+      {queryParams: {tab: 'areas', places: 'edit'}});
   });
 
   it('statusChips: "Ingen opgaver" for a setup without live controls', () => {

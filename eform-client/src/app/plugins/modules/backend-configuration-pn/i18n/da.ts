@@ -2730,4 +2730,11 @@ export const da = {
   'Compliance setups: {{n}} running': '{{n}} kører',
   'Compliance setups: {{n}} tasks started': '{{n}} opgaver er startet.',
   'Compliance setups: {{n}} without a group not started': '{{n}} uden medarbejdergruppe er ikke startet.',
+  'Compliance module: Reset run of "{{name}}"?': 'Nulstil kørsel af "{{name}}"?',
+  'Compliance module: Reset text': 'Opsætningen {{name}} slettes i Planlægning med {{n}} ejendomme, opgaver, startdatoer, tildelinger og driftslederens tilpasninger af tjeklisterne.',
+  'Compliance module: Reset text one': 'Opsætningen {{name}} slettes i Planlægning med 1 ejendom, opgaver, startdatoer, tildelinger og driftslederens tilpasninger af tjeklisterne.',
+  'Compliance module: Reset history note': 'Opgaver, der ikke er startet, slettes; opgaver, der kører eller er sat på pause, lukkes, og deres udførte runder og rapporter bevares.',
+  'Compliance module: Reset own note': 'Kontrollen og dens valg af opgaver bliver stående.',
+  'Compliance module: Reset templates note': 'Skabelonerne i Compliance › Skabeloner ændres ikke. Næste kørsel starter forfra som kørsel 1.',
+  'Compliance module: The run of "{{name}}" is reset': 'Kørslen af "{{name}}" er nulstillet.',
 };

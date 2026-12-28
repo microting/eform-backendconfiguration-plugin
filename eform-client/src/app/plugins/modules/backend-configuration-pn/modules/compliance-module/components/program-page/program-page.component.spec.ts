@@ -10,6 +10,7 @@ import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {ControlAppliesTo, ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
+import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
 import {ComplianceControlEditorDialogComponent} from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceProgramPageComponent} from './program-page.component';
@@ -40,6 +41,7 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
   let dialog: {open: ReturnType<typeof vi.fn>};
   let closeWith: number | undefined;
   let router: {navigate: ReturnType<typeof vi.fn>};
+  let planning: {resetSetup: ReturnType<typeof vi.fn>};
 
   beforeEach(() => {
     closeWith = undefined;
@@ -51,6 +53,7 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     };
     dialog = {open: vi.fn(() => ({afterClosed: () => of(closeWith)}))};
     router = {navigate: vi.fn()};
+    planning = {resetSetup: vi.fn(() => of({success: true, message: ''}))};
     TestBed.configureTestingModule({
       imports: [ComplianceProgramPageComponent, TranslateModule.forRoot()],
       providers: [
@@ -60,6 +63,7 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
         {provide: Router, useValue: router},
         // E5: the Miljøtilsyn version banner reads its own route; hidden here.
         {provide: ApiBaseService, useValue: {get: vi.fn(() => of({success: true, model: {show: false, version: 1, newTemplateNames: []}}))}},
+        {provide: CompliancePlanningService, useValue: planning},
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -182,5 +186,53 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     await click('#complianceControlDeleteConfirmBtn');
     expect(sets.deleteSet).toHaveBeenCalledWith(2);
     expect(sets.getSets).toHaveBeenCalledTimes(2);
+  });
+
+  it('Nulstil kørsel asks with Skallen\'s text, Annuller sends nothing, Nulstil resets the setup and reads the list again',
+    async () => {
+      await render();
+      expect(q<HTMLButtonElement>('#complianceControlReset-3')!.disabled, 'not run: nothing to reset').toBe(true);
+      expect(q<HTMLButtonElement>('#complianceControlReset-2')!.disabled).toBe(false);
+
+      await click('#complianceControlReset-2');
+      expect(text('#complianceControlResetConfirm .confirm-title')).toBe('Nulstil kørsel af "Vandrunde"?');
+      expect(text('#complianceControlResetConfirm .confirm-text')).toBe('Opsætningen Vandrunde slettes i Planlægning med '
+        + '4 ejendomme, opgaver, startdatoer, tildelinger og driftslederens tilpasninger af tjeklisterne. Opgaver, der '
+        + 'ikke er startet, slettes; opgaver, der kører eller er sat på pause, lukkes, og deres udførte runder og '
+        + 'rapporter bevares.');
+      expect(text('#complianceControlResetConfirm .helper-text')).toBe('Kontrollen og dens valg af opgaver bliver '
+        + 'stående. Skabelonerne i Compliance › Skabeloner ændres ikke. Næste kørsel starter forfra som kørsel 1.');
+      await click('#complianceControlResetCancelBtn');
+      expect(q('#complianceControlResetConfirm')).toBeNull();
+      expect(planning.resetSetup).not.toHaveBeenCalled();
+
+      await click('#complianceControlReset-2');
+      await click('#complianceControlResetConfirmBtn');
+      expect(planning.resetSetup).toHaveBeenCalledWith(9);
+      expect(q('#complianceControlResetConfirm')).toBeNull();
+      expect(text('#complianceProgramNotice')).toBe('Kørslen af "Vandrunde" er nulstillet.');
+      expect(sets.getSets).toHaveBeenCalledTimes(2);
+    });
+
+  it('Slet and Nulstil kørsel never ask at the same time', async () => {
+    await render();
+
+    await click('#complianceControlReset-2');
+    await click('#complianceControlDelete-2');
+    expect(q('#complianceControlResetConfirm')).toBeNull();
+    expect(q('#complianceControlDeleteConfirm')).not.toBeNull();
+    await click('#complianceControlReset-2');
+    expect(q('#complianceControlDeleteConfirm')).toBeNull();
+    expect(q('#complianceControlResetConfirm')).not.toBeNull();
+  });
+
+  it('shows the server\'s reason when Nulstil kørsel is refused', async () => {
+    planning.resetSetup.mockReturnValue(of({success: false, message: 'Opsætningen er ikke slettet'}));
+    await render();
+
+    await click('#complianceControlReset-2');
+    await click('#complianceControlResetConfirmBtn');
+    expect(text('#complianceProgramError')).toContain('Opsætningen er ikke slettet');
+    expect(q('#complianceProgramNotice')).toBeNull();
   });
 });

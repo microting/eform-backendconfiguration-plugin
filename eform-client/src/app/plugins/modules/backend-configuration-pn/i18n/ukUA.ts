@@ -2445,4 +2445,11 @@ export const ukUA = {
   'Compliance setups: {{n}} running': '{{n}} виконується',
   'Compliance setups: {{n}} tasks started': 'Запущено завдань: {{n}}.',
   'Compliance setups: {{n}} without a group not started': '{{n}} без групи працівників не запущено.',
+  'Compliance module: Reset run of "{{name}}"?': 'Скинути запуск «{{name}}»?',
+  'Compliance module: Reset text': 'Налаштування {{name}} видаляється з планування разом із {{n}} обʼєктами, завданнями, датами початку, призначеннями та змінами керівника в чеклістах.',
+  'Compliance module: Reset text one': 'Налаштування {{name}} видаляється з планування разом з 1 обʼєктом, завданнями, датами початку, призначеннями та змінами керівника в чеклістах.',
+  'Compliance module: Reset history note': 'Незапущені завдання видаляються; завдання, що виконуються або призупинені, закриваються, а їхні виконані раунди та звіти зберігаються.',
+  'Compliance module: Reset own note': 'Контроль і його вибір завдань залишаються.',
+  'Compliance module: Reset templates note': 'Шаблони в Compliance › Шаблони не змінюються. Наступний запуск почнеться заново як запуск 1.',
+  'Compliance module: The run of "{{name}}" is reset': 'Запуск «{{name}}» скинуто.',
 };
