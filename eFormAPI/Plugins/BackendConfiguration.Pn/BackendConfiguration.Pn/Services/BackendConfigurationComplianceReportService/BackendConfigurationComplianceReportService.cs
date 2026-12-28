@@ -2016,6 +2016,28 @@ public class BackendConfigurationComplianceReportService(
                 .Select(entry =>
                 {
                     var schema = projections[entry.Key].Schema;
+
+                    // A field removed from the form is a column only where it was ANSWERED: the
+                    // projection is per template over every headline, so a table none of whose own
+                    // cases has a real answer in it leaves it out (as report v2 does). A
+                    // "Ikke i denne runde" cell is no answer. The table that keeps the column still
+                    // shows that text for its rounds that left the field out.
+                    var unansweredMerged = schema.MergedFieldIds
+                        .Select(ComplianceReportEformProjector.CellKey)
+                        .Where(key => !entry.Value.Any(c => c.Cells.TryGetValue(key, out var value)
+                                                            && value != ComplianceReportEformProjector.NotInThisRound))
+                        .ToHashSet(StringComparer.Ordinal);
+                    if (unansweredMerged.Count > 0)
+                    {
+                        // Every cell keeps a column: drop the "Ikke i denne runde" cells of the left-out
+                        // columns, on a copy (the dictionary is the projection's).
+                        foreach (var caseModel in entry.Value.Where(c => c.Cells.Keys.Any(unansweredMerged.Contains)))
+                        {
+                            caseModel.Cells = caseModel.Cells.Where(cell => !unansweredMerged.Contains(cell.Key))
+                                .ToDictionary(cell => cell.Key, cell => cell.Value);
+                        }
+                    }
+
                     return new ComplianceReportTemplateTableModel
                     {
                         CheckListId = entry.Key,
@@ -2031,6 +2053,7 @@ public class BackendConfigurationComplianceReportService(
                         // returned twice can never reach the consumer's table, where
                         // a repeated column key throws (the guard #1188's union had).
                         Columns = schema.Columns
+                            .Where(column => !unansweredMerged.Contains(column.Key))
                             .DistinctBy(column => column.Key, StringComparer.Ordinal)
                             .Select(column => new ComplianceReportColumnModel
                             {

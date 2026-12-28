@@ -304,10 +304,19 @@ public abstract class FieldFrequencyTestBase : TestBaseSetup
             Names.Id("field", field.Id, label);
         }
 
+        await CreateTaskOnTheFormAsync(start, until, HeadlineTagId);
+    }
+
+    /// <summary>
+    /// Another weekly task on the same form under <paramref name="headlineTagId"/>, made like
+    /// <see cref="CreateWeeklyTaskAsync"/>. TaskId and PlanningId are the new task's from here on.
+    /// </summary>
+    protected async Task CreateTaskOnTheFormAsync(DateTime start, DateTime until, int headlineTagId)
+    {
         var created = await RequestAsync((IBackendConfigurationCalendarService x) =>
             x.CreateTask(new CalendarTaskCreateRequestModel
             {
-                PropertyId = PropertyId, FolderId = _folderId, ItemPlanningTagId = HeadlineTagId,
+                PropertyId = PropertyId, FolderId = _folderId, ItemPlanningTagId = headlineTagId,
                 Translates = [new CommonTranslationsModel
                     { LanguageId = _danish.Id, Name = TaskTitle, Description = "Læs af og skriv tallet" }],
                 EformId = FormId, StartDate = start, RepeatType = 2, RepeatEvery = 1, Status = 1,

@@ -21,6 +21,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Helpers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceReport;
+using BackendConfiguration.Pn.Services.ReportFields;
 using eFormCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -121,7 +122,17 @@ internal sealed class ComplianceReportEformProjector(
         Constants.FieldTypes.ShowPicture
     ];
 
-    private readonly Dictionary<int, TemplateSchema> _schemaCache = new();
+    /// <summary>
+    /// What <see cref="AnsweredRemovedFields.MergeAsync"/> must leave out: the types above minus
+    /// <c>Picture</c>, which gets no column but whose removed field must still reach
+    /// <see cref="TemplateSchema.PictureFieldIds"/> so its images load.
+    /// </summary>
+    private static readonly List<string> ExcludedRemovedFieldTypes =
+        ExcludedFieldTypes.Where(x => x != Constants.FieldTypes.Picture).ToList();
+
+    // The form's own schema and the field list it was built from, per CheckListId. Never mutated: a
+    // ProjectAsync whose cases answer a removed field builds its own schema next to it.
+    private readonly Dictionary<int, (TemplateSchema Schema, List<FieldDto> Fields)> _schemaCache = new();
 
     // ==================================================================
     // Column derivation (§4)
@@ -171,11 +182,12 @@ internal sealed class ComplianceReportEformProjector(
     /// condition, not a bug in this code.
     /// </para>
     /// </summary>
-    public async Task<TemplateSchema> GetSchemaAsync(int checkListId)
+    public async Task<TemplateSchema> GetSchemaAsync(int checkListId) =>
+        (await GetBaseAsync(checkListId)).Schema;
+
+    private async Task<(TemplateSchema Schema, List<FieldDto> Fields)> GetBaseAsync(int checkListId)
     {
         if (_schemaCache.TryGetValue(checkListId, out var cached)) return cached;
-
-        var schema = new TemplateSchema { CheckListId = checkListId };
 
         List<FieldDto> fields = null;
         Exception error = null;
@@ -188,7 +200,8 @@ internal sealed class ComplianceReportEformProjector(
             error = e;
         }
 
-        if (fields == null)
+        var unavailable = fields == null;
+        if (unavailable)
         {
             logger.LogWarning(error,
                 "ComplianceReportEformProjector: could not derive the column schema for CheckListId {CheckListId} "
@@ -199,8 +212,22 @@ internal sealed class ComplianceReportEformProjector(
                 checkListId, language.Id,
                 error?.Message ?? "Core.Advanced_TemplateFieldReadAll returned null (it logged the cause)");
             fields = [];
-            schema.SchemaUnavailable = true;
         }
+
+        var schema = await BuildSchemaAsync(checkListId, fields);
+        schema.SchemaUnavailable = unavailable;
+        var built = (schema, fields);
+        _schemaCache[checkListId] = built;
+        return built;
+    }
+
+    /// <summary>
+    /// The columns, field types and picture field ids of <paramref name="fields"/>: the one derivation
+    /// for both the form's cached schema and a call's schema with answered removed fields merged in.
+    /// </summary>
+    private async Task<TemplateSchema> BuildSchemaAsync(int checkListId, List<FieldDto> fields)
+    {
+        var schema = new TemplateSchema { CheckListId = checkListId };
 
         // Every checklist whose name can be needed: the template itself, plus the
         // child checklist each field actually sits on (the group prefix below).
@@ -262,7 +289,6 @@ internal sealed class ComplianceReportEformProjector(
             schema.FieldTypeById[field.Id] = field.FieldType;
         }
 
-        _schemaCache[checkListId] = schema;
         return schema;
     }
 
@@ -323,10 +349,25 @@ internal sealed class ComplianceReportEformProjector(
     /// </summary>
     public async Task<TemplateProjection> ProjectAsync(int checkListId, List<int> caseIds)
     {
-        var schema = await GetSchemaAsync(checkListId);
-        var projection = new TemplateProjection { Schema = schema };
+        var (schema, fields) = await GetBaseAsync(checkListId);
+        if (caseIds.Count == 0) return new TemplateProjection { Schema = schema };
 
-        if (caseIds.Count == 0) return projection;
+        // A field removed in the visual editor is not in the form's fields, but its answers in these
+        // cases are still answers: merge it in for this call only. The cached base stays as it is,
+        // because its column list is shared (HeadlineGroupBuilder copies it) and other calls have other
+        // cases.
+        if (!schema.SchemaUnavailable)
+        {
+            var merged = await AnsweredRemovedFields.MergeAsync(sdkDbContext, fields, checkListId, caseIds,
+                ExcludedRemovedFieldTypes, language, uploadIsAnswer: true);
+            if (merged.Count != fields.Count)
+            {
+                schema = await BuildSchemaAsync(checkListId, merged);
+                schema.MergedFieldIds.UnionWith(merged.Select(x => x.Id).Except(fields.Select(x => x.Id)));
+            }
+        }
+
+        var projection = new TemplateProjection { Schema = schema };
 
         await LoadAnswers(schema, caseIds, projection);
         await MarkLeftOutFields(schema, caseIds, projection);
@@ -754,6 +795,13 @@ internal sealed class ComplianceReportEformProjector(
 
         /// <summary>Picture field ids — excluded from cells, used for §6's images.</summary>
         public List<int> PictureFieldIds { get; } = [];
+
+        /// <summary>
+        /// The fields removed from the form that this call's cases answered, merged in by
+        /// <see cref="ProjectAsync"/>. A table holding only some of those cases keeps such a column only
+        /// when one of its own cases has a cell in it.
+        /// </summary>
+        public HashSet<int> MergedFieldIds { get; } = [];
     }
 
     /// <summary>What one template group's bulk load produced.</summary>
