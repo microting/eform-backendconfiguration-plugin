@@ -13,6 +13,8 @@ concurrency:
 
 jobs:
   backend-pn-build:
+    outputs:
+      harbor_image: ${{ steps.harbor_push.outputs.image }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -63,9 +65,16 @@ jobs:
         HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
       run: printf '%s' "$HARBOR_TOKEN" | docker login registry.microting.com -u "$HARBOR_USER" --password-stdin
     - name: Push image to Harbor (temporary tag)
+      id: harbor_push
+      env:
+        REF: registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
       run: |
-        docker tag microtingas/work-items-planning-container:latest registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
-        docker push registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
+        trap 'docker logout registry.microting.com' EXIT
+        docker tag microtingas/work-items-planning-container:latest "$REF"
+        docker push "$REF"
+        # Consumers pull this exact digest, so a re-pushed tag can't swap the image.
+        digest_ref=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REF" | grep -m1 "^${REF%:*}@")
+        echo "image=$digest_ref" >> "$GITHUB_OUTPUT"
   # Warms the shared ~/.cache/ms-playwright browser cache once, before the
   # pn-playwright-test matrix fans out, so each shard restores the browsers
   # instead of re-downloading them. Installs browser binaries only (no
@@ -151,9 +160,12 @@ jobs:
         HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
       run: printf '%s' "$HARBOR_TOKEN" | docker login registry.microting.com -u "$HARBOR_USER" --password-stdin
     - name: Pull image from Harbor
+      env:
+        IMAGE: ${{ needs.backend-pn-build.outputs.harbor_image }}
       run: |
-        docker pull registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
-        docker tag registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }} microtingas/work-items-planning-container:latest
+        trap 'docker logout registry.microting.com' EXIT
+        docker pull "${IMAGE:?backend-pn-build gave no image digest}"
+        docker tag "$IMAGE" microtingas/work-items-planning-container:latest
     - name: Create docker network
       run: docker network create --driver bridge --attachable data
     - name: Start MariaDB
