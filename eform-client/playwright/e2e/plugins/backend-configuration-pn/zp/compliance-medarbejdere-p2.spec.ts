@@ -143,7 +143,8 @@ test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', (
     await openCreateDialog(page);
 
     const language = page.locator('#complianceWorkerLanguage');
-    await expect(language.locator('option')).toHaveText(['Dansk (da)', 'Engelsk (en)', 'Ukrainsk (uk)'], {
+    // The three app languages come first; any other active language of the tenant (de on CI) follows them.
+    await expect(language.locator('option:nth-child(-n+3)')).toHaveText(['Dansk (da)', 'Engelsk (en)', 'Ukrainsk (uk)'], {
       timeout: UI_TIMEOUT,
     });
     await expect(page.locator('#complianceWorkerRole option:checked')).toHaveText('Medarbejder', { timeout: UI_TIMEOUT });
