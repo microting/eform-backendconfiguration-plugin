@@ -146,6 +146,12 @@ public sealed partial class MiljoetilsynSetupService
     {
         var set = await RequireSetAsync(ct).ConfigureAwait(false);
         var wanted = (model.Properties ?? []).GroupBy(x => x.PropertyId).Select(g => g.Last()).ToList();
+        if (wanted.Count == 0)
+        {
+            // No chosen property has the per-section task: nothing to save, and RequirePropertiesAsync refuses an empty list.
+            return new OperationResult(true);
+        }
+
         await RequirePropertiesAsync(wanted.Select(x => x.PropertyId).ToList(), ct).ConfigureAwait(false);
         var plan = new List<(int PropertyId, List<int> On)>();
         foreach (var property in wanted)

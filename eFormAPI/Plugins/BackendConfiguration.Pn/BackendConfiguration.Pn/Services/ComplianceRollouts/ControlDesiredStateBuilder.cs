@@ -30,8 +30,9 @@ internal sealed partial class ControlDesiredStateBuilder(BackendConfigurationPnD
     internal async Task<IReadOnlyList<DesiredControl>> BuildAsync(ControlRollout rollout, int propertyId,
         CancellationToken ct)
     {
-        // Microting's locked Miljøtilsyn is built from its setup (E4); every other set as before.
-        if (await IsMiljoetilsynAsync(rollout, ct).ConfigureAwait(false))
+        // Microting's locked Miljøtilsyn, on a property set up in its steps, is built from its setup (E4); all else as before.
+        if (await IsMiljoetilsynAsync(rollout, ct).ConfigureAwait(false)
+            && await IsSetUpInStepsAsync(rollout, propertyId, ct).ConfigureAwait(false))
         {
             return await BuildMiljoetilsynAsync(rollout, propertyId, ct).ConfigureAwait(false);
         }

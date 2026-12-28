@@ -233,7 +233,9 @@ public class MiljoetilsynSetupTests : SharedAreasTestBase
         await SaveAsync(second, _seeded.TechnologyRow);
 
         await using var db = CreateFreshBackendConfigurationDbContext();
-        var element = await db.ControlSetupElements.AsNoTracking().SingleAsync(x => x.PropertyId == first);
+        // E4: step 1 also writes the rows not ticked, removed; this test is about the ticked one.
+        var element = await db.ControlSetupElements.AsNoTracking()
+            .SingleAsync(x => x.PropertyId == first && x.ControlSetTemplateId == _seeded.TechnologyRow);
         Assert.Multiple(async () =>
         {
             Assert.That((element.WorkflowState, element.Version), Is.EqualTo((Constants.WorkflowStates.Created, 3)));

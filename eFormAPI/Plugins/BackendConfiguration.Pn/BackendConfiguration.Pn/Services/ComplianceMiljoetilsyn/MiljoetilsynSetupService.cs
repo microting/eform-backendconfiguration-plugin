@@ -612,7 +612,11 @@ public sealed partial class MiljoetilsynSetupService(
         }
     }
 
-    /// <summary>The property's elements (place 0) of the element rows: the wanted ones live, the others removed.</summary>
+    /// <summary>
+    /// The property's elements (place 0) of the element rows: the wanted ones live, the others removed. A row never
+    /// ticked is written removed as well, so every property saved in step 1 has its rows: they mark it as set up in the
+    /// steps, which the Miljøtilsyn build goes by (E4).
+    /// </summary>
     private async Task WriteElementsAsync(int rolloutId, int propertyId, IReadOnlySet<int> wanted,
         IReadOnlySet<int> elementRows, CancellationToken ct)
     {
@@ -637,10 +641,24 @@ public sealed partial class MiljoetilsynSetupService(
             }
         }
 
-        foreach (var row in existing.Where(x => x.WorkflowState != Removed && !wanted.Contains(x.ControlSetTemplateId)
-                                                && elementRows.Contains(x.ControlSetTemplateId)))
+        foreach (var setTemplateId in elementRows.Where(id => !wanted.Contains(id)))
         {
-            await row.Delete(db).ConfigureAwait(false);
+            var row = existing.FirstOrDefault(x => x.ControlSetTemplateId == setTemplateId);
+            if (row == null)
+            {
+                // Written removed, so the property counts as set up in the steps (E4).
+                row = new ControlSetupElement
+                {
+                    ControlRolloutId = rolloutId, PropertyId = propertyId, ControlSetTemplateId = setTemplateId,
+                    LocationKey = 0
+                };
+                await row.Create(db).ConfigureAwait(false);
+                await row.Delete(db).ConfigureAwait(false);
+            }
+            else if (row.WorkflowState != Removed)
+            {
+                await row.Delete(db).ConfigureAwait(false);
+            }
         }
     }
 

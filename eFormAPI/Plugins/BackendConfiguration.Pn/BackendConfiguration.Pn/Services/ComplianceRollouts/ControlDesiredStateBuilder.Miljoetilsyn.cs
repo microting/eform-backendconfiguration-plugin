@@ -39,6 +39,14 @@ internal sealed partial class ControlDesiredStateBuilder
         dbContext.ControlSets.AsNoTracking().AnyAsync(x => x.Id == rollout.ControlSetId && x.IsLocked
             && x.SourceKey == MiljoetilsynSetupService.SetSourceKey && x.WorkflowState != Removed, ct);
 
+    /// <summary>
+    /// The property was saved in step 1: it has element rows in the rollout, in any state (step 1 writes the ones not
+    /// ticked removed). A property put into the rollout another way keeps the general build, so nothing changes for it.
+    /// </summary>
+    private Task<bool> IsSetUpInStepsAsync(ControlRollout rollout, int propertyId, CancellationToken ct) =>
+        dbContext.ControlSetupElements.AsNoTracking()
+            .AnyAsync(x => x.ControlRolloutId == rollout.Id && x.PropertyId == propertyId, ct);
+
     private sealed record Wanted(int SlotTemplateId, int FormTemplateId, PropertyLocation? Place, string DanishPattern,
         ControlRhythmFallback Fallback);
 

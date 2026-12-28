@@ -442,6 +442,57 @@ public class MiljoetilsynStepsTests : ComplianceRolloutRerunTestBase
     }
 
     [Test]
+    public async Task Run_APropertyNeverSetUpInTheSteps_IsBuiltAsBefore_EvenWithATank()
+    {
+        var propertyId = await PropertyAsync();
+        await TankAsync(propertyId, "Nord", isOpen: true);
+
+        var rolloutId = await SaveTemplatesAsync([propertyId]);
+        var result = await RunAgainAsync(rolloutId, propertyId);
+
+        var links = await LinksAsync(propertyId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Failed, Is.Zero, string.Join("; ", result.Messages));
+            Assert.That(links.Select(x => (x.ControlTemplateId, x.LocationKey)), Does.Contain((_s.Water, 0)),
+                "without an element row the general build makes the property's control, as before E4");
+        });
+    }
+
+    [Test]
+    public async Task Sections_Save_WithNoPropertyWithThePerSectionTask_IsANoOp()
+    {
+        var propertyId = await PropertyAsync();
+        await StepOneAsync(propertyId, _s.WaterRow);
+        var before = await CountRowsAsync("ControlSetupElements");
+
+        var saved = await StepsAsync(x => x.SaveSectionsAsync(new MiljoetilsynSectionsSaveModel { Properties = [] }));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(saved.Success, Is.True, saved.Message);
+            Assert.That(await CountRowsAsync("ControlSetupElements"), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task Run_EverythingUntickedInStepOne_MakesNoControl_NotTheGeneralOnes()
+    {
+        var propertyId = await PropertyAsync();
+        await StepOneAsync(propertyId, _s.WaterRow);
+        await StepOneAsync(propertyId);
+
+        var rolloutId = await SaveTemplatesAsync([propertyId]);
+        var result = await RunAgainAsync(rolloutId, propertyId);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(result.Failed, Is.Zero, string.Join("; ", result.Messages));
+            Assert.That(await LinksAsync(propertyId), Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task Run_TankControlsFollowTheType_AndTheTypeIsThenLocked()
     {
         var propertyId = await PropertyAsync();
