@@ -10,6 +10,7 @@ import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
 import {WorkerListModel, WorkerListRow} from '../../models/compliance-workers.models';
+import {CompliancePropertiesService} from '../../services/compliance-properties.service';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceWorkersPageComponent} from './workers-page.component';
@@ -63,6 +64,8 @@ describe('ComplianceWorkersPageComponent setup link and imported badge', () => {
         {provide: BackendConfigurationPnPropertiesService, useValue: {
           getAllPropertiesDictionary: vi.fn(() => of({success: true, message: '', model: [{id: 3, name: 'Hedegård'}]})),
         }},
+        // P2: the towns of the property picker.
+        {provide: CompliancePropertiesService, useValue: {list: vi.fn(() => of({success: false, message: ''}))}},
         {provide: ComplianceWorkerGroupsService, useValue: {
           ensureMiljoeteam: vi.fn(() => of({success: true, message: '', model: {
             state: 'ok', tagId: 1, name: 'Miljøteam', propertyCount: 1, without: [],
@@ -111,13 +114,9 @@ describe('ComplianceWorkersPageComponent setup link and imported badge', () => {
     await settle();
   }
 
-  it('"Opsætning" opens Medarbejdere › Opsætning', async () => {
+  it('has no "Opsætning" button: Opsætning is in the menu (Medarbejdere ▸ Opsætning)', async () => {
     await render();
-    expect(text('#complianceWorkersSetupLink')).toBe('Opsætning');
-
-    await click('#complianceWorkersSetupLink');
-
-    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/workers/setup']);
+    expect(q('#complianceWorkersSetupLink')).toBeNull();
   });
 
   it('the "Importeret" badge keeps a gap to the name', async () => {

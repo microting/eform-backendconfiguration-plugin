@@ -148,7 +148,7 @@ test.describe('Medarbejdere (Compliance (ny)), switched on', () => {
       timeout: UI_TIMEOUT,
     });
     await fillInDialog(page, page.locator('#complianceWorkerHireDate'), CREATED.hireDate);
-    await page.locator('#complianceWorkerPeriod').selectOption({ label: '4 måneder' }, { timeout: UI_TIMEOUT });
+    await page.locator('#complianceWorkerPeriod-4').check({ timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceWorkerSaveBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
 
     const { body, rows } = await submitAndReload(page, '#complianceWorkerSaveBtn', 'POST', WORKERS_API, 'active',

@@ -60,6 +60,8 @@ export interface WorkerListRequest {
   roleId?: number | null;
   tagId?: number | null;
   propertyId?: number | null;
+  /** "Sprog": the SDK language code ("uk-UA"). */
+  languageCode?: string | null;
 }
 
 export interface WorkerSaveModel {
@@ -211,6 +213,77 @@ export const RESIGN_REASON_OPTIONS: {reason: WorkerResignReason; label: string}[
 /** The label key of a stored reason; null for none or an unknown number. */
 export function resignReasonLabel(reason: WorkerResignReason | null | undefined): string | null {
   return RESIGN_REASON_OPTIONS.find(o => o.reason === reason)?.label ?? null;
+}
+
+/** A language the app offers ("Sprog i appen"): the SDK code and a translation key (or name) for its label. */
+export interface WorkerLanguageOption {
+  languageCode: string;
+  name: string;
+}
+
+/** Skallen's "Sprog i appen": Dansk, Engelsk and Ukrainsk, offered whether or not the language is active. */
+export const APP_LANGUAGES: readonly WorkerLanguageOption[] = [
+  {languageCode: 'da', name: 'Compliance workers: Danish'},
+  {languageCode: 'en-US', name: 'Compliance workers: English'},
+  {languageCode: 'uk-UA', name: 'Compliance workers: Ukrainian'},
+];
+
+/** The short code shown in the chip and the dialog: "uk-UA" → "uk". */
+export function languageShortCode(code: string | null | undefined): string {
+  return (code ?? '').split('-')[0].toLowerCase();
+}
+
+/**
+ * The languages of the dialog and the Sprog filter: Skallen's three first, then the other active languages, then
+ * `current` when it is none of them (a worker keeps the language it has).
+ */
+export function workerLanguageOptions(active: WorkerLanguageOption[], current?: string | null): WorkerLanguageOption[] {
+  const isAppLanguage = (l: WorkerLanguageOption) => APP_LANGUAGES.some(a => a.languageCode === l.languageCode);
+  const options = [...APP_LANGUAGES, ...active.filter(l => !isAppLanguage(l))];
+  if (current && !options.some(o => o.languageCode === current)) {
+    options.push({languageCode: current, name: current});
+  }
+  return options;
+}
+
+/** The label (a translation key or a name) of a language code; the code itself when it is unknown. */
+export function languageLabel(options: WorkerLanguageOption[], code: string): string {
+  return options.find(o => o.languageCode === code)?.name ?? code;
+}
+
+/** "Adgang til ejendomme": the properties of one town ("Uden by" when `town` is null). */
+export interface PropertyTownGroup {
+  town: string | null;
+  properties: WorkerPropertyRefModel[];
+}
+
+/**
+ * The property picker: the properties whose name or town contains `search`, grouped by town in Danish order, the
+ * properties without a town last; each group keeps the given order.
+ */
+export function propertyTownGroups(properties: WorkerPropertyRefModel[], search = ''): PropertyTownGroup[] {
+  const term = search.trim().toLocaleLowerCase();
+  const groups = new Map<string | null, WorkerPropertyRefModel[]>();
+  for (const property of properties) {
+    const town = property.city?.trim() || null;
+    if (term && !property.name.toLocaleLowerCase().includes(term) && !town?.toLocaleLowerCase().includes(term)) {
+      continue;
+    }
+    const list = groups.get(town) ?? [];
+    list.push(property);
+    groups.set(town, list);
+  }
+  return Array.from(groups, ([town, list]) => ({town, properties: list})).sort(byTownNoTownLast);
+}
+
+function byTownNoTownLast(a: PropertyTownGroup, b: PropertyTownGroup): number {
+  if (a.town === null) {
+    return b.town === null ? 0 : 1;
+  }
+  if (b.town === null) {
+    return -1;
+  }
+  return a.town.localeCompare(b.town, 'da');
 }
 
 /** A town and how many of the worker's properties lie in it. */

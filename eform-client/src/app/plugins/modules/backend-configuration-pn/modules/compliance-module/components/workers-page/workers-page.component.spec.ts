@@ -10,6 +10,7 @@ import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
 import {WorkerListModel, WorkerListRow} from '../../models/compliance-workers.models';
+import {CompliancePropertiesService} from '../../services/compliance-properties.service';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceWorkerResignDialogComponent} from './resign-dialog/resign-dialog.component';
@@ -63,6 +64,8 @@ describe('ComplianceWorkersPageComponent', () => {
         {provide: BackendConfigurationPnPropertiesService, useValue: {
           getAllPropertiesDictionary: vi.fn(() => of({success: true, message: '', model: [{id: 3, name: 'Hedegård'}]})),
         }},
+        // P2: the towns of the property picker.
+        {provide: CompliancePropertiesService, useValue: {list: vi.fn(() => of({success: false, message: ''}))}},
         {provide: ComplianceWorkerGroupsService, useValue: {
           ensureMiljoeteam: vi.fn(() => of({success: true, message: '', model: {
             state: 'ok', tagId: 1, name: 'Miljøteam', propertyCount: 1, without: [],
@@ -124,7 +127,9 @@ describe('ComplianceWorkersPageComponent', () => {
   it('shows Aktive with counts and the columns of the spec; legacy workers show "—"', async () => {
     await render();
 
-    expect(service.list).toHaveBeenCalledWith({tab: 'active', search: '', roleId: null, tagId: null, propertyId: null});
+    expect(service.list).toHaveBeenCalledWith({
+      tab: 'active', search: '', roleId: null, tagId: null, propertyId: null, languageCode: null,
+    });
     expect(q('#complianceWorkersPage')).not.toBeNull();
     expect(text('#complianceWorkersTitle')).toBe('Medarbejdere');
     expect(text('#complianceWorkersCreate')).toBe('Opret medarbejder');
@@ -137,12 +142,12 @@ describe('ComplianceWorkersPageComponent', () => {
       .toEqual(['Navn', 'Rolle', 'Mobilnummer', 'Grupper', 'Ejendomme', 'Funktioner', 'Sprog', 'Ansat', '48 t']);
     expect(cells()).toEqual([
       ['MLU Mette Lund MLU · 1021', 'Medarbejder', '12345678', 'Stald Mark +1', 'Grindsted 2 · Vejen 1', '4 af 6',
-        'Danish', '03-2026', '4 m'],
-      ['Ivan Petrenko —', '—', '12345678', '—', 'Hedegård 1', '4 af 6', 'uk-UA', '—', '—'],
+        'Dansk DA', '03-2026', '4 m'],
+      ['Ivan Petrenko —', '—', '12345678', '—', 'Hedegård 1', '4 af 6', 'Ukrainsk UK', '—', '—'],
     ]);
     // Roles in their order.
     expect(Array.from(q<HTMLSelectElement>('#complianceWorkersRole')!.options).map(o => o.textContent!.trim()))
-      .toEqual(['Alle', 'Leder', 'Medarbejder']);
+      .toEqual(['Rolle: alle', 'Leder', 'Medarbejder']);
   });
 
   it('Ophørte shows Ophørt with the reason and the note, and only Genansæt', async () => {
@@ -183,12 +188,14 @@ describe('ComplianceWorkersPageComponent', () => {
     role.selectedIndex = 1;
     role.dispatchEvent(new Event('change'));
     expect(service.list).toHaveBeenLastCalledWith({
-      tab: 'active', search: 'Mette', roleId: 1, tagId: null, propertyId: null,
+      tab: 'active', search: 'Mette', roleId: 1, tagId: null, propertyId: null, languageCode: null,
     });
 
     detectChanges(fixture);
     q<HTMLButtonElement>('#complianceWorkersReset')!.click();
-    expect(service.list).toHaveBeenLastCalledWith({tab: 'active', search: '', roleId: null, tagId: null, propertyId: null});
+    expect(service.list).toHaveBeenLastCalledWith({
+      tab: 'active', search: '', roleId: null, tagId: null, propertyId: null, languageCode: null,
+    });
     // One call for Nulstil: the debounced search does not load the cleared list a second time.
     const calls = service.list.mock.calls.length;
     vi.advanceTimersByTime(WORKERS_SEARCH_DEBOUNCE_MS);
@@ -204,8 +211,12 @@ describe('ComplianceWorkersPageComponent', () => {
       data: expect.objectContaining({
         row: null,
         tags: [{id: 7, name: 'Stald'}],
-        properties: [{id: 3, name: 'Hedegård'}],
-        languages: [{languageCode: 'da', name: 'Danish'}],
+        properties: [{id: 3, name: 'Hedegård', city: null}],
+        languages: [
+          {languageCode: 'da', name: 'Compliance workers: Danish'},
+          {languageCode: 'en-US', name: 'Compliance workers: English'},
+          {languageCode: 'uk-UA', name: 'Compliance workers: Ukrainian'},
+        ],
       }),
     }));
     expect(service.list).toHaveBeenCalledTimes(2);

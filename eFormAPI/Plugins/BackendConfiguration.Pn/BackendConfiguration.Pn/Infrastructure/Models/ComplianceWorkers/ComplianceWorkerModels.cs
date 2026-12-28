@@ -189,6 +189,8 @@ public sealed class WorkerListRequest
     public int? RoleId { get; set; }
     public int? TagId { get; set; }
     public int? PropertyId { get; set; }
+    /// <summary>"Sprog": the SDK language code ("uk-UA"); only workers with that language.</summary>
+    public string? LanguageCode { get; set; }
 }
 
 /// <summary>"Vælg fil" (N7): the stored photo's file name.</summary>
