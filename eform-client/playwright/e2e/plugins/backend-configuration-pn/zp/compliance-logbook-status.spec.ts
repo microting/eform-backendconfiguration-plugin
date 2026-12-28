@@ -142,7 +142,10 @@ test.describe.serial('Logbog: Status and Rapporter (L5)', () => {
       ], { timeout: UI_TIMEOUT });
       await captureNewPage(page, 'p5-rapporter-liste');
 
-      const panel = await openLogbookReport(page, fixture.logbookId);
+      // Already on the list: the logbook's row opens Logbogsrapport directly.
+      await page.locator(`#complianceReportsOpenLogbook-${fixture.logbookId}`).click({ timeout: UI_TIMEOUT });
+      await expect(page.locator('#complianceLogbookReport'), 'the logbook row opens Logbogsrapport').toBeVisible(
+        { timeout: UI_TIMEOUT });
       await expect(selectedOption(page, '#complianceLogbookReportLogbook'), 'the row\'s logbook is chosen')
         .toHaveText(logbookName, { timeout: UI_TIMEOUT });
       await captureNewPage(page, 'p5-rapporter-logbog');
