@@ -57,12 +57,15 @@ jobs:
     - name: Tag builds
       run: |-
         docker tag microtingas/work-items-planning-container:latest microtingas/work-items-planning-container:latest
-    - run: docker save microtingas/work-items-planning-container:latest -o work-items-planning-container.tar
-    - uses: actions/upload-artifact@v4
-      with:
-        name: work-items-planning-container
-        path: work-items-planning-container.tar
-        retention-days: 2
+    - name: Login to Harbor
+      env:
+        HARBOR_USER: ${{ secrets.HARBOR_ROBOT_USERNAME }}
+        HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
+      run: printf '%s' "$HARBOR_TOKEN" | docker login registry.microting.com -u "$HARBOR_USER" --password-stdin
+    - name: Push image to Harbor (temporary tag)
+      run: |
+        docker tag microtingas/work-items-planning-container:latest registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
+        docker push registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
   # Warms the shared ~/.cache/ms-playwright browser cache once, before the
   # pn-playwright-test matrix fans out, so each shard restores the browsers
   # instead of re-downloading them. Installs browser binaries only (no
@@ -142,10 +145,15 @@ jobs:
           BRANCH="stable"
         fi
         echo "BRANCH=$BRANCH" >> $GITHUB_OUTPUT
-    - uses: actions/download-artifact@v4
-      with:
-        name: work-items-planning-container
-    - run: docker load -i work-items-planning-container.tar
+    - name: Login to Harbor
+      env:
+        HARBOR_USER: ${{ secrets.HARBOR_ROBOT_USERNAME }}
+        HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
+      run: printf '%s' "$HARBOR_TOKEN" | docker login registry.microting.com -u "$HARBOR_USER" --password-stdin
+    - name: Pull image from Harbor
+      run: |
+        docker pull registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
+        docker tag registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }} microtingas/work-items-planning-container:latest
     - name: Create docker network
       run: docker network create --driver bridge --attachable data
     - name: Start MariaDB
@@ -326,6 +334,7 @@ jobs:
     - name: Archive Playwright report
       if: failure()
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: playwright-report-${{ matrix.test }}
         path: eform-angular-frontend/eform-client/playwright-report/
@@ -333,6 +342,7 @@ jobs:
     - name: Archive tail-bite screenshots
       if: always() && matrix.test == 'za'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: tail-bite-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/tail-bite/
@@ -341,6 +351,7 @@ jobs:
     - name: Archive adhoc list screenshots
       if: always() && matrix.test == 'zi'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: adhoc-list-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-list/
@@ -349,6 +360,7 @@ jobs:
     - name: Archive adhoc rules screenshots
       if: always() && matrix.test == 'zj'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: adhoc-rules-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-rules/
@@ -357,6 +369,7 @@ jobs:
     - name: Archive adhoc panel screenshots
       if: always() && matrix.test == 'zl'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: adhoc-panel-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-panel/
@@ -365,6 +378,7 @@ jobs:
     - name: Archive adhoc KPI screenshots
       if: always() && matrix.test == 'zm'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: adhoc-kpi-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/adhoc-kpi/
@@ -373,6 +387,7 @@ jobs:
     - name: Archive compliance screenshots
       if: always() && matrix.test == 'zn'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: compliance-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/compliance/
@@ -381,6 +396,7 @@ jobs:
     - name: Archive compliance report PDFs
       if: always() && matrix.test == 'zo'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: compliance-report-pdfs
         path: eform-angular-frontend/eform-client/playwright-results/compliance-reports/
@@ -389,6 +405,7 @@ jobs:
     - name: Archive compliance Ejendomme screenshots
       if: always() && matrix.test == 'zp'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: compliance-ejendomme-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/compliance-ejendomme/
@@ -490,6 +507,7 @@ jobs:
     - name: Archive control report PDFs
       if: always()
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: control-report-pdfs
         path: control-report-pdfs/
@@ -555,3 +573,30 @@ jobs:
       run: cd eform-angular-frontend/eform-client && node scripts/check-button-conventions.js src/app/plugins/modules/backend-configuration-pn
     - name: Run backend-configuration-pn unit tests
       run: cd eform-angular-frontend/eform-client && npx ng test --watch=false --include='src/app/plugins/modules/backend-configuration-pn/**/*.spec.ts'
+  # Deletes the temporary ci-* images the build jobs pushed to Harbor, once the run
+  # has finished. Fork and Dependabot PRs get no secrets, so their Harbor login fails.
+  cleanup-harbor-images:
+    needs: [backend-pn-build, prewarm-playwright, pn-playwright-test, test-dotnet, test-dotnet-integration, control-report-pdf, test-angular-client]
+    # A failed or cancelled run keeps its images, so "Re-run failed jobs" can still
+    # pull them; a Harbor retention rule on the ci-* repositories removes those.
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Delete temporary images from Harbor
+      # Best effort: a failed delete (e.g. no delete permission) is logged, never fails the run.
+      continue-on-error: true
+      env:
+        HARBOR_USER: ${{ secrets.HARBOR_ROBOT_USERNAME }}
+        HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
+        TAG: ${{ github.run_id }}
+      run: |
+        failed=0
+        for image in work-items-planning-container; do
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -u "$HARBOR_USER:$HARBOR_TOKEN" -X DELETE \
+            "https://registry.microting.com/api/v2.0/projects/microtingas/repositories/ci-${image}/artifacts/${TAG}" || true)
+          echo "ci-${image}:${TAG} -> HTTP $status"
+          # 404: never pushed (its build was skipped).
+          case "$status" in 200|404) ;; *) failed=1 ;; esac
+        done
+        exit "$failed"
