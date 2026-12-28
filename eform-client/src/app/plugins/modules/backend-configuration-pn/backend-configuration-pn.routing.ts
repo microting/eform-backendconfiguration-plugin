@@ -276,10 +276,18 @@ export const routes: Routes = [
           ),
       },
       {
+        // The old address of "Medarbejdere › Oversigt" (M1): the menu links to workers/overview, because the host marks
+        // a menu link active on every URL it prefixes and "workers" prefixes "workers/setup". Kept for bookmarks and
+        // the pages that link here; the query string is carried over.
+        path: 'compliance-module/workers',
+        pathMatch: 'full',
+        redirectTo: 'compliance-module/workers/overview',
+      },
+      {
         // Compliance module (new), "Medarbejdere" (R9), with the module's guards. A sibling of 'compliance-module' and
         // declared before it (Angular matches in declaration order), not a child in compliance-module.routing.ts:
-        // that table's spec pins its children. The module tab "Medarbejdere" links here.
-        path: 'compliance-module/workers',
+        // that table's spec pins its children. The menu's "Medarbejdere › Oversigt" links here (M1).
+        path: 'compliance-module/workers/overview',
         canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
         loadComponent: () =>
           import('./modules/compliance-module/components/workers-page/workers-page.component').then(
@@ -287,9 +295,16 @@ export const routes: Routes = [
           ),
       },
       {
-        // "Ejendomme" (R7): a sibling of compliance-module/workers for the same reason. It has no children, so the
-        // card (properties/:id, R6) and the matrix (properties/setup, R5) do not match it and reach their own routes.
+        // The old address of "Ejendomme › Oversigt" (M1), redirected for the reason given at compliance-module/workers:
+        // "properties" prefixes "properties/setup". Full match only, so the card and the matrix keep their routes.
         path: 'compliance-module/properties',
+        pathMatch: 'full',
+        redirectTo: 'compliance-module/properties/overview',
+      },
+      {
+        // "Ejendomme" (R7): a sibling of compliance-module/workers/overview for the same reason. It has no children.
+        // Declared before properties/:id, which would otherwise take "overview" for a property id.
+        path: 'compliance-module/properties/overview',
         canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
         loadComponent: () =>
           import('./modules/compliance-module/components/properties-page/properties-page.component').then(

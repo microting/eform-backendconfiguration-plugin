@@ -250,64 +250,144 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     }
 
     /// <summary>
-    /// Makes sure the root link <paramref name="entry"/> is in the menu, visible to <paramref name="securityGroupName"/>
-    /// only. When no menu item has the entry's E2EId, the item and its MenuItemSecurityGroup row are created in one
-    /// transaction, at the end of the root menu, so the row never exists without its group (not even until the next
-    /// restart). A MenuTemplate the tenant already has for it is reused: the template is the "offered once" marker, so
-    /// <see cref="Run"/> would skip the entry, and it can be left over from a half-done removal or the host's
-    /// startup template pass. An existing item is left as it is. Throws when the security group is missing; nothing
-    /// is written then.
+    /// Makes sure every root entry of <paramref name="entries"/> (a link, or a group with its links) is in the menu,
+    /// visible to <paramref name="securityGroupName"/> only, and that no menu entry with an E2EId in
+    /// <paramref name="removeE2EIds"/> is left; all in ONE transaction, so a failure leaves the menu as it was and no
+    /// row ever exists without its group (not even until the next restart).
+    /// <para>
+    /// A missing row is created with its MenuItemSecurityGroup row and its icon from <paramref name="icons"/>; a new root
+    /// entry goes to the end of the root menu, in the order given; a page goes under its group at its own position. A
+    /// MenuTemplate the tenant already has for a link is reused: the template is the "offered once" marker, so
+    /// <see cref="Run"/> would skip the entry, and it can be left over from a half-done removal or the host's startup
+    /// template pass. An existing row (found by E2EId; a group by E2EId and type, in any place the admin moved it to)
+    /// is left as it is. Throws when the security group is missing; nothing is written then.
+    /// </para>
     /// </summary>
     /// <param name="pluginId">The plugin's EformPlugins row id (the templates' EformPluginId).</param>
-    public void EnsureAdminOnlyLink(int pluginId, PluginMenuItemModel entry, string securityGroupName = AdminSecurityGroupName)
+    public void EnsureAdminOnlyEntries(int pluginId, IReadOnlyList<PluginMenuItemModel> entries,
+        IReadOnlyDictionary<string, string> icons, IReadOnlyList<string> removeE2EIds,
+        string securityGroupName = AdminSecurityGroupName)
     {
-        if (entry.Type != MenuItemTypeEnum.Link)
+        if (entries.Any(x => x.Type is not (MenuItemTypeEnum.Link or MenuItemTypeEnum.Dropdown)
+                             || x.ChildItems.Any(c => c.Type != MenuItemTypeEnum.Link)))
         {
-            throw new ArgumentException("Only a link can be made admin only", nameof(entry));
+            throw new ArgumentException("Only links and groups of links can be made admin only", nameof(entries));
         }
 
-        InTransaction(() =>
+        List<string> removed = [];
+        var added = InTransaction(() =>
         {
-            if (dbContext.MenuItems.Any(x => x.E2EId == entry.E2EId))
-            {
-                return [];
-            }
-
             var groupId = dbContext.SecurityGroups
                               .Where(x => x.Name == securityGroupName)
                               .OrderBy(x => x.Id)
                               .Select(x => (int?)x.Id)
                               .FirstOrDefault()
                           ?? throw new InvalidOperationException($"No \"{securityGroupName}\" security group");
-            var template = dbContext.MenuTemplates
-                               .Where(x => x.E2EId == entry.MenuTemplate.E2EId && x.EformPluginId == pluginId)
-                               .OrderBy(x => x.Id)
-                               .FirstOrDefault()
-                           ?? AddTemplate(entry.MenuTemplate, pluginId);
-            var item = new MenuItem
+            removed = DeleteEntries(removeE2EIds);
+            var written = new List<string>();
+            foreach (var entry in entries)
             {
-                Name = entry.Name,
-                E2EId = entry.E2EId,
-                Link = entry.Link,
-                Type = MenuItemTypeEnum.Link,
-                Position = NextRootPosition(),
-                MenuTemplate = template,
-                Translations = entry.Translations.Select(ToItemTranslation).ToList()
-            };
-            item.MenuItemSecurityGroups.Add(new MenuItemSecurityGroup { SecurityGroupId = groupId });
-            dbContext.MenuItems.Add(item);
-            dbContext.SaveChanges();
-            return [entry.E2EId];
-        }).ForEach(e2eId => Console.WriteLine($"PluginMenuSync added admin-only menu item {e2eId}"));
+                if (entry.Type == MenuItemTypeEnum.Link)
+                {
+                    if (AddAdminOnlyLink(pluginId, entry, null, groupId, icons))
+                    {
+                        written.Add(entry.E2EId);
+                    }
+
+                    continue;
+                }
+
+                var parent = dbContext.MenuItems
+                    .Where(x => x.E2EId == entry.E2EId && x.Type == MenuItemTypeEnum.Dropdown)
+                    .OrderBy(x => x.Id)
+                    .FirstOrDefault();
+                if (parent == null)
+                {
+                    parent = new MenuItem
+                    {
+                        Name = "Dropdown",
+                        E2EId = entry.E2EId,
+                        Link = entry.Link,
+                        Type = MenuItemTypeEnum.Dropdown,
+                        Position = NextRootPosition(),
+                        IconName = icons.GetValueOrDefault(entry.E2EId),
+                        Translations = entry.Translations.Select(ToItemTranslation).ToList()
+                    };
+                    parent.MenuItemSecurityGroups.Add(new MenuItemSecurityGroup { SecurityGroupId = groupId });
+                    dbContext.MenuItems.Add(parent);
+                    dbContext.SaveChanges();
+                    written.Add(entry.E2EId);
+                }
+
+                foreach (var child in entry.ChildItems.OrderBy(x => x.Position))
+                {
+                    if (AddAdminOnlyLink(pluginId, child, parent.Id, groupId, icons))
+                    {
+                        written.Add(child.E2EId);
+                    }
+                }
+            }
+
+            return written;
+        });
+        removed.ForEach(e2eId => Console.WriteLine($"PluginMenuSync removed menu entry {e2eId}"));
+        added.ForEach(e2eId => Console.WriteLine($"PluginMenuSync added admin-only menu item {e2eId}"));
     }
 
     /// <summary>
-    /// Keeps every menu item with <paramref name="e2eId"/> on exactly the <see cref="AdminSecurityGroupName"/> group
-    /// (R17-menu A, the Compliance (ny) entry): any other group an admin added by hand in the menu editor is removed,
-    /// and the admin group is added where it is missing. Returns how many rows it changed. Runs at every sync, unlike
-    /// <see cref="ApplyAdminOnlyOnce"/>. No item, or no admin group (nothing is stripped then), is a no-op.
+    /// Adds the link <paramref name="entry"/> with the security group <paramref name="securityGroupId"/>, at the end of
+    /// the root menu (<paramref name="parentId"/> null) or under the group at the link's position, unless a menu item
+    /// with its E2EId exists. Reuses the tenant's template for it. Returns whether it wrote the row.
     /// </summary>
-    public int KeepOnlyAdminGroup(string e2eId)
+    private bool AddAdminOnlyLink(int pluginId, PluginMenuItemModel entry, int? parentId, int securityGroupId,
+        IReadOnlyDictionary<string, string> icons)
+    {
+        if (dbContext.MenuItems.Any(x => x.E2EId == entry.E2EId))
+        {
+            return false;
+        }
+
+        var template = dbContext.MenuTemplates
+                           .Where(x => x.E2EId == entry.MenuTemplate.E2EId && x.EformPluginId == pluginId)
+                           .OrderBy(x => x.Id)
+                           .FirstOrDefault()
+                       ?? AddTemplate(entry.MenuTemplate, pluginId);
+        if (parentId != null)
+        {
+            MakeRoomAt(parentId.Value, entry.Position);
+        }
+
+        var item = new MenuItem
+        {
+            Name = entry.Name,
+            E2EId = entry.E2EId,
+            Link = entry.Link,
+            Type = MenuItemTypeEnum.Link,
+            Position = parentId == null ? NextRootPosition() : entry.Position,
+            ParentId = parentId,
+            IconName = icons.GetValueOrDefault(entry.E2EId),
+            MenuTemplate = template,
+            Translations = entry.Translations.Select(ToItemTranslation).ToList()
+        };
+        item.MenuItemSecurityGroups.Add(new MenuItemSecurityGroup { SecurityGroupId = securityGroupId });
+        dbContext.MenuItems.Add(item);
+        dbContext.SaveChanges();
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps every menu item with <paramref name="e2eId"/> on exactly the <see cref="AdminSecurityGroupName"/> group;
+    /// see <see cref="KeepOnlyAdminGroup(IReadOnlyCollection{string})"/>.
+    /// </summary>
+    public int KeepOnlyAdminGroup(string e2eId) => KeepOnlyAdminGroup([e2eId]);
+
+    /// <summary>
+    /// Keeps every menu item with an E2EId in <paramref name="e2eIds"/> on exactly the <see cref="AdminSecurityGroupName"/>
+    /// group (R17-menu A, the compliance module's entries): any other group an admin added by hand in the menu editor
+    /// is removed, and the admin group is added where it is missing. Returns how many rows it changed. Runs at every
+    /// sync, unlike <see cref="ApplyAdminOnlyOnce"/>. No item, or no admin group (nothing is stripped then), is a no-op.
+    /// </summary>
+    public int KeepOnlyAdminGroup(IReadOnlyCollection<string> e2eIds)
     {
         var changed = 0;
         InTransaction(() =>
@@ -318,12 +398,14 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
                 .OrderBy(x => x.Id)
                 .Select(x => (int?)x.Id)
                 .FirstOrDefault();
-            var itemIds = dbContext.MenuItems.Where(x => x.E2EId == e2eId).Select(x => x.Id).ToList();
-            if (adminGroupId == null || itemIds.Count == 0)
+            var items = dbContext.MenuItems.Where(x => e2eIds.Contains(x.E2EId)).Select(x => new { x.Id, x.E2EId })
+                .ToList();
+            if (adminGroupId == null || items.Count == 0)
             {
                 return [];
             }
 
+            var itemIds = items.Select(x => x.Id).ToList();
             var rows = dbContext.MenuItemSecurityGroups.Where(x => itemIds.Contains(x.MenuItemId)).ToList();
             var others = rows.Where(x => x.SecurityGroupId != adminGroupId).ToList();
             var linked = rows.Where(x => x.SecurityGroupId == adminGroupId).Select(x => x.MenuItemId).ToHashSet();
@@ -339,39 +421,70 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
             dbContext.MenuItemSecurityGroups.AddRange(missing);
             dbContext.SaveChanges();
             changed = others.Count + missing.Count;
-            return [e2eId];
+            var touched = others.Select(x => x.MenuItemId).Concat(missing.Select(x => x.MenuItemId)).ToHashSet();
+            return items.Where(x => touched.Contains(x.Id)).Select(x => x.E2EId).Distinct().ToList();
         }).ForEach(x => Console.WriteLine($"PluginMenuSync kept menu item {x} on the \"{AdminSecurityGroupName}\" group only"));
         return changed;
     }
 
     /// <summary>
-    /// Deletes every menu item with <paramref name="e2eId"/> and every MenuTemplate with it, with their translations,
-    /// security-group and permission rows, in one transaction. Without the template the host's menu editor no longer
-    /// offers the entry. Nothing to delete is not an error.
+    /// Deletes, in one transaction, every menu entry with an E2EId in <paramref name="e2eIds"/>: each menu item with
+    /// such an E2EId or made from such a template, the pages under a deleted group, and every MenuTemplate with such
+    /// an E2EId, with their translations, security-group and permission rows. Without the template the host's menu
+    /// editor no longer offers the entry. A row an admin put under a deleted group moves to the root menu. Nothing to
+    /// delete is not an error.
     /// </summary>
-    public void RemoveLink(string e2eId)
+    public void RemoveEntries(IReadOnlyCollection<string> e2eIds) =>
+        InTransaction(() => DeleteEntries(e2eIds))
+            .ForEach(id => Console.WriteLine($"PluginMenuSync removed menu entry {id}"));
+
+    /// <summary><see cref="RemoveEntries"/> inside the caller's transaction; returns the E2EIds it found.</summary>
+    private List<string> DeleteEntries(IReadOnlyCollection<string> e2eIds)
     {
-        InTransaction(() =>
+        if (e2eIds.Count == 0)
         {
-            var templateIds = dbContext.MenuTemplates.Where(x => x.E2EId == e2eId).Select(x => x.Id).ToList();
-            // Also an item made from the template that carries another E2EId.
-            var itemIds = dbContext.MenuItems
-                .Where(x => x.E2EId == e2eId || (x.MenuTemplateId != null && templateIds.Contains(x.MenuTemplateId.Value)))
-                .Select(x => x.Id)
-                .ToList();
-            if (itemIds.Count == 0 && templateIds.Count == 0)
+            return [];
+        }
+
+        var templates = dbContext.MenuTemplates.Where(x => e2eIds.Contains(x.E2EId)).Select(x => new { x.Id, x.E2EId })
+            .ToList();
+        var templateIds = templates.Select(x => x.Id).ToList();
+        // Also an item made from one of the templates that carries another E2EId.
+        var items = dbContext.MenuItems
+            .Where(x => e2eIds.Contains(x.E2EId)
+                        || (x.MenuTemplateId != null && templateIds.Contains(x.MenuTemplateId.Value)))
+            .Select(x => new { x.Id, x.E2EId, x.ParentId })
+            .ToList();
+        if (items.Count == 0 && templates.Count == 0)
+        {
+            return [];
+        }
+
+        // Pages of a deleted group that are not ours (an admin put them there) move to the root menu.
+        var itemIds = items.Select(x => x.Id).ToList();
+        dbContext.MenuItems
+            .Where(x => x.ParentId != null && itemIds.Contains(x.ParentId.Value) && !itemIds.Contains(x.Id))
+            .ExecuteUpdate(s => s.SetProperty(x => x.ParentId, (int?)null));
+        dbContext.MenuItemSecurityGroups.Where(x => itemIds.Contains(x.MenuItemId)).ExecuteDelete();
+        dbContext.MenuItemTranslations.Where(x => itemIds.Contains(x.MenuItemId)).ExecuteDelete();
+        // Pages before their groups (MenuItems.ParentId references MenuItems), wherever the admin moved the group.
+        var left = items;
+        while (left.Count > 0)
+        {
+            var leaves = left.Where(x => left.All(other => other.ParentId != x.Id)).Select(x => x.Id).ToList();
+            if (leaves.Count == 0)
             {
-                return [];
+                leaves = left.Select(x => x.Id).ToList(); // not a tree: no order can satisfy it, the FK reports it
             }
 
-            dbContext.MenuItemSecurityGroups.Where(x => itemIds.Contains(x.MenuItemId)).ExecuteDelete();
-            dbContext.MenuItemTranslations.Where(x => itemIds.Contains(x.MenuItemId)).ExecuteDelete();
-            dbContext.MenuItems.Where(x => itemIds.Contains(x.Id)).ExecuteDelete();
-            dbContext.MenuTemplateTranslations.Where(x => templateIds.Contains(x.MenuTemplateId)).ExecuteDelete();
-            dbContext.MenuTemplatePermissions.Where(x => templateIds.Contains(x.MenuTemplateId)).ExecuteDelete();
-            dbContext.MenuTemplates.Where(x => templateIds.Contains(x.Id)).ExecuteDelete();
-            return [e2eId];
-        }).ForEach(id => Console.WriteLine($"PluginMenuSync removed menu entry {id}"));
+            dbContext.MenuItems.Where(x => leaves.Contains(x.Id)).ExecuteDelete();
+            left = left.Where(x => !leaves.Contains(x.Id)).ToList();
+        }
+
+        dbContext.MenuTemplateTranslations.Where(x => templateIds.Contains(x.MenuTemplateId)).ExecuteDelete();
+        dbContext.MenuTemplatePermissions.Where(x => templateIds.Contains(x.MenuTemplateId)).ExecuteDelete();
+        dbContext.MenuTemplates.Where(x => templateIds.Contains(x.Id)).ExecuteDelete();
+        return items.Select(x => x.E2EId).Concat(templates.Select(x => x.E2EId)).Distinct().ToList();
     }
 
     /// <summary>

@@ -2550,23 +2550,87 @@ public class EformBackendConfigurationPlugin : IEformPlugin
 
         if (complianceModuleOn)
         {
-            pluginMenu.Add(ComplianceModuleMenuEntry());
+            pluginMenu.AddRange(ComplianceModuleMenuEntries());
         }
 
         return pluginMenu;
     }
 
-    /// <summary>E2EId of the compliance module's menu link (admin only, listed only while the module is on).</summary>
-    internal const string ComplianceModuleMenuE2EId = "backend-configuration-pn-compliance-module";
+    /// <summary>
+    /// E2EId of the single "Compliance (ny)" link the module had before its own menu (M1). It is no longer listed:
+    /// a tenant that still has it (switched on before M1) loses it at the next startup or switch-on, when it gets
+    /// <see cref="ComplianceModuleMenuEntries"/> instead.
+    /// </summary>
+    internal const string LegacyComplianceModuleMenuE2EId = "backend-configuration-pn-compliance-module";
+
+    /// <summary>E2EId of "Egenkontrol" (link to Program; the page keeps the tabs Program to Rapporter).</summary>
+    internal const string ComplianceEgenkontrolMenuE2EId = "backend-configuration-pn-compliance-egenkontrol";
+
+    /// <summary>E2EId of "Tjeklister" (link to the templates page).</summary>
+    internal const string ComplianceTjeklisterMenuE2EId = "backend-configuration-pn-compliance-tjeklister";
+
+    /// <summary>E2EId of the "Ejendomme" group; each page's child adds <c>-{name}</c>.</summary>
+    internal const string ComplianceEjendommeMenuE2EId = "backend-configuration-pn-compliance-ejendomme";
+
+    /// <summary>E2EId of the "Medarbejdere" group; each page's child adds <c>-{name}</c>.</summary>
+    internal const string ComplianceMedarbejdereMenuE2EId = "backend-configuration-pn-compliance-medarbejdere";
+
+    private const string ComplianceModuleLink = "/plugins/backend-configuration-pn/compliance-module";
 
     /// <summary>
-    /// The compliance module's menu link, last in the root menu. Admin only: the switch-on request creates its row
-    /// with the "eForm admins" security group (PluginMenuSyncService.EnsureAdminOnlyLink), the controllers are admin
-    /// only and the Angular route has IsAdminGuard. The existing "Compliance" entry (compliance-report) is another one.
+    /// The compliance module's menu (M1), last in the root menu in this order: Egenkontrol, Tjeklister, Ejendomme ▸
+    /// (Oversigt, Opsætning, Områder), Medarbejdere ▸ (Oversigt, Opsætning). Listed only while the module is on, and
+    /// admin only: the switch-on request creates every row with the "eForm admins" security group
+    /// (PluginMenuSyncService.EnsureAdminOnlyEntries), the controllers are admin only and the Angular routes have
+    /// IsAdminGuard. The host marks a menu link active on every URL it prefixes, so no link here prefixes another:
+    /// the two overviews have their own leaf path (properties/overview, workers/overview), and Angular redirects the
+    /// old properties and workers paths to them. The existing "Compliance" entry (compliance-report) is another one.
     /// </summary>
-    internal static PluginMenuItemModel ComplianceModuleMenuEntry() =>
-        MenuLink(ComplianceModuleMenuE2EId, "/plugins/backend-configuration-pn/compliance-module/templates", 17,
-            MenuTranslations("Compliance (new)", "Compliance (neu)", "Compliance (ny)", "Відповідність (нова)"));
+    internal static List<PluginMenuItemModel> ComplianceModuleMenuEntries() =>
+    [
+        MenuLink(ComplianceEgenkontrolMenuE2EId, $"{ComplianceModuleLink}/program", 17,
+            MenuTranslations("Egenkontrol", "Egenkontrol", "Egenkontrol", "Egenkontrol")),
+        MenuLink(ComplianceTjeklisterMenuE2EId, $"{ComplianceModuleLink}/templates", 18,
+            MenuTranslations("Checklists", "Checklisten", "Tjeklister", "Чек-листи")),
+        ComplianceMenuGroup(ComplianceEjendommeMenuE2EId, 19,
+            MenuTranslations("Properties", "Liegenschaften", "Ejendomme", "Обʼєкти"),
+            ComplianceMenuChild(ComplianceEjendommeMenuE2EId, "oversigt", "properties/overview", 0, Overview()),
+            ComplianceMenuChild(ComplianceEjendommeMenuE2EId, "opsaetning", "properties/setup", 1, Setup()),
+            ComplianceMenuChild(ComplianceEjendommeMenuE2EId, "omraader", "areas", 2,
+                MenuTranslations("Areas", "Bereiche", "Områder", "Зони"))),
+        ComplianceMenuGroup(ComplianceMedarbejdereMenuE2EId, 20,
+            MenuTranslations("Workers", "Mitarbeiter", "Medarbejdere", "Працівники"),
+            ComplianceMenuChild(ComplianceMedarbejdereMenuE2EId, "oversigt", "workers/overview", 0, Overview()),
+            ComplianceMenuChild(ComplianceMedarbejdereMenuE2EId, "opsaetning", "workers/setup", 1, Setup()))
+    ];
+
+    /// <summary>Every E2EId of <see cref="ComplianceModuleMenuEntries"/>: the four entries and every child.</summary>
+    internal static List<string> ComplianceModuleMenuE2EIds() =>
+        ComplianceModuleMenuEntries().SelectMany(x => x.ChildItems.Select(c => c.E2EId).Prepend(x.E2EId)).ToList();
+
+    private static List<PluginMenuTranslationModel> Overview() =>
+        MenuTranslations("Overview", "Übersicht", "Oversigt", "Огляд");
+
+    private static List<PluginMenuTranslationModel> Setup() =>
+        MenuTranslations("Setup", "Einrichtung", "Opsætning", "Налаштування");
+
+    private static PluginMenuItemModel ComplianceMenuGroup(string e2eId, int position,
+        List<PluginMenuTranslationModel> translations, params PluginMenuItemModel[] children) =>
+        new()
+        {
+            Name = "Dropdown",
+            E2EId = e2eId,
+            Link = "",
+            Type = MenuItemTypeEnum.Dropdown,
+            Position = position,
+            Translations = translations,
+            ChildItems = [.. children]
+        };
+
+    /// <summary>One page under a compliance group: E2EId <c>{groupE2EId}-{name}</c>, link under the module's root.</summary>
+    private static PluginMenuItemModel ComplianceMenuChild(string groupE2EId, string name, string path, int position,
+        List<PluginMenuTranslationModel> translations) =>
+        MenuLink($"{groupE2EId}-{name}", $"{ComplianceModuleLink}/{path}", position, translations);
 
     /// <summary>E2EId of the notification dashboard's menu link (admin only).</summary>
     internal const string NotificationsMenuE2EId = "backend-configuration-pn-notifications";
@@ -2630,6 +2694,19 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         [$"{TailBiteMenuE2EId}-action-types"] = "checklist_rtl",
         [$"{TailBiteMenuE2EId}-reports"] = "bar_chart",
         [NotificationsMenuE2EId] = "notifications"
+    };
+
+    /// <summary>
+    /// Material Symbols glyph of the compliance module's root entries (M1), Skallen's page icons. Kept apart from
+    /// <see cref="DefaultMenuIcons"/>, whose entries are always listed: these are written with the rows, by the
+    /// switch-on and the startup sync.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> ComplianceModuleMenuIcons = new Dictionary<string, string>
+    {
+        [ComplianceEgenkontrolMenuE2EId] = "verified",
+        [ComplianceTjeklisterMenuE2EId] = "library_books",
+        [ComplianceEjendommeMenuE2EId] = "home_work",
+        [ComplianceMedarbejdereMenuE2EId] = "group"
     };
 
     /// <summary>The Kemi module root; each screen's link adds <c>/{path}</c>.</summary>
@@ -2796,9 +2873,9 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             }
         }
 
-        // The compliance module's entry never goes through Run below, which writes a row without a security group:
-        // while the module is on it is added here, with the admin group, when its template is missing (a switch-off
-        // that removed the entry but failed to write the flag). Its own try, before Run, so a failure here neither
+        // The compliance module's entries never go through Run below, which writes a row without a security group:
+        // while the module is on they are added here, with the admin group, when their templates are missing (a
+        // switch-off that removed them but failed to write the flag), and the old single link is replaced. Its own try, before Run, so a failure here neither
         // stops the plugin nor the sync of the other entries. A failed flag read counts as off.
         if (IsComplianceModuleOn(() => context))
         {
@@ -2855,28 +2932,54 @@ public class EformBackendConfigurationPlugin : IEformPlugin
     }
 
     /// <summary>
-    /// Adds the compliance module's admin-only entry when the plugin is installed and enabled, has its menu (not a
-    /// fresh install, which the host's loader owns) and has no template for the entry. An existing template means the
-    /// entry was offered: an admin who deleted the item in the menu editor keeps it deleted, as PluginMenuSyncService.Run.
+    /// The compliance module's menu at startup, while the module is on. Every row of it stays on the "eForm admins"
+    /// group alone (R17-menu A: a hand-added group is removed). When the plugin is installed and enabled and has its
+    /// menu (not a fresh install, which the host's loader owns):
+    /// <list type="bullet">
+    /// <item>a tenant that still has the old single "Compliance (ny)" link (switched on before M1) loses it and gets
+    /// every entry of the module's menu, in one transaction;</item>
+    /// <item>otherwise an entry is added only when the tenant has no template for it (for a group: for none of its
+    /// pages). An existing template means the entry was offered: an admin who deleted the item in the menu editor
+    /// keeps it deleted, as PluginMenuSyncService.Run.</item>
+    /// </list>
     /// </summary>
     private static void EnsureComplianceModuleEntry(BaseDbContext baseDb)
     {
         var sync = new PluginMenuSyncService(baseDb);
-        // R17-menu A: at every startup, the entry stays on the "eForm admins" group alone (a hand-added group is removed).
-        sync.KeepOnlyAdminGroup(ComplianceModuleMenuE2EId);
+        sync.KeepOnlyAdminGroup(ComplianceModuleMenuE2EIds());
         const int enabledStatus = 2; // eFormAPI.Web.Hosting.Enums.PluginStatus.Enabled (host enum)
         var pluginRowId = baseDb.EformPlugins.AsNoTracking()
             .Where(x => x.PluginId == Id && x.Status == enabledStatus)
             .Select(x => (int?)x.Id)
             .FirstOrDefault();
-        if (pluginRowId == null
-            || !baseDb.MenuTemplates.Any(x => x.EformPluginId == pluginRowId)
-            || baseDb.MenuTemplates.Any(x => x.EformPluginId == pluginRowId && x.E2EId == ComplianceModuleMenuE2EId))
+        if (pluginRowId == null)
         {
             return;
         }
 
-        sync.EnsureAdminOnlyLink(pluginRowId.Value, ComplianceModuleMenuEntry());
+        var offered = baseDb.MenuTemplates.AsNoTracking()
+            .Where(x => x.EformPluginId == pluginRowId)
+            .Select(x => x.E2EId)
+            .ToHashSet();
+        if (offered.Count == 0)
+        {
+            return;
+        }
+
+        var hasLegacyLink = offered.Contains(LegacyComplianceModuleMenuE2EId)
+                            || baseDb.MenuItems.Any(x => x.E2EId == LegacyComplianceModuleMenuE2EId);
+        bool WasOffered(PluginMenuItemModel entry) => entry.Type == MenuItemTypeEnum.Link
+            ? offered.Contains(entry.MenuTemplate.E2EId)
+            : entry.ChildItems.Any(c => offered.Contains(c.MenuTemplate.E2EId));
+
+        var missing = ComplianceModuleMenuEntries().Where(entry => hasLegacyLink || !WasOffered(entry)).ToList();
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        sync.EnsureAdminOnlyEntries(pluginRowId.Value, missing, ComplianceModuleMenuIcons,
+            hasLegacyLink ? [LegacyComplianceModuleMenuE2EId] : []);
     }
 
     public PluginPermissionsManager GetPermissionsManager(string connectionString)

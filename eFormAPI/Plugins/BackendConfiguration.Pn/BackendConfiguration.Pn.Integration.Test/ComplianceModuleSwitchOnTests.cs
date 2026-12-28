@@ -45,9 +45,9 @@ public class ComplianceModuleSwitchOnTests : ComplianceModuleTestBase
             Assert.That(item.Type, Is.EqualTo(MenuItemTypeEnum.Link));
             Assert.That(item.ParentId, Is.Null);
             Assert.That(item.Position, Is.GreaterThan(lastRootPosition), "last in the root menu");
-            Assert.That(item.Link, Is.EqualTo("/plugins/backend-configuration-pn/compliance-module/templates"));
+            Assert.That(item.Link, Is.EqualTo("/plugins/backend-configuration-pn/compliance-module/program"));
             Assert.That(item.MenuTemplateId, Is.Not.Null);
-            Assert.That(item.Translations.Single(t => t.LocaleName == LocaleNames.Danish).Name, Is.EqualTo("Compliance (ny)"));
+            Assert.That(item.Translations.Single(t => t.LocaleName == LocaleNames.Danish).Name, Is.EqualTo("Egenkontrol"));
             Assert.That(item.Translations, Has.Count.EqualTo(4));
         });
         Assert.That(await EntryTemplateCountAsync(), Is.EqualTo(1));
