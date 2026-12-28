@@ -198,7 +198,7 @@ export async function createOwnSet(request: APIRequestContext, token: string, se
 }
 
 /**
- * Rolls a set out to one property from today with one group (the rollout dialog's calls: save, start a run, run the
+ * Rolls a set out to one property from today with one group (a run's calls: save, start a run, run the
  * property). Returns how many controls the run made.
  */
 export async function rollOutSet(request: APIRequestContext, token: string, setId: number, rolloutName: string,

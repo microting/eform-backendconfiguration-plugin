@@ -27,7 +27,6 @@ const PN_API = '/api/backend-configuration-pn';
 
 export const SETS_API = `${MODULE_API}/sets`;
 export const ROLLOUTS_API = `${MODULE_API}/rollouts`;
-export const GROUP_CHECK_API = `${ROLLOUTS_API}/group-check`;
 export const PLANNING_API = `${MODULE_API}/planning`;
 export const PLANNING_ACTIONS_API = `${PLANNING_API}/actions`;
 export const CONTROLS_API = `${MODULE_API}/controls`;
@@ -560,58 +559,6 @@ export function selectedOption(page: Page, selector: string): Locator {
   return page.locator(`${selector} option:checked`);
 }
 
-export interface RolloutDialogOpen {
-  dialog: Locator;
-  /** The rollout the dialog opened, or null for a new one. */
-  rollout: any | null;
-}
-
-/**
- * "Udrul til ejendomme" for the selected set. The dialog reads the properties, the worker groups and the rollouts;
- * a set that has a rollout opens it and checks its groups, one call per group (`groups`).
- */
-export async function openRolloutDialog(page: Page, groups: number[] = []): Promise<RolloutDialogOpen> {
-  const properties = waitForApiResponse(page, 'GET properties/dictionary in the rollout dialog',
-    r => isApi(r, 'GET', PROPERTIES_DICTIONARY_API), API_TIMEOUT);
-  const workerTags = waitForApiResponse(page, 'GET worker-tags in the rollout dialog',
-    r => isApi(r, 'GET', WORKER_TAGS_API), API_TIMEOUT);
-  const rollouts = waitForApiResponse(page, 'GET compliance-module/rollouts in the rollout dialog',
-    r => isApi(r, 'GET', ROLLOUTS_API), API_TIMEOUT);
-  const rollout = groups.length
-    ? waitForApiResponse(page, 'GET compliance-module/rollouts/{id} for the set\'s rollout',
-      r => hasPath(r, 'GET', new RegExp(`^${escapeRegExp(ROLLOUTS_API)}/\\d+$`)), API_TIMEOUT)
-    : null;
-  const checks = groups.map(group => waitForApiResponse(page, `GET rollouts/group-check for group ${group}`,
-    r => isApi(r, 'GET', GROUP_CHECK_API) && queryParam(r, 'workerTagId') === String(group), API_TIMEOUT));
-  ignoreUnhandledRejections(properties, workerTags, rollouts, ...(rollout ? [rollout] : []), ...checks);
-  await expect(page.locator('#complianceSetRolloutBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
-  await page.locator('#complianceSetRolloutBtn').click({ timeout: UI_TIMEOUT });
-  const dialog = page.locator('mat-dialog-container');
-  await expect(dialog.locator('#complianceRolloutDialog')).toBeVisible({ timeout: UI_TIMEOUT });
-  await okBody(await properties, 'the properties');
-  await okBody(await workerTags, 'the worker groups');
-  await okBody(await rollouts, 'the rollouts');
-  const opened = rollout ? (await okBody(await rollout, 'the set\'s rollout')).model : null;
-  for (const [i, check] of checks.entries()) {
-    await okBody(await check, `the group check of group ${groups[i]}`);
-  }
-  return { dialog, rollout: opened };
-}
-
-/**
- * Ticks a property in the rollout dialog and waits for the group check it starts for `group` (one check per group
- * of the selection goes out; only `group`'s is waited for, the others answered before). Returns the property ids
- * the group has no member on.
- */
-export async function tickRolloutProperty(page: Page, propertyId: number, group: number): Promise<number[]> {
-  const check = waitForApiResponse(page, `GET rollouts/group-check for group ${group} after ticking ${propertyId}`,
-    r => isApi(r, 'GET', GROUP_CHECK_API) && queryParam(r, 'workerTagId') === String(group)
-      && new URL(r.url()).searchParams.getAll('propertyIds').includes(String(propertyId)), API_TIMEOUT);
-  ignoreUnhandledRejections(check);
-  await page.locator(`#complianceRolloutPropertyCheck-${propertyId}`).check({ timeout: UI_TIMEOUT });
-  return (await okBody(await check, `the group check after ticking ${propertyId}`)).model ?? [];
-}
-
 /** Fills a field of the open dialog once the dialog has settled (dialog-helpers.ts). */
 export async function fillDialogField(page: Page, selector: string, value: string): Promise<void> {
   await fillInDialog(page, page.locator(`mat-dialog-container ${selector}`), value);
@@ -649,17 +596,6 @@ export async function expectRunFinished(dialog: Locator, total: number, totals: 
     failed: (await dialog.locator('#complianceRunFailed').innerText({ timeout: UI_TIMEOUT })).trim(),
   };
   expect(shown, 'the run\'s totals').toEqual(totals);
-}
-
-/** Closes the rollout dialog after its run; Program reads its list again. */
-export async function closeRolloutDialog(page: Page, dialog: Locator): Promise<void> {
-  const list = waitForApiResponse(page, 'GET compliance-module/sets after the rollout dialog closed',
-    r => isApi(r, 'GET', SETS_API), API_TIMEOUT);
-  ignoreUnhandledRejections(list);
-  await expect(dialog.locator('#complianceRolloutCloseBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
-  await dialog.locator('#complianceRolloutCloseBtn').click({ timeout: UI_TIMEOUT });
-  await expect(page.locator('mat-dialog-container')).toHaveCount(0, { timeout: UI_TIMEOUT });
-  await okBody(await list, 'the set list');
 }
 
 export function isPlanningOf(r: Response, propertyId: number): boolean {
