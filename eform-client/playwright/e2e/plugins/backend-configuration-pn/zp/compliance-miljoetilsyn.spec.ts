@@ -17,8 +17,8 @@ import { captureNewPage } from './compliance-ejendomme.helpers';
  *
  * Setup makes, through the API, a property of this run's own. Start on Program's Miljøtilsyn row opens the list,
  * which shows it "Ikke opsat"; ticking it and "Opsæt valgte" opens step 1, where Vandsystem (Kontrolplan of
- * Microting's locked set) is ticked and a slurry tank is added, named and given an alarm. "Gem trin 1" goes back to
- * the list, which then counts both and says "Opsat".
+ * Microting's locked set) is ticked and a slurry tank is added, named and given an alarm. "Næste: Staldafsnit" (E4)
+ * saves it and opens step 2; the list then counts both and says "Opsat".
  * "Nedlæg" closes the tank with a reason and "Genopret" brings it back. Screenshots go to the shard's artifact.
  */
 
@@ -162,16 +162,13 @@ test.describe.serial('Miljøtilsyn list and step 1 (Compliance (ny), E3)', () =>
     await tank.locator('.complianceMiljoetilsynTankAlarm').check({ timeout: UI_TIMEOUT });
     await captureNewPage(page, 'e3-02-step1');
 
-    const saved = waitForApiResponse(page, 'PUT miljoetilsyn/setup (Gem trin 1)',
+    // E4: step 1's button is "Næste: Staldafsnit" and opens step 2; the list is then opened again by its address.
+    const saved = waitForApiResponse(page, 'PUT miljoetilsyn/setup (Næste: Staldafsnit)',
       r => isApi(r, 'PUT', SETUP_API), SLOW_API_TIMEOUT);
     ignoreUnhandledRejections(saved);
-    const list = waitForApiResponse(page, 'GET miljoetilsyn/properties (after Gem trin 1)',
-      r => isApi(r, 'GET', LIST_API), API_TIMEOUT);
-    ignoreUnhandledRejections(list);
     await page.locator('#complianceMiljoetilsynSetupSave').click({ timeout: UI_TIMEOUT });
-    await okBody(await saved, 'Gem trin 1');
-    await okBody(await list, 'the list after Gem trin 1');
-    await expect(page).toHaveURL(new RegExp(`${LIST_PATH}$`), { timeout: UI_TIMEOUT });
+    await okBody(await saved, 'Næste: Staldafsnit');
+    await expect(page).toHaveURL(new RegExp(`${SETUP_PATH}/sections\\?propertyIds=${propertyId}$`), { timeout: UI_TIMEOUT });
 
     row = await openListRow(page);
     await expect(row.locator('.complianceMiljoetilsynStatus')).toHaveText('Opsat', { timeout: UI_TIMEOUT });

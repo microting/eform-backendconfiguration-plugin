@@ -1,6 +1,5 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {MatCard} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -17,6 +16,7 @@ import {
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {ComplianceMiljoetilsynService} from '../../services/compliance-miljoetilsyn.service';
 import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
+import {ComplianceMiljoetilsynStepsComponent, openMiljoetilsynStep} from '../miljoetilsyn-steps/miljoetilsyn-steps.component';
 import {
   ComplianceTankCloseDialogComponent,
   TankCloseDialogData,
@@ -38,12 +38,12 @@ export interface MiljoetilsynPropertyDraft {
 /**
  * Miljøtilsyn step 1 (E3, spec section 5): per chosen property the elements of the locked set by group (Kontrolplan,
  * Miljøteknologi) and the slurry tanks (name, Åben / Lukket, alarm, Nedlæg, Genopret, "+ Tilføj beholder"). The old
- * "03. Flydelag" tanks are shown read only, "Kører i den gamle opsætning" (R3 A). "Gem trin 1" writes the ticks and the
- * tank edits; adding, closing and reopening a tank is written at once. Steps 2 and 3 come with E4.
+ * "03. Flydelag" tanks are shown read only, "Kører i den gamle opsætning" (R3 A). "Næste: Staldafsnit" writes the ticks
+ * and the tank edits and opens step 2 (E4); adding, closing and reopening a tank is written at once.
  */
 @Component({
   selector: 'app-compliance-miljoetilsyn-setup-page',
-  imports: [FormsModule, MatCard, MatIcon, MatTooltip, TranslatePipe],
+  imports: [FormsModule, MatIcon, MatTooltip, TranslatePipe, ComplianceMiljoetilsynStepsComponent],
   templateUrl: './miljoetilsyn-setup-page.component.html',
 })
 export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
@@ -53,6 +53,7 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
   private dialog = inject(MatDialog);
   private translate = inject(TranslateService);
 
+  propertyIds: number[] = [];
   groups: MiljoetilsynElementGroup[] = [];
   properties: MiljoetilsynPropertyDraft[] = [];
   loaded = false;
@@ -63,6 +64,7 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
 
   ngOnInit(): void {
     const ids = parsePropertyIds(this.route.snapshot.queryParamMap.get('propertyIds'));
+    this.propertyIds = ids;
     if (!ids.length) {
       this.router.navigate([MILJOETILSYN_URL]);
       return;
@@ -136,7 +138,7 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
     return tank.closedAt ? new Date(tank.closedAt).toLocaleDateString('da-DK') : '';
   }
 
-  /** "Gem trin 1": the ticks and the open tanks' edits of every property, then back to the list. */
+  /** "Næste: Staldafsnit": the ticks and the open tanks' edits of every property, then step 2. */
   save(): void {
     this.saving = true;
     this.error = null;
@@ -151,7 +153,7 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
     }).pipe(requireSuccess()).subscribe({
       next: () => {
         this.saving = false;
-        this.router.navigate([MILJOETILSYN_URL]);
+        openMiljoetilsynStep(this.router, 2, this.propertyIds);
       },
       error: e => {
         this.saving = false;

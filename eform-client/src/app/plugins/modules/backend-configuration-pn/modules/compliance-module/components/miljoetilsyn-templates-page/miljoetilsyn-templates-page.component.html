@@ -1,0 +1,123 @@
+<div id="complianceMiljoetilsynTemplatesPage">
+<app-compliance-miljoetilsyn-steps [step]="3" [subtitle]="subtitle" [propertyIds]="propertyIds"></app-compliance-miljoetilsyn-steps>
+
+<p class="mb-3" id="complianceMiljoetilsynTemplatesLead">{{ 'Compliance miljoetilsyn: Templates lead' | translate }}</p>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceMiljoetilsynTemplatesError">{{ error | translate }}</div>
+}
+
+@if (run && rolloutId) {
+  <app-compliance-rollout-run-progress #progress [rolloutId]="rolloutId" [run]="run"
+    (runningChange)="onRunningChange($event, progress.finished, progress.totals.failed)">
+  </app-compliance-rollout-run-progress>
+  @if (runFailed) {
+    <div class="d-flex justify-content-end mt-3">
+      <button type="button" class="btn-primary" id="complianceMiljoetilsynOpenPlanningBtn" (click)="openPlanning()">
+        {{ 'Compliance run: Go to Planning' | translate }}
+      </button>
+    </div>
+  }
+} @else if (loaded) {
+  @if (properties.length > 1) {
+    <label class="d-flex align-items-center gap-12 mb-3">
+      <b>{{ 'Compliance miljoetilsyn: This property' | translate }}</b>
+      <span class="field">
+        <select id="complianceMiljoetilsynShownProperty" [(ngModel)]="shownId">
+          @for (property of properties; track property.propertyId) {
+            <option [ngValue]="property.propertyId">{{ property.name }}</option>
+          }
+        </select>
+      </span>
+    </label>
+  }
+
+  <table class="table mb-3" id="complianceMiljoetilsynTemplateTable">
+    <thead>
+      <tr>
+        <th>{{ 'Compliance miljoetilsyn: Task' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: Checklist' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: This property' | translate }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (draft of tasks; track draft.task.setTemplateId) {
+        <tr class="complianceMiljoetilsynTask" [attr.data-set-template-id]="draft.task.setTemplateId">
+          <td><b>{{ taskLabel(draft) }}</b></td>
+          <td>
+            <span class="field">
+              <select class="complianceMiljoetilsynForAll" style="min-width: 220px"
+                      [attr.aria-label]="('Compliance miljoetilsyn: Checklist' | translate) + ': ' + draft.task.name"
+                      [(ngModel)]="draft.forAll">
+                @for (option of optionsFor(draft.task); track option.id) {
+                  <option [ngValue]="option.id">{{ option.name }}</option>
+                }
+                <option ngValue="none">{{ 'Compliance miljoetilsyn: No checklist, the task is not made' | translate }}</option>
+              </select>
+            </span>
+          </td>
+          <td>
+            @if (isOnShown(draft)) {
+              <span class="d-flex align-items-center gap-4">
+                <span class="field">
+                  <select class="complianceMiljoetilsynThisProperty"
+                          [attr.aria-label]="('Compliance miljoetilsyn: This property' | translate) + ': ' + draft.task.name"
+                          [ngModel]="shownValue(draft)" (ngModelChange)="setShown(draft, $event)">
+                    <option ngValue="standard">{{ 'Compliance miljoetilsyn: Standard' | translate }}</option>
+                    @for (option of optionsFor(draft.task); track option.id) {
+                      <option [ngValue]="option.id">{{ option.name }}</option>
+                    }
+                    <option ngValue="none">{{ 'Compliance miljoetilsyn: No checklist here' | translate }}</option>
+                  </select>
+                </span>
+                @if (shownValue(draft) !== 'standard') {
+                  <span class="badge badge-warning complianceMiljoetilsynDiffers">{{ 'Compliance miljoetilsyn: Differs' | translate }}</span>
+                }
+              </span>
+            } @else {
+              <span class="helper-text">{{ 'Compliance miljoetilsyn: Not here' | translate }}</span>
+            }
+          </td>
+        </tr>
+      }
+      @for (tank of shown?.tanks ?? []; track tank.id) {
+        <tr class="complianceMiljoetilsynTankTask" [attr.data-tank-id]="tank.id">
+          <td><b>{{ tankLabel(tank) }}</b></td>
+          <td>
+            @if (tank.templateName) {
+              <span class="d-flex align-items-center gap-4">
+                {{ tank.templateName }}
+                <span class="badge badge-neutral d-inline-flex align-items-center gap-4 complianceMiljoetilsynTankFixed">
+                  <mat-icon fontSet="material-symbols-outlined" aria-hidden="true" style="font-size: 14px; width: 14px; height: 14px">lock</mat-icon>
+                  {{ 'Compliance miljoetilsyn: fixed by type' | translate }}
+                </span>
+              </span>
+            } @else {
+              <span class="helper-text">{{ 'Compliance miljoetilsyn: No checklist for this type, no control' | translate }}</span>
+            }
+          </td>
+          <td>–</td>
+        </tr>
+      }
+      @if (!tasks.length && !(shown?.tanks ?? []).length) {
+        <tr>
+          <td colspan="3" class="helper-text" id="complianceMiljoetilsynNoTasks">
+            {{ 'Compliance miljoetilsyn: Nothing is ticked in step 1 yet' | translate }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+
+  <div class="d-flex justify-content-end gap-12">
+    <button type="button" class="btn-cancel" id="complianceMiljoetilsynTemplatesBack" (click)="back()">
+      {{ 'Compliance miljoetilsyn: Back' | translate }}
+    </button>
+    <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceMiljoetilsynTemplatesSave"
+            [disabled]="busy" (click)="save()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">save</mat-icon>
+      {{ 'Compliance miljoetilsyn: Save as Miljøtilsyn' | translate }}
+    </button>
+  </div>
+}
+</div>

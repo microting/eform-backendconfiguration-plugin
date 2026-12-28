@@ -16,7 +16,7 @@ using Services.ComplianceMiljoetilsyn;
 
 /// <summary>
 /// "Egenkontrol › Program › Miljøtilsyn" (E3): the property list, step 1 and the tanks (Tilføj beholder, Nedlæg,
-/// Genopret). Admin only, and 404 while the module is off. A refusal answers 200 with success false and the reason,
+/// Genopret), and steps 2 and 3 (E4: stall sections, checklists). Admin only, and 404 while the module is off. A refusal answers 200 with success false and the reason,
 /// except Nedlæg's "Luk kontrollerne" which never asks here (the controls are closed with the tank).
 /// </summary>
 [Authorize(Roles = EformRole.Admin)]
@@ -55,6 +55,36 @@ public class ComplianceMiljoetilsynController(
     [HttpPut("tanks/{id:int}/reopen")]
     public Task<OperationResult> ReopenTank(int id) =>
         Run(() => setup.ReopenTankAsync(id, HttpContext.RequestAborted));
+
+    /// <summary>Step 2 (E4): the stall sections of the chosen properties with the per-section task ticked.</summary>
+    [HttpGet("miljoetilsyn/sections")]
+    public Task<OperationDataResult<MiljoetilsynSectionsModel>> GetSections([FromQuery] string? propertyIds) =>
+        Run(() => setup.GetSectionsAsync(ParseIds(propertyIds), HttpContext.RequestAborted));
+
+    /// <summary>"Opret flere": answers the new sections' ids.</summary>
+    [HttpPost("miljoetilsyn/properties/{propertyId:int}/sections")]
+    public Task<OperationDataResult<List<int>>> CreateSections(int propertyId,
+        [FromBody] MiljoetilsynSectionsCreateModel? model) =>
+        Run(() => setup.CreateSectionsAsync(propertyId, ComplianceModuleResponses.Required(model),
+            HttpContext.RequestAborted));
+
+    [HttpPut("miljoetilsyn/sections")]
+    public Task<OperationResult> SaveSections([FromBody] MiljoetilsynSectionsSaveModel? model) =>
+        Run(() => setup.SaveSectionsAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted));
+
+    [HttpDelete("miljoetilsyn/sections/{id:int}")]
+    public Task<OperationResult> DeleteSection(int id) =>
+        Run(() => setup.DeleteSectionAsync(id, HttpContext.RequestAborted));
+
+    /// <summary>Step 3 (E4): a checklist per task, for all and per property, and the tanks' fixed checklists.</summary>
+    [HttpGet("miljoetilsyn/templates")]
+    public Task<OperationDataResult<MiljoetilsynTemplatesModel>> GetTemplates([FromQuery] string? propertyIds) =>
+        Run(() => setup.GetTemplatesAsync(ParseIds(propertyIds), HttpContext.RequestAborted));
+
+    /// <summary>"Gemmes som Miljøtilsyn": answers the setup's (rollout's) id, which the page then runs.</summary>
+    [HttpPut("miljoetilsyn/templates")]
+    public Task<OperationDataResult<int>> SaveTemplates([FromBody] MiljoetilsynTemplatesSaveModel? model) =>
+        Run(() => setup.SaveTemplatesAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted));
 
     /// <summary>"1,2,3" to ids; a part that is not a number is left out (and so answers 404 when nothing is left).</summary>
     internal static List<int> ParseIds(string? ids) =>

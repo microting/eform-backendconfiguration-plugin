@@ -463,7 +463,7 @@ public class MiljoetilsynSetupTests : SharedAreasTestBase
             .ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(actions, Has.Count.EqualTo(7));
+            Assert.That(actions, Has.Count.EqualTo(13), "E3's 7 and E4's 6 (steps 2 and 3)");
             Assert.That(typeof(ComplianceMiljoetilsynController).GetCustomAttribute<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()!.Roles,
                 Is.EqualTo(EformRole.Admin));
         });

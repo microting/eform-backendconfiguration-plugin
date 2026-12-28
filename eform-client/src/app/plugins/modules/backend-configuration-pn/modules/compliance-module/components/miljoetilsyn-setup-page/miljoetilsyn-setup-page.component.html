@@ -1,22 +1,5 @@
 <div id="complianceMiljoetilsynSetupPage">
-<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h1 class="d-flex align-items-center gap-12" style="margin: 0">
-    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">eco</mat-icon>
-    <span id="complianceMiljoetilsynSetupTitle">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}@if (loaded) { · {{ subtitle }}}</span>
-  </h1>
-  <div class="d-flex flex-wrap gap-4" id="complianceMiljoetilsynSteps">
-    <button type="button" class="btn-primary btn-small" aria-current="step" id="complianceMiljoetilsynStep1">
-      {{ 'Compliance miljoetilsyn: 1 Control plan, environmental technology and slurry tanks' | translate }}
-    </button>
-    <!-- Steps 2 and 3 come with E4. -->
-    <button type="button" class="btn-neutral btn-small" disabled id="complianceMiljoetilsynStep2">
-      {{ 'Compliance miljoetilsyn: 2 Stall sections' | translate }}
-    </button>
-    <button type="button" class="btn-neutral btn-small" disabled id="complianceMiljoetilsynStep3">
-      {{ 'Compliance miljoetilsyn: 3 Checklists' | translate }}
-    </button>
-  </div>
-</mat-card>
+<app-compliance-miljoetilsyn-steps [step]="1" [subtitle]="loaded ? subtitle : null" [propertyIds]="propertyIds"></app-compliance-miljoetilsyn-steps>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceMiljoetilsynSetupError">{{ error | translate }}</div>
@@ -154,7 +137,7 @@
       {{ 'Compliance miljoetilsyn: Cancel' | translate }}
     </button>
     <button type="button" class="btn-primary" id="complianceMiljoetilsynSetupSave" [disabled]="saving || busyTank" (click)="save()">
-      {{ 'Compliance miljoetilsyn: Save step 1' | translate }}
+      {{ 'Compliance miljoetilsyn: Next: Stall sections' | translate }}
     </button>
   </div>
 }
