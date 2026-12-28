@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk, loginAs } from '../archive-api-helpers';
-import { UI_TIMEOUT, settleTransitions } from '../wait-helpers';
+import { API_TIMEOUT, UI_TIMEOUT, settleTransitions } from '../wait-helpers';
 import { SCREENSHOT_DIR } from './compliance-control-sets.helpers';
 import { PLUGIN, STATUS_API, SidebarEntry, setComplianceModule, sidebarEntries, waitForSidebar } from './compliance-module.helpers';
 
@@ -77,7 +77,10 @@ test.describe.serial('Compliance (ny) switch: the old entries get " (gammel)" (M
 
     // Switching on again (a repeated request) adds no second suffix.
     await setComplianceModule(page.request, token, true);
-    expect(withoutModuleEntries(await signIn(page)), 'on twice: the same names').toEqual(expected);
+    // Already signed in: reload so the app reads the menu again.
+    await page.reload({ timeout: API_TIMEOUT });
+    await waitForSidebar(page);
+    expect(withoutModuleEntries(await sidebarEntries(page)), 'on twice: the same names').toEqual(expected);
   });
 
   test('off again: the names from before, exactly', async ({ page }) => {
