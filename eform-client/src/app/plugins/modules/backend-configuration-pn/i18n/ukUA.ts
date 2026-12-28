@@ -2103,6 +2103,8 @@ export const ukUA = {
   'Compliance property card: Master data': 'Основні дані',
   'Compliance property card: Closed ({{count}})': 'Закриті ({{count}})',
   'Compliance property card: Open areas': 'Відкриті зони',
+  'Compliance property card: Edit places': 'Редагувати місця',
+  'Compliance property card: Back to the areas': 'Назад до зон',
   'Compliance property card: {{count}} selected': 'Вибрано: {{count}}',
   'Compliance property card: Not changed': 'Не змінено',
   'Compliance property card: {{name}} has {{count}} active controls. Close them first?': '{{name}} має активних контролів: {{count}}. Спочатку закрити їх?',

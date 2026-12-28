@@ -2388,6 +2388,8 @@ export const da = {
   'Compliance property card: Master data': 'Stamdata',
   'Compliance property card: Closed ({{count}})': 'Afsluttede ({{count}})',
   'Compliance property card: Open areas': 'Åbne områder',
+  'Compliance property card: Edit places': 'Redigér steder',
+  'Compliance property card: Back to the areas': 'Tilbage til områderne',
   'Compliance property card: {{count}} selected': '{{count}} valgt',
   'Compliance property card: Not changed': 'Ikke ændret',
   'Compliance property card: {{name}} has {{count}} active controls. Close them first?': '{{name}} har {{count}} aktive kontroller. Afslut dem først?',

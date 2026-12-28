@@ -21,6 +21,7 @@ import {CompliancePlanningService} from '../../services/compliance-planning.serv
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceOwnPointsRowComponent} from '../own-points-row/own-points-row.component';
+import {PROPERTY_CARD_EDIT_PLACES_PARAMS} from '../property-card-page/property-card-page.component';
 import {
   ComplianceStartDialogComponent,
   StartDialogData,
@@ -266,9 +267,10 @@ export class CompliancePlanningPageComponent implements OnInit {
   }
 
   /**
-   * "Områder": the property's places, on the Steder tab of the module's "Områder" page. The property is written to
-   * this page's address first (picking a property only keeps a property already there in step), so Back from
-   * "Områder" returns to it. The second navigation waits for the first: started at once, it would cancel it.
+   * "Områder": the property's places, on its property card ("Stalde og områder" › "Redigér steder"; Ejendomme ›
+   * Områder lists only the customer's types). The property is written to this page's address first (picking a
+   * property only keeps a property already there in step), so Back from the card returns to it. The second navigation
+   * waits for the first: started at once, it would cancel it.
    */
   openLocations(): void {
     const propertyId = this.propertyId;
@@ -277,7 +279,8 @@ export class CompliancePlanningPageComponent implements OnInit {
     }
     this.router.navigate([], {queryParams: {propertyId}, replaceUrl: true})
       .catch(() => false)
-      .then(() => this.router.navigate([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId, tab: 'places'}}));
+      .then(() => this.router.navigate([COMPLIANCE_MODULE_URL, 'properties', propertyId],
+        {queryParams: PROPERTY_CARD_EDIT_PLACES_PARAMS}));
   }
 
   private act(action: ControlPlanningAction, linkIds: number[]): void {

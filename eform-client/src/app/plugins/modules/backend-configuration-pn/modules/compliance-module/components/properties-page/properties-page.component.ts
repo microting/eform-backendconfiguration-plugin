@@ -117,7 +117,7 @@ export class CompliancePropertiesPageComponent implements OnInit, OnDestroy {
     this.router.navigate([COMPLIANCE_MODULE_URL, 'properties', row.id]);
   }
 
-  /** "Opsætning" and "+ Tilføj områder": the matrix (R5). */
+  /** "+ Tilføj områder": the matrix (R5); Ejendomme › Opsætning is in the menu. */
   openSetup(): void {
     this.router.navigate([PROPERTY_SETUP_URL]);
   }

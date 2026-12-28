@@ -135,18 +135,16 @@ describe('CompliancePropertiesPageComponent', () => {
     expect(service.list.mock.calls.map(c => c[0].search)).toEqual(['', 'Hedegård']);
   });
 
-  it('opens the card from the name and the areas, and Opsætning from the header and "+ Tilføj områder"', async () => {
+  it('opens the card from the name and the areas, and Opsætning from "+ Tilføj områder"', async () => {
     await render();
 
     q<HTMLAnchorElement>('#compliancePropertyName-0')!.click();
     q<HTMLAnchorElement>('#compliancePropertyAreas-0')!.click();
     q<HTMLAnchorElement>('#compliancePropertyAddAreas-1')!.click();
-    q<HTMLButtonElement>('#compliancePropertiesSetupLink')!.click();
 
     expect(router.navigate.mock.calls).toEqual([
       [[COMPLIANCE_MODULE_URL, 'properties', 7]],
       [[COMPLIANCE_MODULE_URL, 'properties', 7]],
-      [[PROPERTY_SETUP_URL]],
       [[PROPERTY_SETUP_URL]],
     ]);
     expect(PROPERTY_SETUP_URL).toBe(`${COMPLIANCE_MODULE_URL}/properties/setup`);

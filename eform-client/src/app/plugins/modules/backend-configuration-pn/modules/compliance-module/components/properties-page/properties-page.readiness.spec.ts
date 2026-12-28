@@ -45,9 +45,9 @@ describe('CompliancePropertiesPageComponent: Klar til drift tag', () => {
     const tag = (i: number) => el.querySelector(`#compliancePropertyReady-${i}`);
 
     expect(tag(0)?.textContent?.trim()).toBe('2 af 5');
-    expect(tag(0)?.classList.contains('badge-warning')).toBe(true);
+    expect(tag(0)?.classList.contains('tag-warning')).toBe(true);
     expect(tag(1)?.textContent?.trim()).toBe('Klar');
-    expect(tag(1)?.classList.contains('badge-success')).toBe(true);
+    expect(tag(1)?.classList.contains('tag-success')).toBe(true);
     expect(tag(2)).toBeNull();
     expect(el.querySelector('#compliancePropertyName-0')?.textContent?.trim()).toBe('Ejendom 1');
   });

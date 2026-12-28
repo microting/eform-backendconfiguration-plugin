@@ -5,10 +5,7 @@
       <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
       <span id="compliancePropertiesTitle">{{ 'Compliance properties: Properties' | translate }}</span>
     </h2>
-    <button type="button" class="btn-cancel ml-auto" id="compliancePropertiesSetupLink" (click)="openSetup()">
-      {{ 'Compliance properties: Setup' | translate }}
-    </button>
-    <button type="button" class="btn-primary" id="compliancePropertiesCreate" (click)="openCreate()">
+    <button type="button" class="btn-primary ml-auto" id="compliancePropertiesCreate" (click)="openCreate()">
       {{ 'Compliance properties: New property' | translate }}
     </button>
   </div>
@@ -62,7 +59,8 @@
             </a>
             @if (row.readyTotal) {
               @let ready = row.readyCount === row.readyTotal;
-              <span class="badge ml-1 compliancePropertyReady" [class.badge-success]="ready" [class.badge-warning]="!ready"
+              <span class="tag ml-1 compliancePropertyReady" [class.tag-success]="ready" [class.tag-warning]="!ready"
+                    style="padding: 1px 8px; font-weight: 600"
                     [id]="'compliancePropertyReady-' + i">
                 @if (ready) {
                   {{ 'Compliance readiness: Ready' | translate }}

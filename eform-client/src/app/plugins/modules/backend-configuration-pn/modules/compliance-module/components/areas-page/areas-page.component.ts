@@ -1,80 +1,33 @@
 import {Component, OnInit, inject} from '@angular/core';
-import {FormsModule} from '@angular/forms';
 import {MatCard} from '@angular/material/card';
 import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
-import {CommonDictionaryModel} from 'src/app/common/models';
-import {BackendConfigurationPnPropertiesService} from '../../../../services';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
 import {ComplianceAreaTypesPanelComponent} from '../area-types-panel/area-types-panel.component';
-import {ComplianceLocationsTreeComponent} from '../locations-tree/locations-tree.component';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
-
-/** The tabs of "Områder": the customer's types, or the places of one property. */
-export type ComplianceAreasTab = 'types' | 'places';
+import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {PROPERTY_CARD_EDIT_PLACES_PARAMS} from '../property-card-page/property-card-page.component';
 
 /**
- * "Områder": "Typer (hele kunden)" (the customer's area types) and "Steder på ejendommen" (the area tree of the chosen
- * property). The tab and the property come from the query parameters `tab` and `propertyId`, and a change is written
- * back. The page provides ComplianceAreaTypesService, so the tree shows types here only.
+ * "Ejendomme › Områder": the customer's list of stables, rooms and outdoor areas only (GAP-omraader A, as Skallen).
+ * The places of one property are edited on its property card ("Stalde og områder" › "Redigér steder"). An old link
+ * to the former "Steder på ejendommen" view (`?tab=places&propertyId=n`) is sent on to that property's card.
  */
 @Component({
   selector: 'app-compliance-areas-page',
-  imports: [FormsModule, MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceAreaTypesPanelComponent,
-    ComplianceLocationsTreeComponent],
+  imports: [MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceAreaTypesPanelComponent],
   providers: [ComplianceAreaTypesService],
   templateUrl: './areas-page.component.html',
 })
 export class ComplianceAreasPageComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private propertiesService = inject(BackendConfigurationPnPropertiesService);
-
-  readonly tabs: {tab: ComplianceAreasTab; id: string; label: string}[] = [
-    {tab: 'types', id: 'complianceAreasTabTypes', label: 'Compliance module: Types (whole customer)'},
-    {tab: 'places', id: 'complianceAreasTabPlaces', label: 'Compliance module: Places on the property'},
-  ];
-
-  tab: ComplianceAreasTab = 'types';
-  properties: CommonDictionaryModel[] = [];
-  /** Set once the properties are read, so the tree reads one property only. */
-  propertyId: number | null = null;
-  /** The properties are read (or failed to be): an empty list is then worth saying. */
-  propertiesLoaded = false;
-  propertiesFailed = false;
 
   ngOnInit(): void {
     const params = this.route.snapshot.queryParamMap;
-    this.tab = params.get('tab') === 'places' ? 'places' : 'types';
-    const wanted = Number(params.get('propertyId'));
-    this.propertiesService.getAllPropertiesDictionary().subscribe({
-      next: result => {
-        this.propertiesFailed = !result?.success;
-        this.properties = result?.success ? result.model ?? [] : [];
-        // The given property, or the first one when none (or an unknown one) is given.
-        this.propertyId = this.properties.find(p => p.id === wanted)?.id ?? this.properties[0]?.id ?? null;
-        this.propertiesLoaded = true;
-      },
-      error: () => {
-        this.propertiesFailed = true;
-        this.propertiesLoaded = true;
-      },
-    });
-  }
-
-  selectTab(tab: ComplianceAreasTab): void {
-    if (tab !== this.tab) {
-      this.tab = tab;
-      this.writeBack();
+    const propertyId = Number(params.get('propertyId'));
+    if (params.get('tab') === 'places' && Number.isInteger(propertyId) && propertyId > 0) {
+      this.router.navigate([COMPLIANCE_MODULE_URL, 'properties', propertyId],
+        {queryParams: PROPERTY_CARD_EDIT_PLACES_PARAMS, replaceUrl: true});
     }
-  }
-
-  onPropertyChange(propertyId: number | string): void {
-    this.propertyId = Number(propertyId);
-    this.writeBack();
-  }
-
-  private writeBack(): void {
-    this.router.navigate([], {queryParams: {propertyId: this.propertyId, tab: this.tab}, replaceUrl: true});
   }
 }

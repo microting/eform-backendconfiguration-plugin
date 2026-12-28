@@ -23,7 +23,12 @@ import {ComplianceLocationsService} from '../../services/compliance-locations.se
 import {CompliancePropertyCardService} from '../../services/compliance-property-card.service';
 import {CompliancePropertyReadinessService} from '../../services/compliance-property-readiness.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
-import {LOCATION_KIND_LABELS, LocationRow, flattenLocations} from '../locations-tree/locations-tree.component';
+import {
+  ComplianceLocationsTreeComponent,
+  LOCATION_KIND_LABELS,
+  LocationRow,
+  flattenLocations,
+} from '../locations-tree/locations-tree.component';
 import {
   ComplianceMiljoeteamAssignDialogComponent,
   MiljoeteamAssignDialogData,
@@ -46,6 +51,12 @@ export const PROPERTY_CARD_TABS: {tab: PropertyCardTab; id: string; label: strin
   {tab: 'controls', id: 'compliancePropertyCardTabControls', label: 'Compliance property card: Controls'},
   {tab: 'master-data', id: 'compliancePropertyCardTabMasterData', label: 'Compliance property card: Master data'},
 ];
+
+/**
+ * The card's address for editing a property's places: "Stalde og områder" with the places tree open. Ejendomme ›
+ * Områder lists only the customer's area types (GAP-omraader A), so the places of one property are edited here.
+ */
+export const PROPERTY_CARD_EDIT_PLACES_PARAMS = {tab: 'areas', places: 'edit'} as const;
 
 /** The tab `?tab=` asks for; anything else opens "Stalde og områder". */
 export function propertyCardTab(value: string | null): PropertyCardTab {
@@ -81,13 +92,15 @@ export function closedRows(areas: PropertyCardClosedAreaModel[]): ClosedRow[] {
 /**
  * "Compliance (ny)" › "Ejendomme" › ‹navn› (R6): one property's existing data in four tabs. "Stalde og områder" shows
  * the open areas ("Områder"'s tree) with "+ / − ‹modul›" on the ticked ones, "Afslut" per area, and "Afsluttede (n)"
- * with "Genåbn" (R3). Areas are not added here. "Medarbejdere", "Kontroller" and "Stamdata" are read-only. The tab is
- * `?tab=`, written back on a change. The slot `#compliancePropertyCardReadiness` holds "Klar til drift" (N5) once it
- * is read; it is read again after every save on the card.
+ * with "Genåbn" (R3). "Redigér steder" (`?places=edit`) swaps them for the places tree, where places are added, renamed,
+ * nested and deleted. "Medarbejdere", "Kontroller" and "Stamdata" are read-only. The tab is `?tab=`, written back on a
+ * change. The slot `#compliancePropertyCardReadiness` holds "Klar til drift" (N5) once it is read; it is read again
+ * after every save on the card.
  */
 @Component({
   selector: 'app-compliance-property-card-page',
-  imports: [DatePipe, MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePropertyReadinessComponent],
+  imports: [DatePipe, MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePropertyReadinessComponent,
+    ComplianceLocationsTreeComponent],
   providers: [ComplianceAreaTypesService],
   templateUrl: './property-card-page.component.html',
 })
@@ -118,6 +131,8 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   rows: LocationRow[] = [];
   areasLoaded = false;
   closed: ClosedRow[] = [];
+  /** "Redigér steder": the places tree is shown instead of the open and closed areas. */
+  editPlaces = false;
   /** "Afsluttede (n)" is shown instead of the open areas. */
   showClosed = false;
   selected = new Set<number>();
@@ -137,7 +152,9 @@ export class CompliancePropertyCardPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.propertyId = Number(this.route.snapshot.paramMap.get('id'));
-    this.tab = propertyCardTab(this.route.snapshot.queryParamMap.get('tab'));
+    const params = this.route.snapshot.queryParamMap;
+    this.tab = propertyCardTab(params.get('tab'));
+    this.editPlaces = this.tab === 'areas' && params.get('places') === PROPERTY_CARD_EDIT_PLACES_PARAMS.places;
     this.reloadCard();
     this.reloadReadiness();
     this.areaTypesService.list().subscribe({
@@ -238,8 +255,19 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   selectTab(tab: PropertyCardTab): void {
     if (tab !== this.tab) {
       this.tab = tab;
+      this.editPlaces = false;
       this.router.navigate([], {queryParams: {tab}, replaceUrl: true});
     }
+  }
+
+  /** "Redigér steder" / "Tilbage til områderne": the places tree or the areas; written back as `?places=edit`. */
+  toggleEditPlaces(): void {
+    this.editPlaces = !this.editPlaces;
+    this.selected.clear();
+    this.closing = null;
+    this.clearMessages();
+    const queryParams = this.editPlaces ? PROPERTY_CARD_EDIT_PLACES_PARAMS : {tab: this.tab};
+    this.router.navigate([], {queryParams, replaceUrl: true});
   }
 
   /** A link to another page of the module, through the router (as the module tabs). */
@@ -380,8 +408,11 @@ export class CompliancePropertyCardPageComponent implements OnInit {
     });
   }
 
-  /** "Afslut" or "Genåbn" went through: the areas and "Stalde og områder" of "Klar til drift" may have changed. */
-  private afterAreaSave(): void {
+  /**
+   * "Afslut", "Genåbn" or a write in the places tree went through: the areas and "Stalde og områder" of "Klar til
+   * drift" may have changed.
+   */
+  afterAreaSave(): void {
     this.reloadAreas();
     this.reloadReadiness();
   }

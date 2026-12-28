@@ -2406,6 +2406,8 @@ export const deDE = {
   'Compliance property card: Master data': 'Stammdaten',
   'Compliance property card: Closed ({{count}})': 'Abgeschlossen ({{count}})',
   'Compliance property card: Open areas': 'Offene Bereiche',
+  'Compliance property card: Edit places': 'Orte bearbeiten',
+  'Compliance property card: Back to the areas': 'Zurück zu den Bereichen',
   'Compliance property card: {{count}} selected': '{{count}} ausgewählt',
   'Compliance property card: Not changed': 'Nicht geändert',
   'Compliance property card: {{name}} has {{count}} active controls. Close them first?': '{{name}} hat {{count}} aktive Kontrollen. Zuerst abschließen?',
