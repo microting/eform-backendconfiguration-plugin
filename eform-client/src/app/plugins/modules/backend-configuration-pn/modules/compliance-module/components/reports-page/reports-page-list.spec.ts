@@ -75,6 +75,15 @@ describe('ComplianceReportsPageComponent list (P5)', () => {
     expect(q('app-compliance-saved-reports-list')).not.toBeNull();
   });
 
+  it('Alle kontroller has a positioned wrapper, so the surrounding inline hosts cannot take its clicks', () => {
+    render(false);
+
+    click('#complianceReportsOpenSet-2');
+    const back = q('#complianceReportsBack');
+    expect(back).not.toBeNull();
+    expect(back!.parentElement!.classList).toContain('position-relative');
+  });
+
   it('a set row opens the builder for that set; Alle kontroller goes back to the list', () => {
     render(false);
 

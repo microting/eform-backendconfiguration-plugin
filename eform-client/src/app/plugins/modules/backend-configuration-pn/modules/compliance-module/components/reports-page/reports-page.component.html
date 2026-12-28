@@ -74,7 +74,8 @@
     </table>
   </div>
 } @else {
-  <div class="mb-3">
+  <!-- position-relative: without it, the inline hosts around this page are hit-tested on top of the button and take its clicks. -->
+  <div class="mb-3 position-relative">
     <button type="button" class="btn-secondary d-flex align-items-center gap-4" id="complianceReportsBack"
             (click)="backToList()">
       <mat-icon>arrow_back</mat-icon>{{ 'Compliance module: All controls' | translate }}
