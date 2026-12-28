@@ -21,13 +21,12 @@ namespace BackendConfiguration.Pn.Test;
 /// <summary>
 /// With the compliance module off, the plugin's menu list is exactly the one recorded before the module existed
 /// (TestData/NavigationMenu_Stable.json), so neither the startup menu sync nor the host's template pass writes a row.
-/// With it on, the list has one more root link, "Compliance (ny)", at the end.
+/// With it on, the list has the module's four entries at the end (ComplianceModuleMenuEntriesTests has their shape).
 /// </summary>
 [TestFixture]
 public class ComplianceModuleMenuTests
 {
     private const string E2EId = "backend-configuration-pn-compliance-module";
-    private const string Link = "/plugins/backend-configuration-pn/compliance-module/templates";
 
     private static readonly JsonSerializerOptions RecordingOptions = new()
     {
@@ -44,9 +43,6 @@ public class ComplianceModuleMenuTests
             .Replace("\r\n", "\n")
             .TrimEnd('\n');
 
-    private static string Name(IEnumerable<PluginMenuTranslationModel> translations, string locale) =>
-        translations.Single(t => t.LocaleName == locale).Name;
-
     [Test]
     public void BuildNavigationMenu_False_EqualsRecordedMenu()
     {
@@ -60,37 +56,21 @@ public class ComplianceModuleMenuTests
     }
 
     [Test]
-    public void BuildNavigationMenu_True_AddsExactlyOneEntry()
+    public void BuildNavigationMenu_True_AddsTheModulesFourEntries()
     {
         var plugin = new EformBackendConfigurationPlugin();
         var off = plugin.BuildNavigationMenu(false);
         var on = plugin.BuildNavigationMenu(true);
 
-        Assert.That(on, Has.Count.EqualTo(off.Count + 1));
+        Assert.That(on, Has.Count.EqualTo(off.Count + 4));
         Assert.That(Serialize(on.Take(off.Count)), Is.EqualTo(Recording()), "every other entry is unchanged");
-
-        var entry = on[^1];
-        Assert.Multiple(() =>
+        Assert.That(on.Skip(off.Count).Select(x => x.E2EId), Is.EqualTo(new[]
         {
-            Assert.That(entry.E2EId, Is.EqualTo(E2EId));
-            Assert.That(EformBackendConfigurationPlugin.ComplianceModuleMenuE2EId, Is.EqualTo(E2EId));
-            Assert.That(entry.Type, Is.EqualTo(MenuItemTypeEnum.Link));
-            Assert.That(entry.Link, Is.EqualTo(Link));
-            Assert.That(entry.Name, Is.EqualTo("Compliance (new)"));
-            Assert.That(entry.ChildItems, Is.Empty);
-            Assert.That(entry.Position, Is.GreaterThan(off.Max(x => x.Position)), "last in the root menu");
-            Assert.That(entry.MenuTemplate.E2EId, Is.EqualTo(E2EId));
-            Assert.That(entry.MenuTemplate.DefaultLink, Is.EqualTo(Link));
-            Assert.That(entry.MenuTemplate.Permissions, Is.Empty);
-            foreach (var translations in new[] { entry.Translations, entry.MenuTemplate.Translations })
-            {
-                Assert.That(translations, Has.Count.EqualTo(4));
-                Assert.That(Name(translations, LocaleNames.Danish), Is.EqualTo("Compliance (ny)"));
-                Assert.That(Name(translations, LocaleNames.English), Is.EqualTo("Compliance (new)"));
-                Assert.That(Name(translations, LocaleNames.German), Is.EqualTo("Compliance (neu)"));
-                Assert.That(Name(translations, LocaleNames.Ukrainian), Is.EqualTo("Відповідність (нова)"));
-            }
-        });
+            "backend-configuration-pn-compliance-egenkontrol", "backend-configuration-pn-compliance-tjeklister",
+            "backend-configuration-pn-compliance-ejendomme", "backend-configuration-pn-compliance-medarbejdere"
+        }));
+        Assert.That(on.Skip(off.Count).Min(x => x.Position), Is.GreaterThan(off.Max(x => x.Position)), "last in the root menu");
+        Assert.That(on.Select(x => x.E2EId), Has.None.EqualTo(E2EId), "the old single link is gone");
     }
 
     [Test]
@@ -122,8 +102,8 @@ public class ComplianceModuleMenuTests
 
         var menu = new EformBackendConfigurationPlugin().GetNavigationMenu(provider);
 
-        Assert.That(menu[^1].E2EId, Is.EqualTo(E2EId));
-        Assert.That(menu.Count(x => x.E2EId == E2EId), Is.EqualTo(1));
+        Assert.That(menu[^1].E2EId, Is.EqualTo("backend-configuration-pn-compliance-medarbejdere"));
+        Assert.That(menu.Count(x => x.E2EId == "backend-configuration-pn-compliance-egenkontrol"), Is.EqualTo(1));
     }
 
     [Test]

@@ -20,7 +20,8 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Data;
 public abstract class ComplianceModuleTestBase : TestBaseSetup
 {
     protected const string PluginId = "eform-backend-configuration-plugin";
-    protected const string E2EId = "backend-configuration-pn-compliance-module";
+    /// <summary>The module's first menu entry, "Egenkontrol" (M1 replaced the single "Compliance (ny)" link).</summary>
+    protected const string E2EId = "backend-configuration-pn-compliance-egenkontrol";
     protected const string AdminGroupName = "eForm admins";
     private const string RenamedAdminGroupName = "eForm admins (renamed by a test)";
 

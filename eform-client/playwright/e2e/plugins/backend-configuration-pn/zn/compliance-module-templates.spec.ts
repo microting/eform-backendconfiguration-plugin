@@ -29,6 +29,7 @@ import {
   MODULE_MENU_ID,
   MODULE_MENU_LABEL,
   MY_EFORMS_API,
+  PLUGIN,
   REPORT_MENU_HREF,
   REPORT_MENU_ID,
   REPORT_MENU_LABEL,
@@ -175,7 +176,10 @@ test.describe.serial('The new Compliance module, switched on', () => {
     const entries = await sidebarEntries(page);
     expect(entries.filter(e => e.id === MODULE_MENU_ID), 'one "Compliance (ny)" entry, with its name and link')
       .toEqual([{ id: MODULE_MENU_ID, label: MODULE_MENU_LABEL, href: TEMPLATES_URL }]);
-    expect(entries[entries.length - 1]?.id, '"Compliance (ny)" is last in the root menu').toBe(MODULE_MENU_ID);
+    expect(entries[entries.findIndex(e => e.id === MODULE_MENU_ID) - 1]?.id, '"Tjeklister" follows "Egenkontrol"')
+      .toBe(`${PLUGIN}-compliance-egenkontrol`);
+    expect(entries.findIndex(e => e.id === MODULE_MENU_ID), 'the module\'s entries come after "Compliance"')
+      .toBeGreaterThan(entries.findIndex(e => e.id === REPORT_MENU_ID));
     expect(entries.filter(e => e.id === REPORT_MENU_ID), '"Compliance" is unchanged')
       .toEqual([{ id: REPORT_MENU_ID, label: REPORT_MENU_LABEL, href: REPORT_MENU_HREF }]);
 

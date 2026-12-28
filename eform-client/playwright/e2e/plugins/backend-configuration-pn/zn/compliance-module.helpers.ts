@@ -30,9 +30,12 @@ export const VISUAL_EDITOR_API = '/api/template-visual-editor/';
 
 export const TEMPLATES_URL = `/plugins/${PLUGIN}/compliance-module/templates`;
 
-/** EformBackendConfigurationPlugin.ComplianceModuleMenuEntry. */
-export const MODULE_MENU_ID = `${PLUGIN}-compliance-module`;
-export const MODULE_MENU_LABEL = 'Compliance (ny)';
+/**
+ * The module's menu entry for "Skabeloner": "Tjeklister" (EformBackendConfigurationPlugin.ComplianceModuleMenuEntries,
+ * M1 replaced the single "Compliance (ny)" link with the module's own entries).
+ */
+export const MODULE_MENU_ID = `${PLUGIN}-compliance-tjeklister`;
+export const MODULE_MENU_LABEL = 'Tjeklister';
 /** The existing "Compliance" entry, which the module must leave alone. */
 export const REPORT_MENU_ID = `${PLUGIN}-compliance-report`;
 export const REPORT_MENU_LABEL = 'Compliance';

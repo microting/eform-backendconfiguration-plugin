@@ -15,12 +15,20 @@ describe('"Ejendomme" route (R7)', () => {
   const index = (path: string) => children.findIndex(r => r.path === path);
 
   it('is a childless sibling of compliance-module, behind the module\'s guards, declared before it', async () => {
-    const route = children[index('compliance-module/properties')];
+    const route = children[index('compliance-module/properties/overview')];
 
     expect(route).toBeDefined();
     expect(route.children).toBeUndefined();
     expect(route.canActivate).toEqual([AuthGuard, IsAdminGuard, complianceModuleGuard]);
     expect(await (route.loadComponent as () => Promise<unknown>)()).toBe(CompliancePropertiesPageComponent);
-    expect(index('compliance-module/properties')).toBeLessThan(index('compliance-module'));
+    expect(index('compliance-module/properties/overview')).toBeLessThan(index('compliance-module'));
+    expect(index('compliance-module/properties/overview')).toBeLessThan(index('compliance-module/properties/:id'));
+  });
+
+  it('redirects the old address, and only that one, to the overview (M1: the menu link must not prefix Opsætning)', () => {
+    const old = children[index('compliance-module/properties')];
+
+    expect(old.redirectTo).toBe('compliance-module/properties/overview');
+    expect(old.pathMatch).toBe('full');
   });
 });
