@@ -251,7 +251,16 @@ internal sealed class CompliancePlanningSetupsService(
         var properties = await dbContext.ControlRolloutProperties
             .Where(x => x.ControlRolloutId == rolloutId && x.WorkflowState != Removed)
             .ToListAsync(ct).ConfigureAwait(false);
+        // Miljøtilsyn's step-1 choices per property (E3) belong to the setup too.
+        var elements = await dbContext.ControlSetupElements
+            .Where(x => x.ControlRolloutId == rolloutId && x.WorkflowState != Removed)
+            .ToListAsync(ct).ConfigureAwait(false);
         foreach (var row in templates)
+        {
+            await row.Delete(dbContext).ConfigureAwait(false);
+        }
+
+        foreach (var row in elements)
         {
             await row.Delete(dbContext).ConfigureAwait(false);
         }

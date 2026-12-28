@@ -6,6 +6,7 @@ using BackendConfiguration.Pn.Infrastructure.Models.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.CompliancePlanning;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
+using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
 /// <summary>
 /// "Planlægning" as Skallen's list of saved setups (E2): the list with its counts, a property's controls of one
@@ -19,6 +20,14 @@ public class CompliancePlanningSetupsTests : ComplianceRolloutRerunTestBase
     private static DateTime Today => DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
 
     private Task<T> SetupsAsync<T>(Func<ICompliancePlanningSetupsService, Task<T>> call) => RequestAsync(call);
+
+    /// <summary>The base's set-up empties the rollouts, which a Miljøtilsyn step-1 choice (E3) of a test refers to.</summary>
+    [TearDown]
+    public async Task RemoveSetupElements()
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        await db.ControlSetupElements.ExecuteDeleteAsync();
+    }
 
     private async Task<PlanningSetupModel> SetupAsync(int rolloutId)
     {
@@ -242,6 +251,16 @@ public class CompliancePlanningSetupsTests : ComplianceRolloutRerunTestBase
         Assert.That((await ActAsync(ControlPlanningAction.Start, running.Id, Today.AddDays(1))).Success);
         Assert.That((await ActAsync(ControlPlanningAction.Start, paused.Id, Today.AddDays(1))).Success);
         Assert.That((await ActAsync(ControlPlanningAction.Pause, paused.Id)).Success);
+        // A Miljøtilsyn step-1 choice (E3) of the setup.
+        await using (var seed = CreateFreshBackendConfigurationDbContext())
+        {
+            var setTemplateId = await seed.ControlSetTemplates.Where(x => x.ControlTemplateId == water)
+                .Select(x => x.Id).FirstAsync();
+            await new ControlSetupElement
+            {
+                ControlRolloutId = rolloutId, PropertyId = property, ControlSetTemplateId = setTemplateId, LocationKey = 0
+            }.Create(seed);
+        }
 
         var reset = await SetupsAsync(x => x.ResetAsync(rolloutId));
 
@@ -266,6 +285,8 @@ public class CompliancePlanningSetupsTests : ComplianceRolloutRerunTestBase
                 Is.EqualTo(Removed));
             Assert.That(await db.ControlRolloutProperties.AnyAsync(x => x.ControlRolloutId == rolloutId
                 && x.WorkflowState != Removed), Is.False);
+            Assert.That(await db.ControlSetupElements.AnyAsync(x => x.ControlRolloutId == rolloutId
+                && x.WorkflowState != Removed), Is.False, "the setup's step-1 choices go with it");
             Assert.That(await db.ControlRolloutRuns.AnyAsync(x => x.ControlRolloutId == rolloutId
                 && x.WorkflowState != Removed), Is.True, "runs are kept for the record");
         });
