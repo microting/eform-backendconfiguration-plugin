@@ -43,6 +43,8 @@ interface TaskDraft {
 @Component({
   selector: 'app-compliance-miljoetilsyn-templates-page',
   imports: [FormsModule, MatIcon, TranslatePipe, ComplianceMiljoetilsynStepsComponent, ComplianceRolloutRunProgressComponent],
+  // The page's route is a sibling of compliance-module, whose routes provide the rollouts service; this one does.
+  providers: [ComplianceRolloutsService],
   templateUrl: './miljoetilsyn-templates-page.component.html',
 })
 export class ComplianceMiljoetilsynTemplatesPageComponent implements OnInit {

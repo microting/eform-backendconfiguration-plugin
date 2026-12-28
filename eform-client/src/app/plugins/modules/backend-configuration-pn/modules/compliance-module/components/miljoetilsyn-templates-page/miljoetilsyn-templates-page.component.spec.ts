@@ -8,6 +8,7 @@ import {detectChanges} from '../../../../testing/detect-changes';
 import {MiljoetilsynTemplatesModel} from '../../models/compliance-miljoetilsyn.models';
 import {ComplianceMiljoetilsynService} from '../../services/compliance-miljoetilsyn.service';
 import {ComplianceRolloutsService} from '../../services/compliance-rollouts.service';
+import {ApiBaseService} from 'src/app/common/services';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 import {MILJOETILSYN_SECTIONS_URL} from '../miljoetilsyn-steps/miljoetilsyn-steps.component';
 import {ComplianceMiljoetilsynTemplatesPageComponent} from './miljoetilsyn-templates-page.component';
@@ -52,10 +53,13 @@ describe('ComplianceMiljoetilsynTemplatesPageComponent', () => {
       imports: [ComplianceMiljoetilsynTemplatesPageComponent, TranslateModule.forRoot()],
       providers: [
         {provide: ComplianceMiljoetilsynService, useValue: service},
-        {provide: ComplianceRolloutsService, useValue: rollouts},
         {provide: Router, useValue: router},
         {provide: ActivatedRoute, useValue: {snapshot: {queryParamMap: convertToParamMap({propertyIds: '5'})}}},
       ],
+    });
+    // Replaces the page's own ComplianceRolloutsService provider.
+    TestBed.overrideComponent(ComplianceMiljoetilsynTemplatesPageComponent, {
+      set: {providers: [{provide: ComplianceRolloutsService, useValue: rollouts}]},
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', da);
@@ -145,5 +149,25 @@ describe('ComplianceMiljoetilsynTemplatesPageComponent', () => {
 
     q<HTMLButtonElement>('#complianceMiljoetilsynTemplatesBack')!.click();
     expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_SECTIONS_URL], {queryParams: {propertyIds: '5'}});
+  });
+});
+
+describe('ComplianceMiljoetilsynTemplatesPageComponent outside compliance-module', () => {
+  it('is created without a rollouts service from its route: it provides its own', async () => {
+    TestBed.configureTestingModule({
+      imports: [ComplianceMiljoetilsynTemplatesPageComponent, TranslateModule.forRoot()],
+      providers: [
+        {provide: ComplianceMiljoetilsynService, useValue: {templates: vi.fn(() => of({success: true, message: '', model: TEMPLATES}))}},
+        {provide: ApiBaseService, useValue: {}},
+        {provide: Router, useValue: {navigate: vi.fn(() => Promise.resolve(true))}},
+        {provide: ActivatedRoute, useValue: {snapshot: {queryParamMap: convertToParamMap({propertyIds: '5'})}}},
+      ],
+    });
+    const fixture = TestBed.createComponent(ComplianceMiljoetilsynTemplatesPageComponent);
+    detectChanges(fixture);
+    await fixture.whenStable();
+
+    expect(fixture.debugElement.injector.get(ComplianceRolloutsService)).toBeInstanceOf(ComplianceRolloutsService);
+    fixture.destroy();
   });
 });

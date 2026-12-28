@@ -493,6 +493,26 @@ public class MiljoetilsynStepsTests : ComplianceRolloutRerunTestBase
     }
 
     [Test]
+    public async Task CopyOfMiljoetilsyn_WithSectionAndTankRows_IsOnTheProperty_AndSavesInTheEditor()
+    {
+        var copied = await SetsAsync(x => x.CopyAsync(_s.SetId));
+        Assert.That(copied.Success, Is.True, copied.Message);
+        var copy = (await SetsAsync(x => x.GetAsync(copied.Model))).Model;
+
+        var saved = await SetsAsync(x => x.ReplaceTemplatesAsync(copied.Model, copy.Templates));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(copy.Templates.Select(x => (x.ControlTemplateId, x.AppliesTo)), Is.EqualTo(new[]
+            {
+                (_s.Water, ControlAppliesTo.Property), (_s.Slurry, ControlAppliesTo.Property),
+                (_s.OpenTank, ControlAppliesTo.Property)
+            }), "the Miljøtilsyn-only values (section, tank kinds) are not copied");
+            Assert.That(saved.Success, Is.True, saved.Message);
+        });
+    }
+
+    [Test]
     public async Task Run_TankControlsFollowTheType_AndTheTypeIsThenLocked()
     {
         var propertyId = await PropertyAsync();
