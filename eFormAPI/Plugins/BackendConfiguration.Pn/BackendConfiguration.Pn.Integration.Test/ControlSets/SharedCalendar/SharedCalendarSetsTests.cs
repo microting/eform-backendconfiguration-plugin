@@ -5,6 +5,7 @@ using System.Net;
 using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceSharedCalendar;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.ComplianceControlSets;
 using BackendConfiguration.Pn.Services.ComplianceSharedCalendar;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,7 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 /// <summary>
 /// Choosing the sets a property's shared calendar shows (p5s3, spec sections 2 and 7): no rows means all sets, a
-/// saved choice limits the entries and drops the cached public answers, a deleted chosen set falls back to all, a
+/// saved choice limits the entries and drops the cached public answers, a deleted chosen set drops out (none left: nothing shown), a
 /// set chosen again revives its row (the unique index allows one row per pair), and a set without a control on the
 /// property is refused. Module on; today "Wed w4".
 /// </summary>
@@ -138,7 +139,7 @@ public class SharedCalendarSetsTests : SharedCalendarTestBase
     }
 
     [Test]
-    public async Task OnlyChosenSetDeleted_NoneLeft_AllLiveSetsShown()
+    public async Task OnlyChosenSetDeleted_NoneLeft_NothingShown()
     {
         await SaveAsync(_firstSet);
         Assert.That(Controls(await ReadAsync()), Is.EqualTo(new[] { FirstControl }));
@@ -146,8 +147,29 @@ public class SharedCalendarSetsTests : SharedCalendarTestBase
 
         var calendar = await ReadAsync();
 
-        Assert.That(Controls(calendar), Is.EqualTo(new[] { SecondControl }),
-            "the only chosen set is gone, so every live set is shown");
+        Assert.That(Controls(calendar), Is.Empty,
+            "the only chosen set is gone: the calendar fails closed, it never widens to every set");
+    }
+
+    [Test]
+    public async Task OnlyChosenSetDeletedThroughTheService_CachedAnswerDropped_NothingShown()
+    {
+        await SaveAsync(_firstSet);
+        var cache = await RequestAsync((SharedCalendarCache x) => Task.FromResult(x));
+        var reads = 0;
+        Task<SharedCalendarModel> Cached() => cache.GetOrReadAsync(PropertyId, DanishLanguageId, From, To, async () =>
+        {
+            reads++;
+            return await ReadAsync();
+        });
+        Assert.That(Controls(await Cached()), Is.EqualTo(new[] { FirstControl }));
+
+        var deleted = await RequestAsync((IComplianceControlSetService x) => x.DeleteAsync(_firstSet));
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+
+        var after = await Cached();
+        Assert.That(reads, Is.EqualTo(2), "deleting the set dropped the cached answer");
+        Assert.That(Controls(after), Is.Empty, "the public calendar shows nothing, not every set");
     }
 
     [Test]

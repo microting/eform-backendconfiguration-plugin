@@ -161,7 +161,8 @@ public sealed class SharedCalendarReader(
 
     /// <summary>
     /// Per asked property, its links (<see cref="LinksInSetsAsync"/>) limited to the effective sets: the chosen sets
-    /// among them, or all of them when none of the chosen sets is among them (or none is chosen).
+    /// among them, or all of them when none is chosen or the chosen sets lost their live links. None when every
+    /// chosen set was deleted: a chosen calendar never widens to every set.
     /// </summary>
     private async Task<Dictionary<int, List<LinkInSet>>> EffectiveLinksAsync(IReadOnlyCollection<int> propertyIds,
         CancellationToken ct)
@@ -176,10 +177,17 @@ public sealed class SharedCalendarReader(
         return ids.ToDictionary(id => id, id =>
         {
             var all = links[id].ToList();
+            var chosenIds = chosen[id].ToHashSet();
+            if (chosenIds.Count > 0 && !all.Any(x => chosenIds.Contains(x.Set.Id)))
+            {
+                // Every chosen set was deleted: fail closed, never widen a chosen calendar to every set.
+                return [];
+            }
+
             // A chosen set counts only while it has a live main control link on the property (the same test the
             // save applies); removed links stay in the answer as history of the effective sets.
             var liveChosen = all.Where(x => x.Link.WorkflowState != Removed && x.Link.Part == ControlTaskPart.Main)
-                .Select(x => x.Set.Id).Intersect(chosen[id]).ToHashSet();
+                .Select(x => x.Set.Id).Intersect(chosenIds).ToHashSet();
             return liveChosen.Count > 0 ? all.Where(x => liveChosen.Contains(x.Set.Id)).ToList() : all;
         });
     }

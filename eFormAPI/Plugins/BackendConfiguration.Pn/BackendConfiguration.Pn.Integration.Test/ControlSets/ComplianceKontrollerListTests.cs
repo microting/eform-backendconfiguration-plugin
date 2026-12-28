@@ -280,4 +280,46 @@ public class ComplianceKontrollerListTests : ComplianceRolloutTestBase
                 Is.EqualTo(404), "nor a property of the run that was going");
         });
     }
+
+    [Test]
+    public async Task Delete_WhileARunWaitsForThePropertyLock_TheRunStops_AndChangesNoTask()
+    {
+        var water = await TemplateAsync("Vandsystem", new SeedField("Tjek", FieldFrequencyUnit.Month, 1));
+        var setId = (await SetsAsync(x => x.CreateAsync(Named("Vandløb", water)))).Model;
+        var group = await SeedWorkerTagAsync("Driftsteam", PropertyId, SiteId);
+        var rolloutId = await CreateRolloutAsync(NewRollout(setId, group, PropertyId));
+        var first = await StartRunAsync(rolloutId);
+        Assert.That((await RunPropertyAsync(rolloutId, first.RunId, PropertyId)).Success, Is.True);
+        var second = await StartRunAsync(rolloutId);
+
+        // Another request holds the property's lock, so the run passes its first check and waits.
+        await using var holder = CreateFreshBackendConfigurationDbContext();
+        await holder.Database.OpenConnectionAsync();
+        var database = (await holder.Database.SqlQueryRaw<string>("SELECT DATABASE() AS `Value`").ToListAsync()).Single();
+        var lockName = Services.ComplianceRollouts.ComplianceRolloutService.PropertyLockNameFor(database, PropertyId);
+        Assert.That((await holder.Database.SqlQueryRaw<int?>("SELECT GET_LOCK({0}, 0) AS `Value`", lockName)
+            .ToListAsync()).Single(), Is.EqualTo(1));
+        var run = StatusOfAsync(() => RolloutsAsync(x => x.RunPropertyAsync(rolloutId, second.RunId, PropertyId)));
+        await using (var watch = CreateFreshBackendConfigurationDbContext())
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while ((await watch.Database.SqlQueryRaw<int>(
+                       "SELECT COUNT(*) AS `Value` FROM information_schema.PROCESSLIST WHERE STATE = 'User lock' AND DB = DATABASE()")
+                   .ToListAsync()).Single() == 0)
+            {
+                Assert.That(DateTime.UtcNow, Is.LessThan(deadline), "the run never waited for the property lock");
+                Assert.That(run.IsCompleted, Is.False, "the run went on without the property lock");
+                await Task.Delay(100);
+            }
+        }
+
+        var deleted = await SetsAsync(x => x.DeleteAsync(setId));
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+        await holder.Database.ExecuteSqlRawAsync("SELECT RELEASE_LOCK({0})", lockName);
+
+        Assert.That(await run, Is.EqualTo(404), "the run stops once it has the lock");
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        Assert.That(await db.ControlTaskLinks.CountAsync(x => x.ControlRolloutId == rolloutId &&
+            x.WorkflowState != Removed), Is.EqualTo(1), "its control is not left out");
+    }
 }

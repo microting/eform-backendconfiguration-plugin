@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceControlSets;
 using BackendConfiguration.Pn.Services.ComplianceRollouts;
+using BackendConfiguration.Pn.Services.ComplianceSharedCalendar;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
@@ -21,7 +22,8 @@ namespace BackendConfiguration.Pn.Services.ComplianceControlSets;
 /// <inheritdoc />
 public sealed class ComplianceControlSetService(
     BackendConfigurationPnDbContext dbContext,
-    IEFormCoreService coreHelper) : IComplianceControlSetService
+    IEFormCoreService coreHelper,
+    SharedCalendarCache? sharedCalendarCache = null) : IComplianceControlSetService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string CopySuffix = " (kopi)";
@@ -212,16 +214,33 @@ public sealed class ComplianceControlSetService(
     /// </summary>
     public async Task<OperationResult> DeleteAsync(int id, CancellationToken ct = default)
     {
-        var set = await UnlockedSetAsync(id, ct).ConfigureAwait(false);
-        var rows = await dbContext.ControlSetTemplates
-            .Where(x => x.ControlSetId == id && x.WorkflowState != Removed)
-            .ToListAsync(ct).ConfigureAwait(false);
-        foreach (var row in rows)
+        // The set and its rows go together, so a run never reads the set live with its rows gone.
+        await InTransactionAsync(async () =>
         {
-            await row.Delete(dbContext).ConfigureAwait(false);
+            var set = await UnlockedSetAsync(id, ct).ConfigureAwait(false);
+            var rows = await dbContext.ControlSetTemplates
+                .Where(x => x.ControlSetId == id && x.WorkflowState != Removed)
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (var row in rows)
+            {
+                await row.Delete(dbContext).ConfigureAwait(false);
+            }
+
+            await set.Delete(dbContext).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+
+        // A shared calendar that showed the set (its properties have the set's controls) must not keep serving it
+        // from the cache.
+        var shownOn = await dbContext.ControlTaskLinks.AsNoTracking()
+            .Join(dbContext.ControlRollouts.Where(x => x.ControlSetId == id), link => link.ControlRolloutId,
+                rollout => rollout.Id, (link, _) => link.PropertyId)
+            .Distinct()
+            .ToListAsync(ct).ConfigureAwait(false);
+        foreach (var propertyId in shownOn)
+        {
+            sharedCalendarCache?.EvictProperty(propertyId);
         }
 
-        await set.Delete(dbContext).ConfigureAwait(false);
         return new OperationResult(true);
     }
 

@@ -610,6 +610,10 @@ internal sealed class ComplianceRolloutService(
         ControlPropertyRunResultModel result, CancellationToken ct)
     {
         var desired = inRollout ? await builder.BuildAsync(rollout, propertyId, ct).ConfigureAwait(false) : [];
+        // Under the lock and after the rows are read: the set and its rows are deleted together, so a set still live
+        // here means the rows read were its own; a deleted one must not drive a run (spec E0, call 5).
+        await RequireLiveSetAsync(rollout.ControlSetId, ct).ConfigureAwait(false);
+
         var existing = await ExistingAsync(propertyId, ct).ConfigureAwait(false);
         var now = DateTime.UtcNow;
         var makesTasks = desired.Any(control => existing.Classify(rollout.Id, control) is var state
