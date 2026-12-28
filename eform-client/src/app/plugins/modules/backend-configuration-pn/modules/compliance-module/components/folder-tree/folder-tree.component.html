@@ -2,11 +2,11 @@
 <!-- As in Skallen: fold every folder, and the drag hint, above the tree. -->
 <div class="d-flex flex-column gap-4" id="complianceFolderTreeTools">
   <div class="d-flex flex-wrap gap-12">
-    <button type="button" class="btn-secondary" id="complianceFolderExpandAll" (click)="expandAll()">
-      <mat-icon inline aria-hidden="true">unfold_more</mat-icon>{{ 'Expand all' | translate }}
+    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderExpandAll" (click)="expandAll()">
+      <mat-icon aria-hidden="true">unfold_more</mat-icon><span>{{ 'Expand all' | translate }}</span>
     </button>
-    <button type="button" class="btn-secondary" id="complianceFolderCollapseAll" (click)="collapseAll()">
-      <mat-icon inline aria-hidden="true">unfold_less</mat-icon>{{ 'Collapse all' | translate }}
+    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderCollapseAll" (click)="collapseAll()">
+      <mat-icon aria-hidden="true">unfold_less</mat-icon><span>{{ 'Collapse all' | translate }}</span>
     </button>
   </div>
   <span class="helper-text" id="complianceFolderDragHint">{{ 'Compliance module: Drag a folder or checklist to move it.' | translate }}</span>

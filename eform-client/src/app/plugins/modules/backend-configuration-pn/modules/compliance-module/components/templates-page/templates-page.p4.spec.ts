@@ -95,7 +95,7 @@ describe('ComplianceTemplatesPageComponent, P4', () => {
 
   it('offers "Oversæt N skabeloner" and translates them all', async () => {
     await render();
-    expect(text('#complianceTranslateAllBtn')).toBe('translate Oversæt 3 skabeloner');
+    expect(text('#complianceTranslateAllBtn span')).toBe('Oversæt 3 skabeloner');
 
     q<HTMLButtonElement>('#complianceTranslateAllBtn')!.click();
     detectChanges(fixture);
@@ -111,12 +111,12 @@ describe('ComplianceTemplatesPageComponent, P4', () => {
     service.translateAll.mockReturnValue(of({success: true, message: '',
       model: {templates: 1, translated: 2, untranslated: 3, stopped: false, remaining: 1}}));
     await render();
-    expect(text('#complianceTranslateAllBtn')).toBe('translate Oversæt 1 skabelon');
+    expect(text('#complianceTranslateAllBtn span')).toBe('Oversæt 1 skabelon');
 
     q<HTMLButtonElement>('#complianceTranslateAllBtn')!.click();
     detectChanges(fixture);
 
-    expect(text('#complianceTranslateAllBtn')).toBe('translate Oversæt 1 skabelon');
+    expect(text('#complianceTranslateAllBtn span')).toBe('Oversæt 1 skabelon');
     expect(service.translateAll, 'the count did not drop: no second call').toHaveBeenCalledTimes(1);
     expect(text('#complianceTranslateResult'))
       .toBe('1 skabelon oversat. 3 tekster kunne ikke oversættes og beholder den danske tekst; ret dem i skabelonen.');
@@ -136,7 +136,7 @@ describe('ComplianceTemplatesPageComponent, P4', () => {
     detectChanges(fixture);
 
     expect(service.translateAll).toHaveBeenCalledTimes(2);
-    expect(text('#complianceTranslateAllBtn')).toBe('translate Oversæt 11 skabeloner');
+    expect(text('#complianceTranslateAllBtn span')).toBe('Oversæt 11 skabeloner');
     expect(text('#complianceTranslateResult'))
       .toBe('14 skabeloner oversat. Oversætteren holdt op med at svare; tekster uden oversættelse beholder den danske tekst.');
     expect(q('#complianceTranslateResult')!.classList).toContain('alert--warning');

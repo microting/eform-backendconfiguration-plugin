@@ -6,12 +6,12 @@
     </h2>
     <!-- "Oversæt N skabeloner": only while a template misses a translation and the host can translate. -->
     @if (showTranslateAll && translationStatus; as status) {
-      <button type="button" class="btn-secondary ml-auto" id="complianceTranslateAllBtn" [disabled]="translating"
-              (click)="translateAll()">
-        <mat-icon inline aria-hidden="true">translate</mat-icon>
-        {{ (status.templateCount === 1
+      <button type="button" class="btn-secondary btn-secondary--icon-left ml-auto" id="complianceTranslateAllBtn"
+              [disabled]="translating" (click)="translateAll()">
+        <mat-icon aria-hidden="true">translate</mat-icon>
+        <span>{{ (status.templateCount === 1
           ? 'Compliance module: Translate 1 template'
-          : 'Compliance module: Translate {{count}} templates') | translate: {count: status.templateCount} }}
+          : 'Compliance module: Translate {{count}} templates') | translate: {count: status.templateCount} }}</span>
       </button>
     }
     <button type="button" class="btn-primary" id="complianceNewTemplateBtn" [class.ml-auto]="!showTranslateAll"
@@ -41,7 +41,8 @@
   <!-- As in Skallen: search first, the type chips with their icons, then how many checklists are shown. -->
   <div class="d-flex flex-wrap align-items-center gap-12">
     <div class="field">
-      <input type="search" id="complianceTemplateSearch" [attr.aria-label]="'Search' | translate"
+      <!-- Wide enough for the whole placeholder, as in Skallen. -->
+      <input type="search" id="complianceTemplateSearch" style="width: 260px; max-width: 100%" [attr.aria-label]="'Search' | translate"
              [placeholder]="'Compliance module: Search checklist or point' | translate"
              [ngModel]="search" (ngModelChange)="onSearchChange($event)">
     </div>
