@@ -4,10 +4,9 @@ import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk, loginAs } from '../archi
 import { UI_TIMEOUT } from '../wait-helpers';
 import { MODULE_API, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { captureNewPage } from './compliance-ejendomme.helpers';
-import { ENSURE_API } from './compliance-grupper.helpers';
+import { ENSURE_API, createGroupsPropertyViaApi } from './compliance-grupper.helpers';
 import {
   WORKERS_API,
-  createPropertyViaApi,
   openCreateDialog,
   openWorkersPage,
   submitAndReload,
@@ -37,10 +36,17 @@ const SETUP_TIMEOUT = 300000;
 const CREATE_TIMEOUT = 360000;
 
 const PROPERTY_NAME = 'P2 Medarbejdere ejendom';
+// Own CHR: the old create refuses a second live property with the same CVR + CHR pair.
+const PROPERTY_CHR = '54371';
 const WORKER = { firstName: 'Olena', lastName: 'Kovalenko', phone: '52102030', hireDate: '2026-12-01' };
 
 let token = '';
 let propertyId = 0;
+/**
+ * The group the dialog puts the property under: its town, or "Uden by". Read back, because the old create does not
+ * always fill the town from the address (R11's property made the same way shows none on the CI screenshots).
+ */
+let propertyTown = '';
 
 /** Answers the page's Miljøteam ensure with `without` (empty: the rule holds), so the card's state is known. */
 async function answerMiljoeteam(page: Page, without: { id: number; name: string; city: string | null }[]): Promise<void> {
@@ -60,10 +66,13 @@ function background(page: Page, selector: string): Promise<string> {
   return page.locator(selector).evaluate(el => getComputedStyle(el).backgroundColor);
 }
 
-/** True for an amber/orange colour (red clearly above blue, green between them), false for red and green. */
+/**
+ * True for an amber/orange hue: red above green above blue, with green well clear of blue (a red has green and blue
+ * about equal). The alpha of a translucent background does not change the hue.
+ */
 function isAmber(rgb: string): boolean {
   const [r, g, b] = (rgb.match(/\d+(\.\d+)?/g) ?? []).map(Number);
-  return r > b + 20 && g > b && r - g < 80 && g - b > 10;
+  return r > g && g > b && g - b > 0.3 * (r - b);
 }
 
 test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', () => {
@@ -73,7 +82,9 @@ test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', (
     test.setTimeout(SETUP_TIMEOUT);
     token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    propertyId = await createPropertyViaApi(request, token, PROPERTY_NAME);
+    propertyId = await createGroupsPropertyViaApi(request, token, PROPERTY_NAME, PROPERTY_CHR);
+    const overview = await callOk(request, 'GET', `${MODULE_API}/properties`, token, 'reading the property\'s town');
+    propertyTown = (overview.model?.items ?? []).find((p: { id: number; city: string | null }) => p.id === propertyId)?.city?.trim() || 'Uden by';
   });
 
   test.beforeEach(async ({ page }) => {
@@ -140,7 +151,7 @@ test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', (
     await expect(page.locator('#complianceWorkerPeriod-12')).not.toBeChecked({ timeout: UI_TIMEOUT });
 
     await fillInDialog(page, page.locator('#complianceWorkerPropertySearch'), PROPERTY_NAME);
-    await expect(page.locator('.complianceWorkerPropertyTown b')).toHaveText(['Grindsted'], { timeout: UI_TIMEOUT });
+    await expect(page.locator('.complianceWorkerPropertyTown b')).toHaveText([propertyTown], { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'medarbejdere-p2-opret');
 
     await fillInDialog(page, page.locator('#complianceWorkerFirstName'), WORKER.firstName);

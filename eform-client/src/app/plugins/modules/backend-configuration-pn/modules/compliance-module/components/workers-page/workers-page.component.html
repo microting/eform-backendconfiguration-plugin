@@ -29,38 +29,48 @@
   </div>
 
   <div class="d-flex flex-wrap align-items-center gap-12" id="complianceWorkersFilters">
-    <input type="search" id="complianceWorkersSearch" style="width: 250px"
-           [attr.aria-label]="'Search' | translate"
-           [placeholder]="'Compliance workers: Search name, mobile or employee number' | translate"
-           [ngModel]="search" (ngModelChange)="onSearchChange($event)">
-    <select id="complianceWorkersRole" [attr.aria-label]="'Compliance workers: Role' | translate"
-            [ngModel]="roleId" (ngModelChange)="roleId = $event; onFilterChange()">
-      <option [ngValue]="null">{{ 'Compliance workers: Role: all' | translate }}</option>
-      @for (role of roles; track role.id) {
-        <option [ngValue]="role.id">{{ role.name }}</option>
-      }
-    </select>
-    <select id="complianceWorkersGroup" [attr.aria-label]="'Compliance workers: Group' | translate"
-            [ngModel]="tagId" (ngModelChange)="tagId = $event; onFilterChange()">
-      <option [ngValue]="null">{{ 'Compliance workers: Group: all' | translate }}</option>
-      @for (tag of tags; track tag.id) {
-        <option [ngValue]="tag.id">{{ tag.name }}</option>
-      }
-    </select>
-    <select id="complianceWorkersProperty" [attr.aria-label]="'Property' | translate"
-            [ngModel]="propertyId" (ngModelChange)="propertyId = $event; onFilterChange()">
-      <option [ngValue]="null">{{ 'Compliance workers: Property: all' | translate }}</option>
-      @for (property of properties; track property.id) {
-        <option [ngValue]="property.id">{{ property.name }}</option>
-      }
-    </select>
-    <select id="complianceWorkersLanguage" [attr.aria-label]="'Compliance workers: Language' | translate"
-            [ngModel]="languageCode" (ngModelChange)="languageCode = $event; onFilterChange()">
-      <option [ngValue]="null">{{ 'Compliance workers: Language: all' | translate }}</option>
-      @for (language of languageOptions; track language.languageCode) {
-        <option [ngValue]="language.languageCode">{{ language.name | translate }}</option>
-      }
-    </select>
+    <div class="field">
+      <input type="search" id="complianceWorkersSearch" style="width: 250px"
+             [attr.aria-label]="'Search' | translate"
+             [placeholder]="'Compliance workers: Search name, mobile or employee number' | translate"
+             [ngModel]="search" (ngModelChange)="onSearchChange($event)">
+    </div>
+    <div class="field">
+      <select id="complianceWorkersRole" [attr.aria-label]="'Compliance workers: Role' | translate"
+              [ngModel]="roleId" (ngModelChange)="roleId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Role: all' | translate }}</option>
+        @for (role of roles; track role.id) {
+          <option [ngValue]="role.id">{{ role.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <select id="complianceWorkersGroup" [attr.aria-label]="'Compliance workers: Group' | translate"
+              [ngModel]="tagId" (ngModelChange)="tagId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Group: all' | translate }}</option>
+        @for (tag of tags; track tag.id) {
+          <option [ngValue]="tag.id">{{ tag.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <select id="complianceWorkersProperty" [attr.aria-label]="'Property' | translate"
+              [ngModel]="propertyId" (ngModelChange)="propertyId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Property: all' | translate }}</option>
+        @for (property of properties; track property.id) {
+          <option [ngValue]="property.id">{{ property.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <select id="complianceWorkersLanguage" [attr.aria-label]="'Compliance workers: Language' | translate"
+              [ngModel]="languageCode" (ngModelChange)="languageCode = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Language: all' | translate }}</option>
+        @for (language of languageOptions; track language.languageCode) {
+          <option [ngValue]="language.languageCode">{{ language.name | translate }}</option>
+        }
+      </select>
+    </div>
     <button type="button" class="btn-cancel" id="complianceWorkersReset" [disabled]="!hasFilters"
             (click)="resetFilters()">
       {{ 'Compliance workers: Reset' | translate }}
