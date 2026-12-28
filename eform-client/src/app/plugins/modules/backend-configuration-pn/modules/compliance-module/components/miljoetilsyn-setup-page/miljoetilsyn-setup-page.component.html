@@ -30,8 +30,8 @@
       }
       <div class="d-flex flex-wrap align-items-start gap-12">
         @for (group of groups; track group.name) {
-          <mat-card class="p-3 d-flex flex-column gap-12 complianceMiljoetilsynGroup" style="min-width: 260px; flex: 1 1 260px">
-            <h3 class="m-0">{{ group.name }}</h3>
+          <div class="card d-flex flex-column gap-12 complianceMiljoetilsynGroup" style="min-width: 260px; flex: 1 1 260px">
+            <h3 class="card-title">{{ group.name }}</h3>
             @for (element of group.elements; track element.setTemplateId) {
               <label class="d-flex align-items-center gap-4">
                 <input type="checkbox" class="complianceMiljoetilsynElement"
@@ -41,15 +41,15 @@
                 <span>{{ element.name }}</span>
               </label>
             }
-          </mat-card>
+          </div>
         } @empty {
-          <mat-card class="p-3 helper-text" style="min-width: 260px; flex: 1 1 260px" id="complianceMiljoetilsynNoElements">
+          <div class="card helper-text" style="min-width: 260px; flex: 1 1 260px" id="complianceMiljoetilsynNoElements">
             {{ 'Compliance miljoetilsyn: Miljøtilsyn has no elements yet' | translate }}
-          </mat-card>
+          </div>
         }
 
-        <mat-card class="p-3 d-flex flex-column gap-12 complianceMiljoetilsynTanks" style="min-width: 420px; flex: 1.4 1 420px">
-          <h3 class="m-0">{{ 'Compliance miljoetilsyn: Slurry tanks' | translate }}</h3>
+        <div class="card d-flex flex-column gap-12 complianceMiljoetilsynTanks" style="min-width: 420px; flex: 1.4 1 420px">
+          <h3 class="card-title">{{ 'Compliance miljoetilsyn: Slurry tanks' | translate }}</h3>
           <table class="table m-0" [id]="'complianceMiljoetilsynTankTable-' + property.propertyId">
             <thead>
               <tr>
@@ -64,8 +64,10 @@
                 @if (!tank.closedAt) {
                   <tr class="complianceMiljoetilsynTank" [attr.data-tank-id]="tank.id">
                     <td>
-                      <input type="text" class="complianceMiljoetilsynTankName" maxlength="250"
-                             [attr.aria-label]="'Compliance miljoetilsyn: Name' | translate" [(ngModel)]="tank.name">
+                      <div class="field">
+                        <input type="text" class="complianceMiljoetilsynTankName" maxlength="250"
+                               [attr.aria-label]="'Compliance miljoetilsyn: Name' | translate" [(ngModel)]="tank.name">
+                      </div>
                     </td>
                     <td>
                       <span class="d-flex flex-wrap gap-4" [matTooltip]="tank.hasHadControl ? ('Compliance miljoetilsyn: The tank has had a control' | translate) : ''">
@@ -142,7 +144,7 @@
              (click)="$event.preventDefault(); busyTank || addTank(property)">
             + {{ 'Compliance miljoetilsyn: Add tank' | translate }}
           </a>
-        </mat-card>
+        </div>
       </div>
     </section>
   }

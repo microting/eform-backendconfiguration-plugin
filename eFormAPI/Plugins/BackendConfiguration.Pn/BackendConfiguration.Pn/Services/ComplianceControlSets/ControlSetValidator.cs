@@ -1,5 +1,4 @@
 #nullable enable
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceControlSets;
@@ -50,11 +49,20 @@ internal static class ControlSetValidator
             _ => false
         };
 
+    /// <summary>
+    /// What the set editor offers. The Miljøtilsyn-only values (selected stall sections, tank kinds; E3) are set by
+    /// Microting's locked set alone, so a set the customer saves may not carry them.
+    /// </summary>
+    private static readonly HashSet<ControlAppliesTo> EditorAppliesTo =
+    [
+        ControlAppliesTo.Property, ControlAppliesTo.EachStable, ControlAppliesTo.EachRoom, ControlAppliesTo.EachOutdoor
+    ];
+
     /// <summary>The error keys of a set's list of templates, each key once; empty when the list is accepted.</summary>
     internal static List<string> ValidateTemplates(IReadOnlyList<ControlSetTemplateModel> templates)
     {
         var errors = new List<string>();
-        if (templates.Any(x => !Enum.IsDefined(x.AppliesTo)))
+        if (templates.Any(x => !EditorAppliesTo.Contains(x.AppliesTo)))
         {
             errors.Add(ComplianceControlSetErrors.AppliesToInvalid);
         }
