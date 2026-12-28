@@ -66,7 +66,8 @@ public class ControlSetsBaselineRolloutTests : ControlSetsTestBase
             Assert.That(Actions().Select(x => x.Route), Is.EquivalentTo(new[]
             {
                 "GET rollouts", "GET rollouts/{id:int}", "POST rollouts", "PUT rollouts/{id:int}",
-                "GET rollouts/group-check", "POST rollouts/{id:int}/preview", "POST rollouts/{id:int}/runs",
+                "GET rollouts/group-check", "POST rollouts/plan", "POST rollouts/{id:int}/preview",
+                "POST rollouts/{id:int}/runs",
                 "POST rollouts/{id:int}/runs/{runId:int}/properties/{propertyId:int}"
             }), "every route of the step is checked");
         });
@@ -98,7 +99,8 @@ public class ControlSetsBaselineRolloutTests : ControlSetsTestBase
         {
             x => x.ListAsync(), x => x.GetAsync(1), x => x.CreateAsync(model), x => x.UpdateAsync(1, model),
             x => x.CheckGroupAsync(1, [PropertyId]), x => x.PreviewAsync(1), x => x.StartRunAsync(1),
-            x => x.RunPropertyAsync(1, 1, PropertyId)
+            x => x.RunPropertyAsync(1, 1, PropertyId),
+            x => x.PlanAsync(new ControlRolloutPlanRequestModel { ControlSetId = 1, PropertyIds = [PropertyId] })
         };
         foreach (var call in calls)
         {

@@ -1,21 +1,20 @@
-import {Component, Injector, OnInit, inject} from '@angular/core';
+import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatCard} from '@angular/material/card';
-import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
+import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {complianceErrorText} from '../../services/compliance-errors';
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
-import {ComplianceRolloutDialogComponent, RolloutDialogData} from '../rollout-dialog/rollout-dialog.component';
+import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceSetEditorComponent} from '../set-editor/set-editor.component';
 
 /**
  * "Program": the sets ("Sæt", a lock on Microting's) beside the selected set's templates, "+ Nyt sæt", and
- * "Udrul til ejendomme", which opens the rollout dialog for the set. While logbooks are on, "Logbøger" sits below
+ * "Udrul til ejendomme", which opens the set's run (ComplianceRunPageComponent). While logbooks are on, "Logbøger" sits below
  * "Sæt" (ComplianceLogbookRailComponent); off, it is never created.
  */
 @Component({
@@ -28,8 +27,7 @@ import {ComplianceSetEditorComponent} from '../set-editor/set-editor.component';
 })
 export class ComplianceProgramPageComponent implements OnInit {
   private service = inject(ComplianceControlSetsService);
-  private dialog = inject(MatDialog);
-  private injector = inject(Injector);
+  private router = inject(Router);
   readonly flags = inject(ComplianceFeatureFlagsStore);
 
   sets: ControlSetListItemModel[] = [];
@@ -91,10 +89,7 @@ export class ComplianceProgramPageComponent implements OnInit {
   }
 
   openRollout(set: ControlSetModel): void {
-    const data: RolloutDialogData = {setId: set.id, setName: set.name};
-    // The page's injector: the rollout service is provided by the module's routes, which a dialog does not see.
-    this.dialog.open(ComplianceRolloutDialogComponent, {data, injector: this.injector, width: '960px', maxWidth: '95vw'})
-      .afterClosed().subscribe(() => this.loadSets());
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/program/run`, set.id]).catch(() => false);
   }
 
   private showError(error: unknown): void {

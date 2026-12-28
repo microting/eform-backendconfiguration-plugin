@@ -37,6 +37,60 @@ export interface ControlRolloutModel {
   /** Hours in the calendar, more than 0. */
   duration: number;
   properties: ControlRolloutPropertyModel[];
+  /**
+   * The plan per task (E2, step 2 "Planlæg"): one row per live row of the set. Left out on save, the one-step
+   * rollout of before (one start date and group for all). Read: the stored rows (a set row added since with the defaults), or null for a rollout saved without a plan.
+   */
+  templates?: ControlRolloutTemplateModel[] | null;
+  /** Read only: the runs the rollout has had. */
+  runCount?: number;
+}
+
+/** One task's plan: its start date ("yyyy-MM-dd" on save) and worker group (0: unassigned). */
+export interface ControlRolloutTemplateModel {
+  controlSetTemplateId: number;
+  startDate: string | Date | null;
+  workerTagId: number | null;
+}
+
+/** What step 2 of a run asks the server. */
+export interface ControlRolloutPlanRequestModel {
+  controlSetId: number;
+  /** The set's rollout run again, or 0. */
+  rolloutId: number;
+  propertyIds: number[];
+}
+
+/** The set's tasks and the groups on the chosen properties. */
+export interface ControlRolloutPlanModel {
+  tasks: ControlRolloutPlanTaskModel[];
+  /** Only groups with a live member on at least one chosen property. */
+  groups: ControlRolloutPlanGroupModel[];
+}
+
+export interface ControlRolloutPlanTaskModel {
+  controlSetTemplateId: number;
+  controlTemplateId: number;
+  name: string;
+  /** "Miljøtilsyn › Kontrolplan"; '' outside a folder. */
+  folderPath: string;
+  fieldCount: number;
+  rhythmText: string;
+  /** Other setups that already have the task on some chosen properties: it is skipped there. */
+  existsVia: ControlRolloutPlanExistsModel[];
+}
+
+export interface ControlRolloutPlanExistsModel {
+  rolloutName: string;
+  propertyCount: number;
+}
+
+export interface ControlRolloutPlanGroupModel {
+  id: number;
+  name: string;
+  /** The chosen properties the group has a live member on. */
+  propertyCount: number;
+  propertyIdsWithout: number[];
 }
 
 export interface ControlRolloutPropertyModel {

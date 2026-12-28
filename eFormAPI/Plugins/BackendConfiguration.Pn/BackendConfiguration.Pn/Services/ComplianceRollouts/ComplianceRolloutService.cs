@@ -36,6 +36,7 @@ internal sealed class ComplianceRolloutService(
     ControlChangeApplier applier,
     ControlOrphanAdopter adopter,
     IBackendConfigurationTaskWizardService taskWizardService,
+    IComplianceControlSetService setService,
     ILogger<ComplianceRolloutService> logger) : IComplianceRolloutService
 {
     private const string Removed = Constants.WorkflowStates.Removed;
@@ -121,7 +122,11 @@ internal sealed class ComplianceRolloutService(
         {
             Id = rollout.Id, ControlSetId = rollout.ControlSetId, Name = rollout.Name,
             DefaultStartDate = rollout.DefaultStartDate, DefaultWorkerTagId = rollout.DefaultWorkerTagId,
-            StartHour = rollout.StartHour, Duration = rollout.Duration
+            StartHour = rollout.StartHour, Duration = rollout.Duration,
+            Templates = await PlanRowsAsync(rollout, ct).ConfigureAwait(false),
+            RunCount = await dbContext.ControlRolloutRuns.AsNoTracking()
+                .Where(x => x.ControlRolloutId == id && x.WorkflowState != Removed)
+                .MaxAsync(x => (int?)x.RunNumber, ct).ConfigureAwait(false) ?? 0
         };
         foreach (var property in properties)
         {
@@ -152,6 +157,7 @@ internal sealed class ComplianceRolloutService(
             }.Create(dbContext).ConfigureAwait(false);
         }
 
+        await SavePlanAsync(rollout.Id, model.Templates, ct).ConfigureAwait(false);
         return new OperationDataResult<int>(true, rollout.Id);
     }
 
@@ -191,6 +197,7 @@ internal sealed class ComplianceRolloutService(
             await row.Delete(dbContext).ConfigureAwait(false);
         }
 
+        await SavePlanAsync(id, model.Templates, ct).ConfigureAwait(false);
         return new OperationResult(true);
     }
 
@@ -208,6 +215,182 @@ internal sealed class ComplianceRolloutService(
         }
 
         return new OperationDataResult<List<int>>(true, without);
+    }
+
+    public async Task<OperationDataResult<ControlRolloutPlanModel>> PlanAsync(ControlRolloutPlanRequestModel model,
+        CancellationToken ct = default)
+    {
+        await RequireOnAsync(ct).ConfigureAwait(false);
+        var set = await setService.GetAsync(model.ControlSetId, ct).ConfigureAwait(false);
+        var rows = await LiveSetRowsAsync(model.ControlSetId, ct).ConfigureAwait(false);
+        var propertyIds = (model.PropertyIds ?? []).Distinct().ToList();
+        var plan = new ControlRolloutPlanModel();
+
+        var folderPaths = await FolderPathsAsync(rows.Select(x => x.ControlTemplateId).ToList(), ct)
+            .ConfigureAwait(false);
+        // One control per property, template and place (part 3): a task another setup already has on a property is
+        // skipped there. Only the property itself is counted: per-place rows depend on the places of each property.
+        var templateIds = rows.Select(x => x.ControlTemplateId).Distinct().ToList();
+        var others = await dbContext.ControlTaskLinks.AsNoTracking()
+            .Where(x => propertyIds.Contains(x.PropertyId) && templateIds.Contains(x.ControlTemplateId)
+                        && x.ControlRolloutId != model.RolloutId && x.WorkflowState != Removed
+                        && x.State != ControlState.Closed && x.Part == ControlTaskPart.Main && x.LocationKey == 0)
+            .Join(dbContext.ControlRollouts, x => x.ControlRolloutId, r => r.Id,
+                (x, r) => new { x.ControlTemplateId, x.PropertyId, r.Name })
+            .ToListAsync(ct).ConfigureAwait(false);
+        // The set service gives the rows in the same order (SortOrder, then id), with their names and rhythm.
+        var facts = set.Model?.Templates ?? [];
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var fact = i < facts.Count && facts[i].ControlTemplateId == row.ControlTemplateId ? facts[i] : null;
+            plan.Tasks.Add(new ControlRolloutPlanTaskModel
+            {
+                ControlSetTemplateId = row.Id, ControlTemplateId = row.ControlTemplateId,
+                Name = fact?.TemplateName ?? string.Empty, FieldCount = fact?.FieldCount ?? 0,
+                RhythmText = fact?.RhythmText ?? string.Empty,
+                FolderPath = folderPaths.GetValueOrDefault(row.ControlTemplateId) ?? string.Empty,
+                ExistsVia = row.AppliesTo != ControlAppliesTo.Property
+                    ? []
+                    : others.Where(x => x.ControlTemplateId == row.ControlTemplateId)
+                        .GroupBy(x => x.Name)
+                        .Select(g => new ControlRolloutPlanExistsModel
+                        {
+                            RolloutName = g.Key, PropertyCount = g.Select(x => x.PropertyId).Distinct().Count()
+                        })
+                        .OrderBy(x => x.RolloutName).ToList()
+            });
+        }
+
+        // The groups with a live member on at least one chosen property, in two round trips.
+        var pairs = new List<(int PropertyId, int TagId)>();
+        var tagIds = await membership.GetTagIdsWithLiveMembersAsync(ct).ConfigureAwait(false);
+        foreach (var propertyId in propertyIds)
+        {
+            pairs.AddRange(tagIds.Select(tagId => (propertyId, tagId)));
+        }
+
+        var members = await membership.GetLiveMemberSiteIdsByPropertyAndTagAsync(pairs, ct).ConfigureAwait(false);
+        var names = await applier.GroupNamesAsync(tagIds, ct).ConfigureAwait(false);
+        foreach (var tagId in tagIds)
+        {
+            var without = propertyIds.Where(p => members.GetValueOrDefault((p, tagId)) is not { Count: > 0 }).ToList();
+            if (without.Count == propertyIds.Count)
+            {
+                continue;
+            }
+
+            plan.Groups.Add(new ControlRolloutPlanGroupModel
+            {
+                Id = tagId, Name = names(tagId) ?? $"#{tagId}", PropertyCount = propertyIds.Count - without.Count,
+                PropertyIdsWithout = without
+            });
+        }
+
+        plan.Groups = plan.Groups.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Id)
+            .ToList();
+        return new OperationDataResult<ControlRolloutPlanModel>(true, plan);
+    }
+
+    /// <summary>"Miljøtilsyn › Kontrolplan" per template, from the root folder down; templates outside a folder are left out.</summary>
+    private async Task<Dictionary<int, string>> FolderPathsAsync(List<int> templateIds, CancellationToken ct)
+    {
+        var folderOf = await dbContext.ControlTemplates.AsNoTracking()
+            .Where(x => templateIds.Contains(x.Id) && x.ControlFolderId != null)
+            .ToDictionaryAsync(x => x.Id, x => x.ControlFolderId!.Value, ct).ConfigureAwait(false);
+        if (folderOf.Count == 0)
+        {
+            return [];
+        }
+
+        var folders = await dbContext.ControlFolders.AsNoTracking()
+            .ToDictionaryAsync(x => x.Id, x => new { x.Name, x.ParentId }, ct).ConfigureAwait(false);
+        return folderOf.ToDictionary(x => x.Key, x =>
+        {
+            var path = new List<string>();
+            for (int? id = x.Value; id is { } folderId && folders.TryGetValue(folderId, out var folder)
+                                    && path.Count < folders.Count; id = folder.ParentId)
+            {
+                path.Insert(0, folder.Name);
+            }
+
+            return string.Join(" › ", path);
+        });
+    }
+
+    /// <summary>The set's live rows, as a run takes them: SortOrder, then id.</summary>
+    private Task<List<ControlSetTemplate>> LiveSetRowsAsync(int setId, CancellationToken ct) =>
+        dbContext.ControlSetTemplates.AsNoTracking()
+            .Where(x => x.ControlSetId == setId && x.WorkflowState != Removed)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
+    /// <summary>
+    /// The plan per task as the run page reads it: the stored rows for every live set row, a set row added since with
+    /// the rollout's one start date and group. Null for a rollout saved without a plan (before E2): sent back unchanged
+    /// by an editor that knows no plan, it must not switch the rollout to plan mode. Writes nothing.
+    /// </summary>
+    private async Task<List<ControlRolloutTemplateModel>?> PlanRowsAsync(ControlRollout rollout, CancellationToken ct)
+    {
+        var stored = await ControlDesiredStateBuilder.PlanOfAsync(dbContext, rollout.Id, ct).ConfigureAwait(false);
+        if (stored.Count == 0)
+        {
+            return null;
+        }
+
+        return (await LiveSetRowsAsync(rollout.ControlSetId, ct).ConfigureAwait(false))
+            .Select(row =>
+            {
+                var planned = stored.GetValueOrDefault(row.Id);
+                return new ControlRolloutTemplateModel
+                {
+                    ControlSetTemplateId = row.Id,
+                    StartDate = planned != null ? planned.StartDate : rollout.DefaultStartDate.Date,
+                    WorkerTagId = planned != null ? planned.WorkerTagId : rollout.DefaultWorkerTagId
+                };
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Writes the plan per task: one row per task, a removed row revived (the key is unique in any state), and the
+    /// rows of tasks no longer sent removed. Null keeps the rollout without a plan.
+    /// </summary>
+    private async Task SavePlanAsync(int rolloutId, List<ControlRolloutTemplateModel>? templates, CancellationToken ct)
+    {
+        if (templates == null)
+        {
+            return;
+        }
+
+        var existing = await dbContext.ControlRolloutTemplates.Where(x => x.ControlRolloutId == rolloutId)
+            .ToListAsync(ct).ConfigureAwait(false);
+        var byRow = existing.ToDictionary(x => x.ControlSetTemplateId);
+        foreach (var task in templates)
+        {
+            var startDate = DateTime.SpecifyKind(task.StartDate!.Value.Date, DateTimeKind.Utc);
+            var row = byRow.GetValueOrDefault(task.ControlSetTemplateId);
+            if (row == null)
+            {
+                await new ControlRolloutTemplate
+                {
+                    ControlRolloutId = rolloutId, ControlSetTemplateId = task.ControlSetTemplateId,
+                    StartDate = startDate, WorkerTagId = task.WorkerTagId
+                }.Create(dbContext).ConfigureAwait(false);
+                continue;
+            }
+
+            row.StartDate = startDate;
+            row.WorkerTagId = task.WorkerTagId;
+            row.WorkflowState = Constants.WorkflowStates.Created;
+            await row.Update(dbContext).ConfigureAwait(false);
+        }
+
+        var kept = templates.Select(x => x.ControlSetTemplateId).ToHashSet();
+        foreach (var row in existing.Where(x => !kept.Contains(x.ControlSetTemplateId) && x.WorkflowState != Removed))
+        {
+            await row.Delete(dbContext).ConfigureAwait(false);
+        }
     }
 
     // ------------------------------------------------------------------ preview and runs
@@ -381,7 +564,9 @@ internal sealed class ComplianceRolloutService(
         var result = new ControlPropertyRunResultModel();
         // A property out of the rollout is run only to leave its controls out: nothing is made there.
         var inRollout = await InRolloutAsync(id, propertyId, ct).ConfigureAwait(false);
-        if (inRollout)
+        // With a plan per task (E2) the builder makes a task whose group has no member here unassigned instead.
+        if (inRollout && !await dbContext.ControlRolloutTemplates.AnyAsync(x => x.ControlRolloutId == id
+                && x.WorkflowState != Removed, ct).ConfigureAwait(false))
         {
             var ownGroup = await dbContext.ControlRolloutProperties.AsNoTracking()
                 .Where(x => x.ControlRolloutId == id && x.PropertyId == propertyId && x.WorkflowState != Removed)
@@ -494,7 +679,7 @@ internal sealed class ComplianceRolloutService(
     {
         if (state.Own is { } own)
         {
-            await RunOwnControlAsync(own, control, runId, now, result, ct).ConfigureAwait(false);
+            await RunOwnControlAsync(rollout, own, control, runId, now, result, ct).ConfigureAwait(false);
             return;
         }
 
@@ -525,8 +710,8 @@ internal sealed class ComplianceRolloutService(
     }
 
     /// <summary>A control this rollout already has: its crashed create resolved, or compared and changed.</summary>
-    private async Task RunOwnControlAsync(ControlTaskLink own, DesiredControl control, int runId, DateTime now,
-        ControlPropertyRunResultModel result, CancellationToken ct)
+    private async Task RunOwnControlAsync(ControlRollout rollout, ControlTaskLink own, DesiredControl control, int runId,
+        DateTime now, ControlPropertyRunResultModel result, CancellationToken ct)
     {
         if (own.AreaRulePlanningId == 0)
         {
@@ -538,6 +723,12 @@ internal sealed class ComplianceRolloutService(
             }
 
             CountCreate(await adopter.ResolveAsync(own, control, runId, ct).ConfigureAwait(false), control, result);
+            return;
+        }
+
+        if (MustRecreate(own, control))
+        {
+            await RecreateUnassignedAsync(rollout, own, control, runId, result, ct).ConfigureAwait(false);
             return;
         }
 
@@ -579,6 +770,64 @@ internal sealed class ComplianceRolloutService(
         Part = ControlTaskPart.OwnPoints, CheckListId = ownPoints.WrittenCheckListId,
         DanishName = main.OwnPointsDanishName ?? ownPoints.WrittenName, Names = []
     };
+
+    /// <summary>
+    /// Call 2 of the E2 spec: today's rail refuses <c>UpdateTask</c> on a task with no group, so a NotStarted control
+    /// that is or becomes unassigned (group 0) and must change its name, form, rhythm or group is made again instead.
+    /// It has no rounds. A change of the start date alone is a plain <c>ChangeStartDate</c> and needs no new task.
+    /// </summary>
+    private static bool MustRecreate(ControlTaskLink own, DesiredControl control)
+    {
+        if (own.State != ControlState.NotStarted)
+        {
+            return false;
+        }
+
+        var difference = ControlDiff.Compare(own, control) & ~ControlDifference.StartDate;
+        return difference != ControlDifference.None
+               && (own.WrittenWorkerTagId == 0 || (control.WorkerTagId == 0 && difference.HasFlag(ControlDifference.Group)));
+    }
+
+    /// <summary>
+    /// Deletes the task of a NotStarted control (as leaving it out does) and makes it again on the same link, with
+    /// what the rollout wants now. Counted Changed, or Failed when the new task could not be made (the link then waits
+    /// with no task, as any failed create, for the next run to make it).
+    /// </summary>
+    private async Task RecreateUnassignedAsync(ControlRollout rollout, ControlTaskLink own, DesiredControl control,
+        int runId, ControlPropertyRunResultModel result, CancellationToken ct)
+    {
+        if (!await dbContext.AreaRulePlannings.AnyAsync(x => x.Id == own.AreaRulePlanningId
+                && x.WorkflowState != Removed, ct).ConfigureAwait(false))
+        {
+            // Deleted outside Compliance, as ControlChangeApplier: the link remembers, "Opret igen" makes it again.
+            result.Unchanged++;
+            return;
+        }
+
+        var deleted = await taskWizardService.DeleteTaskDeferredRetraction(own.AreaRulePlanningId)
+            .ConfigureAwait(false);
+        if (!deleted.Success)
+        {
+            throw new ControlChangeRefusedException(deleted.Message);
+        }
+
+        dbContext.ChangeTracker.Clear();
+        var link = await dbContext.ControlTaskLinks.FirstAsync(x => x.Id == own.Id, ct).ConfigureAwait(false);
+        link.AreaRulePlanningId = 0;
+        link.ItemPlanningId = 0;
+        link.PendingChange = null;
+        link.LastChange = ControlChange.Changed;
+        link = await creator.CreateTaskAsync(rollout, control, link, runId, ct).ConfigureAwait(false);
+        if (link.AreaRulePlanningId == 0)
+        {
+            result.Failed++;
+            result.Messages.Add($"{control.DanishName}: {link.PendingChange}");
+        }
+        else
+        {
+            result.Changed++;
+        }
+    }
 
     private static void CountCreate(ControlTaskLink link, DesiredControl control, ControlPropertyRunResultModel result)
     {
@@ -797,7 +1046,13 @@ internal sealed class ComplianceRolloutService(
             errors.Add(ComplianceRolloutErrors.NameInvalid);
         }
 
-        if (model.DefaultStartDate.Date < DateTime.UtcNow.Date)
+        // With a plan per task (E2) the dates and groups are checked per task and the defaults are the first task's.
+        var planned = model.Templates != null;
+        if (planned)
+        {
+            ValidatePlan(model, errors);
+        }
+        else if (model.DefaultStartDate.Date < DateTime.UtcNow.Date)
         {
             errors.Add(ComplianceRolloutErrors.StartDateInPast);
         }
@@ -816,7 +1071,7 @@ internal sealed class ComplianceRolloutService(
         {
             errors.Add(ComplianceRolloutErrors.PropertiesRequired);
         }
-        else if (properties.Any(x => (x.WorkerTagId ?? model.DefaultWorkerTagId) <= 0))
+        else if (!planned && properties.Any(x => (x.WorkerTagId ?? model.DefaultWorkerTagId) <= 0))
         {
             errors.Add(ComplianceRolloutErrors.GroupRequired);
         }
@@ -832,6 +1087,16 @@ internal sealed class ComplianceRolloutService(
             throw ComplianceRequestException.NotFound(ComplianceControlSetErrors.SetNotFound);
         }
 
+        if (planned)
+        {
+            var rows = (await LiveSetRowsAsync(model.ControlSetId, ct).ConfigureAwait(false)).Select(x => x.Id).ToHashSet();
+            var sent = model.Templates!.Select(x => x.ControlSetTemplateId).ToList();
+            if (rows.Count == 0 || sent.Count != sent.Distinct().Count() || !rows.SetEquals(sent))
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceRolloutErrors.TasksInvalid);
+            }
+        }
+
         var ids = properties.Select(x => x.PropertyId).ToList();
         var live = await dbContext.Properties.CountAsync(x => ids.Contains(x.Id) && x.WorkflowState != Removed, ct)
             .ConfigureAwait(false);
@@ -841,6 +1106,34 @@ internal sealed class ComplianceRolloutService(
         }
 
         return properties;
+    }
+
+    /// <summary>
+    /// The plan per task: each task a start date today or later and a group (0 allowed: unassigned where no group fits).
+    /// The defaults that older readers use are written from the first task.
+    /// </summary>
+    private static void ValidatePlan(ControlRolloutModel model, List<string> errors)
+    {
+        var tasks = model.Templates!;
+        if (tasks.Any(x => x.StartDate == null))
+        {
+            errors.Add(ComplianceRolloutErrors.TaskStartDateRequired);
+        }
+        else if (tasks.Any(x => x.StartDate!.Value.Date < DateTime.UtcNow.Date))
+        {
+            errors.Add(ComplianceRolloutErrors.StartDateInPast);
+        }
+
+        if (tasks.Any(x => x.WorkerTagId is null or < 0))
+        {
+            errors.Add(ComplianceRolloutErrors.TaskGroupRequired);
+        }
+
+        if (tasks.Count > 0 && errors.Count == 0)
+        {
+            model.DefaultStartDate = tasks[0].StartDate!.Value;
+            model.DefaultWorkerTagId = tasks[0].WorkerTagId!.Value;
+        }
     }
 
     private async Task<ExistingLinks> ExistingAsync(int propertyId, CancellationToken ct)

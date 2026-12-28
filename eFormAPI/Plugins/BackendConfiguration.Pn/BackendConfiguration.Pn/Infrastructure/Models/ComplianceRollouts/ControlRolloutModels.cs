@@ -35,6 +35,87 @@ public sealed class ControlRolloutModel
     public double Duration { get; set; }
 
     public List<ControlRolloutPropertyModel> Properties { get; set; } = new();
+
+    /// <summary>
+    /// The plan per task (E2, step 2 "Planlæg"): one row per live row of the set. Null on save keeps the one-step
+    /// rollout of before (one start date and group for all). On read: the stored rows, or, for a rollout saved before,
+    /// the defaults for every set row.
+    /// </summary>
+    public List<ControlRolloutTemplateModel>? Templates { get; set; }
+
+    /// <summary>Read only: how many runs the rollout has had (0 before its first).</summary>
+    public int RunCount { get; set; }
+}
+
+/// <summary>One task's plan in a rollout: its start date and worker group (0 = unassigned, "Ikke tildelt").</summary>
+public sealed class ControlRolloutTemplateModel
+{
+    public int ControlSetTemplateId { get; set; }
+
+    /// <summary>Required on save, today or later.</summary>
+    public DateTime? StartDate { get; set; }
+
+    /// <summary>Required on save.</summary>
+    public int? WorkerTagId { get; set; }
+}
+
+/// <summary>What step 2 of a run ("Planlæg") asks: the set's tasks and the groups on the chosen properties.</summary>
+public sealed class ControlRolloutPlanRequestModel
+{
+    public int ControlSetId { get; set; }
+
+    /// <summary>The set's rollout being run again, or 0 for its first run.</summary>
+    public int RolloutId { get; set; }
+
+    public List<int> PropertyIds { get; set; } = new();
+}
+
+/// <summary>The answer to <see cref="ControlRolloutPlanRequestModel"/>.</summary>
+public sealed class ControlRolloutPlanModel
+{
+    public List<ControlRolloutPlanTaskModel> Tasks { get; set; } = new();
+
+    /// <summary>The worker groups with a live member on at least one chosen property, by name.</summary>
+    public List<ControlRolloutPlanGroupModel> Groups { get; set; } = new();
+}
+
+/// <summary>One task (set row) in step 2.</summary>
+public sealed class ControlRolloutPlanTaskModel
+{
+    public int ControlSetTemplateId { get; set; }
+    public int ControlTemplateId { get; set; }
+
+    /// <summary>The template's Danish name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The template's folder path, "Miljøtilsyn › Kontrolplan"; empty outside a folder.</summary>
+    public string FolderPath { get; set; } = string.Empty;
+
+    public int FieldCount { get; set; }
+
+    /// <summary>"Hver måned", or "Ingen felter vises".</summary>
+    public string RhythmText { get; set; } = string.Empty;
+
+    /// <summary>Other setups that already have this task as a control on some of the chosen properties.</summary>
+    public List<ControlRolloutPlanExistsModel> ExistsVia { get; set; } = new();
+}
+
+/// <summary>"Findes allerede via &lt;opsætning&gt; på N af M ejendomme".</summary>
+public sealed class ControlRolloutPlanExistsModel
+{
+    public string RolloutName { get; set; } = string.Empty;
+    public int PropertyCount { get; set; }
+}
+
+/// <summary>"&lt;navn&gt; (n af M)": a group and how many chosen properties it has a live member on.</summary>
+public sealed class ControlRolloutPlanGroupModel
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public int PropertyCount { get; set; }
+
+    /// <summary>The chosen properties where the group has no live member.</summary>
+    public List<int> PropertyIdsWithout { get; set; } = new();
 }
 
 public sealed class ControlRolloutPropertyModel

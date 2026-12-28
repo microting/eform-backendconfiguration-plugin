@@ -1,9 +1,11 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Services.ComplianceLocations;
+using BackendConfiguration.Pn.Services.WorkerTagMembership;
 using Microsoft.EntityFrameworkCore;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
@@ -16,9 +18,12 @@ namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
 /// <summary>
 /// Works out the controls a rollout wants on one property: for each live template of the set in order, for each
 /// place it applies to (the property itself, or each live Compliance place of the kind), with the rhythm from the
-/// template's live fields (C9) and the property's group. Reads only.
+/// template's live fields (C9) and the property's group. A rollout with a plan per task (E2,
+/// <see cref="ControlRolloutTemplate"/>) gives each task its own group and planned start date; a planned group with no
+/// live member on the property makes the control unassigned there (group 0, "Ikke tildelt"). Reads only.
 /// </summary>
-internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext dbContext, IEFormCoreService coreHelper)
+internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext dbContext, IEFormCoreService coreHelper,
+    IWorkerTagMembershipService membership)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
 
@@ -30,6 +35,8 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
             .Select(x => x.WorkerTagId)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var group = ownGroup ?? rollout.DefaultWorkerTagId;
+        var plan = await PlanOfAsync(dbContext, rollout.Id, ct).ConfigureAwait(false);
+        var hasMembers = new Dictionary<int, bool>();
 
         var rows = await (from row in dbContext.ControlSetTemplates.AsNoTracking()
                           join template in dbContext.ControlTemplates.AsNoTracking()
@@ -41,7 +48,7 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
                           orderby row.SortOrder, row.Id
                           select new
                           {
-                              row.ControlTemplateId, row.AppliesTo, row.FallbackRepeatType, row.FallbackRepeatEvery,
+                              row.Id, row.ControlTemplateId, row.AppliesTo, row.FallbackRepeatType, row.FallbackRepeatEvery,
                               template.CheckListId
                           })
             .ToListAsync(ct).ConfigureAwait(false);
@@ -60,6 +67,25 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
         {
             var fact = facts[row.ControlTemplateId];
             var rhythm = ControlRhythmCalculator.Compute(fact.Fields, row.FallbackRepeatType, row.FallbackRepeatEvery);
+            var (rowGroup, plannedStart) = (group, (DateTime?)null);
+            if (plan.Count > 0)
+            {
+                var planned = plan.GetValueOrDefault(row.Id);
+                rowGroup = planned?.WorkerTagId ?? group;
+                plannedStart = planned?.StartDate;
+                if (rowGroup > 0)
+                {
+                    if (!hasMembers.TryGetValue(rowGroup, out var members))
+                    {
+                        members = (await membership.GetLiveMemberSiteIdsOnPropertyAsync([rowGroup], propertyId, ct)
+                            .ConfigureAwait(false)).Count > 0;
+                        hasMembers[rowGroup] = members;
+                    }
+
+                    rowGroup = members ? rowGroup : 0;
+                }
+            }
+
             IReadOnlyList<PropertyLocation?> places = [null];
             if (KindOf(row.AppliesTo) is { } kind)
             {
@@ -80,13 +106,23 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
                 var ownPointsDanish = ControlNames.Build(fact.Names.Where(x => x.LanguageId == fact.DanishLanguageId)
                     .ToList(), place?.Name, ControlNames.OwnPointsSuffix).FirstOrDefault()?.Name;
                 desired.Add(new DesiredControl(propertyId, row.ControlTemplateId, place?.Id, place?.Id ?? 0,
-                    ControlTaskPart.Main, row.CheckListId, names, danish, rhythm.Rhythm, rhythm.SkipReason, group,
-                    ownPointsDanish));
+                    ControlTaskPart.Main, row.CheckListId, names, danish, rhythm.Rhythm, rhythm.SkipReason, rowGroup,
+                    ownPointsDanish, plannedStart));
             }
         }
 
         return desired;
     }
+
+    /// <summary>
+    /// The rollout's live plan per task, by set row; empty for a rollout saved without one (the one-step rollout of
+    /// before E2), which keeps one start date and group for all and refuses a group without members.
+    /// </summary>
+    internal static async Task<Dictionary<int, ControlRolloutTemplate>> PlanOfAsync(
+        BackendConfigurationPnDbContext dbContext, int rolloutId, CancellationToken ct) =>
+        await dbContext.ControlRolloutTemplates.AsNoTracking()
+            .Where(x => x.ControlRolloutId == rolloutId && x.WorkflowState != Removed)
+            .ToDictionaryAsync(x => x.ControlSetTemplateId, ct).ConfigureAwait(false);
 
     private static PropertyLocationKind? KindOf(ControlAppliesTo appliesTo) => appliesTo switch
     {

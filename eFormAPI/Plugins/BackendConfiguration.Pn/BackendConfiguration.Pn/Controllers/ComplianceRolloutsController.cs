@@ -40,6 +40,11 @@ public class ComplianceRolloutsController(
         [FromQuery] List<int>? propertyIds) =>
         Run(() => rolloutService.CheckGroupAsync(workerTagId, propertyIds ?? [], HttpContext.RequestAborted));
 
+    /// <summary>Step 2 of a run ("Planlæg", E2): the set's tasks and the groups on the chosen properties.</summary>
+    [HttpPost("rollouts/plan")]
+    public Task<OperationDataResult<ControlRolloutPlanModel>> Plan([FromBody] ControlRolloutPlanRequestModel? model) =>
+        Run(() => rolloutService.PlanAsync(ComplianceModuleResponses.Required(model), HttpContext.RequestAborted));
+
     [HttpPost("rollouts/{id:int}/preview")]
     public Task<OperationDataResult<List<ControlPreviewRowModel>>> Preview(int id) =>
         Run(() => rolloutService.PreviewAsync(id, HttpContext.RequestAborted));

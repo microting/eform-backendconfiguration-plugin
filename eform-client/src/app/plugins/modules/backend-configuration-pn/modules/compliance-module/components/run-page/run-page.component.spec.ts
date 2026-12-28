@@ -1,0 +1,279 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
+import {TranslateModule, TranslateService} from '@ngx-translate/core';
+import {of} from 'rxjs';
+import {da} from '../../../../i18n/da';
+import {detectChanges} from '../../../../testing/detect-changes';
+import {PropertyOverviewRow} from '../../models/compliance-properties.models';
+import {ControlRolloutModel, ControlRolloutPlanModel} from '../../models/compliance-rollouts.models';
+import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
+import {CompliancePropertiesService} from '../../services/compliance-properties.service';
+import {ComplianceRolloutsService} from '../../services/compliance-rollouts.service';
+import {ComplianceRunPageComponent, matchesSearch, missingText} from './run-page.component';
+
+const row = (id: number, name: string, extra: Partial<PropertyOverviewRow> = {}): PropertyOverviewRow => ({
+  id, name, address: null, street: null, zipCode: null, city: null, chr: null, cvr: null, ownerName: null,
+  openTypedAreaCount: 0, typeColours: [], ...extra,
+});
+
+const PROPERTIES = [
+  row(3, 'Lokation 1', {address: 'Adresse 1', chr: '12345'}),
+  row(1, 'abc', {address: 'hbjjbjk', chr: 'hjhvjvh'}),
+  row(2, 'Lerhøjgaard I/S', {street: 'Terpagervej 3', city: 'Bramming', zipCode: '6740', ownerName: 'Ole'}),
+];
+
+const PLAN: ControlRolloutPlanModel = {
+  tasks: [
+    {controlSetTemplateId: 50, controlTemplateId: 20, name: 'Vandsystem', folderPath: 'Miljøtilsyn › Kontrolplan',
+      fieldCount: 3, rhythmText: 'Hver måned', existsVia: []},
+    {controlSetTemplateId: 51, controlTemplateId: 21, name: 'Silo', folderPath: '', fieldCount: 1,
+      rhythmText: 'Hver uge', existsVia: [{rolloutName: 'Stald', propertyCount: 1}]},
+  ],
+  groups: [
+    {id: 5, name: 'Miljøteam', propertyCount: 1, propertyIdsWithout: [3]},
+    {id: 6, name: 'Staldfolk', propertyCount: 2, propertyIdsWithout: []},
+  ],
+};
+
+describe('ComplianceRunPageComponent', () => {
+  let fixture: ComponentFixture<ComplianceRunPageComponent>;
+  let rollouts: Record<string, ReturnType<typeof vi.fn>>;
+  let router: {navigate: ReturnType<typeof vi.fn>};
+
+  beforeEach(() => {
+    // Wednesday 16 December 2026.
+    vi.useFakeTimers({toFake: ['Date']});
+    vi.setSystemTime(new Date(2026, 11, 16, 10, 0));
+    rollouts = {
+      getRollouts: vi.fn(() => of({success: true, message: '', model: []})),
+      getRollout: vi.fn(),
+      plan: vi.fn(() => of({success: true, message: '', model: structuredClone(PLAN)})),
+      createRollout: vi.fn(() => of({success: true, message: '', model: 40})),
+      updateRollout: vi.fn(() => of({success: true, message: ''})),
+      startRun: vi.fn(() => of({success: true, message: '', model: {
+        runId: 70, runNumber: 1, propertyIds: [1, 2], startedAt: '', finishedAt: null,
+        new: 0, changed: 0, unchanged: 0, leftOut: 0, failed: 0}})),
+      runProperty: vi.fn(() => of({success: true, message: '', model: {
+        new: 2, changed: 0, unchanged: 0, leftOut: 0, skipped: 0, failed: 0, messages: []}})),
+    };
+    router = {navigate: vi.fn(() => Promise.resolve(true))};
+    TestBed.configureTestingModule({
+      imports: [ComplianceRunPageComponent, TranslateModule.forRoot()],
+      providers: [
+        {provide: ActivatedRoute, useValue: {snapshot: {paramMap: convertToParamMap({setId: '9'})}}},
+        {provide: Router, useValue: router},
+        {provide: ComplianceRolloutsService, useValue: rollouts},
+        {provide: ComplianceControlSetsService, useValue: {
+          getSet: vi.fn(() => of({success: true, message: '', model: {id: 9, name: 'Miljøtilsyn'}}))}},
+        {provide: CompliancePropertiesService, useValue: {
+          list: vi.fn(() => of({success: true, message: '', model: {total: 3, zipCodes: [], items: PROPERTIES}}))}},
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('da', da);
+    translate.use('da');
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
+    vi.useRealTimers();
+  });
+
+  async function render(): Promise<void> {
+    fixture = TestBed.createComponent(ComplianceRunPageComponent);
+    await refresh();
+  }
+
+  async function refresh(): Promise<void> {
+    detectChanges(fixture);
+    await fixture.whenStable();
+    detectChanges(fixture);
+  }
+
+  const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
+  const all = (selector: string): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll(selector));
+  const text = (selector: string): string => q(selector)!.textContent!.trim().replace(/\s+/g, ' ');
+
+  async function click(selector: string): Promise<void> {
+    q<HTMLButtonElement>(selector)!.click();
+    await refresh();
+  }
+
+  async function check(selector: string, checked = true): Promise<void> {
+    const box = q<HTMLInputElement>(selector)!;
+    box.checked = checked;
+    box.dispatchEvent(new Event('change'));
+    await refresh();
+  }
+
+  async function input(selector: string, value: string): Promise<void> {
+    const element = q<HTMLInputElement>(selector)!;
+    element.value = value;
+    element.dispatchEvent(new Event('input'));
+    await refresh();
+  }
+
+  async function choose(selector: string, label: string): Promise<void> {
+    const select = q<HTMLSelectElement>(selector)!;
+    select.value = Array.from(select.options).find(o => o.textContent!.trim().startsWith(label))!.value;
+    select.dispatchEvent(new Event('change'));
+    await refresh();
+  }
+
+  /** Step 1 with properties 1 and 3 ticked, then "Næste: Planlæg". */
+  async function toStep2(): Promise<void> {
+    await render();
+    await check('#complianceRunProperty-1');
+    await check('#complianceRunProperty-3');
+    await click('#complianceRunNextBtn');
+  }
+
+  it('step 1 lists the properties by name with Skallen\'s texts and counts the ticked ones', async () => {
+    await render();
+
+    expect(text('#complianceRunTitle')).toBe('Miljøtilsyn');
+    expect(text('#complianceRunStep1')).toBe('1 Vælg ejendomme');
+    expect(text('#complianceRunStep2')).toBe('2 Planlæg');
+    expect(text('#complianceRunLead1')).toBe(
+      'Vælg de ejendomme, Miljøtilsyn skal køre på. Næste trin sætter startdato og medarbejdergruppe pr. opgave.');
+    expect(q<HTMLInputElement>('#complianceRunSearch')!.placeholder).toBe('Søg adresse, CHR eller ejer');
+    expect(all('.complianceRunPropertyName').map(x => x.textContent)).toEqual(['abc', 'Lerhøjgaard I/S', 'Lokation 1']);
+    expect(text('#complianceRunSelectedCount')).toBe('0 af 3 valgt');
+
+    await check('#complianceRunProperty-2');
+    expect(text('#complianceRunSelectedCount')).toBe('1 af 3 valgt');
+    await check('#complianceRunSelectAll');
+    expect(text('#complianceRunSelectedCount')).toBe('3 af 3 valgt');
+    await check('#complianceRunSelectAll', false);
+    expect(text('#complianceRunSelectedCount')).toBe('0 af 3 valgt');
+  });
+
+  it('refuses Næste without a property and searches address, CHR and owner', async () => {
+    await render();
+    await click('#complianceRunNextBtn');
+    expect(text('#complianceRunError')).toBe('Vælg mindst én ejendom.');
+    expect(rollouts['plan']).not.toHaveBeenCalled();
+
+    await input('#complianceRunSearch', 'terpager');
+    expect(all('.complianceRunPropertyName').map(x => x.textContent)).toEqual(['Lerhøjgaard I/S']);
+    await input('#complianceRunSearch', 'ingen');
+    expect(text('#complianceRunNoProperties')).toBe('Ingen ejendomme matcher.');
+  });
+
+  it('step 2 shows the tasks, the groups with their coverage and the no-access warning', async () => {
+    await toStep2();
+
+    expect(rollouts['plan']).toHaveBeenCalledWith({controlSetId: 9, rolloutId: 0, propertyIds: [1, 3]});
+    expect(all('.complianceRunTaskName').map(x => x.textContent)).toEqual(['Vandsystem', 'Silo']);
+    expect(text('.complianceRunExistsVia')).toBe('Findes allerede via Stald på 1 ejendomme');
+    expect(Array.from(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.options).map(o => o.textContent!.trim()))
+      .toEqual(['Vælg medarbejdergruppe', 'Miljøteam (1/2)', 'Staldfolk (2/2)']);
+    expect(q('.complianceRunNoAccess')).toBeNull();
+    expect(q('#complianceRunRerunInfo')).toBeNull();
+
+    await choose('#complianceRunTaskGroup-0', 'Miljøteam');
+    expect(text('.complianceRunNoAccess span')).toBe(
+      'Lokation 1 har ingen medarbejder i den valgte gruppe. Opgaven kommer ikke ud, før nogen får adgang.');
+    expect(text('.complianceRunTaskNoAccess')).toBe(
+      'Har ikke adgang til 1 af 2 ejendomme – tildeles dér i Planlægning');
+  });
+
+  it('Gem i Planlægning refuses missing fields, then saves the plan per task, runs and opens Planlægning', async () => {
+    await toStep2();
+    await click('#complianceRunSaveBtn');
+    expect(text('#complianceRunError')).toBe('Sæt startdato og medarbejdergruppe på alle opgaver.');
+    expect(rollouts['createRollout']).not.toHaveBeenCalled();
+
+    await input('#complianceRunTaskDate-0', '2027-01-04');
+    await choose('#complianceRunTaskGroup-0', 'Staldfolk');
+    await click('#complianceRunSetAllBtn');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('2027-01-04');
+    await input('#complianceRunTaskDate-1', '2027-01-11');
+    await click('#complianceRunSaveBtn');
+
+    expect(rollouts['createRollout']).toHaveBeenCalledWith(expect.objectContaining({
+      id: 0, controlSetId: 9, name: 'Miljøtilsyn', defaultStartDate: '2027-01-04', defaultWorkerTagId: 6,
+      startHour: 7, duration: 1, properties: [expect.objectContaining({propertyId: 1}), expect.objectContaining({propertyId: 3})],
+      templates: [
+        {controlSetTemplateId: 50, startDate: '2027-01-04', workerTagId: 6},
+        {controlSetTemplateId: 51, startDate: '2027-01-11', workerTagId: 6},
+      ],
+    }));
+    expect(rollouts['startRun']).toHaveBeenCalledWith(40);
+    expect(rollouts['runProperty']).toHaveBeenCalledTimes(2);
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/planning'],
+      {queryParams: {propertyId: 1, rolloutId: 40}});
+  });
+
+  it('a rerun ticks the last run\'s properties, keeps its plan, shows the info and updates the same rollout', async () => {
+    const stored: ControlRolloutModel = {
+      id: 40, controlSetId: 9, name: 'Miljøtilsyn', defaultStartDate: '2027-01-04', defaultWorkerTagId: 6,
+      startHour: 8, duration: 2, runCount: 1,
+      properties: [{propertyId: 2, propertyName: '', workerTagId: null, groupHasMembers: true}],
+      templates: [
+        {controlSetTemplateId: 50, startDate: '2027-01-04T00:00:00', workerTagId: 6},
+        // A date already past and a group no longer offered: left empty.
+        {controlSetTemplateId: 51, startDate: '2026-12-01T00:00:00', workerTagId: 99},
+      ],
+    };
+    rollouts['getRollouts'].mockReturnValue(of({success: true, message: '', model: [
+      {id: 12, controlSetId: 8}, {id: 40, controlSetId: 9}]}));
+    rollouts['getRollout'].mockReturnValue(of({success: true, message: '', model: stored}));
+    await render();
+
+    expect(rollouts['getRollout']).toHaveBeenCalledWith(40);
+    expect(q<HTMLInputElement>('#complianceRunProperty-2')!.checked).toBe(true);
+    await click('#complianceRunNextBtn');
+    expect(rollouts['plan']).toHaveBeenCalledWith({controlSetId: 9, rolloutId: 40, propertyIds: [2]});
+    expect(text('#complianceRunRerunInfo')).toContain('Kørslen er kørt før.');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-0')!.value).toBe('2027-01-04');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('');
+
+    await click('#complianceRunSetAllBtn');
+    await click('#complianceRunSaveBtn');
+    expect(rollouts['updateRollout']).toHaveBeenCalledWith(expect.objectContaining({id: 40, startHour: 8, duration: 2}));
+    expect(rollouts['createRollout']).not.toHaveBeenCalled();
+    expect(rollouts['startRun']).toHaveBeenCalledWith(40);
+  });
+
+  it('a run that fails to start is retried on the saved rollout, never a second one', async () => {
+    rollouts['startRun'].mockReturnValueOnce(of({success: false, message: 'Udrulningen kører allerede'}));
+    await toStep2();
+    await input('#complianceRunTaskDate-0', '2027-01-04');
+    await choose('#complianceRunTaskGroup-0', 'Staldfolk');
+    await click('#complianceRunSetAllBtn');
+    await click('#complianceRunSaveBtn');
+    expect(text('#complianceRunError')).toBe('Udrulningen kører allerede');
+
+    await click('#complianceRunSaveBtn');
+    expect(rollouts['createRollout']).toHaveBeenCalledTimes(1);
+    expect(rollouts['updateRollout']).toHaveBeenCalledWith(expect.objectContaining({id: 40}));
+    expect(rollouts['startRun']).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays on the run\'s outcome when a property failed', async () => {
+    rollouts['runProperty'].mockReturnValue(of({success: true, message: '', model: {
+      new: 0, changed: 0, unchanged: 0, leftOut: 0, skipped: 0, failed: 1, messages: ['Opgaven kunne ikke oprettes']}}));
+    await toStep2();
+    await input('#complianceRunTaskDate-0', '2027-01-04');
+    await choose('#complianceRunTaskGroup-0', 'Staldfolk');
+    await click('#complianceRunSetAllBtn');
+    await click('#complianceRunSaveBtn');
+
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(text('#complianceRunFailed')).toBe('2');
+    await click('#complianceRunOpenPlanningBtn');
+    expect(router.navigate).toHaveBeenCalled();
+  });
+
+  it('missingText and matchesSearch', () => {
+    expect(missingText(['2027-01-04'], [5])).toBeNull();
+    expect(missingText([''], [5])).toBe('Compliance run: Set a start date on every task.');
+    expect(missingText(['2027-01-04'], [null])).toBe('Compliance run: Choose a worker group on every task.');
+    expect(missingText([''], [0])).toBe('Compliance run: Set a start date on every task.');
+    expect(matchesSearch(PROPERTIES[0], '1234')).toBe(true);
+    expect(matchesSearch(PROPERTIES[2], 'OLE')).toBe(true);
+    expect(matchesSearch(PROPERTIES[1], 'ole')).toBe(false);
+  });
+});

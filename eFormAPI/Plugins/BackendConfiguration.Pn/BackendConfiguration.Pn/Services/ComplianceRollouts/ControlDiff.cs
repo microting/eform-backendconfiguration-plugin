@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 
 namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
@@ -13,7 +15,10 @@ public enum ControlDifference
     Name = 1,
     Form = 2,
     Rhythm = 4,
-    Group = 8
+    Group = 8,
+
+    /// <summary>The planned start date (E2); compared on a NotStarted control only, a started one keeps its own.</summary>
+    StartDate = 16
 }
 
 /// <summary>
@@ -53,6 +58,12 @@ internal static class ControlDiff
             difference |= ControlDifference.Group;
         }
 
+        if (desired.PlannedStartDate is { } planned && link.State == ControlState.NotStarted
+                                                    && link.PlannedStartDate?.Date != planned.Date)
+        {
+            difference |= ControlDifference.StartDate;
+        }
+
         return difference;
     }
 
@@ -62,6 +73,8 @@ internal static class ControlDiff
     /// </summary>
     /// <summary>The start of the name's line, "Navn: A → B".</summary>
     internal const string NameLinePrefix = "Navn: ";
+
+    private static string DanishDate(DateTime? date) => date?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) ?? "–";
 
     internal static IReadOnlyList<string> Describe(ControlDifference difference, ControlTaskLink link,
         DesiredControl desired, Func<int, string?>? groupName = null)
@@ -87,6 +100,11 @@ internal static class ControlDiff
         {
             Func<int, string> groupLabel = id => groupName?.Invoke(id) ?? $"#{id}";
             lines.Add($"Gruppe: {groupLabel(link.WrittenWorkerTagId)} → {groupLabel(desired.WorkerTagId)}");
+        }
+
+        if (difference.HasFlag(ControlDifference.StartDate) && desired.PlannedStartDate is { } planned)
+        {
+            lines.Add($"Startdato: {DanishDate(link.PlannedStartDate)} → {DanishDate(planned)}");
         }
 
         return lines;
