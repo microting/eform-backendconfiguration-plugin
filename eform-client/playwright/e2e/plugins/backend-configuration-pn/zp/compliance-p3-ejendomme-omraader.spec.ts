@@ -96,7 +96,7 @@ test.describe.serial('Compliance (ny) › Ejendomme and Områder (P3)', () => {
       await expect(page.locator('#compliancePropertiesSetupLink'), 'Opsætning is in the menu now').toHaveCount(0,
         { timeout: UI_TIMEOUT });
       const chip = page.locator(`#compliancePropertiesTable tr[data-property-id="${propertyId}"] .compliancePropertyReady`);
-      await expect(chip, 'a new property is not ready yet').toHaveText(/^\d+ af \d+$/, { timeout: UI_TIMEOUT });
+      await expect(chip, 'a new property is not ready yet').toHaveText(/^\s*\d+ af \d+\s*$/, { timeout: UI_TIMEOUT });
       await expect(chip).toHaveClass(/\btag-warning\b/, { timeout: UI_TIMEOUT });
       await captureNewPage(page, 'p3-01-ejendomme-oversigt');
     });
