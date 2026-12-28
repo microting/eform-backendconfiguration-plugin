@@ -266,7 +266,7 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     /// <param name="pluginId">The plugin's EformPlugins row id (the templates' EformPluginId).</param>
     public void EnsureAdminOnlyEntries(int pluginId, IReadOnlyList<PluginMenuItemModel> entries,
         IReadOnlyDictionary<string, string> icons, IReadOnlyList<string> removeE2EIds,
-        string securityGroupName = AdminSecurityGroupName)
+        MenuNameSuffix? suffix = null, string securityGroupName = AdminSecurityGroupName)
     {
         if (entries.Any(x => x.Type is not (MenuItemTypeEnum.Link or MenuItemTypeEnum.Dropdown)
                              || x.ChildItems.Any(c => c.Type != MenuItemTypeEnum.Link)))
@@ -326,6 +326,11 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
                         written.Add(child.E2EId);
                     }
                 }
+            }
+
+            if (suffix != null)
+            {
+                AddSuffix(suffix);
             }
 
             return written;
@@ -434,9 +439,69 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     /// editor no longer offers the entry. A row an admin put under a deleted group moves to the root menu. Nothing to
     /// delete is not an error.
     /// </summary>
-    public void RemoveEntries(IReadOnlyCollection<string> e2eIds) =>
-        InTransaction(() => DeleteEntries(e2eIds))
+    /// <param name="stripSuffix">When given, the same transaction takes this suffix off the names it marks.</param>
+    public void RemoveEntries(IReadOnlyCollection<string> e2eIds, MenuNameSuffix? stripSuffix = null) =>
+        InTransaction(() =>
+            {
+                var removed = DeleteEntries(e2eIds);
+                if (stripSuffix != null)
+                {
+                    RemoveSuffix(stripSuffix);
+                }
+
+                return removed;
+            })
             .ForEach(id => Console.WriteLine($"PluginMenuSync removed menu entry {id}"));
+
+    /// <summary>
+    /// Gives the names of the entries <paramref name="suffix"/> covers their suffix, in its own transaction; see
+    /// <see cref="MenuNameSuffix"/>. Idempotent: a name that already ends with its suffix is left.
+    /// </summary>
+    public void ApplySuffix(MenuNameSuffix suffix) =>
+        InTransaction(() =>
+        {
+            AddSuffix(suffix);
+            return [];
+        });
+
+    /// <summary>The covered entries' translations in the suffix's languages, tracked.</summary>
+    private List<MenuItemTranslation> SuffixTranslations(MenuNameSuffix suffix)
+    {
+        var e2eIds = suffix.E2EIds.ToList();
+        var locales = suffix.ByLocale.Keys.ToList();
+        // By E2EId, or by template: the menu editor may give a page it moved into a group the group's E2EId.
+        return dbContext.MenuItemTranslations
+            .Where(t => locales.Contains(t.LocaleName)
+                        && (e2eIds.Contains(t.MenuItem.E2EId)
+                            || (t.MenuItem.MenuTemplate != null && e2eIds.Contains(t.MenuItem.MenuTemplate.E2EId))))
+            .ToList();
+    }
+
+    private void AddSuffix(MenuNameSuffix suffix)
+    {
+        var changed = SuffixTranslations(suffix)
+            .Where(t => !string.IsNullOrEmpty(t.Name) && !t.Name.EndsWith(suffix.ByLocale[t.LocaleName], StringComparison.Ordinal))
+            .ToList();
+        changed.ForEach(t => t.Name += suffix.ByLocale[t.LocaleName]);
+        dbContext.SaveChanges();
+        if (changed.Count > 0)
+        {
+            Console.WriteLine($"PluginMenuSync marked {changed.Count} menu names as superseded");
+        }
+    }
+
+    private void RemoveSuffix(MenuNameSuffix suffix)
+    {
+        var changed = SuffixTranslations(suffix)
+            .Where(t => t.Name != null && t.Name.EndsWith(suffix.ByLocale[t.LocaleName], StringComparison.Ordinal))
+            .ToList();
+        changed.ForEach(t => t.Name = t.Name[..^suffix.ByLocale[t.LocaleName].Length]);
+        dbContext.SaveChanges();
+        if (changed.Count > 0)
+        {
+            Console.WriteLine($"PluginMenuSync restored {changed.Count} menu names");
+        }
+    }
 
     /// <summary><see cref="RemoveEntries"/> inside the caller's transaction; returns the E2EIds it found.</summary>
     private List<string> DeleteEntries(IReadOnlyCollection<string> e2eIds)
@@ -697,3 +762,14 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
         });
     }
 }
+
+/// <summary>
+/// A suffix that marks menu entries as superseded while something is on (the compliance module's " (gammel)", M2):
+/// the entries with an E2EId in <see cref="E2EIds"/> (or made from such a template) get, in each language of
+/// <see cref="ByLocale"/>, that language's suffix after their name. Nothing is stored: turning it off takes one
+/// trailing suffix off again, which gives back the exact name from before, an admin's own rename included, and keeps
+/// an edit made in between, minus the suffix. A name that already ends with its suffix is never given a second one,
+/// and an empty name stays empty. Position, parent, icon and security groups are never touched. The one name this
+/// cannot give back is one that already ended with the suffix before it was turned on: off takes that suffix off too.
+/// </summary>
+public sealed record MenuNameSuffix(IReadOnlyCollection<string> E2EIds, IReadOnlyDictionary<string, string> ByLocale);

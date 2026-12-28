@@ -2605,6 +2605,23 @@ public class EformBackendConfigurationPlugin : IEformPlugin
             ComplianceMenuChild(ComplianceMedarbejdereMenuE2EId, "opsaetning", "workers/setup", 1, Setup()))
     ];
 
+    /// <summary>
+    /// M2: while the module is on, the old entries it covers keep their place, pages and security groups, and their
+    /// names get " (gammel)" (en " (old)", de " (alt)", uk " (старе)"): Medarbejdere (property-workers), Ejendomme
+    /// (properties) and Compliance (compliance-report, which Egenkontrol › Status replaces). Switching off takes the
+    /// suffix off again (PluginMenuSyncService.MenuNameSuffix).
+    /// </summary>
+    internal static readonly MenuNameSuffix LegacyMenuSuffix = new(
+        ["backend-configuration-pn-property-workers", "backend-configuration-pn-properties",
+            "backend-configuration-pn-compliance-report"],
+        new Dictionary<string, string>
+        {
+            [LocaleNames.Danish] = " (gammel)",
+            [LocaleNames.English] = " (old)",
+            [LocaleNames.German] = " (alt)",
+            [LocaleNames.Ukrainian] = " (старе)"
+        });
+
     /// <summary>Every E2EId of <see cref="ComplianceModuleMenuEntries"/>: the four entries and every child.</summary>
     internal static List<string> ComplianceModuleMenuE2EIds() =>
         ComplianceModuleMenuEntries().SelectMany(x => x.ChildItems.Select(c => c.E2EId).Prepend(x.E2EId)).ToList();
@@ -2913,6 +2930,24 @@ public class EformBackendConfigurationPlugin : IEformPlugin
                 + "An admin can add them from Advanced -> Navigation menu.";
             Console.WriteLine($"{consequence} {e}");
             SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
+        }
+
+        // M2: while the compliance module is on, the old entries it covers are named " (gammel)". After Run, so an old
+        // entry Run just added is marked too; idempotent, so it neither doubles the suffix nor undoes a rename, and it
+        // also marks an old entry an admin recreated or a host "reset menu" brought back. Its own try, as above.
+        if (IsComplianceModuleOn(() => context))
+        {
+            try
+            {
+                new PluginMenuSyncService(baseDb).ApplySuffix(LegacyMenuSuffix);
+            }
+            catch (Exception e)
+            {
+                const string consequence = "The compliance module is on, but marking its old menu entries \" (gammel)\" "
+                    + "at startup failed; it is retried at the next startup.";
+                Console.WriteLine($"{consequence} {e}");
+                SentrySdk.CaptureException(new InvalidOperationException(consequence, e));
+            }
         }
 
         // Its own try: hiding the notification dashboard's menu entry from non-admins must neither stop the plugin

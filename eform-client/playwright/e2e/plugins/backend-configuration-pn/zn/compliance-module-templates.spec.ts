@@ -180,8 +180,9 @@ test.describe.serial('The new Compliance module, switched on', () => {
       .toBe(`${PLUGIN}-compliance-egenkontrol`);
     expect(entries.findIndex(e => e.id === MODULE_MENU_ID), 'the module\'s entries come after "Compliance"')
       .toBeGreaterThan(entries.findIndex(e => e.id === REPORT_MENU_ID));
-    expect(entries.filter(e => e.id === REPORT_MENU_ID), '"Compliance" is unchanged')
-      .toEqual([{ id: REPORT_MENU_ID, label: REPORT_MENU_LABEL, href: REPORT_MENU_HREF }]);
+    // M2: Egenkontrol › Status replaces it, so while the module is on it is marked " (gammel)", in place.
+    expect(entries.filter(e => e.id === REPORT_MENU_ID), '"Compliance" stays, marked " (gammel)"')
+      .toEqual([{ id: REPORT_MENU_ID, label: `${REPORT_MENU_LABEL} (gammel)`, href: REPORT_MENU_HREF }]);
 
     const status = waitForApiResponse(page, 'GET compliance-module/status from the guard',
       r => isApi(r, 'GET', STATUS_API), API_TIMEOUT);
