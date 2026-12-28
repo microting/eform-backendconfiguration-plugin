@@ -29,7 +29,7 @@ namespace BackendConfiguration.Pn.Services.ComplianceTemplates;
 public class TemplateTranslationFiller(IServiceProvider serviceProvider, ILogger<TemplateTranslationFiller> logger)
     : ITemplateTranslationFiller
 {
-    private const string DanishCode = "da";
+    internal const string DanishCode = "da";
 
     private sealed record Target(int Id, string Code);
 
@@ -311,6 +311,6 @@ public class TemplateTranslationFiller(IServiceProvider serviceProvider, ILogger
         return (text, targetCode) => service.TranslateText(text, DanishCode, targetCode);
     }
 
-    private static bool IsDanish(string code) =>
+    internal static bool IsDanish(string code) =>
         string.Equals(code.Split('-')[0], DanishCode, StringComparison.OrdinalIgnoreCase);
 }

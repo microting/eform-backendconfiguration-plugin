@@ -31,6 +31,7 @@ public static class ComplianceTemplateErrors
     public const string FieldsDoNotFit = "ComplianceTemplateFieldsDoNotFit";
     public const string TemplateLocked = "ComplianceTemplateLocked";
     public const string FolderLocked = "ComplianceFolderLocked";
+    public const string TranslationUnavailable = "ComplianceTranslationUnavailable";
     public const string FolderNotEmpty = "ComplianceFolderNotEmpty";
     public const string FolderParentInvalid = "ComplianceFolderParentInvalid";
     public const string FolderTooDeep = "ComplianceFolderTooDeep";

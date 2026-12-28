@@ -5,6 +5,7 @@ import {ApiBaseService} from 'src/app/common/services';
 import {
   ComplianceFolderCreateModel,
   ComplianceFolderModel,
+  ComplianceFolderUpdateModel,
   CompliancePreviewFieldModel,
   ComplianceSopModel,
   ComplianceTemplateCopyModel,
@@ -13,6 +14,8 @@ import {
   ComplianceTemplateListRequest,
   ComplianceTemplateModel,
   ComplianceTemplateMoveModel,
+  ComplianceTemplateTranslationResultModel,
+  ComplianceTemplateTranslationStatusModel,
   ComplianceTemplateUsageModel,
 } from '../models/compliance-templates.models';
 
@@ -39,6 +42,11 @@ export class ComplianceTemplatesService {
 
   createFolder(model: ComplianceFolderCreateModel): Observable<OperationDataResult<number>> {
     return this.apiBaseService.post(ComplianceTemplatesMethods.Folders, model);
+  }
+
+  /** Renames or moves a tenant folder; the server refuses a locked folder or target, a loop, or a fourth level. */
+  updateFolder(id: number, model: ComplianceFolderUpdateModel): Observable<OperationResult> {
+    return this.apiBaseService.put(`${ComplianceTemplatesMethods.Folders}/${id}`, model);
   }
 
   /** Deletes the folder and every folder below it; the server refuses when a live template or a locked folder is in it. */
@@ -73,6 +81,16 @@ export class ComplianceTemplatesService {
   /** "Flyt til mappe" for many templates at once; all or nothing. */
   moveTemplates(model: ComplianceTemplateMoveModel): Observable<OperationResult> {
     return this.apiBaseService.post(`${ComplianceTemplatesMethods.Templates}/move`, model);
+  }
+
+  /** "Oversæt N skabeloner": how many templates miss a translation, and whether the host can translate. */
+  getTranslationStatus(): Observable<OperationDataResult<ComplianceTemplateTranslationStatusModel>> {
+    return this.apiBaseService.get(`${ComplianceTemplatesMethods.Templates}/translation-status`);
+  }
+
+  /** Translates every template that misses a translation, in every active language (marked texts are kept). */
+  translateAll(): Observable<OperationDataResult<ComplianceTemplateTranslationResultModel>> {
+    return this.apiBaseService.post(`${ComplianceTemplatesMethods.Templates}/translate`, {});
   }
 
   /** "Bruges på N ejendomme": the properties the template is used on. */

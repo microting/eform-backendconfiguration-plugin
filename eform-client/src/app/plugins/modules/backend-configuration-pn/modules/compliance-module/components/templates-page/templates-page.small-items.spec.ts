@@ -43,6 +43,7 @@ describe('ComplianceTemplatesPageComponent, S2', () => {
 
   beforeEach(() => {
     service = {
+      getTranslationStatus: vi.fn(() => of({success: true, message: '', model: {templateCount: 0, available: true}})),
       getFolders: vi.fn(() => of({success: true, message: '', model: structuredClone(FOLDERS)})),
       getTemplates: vi.fn(() => of({success: true, message: '', model: structuredClone(ROWS)})),
       moveTemplates: vi.fn(() => of({success: true, message: ''})),

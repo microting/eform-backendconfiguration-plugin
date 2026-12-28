@@ -330,6 +330,7 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceTemplates.IComplianceFormWriter, Services.ComplianceTemplates.ComplianceFormWriter>();
         services.AddTransient<Services.ComplianceTemplates.IComplianceFolderService, Services.ComplianceTemplates.ComplianceFolderService>();
         services.AddTransient<Services.ComplianceTemplates.IComplianceTemplateService, Services.ComplianceTemplates.ComplianceTemplateService>();
+        services.AddTransient<Services.ComplianceTemplates.IComplianceTemplateTranslationService, Services.ComplianceTemplates.ComplianceTemplateTranslationService>();
         services.AddTransient<IComplianceModuleActivationStep, Services.ComplianceTemplates.ComplianceTagActivationStep>();
         services.AddSingleton<Services.ComplianceTemplates.LockedTemplates.ILockedTemplateSource, Services.ComplianceTemplates.LockedTemplates.EmbeddedLockedTemplateSource>();
         services.AddTransient<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>();

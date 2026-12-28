@@ -13299,6 +13299,37 @@
     }
   },
   {
+    "Key": "ComplianceTranslationUnavailable",
+    "LocalizedValue": {
+      "da": "Oversættelse er ikke tilgængelig på denne server",
+      "de": "Übersetzung ist auf diesem Server nicht verfügbar",
+      "en-US": "Translation is not available on this server",
+      "uk-UA": "Переклад недоступний на цьому сервері",
+      "pl-PL": "Translation is not available on this server",
+      "no-NO": "Translation is not available on this server",
+      "sv-SE": "Translation is not available on this server",
+      "es-ES": "Translation is not available on this server",
+      "fr-FR": "Translation is not available on this server",
+      "it-IT": "Translation is not available on this server",
+      "nl-NL": "Translation is not available on this server",
+      "pt-BR": "Translation is not available on this server",
+      "pt-PT": "Translation is not available on this server",
+      "fi-FI": "Translation is not available on this server",
+      "et-ET": "Translation is not available on this server",
+      "lv-LV": "Translation is not available on this server",
+      "lt-LT": "Translation is not available on this server",
+      "ro-RO": "Translation is not available on this server",
+      "hr-HR": "Translation is not available on this server",
+      "sl-SL": "Translation is not available on this server",
+      "cs-CZ": "Translation is not available on this server",
+      "sk-SK": "Translation is not available on this server",
+      "hu-HU": "Translation is not available on this server",
+      "bg-BG": "Translation is not available on this server",
+      "el-GR": "Translation is not available on this server",
+      "is-IS": "Translation is not available on this server"
+    }
+  },
+  {
     "Key": "ComplianceFolderNotEmpty",
     "LocalizedValue": {
       "da": "Kun tomme mapper kan slettes",

@@ -35,6 +35,7 @@ describe('ComplianceTemplatesPageComponent', () => {
 
   beforeEach(() => {
     service = {
+      getTranslationStatus: vi.fn(() => of({success: true, message: '', model: {templateCount: 0, available: true}})),
       getFolders: vi.fn(() => of({success: true, message: '', model: structuredClone(FOLDERS)})),
       getTemplates: vi.fn(() => of({success: true, message: '', model: structuredClone(ROWS)})),
       createFolder: vi.fn(() => of({success: true, message: '', model: 6})),
@@ -100,11 +101,12 @@ describe('ComplianceTemplatesPageComponent', () => {
       : td.textContent!.trim().replace(/\s+/g, ' ');
     expect(rows.map(r => Array.from(r.querySelectorAll('td')).slice(0, 4).map(cellText)))
       .toEqual([
-        ['Planlagt kontrol', 'Ugetjek stald | Foder, Vand …', 'Egne', '5'],
-        ['Planlagt kontrol', 'Vandsystem | Drikkenipler virker', 'Kontrolplan lock', '1'],
+        ['event_repeat Planlagt kontrol', 'Ugetjek stald | Foder, Vand …', 'Egne', '5'],
+        ['event_repeat Planlagt kontrol', 'Vandsystem | Drikkenipler virker', 'Kontrolplan lock', '1'],
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceTypeChips .chip'))
-      .map((e: any) => e.textContent.trim())).toEqual(['Alle', 'Planlagt kontrol', 'Logbog', 'eBoard-opgave']);
+      .map((e: any) => e.textContent.trim().replace(/\s+/g, ' ')))
+      .toEqual(['Alle', 'event_repeat Planlagt kontrol', 'edit_note Logbog', 'view_kanban eBoard-opgave']);
   });
 
   it('filters by type chip, folder and search', async () => {
