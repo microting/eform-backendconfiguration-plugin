@@ -17,6 +17,7 @@ import {
 } from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
 import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
+import {ComplianceMiljoetilsynVersionBannerComponent} from '../miljoetilsyn-version-banner/miljoetilsyn-version-banner.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 
@@ -31,7 +32,7 @@ import {CompliancePageTitleComponent} from '../page-title/page-title.component';
   imports: [
     DatePipe, MatCard, MatIcon, MatIconButton, MatTooltip, TranslatePipe, ComplianceLogbookRailComponent,
     ComplianceModuleTabsComponent,
-    CompliancePageTitleComponent,
+    CompliancePageTitleComponent, ComplianceMiljoetilsynVersionBannerComponent,
   ],
   templateUrl: './program-page.component.html',
 })
@@ -103,6 +104,11 @@ export class ComplianceProgramPageComponent implements OnInit {
       next: () => this.loadSets(),
       error: e => this.showError(e),
     });
+  }
+
+  /** "Kør Miljøtilsyn" on the version banner: Miljøtilsyn's own setup (E3), as its "Start". */
+  runMiljoetilsyn(): void {
+    this.router.navigate([MILJOETILSYN_URL]);
   }
 
   private showError(error: unknown): void {

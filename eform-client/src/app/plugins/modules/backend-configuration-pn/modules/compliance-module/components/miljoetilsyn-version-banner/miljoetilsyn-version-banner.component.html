@@ -1,0 +1,29 @@
+@if (state(); as banner) {
+  <div class="alert alert--info d-flex flex-wrap align-items-center gap-12 mb-3" role="status"
+       id="complianceMiljoetilsynVersionBanner">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">new_releases</mat-icon>
+    <span class="d-flex flex-column flex-grow-1">
+      <b id="complianceMiljoetilsynVersionTitle">
+        {{ 'Compliance module: New version {{version}} of Miljøtilsyn' | translate: {version: banner.version} }}
+      </b>
+      <span class="body-text">
+        {{ 'Compliance module: Microting has updated the Miljøtilsyn checklists. Run Miljøtilsyn again to bring the changes out to the properties.' | translate }}
+      </span>
+      @if (banner.newTemplateNames.length > 0) {
+        <span class="helper-text" id="complianceMiljoetilsynVersionNames">
+          {{ 'Compliance module: New checklists: {{names}}' | translate: {names: banner.newTemplateNames.join(', ')} }}
+        </span>
+      }
+      @if (error(); as message) {
+        <span class="helper-text" role="alert" id="complianceMiljoetilsynVersionError">{{ message | translate }}</span>
+      }
+    </span>
+    <button type="button" class="btn-primary" id="complianceMiljoetilsynVersionRunBtn" (click)="run.emit()">
+      {{ 'Compliance module: Run Miljøtilsyn' | translate }}
+    </button>
+    <button type="button" class="btn-secondary" id="complianceMiljoetilsynVersionDismissBtn" [disabled]="dismissing()"
+            (click)="dismiss()">
+      {{ 'Compliance module: Not relevant for us' | translate }}
+    </button>
+  </div>
+}
