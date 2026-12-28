@@ -8,6 +8,8 @@ on:
 
 jobs:
   backend-pn-build:
+    outputs:
+      harbor_image: ${{ steps.harbor_push.outputs.image }}
     runs-on: ubuntu-latest
     steps:
     - name: 'Preparing backend configuration checkout'
@@ -57,12 +59,22 @@ jobs:
     - name: Tag builds
       run: |-
         docker tag microtingas/work-items-planning-container:latest microtingas/work-items-planning-container:latest
-    - run: docker save microtingas/work-items-planning-container:latest -o work-items-planning-container.tar
-    - uses: actions/upload-artifact@v4
-      with:
-        name: work-items-planning-container
-        path: work-items-planning-container.tar
-        retention-days: 2
+    - name: Login to Harbor
+      env:
+        HARBOR_USER: ${{ secrets.HARBOR_ROBOT_USERNAME }}
+        HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
+      run: printf '%s' "$HARBOR_TOKEN" | docker login registry.microting.com -u "$HARBOR_USER" --password-stdin
+    - name: Push image to Harbor (temporary tag)
+      id: harbor_push
+      env:
+        REF: registry.microting.com/microtingas/ci-work-items-planning-container:${{ github.run_id }}
+      run: |
+        trap 'docker logout registry.microting.com' EXIT
+        docker tag microtingas/work-items-planning-container:latest "$REF"
+        docker push "$REF"
+        # Consumers pull this exact digest, so a re-pushed tag can't swap the image.
+        digest_ref=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REF" | grep -m1 "^${REF%:*}@")
+        echo "image=$digest_ref" >> "$GITHUB_OUTPUT"
   # Warms the shared ~/.cache/ms-playwright browser cache once, before the
   # pn-playwright-test matrix fans out, so each shard restores the browsers
   # instead of re-downloading them. Installs browser binaries only (no
@@ -132,10 +144,18 @@ jobs:
     - name: Extract branch name
       id: extract_branch
       run: echo "BRANCH=$(echo ${GITHUB_REF#refs/heads/})" >> $GITHUB_OUTPUT
-    - uses: actions/download-artifact@v4
-      with:
-        name: work-items-planning-container
-    - run: docker load -i work-items-planning-container.tar
+    - name: Login to Harbor
+      env:
+        HARBOR_USER: ${{ secrets.HARBOR_ROBOT_USERNAME }}
+        HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
+      run: printf '%s' "$HARBOR_TOKEN" | docker login registry.microting.com -u "$HARBOR_USER" --password-stdin
+    - name: Pull image from Harbor
+      env:
+        IMAGE: ${{ needs.backend-pn-build.outputs.harbor_image }}
+      run: |
+        trap 'docker logout registry.microting.com' EXIT
+        docker pull "${IMAGE:?backend-pn-build gave no image digest}"
+        docker tag "$IMAGE" microtingas/work-items-planning-container:latest
     - name: Create docker network
       run: docker network create --driver bridge --attachable data
     - name: Start MariaDB
@@ -316,6 +336,7 @@ jobs:
     - name: Archive Playwright report
       if: failure()
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: playwright-report-${{ matrix.test }}
         path: eform-angular-frontend/eform-client/playwright-report/
@@ -323,6 +344,7 @@ jobs:
     - name: Archive tail-bite screenshots
       if: always() && matrix.test == 'za'
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: tail-bite-screenshots
         path: eform-angular-frontend/eform-client/playwright-results/tail-bite/
@@ -435,3 +457,30 @@ jobs:
       run: cd eform-angular-frontend/eform-client && node scripts/check-button-conventions.js src/app/plugins/modules/backend-configuration-pn
     - name: Run backend-configuration-pn unit tests
       run: cd eform-angular-frontend/eform-client && npx ng test --watch=false --include='src/app/plugins/modules/backend-configuration-pn/**/*.spec.ts'
+  # Deletes the temporary ci-* images the build jobs pushed to Harbor, once the run
+  # has finished.
+  cleanup-harbor-images:
+    needs: [backend-pn-build, prewarm-playwright, pn-playwright-test, test-dotnet, test-dotnet-integration, test-angular-client]
+    # A failed or cancelled run keeps its images, so "Re-run failed jobs" can still
+    # pull them; a Harbor retention rule on the ci-* repositories removes those.
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Delete temporary images from Harbor
+      # Best effort: a failed delete (e.g. no delete permission) is logged, never fails the run.
+      continue-on-error: true
+      env:
+        HARBOR_USER: ${{ secrets.HARBOR_ROBOT_USERNAME }}
+        HARBOR_TOKEN: ${{ secrets.HARBOR_ROBOT_TOKEN }}
+        TAG: ${{ github.run_id }}
+      run: |
+        failed=0
+        for image in work-items-planning-container; do
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -u "$HARBOR_USER:$HARBOR_TOKEN" -X DELETE \
+            "https://registry.microting.com/api/v2.0/projects/microtingas/repositories/ci-${image}/artifacts/${TAG}" || true)
+          echo "ci-${image}:${TAG} -> HTTP $status"
+          # 404: never pushed (its build was skipped).
+          case "$status" in 200|404) ;; *) failed=1 ;; esac
+        done
+        exit "$failed"
