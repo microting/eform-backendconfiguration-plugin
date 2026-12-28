@@ -21,9 +21,11 @@ namespace BackendConfiguration.Pn.Services.ComplianceModule;
 /// <item>On: the module's menu entries first (Egenkontrol, Tjeklister, Ejendomme ▸, Medarbejdere ▸), all created with
 /// their "eForm admins" security group in one transaction that also removes the old single "Compliance (ny)" link (so
 /// no non-admin ever sees them, not even before the next restart), then the flag, then the activation steps. Without
-/// the admin group nothing is written.</item>
-/// <item>Off: the entries' menu items and templates are deleted first, in one transaction, then the flag. If the
-/// delete fails the flag stays on; if the flag write fails a repeated off completes it (the delete finds nothing).</item>
+/// the admin group nothing is written. The same transaction gives the old entries the module covers " (gammel)"
+/// (M2).</item>
+/// <item>Off: the entries' menu items and templates are deleted first, in one transaction that also takes " (gammel)"
+/// off the old entries' names, then the flag. If the delete fails the flag stays on; if the flag write fails a
+/// repeated off completes it (the delete finds nothing).</item>
 /// </list>
 /// The flag row is inserted at most once (one INSERT ... WHERE NOT EXISTS, as PluginMenuSyncService's marker) and
 /// is otherwise only updated; off never inserts, so a tenant that never had the module keeps having no row.
@@ -55,7 +57,8 @@ public class ComplianceModuleSwitchService(
             var sync = new PluginMenuSyncService.PluginMenuSyncService(baseDbContext);
             // The module's menu, and the old single "Compliance (ny)" link gone (a tenant switched on before M1).
             sync.EnsureAdminOnlyEntries(pluginRowId, EformBackendConfigurationPlugin.ComplianceModuleMenuEntries(),
-                EformBackendConfigurationPlugin.ComplianceModuleMenuIcons, [EformBackendConfigurationPlugin.LegacyComplianceModuleMenuE2EId]);
+                EformBackendConfigurationPlugin.ComplianceModuleMenuIcons, [EformBackendConfigurationPlugin.LegacyComplianceModuleMenuE2EId],
+                EformBackendConfigurationPlugin.LegacyMenuSuffix);
             // R17-menu A: an entry left from before keeps the "eForm admins" group alone.
             sync.KeepOnlyAdminGroup(EformBackendConfigurationPlugin.ComplianceModuleMenuE2EIds());
             await WriteOnAsync(ct);
@@ -86,7 +89,8 @@ public class ComplianceModuleSwitchService(
         try
         {
             new PluginMenuSyncService.PluginMenuSyncService(baseDbContext).RemoveEntries(
-                [.. EformBackendConfigurationPlugin.ComplianceModuleMenuE2EIds(), EformBackendConfigurationPlugin.LegacyComplianceModuleMenuE2EId]);
+                [.. EformBackendConfigurationPlugin.ComplianceModuleMenuE2EIds(), EformBackendConfigurationPlugin.LegacyComplianceModuleMenuE2EId],
+                EformBackendConfigurationPlugin.LegacyMenuSuffix);
         }
         catch (Exception e)
         {

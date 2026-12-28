@@ -76,12 +76,38 @@ async function signIn(page: Page): Promise<void> {
   await waitForSidebar(page);
 }
 
-/** The old page's sidebar link is there, with its name and link, whatever the module's state. */
-async function expectPropertiesMenuLink(page: Page): Promise<void> {
+/**
+ * The old page's sidebar link is there, with its link, whatever the module's state; while the module is on its name
+ * is marked " (gammel)" (M2).
+ */
+async function expectPropertiesMenuLink(page: Page, moduleOn = false): Promise<void> {
   const entries = await sidebarEntries(page);
-  expect(entries.filter(e => e.id === PROPERTIES_MENU_ID), 'one "Ejendomme" entry, with its name and link').toEqual([
-    { id: PROPERTIES_MENU_ID, label: PROPERTIES_MENU_LABEL, href: PROPERTIES_URL },
+  const label = moduleOn ? `${PROPERTIES_MENU_LABEL} (gammel)` : PROPERTIES_MENU_LABEL;
+  expect(entries.filter(e => e.id === PROPERTIES_MENU_ID), `one "${label}" entry, with its name and link`).toEqual([
+    { id: PROPERTIES_MENU_ID, label, href: PROPERTIES_URL },
   ]);
+}
+
+/**
+ * The old Ejendomme page against its baseline. While the module is on, the page title (read from the menu, M2) is
+ * "Ejendomme (gammel)": the one intended difference. It is asserted, then the title text is set back to today's for
+ * the comparison, so the rest of the page must still match the baseline pixel for pixel.
+ */
+async function expectOldPropertiesPage(page: Page, name: string, moduleOn: boolean): Promise<void> {
+  if (!moduleOn) {
+    await expectPropertiesPageScreenshot(page, name);
+    return;
+  }
+  const title = page.locator('app-properties-container > mat-card h2');
+  const marked = `${PROPERTIES_MENU_LABEL} (gammel)`;
+  await expect(title, 'the old page is titled "(gammel)" while the module is on').toHaveText(marked, { timeout: UI_TIMEOUT });
+  const setTitle = (text: string) => title.evaluate((el, t) => { el.textContent = t; }, text, { timeout: UI_TIMEOUT });
+  await setTitle(PROPERTIES_MENU_LABEL);
+  try {
+    await expectPropertiesPageScreenshot(page, name);
+  } finally {
+    await setTitle(marked);
+  }
 }
 
 /**
@@ -89,11 +115,11 @@ async function expectPropertiesMenuLink(page: Page): Promise<void> {
  * edit dialog, the edited row, the delete dialog and the empty list again. Each screenshot is compared with the same
  * baseline in both module states; the create and update requests are compared with today's shape.
  */
-async function ejendommeRoundTrip(page: Page): Promise<void> {
+async function ejendommeRoundTrip(page: Page, moduleOn = false): Promise<void> {
   await signIn(page);
-  await expectPropertiesMenuLink(page);
+  await expectPropertiesMenuLink(page, moduleOn);
   expect(await openPropertiesPage(page), 'the list starts empty on this shard').toEqual([]);
-  await expectPropertiesPageScreenshot(page, 'ejendomme-list-empty.png');
+  await expectOldPropertiesPage(page, 'ejendomme-list-empty.png', moduleOn);
 
   // Create.
   await openCreateDialog(page);
@@ -122,7 +148,7 @@ async function ejendommeRoundTrip(page: Page): Promise<void> {
   });
   expect((row.languages ?? []).map((l: any) => l.id).sort(), 'the property has the three languages')
     .toEqual([...languageIds].sort());
-  await expectPropertiesPageScreenshot(page, 'ejendomme-list-created.png');
+  await expectOldPropertiesPage(page, 'ejendomme-list-created.png', moduleOn);
 
   // Edit.
   await openRowDialog(page, CREATED.name, 'editPropertyBtn', '#editCVRNumber');
@@ -153,7 +179,7 @@ async function ejendommeRoundTrip(page: Page): Promise<void> {
   });
   expect(updated.rows, 'the list still has one property').toHaveLength(1);
   expect(updated.rows[0], 'the list returns the edited property').toMatchObject({ ...EDITED, id: row.id });
-  await expectPropertiesPageScreenshot(page, 'ejendomme-list-edited.png');
+  await expectOldPropertiesPage(page, 'ejendomme-list-edited.png', moduleOn);
 
   // Delete.
   await openRowDialog(page, EDITED.name, 'deletePropertyBtn', '#propertyDeleteCancelBtn');
@@ -162,7 +188,7 @@ async function ejendommeRoundTrip(page: Page): Promise<void> {
   expect(new URL(deleted.request.url()).searchParams.get('propertyId'), 'the delete request names the property')
     .toBe(String(row.id));
   expect(deleted.rows, 'the list is empty again').toEqual([]);
-  await expectPropertiesPageScreenshot(page, 'ejendomme-list-empty.png');
+  await expectOldPropertiesPage(page, 'ejendomme-list-empty.png', moduleOn);
 }
 
 test.describe.serial('Ejendomme test base: the module off, then the old page in both states', () => {
@@ -220,6 +246,6 @@ test.describe.serial('Ejendomme test base: the module off, then the old page in 
 
   test('on: the old Ejendomme page looks and behaves as with the module off', async ({ page }) => {
     test.setTimeout(ROUND_TRIP_TIMEOUT);
-    await ejendommeRoundTrip(page);
+    await ejendommeRoundTrip(page, true);
   });
 });
