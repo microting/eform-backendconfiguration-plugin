@@ -361,6 +361,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceTemplates.ComplianceTemplateService>();
         services.AddTransient<Services.ComplianceControlSets.IComplianceControlSetService, Services.ComplianceControlSets.ComplianceControlSetService>();
         services.AddTransient<Services.ComplianceControlSets.IComplianceTemplateDraftService, Services.ComplianceControlSets.ComplianceTemplateDraftService>();
+        // E5: the "Ny version N af Miljøtilsyn" banner on Egenkontrol › Program and its dismissal.
+        services.AddTransient<Services.ComplianceMiljoetilsyn.IMiljoetilsynVersionService, Services.ComplianceMiljoetilsyn.MiljoetilsynVersionService>();
         // p3s3: rollouts of a control set to properties, one request per property.
         Services.ComplianceRollouts.ComplianceRolloutRegistrations.Add(services);
         // p3s5: a property's own points.

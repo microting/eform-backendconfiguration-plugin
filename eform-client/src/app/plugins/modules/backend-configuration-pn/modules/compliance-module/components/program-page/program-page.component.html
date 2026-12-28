@@ -12,6 +12,8 @@
   <p class="body-text mb-0" id="complianceProgramLead" style="max-width: 900px" [innerHTML]="'Compliance module: Program lead' | translate"></p>
 </mat-card>
 
+<app-compliance-miljoetilsyn-version-banner (run)="runMiljoetilsyn()"></app-compliance-miljoetilsyn-version-banner>
+
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceProgramError">{{ error | translate }}</div>
 }

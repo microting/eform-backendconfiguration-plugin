@@ -4,6 +4,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {Router} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
+import {ApiBaseService} from 'src/app/common/services';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
@@ -29,6 +30,8 @@ describe('ComplianceProgramPageComponent with logbooks', () => {
         {provide: ComplianceLogbooksService, useValue: {getLogbooks}},
         {provide: MatDialog, useValue: {open: vi.fn()}},
         {provide: Router, useValue: {navigate: vi.fn()}},
+        // E5: the Miljøtilsyn version banner reads its own route; hidden here.
+        {provide: ApiBaseService, useValue: {get: vi.fn(() => of({success: true, model: {show: false, version: 1, newTemplateNames: []}}))}},
       ],
     });
     TestBed.inject(ComplianceFeatureFlagsStore).logbooks.set(logbooks);

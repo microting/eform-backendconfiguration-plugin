@@ -5,6 +5,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
+import {ApiBaseService} from 'src/app/common/services';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {ControlAppliesTo, ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
@@ -57,6 +58,8 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
         {provide: ComplianceTemplatesService, useValue: {}},
         {provide: MatDialog, useValue: dialog},
         {provide: Router, useValue: router},
+        // E5: the Miljøtilsyn version banner reads its own route; hidden here.
+        {provide: ApiBaseService, useValue: {get: vi.fn(() => of({success: true, model: {show: false, version: 1, newTemplateNames: []}}))}},
       ],
     });
     const translate = TestBed.inject(TranslateService);
