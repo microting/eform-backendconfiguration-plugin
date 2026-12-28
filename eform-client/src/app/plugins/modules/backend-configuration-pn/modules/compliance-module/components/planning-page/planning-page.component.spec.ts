@@ -333,7 +333,7 @@ describe('CompliancePlanningPageComponent', () => {
     expect(q('#compliancePlanningApplyConfirm')).toBeNull();
   });
 
-  it('shows the server\'s Danish refusal per control, and "Områder" opens compliance-module/areas for the chosen property on the Steder tab', async () => {
+  it('shows the server\'s Danish refusal per control, and "Områder" opens the chosen property\'s card with its places tree (P3)', async () => {
     await render();
     service.applyAction.mockReturnValueOnce(of({success: true, message: '', model: [
       {linkId: 6, success: false, message: 'Kontrollens opgave er ikke oprettet endnu. Brug Kør igen'},
@@ -346,12 +346,12 @@ describe('CompliancePlanningPageComponent', () => {
     const opened = dialog.open.mock.calls.length;
     click('#compliancePlanningLocationsBtn');
     await new Promise(resolve => setTimeout(resolve)); // the second navigation waits for the first
-    // The property goes into this page's address first (Back from Områder returns to it), then Områder opens.
+    // The property goes into this page's address first (Back from the card returns to it), then the card opens.
     expect(router.navigate.mock.calls).toEqual([
       [[], {queryParams: {propertyId: 11}, replaceUrl: true}],
-      [[`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 11, tab: 'places'}}],
+      [[COMPLIANCE_MODULE_URL, 'properties', 11], {queryParams: {tab: 'areas', places: 'edit'}}],
     ]);
-    expect(dialog.open, 'no dialog: the tree lives on the Områder page').toHaveBeenCalledTimes(opened);
+    expect(dialog.open, 'no dialog: the tree lives on the property card').toHaveBeenCalledTimes(opened);
 
     const propertySelect = q<HTMLSelectElement>('#compliancePlanningProperty')!;
     propertySelect.value = propertySelect.options[1].value;
@@ -363,7 +363,7 @@ describe('CompliancePlanningPageComponent', () => {
     await new Promise(resolve => setTimeout(resolve)); // the second navigation waits for the first
     expect(router.navigate.mock.calls).toEqual([
       [[], {queryParams: {propertyId: 12}, replaceUrl: true}],
-      [[`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 12, tab: 'places'}}],
+      [[COMPLIANCE_MODULE_URL, 'properties', 12], {queryParams: {tab: 'areas', places: 'edit'}}],
     ]);
   });
 

@@ -621,13 +621,14 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const control = controlAt(planning, outdoorPlace);
     expect(control.ownPointsCount, 'the control has no own points yet').toBe(0);
 
-    // "Områder": the button opens the "Områder" page on "Steder på ejendommen"; a stable at the top of the tree.
+    // "Områder": the button opens the property card's places tree (P3); a stable at the top of the tree.
     const tree = waitForApiResponse(page, `GET the places of ${property1.name}`,
       r => isApi(r, 'GET', propertyLocationsApi(p1)), API_TIMEOUT);
     ignoreUnhandledRejections(tree);
     await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceAreasTitle')).toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceAreasTabPlaces')).toHaveAttribute('aria-selected', 'true',
+    await expect(page.locator('#compliancePropertyCardName')).toHaveText(property1.name, { timeout: UI_TIMEOUT });
+    // P3: "Områder" opens the property card on "Stalde og områder" › "Redigér steder".
+    await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
       { timeout: UI_TIMEOUT });
     const areas = page.locator('app-compliance-locations-tree');
     const places = (await okBody(await tree, 'the places')).model ?? [];
@@ -649,11 +650,12 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
       .toHaveText(exactText(stablePlace), { timeout: UI_TIMEOUT });
     await captureState(page, '08-places');
 
-    // Back on "Planlægning" through its tab, which carries the property: the page opens on it and reads its controls.
+    // Back on "Planlægning" (P3: from the property card, through Back; the page wrote the property to its address
+    // first): the page opens on it and reads its controls.
     const back = waitForApiResponse(page, `GET compliance-module/planning for ${property1.name} after "Områder"`,
       r => isPlanningOf(r, p1), API_TIMEOUT);
     ignoreUnhandledRejections(back);
-    await page.locator('#complianceModuleTab-planning').click({ timeout: UI_TIMEOUT });
+    await page.goBack({ timeout: API_TIMEOUT });
     await expect(page.locator('#compliancePlanningTitle')).toHaveText(TEXT.planning, { timeout: UI_TIMEOUT });
     await okBody(await back, 'the controls after "Områder"');
 

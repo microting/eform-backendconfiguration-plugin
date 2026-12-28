@@ -2490,6 +2490,8 @@ export const enUS= {
   'Compliance property card: Master data': 'Master data',
   'Compliance property card: Closed ({{count}})': 'Closed ({{count}})',
   'Compliance property card: Open areas': 'Open areas',
+  'Compliance property card: Edit places': 'Edit places',
+  'Compliance property card: Back to the areas': 'Back to the areas',
   'Compliance property card: {{count}} selected': '{{count}} selected',
   'Compliance property card: Not changed': 'Not changed',
   'Compliance property card: {{name}} has {{count}} active controls. Close them first?': '{{name}} has {{count}} active controls. Close them first?',

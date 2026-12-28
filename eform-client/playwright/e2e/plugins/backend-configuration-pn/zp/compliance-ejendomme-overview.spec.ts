@@ -182,13 +182,15 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
     await captureNewPage(page, 'r7-01-ejendomme-overview');
   });
 
-  test('Opsætning opens the area matrix (R5) with the Ejendomme tab marked', async ({ page }) => {
+  test('+ Tilføj områder opens the area matrix (R5) with the Ejendomme tab marked', async ({ page }) => {
     test.setTimeout(BUDGET.PAGE);
     await openPage(page);
     const matrix = waitForApiResponse(page, 'GET compliance-module/area-matrix (Opsætning)',
       r => isApi(r, 'GET', `${MODULE_API}/area-matrix`), API_TIMEOUT);
     ignoreUnhandledRejections(matrix);
-    await page.locator('#compliancePropertiesSetupLink').click({ timeout: UI_TIMEOUT });
+    // P3: the header's Opsætning button is gone (Ejendomme ▸ Opsætning is in the menu); the row link still opens it.
+    await expect(page.locator('#compliancePropertiesSetupLink')).toHaveCount(0);
+    await row(page, ids.addressNamed).locator('.compliancePropertyAreas a').click({ timeout: UI_TIMEOUT });
     await okBody(await matrix, 'the area matrix');
     await expect(page).toHaveURL(`${BASE_URL}${PROPERTIES_PATH}/setup`, { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceModuleTab-properties')).toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });

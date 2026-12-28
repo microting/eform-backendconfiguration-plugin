@@ -9,7 +9,7 @@ import {
 } from '../wait-helpers';
 import { MODULE_API, isApi, okBody, setComplianceModule, waitForSidebar } from './compliance-module.helpers';
 import {
-  PROPERTIES_DICTIONARY_API, expectRefusedByRouter, openPlanning, propertyIdByName, propertyLocationsApi,
+  expectRefusedByRouter, openPlanning, propertyIdByName, propertyLocationsApi,
 } from './compliance-control-sets.helpers';
 
 /**
@@ -76,6 +76,7 @@ const DEFAULT_MODULES = [MODULE_COMPLIANCE, MODULE_TAIL_BITE];
 
 const AREA_TYPES_API = `${MODULE_API}/area-types`;
 const AREAS_URL = '/plugins/backend-configuration-pn/compliance-module/areas';
+const CARD_URL = (id: number) => `/plugins/backend-configuration-pn/compliance-module/properties/${id}`;
 
 /** The Danish UI texts the spec reads (i18n/da.ts). */
 const TEXT = {
@@ -121,16 +122,14 @@ function waitForTypes(page: Page, what: string): Promise<Response> {
   return waitForGet(page, `GET compliance-module/area-types ${what}`, AREA_TYPES_API);
 }
 
-/** Opens "Områder" by URL on "Typer (hele kunden)" and waits for the property list and the panel's type list. */
+/** Opens "Områder" by URL (P3: only the customer's type list) and waits for the panel's type list. */
 async function openTypesTab(page: Page): Promise<Locator> {
   await leaveCurrentDocument(page);
-  const properties = waitForGet(page, 'GET properties/dictionary on Områder', PROPERTIES_DICTIONARY_API);
   const types = waitForTypes(page, 'on "Typer"');
-  await page.goto(`${BASE_URL}${AREAS_URL}?propertyId=${propertyId}&tab=types`, { timeout: API_TIMEOUT });
-  await okBody(await properties, 'the properties');
+  await page.goto(`${BASE_URL}${AREAS_URL}`, { timeout: API_TIMEOUT });
   await okBody(await types, 'the area types');
   await expect(page.locator('#complianceAreasTitle')).toHaveText(TEXT.areas, { timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceAreasTabTypes')).toHaveAttribute('aria-selected', 'true',
+  await expect(page.locator('#complianceAreasProperty'), 'P3: Områder has no property picker').toHaveCount(0,
     { timeout: UI_TIMEOUT });
   return page.locator('#complianceAreaTypesPanel');
 }
@@ -147,13 +146,12 @@ async function readPlaces(page: Page, what: string, act: () => Promise<void>): P
   return page.locator('app-compliance-locations-tree');
 }
 
-/** Opens "Planlægning" on the property and clicks "Områder", which opens the page on "Steder på ejendommen". */
+/** Opens "Planlægning" on the property and clicks "Områder", which opens the property card's places tree (P3). */
 async function openPlacesFromPlanning(page: Page): Promise<Locator> {
   await openPlanning(page, propertyId, property.name);
   return readPlaces(page, 'on "Steder"', async () => {
     await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceAreasTitle')).toHaveText(TEXT.areas, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceAreasTabPlaces')).toHaveAttribute('aria-selected', 'true',
+    await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
       { timeout: UI_TIMEOUT });
   });
 }
@@ -392,9 +390,10 @@ test.describe('Area types, switched on', () => {
           () => row.locator(`#complianceAreaTypeClose-${typeId}`).click({ timeout: UI_TIMEOUT }));
         await expect(row, 'a closed type leaves the live list').toHaveCount(0, { timeout: UI_TIMEOUT });
 
-        // "Steder": the tree and its types are read again when the tab opens.
-        const areas = await readPlaces(page, 'on "Steder" after the close',
-          () => page.locator('#complianceAreasTabPlaces').click({ timeout: UI_TIMEOUT }));
+        // The property card's places tree (P3): the tree and its types are read again when it opens.
+        const areas = await readPlaces(page, 'on the card after the close',
+          () => page.goto(`${BASE_URL}${CARD_URL(propertyId)}?tab=areas&places=edit`, { timeout: API_TIMEOUT })
+            .then(() => undefined));
         for (const id of [firstAreaId, secondAreaId]) {
           await expect(areas.locator(`#complianceLocationType-${id}`), `area ${id} keeps the type`)
             .toHaveValue(String(typeId), { timeout: UI_TIMEOUT });

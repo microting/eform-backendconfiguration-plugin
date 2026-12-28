@@ -77,7 +77,8 @@ async function openAreasPage(page: Page) {
     r => isApi(r, 'GET', propertyLocationsApi(propertyId)), API_TIMEOUT);
   ignoreUnhandledRejections(tree);
   await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceAreasTabPlaces')).toHaveAttribute('aria-selected', 'true',
+  // P3: "Områder" opens the property card on "Stalde og områder" › "Redigér steder".
+  await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
     { timeout: UI_TIMEOUT });
   await okBody(await tree, 'the places');
   return page.locator('app-compliance-locations-tree');
