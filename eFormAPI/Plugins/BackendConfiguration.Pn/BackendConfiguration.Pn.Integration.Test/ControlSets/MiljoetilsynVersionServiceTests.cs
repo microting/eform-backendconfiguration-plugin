@@ -13,7 +13,8 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 /// <summary>
 /// The "Ny version N af Miljøtilsyn" banner (E5): versions only add set rows (the publisher marks them with
 /// <c>AddedInVersion</c>), the banner needs a run of the Miljøtilsyn rollout, "Ikke relevant for os" hides it per
-/// customer until a later version, and a control of the rollout on a new row hides it.
+/// customer until a later version, and a live setup element of the rollout (ControlSetupElements, E3) on a new row
+/// hides it.
 /// </summary>
 [Parallelizable(ParallelScope.Fixtures)]
 [TestFixture]
@@ -89,6 +90,34 @@ public class MiljoetilsynVersionServiceTests : ControlSetsServiceTestBase
             ControlRolloutId = rolloutId, PropertyId = PropertyId, ControlTemplateId = templateId, LocationKey = 0,
             Part = ControlTaskPart.Main, Generation = 1, State = ControlState.NotStarted, WrittenName = "Kontrol"
         }.Create(db);
+    }
+
+    /// <summary>
+    /// The base's SetUp deletes the rollouts and set rows of the fixture, which the setup elements point to (FK
+    /// restrict), so the elements a test adds go first.
+    /// </summary>
+    [TearDown]
+    public async Task RemoveSetupElements()
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        await db.ControlSetupElementVersions.ExecuteDeleteAsync();
+        await db.ControlSetupElements.ExecuteDeleteAsync();
+    }
+
+    /// <summary>Ticks the set's row of a template in the Miljøtilsyn setup of the test property (E3's step 1).</summary>
+    private async Task<int> AddSetupElementAsync(int setId, int rolloutId, int templateId)
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var rowId = await db.ControlSetTemplates.AsNoTracking()
+            .Where(x => x.ControlSetId == setId && x.ControlTemplateId == templateId)
+            .Select(x => x.Id).SingleAsync();
+        var element = new ControlSetupElement
+        {
+            ControlRolloutId = rolloutId, PropertyId = PropertyId, ControlSetTemplateId = rowId, LocationKey = 0,
+            ControlTemplateId = templateId
+        };
+        await element.Create(db);
+        return element.Id;
     }
 
     private async Task<MiljoetilsynVersionModel> BannerAsync()
@@ -184,14 +213,39 @@ public class MiljoetilsynVersionServiceTests : ControlSetsServiceTestBase
     }
 
     [Test]
-    public async Task AControlOnANewRow_HidesTheBanner()
+    public async Task ANewRowTickedInTheSetup_HidesTheBanner()
+    {
+        var (setId, rolloutId) = await RunV1ThenPublishV2Async();
+        Assert.That((await BannerAsync()).Show, Is.True, "arrange: shown");
+
+        await AddSetupElementAsync(setId, rolloutId, _templates["luft"]);
+
+        Assert.That((await BannerAsync()).Show, Is.False);
+    }
+
+    [Test]
+    public async Task AControlOnANewRow_WithoutItsSetupElement_KeepsTheBanner()
     {
         var (_, rolloutId) = await RunV1ThenPublishV2Async();
-        Assert.That((await BannerAsync()).Show, Is.True, "arrange: shown");
 
         await AddControlAsync(rolloutId, _templates["luft"]);
 
-        Assert.That((await BannerAsync()).Show, Is.False);
+        Assert.That((await BannerAsync()).Show, Is.True, "only the setup (ControlSetupElements) switches a row on");
+    }
+
+    [Test]
+    public async Task ARemovedSetupElement_OrOneOfAnOldRow_KeepsTheBanner()
+    {
+        var (setId, rolloutId) = await RunV1ThenPublishV2Async();
+        await AddSetupElementAsync(setId, rolloutId, _templates["vandsystem"]);
+        var luft = await AddSetupElementAsync(setId, rolloutId, _templates["luft"]);
+        await using (var db = CreateFreshBackendConfigurationDbContext())
+        {
+            await db.ControlSetupElements.Where(x => x.Id == luft)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
+        }
+
+        Assert.That((await BannerAsync()).Show, Is.True);
     }
 
     [Test]
