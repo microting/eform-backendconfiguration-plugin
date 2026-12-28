@@ -96,6 +96,14 @@ internal static class ComplianceNamedLocks
     internal static string LogbookEntryLockNameFor(string database, int logbookEntryId) =>
         LockName(LogbookEntryLockPrefix, $"{database}:{logbookEntryId}");
 
+    private const string MiljoetilsynLockPrefix = "crmt:";
+
+    /// <summary>
+    /// "crmt:&lt;database&gt;": one Miljøtilsyn setup write at a time (E3), hashed as <see cref="FolderLockNameFor"/>
+    /// when longer than 64 characters.
+    /// </summary>
+    internal static string MiljoetilsynLockNameFor(string database) => LockName(MiljoetilsynLockPrefix, database);
+
     private static string LockName(string prefix, string key)
     {
         var name = prefix + key;
