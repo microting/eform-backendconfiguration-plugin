@@ -256,6 +256,17 @@ export const routes: Routes = [
           ),
       },
       {
+        // The plugin settings page the host's Plugins page links to (/plugins/<plugin>/settings): the "Compliance (ny)"
+        // switch. Admin only. Deliberately without complianceModuleGuard: this is where the module is turned on.
+        // Switching is first user only (the PUT's [FirstUserOnly]); other admins see the state read only.
+        path: 'settings',
+        canActivate: [AuthGuard, IsAdminGuard],
+        loadComponent: () =>
+          import('./modules/plugin-settings/plugin-settings-page.component').then(
+            (m) => m.BackendConfigurationPluginSettingsPageComponent
+          ),
+      },
+      {
         // "Medarbejdere › Opsætning" (R12): a sibling of compliance-module/workers, for the reason given there.
         path: 'compliance-module/workers/setup',
         canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],

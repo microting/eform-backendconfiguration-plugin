@@ -1,0 +1,67 @@
+<eform-new-subheader [forceStaticTitle]="true" [title]="'Plugin settings: Title' | translate"></eform-new-subheader>
+
+<div id="pluginSettingsPage" class="d-flex flex-column gap-12 mt-3">
+  <mat-card>
+    <mat-card-content>
+      @if (loadFailed) {
+        <p id="pluginSettingsLoadFailed" role="alert" class="d-flex align-items-center gap-12 m-0">
+          <mat-icon color="warn" aria-hidden="true">error</mat-icon>
+          <span>{{ 'Plugin settings: The status could not be read' | translate }}</span>
+        </p>
+      } @else {
+        <mat-slide-toggle
+          id="pluginSettingsComplianceModuleToggle"
+          color="primary"
+          [checked]="enabled"
+          [disabled]="!canSwitch"
+          (change)="onToggle($event)"
+        >{{ 'Compliance module: Compliance (new)' | translate }}</mat-slide-toggle>
+        <p id="pluginSettingsComplianceModuleHint" class="mt-2 mb-0">
+          {{ 'Plugin settings: Compliance (new) hint' | translate }}
+        </p>
+        @if (loaded && !isFirstUser) {
+          <p id="pluginSettingsFirstUserOnly" class="d-flex align-items-center gap-12 mt-2 mb-0">
+            <mat-icon aria-hidden="true">lock</mat-icon>
+            <span>{{ 'Plugin settings: Only the first user can switch this' | translate }}</span>
+          </p>
+        }
+      }
+
+      @if (busy) {
+        <div id="pluginSettingsSwitching" role="status" class="mt-3">
+          <p class="mt-0 mb-2">
+            {{ (switchingTo ? 'Plugin settings: Switching on, this can take a minute' : 'Plugin settings: Switching off') | translate }}
+          </p>
+          <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        </div>
+      }
+
+      @switch (outcome) {
+        @case ('switchedOn') {
+          <p id="pluginSettingsSwitchedOn" role="status" class="d-flex align-items-center gap-12 mt-3 mb-0">
+            <mat-icon color="primary" aria-hidden="true">check_circle</mat-icon>
+            <span>{{ 'Plugin settings: Compliance (new) is on. The menu entry has been added.' | translate }}</span>
+          </p>
+        }
+        @case ('switchedOff') {
+          <p id="pluginSettingsSwitchedOff" role="status" class="d-flex align-items-center gap-12 mt-3 mb-0">
+            <mat-icon color="primary" aria-hidden="true">check_circle</mat-icon>
+            <span>{{ 'Plugin settings: Compliance (new) is off. The menu entry has been removed.' | translate }}</span>
+          </p>
+        }
+        @case ('forbidden') {
+          <p id="pluginSettingsSwitchForbidden" role="alert" class="d-flex align-items-center gap-12 mt-3 mb-0">
+            <mat-icon color="warn" aria-hidden="true">block</mat-icon>
+            <span>{{ 'Plugin settings: The server refused: only the first user can switch this' | translate }}</span>
+          </p>
+        }
+        @case ('failed') {
+          <p id="pluginSettingsSwitchFailed" role="alert" class="d-flex align-items-center gap-12 mt-3 mb-0">
+            <mat-icon color="warn" aria-hidden="true">error</mat-icon>
+            <span>{{ failureMessage || ('Plugin settings: The switch failed. Try again.' | translate) }}</span>
+          </p>
+        }
+      }
+    </mat-card-content>
+  </mat-card>
+</div>
