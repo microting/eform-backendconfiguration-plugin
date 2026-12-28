@@ -80,7 +80,7 @@ async function openProgramWithLogbooks(page: Page): Promise<void> {
   await openProgram(page);
   const list = (await okBody(await logbooks, 'the logbook list')).model ?? [];
   expect(list.map((x: any) => x.templateId), 'the rail lists the new Logbog').toContain(logbookId);
-  await expect(page.locator('#complianceSetList #complianceLogbookRail')).toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceProgramLogbooks #complianceLogbookRail')).toBeVisible({ timeout: UI_TIMEOUT });
 }
 
 /** Opens the logbook's placements dialog and waits for its property list. */
