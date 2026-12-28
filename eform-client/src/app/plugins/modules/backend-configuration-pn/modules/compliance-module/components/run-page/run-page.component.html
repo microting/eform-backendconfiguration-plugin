@@ -137,12 +137,14 @@
             <td>
               <input type="date" class="complianceRunTaskDate" [id]="'complianceRunTaskDate-' + i" [min]="today"
                      [attr.aria-label]="'Compliance module: Start date' | translate"
-                     [attr.aria-invalid]="showMissing && !row.startDate" [(ngModel)]="row.startDate">
+                     [attr.aria-invalid]="showMissing && !row.startDate" [(ngModel)]="row.startDate"
+                     (ngModelChange)="error = null">
             </td>
             <td>
               <select class="complianceRunTaskGroup" [id]="'complianceRunTaskGroup-' + i"
                       [attr.aria-label]="'Compliance run: Worker group' | translate"
-                      [attr.aria-invalid]="showMissing && row.workerTagId === null" [(ngModel)]="row.workerTagId">
+                      [attr.aria-invalid]="showMissing && row.workerTagId === null" [(ngModel)]="row.workerTagId"
+                      (ngModelChange)="error = null">
                 <option [ngValue]="null">{{ 'Compliance run: Choose worker group' | translate }}</option>
                 @for (group of groups; track group.id) {
                   <option [ngValue]="group.id">{{ group.name }} ({{ group.propertyCount }}/{{ selected.size }})</option>

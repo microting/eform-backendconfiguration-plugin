@@ -186,6 +186,7 @@ describe('ComplianceRunPageComponent', () => {
     expect(rollouts['createRollout']).not.toHaveBeenCalled();
 
     await input('#complianceRunTaskDate-0', '2027-01-04');
+    expect(q('#complianceRunError')).toBeNull();
     await choose('#complianceRunTaskGroup-0', 'Staldfolk');
     await click('#complianceRunSetAllBtn');
     expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('2027-01-04');

@@ -250,6 +250,7 @@ export class ComplianceRunPageComponent implements OnInit {
   /** "Sæt på alle": the first row's start date and group on every task (the plan's E2 mock). */
   setAll(): void {
     const [first, ...rest] = this.rows;
+    this.error = null;
     rest.forEach(r => {
       r.startDate = first.startDate;
       r.workerTagId = first.workerTagId;
