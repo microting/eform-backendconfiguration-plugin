@@ -1,8 +1,12 @@
-<nav class="tabs" id="complianceModuleTabs" [attr.aria-label]="'Compliance module: Compliance (new)' | translate">
+<nav mat-tab-nav-bar id="complianceModuleTabs" [tabPanel]="tabPanel" mat-stretch-tabs="false"
+     [attr.aria-label]="'Compliance module: Egenkontrol' | translate">
   @for (t of tabs; track t.tab) {
-    <a class="tab" [id]="'complianceModuleTab-' + t.tab" [href]="href(t.tab)" [class.tab--active]="active === t.tab"
-       [attr.aria-current]="active === t.tab ? 'page' : null" (click)="open($event, t.tab)">
-      {{ t.label | translate }}
+    <a mat-tab-link class="compliance-module-tab" [id]="'complianceModuleTab-' + t.tab" [href]="href(t.tab)"
+       [active]="active === t.tab" (click)="open($event, t.tab)">
+      <mat-icon class="compliance-module-tab__icon" aria-hidden="true">{{ t.icon }}</mat-icon>
+      <span class="compliance-module-tab__label">{{ t.label | translate }}</span>
     </a>
   }
 </nav>
+<!-- The page below is the tabs' panel; this empty panel only gives the links their aria wiring. -->
+<mat-tab-nav-panel #tabPanel></mat-tab-nav-panel>

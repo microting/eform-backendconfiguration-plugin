@@ -265,7 +265,7 @@ describe('ComplianceTemplateEditorComponent', () => {
     expect(text('#complianceEditorError')).toBe('Skabelonen findes ikke eller kan ikke åbnes.');
     expect(q('#complianceEditorTemplate')).toBeNull();
     expect(service.getPreview).not.toHaveBeenCalled();
-    expect(text('#complianceEditorBack')).toBe('Skabeloner');
+    expect(text('#complianceEditorBack')).toBe('Tjeklister');
     await click('#complianceEditorBack');
     expect(router.navigate).toHaveBeenCalledWith([COMPLIANCE_TEMPLATES_URL]);
   });

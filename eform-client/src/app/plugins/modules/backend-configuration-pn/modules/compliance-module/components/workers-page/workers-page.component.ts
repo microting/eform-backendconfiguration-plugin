@@ -34,7 +34,8 @@ import {complianceErrorText, requireSuccess} from '../../services/compliance-err
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceMiljoeteamBannerComponent} from '../miljoeteam-banner/miljoeteam-banner.component';
-import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {ComplianceWorkerResignDialogComponent, WorkerResignDialogData} from './resign-dialog/resign-dialog.component';
 import {ComplianceWorkerPhotoComponent} from './worker-photo/worker-photo.component';
 import {
@@ -72,7 +73,7 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
   selector: 'app-compliance-workers-page',
   imports: [
     FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
-    ComplianceModuleTabsComponent, ComplianceWorkerPhotoComponent, ComplianceMiljoeteamBannerComponent,
+    CompliancePageTitleComponent, ComplianceWorkerPhotoComponent, ComplianceMiljoeteamBannerComponent,
   ],
   templateUrl: './workers-page.component.html',
 })

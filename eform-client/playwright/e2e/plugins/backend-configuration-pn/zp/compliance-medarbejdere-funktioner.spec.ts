@@ -120,7 +120,7 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
     await page.locator('#complianceWorkersSetupLink').click({ timeout: UI_TIMEOUT });
     const model = await opened;
     expect(model.draftScope, 'the matrix names whose draft it is').toMatch(/^[0-9a-f]{16}$/);
-    await expect(page.locator('#complianceWorkerFunctionsTitle')).toHaveText('Opsætning', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkerFunctionsTitle')).toHaveText('Opsætning medarbejdere', { timeout: UI_TIMEOUT });
     await narrow(page);
     const rowB = model.rows.find((r: any) => r.siteId === siteB);
     expect(rowB.locks, 'B has no property and no login e-mail').toEqual({

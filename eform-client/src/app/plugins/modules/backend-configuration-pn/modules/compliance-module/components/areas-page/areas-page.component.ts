@@ -4,7 +4,8 @@ import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
 import {ComplianceAreaTypesPanelComponent} from '../area-types-panel/area-types-panel.component';
-import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {PROPERTY_CARD_EDIT_PLACES_PARAMS} from '../property-card-page/property-card-page.component';
 
 /**
@@ -14,7 +15,7 @@ import {PROPERTY_CARD_EDIT_PLACES_PARAMS} from '../property-card-page/property-c
  */
 @Component({
   selector: 'app-compliance-areas-page',
-  imports: [MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceAreaTypesPanelComponent],
+  imports: [MatCard, TranslatePipe, CompliancePageTitleComponent, ComplianceAreaTypesPanelComponent],
   providers: [ComplianceAreaTypesService],
   templateUrl: './areas-page.component.html',
 })

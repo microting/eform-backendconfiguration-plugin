@@ -84,7 +84,7 @@ describe('ComplianceTemplatesPageComponent', () => {
   it('shows the folders, the total and the templates', async () => {
     await render();
 
-    expect(q('#complianceTemplatesTitle')!.textContent!.trim()).toBe('Skabeloner');
+    expect(q('#complianceTemplatesTitle')!.textContent!.trim()).toBe('Tjeklister');
     expect(q('#complianceNewTemplateBtn')!.textContent!.trim()).toBe('+ Ny tjekliste');
     expect(q('#complianceFolderAll')!.textContent).toContain('Alle skabeloner');
     expect(q('#complianceFolderAll .archive-folder-row__count')!.textContent!.trim()).toBe('2');

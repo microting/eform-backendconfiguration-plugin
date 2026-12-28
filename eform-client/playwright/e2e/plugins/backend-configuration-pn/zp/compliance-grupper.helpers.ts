@@ -29,7 +29,7 @@ export const STANDARD_NAMES = ['Teknik og vedligehold', 'Foder', 'Vask og hygiej
   'Levering og logistik', 'Gylle', 'Kontor', 'Mark'];
 
 export const TEXT = {
-  title: 'Grupper',
+  title: 'Medarbejdergrupper',
   locked: 'Låst',
   newGroup: 'Ny gruppe',
   nameInUse: 'Der findes allerede en gruppe med det navn.',

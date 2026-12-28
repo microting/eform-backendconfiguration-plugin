@@ -126,7 +126,7 @@ describe('ComplianceReportsPageComponent', () => {
 
       // The sets first, then the first set's properties and folders.
       expect(service.getForm.mock.calls).toEqual([[null], [1]]);
-      expect(clean(q('#complianceReportsTitle'))).toBe('Rapporter');
+      expect(clean(q('#complianceReportsTitle'))).toBe('Egenkontrol');
       expect(options('#complianceReportsSet')).toEqual(['Miljøtilsyn', 'Egne kontroller']);
       expect(options('#complianceReportsProperty')).toEqual(['Alle ejendomme', 'Ejendom A – CHR 12345', 'Ejendom B']);
       expect(options('#complianceReportsFolder')).toEqual(['Alle kontrolområder', 'Kontrolplan', 'Miljø']);

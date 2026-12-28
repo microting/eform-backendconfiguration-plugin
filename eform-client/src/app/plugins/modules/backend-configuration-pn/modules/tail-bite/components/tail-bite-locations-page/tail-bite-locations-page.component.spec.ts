@@ -332,7 +332,7 @@ describe('TailBiteLocationsPageComponent', () => {
   describe('shared areas', () => {
     // Stald A is also used in Compliance; Sektion 4 is Halebid's alone. The texts are the Danish ones.
     const sharedTree = {...tree, locations: tree.locations.map((l) => (l.id === 2 ? {...l, alsoUsedIn: [1]} : l))};
-    const notice = 'Området bruges også i Compliance. Omdøb eller slet det under Compliance (ny) › Områder.';
+    const notice = 'Området bruges også i Compliance. Omdøb eller slet det under Ejendomme › Områder.';
     const daText = (k: string, p?: Record<string, unknown>) =>
       String((da as Record<string, unknown>)[k] ?? k).replace(/{{(\w+)}}/g, (_m, n) => String(p?.[n]));
     const confirmHeader = () => (dialogOpen.mock.calls.at(-1)![1] as {data: {settings: {headerText: string}}}).data.settings.headerText;
@@ -357,7 +357,7 @@ describe('TailBiteLocationsPageComponent', () => {
       component.select(component.rows[1]);
     });
 
-    it('disables rename on a shared area and shows "Området bruges også i Compliance. Omdøb eller slet det under Compliance (ny) › Områder."', () => {
+    it('disables rename on a shared area and shows "Området bruges også i Compliance. Omdøb eller slet det under Ejendomme › Områder."', () => {
       expect(component.isShared(component.selected)).toBe(true);
       expect(component.sharedNotice(component.selected)).toBe(notice);
       component.rename();

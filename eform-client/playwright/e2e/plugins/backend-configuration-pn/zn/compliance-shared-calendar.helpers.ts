@@ -292,7 +292,7 @@ export async function openSharedCalendarsTab(page: Page): Promise<SharedCalendar
   ignoreUnhandledRejections(list);
   await page.goto(`${BASE_URL}${SHARED_CALENDARS_URL}`, { timeout: API_TIMEOUT });
   const rows: SharedCalendarRow[] = (await okBody(await list, 'the shared calendars')).model ?? [];
-  await expect(page.locator('#complianceSharedCalendarsTitle')).toHaveText(CALENDAR_TEXT.tab, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceSharedCalendarsTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
   return rows;
 }
 
@@ -312,8 +312,8 @@ export async function expectTabRowChips(page: Page, propertyId: number, running:
 /** The module's tab "Kalender" is there and is the current one. */
 export async function expectCalendarTab(page: Page): Promise<void> {
   const tab = page.locator('#complianceModuleTabs #complianceModuleTab-calendar');
-  await expect(tab).toHaveText(exactText(CALENDAR_TEXT.tab), { timeout: UI_TIMEOUT });
-  await expect(tab).toHaveAttribute('aria-current', 'page', { timeout: UI_TIMEOUT });
+  await expect(tab.locator('.compliance-module-tab__label')).toHaveText(exactText(CALENDAR_TEXT.tab), { timeout: UI_TIMEOUT });
+  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
 }
 
 export interface ViewerOpen {

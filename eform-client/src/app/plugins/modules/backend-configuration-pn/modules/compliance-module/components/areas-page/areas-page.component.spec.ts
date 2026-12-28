@@ -97,12 +97,8 @@ describe('ComplianceAreasPageComponent', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it('marks Områder active in the module tabs', async () => {
+  it('has no module tabs: Områder is a menu entry of Ejendomme', async () => {
     await render();
-    const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a.tab')) as HTMLAnchorElement[];
-    expect(links.map(a => a.textContent!.trim()))
-      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status', 'Rapporter', 'Medarbejdere', 'Ejendomme']);
-    expect(q('#complianceModuleTab-areas')!.classList.contains('tab--active')).toBe(true);
-    expect(q('#complianceModuleTab-areas')!.getAttribute('aria-current')).toBe('page');
+    expect(q('#complianceModuleTabs')).toBeNull();
   });
 });

@@ -157,7 +157,7 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
     test.setTimeout(BUDGET.PAGE);
     const model = await openPage(page);
 
-    await expect(page.locator('#complianceModuleTab-properties')).toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceModuleTabs'), 'no module tabs: Ejendomme is a menu entry').toHaveCount(0);
     await expect(page.locator('#compliancePropertiesShowing'))
       .toHaveText(`Viser ${model.items.length} af ${model.total} ejendomme`, { timeout: UI_TIMEOUT });
     await expect(page.locator('#compliancePropertiesTable thead th')).toHaveText(
@@ -193,7 +193,7 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
     await row(page, ids.addressNamed).locator('.compliancePropertyAreas a').click({ timeout: UI_TIMEOUT });
     await okBody(await matrix, 'the area matrix');
     await expect(page).toHaveURL(`${BASE_URL}${PROPERTIES_PATH}/setup`, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceModuleTab-properties')).toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceModuleTabs'), 'no module tabs: Ejendomme is a menu entry').toHaveCount(0);
   });
 
   test('search finds the owner, the CVR and the address; the postcode filter keeps its list', async ({ page }) => {

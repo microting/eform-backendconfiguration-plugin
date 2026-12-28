@@ -101,9 +101,9 @@ describe('ComplianceStatusPageComponent', () => {
   it('lists sets locked first with a lock icon, and shows bar, n/N, %, Ikke udført and Åbne opf.', async () => {
     await render();
 
-    expect(clean(q('#complianceStatusTitle'))).toBe('Status');
-    expect(clean(q('#complianceModuleTab-status'))).toBe('Status');
-    expect(q('#complianceModuleTab-status')!.classList.contains('tab--active')).toBe(true);
+    expect(clean(q('#complianceStatusTitle'))).toBe('Egenkontrol');
+    expect(clean(q('#complianceModuleTab-status .compliance-module-tab__label'))).toBe('Status');
+    expect(q('#complianceModuleTab-status')!.classList.contains('mdc-tab--active')).toBe(true);
     expect(all('#complianceStatusTable thead th').map(clean)).toEqual(
       ['Kontroller', 'Ejendomme', 'Kontrolpunkter', 'Udført', 'Udført %', 'Ikke udført', 'Åbne opf.']);
 

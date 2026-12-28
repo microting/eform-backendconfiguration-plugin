@@ -1,9 +1,8 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-end gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <span id="compliancePlanningTitle">{{ 'Compliance module: Planning' | translate }}</span>
-    </h2>
+    <h1 appCompliancePageTitle icon="verified">
+      <span id="compliancePlanningTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
+    </h1>
     <div class="field">
       <label for="compliancePlanningProperty">{{ 'Property' | translate }}</label>
       <select id="compliancePlanningProperty" [ngModel]="propertyId" (ngModelChange)="pickProperty($event)">
@@ -36,6 +35,7 @@
     </div>
   </div>
   <app-compliance-module-tabs active="planning" [propertyId]="propertyId"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="compliancePlanningLead" style="max-width: 900px" [innerHTML]="'Compliance module: Planning lead' | translate"></p>
 </mat-card>
 
 @if (error) {

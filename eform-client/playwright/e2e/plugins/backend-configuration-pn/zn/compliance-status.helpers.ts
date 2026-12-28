@@ -437,7 +437,7 @@ export async function openStatusPage(page: Page): Promise<{ sets: StatusSetRow[]
   const { response, model } = await expectApiCall<StatusSetRow[]>(page, 'GET compliance-module/control-status on Status',
     isStatusList, () => page.goto(`${BASE_URL}${STATUS_URL}`, { timeout: API_TIMEOUT }));
   const sets = model ?? [];
-  await expect(page.locator('#complianceStatusTitle')).toHaveText(STATUS_TEXT.status, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceStatusTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
   await expect(setRows(page), 'the table shows the sets the page read').toHaveCount(sets.length, { timeout: UI_TIMEOUT });
   return { sets, ...periodOf(response) };
 }

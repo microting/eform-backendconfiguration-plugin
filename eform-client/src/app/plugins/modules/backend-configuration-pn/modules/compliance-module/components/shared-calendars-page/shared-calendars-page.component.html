@@ -1,12 +1,11 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-    <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-    <span id="complianceSharedCalendarsTitle">{{ 'Compliance module: Calendar' | translate }}</span>
-  </h2>
+  <h1 appCompliancePageTitle icon="verified">
+    <span id="complianceSharedCalendarsTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
+  </h1>
   <app-compliance-module-tabs active="calendar"></app-compliance-module-tabs>
 </mat-card>
 
-<p class="helper-text mb-3" id="complianceSharedCalendarsLead">{{ 'Compliance module: Calendar lead' | translate }}</p>
+<p class="helper-text mb-3" id="complianceSharedCalendarsLead" style="max-width: 900px">{{ 'Compliance module: Calendar lead' | translate }}</p>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarsError">{{ error | translate }}</div>

@@ -29,6 +29,7 @@ import {
 } from '../../services/compliance-reports.service';
 import {ComplianceLogbookReportPanelComponent} from '../logbook-report-panel/logbook-report-panel.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {ComplianceReportSaveDialogComponent, ReportSaveDialogData} from '../report-save-dialog/report-save-dialog.component';
 import {ComplianceSavedReportsListComponent} from '../saved-reports-list/saved-reports-list.component';
 import {COMPLIANCE_NOW} from '../start-dialog/start-dialog.component';
@@ -87,6 +88,7 @@ function folderTemplates(folder: ControlReportFolderOptionModel): ReportTemplate
   selector: 'app-compliance-reports-page',
   imports: [
     FormsModule, MatCard, TranslatePipe, ComplianceLogbookReportPanelComponent, ComplianceModuleTabsComponent,
+    CompliancePageTitleComponent,
     ComplianceSavedReportsListComponent,
   ],
   templateUrl: './reports-page.component.html',

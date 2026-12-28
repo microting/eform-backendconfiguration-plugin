@@ -98,7 +98,7 @@ describe('ComplianceWorkerGroupsPageComponent', () => {
 
     expect(service.ensureMiljoeteam).toHaveBeenCalledWith();
     expect(service.ensureMiljoeteam.mock.invocationCallOrder[0]).toBeLessThan(service.list.mock.invocationCallOrder[0]);
-    expect(text('#complianceWorkerGroupsTitle')).toBe('Grupper');
+    expect(text('#complianceWorkerGroupsTitle')).toBe('Medarbejdergrupper');
     expect(text('#complianceWorkerGroup-1')).toContain('Miljøteam');
     expect(text('#complianceWorkerGroup-1')).toContain('Låst');
     expect(text('#complianceWorkerGroupLockedText')).toContain('Gruppen er låst');

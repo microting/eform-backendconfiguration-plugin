@@ -33,7 +33,8 @@ import {
   ComplianceMiljoeteamAssignDialogComponent,
   MiljoeteamAssignDialogData,
 } from '../miljoeteam-banner/assign-dialog/assign-dialog.component';
-import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {
   CompliancePropertyDialogComponent,
   PropertyDialogData,
@@ -99,7 +100,7 @@ export function closedRows(areas: PropertyCardClosedAreaModel[]): ClosedRow[] {
  */
 @Component({
   selector: 'app-compliance-property-card-page',
-  imports: [DatePipe, MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePropertyReadinessComponent,
+  imports: [DatePipe, MatCard, TranslatePipe, CompliancePageTitleComponent, CompliancePropertyReadinessComponent,
     ComplianceLocationsTreeComponent],
   providers: [ComplianceAreaTypesService],
   templateUrl: './property-card-page.component.html',

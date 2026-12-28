@@ -19,7 +19,8 @@ import {WorkerListRow, workerFullName} from '../../models/compliance-workers.mod
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
-import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {
   ComplianceStandardGroupsDialogComponent,
 } from './standard-groups-dialog/standard-groups-dialog.component';
@@ -28,7 +29,7 @@ import {
 export const GROUPS_LOAD_ERROR = 'Compliance groups: The groups could not be loaded';
 
 /** R9's Medarbejdere page. */
-export const WORKERS_PAGE_LINK = `${COMPLIANCE_MODULE_URL}/workers`;
+export const WORKERS_PAGE_LINK = `${COMPLIANCE_MODULE_URL}/workers/overview`;
 
 /**
  * "Grupper" of Compliance (ny) (spec R11): the groups on the left (Miljøteam first, locked), the chosen group on the
@@ -39,7 +40,7 @@ export const WORKERS_PAGE_LINK = `${COMPLIANCE_MODULE_URL}/workers`;
  */
 @Component({
   selector: 'app-compliance-worker-groups-page',
-  imports: [FormsModule, MatCard, MatIcon, RouterLink, TranslatePipe, ComplianceModuleTabsComponent],
+  imports: [FormsModule, MatCard, MatIcon, RouterLink, TranslatePipe, CompliancePageTitleComponent],
   templateUrl: './worker-groups-page.component.html',
 })
 export class ComplianceWorkerGroupsPageComponent implements OnInit {

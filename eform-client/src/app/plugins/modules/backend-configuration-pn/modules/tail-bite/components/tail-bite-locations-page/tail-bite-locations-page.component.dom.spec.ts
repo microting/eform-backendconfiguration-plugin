@@ -50,7 +50,7 @@ describe('TailBiteLocationsPageComponent (DOM)', () => {
   });
 
   it('disables rename and move on a shared area and gives both the notice as their title', () => {
-    const notice = 'Området bruges også i Compliance. Omdøb eller slet det under Compliance (ny) › Områder.';
+    const notice = 'Området bruges også i Compliance. Omdøb eller slet det under Ejendomme › Områder.';
     const rename = el.querySelector<HTMLButtonElement>('#tailBiteRenameBtn')!;
     expect(rename.disabled).toBe(true);
     expect(rename.getAttribute('title')).toBe(notice);

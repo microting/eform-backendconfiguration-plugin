@@ -43,8 +43,8 @@ import {
   ComplianceApproveTransferDialogComponent,
 } from '../approve-transfer-dialog/approve-transfer-dialog.component';
 import {ComplianceDraftBarComponent} from '../draft-bar/draft-bar.component';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceRoleRightsToggleComponent} from '../role-rights-toggle/role-rights-toggle.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 
 /** Shown when the matrix did not arrive (a refusal without a reason, or no answer at all). */
 export const WORKER_FUNCTIONS_LOAD_ERROR = 'Compliance worker functions: The functions could not be loaded';
@@ -59,7 +59,7 @@ const FUNCTION_LABELS: Record<WritableWorkerFunction, string> = {adhoc: 'Adhoc',
  */
 @Component({
   selector: 'app-compliance-worker-functions-page',
-  imports: [FormsModule, MatCard, MatIcon, MatTooltip, TranslatePipe, ComplianceModuleTabsComponent,
+  imports: [FormsModule, MatCard, MatIcon, MatTooltip, TranslatePipe, CompliancePageTitleComponent,
     ComplianceDraftBarComponent, ComplianceRoleRightsToggleComponent],
   providers: [ComplianceWorkerFunctionsService],
   templateUrl: './worker-functions-page.component.html',

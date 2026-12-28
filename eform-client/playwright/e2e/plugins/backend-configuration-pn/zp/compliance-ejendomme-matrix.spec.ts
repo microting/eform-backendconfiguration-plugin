@@ -169,7 +169,7 @@ test.describe('Ejendomme › Opsætning (R5), read only', () => {
     const all = await loaded;
     expect(all.types.map((t: any) => t.id), 'both new types are columns').toEqual(
       expect.arrayContaining([stableTypeId, roomTypeId]));
-    await expect(page.locator('#complianceAreaMatrixTitle')).toHaveText('Opsætning', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreaMatrixTitle')).toHaveText('Opsætning ejendomme', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceAreaMatrixGroup-1')).toHaveText('Stalde', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceAreaMatrixGroup-2')).toHaveText('Rum', { timeout: UI_TIMEOUT });
     await expect(page.locator(`#complianceAreaMatrixType-${stableTypeId} .area-matrix-type-name`))

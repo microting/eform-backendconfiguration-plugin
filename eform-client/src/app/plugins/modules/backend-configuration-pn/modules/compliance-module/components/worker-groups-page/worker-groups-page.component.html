@@ -1,12 +1,12 @@
 <div id="complianceWorkerGroupsPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <a class="helper-text" id="complianceWorkerGroupsBack" [routerLink]="workersLink">{{ 'Compliance workers: Workers' | translate }}</a>
-      <span class="helper-text">›</span>
-      <span id="complianceWorkerGroupsTitle">{{ 'Compliance groups: Groups' | translate }}</span>
-    </h2>
+    <a class="btn-cancel d-flex align-items-center gap-4" id="complianceWorkerGroupsBack" [routerLink]="workersLink">
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'Compliance workers: Workers' | translate }}
+    </a>
+    <h1 appCompliancePageTitle icon="groups">
+      <span id="complianceWorkerGroupsTitle">{{ 'Compliance workers: Worker groups' | translate }}</span>
+    </h1>
     <button type="button" class="btn-cancel ml-auto" id="complianceWorkerGroupsStandard" (click)="openStandardGroups()">
       {{ 'Compliance groups: Create standard groups' | translate }}
     </button>
@@ -14,9 +14,7 @@
       {{ 'Compliance groups: New group' | translate }}
     </button>
   </div>
-  <!-- Grupper has no tab of its own: it is part of Medarbejdere, which stays a link here. -->
-  <app-compliance-module-tabs [active]="$any(null)"></app-compliance-module-tabs>
-  <p class="body-text mb-0">
+  <p class="body-text mb-0" id="complianceWorkerGroupsLead">
     {{ 'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.' | translate }}
   </p>
 </mat-card>

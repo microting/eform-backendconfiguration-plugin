@@ -1,45 +1,58 @@
 import {Component, Input, inject} from '@angular/core';
 import {Router} from '@angular/router';
+import {MatIcon} from '@angular/material/icon';
+import {MatTabLink, MatTabNav, MatTabNavPanel} from '@angular/material/tabs';
 import {TranslatePipe} from '@ngx-translate/core';
 
 /** Where the module lives in the app. */
 export const COMPLIANCE_MODULE_URL = '/plugins/backend-configuration-pn/compliance-module';
 
-export type ComplianceModuleTab =
-  'templates' | 'program' | 'planning' | 'areas' | 'calendar' | 'status' | 'reports' | 'workers' | 'properties';
+/** The pages of Egenkontrol. Tjeklister, Ejendomme and Medarbejdere are menu entries of their own, without tabs. */
+export type ComplianceModuleTab = 'program' | 'planning' | 'calendar' | 'status' | 'reports';
 
 /** The tabs that show one property and read it from `?propertyId=`. */
-const PROPERTY_TABS: ComplianceModuleTab[] = ['planning', 'areas'];
+const PROPERTY_TABS: ComplianceModuleTab[] = ['planning'];
 
 /**
- * The module's own tabs, in the order of `tabs` (the navigation menu keeps its single entry). Grupper has no tab: it
- * is reached from Medarbejdere.
+ * The tabs of Egenkontrol (Program, Planlægning, Kalender, Status, Rapporter), underlined and with Skallen's icons.
+ * Only those five pages show them.
  * Plain links that navigate through the router, so a page renders them without RouterLink's wiring. A page with a
- * chosen property passes it, and the tabs that show one property ("Planlægning", "Områder") open on it. Clicking the
- * active tab does nothing on its own page; on one of its sub-pages it goes back to the tab's page.
+ * chosen property passes it, and the tab that shows one property ("Planlægning") opens on it. Clicking the active tab
+ * does nothing while the address is the tab's own page; from any other address it opens the tab's page.
  */
 @Component({
   selector: 'app-compliance-module-tabs',
-  imports: [TranslatePipe],
+  imports: [MatIcon, MatTabLink, MatTabNav, MatTabNavPanel, TranslatePipe],
   templateUrl: './module-tabs.component.html',
+  // The host's tab overrides target mat-tab-group only, so the nav bar sets Material's tab tokens itself (blue label and
+  // underline, as Skallen's tabs).
+  styles: [`
+    :host {
+      --mat-tab-active-indicator-color: var(--md-primary);
+      --mat-tab-active-focus-indicator-color: var(--md-primary);
+      --mat-tab-active-hover-indicator-color: var(--md-primary);
+      --mat-tab-active-label-text-color: var(--md-primary);
+      --mat-tab-active-focus-label-text-color: var(--md-primary);
+      --mat-tab-active-hover-label-text-color: var(--md-primary);
+      --mat-tab-inactive-label-text-color: var(--md-on-surface-variant);
+      --mat-tab-label-text-size: 15px;
+    }
+    .compliance-module-tab__icon { margin-right: 8px; }
+  `],
 })
 export class ComplianceModuleTabsComponent {
   private router = inject(Router);
 
-  @Input() active: ComplianceModuleTab = 'templates';
+  @Input() active: ComplianceModuleTab = 'program';
   /** The property the page shows; null when it shows none. */
   @Input() propertyId: number | null = null;
 
-  readonly tabs: {tab: ComplianceModuleTab; label: string}[] = [
-    {tab: 'templates', label: 'Compliance module: Templates'},
-    {tab: 'program', label: 'Compliance module: Program'},
-    {tab: 'planning', label: 'Compliance module: Planning'},
-    {tab: 'areas', label: 'Compliance module: Areas'},
-    {tab: 'calendar', label: 'Compliance module: Calendar'},
-    {tab: 'status', label: 'Compliance module: Status'},
-    {tab: 'reports', label: 'Compliance module: Reports'},
-    {tab: 'workers', label: 'Compliance workers: Workers'},
-    {tab: 'properties', label: 'Compliance properties: Properties'},
+  readonly tabs: {tab: ComplianceModuleTab; icon: string; label: string}[] = [
+    {tab: 'program', icon: 'tune', label: 'Compliance module: Program'},
+    {tab: 'planning', icon: 'event_note', label: 'Compliance module: Planning'},
+    {tab: 'calendar', icon: 'calendar_month', label: 'Compliance module: Calendar'},
+    {tab: 'status', icon: 'account_tree', label: 'Compliance module: Status'},
+    {tab: 'reports', icon: 'description', label: 'Compliance module: Reports'},
   ];
 
   url(tab: ComplianceModuleTab): string {
@@ -66,8 +79,8 @@ export class ComplianceModuleTabsComponent {
   }
 
   /**
-   * Whether the current address is the tab's own page, not one of its sub-pages (e.g. "Ejendomme" on
-   * properties/setup or a property card). The query string, fragment and a trailing slash are ignored.
+   * Whether the current address is the tab's own page. The query string, fragment and a trailing slash are
+   * ignored.
    */
   private isOnOwnPage(tab: ComplianceModuleTab): boolean {
     const path = (this.router.url ?? '').split(/[?#]/)[0].replace(/\/+$/, '');
