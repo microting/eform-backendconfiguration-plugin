@@ -2026,7 +2026,7 @@ export const da = {
   'Compliance module: Calendar lead': 'Hver ejendom har én fælles kalender over frister for de opgaver, der kører. Vælg, hvilke kontrolsamlinger den viser. Kalenderen kan deles med et link og ses uden login. Den viser kun opgaver, frister og om de er udført, ingen navne.',
   'Compliance module: Egenkontrol': 'Egenkontrol',
   'Compliance module: Program lead': 'Her fastlægger du, hvilke kontroller hver ejendom skal have, og hvilke tjeklister fra <b>Tjeklister</b> de bruger. Miljøtilsyn er Microtings faste samling – du kan også sammensætte dine egne. Næste trin er <b>Planlægning</b>.',
-  'Compliance module: Planning lead': 'Her bliver programmet til opgaver. Vælg en ejendom, sæt startdato og tildel (fx Miljøteam), tilføj evt. egne punkter, og tryk <b>Start valgte</b>. Miljøtilsyn står altid øverst.',
+  'Compliance module: Planning lead': 'Her bliver programmet til opgaver. Åbn en samling og en ejendom, sæt startdato og tildel (fx Miljøteam), tilføj evt. egne punkter, og tryk <b>Start planlagte</b>. Miljøtilsyn står altid øverst.',
   'Compliance module: Status lead': 'Her følger du op. For hver kontrolsamling og logbog ser du udført %, ikke udførte kontroller og åbne opfølgninger. Ikke udførte kan udføres fra kontoret, og opfølgninger åbnes i Adhoc.',
   'Compliance module: Reports lead': 'Her laver du rapporter til myndigheder, revision og rådgivere. Vælg kontrol eller logbog, og åbn den for at vælge ejendom, periode og indhold. Der laves én rapport pr. CHR.',
   'Compliance module: Checklists lead': 'Her bygger du alle tjeklister. Hver tjekliste har én type: <b>Planlagt kontrol</b> (køres med faste frister via Program og Planlægning), <b>Logbog</b> (udfyldes ved behov via + › Opret logbog i appen) eller <b>eBoard-opgave</b>. Typen vælges, når tjeklisten oprettes. Miljøtilsyns tjeklister vedligeholdes af Microting og kan ikke slettes.',
@@ -2713,8 +2713,6 @@ export const da = {
   'Compliance setups: Empty': 'Du har ingen gemte opsætninger endnu.',
   'Compliance setups: Go to Controls': 'Gå til Kontroller',
   'Compliance setups: Last saved': 'Senest gemt',
-  'Compliance setups: Lead': 'Her bliver programmet til opgaver. Åbn en samling og en ejendom, sæt startdato og tildel (fx Miljøteam), tilføj evt. egne punkter, og tryk',
-  'Compliance setups: Lead end': '. Miljøtilsyn står altid øverst.',
   'Compliance setups: No controls': 'Ingen opgaver',
   'Compliance setups: Not started': 'Ikke startet',
   'Compliance setups: Open {{name}}': 'Åbn {{name}}',
@@ -2737,4 +2735,5 @@ export const da = {
   'Compliance module: Reset own note': 'Kontrollen og dens valg af opgaver bliver stående.',
   'Compliance module: Reset templates note': 'Skabelonerne i Compliance › Skabeloner ændres ikke. Næste kørsel starter forfra som kørsel 1.',
   'Compliance module: The run of "{{name}}" is reset': 'Kørslen af "{{name}}" er nulstillet.',
+  'Compliance module: Planning property lead': 'Her bliver programmet til opgaver. Vælg en ejendom, sæt startdato og tildel (fx Miljøteam), tilføj evt. egne punkter, og tryk <b>Start valgte</b>. Miljøtilsyn står altid øverst.',
 };

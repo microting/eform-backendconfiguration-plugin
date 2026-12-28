@@ -2128,7 +2128,7 @@ export const enUS= {
   'Compliance module: Calendar lead': 'Each property has one shared calendar of the deadlines of the tasks that run. Choose which control collections it shows. The calendar can be shared with a link and seen without login. It only shows tasks, deadlines and whether they are done, no names.',
   'Compliance module: Egenkontrol': 'Egenkontrol',
   'Compliance module: Program lead': 'Here you decide which controls each property gets, and which checklists from <b>Checklists</b> they use. Miljøtilsyn is Microting\'s fixed collection – you can also put together your own. The next step is <b>Planning</b>.',
-  'Compliance module: Planning lead': 'Here the program becomes tasks. Choose a property, set the start date and assign (e.g. Miljøteam), add your own points if needed, and press <b>Start selected</b>. Miljøtilsyn is always at the top.',
+  'Compliance module: Planning lead': 'Here the program becomes tasks. Open a setup and a property, set the start date and assign (e.g. Miljøteam), add your own points if needed, and press <b>Start planned</b>. Miljøtilsyn is always at the top.',
   'Compliance module: Status lead': 'Here you follow up. For each control collection and logbook you see the % done, the controls not done and the open follow-ups. Controls not done can be done from the office, and follow-ups open in Adhoc.',
   'Compliance module: Reports lead': 'Here you make reports for authorities, auditors and advisers. Choose a control or logbook, and open it to choose the property, period and content. One report is made per CHR.',
   'Compliance module: Checklists lead': 'Here you build all checklists. Each checklist has one type: <b>Scheduled control</b> (run with fixed deadlines through Program and Planning), <b>Logbook</b> (filled in when needed through + › Create logbook in the app) or <b>eBoard task</b>. The type is chosen when the checklist is created. Miljøtilsyn\'s checklists are maintained by Microting and cannot be deleted.',
@@ -2815,8 +2815,6 @@ export const enUS= {
   'Compliance setups: Empty': 'You have no saved setups yet.',
   'Compliance setups: Go to Controls': 'Go to Controls',
   'Compliance setups: Last saved': 'Last saved',
-  'Compliance setups: Lead': 'This is where the program becomes tasks. Open a setup and a property, set the start date and assign (e.g. Miljøteam), add your own points if needed, and press',
-  'Compliance setups: Lead end': '. Miljøtilsyn is always at the top.',
   'Compliance setups: No controls': 'No tasks',
   'Compliance setups: Not started': 'Not started',
   'Compliance setups: Open {{name}}': 'Open {{name}}',
@@ -2839,4 +2837,5 @@ export const enUS= {
   'Compliance module: Reset own note': 'The control and its choice of tasks stay.',
   'Compliance module: Reset templates note': 'The templates in Compliance › Templates are not changed. The next run starts over as run 1.',
   'Compliance module: The run of "{{name}}" is reset': 'The run of "{{name}}" is reset.',
+  'Compliance module: Planning property lead': 'Here the program becomes tasks. Choose a property, set the start date and assign (e.g. Miljøteam), add your own points if needed, and press <b>Start selected</b>. Miljøtilsyn is always at the top.',
 };

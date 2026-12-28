@@ -54,7 +54,7 @@ const START_PLANNED_API = `${SETUPS_API}/start`;
 
 /** The Danish UI texts the spec reads (i18n/da.ts). */
 const TEXT = {
-  planning: 'Planlægning',
+  title: 'Egenkontrol',
   headers: ['Opsætning', 'Ejendomme', 'Opgaver', 'Status', 'Senest gemt'],
   notStarted: 'Ikke startet',
   running: (n: number) => `${n} kører`,
@@ -86,7 +86,7 @@ async function openSetups(page: Page): Promise<any[]> {
   const setups = waitForSetups(page, 'on Planlægning');
   await page.goto(`${BASE_URL}${PLANNING_URL}`, { timeout: API_TIMEOUT });
   const list = (await okBody(await setups, 'the setups')).model ?? [];
-  await expect(page.locator('#compliancePlanningTitle')).toHaveText(TEXT.planning, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#compliancePlanningTitle')).toHaveText(TEXT.title, { timeout: UI_TIMEOUT });
   return list;
 }
 

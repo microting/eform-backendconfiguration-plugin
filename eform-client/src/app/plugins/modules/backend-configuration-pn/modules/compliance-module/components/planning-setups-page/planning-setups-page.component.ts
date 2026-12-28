@@ -9,6 +9,7 @@ import {PlanningSetupModel} from '../../models/compliance-planning.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {CompliancePlanningPageComponent} from '../planning-page/planning-page.component';
 
 /** A status chip of a setup's row: its translation key, count and workspace badge colour. */
@@ -48,7 +49,10 @@ export function statusChips(setup: PlanningSetupModel): SetupChip[] {
  */
 @Component({
   selector: 'app-compliance-planning-setups-page',
-  imports: [MatCard, MatIcon, MatIconButton, TranslatePipe, ComplianceModuleTabsComponent, CompliancePlanningPageComponent],
+  imports: [
+    MatCard, MatIcon, MatIconButton, TranslatePipe, ComplianceModuleTabsComponent, CompliancePageTitleComponent,
+    CompliancePlanningPageComponent,
+  ],
   templateUrl: './planning-setups-page.component.html',
 })
 export class CompliancePlanningSetupsPageComponent implements OnInit {

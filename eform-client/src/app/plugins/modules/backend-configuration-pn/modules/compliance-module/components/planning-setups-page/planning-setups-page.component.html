@@ -4,19 +4,16 @@
 <div id="compliancePlanningSetupsPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <span id="compliancePlanningTitle">{{ 'Compliance module: Planning' | translate }}</span>
-    </h2>
+    <h1 appCompliancePageTitle icon="verified">
+      <span id="compliancePlanningTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
+    </h1>
     <button type="button" class="btn-primary ml-auto" id="compliancePlanningStartPlannedBtn"
             [disabled]="!selected.size || busy" (click)="startPlanned()">
       {{ 'Compliance setups: Start planned' | translate }}
     </button>
   </div>
   <app-compliance-module-tabs active="planning"></app-compliance-module-tabs>
-  <p class="mb-0" id="compliancePlanningSetupsLead" style="max-width: 900px">
-    {{ 'Compliance setups: Lead' | translate }} <b>{{ 'Compliance setups: Start planned' | translate }}</b>{{ 'Compliance setups: Lead end' | translate }}
-  </p>
+  <p class="body-text mb-0" id="compliancePlanningLead" style="max-width: 900px" [innerHTML]="'Compliance module: Planning lead' | translate"></p>
 </mat-card>
 
 @if (error) {

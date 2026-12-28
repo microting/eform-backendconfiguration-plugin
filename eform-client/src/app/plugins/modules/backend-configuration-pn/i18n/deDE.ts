@@ -2044,7 +2044,7 @@ export const deDE = {
   'Compliance module: Calendar lead': 'Jede Immobilie hat einen gemeinsamen Kalender mit den Fristen der laufenden Aufgaben. Wählen Sie, welche Kontrollsammlungen er zeigt. Der Kalender kann per Link geteilt und ohne Anmeldung angesehen werden. Er zeigt nur Aufgaben, Fristen und ob sie erledigt sind, keine Namen.',
   'Compliance module: Egenkontrol': 'Egenkontrol',
   'Compliance module: Program lead': 'Hier legen Sie fest, welche Kontrollen jede Liegenschaft erhält und welche Checklisten aus <b>Checklisten</b> sie verwenden. Miljøtilsyn ist die feste Sammlung von Microting – Sie können auch eigene zusammenstellen. Der nächste Schritt ist <b>Planung</b>.',
-  'Compliance module: Planning lead': 'Hier wird das Programm zu Aufgaben. Wählen Sie eine Liegenschaft, legen Sie das Startdatum fest und weisen Sie zu (z. B. Miljøteam), fügen Sie bei Bedarf eigene Punkte hinzu und drücken Sie <b>Ausgewählte starten</b>. Miljøtilsyn steht immer oben.',
+  'Compliance module: Planning lead': 'Hier wird das Programm zu Aufgaben. Öffnen Sie eine Einrichtung und eine Liegenschaft, legen Sie das Startdatum fest und weisen Sie zu (z. B. Miljøteam), fügen Sie bei Bedarf eigene Punkte hinzu und drücken Sie <b>Geplante starten</b>. Miljøtilsyn steht immer oben.',
   'Compliance module: Status lead': 'Hier verfolgen Sie nach. Für jede Kontrollsammlung und jedes Logbuch sehen Sie den erledigten Anteil, nicht erledigte Kontrollen und offene Nachverfolgungen. Nicht erledigte können im Büro erledigt werden, Nachverfolgungen öffnen sich in Adhoc.',
   'Compliance module: Reports lead': 'Hier erstellen Sie Berichte für Behörden, Prüfer und Berater. Wählen Sie eine Kontrolle oder ein Logbuch und öffnen Sie es, um Liegenschaft, Zeitraum und Inhalt zu wählen. Pro CHR wird ein Bericht erstellt.',
   'Compliance module: Checklists lead': 'Hier erstellen Sie alle Checklisten. Jede Checkliste hat einen Typ: <b>Geplante Kontrolle</b> (mit festen Fristen über Programm und Planung), <b>Logbuch</b> (bei Bedarf über + › Logbuch erstellen in der App ausgefüllt) oder <b>eBoard-Aufgabe</b>. Der Typ wird beim Erstellen der Checkliste gewählt. Die Checklisten von Miljøtilsyn werden von Microting gepflegt und können nicht gelöscht werden.',
@@ -2731,8 +2731,6 @@ export const deDE = {
   'Compliance setups: Empty': 'Sie haben noch keine gespeicherten Einrichtungen.',
   'Compliance setups: Go to Controls': 'Zu den Kontrollen',
   'Compliance setups: Last saved': 'Zuletzt gespeichert',
-  'Compliance setups: Lead': 'Hier wird das Programm zu Aufgaben. Öffnen Sie eine Einrichtung und eine Liegenschaft, setzen Sie das Startdatum und weisen Sie zu (z. B. Miljøteam), fügen Sie bei Bedarf eigene Punkte hinzu und drücken Sie',
-  'Compliance setups: Lead end': '. Miljøtilsyn steht immer oben.',
   'Compliance setups: No controls': 'Keine Aufgaben',
   'Compliance setups: Not started': 'Nicht gestartet',
   'Compliance setups: Open {{name}}': '{{name}} öffnen',
@@ -2755,4 +2753,5 @@ export const deDE = {
   'Compliance module: Reset own note': 'Die Kontrolle und ihre Auswahl an Aufgaben bleiben bestehen.',
   'Compliance module: Reset templates note': 'Die Vorlagen unter Compliance › Vorlagen bleiben unverändert. Der nächste Lauf beginnt neu als Lauf 1.',
   'Compliance module: The run of "{{name}}" is reset': 'Der Lauf von „{{name}}“ wurde zurückgesetzt.',
+  'Compliance module: Planning property lead': 'Hier wird das Programm zu Aufgaben. Wählen Sie eine Liegenschaft, legen Sie das Startdatum fest und weisen Sie zu (z. B. Miljøteam), fügen Sie bei Bedarf eigene Punkte hinzu und drücken Sie <b>Ausgewählte starten</b>. Miljøtilsyn steht immer oben.',
 };

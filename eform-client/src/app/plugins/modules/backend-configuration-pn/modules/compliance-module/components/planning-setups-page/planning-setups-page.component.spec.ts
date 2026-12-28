@@ -93,10 +93,13 @@ describe('CompliancePlanningSetupsPageComponent', () => {
       await render();
 
       expect(service.getSetups).toHaveBeenCalledTimes(1);
-      expect(text('#compliancePlanningTitle')).toBe('Planlægning');
-      expect(text('#compliancePlanningSetupsLead')).toBe('Her bliver programmet til opgaver. Åbn en samling og en ejendom, sæt '
-        + 'startdato og tildel (fx Miljøteam), tilføj evt. egne punkter, og tryk Start planlagte. Miljøtilsyn står altid øverst.');
-      expect(q('#compliancePlanningSetupsLead b')!.textContent).toBe('Start planlagte');
+      expect(text('#compliancePlanningTitle')).toBe('Egenkontrol');
+      // The lead is bound through [innerHTML] for its bold words; the test DOM's sanitizer leaves it empty, so the
+      // element is checked here and its Danish text below.
+      expect(q('#compliancePlanningLead')).not.toBeNull();
+      expect(da['Compliance module: Planning lead']).toBe('Her bliver programmet til opgaver. Åbn en samling og en '
+        + 'ejendom, sæt startdato og tildel (fx Miljøteam), tilføj evt. egne punkter, og tryk <b>Start planlagte</b>. '
+        + 'Miljøtilsyn står altid øverst.');
       expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningSetupsTable thead th'))
         .slice(1, 6).map((th: any) => th.textContent.trim()))
         .toEqual(['Opsætning', 'Ejendomme', 'Opgaver', 'Status', 'Senest gemt']);
