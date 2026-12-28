@@ -10,6 +10,7 @@ import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
 import {WorkerListModel, WorkerListRow} from '../../models/compliance-workers.models';
+import {CompliancePropertiesService} from '../../services/compliance-properties.service';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceWorkerBulkAssignDialogComponent} from './bulk-assign/bulk-assign-dialog.component';
@@ -62,6 +63,8 @@ describe('ComplianceWorkersPageComponent bulk', () => {
         {provide: BackendConfigurationPnPropertiesService, useValue: {
           getAllPropertiesDictionary: vi.fn(() => of({success: true, message: '', model: [{id: 3, name: 'Hedegård'}]})),
         }},
+        // P2: the towns of the property picker.
+        {provide: CompliancePropertiesService, useValue: {list: vi.fn(() => of({success: false, message: ''}))}},
         {provide: ComplianceWorkerGroupsService, useValue: {
           ensureMiljoeteam: vi.fn(() => of({success: true, message: '', model: {
             state: 'ok', tagId: 1, name: 'Miljøteam', propertyCount: 1, without: [],

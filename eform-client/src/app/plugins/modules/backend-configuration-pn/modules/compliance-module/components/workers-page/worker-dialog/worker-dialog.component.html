@@ -64,7 +64,9 @@
       <div class="field">
         <label for="complianceWorkerRole">{{ 'Compliance workers: Role' | translate }}</label>
         <select id="complianceWorkerRole" [(ngModel)]="roleId" (ngModelChange)="onRoleChange()">
-          <option [ngValue]="null">—</option>
+          @if (isEdit) {
+            <option [ngValue]="null">—</option>
+          }
           @for (role of data.roles; track role.id) {
             <option [ngValue]="role.id">{{ role.name }}</option>
           }
@@ -118,11 +120,19 @@
         <label for="complianceWorkerLanguage">{{ 'Compliance workers: Language in the app' | translate }}</label>
         <select id="complianceWorkerLanguage" [(ngModel)]="languageCode">
           @for (language of data.languages; track language.languageCode) {
-            <option [value]="language.languageCode">{{ language.name | translate }}</option>
+            <option [value]="language.languageCode">
+              {{ language.name | translate }} ({{ shortCode(language.languageCode) }})
+            </option>
           }
         </select>
       </div>
     </div>
+    <span class="helper-text" id="complianceWorkerLanguageNote">
+      {{ 'Compliance workers: Language' | translate }}:
+      @for (language of data.languages; track language.languageCode; let last = $last) {
+        {{ language.name | translate }} ({{ shortCode(language.languageCode) }})@if (!last) { · }
+      }
+    </span>
 
     <b class="body-text">{{ 'Compliance workers: Access and groups' | translate }}</b>
     <div class="d-flex flex-column gap-4" role="group" id="complianceWorkerTags"
@@ -148,13 +158,32 @@
       <span class="body-text" id="complianceWorkerPropertiesLegend">
         {{ 'Compliance workers: Access to properties' | translate }} *
       </span>
-      <div class="d-flex flex-wrap gap-12">
-        @for (property of data.properties; track property.id) {
-          <label class="d-flex align-items-center gap-4">
-            <input type="checkbox" [id]="'complianceWorkerProperty-' + property.id"
-                   [checked]="propertyIds.has(property.id)" (change)="toggle(propertyIds, property.id)">
-            <span class="body-text">{{ property.name }}</span>
-          </label>
+      <div class="d-flex flex-wrap align-items-center gap-12">
+        <input type="search" id="complianceWorkerPropertySearch" style="flex: 1 1 250px"
+               [attr.aria-label]="'Compliance bulk: Search property' | translate"
+               [placeholder]="'Compliance bulk: Search property' | translate" [(ngModel)]="propertySearch">
+        <button type="button" class="btn-cancel" id="complianceWorkerPropertySelectShown"
+                [disabled]="!propertyGroups.length" (click)="selectAllShown()">
+          {{ 'Compliance workers: Select all shown' | translate }}
+        </button>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-12 p-2" id="complianceWorkerPropertyGroups"
+           style="border: 1px solid var(--md-outline-variant); border-radius: var(--radius-sm, 4px)">
+        @for (group of propertyGroups; track group.town) {
+          <div class="d-flex flex-wrap align-items-center gap-12 complianceWorkerPropertyTown">
+            <b class="body-text">{{ group.town ?? ('Compliance workers: No town' | translate) }}</b>
+            @for (property of group.properties; track property.id) {
+              <label class="d-flex align-items-center gap-4">
+                <input type="checkbox" [id]="'complianceWorkerProperty-' + property.id"
+                       [checked]="propertyIds.has(property.id)" (change)="toggle(propertyIds, property.id)">
+                <span class="body-text">{{ property.name }}</span>
+              </label>
+            }
+          </div>
+        } @empty {
+          <span class="helper-text" id="complianceWorkerPropertyNoMatch">
+            {{ 'Compliance groups: No match.' | translate }}
+          </span>
         }
       </div>
       @if (propertyIds.size === 0) {
@@ -165,13 +194,20 @@
     </div>
 
     <b class="body-text">{{ 'Compliance workers: Time' | translate }}</b>
-    <div class="field">
-      <label for="complianceWorkerPeriod">{{ 'Compliance workers: Reference period for the 48 hour rule' | translate }}</label>
-      <select id="complianceWorkerPeriod" [(ngModel)]="referencePeriodMonths">
-        <option [ngValue]="null">—</option>
-        <option [ngValue]="4">{{ 'Compliance workers: 4 months' | translate }}</option>
-        <option [ngValue]="12">{{ 'Compliance workers: 12 months' | translate }}</option>
-      </select>
+    <div class="d-flex flex-column gap-4" role="radiogroup" id="complianceWorkerPeriod"
+         aria-labelledby="complianceWorkerPeriodLegend">
+      <span class="body-text" id="complianceWorkerPeriodLegend">
+        {{ 'Compliance workers: Reference period for the 48 hour rule' | translate }}
+      </span>
+      <div class="d-flex flex-wrap gap-12">
+        @for (period of periods; track period.months) {
+          <label class="d-flex align-items-center gap-4">
+            <input type="radio" name="complianceWorkerPeriod" [id]="'complianceWorkerPeriod-' + period.months"
+                   [checked]="referencePeriodMonths === period.months" (change)="referencePeriodMonths = period.months">
+            <span class="body-text">{{ period.label | translate }}</span>
+          </label>
+        }
+      </div>
       <span class="helper-text" id="complianceWorkerPeriodNote">
         {{ 'Compliance workers: Check the collective agreement for the choice of reference period.' | translate }}
       </span>

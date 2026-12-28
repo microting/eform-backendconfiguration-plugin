@@ -1,25 +1,39 @@
 @if (status?.state === 'ok') {
   @if (status!.without.length > 0) {
-    <div class="alert alert--error d-flex flex-column gap-12 mb-3" role="alert" id="complianceMiljoeteamBanner">
-      <b>{{ heading!.key | translate: heading!.params }}</b>
-      <span class="body-text">
-        {{ 'Compliance groups: Rule: There must be at least one worker from Miljøteam per property, so the statutory tasks are checked and signed off. Click Assign to choose one.' | translate }}
-      </span>
-      <ul class="mb-0" id="complianceMiljoeteamWithout">
+    <div class="alert alert--warning d-flex flex-column gap-12 mb-3" role="alert" id="complianceMiljoeteamBanner">
+      <div class="d-flex align-items-start gap-12">
+        <mat-icon class="flex-shrink-0" aria-hidden="true">warning_amber</mat-icon>
+        <span class="body-text">
+          <b>{{ heading!.key | translate: heading!.params }}</b>
+          {{ 'Compliance groups: Rule: There must be at least one worker from Miljøteam per property, so the statutory tasks are checked and signed off. Click Assign to choose one.' | translate }}
+        </span>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-12" id="complianceMiljoeteamWithout">
         @for (property of status!.without; track property.id) {
-          <li class="body-text d-flex align-items-center gap-12" [id]="'complianceMiljoeteamWithout-' + property.id">
-            <span>{{ property.name }}@if (property.city) { · {{ property.city }}}</span>
-            <button type="button" class="btn-primary ml-auto" [id]="'complianceMiljoeteamAssign-' + property.id"
+          <!-- The wrapper keeps the property's id apart from its chip's (both are addressed by the tests). -->
+          <span [id]="'complianceMiljoeteamWithout-' + property.id">
+            <button type="button" class="badge badge-warning d-flex align-items-center gap-4"
+                    style="border: 0; cursor: pointer"
+                    [id]="'complianceMiljoeteamAssign-' + property.id"
+                    [matTooltip]="'Compliance groups: Assign Miljøteam on {{property}}'
+                      | translate: {property: property.name}"
                     (click)="assign(property)">
-              {{ 'Compliance groups: Assign' | translate }}
+              <mat-icon class="flex-shrink-0" aria-hidden="true"
+                        style="font-size: 16px; width: 16px; height: 16px">home_work</mat-icon>
+              <b>{{ property.name }}@if (property.city) { · {{ property.city }}}</b>
             </button>
-          </li>
+          </span>
         }
-      </ul>
+        <button type="button" class="btn-cancel" id="complianceMiljoeteamAssignFirst"
+                (click)="assign(status!.without[0])">
+          {{ 'Compliance groups: Assign' | translate }}
+        </button>
+      </div>
     </div>
   } @else {
-    <div class="alert alert--success mb-3" role="status" id="complianceMiljoeteamCovered">
-      {{ 'Compliance groups: Miljøteam is on all {{count}} properties. The rule is met: at least one worker from Miljøteam per property.' | translate: {count: status!.propertyCount} }}
+    <div class="alert alert--success d-flex align-items-center gap-12 mb-3" role="status">
+      <mat-icon class="flex-shrink-0" aria-hidden="true">verified_user</mat-icon>
+      <span id="complianceMiljoeteamCovered">{{ 'Compliance groups: Miljøteam is on all {{count}} properties. The rule is met: at least one worker from Miljøteam per property.' | translate: {count: status!.propertyCount} }}</span>
     </div>
   }
 }

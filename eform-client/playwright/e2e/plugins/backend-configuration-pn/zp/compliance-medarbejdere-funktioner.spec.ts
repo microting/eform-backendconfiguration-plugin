@@ -115,10 +115,8 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
     await waitForSidebar(page);
     await openWorkersPage(page);
 
-    // "Opsætning" on Medarbejdere opens the matrix.
-    const opened = waitForFunctions(page, 'opening Opsætning');
-    await page.locator('#complianceWorkersSetupLink').click({ timeout: UI_TIMEOUT });
-    const model = await opened;
+    // Opsætning is in the menu (Medarbejdere ▸ Opsætning, P2), no longer a button on Medarbejdere: open it by URL.
+    const model = await reopen(page, 'opening Opsætning');
     expect(model.draftScope, 'the matrix names whose draft it is').toMatch(/^[0-9a-f]{16}$/);
     await expect(page.locator('#complianceWorkerFunctionsTitle')).toHaveText('Opsætning medarbejdere', { timeout: UI_TIMEOUT });
     await narrow(page);

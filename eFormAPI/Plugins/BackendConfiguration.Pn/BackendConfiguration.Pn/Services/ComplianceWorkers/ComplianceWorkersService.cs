@@ -90,6 +90,12 @@ public sealed class ComplianceWorkersService(
             rows = rows.Where(x => x.Properties.Any(p => p.Id == request.PropertyId));
         }
 
+        if (!string.IsNullOrWhiteSpace(request.LanguageCode))
+        {
+            var languageCode = request.LanguageCode.Trim();
+            rows = rows.Where(x => string.Equals(x.LanguageCode, languageCode, StringComparison.OrdinalIgnoreCase));
+        }
+
         return new OperationDataResult<WorkerListModel>(true, new WorkerListModel
         {
             Rows = rows.OrderBy(x => x.FirstName, StringComparer.CurrentCultureIgnoreCase)

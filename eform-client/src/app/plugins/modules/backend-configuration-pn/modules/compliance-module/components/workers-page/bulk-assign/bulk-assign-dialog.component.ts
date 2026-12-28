@@ -12,6 +12,7 @@ import {
   WorkerCoverageModel,
   WorkerListRow,
   WorkerTakeoverChoice,
+  WorkerRefModel,
   WorkerTakeoverModel,
   applyRefusal,
   namesPreview,
@@ -20,12 +21,12 @@ import {
 import {complianceErrorText, requireSuccess} from '../../../services/compliance-errors';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {ComplianceWorkerTakeoverComponent} from '../takeover/takeover.component';
-import {WorkerLanguageOption} from '../worker-dialog/worker-dialog.component';
+import {WorkerLanguageOption} from '../../../models/compliance-workers.models';
 
 export interface WorkerBulkDialogData {
   kind: WorkerBulkKind;
   rows: WorkerListRow[];
-  properties: CommonDictionaryModel[];
+  properties: WorkerRefModel[];
   tags: CommonDictionaryModel[];
   languages: WorkerLanguageOption[];
 }
@@ -99,7 +100,7 @@ export class ComplianceWorkerBulkAssignDialogComponent {
   kept: WorkerTakeoverModel[] = [];
 
   /** The properties or groups to choose from; properties are filtered by the search. */
-  get options(): CommonDictionaryModel[] {
+  get options(): WorkerRefModel[] {
     if (this.data.kind === 'groups') {
       return this.data.tags;
     }

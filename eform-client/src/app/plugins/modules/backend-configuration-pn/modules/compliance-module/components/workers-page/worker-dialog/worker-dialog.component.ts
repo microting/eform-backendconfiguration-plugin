@@ -8,7 +8,10 @@ import {CommonDictionaryModel} from 'src/app/common/models';
 import {
   DEFAULT_ROLE_KEY,
   WorkerCoverageModel,
+  WorkerLanguageOption,
   WorkerListRow,
+  PropertyTownGroup,
+  WorkerPropertyRefModel,
   WorkerReferencePeriod,
   WorkerRoleModel,
   WorkerSaveModel,
@@ -17,6 +20,8 @@ import {
   WorkerTakeoverModel,
   applyRefusal,
   isReferencePeriod,
+  languageShortCode,
+  propertyTownGroups,
   workerFullName,
 } from '../../../models/compliance-workers.models';
 import {
@@ -32,18 +37,15 @@ import {ComplianceWorkerTakeoverComponent} from '../takeover/takeover.component'
 /** squareJpeg could not decode the chosen file: nothing was sent. */
 const PHOTO_UNREADABLE = Object.freeze({photoUnreadable: true});
 
-/** A language the app offers ("Sprog i appen"). */
-export interface WorkerLanguageOption {
-  languageCode: string;
-  name: string;
-}
 
 export interface WorkerDialogData {
   /** Absent: "Opret medarbejder". Present: "Redigér" of this row. */
   row?: WorkerListRow | null;
   roles: WorkerRoleModel[];
   tags: CommonDictionaryModel[];
-  properties: CommonDictionaryModel[];
+  /** Every live property; the picker groups them by town. */
+  properties: WorkerPropertyRefModel[];
+  /** "Sprog i appen" (workerLanguageOptions): Dansk, Engelsk and Ukrainsk first. */
   languages: WorkerLanguageOption[];
 }
 
@@ -58,9 +60,10 @@ export interface WorkerDialogResult {
 }
 
 /**
- * "Opret medarbejder" and "Redigér", sections Person, Kontakt, Adgang og grupper and Tid (spec R9, Screens). Opret
- * requires Fornavn, Efternavn, Mobilnummer, Ansættelsesdato and at least one property; Redigér the same without
- * Mobilnummer and Ansættelsesdato, and warns when the worker has no hire date yet. A worker in no group can be saved,
+ * "Opret medarbejder" and "Redigér", sections Person, Kontakt, Adgang og grupper and Tid (spec R9, Screens; P2: the
+ * property picker searches and groups by town, the 48 t period is two radios, 4 måneder for Opret). Opret requires
+ * Fornavn, Efternavn, Mobilnummer, Ansættelsesdato and at least one property; Redigér the same without Mobilnummer
+ * and Ansættelsesdato, and warns when the worker has no hire date yet. A worker in no group can be saved,
  * with a note. Save posts once; a refusal keeps the dialog open with the server's reason (the host also toasts it);
  * warnings of a successful save are shown as toasts. When Redigér would leave a group without coverage (R10), the
  * dialog shows "Vælg, hvem der overtager" in place of the form and saves again with the takeovers.
@@ -91,9 +94,20 @@ export class ComplianceWorkerDialogComponent {
   phoneNumber = this.row?.phone ?? '';
   email = this.row?.email ?? '';
   languageCode = this.row?.languageCode || this.data.languages[0]?.languageCode || 'da';
-  referencePeriodMonths: WorkerReferencePeriod | null = this.initialPeriod();
+  /** Opret starts at 4 måneder; Redigér shows what is stored (none for a worker made on the old page). */
+  referencePeriodMonths: WorkerReferencePeriod | null = this.row ? this.initialPeriod() : 4;
   tagIds = new Set<number>(this.row?.tags.map(t => t.id) ?? []);
   propertyIds = new Set<number>(this.row?.properties.map(p => p.id) ?? []);
+
+  /** "Søg ejendom". */
+  propertySearch = '';
+
+  readonly shortCode = languageShortCode;
+  /** "Referenceperiode for 48 timers reglen". */
+  readonly periods: {months: WorkerReferencePeriod; label: string}[] = [
+    {months: 4, label: 'Compliance workers: 4 months'},
+    {months: 12, label: 'Compliance workers: 12 months'},
+  ];
 
   saving = false;
   error: string | null = null;
@@ -166,6 +180,16 @@ export class ComplianceWorkerDialogComponent {
         this.roleChange = result?.model ?? null;
       }
     });
+  }
+
+  /** The property picker: the properties the search finds, by town. */
+  get propertyGroups(): PropertyTownGroup[] {
+    return propertyTownGroups(this.data.properties, this.propertySearch);
+  }
+
+  /** "Vælg alle viste": every property the search shows gets access. */
+  selectAllShown(): void {
+    this.propertyGroups.flatMap(g => g.properties).forEach(p => this.propertyIds.add(p.id));
   }
 
   toggle(set: Set<number>, id: number): void {

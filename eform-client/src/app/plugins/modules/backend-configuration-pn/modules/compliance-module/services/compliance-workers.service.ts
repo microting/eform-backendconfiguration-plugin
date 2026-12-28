@@ -50,6 +50,9 @@ export class ComplianceWorkersService {
         params[key] = value;
       }
     }
+    if (request.languageCode) {
+      params.languageCode = request.languageCode;
+    }
     return this.apiBaseService.get(ComplianceWorkersMethods.Workers, params);
   }
 

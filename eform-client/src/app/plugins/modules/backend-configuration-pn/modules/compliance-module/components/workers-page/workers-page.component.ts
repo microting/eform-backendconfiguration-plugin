@@ -17,20 +17,26 @@ import {BackendConfigurationPnPropertiesService} from '../../../../services/back
 import {
   WorkerBulkKind,
   WorkerBulkWorkerResultModel,
+  WorkerLanguageOption,
   WorkerListRow,
+  WorkerPropertyRefModel,
   WorkerRoleModel,
   WorkerTab,
   dayText,
   groupsSummary,
   hireMonthText,
+  languageLabel,
+  languageShortCode,
   propertyNamesText,
   propertyTownsText,
   referencePeriodText,
   resignReasonLabel,
   workerFullName,
+  workerLanguageOptions,
 } from '../../models/compliance-workers.models';
 import {MiljoeteamStatusModel} from '../../models/compliance-worker-groups.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
+import {CompliancePropertiesService} from '../../services/compliance-properties.service';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceMiljoeteamBannerComponent} from '../miljoeteam-banner/miljoeteam-banner.component';
@@ -48,7 +54,6 @@ import {
   ComplianceWorkerDialogComponent,
   WorkerDialogData,
   WorkerDialogResult,
-  WorkerLanguageOption,
 } from './worker-dialog/worker-dialog.component';
 
 export const WORKERS_SEARCH_DEBOUNCE_MS = 300;
@@ -64,10 +69,10 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
 }
 
 /**
- * "Medarbejdere" of Compliance (ny) (spec R9, Screens): the tabs Aktive and Ophørte with their counts, the filters
- * (search, Rolle, Gruppe, Ejendom), and per row Redigér and Ophør (Aktive) or Genansæt (Ophørte). The list is filtered
- * by the server; an answer for filters that changed meanwhile is dropped. Genansæt is confirmed inline, as Slet on
- * Skabeloner. Reached by URL only until the module tab is decided.
+ * "Medarbejdere" of Compliance (ny) (spec R9, Screens; P2): the tabs Aktive and Ophørte with their counts, the filters
+ * (search, Rolle, Gruppe, Ejendom, Sprog) with Nulstil, and per row Redigér and Ophør (Aktive) or Genansæt (Ophørte).
+ * The list is filtered by the server; an answer for filters that changed meanwhile is dropped. Genansæt is confirmed
+ * inline, as Slet on Skabeloner. Opsætning is reached from the menu (Medarbejdere ▸ Opsætning).
  */
 @Component({
   selector: 'app-compliance-workers-page',
@@ -80,6 +85,7 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
 export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceWorkersService);
   private propertiesService = inject(BackendConfigurationPnPropertiesService);
+  private compliancePropertiesService = inject(CompliancePropertiesService);
   private groupsService = inject(ComplianceWorkerGroupsService);
   private appSettings = inject(AppSettingsStateService);
   private dialog = inject(MatDialog);
@@ -94,12 +100,14 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   readonly groups = groupsSummary;
   readonly functions = functionsText;
   readonly reasonLabel = resignReasonLabel;
+  readonly shortCode = languageShortCode;
 
   tab: WorkerTab = 'active';
   search = '';
   roleId: number | null = null;
   tagId: number | null = null;
   propertyId: number | null = null;
+  languageCode: string | null = null;
 
   rows: WorkerListRow[] = [];
   activeCount = 0;
@@ -108,8 +116,12 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
 
   roles: WorkerRoleModel[] = [];
   tags: CommonDictionaryModel[] = [];
-  properties: CommonDictionaryModel[] = [];
+  /** Every live property with its town (the dialog groups them by town). */
+  properties: WorkerPropertyRefModel[] = [];
+  /** The active languages: bulk "Tildel sprog" offers only these (the server refuses others). */
   languages: WorkerLanguageOption[] = [];
+  /** The Sprog filter and the dialog: Skallen's da, en and uk, then the other active languages. */
+  languageOptions: WorkerLanguageOption[] = workerLanguageOptions([]);
 
   /** The row whose "Genansæt" waits for confirmation. */
   rehiring: WorkerListRow | null = null;
@@ -137,6 +149,7 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
         this.loadedSearch = this.search.trim();
         return this.service.list({
           tab: this.tab, search: this.search, roleId: this.roleId, tagId: this.tagId, propertyId: this.propertyId,
+          languageCode: this.languageCode,
         }).pipe(requireSuccess(), catchError(e => {
           this.error = complianceErrorText(e, WORKERS_LOAD_ERROR);
           return of(null);
@@ -175,7 +188,8 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   }
 
   get hasFilters(): boolean {
-    return !!this.search.trim() || this.roleId != null || this.tagId != null || this.propertyId != null;
+    return !!this.search.trim() || this.roleId != null || this.tagId != null || this.propertyId != null
+      || this.languageCode != null;
   }
 
   setTab(tab: WorkerTab): void {
@@ -202,6 +216,7 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
     this.roleId = null;
     this.tagId = null;
     this.propertyId = null;
+    this.languageCode = null;
     this.reloads.next();
   }
 
@@ -265,19 +280,14 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
       });
   }
 
-  /** "Sprog": the language's name, else its code. */
+  /** "Sprog": the label of the language (a translation key or a name), else its code. */
   languageName(code: string): string {
-    return this.languages.find(l => l.languageCode === code)?.name ?? code;
+    return languageLabel(this.languageOptions, code);
   }
 
-  /** "Grupper" (R11), until the module tab is decided. */
+  /** "Grupper" (R11). */
   openGroups(): void {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/worker-groups`]);
-  }
-
-  /** "Opsætning" (R12): the functions matrix. */
-  openSetup(): void {
-    this.router.navigate([`${COMPLIANCE_MODULE_URL}/workers/setup`]);
   }
 
   openCreate(): void {
@@ -343,7 +353,8 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   private openWorkerDialog(row: WorkerListRow | null): void {
     this.message = null;
     const data: WorkerDialogData = {
-      row, roles: this.roles, tags: this.tags, properties: this.properties, languages: this.languages,
+      row, roles: this.roles, tags: this.tags, properties: this.properties,
+      languages: workerLanguageOptions(this.languages, row?.languageCode),
     };
     this.dialog.open<ComplianceWorkerDialogComponent, WorkerDialogData, WorkerDialogResult>(
       ComplianceWorkerDialogComponent, {data, minWidth: 640, maxWidth: '95vw'})
@@ -376,13 +387,17 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
       safe(this.service.roles(), r => [...(r.model ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)),
       groups,
       safe(this.propertiesService.getAllPropertiesDictionary(), r => r.model ?? []),
+      // The towns for the dialog's grouping; without them every property is "Uden by".
+      safe(this.compliancePropertiesService.list({}), r => r.model?.items ?? []),
       safe(this.appSettings.getLanguages(), r => (r.model?.languages ?? []).filter(l => l.isActive)
         .map(l => ({languageCode: l.languageCode, name: l.name}))),
-    ]).subscribe(([roles, tags, properties, languages]) => {
+    ]).subscribe(([roles, tags, properties, overview, languages]) => {
+      const towns = new Map(overview.map(p => [p.id, p.city]));
       this.roles = roles;
       this.tags = tags;
-      this.properties = properties;
+      this.properties = properties.map(p => ({id: p.id, name: p.name, city: towns.get(p.id) ?? null}));
       this.languages = languages;
+      this.languageOptions = workerLanguageOptions(languages);
     });
   }
 

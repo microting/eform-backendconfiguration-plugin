@@ -4,11 +4,9 @@
     <h1 appCompliancePageTitle icon="group">
       <span id="complianceWorkersTitle">{{ 'Compliance workers: Workers' | translate }}</span>
     </h1>
-    <button type="button" class="btn-cancel ml-auto" id="complianceWorkersGroupsLink" (click)="openGroups()">
-      {{ 'Compliance groups: Groups' | translate }}
-    </button>
-    <button type="button" class="btn-cancel" id="complianceWorkersSetupLink" (click)="openSetup()">
-      {{ 'Compliance worker functions: Setup' | translate }}
+    <button type="button" class="btn-cancel ml-auto d-flex align-items-center gap-4" id="complianceWorkersGroupsLink"
+            (click)="openGroups()">
+      <mat-icon>groups</mat-icon>{{ 'Compliance groups: Groups' | translate }}
     </button>
     <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceWorkersImport" (click)="openImport()">
       <mat-icon>upload_file</mat-icon>{{ 'Compliance import: Import workers' | translate }}
@@ -30,45 +28,53 @@
     </button>
   </div>
 
-  <div class="d-flex flex-wrap align-items-end gap-12" id="complianceWorkersFilters">
+  <div class="d-flex flex-wrap align-items-center gap-12" id="complianceWorkersFilters">
     <div class="field">
-      <label for="complianceWorkersSearch">{{ 'Search' | translate }}</label>
       <input type="search" id="complianceWorkersSearch" style="width: 250px"
+             [attr.aria-label]="'Search' | translate"
              [placeholder]="'Compliance workers: Search name, mobile or employee number' | translate"
              [ngModel]="search" (ngModelChange)="onSearchChange($event)">
     </div>
     <div class="field">
-      <label for="complianceWorkersRole">{{ 'Compliance workers: Role' | translate }}</label>
-      <select id="complianceWorkersRole" [ngModel]="roleId" (ngModelChange)="roleId = $event; onFilterChange()">
-        <option [ngValue]="null">{{ 'All' | translate }}</option>
+      <select id="complianceWorkersRole" [attr.aria-label]="'Compliance workers: Role' | translate"
+              [ngModel]="roleId" (ngModelChange)="roleId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Role: all' | translate }}</option>
         @for (role of roles; track role.id) {
           <option [ngValue]="role.id">{{ role.name }}</option>
         }
       </select>
     </div>
     <div class="field">
-      <label for="complianceWorkersGroup">{{ 'Compliance workers: Group' | translate }}</label>
-      <select id="complianceWorkersGroup" [ngModel]="tagId" (ngModelChange)="tagId = $event; onFilterChange()">
-        <option [ngValue]="null">{{ 'All' | translate }}</option>
+      <select id="complianceWorkersGroup" [attr.aria-label]="'Compliance workers: Group' | translate"
+              [ngModel]="tagId" (ngModelChange)="tagId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Group: all' | translate }}</option>
         @for (tag of tags; track tag.id) {
           <option [ngValue]="tag.id">{{ tag.name }}</option>
         }
       </select>
     </div>
     <div class="field">
-      <label for="complianceWorkersProperty">{{ 'Property' | translate }}</label>
-      <select id="complianceWorkersProperty" [ngModel]="propertyId" (ngModelChange)="propertyId = $event; onFilterChange()">
-        <option [ngValue]="null">{{ 'All' | translate }}</option>
+      <select id="complianceWorkersProperty" [attr.aria-label]="'Property' | translate"
+              [ngModel]="propertyId" (ngModelChange)="propertyId = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Property: all' | translate }}</option>
         @for (property of properties; track property.id) {
           <option [ngValue]="property.id">{{ property.name }}</option>
         }
       </select>
     </div>
-    @if (hasFilters) {
-      <button type="button" class="btn-cancel" id="complianceWorkersReset" (click)="resetFilters()">
-        {{ 'Compliance workers: Reset' | translate }}
-      </button>
-    }
+    <div class="field">
+      <select id="complianceWorkersLanguage" [attr.aria-label]="'Compliance workers: Language' | translate"
+              [ngModel]="languageCode" (ngModelChange)="languageCode = $event; onFilterChange()">
+        <option [ngValue]="null">{{ 'Compliance workers: Language: all' | translate }}</option>
+        @for (language of languageOptions; track language.languageCode) {
+          <option [ngValue]="language.languageCode">{{ language.name | translate }}</option>
+        }
+      </select>
+    </div>
+    <button type="button" class="btn-cancel" id="complianceWorkersReset" [disabled]="!hasFilters"
+            (click)="resetFilters()">
+      {{ 'Compliance workers: Reset' | translate }}
+    </button>
     <span class="helper-text ml-auto" id="complianceWorkersShowing">
       {{ 'Compliance workers: Showing {{count}} of {{total}}' | translate: {count: rows.length, total: tabTotal} }}
     </span>
@@ -237,7 +243,12 @@
             <td class="complianceWorkerFunctions" style="white-space: nowrap">
               {{ functions(row).key | translate: functions(row).params }}
             </td>
-            <td class="complianceWorkerLanguage">{{ languageName(row.languageCode) | translate }}</td>
+            <td class="complianceWorkerLanguage" style="white-space: nowrap">
+              {{ languageName(row.languageCode) | translate }}
+              <span class="badge badge-neutral complianceWorkerLanguageCode">
+                {{ shortCode(row.languageCode).toUpperCase() }}
+              </span>
+            </td>
           }
           <td class="complianceWorkerHired" style="white-space: nowrap">{{ hireMonth(row.hireDate) }}</td>
           @if (tab === 'active') {

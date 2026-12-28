@@ -9,6 +9,7 @@ import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
 import {MiljoeteamStatusModel} from '../../models/compliance-worker-groups.models';
+import {CompliancePropertiesService} from '../../services/compliance-properties.service';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
 import {ComplianceMiljoeteamAssignDialogComponent} from '../miljoeteam-banner/assign-dialog/assign-dialog.component';
@@ -44,6 +45,8 @@ describe('ComplianceWorkersPageComponent and Miljøteam', () => {
         {provide: BackendConfigurationPnPropertiesService, useValue: {
           getAllPropertiesDictionary: vi.fn(() => of({success: true, message: '', model: []})),
         }},
+        // P2: the towns of the property picker.
+        {provide: CompliancePropertiesService, useValue: {list: vi.fn(() => of({success: false, message: ''}))}},
         {provide: AppSettingsStateService, useValue: {
           getLanguages: vi.fn(() => of({success: true, message: '', model: {languages: []}})),
         }},
