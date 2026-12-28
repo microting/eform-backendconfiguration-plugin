@@ -30,8 +30,9 @@ public sealed class MiljoetilsynVersionService(
 
     /// <summary>
     /// Shown when all hold: the set's Miljøtilsyn rollout has run at least once; its version is above the dismissed
-    /// one; the version added set rows (<c>AddedInVersion</c> = the version); and no live control of that rollout uses
-    /// one of those rows' templates yet, so a run that switches a new row on somewhere hides it.
+    /// one; the version added set rows (<c>AddedInVersion</c> = the version); and no property's Miljøtilsyn setup has
+    /// one of those rows switched on yet (a live <c>ControlSetupElements</c> row of the rollout, E3), so ticking a new
+    /// row for any property hides it.
     /// </summary>
     public async Task<OperationDataResult<MiljoetilsynVersionModel>> GetAsync(CancellationToken ct = default)
     {
@@ -56,20 +57,19 @@ public sealed class MiljoetilsynVersionService(
             return result;
         }
 
-        var newTemplateIds = (await dbContext.ControlSetTemplates.AsNoTracking()
-                .Where(x => x.ControlSetId == set.Value.Id && x.AddedInVersion == version && x.WorkflowState != Removed)
-                .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-                .Select(x => x.ControlTemplateId)
-                .ToListAsync(ct).ConfigureAwait(false))
-            .Distinct().ToList();
-        if (newTemplateIds.Count == 0)
+        var newRows = await dbContext.ControlSetTemplates.AsNoTracking()
+            .Where(x => x.ControlSetId == set.Value.Id && x.AddedInVersion == version && x.WorkflowState != Removed)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .Select(x => new { x.Id, x.ControlTemplateId })
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (newRows.Count == 0)
         {
             return result;
         }
 
-        // Until E3's setup elements exist, a live control of the rollout for a new template is "switched on".
-        var switchedOn = await dbContext.ControlTaskLinks.AsNoTracking()
-            .AnyAsync(x => rolloutIds.Contains(x.ControlRolloutId) && newTemplateIds.Contains(x.ControlTemplateId) &&
+        var newRowIds = newRows.Select(x => x.Id).ToList();
+        var switchedOn = await dbContext.ControlSetupElements.AsNoTracking()
+            .AnyAsync(x => rolloutIds.Contains(x.ControlRolloutId) && newRowIds.Contains(x.ControlSetTemplateId) &&
                            x.WorkflowState != Removed, ct)
             .ConfigureAwait(false);
         if (switchedOn)
@@ -77,6 +77,7 @@ public sealed class MiljoetilsynVersionService(
             return result;
         }
 
+        var newTemplateIds = newRows.Select(x => x.ControlTemplateId).Distinct().ToList();
         var checkListIds = await dbContext.ControlTemplates.AsNoTracking()
             .Where(x => newTemplateIds.Contains(x.Id))
             .Select(x => new { x.Id, x.CheckListId })
