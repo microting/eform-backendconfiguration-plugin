@@ -16,6 +16,7 @@ import {
   ControlEditorDialogData,
 } from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
+import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 
 /**
@@ -57,8 +58,12 @@ export class ComplianceProgramPageComponent implements OnInit {
 
   readonly isMiljoetilsyn = isMiljoetilsyn;
 
-  /** The run of the control (E2's page). Miljøtilsyn runs there too until its own setup (E3) exists. */
+  /** Start: Microting's Miljøtilsyn opens its own setup (E3), every other control its run page (E2a). */
   start(set: ControlSetListItemModel): void {
+    if (isMiljoetilsyn(set)) {
+      this.router.navigate([MILJOETILSYN_URL]);
+      return;
+    }
     this.router.navigate([COMPLIANCE_MODULE_URL, 'program', 'run', set.id]);
   }
 

@@ -15,9 +15,10 @@ import { captureNewPage } from './compliance-ejendomme.helpers';
 /**
  * Plan step E3: "Egenkontrol › Program › Miljøtilsyn", the property list and step 1 (shard zp).
  *
- * Setup makes, through the API, a property of this run's own. The list shows it "Ikke opsat"; ticking it and
- * "Opsæt valgte" opens step 1, where Vandsystem (Kontrolplan of Microting's locked set) is ticked and a slurry tank is
- * added, named and given an alarm. "Gem trin 1" goes back to the list, which then counts both and says "Opsat".
+ * Setup makes, through the API, a property of this run's own. Start on Program's Miljøtilsyn row opens the list,
+ * which shows it "Ikke opsat"; ticking it and "Opsæt valgte" opens step 1, where Vandsystem (Kontrolplan of
+ * Microting's locked set) is ticked and a slurry tank is added, named and given an alarm. "Gem trin 1" goes back to
+ * the list, which then counts both and says "Opsat".
  * "Nedlæg" closes the tank with a reason and "Genopret" brings it back. Screenshots go to the shard's artifact.
  */
 
@@ -26,7 +27,7 @@ import { captureNewPage } from './compliance-ejendomme.helpers';
 const BUDGET = {
   // Token, the switch (SDK-backed) and one SDK-backed create: 4 min.
   SETUP: 240000,
-  // Sign-in, the list, step 1 (two reads), the tank create and the save (shared-area writes), the list again: 6 min.
+  // Sign-in, Program and its Start, the list, step 1 (two reads), the tank create and the save (shared-area writes), the list again: 6 min.
   STEP1: 360000,
   // Sign-in, step 1, Nedlæg and Genopret (shared-area writes, controls closed): 5 min.
   CLOSE: 300000,
@@ -34,7 +35,9 @@ const BUDGET = {
 
 const LIST_API = `${MODULE_API}/miljoetilsyn/properties`;
 const SETUP_API = `${MODULE_API}/miljoetilsyn/setup`;
-const LIST_PATH = `/plugins/${PLUGIN}/compliance-module/program/miljoetilsyn`;
+const SETS_API = `${MODULE_API}/sets`;
+const PROGRAM_PATH = `/plugins/${PLUGIN}/compliance-module/program`;
+const LIST_PATH = `${PROGRAM_PATH}/miljoetilsyn`;
 const SETUP_PATH = `${LIST_PATH}/setup`;
 
 // This run's own names: the shard's database is shared by every zp spec.
@@ -44,19 +47,33 @@ const NAME = `${PROPERTY.street}, ${PROPERTY.zipCode} ${PROPERTY.city}`;
 const TANK = `Beholder ${STAMP}`;
 
 let propertyId = 0;
+let miljoetilsynSetId = 0;
 
 async function signIn(page: Page): Promise<void> {
   await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD);
   await waitForSidebar(page);
 }
 
-/** The list searched for this run's property; returns its row. */
-async function openListRow(page: Page) {
+/**
+ * The list searched for this run's property; returns its row. `fromProgram` opens it as the admin does, by Start on
+ * the Miljøtilsyn row of Program's Kontroller list.
+ */
+async function openListRow(page: Page, fromProgram = false) {
   await leaveCurrentDocument(page);
   const list = waitForApiResponse(page, 'GET miljoetilsyn/properties (the list opens)',
     r => isApi(r, 'GET', LIST_API), API_TIMEOUT);
   ignoreUnhandledRejections(list);
-  await page.goto(`${BASE_URL}${LIST_PATH}`, { timeout: API_TIMEOUT });
+  if (fromProgram) {
+    const sets = waitForApiResponse(page, 'GET compliance-module/sets (Program opens)',
+      r => isApi(r, 'GET', SETS_API), API_TIMEOUT);
+    ignoreUnhandledRejections(sets);
+    await page.goto(`${BASE_URL}${PROGRAM_PATH}`, { timeout: API_TIMEOUT });
+    await okBody(await sets, 'the controls');
+    await page.locator(`#complianceControlStart-${miljoetilsynSetId}`).click({ timeout: UI_TIMEOUT });
+    await expect(page).toHaveURL(new RegExp(`${LIST_PATH}$`), { timeout: UI_TIMEOUT });
+  } else {
+    await page.goto(`${BASE_URL}${LIST_PATH}`, { timeout: API_TIMEOUT });
+  }
   const model = (await okBody(await list, 'the Miljøtilsyn list')).model;
   expect(model.setPublished, 'Microting\'s Miljøtilsyn set is published').toBe(true);
   await expect(page.locator('#complianceMiljoetilsynTitle')).toHaveText('Miljøtilsyn', { timeout: UI_TIMEOUT });
@@ -97,6 +114,9 @@ test.describe.serial('Miljøtilsyn list and step 1 (Compliance (ny), E3)', () =>
       timeout: SLOW_API_TIMEOUT,
     });
     propertyId = created.model.id;
+    const sets = await callOk(request, 'GET', SETS_API, token, 'reading the controls');
+    miljoetilsynSetId = (sets.model as any[]).find(x => x.kind === 'miljoetilsyn')?.id ?? 0;
+    expect(miljoetilsynSetId, 'Microting\'s Miljøtilsyn is listed').toBeGreaterThan(0);
   });
 
   test.beforeEach(async ({ page }) => {
@@ -105,7 +125,7 @@ test.describe.serial('Miljøtilsyn list and step 1 (Compliance (ny), E3)', () =>
 
   test('the list says "Ikke opsat"; step 1 ticks Vandsystem and adds a tank; the list then says "Opsat"', async ({ page }) => {
     test.setTimeout(BUDGET.STEP1);
-    let row = await openListRow(page);
+    let row = await openListRow(page, true);
     await expect(row.locator('.complianceMiljoetilsynStatus')).toHaveText('Ikke opsat', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceMiljoetilsynSetUpSelected')).toBeDisabled({ timeout: UI_TIMEOUT });
     await captureNewPage(page, 'e3-01-list');

@@ -137,6 +137,14 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program', 'run', 2]);
   });
 
+  it('Start of Miljøtilsyn opens its property list, not the run page (E3)', async () => {
+    await render();
+
+    await click('#complianceControlStart-1');
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/program/miljoetilsyn']);
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
   it('Ny kontrol opens the editor empty; Redigér reads the set and opens it; a save reads the list again', async () => {
     await render();
 
