@@ -1,0 +1,137 @@
+@if (showProperty) {
+  <app-compliance-planning-page></app-compliance-planning-page>
+} @else {
+<div id="compliancePlanningSetupsPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
+      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+      <span id="compliancePlanningTitle">{{ 'Compliance module: Planning' | translate }}</span>
+    </h2>
+    <button type="button" class="btn-primary ml-auto" id="compliancePlanningStartPlannedBtn"
+            [disabled]="!selected.size || busy" (click)="startPlanned()">
+      {{ 'Compliance setups: Start planned' | translate }}
+    </button>
+  </div>
+  <app-compliance-module-tabs active="planning"></app-compliance-module-tabs>
+  <p class="mb-0" id="compliancePlanningSetupsLead" style="max-width: 900px">
+    {{ 'Compliance setups: Lead' | translate }} <b>{{ 'Compliance setups: Start planned' | translate }}</b>{{ 'Compliance setups: Lead end' | translate }}
+  </p>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="compliancePlanningSetupsError">{{ error | translate }}</div>
+}
+@if (notices.length) {
+  <div class="alert alert--success mb-3" role="status" id="compliancePlanningSetupsNotice">
+    @for (notice of notices; track $index) {
+      <div>{{ notice.key | translate: notice.params }}</div>
+    }
+  </div>
+}
+@if (failures.length) {
+  <div class="alert alert--error mb-3" role="alert" id="compliancePlanningSetupsFailures">
+    @for (failure of failures; track $index) {
+      <div>{{ failure }}</div>
+    }
+  </div>
+}
+
+@if (deleting) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alertdialog"
+       id="compliancePlanningSetupDeleteConfirm">
+    <span>
+      <b class="confirm-title">{{ 'Compliance setups: Delete "{{name}}"?' | translate: {name: deleting.name} }}</b>
+      <span class="confirm-text">
+        {{ (deleting.properties.length === 1 ? 'Compliance setups: Delete text one' : 'Compliance setups: Delete text')
+           | translate: {n: deleting.properties.length} }}
+      </span>
+    </span>
+    <button type="button" class="btn-cancel ml-auto" id="compliancePlanningSetupDeleteCancelBtn" (click)="deleting = null">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-delete" id="compliancePlanningSetupDeleteConfirmBtn" (click)="confirmDelete()">
+      {{ 'Compliance setups: Delete' | translate }}
+    </button>
+  </div>
+}
+
+@if (loaded && !setups.length && !error) {
+  <div class="d-flex flex-wrap align-items-center gap-12" id="compliancePlanningSetupsEmpty">
+    <span class="helper-text">{{ 'Compliance setups: Empty' | translate }}</span>
+    <button type="button" class="btn-secondary" id="compliancePlanningSetupsGoToControls" (click)="openProgram()">
+      {{ 'Compliance setups: Go to Controls' | translate }}
+    </button>
+  </div>
+} @else if (setups.length) {
+  <div class="table-scroll">
+    <table class="table" id="compliancePlanningSetupsTable">
+      <thead>
+        <tr>
+          <th class="select-cell">
+            <input type="checkbox" id="compliancePlanningSetupsSelectAll" [checked]="allSelected"
+                   [attr.aria-label]="'Compliance setups: Select all' | translate" (change)="toggleAll()">
+          </th>
+          <th>{{ 'Compliance setups: Setup' | translate }}</th>
+          <th>{{ 'Compliance setups: Properties' | translate }}</th>
+          <th>{{ 'Compliance setups: Tasks' | translate }}</th>
+          <th>{{ 'Compliance setups: Status' | translate }}</th>
+          <th>{{ 'Compliance setups: Last saved' | translate }}</th>
+          <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (setup of setups; track setup.rolloutId) {
+          <tr [attr.data-rollout-id]="setup.rolloutId">
+            <td class="select-cell">
+              <input type="checkbox" [id]="'compliancePlanningSetupSelect-' + setup.rolloutId"
+                     [checked]="selected.has(setup.rolloutId)"
+                     [attr.aria-label]="'Compliance setups: Select {{name}}' | translate: {name: setup.name}"
+                     (change)="toggle(setup)">
+            </td>
+            <td>
+              <span class="d-flex align-items-center gap-4">
+                @if (setup.isMiljoetilsyn) {
+                  <mat-icon aria-hidden="true" class="planning-setup-lock">lock</mat-icon>
+                }
+                <b class="planning-setup-name">{{ setup.name }}</b>
+              </span>
+              @if (setup.controlRemoved) {
+                <div class="helper-text planning-setup-removed">{{ 'Compliance setups: Control deleted' | translate }}</div>
+              }
+            </td>
+            <td class="planning-setup-properties">{{ setup.properties.length }}</td>
+            <td class="planning-setup-tasks">
+              {{ setup.taskCount }}
+              <span class="helper-text">{{ 'Compliance setups: + {{n}} own points' | translate: {n: setup.ownPointsCount} }}</span>
+            </td>
+            <td class="planning-setup-status">
+              <span class="d-flex flex-wrap gap-4">
+                @for (chip of statusChips(setup); track chip.key) {
+                  <span [class]="'badge ' + chip.badge">{{ chip.key | translate: {n: chip.n} }}</span>
+                }
+              </span>
+            </td>
+            <td class="planning-setup-saved">{{ danishDate(setup.savedAt) }}</td>
+            <td class="actions-cell">
+              <span class="d-flex align-items-center gap-4 justify-content-end">
+                <button type="button" mat-icon-button [id]="'compliancePlanningSetupDelete-' + setup.rolloutId"
+                        [attr.aria-label]="'Compliance setups: Delete {{name}}' | translate: {name: setup.name}"
+                        [disabled]="busy" (click)="askDelete(setup)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+                <button type="button" mat-icon-button [id]="'compliancePlanningSetupOpen-' + setup.rolloutId"
+                        [attr.aria-label]="'Compliance setups: Open {{name}}' | translate: {name: setup.name}"
+                        [disabled]="!setup.properties.length" (click)="open(setup)">
+                  <mat-icon>chevron_right</mat-icon>
+                </button>
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+</div>
+}

@@ -2,7 +2,7 @@ import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatDialog} from '@angular/material/dialog';
 import {MatCard} from '@angular/material/card';
-import {ActivatedRoute, Router} from '@angular/router';
+import {ActivatedRoute, Params, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, concatMap, map, of} from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
@@ -111,6 +111,9 @@ export class CompliancePlanningPageComponent implements OnInit {
 
   properties: CommonDictionaryModel[] = [];
   propertyId: number | null = null;
+  /** A setup opened in Planlægning's list (`?rolloutId=`, E2): only its properties and the controls it made. */
+  rolloutId: number | null = null;
+  setupName: string | null = null;
   planning: CompliancePlanningModel = {controls: [], leftOut: []};
   loaded = false;
   selected = new Set<number>();
@@ -125,14 +128,28 @@ export class CompliancePlanningPageComponent implements OnInit {
 
   ngOnInit(): void {
     // `?propertyId=` (the way back from "Områder") opens that property; none, or an unknown one, opens the first.
-    const wanted = Number(this.route.snapshot.queryParamMap.get('propertyId'));
-    this.propertiesService.getAllPropertiesDictionary().subscribe(result => {
-      this.properties = result?.success ? result.model ?? [] : [];
+    const params = this.route.snapshot.queryParamMap;
+    const wanted = Number(params.get('propertyId'));
+    this.rolloutId = Number(params.get('rolloutId')) || null;
+    const properties: Observable<CommonDictionaryModel[]> = this.rolloutId
+      ? this.service.getSetups().pipe(map(result => {
+        const setup = result?.success ? result.model?.find(s => s.rolloutId === this.rolloutId) : undefined;
+        this.setupName = setup?.name ?? null;
+        return (setup?.properties ?? []).map(p => ({id: p.propertyId, name: p.propertyName}) as CommonDictionaryModel);
+      }))
+      : this.propertiesService.getAllPropertiesDictionary().pipe(map(result => result?.success ? result.model ?? [] : []));
+    properties.subscribe(list => {
+      this.properties = list;
       const property = this.properties.find(p => p.id === wanted) ?? this.properties[0];
       if (property) {
         this.onPropertyChange(property.id);
       }
     });
+  }
+
+  /** "← Planlægning": back to the list of setups. */
+  backToSetups(): void {
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/planning`]).catch(() => false);
   }
 
   /**
@@ -141,9 +158,14 @@ export class CompliancePlanningPageComponent implements OnInit {
    */
   pickProperty(propertyId: number | string): void {
     this.onPropertyChange(propertyId);
-    if (this.route.snapshot.queryParamMap.has('propertyId')) {
-      this.router.navigate([], {queryParams: {propertyId: this.propertyId}, replaceUrl: true}).catch(() => false);
+    if (this.rolloutId || this.route.snapshot.queryParamMap.has('propertyId')) {
+      this.router.navigate([], {queryParams: this.addressParams(this.propertyId!), replaceUrl: true}).catch(() => false);
     }
+  }
+
+  /** The address of the property shown: with the setup when it was opened from one (`?rolloutId=`). */
+  private addressParams(propertyId: number): Params {
+    return this.rolloutId ? {propertyId, rolloutId: this.rolloutId} : {propertyId};
   }
 
   onPropertyChange(propertyId: number | string): void {
@@ -160,7 +182,10 @@ export class CompliancePlanningPageComponent implements OnInit {
     if (this.propertyId == null) {
       return;
     }
-    this.service.getPlanning(this.propertyId).subscribe({
+    const read = this.rolloutId
+      ? this.service.getPlanning(this.propertyId, this.rolloutId)
+      : this.service.getPlanning(this.propertyId);
+    read.subscribe({
       next: result => {
         if (result?.success) {
           this.planning = {controls: result.model?.controls ?? [], leftOut: result.model?.leftOut ?? []};
@@ -281,7 +306,8 @@ export class CompliancePlanningPageComponent implements OnInit {
     if (propertyId == null) {
       return;
     }
-    this.router.navigate([], {queryParams: {propertyId}, replaceUrl: true})
+    // Back from "Områder" returns to the setup's view when it was opened from one.
+    this.router.navigate([], {queryParams: this.addressParams(propertyId), replaceUrl: true})
       .catch(() => false)
       .then(() => this.router.navigate([COMPLIANCE_MODULE_URL, 'properties', propertyId],
         {queryParams: PROPERTY_CARD_EDIT_PLACES_PARAMS}));

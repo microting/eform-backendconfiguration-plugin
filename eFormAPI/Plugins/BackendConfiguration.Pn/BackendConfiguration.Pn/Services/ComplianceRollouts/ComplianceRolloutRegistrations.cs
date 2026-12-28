@@ -17,6 +17,7 @@ internal static class ComplianceRolloutRegistrations
         services.AddTransient<ControlTaskCreator>();
         services.AddTransient<ControlChangeApplier>();
         services.AddTransient<ControlOrphanAdopter>();
+        services.AddTransient<NotStartedControlDeleter>();
         // The plugin registers it next to the task list; a fixture that does not gets the same.
         services.TryAddTransient<IControlTaskUpdateModelSource>(sp =>
             (IControlTaskUpdateModelSource)sp.GetRequiredService<IBackendConfigurationTaskListService>());

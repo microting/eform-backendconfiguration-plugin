@@ -14,7 +14,12 @@ namespace BackendConfiguration.Pn.Services.CompliancePlanning;
 /// </summary>
 public interface ICompliancePlanningService
 {
-    Task<OperationDataResult<CompliancePlanningModel>> GetAsync(int propertyId, CancellationToken ct = default);
+    /// <summary>
+    /// The property's controls; with <paramref name="rolloutId"/> (a setup opened in Planlægning, E2) only those the
+    /// setup made.
+    /// </summary>
+    Task<OperationDataResult<CompliancePlanningModel>> GetAsync(int propertyId, int? rolloutId = null,
+        CancellationToken ct = default);
 
     /// <summary>
     /// Applies the action to each control in turn, each through today's task-list rail with one id; one control's

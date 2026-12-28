@@ -16089,6 +16089,37 @@
     }
   },
   {
+    "Key": "CompliancePlanningResetIncomplete",
+    "LocalizedValue": {
+      "da": "Opsætningen er ikke slettet: nogle opgaver kunne ikke slettes eller lukkes. Prøv igen.",
+      "de": "Die Einrichtung wurde nicht gelöscht: Einige Aufgaben konnten nicht gelöscht oder geschlossen werden. Versuchen Sie es erneut.",
+      "en-US": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "uk-UA": "Налаштування не видалено: деякі завдання не вдалося видалити або закрити. Спробуйте ще раз.",
+      "pl-PL": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "no-NO": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "sv-SE": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "es-ES": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "fr-FR": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "it-IT": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "nl-NL": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "pt-BR": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "pt-PT": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "fi-FI": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "et-ET": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "lv-LV": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "lt-LT": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "ro-RO": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "hr-HR": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "sl-SL": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "cs-CZ": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "sk-SK": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "hu-HU": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "bg-BG": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "el-GR": "The setup was not deleted: some tasks could not be deleted or closed. Try again.",
+      "is-IS": "The setup was not deleted: some tasks could not be deleted or closed. Try again."
+    }
+  },
+  {
     "Key": "ComplianceRolloutTaskNotCreated",
     "LocalizedValue": {
       "da": "Opgaven kunne ikke oprettes",
