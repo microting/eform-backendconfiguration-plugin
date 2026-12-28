@@ -103,6 +103,25 @@ export interface ComplianceTemplateMoveModel {
   folderId: number | null;
 }
 
+/** "Oversæt N skabeloner" (GET templates/translation-status). */
+export interface ComplianceTemplateTranslationStatusModel {
+  /** Templates with a text that misses a translation in an active language. */
+  templateCount: number;
+  /** False on a host without a translation service: no button. */
+  available: boolean;
+}
+
+/** The outcome of "Oversæt N skabeloner" (POST templates/translate). */
+export interface ComplianceTemplateTranslationResultModel {
+  templates: number;
+  translated: number;
+  /** Texts the translator did not answer; the next run tries them again. */
+  untranslated: number;
+  stopped: boolean;
+  /** Templates that still miss a translation: the button's new N. */
+  remaining: number;
+}
+
 /** One property a template is used on (GET templates/{id}/usage). */
 export interface ComplianceTemplateUsageModel {
   propertyId: number;

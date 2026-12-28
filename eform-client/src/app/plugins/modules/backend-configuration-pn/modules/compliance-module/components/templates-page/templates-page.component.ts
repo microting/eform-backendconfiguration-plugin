@@ -9,10 +9,12 @@ import {MatIcon} from '@angular/material/icon';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
-import {Subject, Subscription, debounceTime, distinctUntilChanged, forkJoin, switchMap} from 'rxjs';
+import {EMPTY, Subject, Subscription, debounceTime, distinctUntilChanged, expand, finalize, forkJoin, switchMap} from 'rxjs';
 import {
   ComplianceFolderModel,
   ComplianceTemplateListItemModel,
+  ComplianceTemplateTranslationResultModel,
+  ComplianceTemplateTranslationStatusModel,
   ControlTemplateType,
 } from '../../models/compliance-templates.models';
 import {
@@ -21,6 +23,7 @@ import {
   complianceErrorMessage,
 } from '../../services/compliance-templates.service';
 import {
+  COMPLIANCE_TEMPLATES_DRAG_TYPE,
   ComplianceFolderRow,
   ComplianceFolderTreeComponent,
   WITHOUT_FOLDER,
@@ -40,6 +43,13 @@ export const TEMPLATE_TYPE_LABELS: Record<ControlTemplateType, string> = {
   [ControlTemplateType.ScheduledControl]: 'Compliance module: Scheduled control',
   [ControlTemplateType.Logbook]: 'Compliance module: Logbook',
   [ControlTemplateType.BoardTask]: 'Compliance module: eBoard task',
+};
+
+/** The icon of each type, on its chip and in the rows (as in Skallen). */
+export const TEMPLATE_TYPE_ICONS: Record<ControlTemplateType, string> = {
+  [ControlTemplateType.ScheduledControl]: 'event_repeat',
+  [ControlTemplateType.Logbook]: 'edit_note',
+  [ControlTemplateType.BoardTask]: 'view_kanban',
 };
 
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -64,7 +74,9 @@ export function usageChip(row: ComplianceTemplateListItemModel): {key: string; p
  * and Slet (not for a locked Microting template). "+ Ny tjekliste" creates a scheduled control in the selected
  * tenant folder and opens it in the editor. The list is filtered by the server (folder and the folders below it, or
  * "Uden mappe", type, name and points); "Alle skabeloner" and "Uden mappe" count the unfiltered list. Ticked rows
- * are moved together with "Flyt til mappe …"; "Bruges på N ejendomme" opens the properties behind the count.
+ * are moved together with "Flyt til mappe …" or by dragging them onto a folder; a tenant folder is dragged into
+ * another. "Bruges på N ejendomme" opens the properties behind the count. "Oversæt N skabeloner" translates every
+ * template that misses a translation in an active language.
  */
 @Component({
   selector: 'app-compliance-templates-page',
@@ -87,6 +99,7 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
       .map(type => ({type, label: TEMPLATE_TYPE_LABELS[type]})),
   ];
   readonly typeLabels = TEMPLATE_TYPE_LABELS;
+  readonly typeIcons = TEMPLATE_TYPE_ICONS;
   readonly usageChip = usageChip;
   readonly folderIndent = folderIndent;
 
@@ -108,6 +121,10 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   /** The row whose "Slet" waits for confirmation. */
   deleting: ComplianceTemplateListItemModel | null = null;
   error: string | null = null;
+  /** "Oversæt N skabeloner": N and whether the host can translate. */
+  translationStatus: ComplianceTemplateTranslationStatusModel | null = null;
+  translating = false;
+  translationResult: ComplianceTemplateTranslationResultModel | null = null;
 
   private searchChanges = new Subject<string>();
   private reloads = new Subject<void>();
@@ -144,6 +161,7 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
 
   /** The tree, the total and the list, after the page opens or a template or folder was added or removed. */
   refreshAll(): void {
+    this.refreshTranslationStatus();
     forkJoin([this.service.getFolders(), this.service.getTemplates({})]).subscribe(([folders, all]) => {
       if (folders?.success) {
         this.folders = folders.model ?? [];
@@ -156,6 +174,58 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
       }
     });
     this.reloads.next();
+  }
+
+  get showTranslateAll(): boolean {
+    return !!this.translationStatus?.available && this.translationStatus.templateCount > 0;
+  }
+
+  private refreshTranslationStatus(): void {
+    this.service.getTranslationStatus().subscribe({
+      next: result => this.translationStatus = result?.success ? result.model : null,
+      // The button is extra: without an answer it is simply not offered.
+      error: () => this.translationStatus = null,
+    });
+  }
+
+  /**
+   * "Oversæt N skabeloner": the server fills the missing rows of one batch of templates per call, in every active
+   * language; the page calls again while the count drops, so the button counts down as it goes.
+   */
+  translateAll(): void {
+    this.error = null;
+    this.translationResult = null;
+    this.translating = true;
+    // Again only while the count really drops, so a template the server can not fill never loops.
+    let before = this.translationStatus?.templateCount ?? Number.MAX_SAFE_INTEGER;
+    this.service.translateAll().pipe(
+      expand(result => {
+        const again = !!result?.success && !result.model.stopped && result.model.remaining > 0
+          && result.model.remaining < before;
+        before = result?.model?.remaining ?? 0;
+        return again ? this.service.translateAll() : EMPTY;
+      }),
+      finalize(() => this.translating = false),
+    ).subscribe({
+      next: result => {
+        if (!result?.success) {
+          this.showError(result);
+          return;
+        }
+        const sum = this.translationResult;
+        // Counts add up over the calls; stopped and remaining are the last call's.
+        this.translationResult = sum ? {
+          ...result.model,
+          templates: sum.templates + result.model.templates,
+          translated: sum.translated + result.model.translated,
+          untranslated: sum.untranslated + result.model.untranslated,
+        } : result.model;
+        if (this.translationStatus) {
+          this.translationStatus = {...this.translationStatus, templateCount: result.model.remaining};
+        }
+      },
+      error: e => this.showError(e),
+    });
   }
 
   onTypeChip(type: ControlTemplateType | null): void {
@@ -202,7 +272,11 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
 
   /** "Flyt til mappe …": the ticked templates into the folder, or out of every folder for null. */
   moveSelected(folderId: number | null): void {
-    const templateIds = [...this.selected];
+    this.moveTemplates([...this.selected], folderId);
+  }
+
+  /** The templates into the folder, or out of every folder for null (the picker and a drop on the tree). */
+  moveTemplates(templateIds: number[], folderId: number | null): void {
     if (!templateIds.length) {
       return;
     }
@@ -216,6 +290,34 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
           this.showError(result);
         }
       },
+      error: e => this.showError(e),
+    });
+  }
+
+  /** A dragged row carries itself, or every ticked row when it is ticked itself. */
+  onTemplateDragStart(event: DragEvent, row: ComplianceTemplateListItemModel): void {
+    if (row.isLocked || !event.dataTransfer) {
+      return;
+    }
+    const ids = this.selected.has(row.id) ? [...this.selected] : [row.id];
+    event.dataTransfer.setData(COMPLIANCE_TEMPLATES_DRAG_TYPE, ids.join(','));
+    event.dataTransfer.effectAllowed = 'move';
+  }
+
+  /** A folder dropped into another folder (or onto "Alle skabeloner"): placed last among its new siblings. */
+  onMoveFolder(event: {id: number; parentId: number | null}): void {
+    const rows = flattenFolders(this.folders);
+    const folder = rows.find(r => r.folder.id === event.id)?.folder;
+    if (!folder) {
+      return;
+    }
+    const siblings = event.parentId == null
+      ? this.folders
+      : rows.find(r => r.folder.id === event.parentId)?.folder.children ?? [];
+    const sortOrder = Math.max(0, ...siblings.map(f => f.sortOrder)) + 1;
+    this.error = null;
+    this.service.updateFolder(folder.id, {name: folder.name, parentId: event.parentId, sortOrder}).subscribe({
+      next: result => result?.success ? this.refreshAll() : this.showError(result),
       error: e => this.showError(e),
     });
   }

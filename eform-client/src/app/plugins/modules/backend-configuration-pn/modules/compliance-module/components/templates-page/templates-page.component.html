@@ -4,7 +4,18 @@
       <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
       <span id="complianceTemplatesTitle">{{ 'Compliance module: Templates' | translate }}</span>
     </h2>
-    <button type="button" class="btn-primary ml-auto" id="complianceNewTemplateBtn" (click)="startCreate()">
+    <!-- "Oversæt N skabeloner": only while a template misses a translation and the host can translate. -->
+    @if (showTranslateAll && translationStatus; as status) {
+      <button type="button" class="btn-secondary btn-secondary--icon-left ml-auto" id="complianceTranslateAllBtn"
+              [disabled]="translating" (click)="translateAll()">
+        <mat-icon aria-hidden="true">translate</mat-icon>
+        <span>{{ (status.templateCount === 1
+          ? 'Compliance module: Translate 1 template'
+          : 'Compliance module: Translate {{count}} templates') | translate: {count: status.templateCount} }}</span>
+      </button>
+    }
+    <button type="button" class="btn-primary" id="complianceNewTemplateBtn" [class.ml-auto]="!showTranslateAll"
+            (click)="startCreate()">
       {{ 'Compliance module: + New checklist' | translate }}
     </button>
   </div>
@@ -27,25 +38,48 @@
     </div>
   }
 
-  <div class="d-flex flex-wrap align-items-end gap-12">
+  <!-- As in Skallen: search first, the type chips with their icons, then how many checklists are shown. -->
+  <div class="d-flex flex-wrap align-items-center gap-12">
+    <div class="field">
+      <!-- Wide enough for the whole placeholder, as in Skallen. -->
+      <input type="search" id="complianceTemplateSearch" style="width: 260px; max-width: 100%" [attr.aria-label]="'Search' | translate"
+             [placeholder]="'Compliance module: Search checklist or point' | translate"
+             [ngModel]="search" (ngModelChange)="onSearchChange($event)">
+    </div>
     <div class="chip-row" role="group" id="complianceTypeChips" [attr.aria-label]="'Type' | translate">
       @for (chip of typeChips; track chip.type) {
         <button type="button" class="chip" [class.chip-selected]="selectedType === chip.type"
                 [id]="'complianceTypeChip-' + (chip.type ?? 'all')"
                 [attr.aria-pressed]="selectedType === chip.type" (click)="onTypeChip(chip.type)">
+          @if (chip.type != null) {
+            <mat-icon inline aria-hidden="true">{{ typeIcons[chip.type] }}</mat-icon>
+          }
           {{ chip.label | translate }}
         </button>
       }
     </div>
-    <div class="field ml-auto">
-      <label for="complianceTemplateSearch">{{ 'Search' | translate }}</label>
-      <input type="search" id="complianceTemplateSearch" [ngModel]="search" (ngModelChange)="onSearchChange($event)">
-    </div>
+    <span class="helper-text" id="complianceTemplateCount">
+      {{ (templates.length === 1 ? 'Compliance module: 1 checklist' : 'Compliance module: {{count}} checklists')
+        | translate: {count: templates.length} }}
+    </span>
   </div>
 </mat-card>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceTemplatesError">{{ error | translate }}</div>
+}
+@if (translationResult; as result) {
+  <div class="alert mb-3" role="status" id="complianceTranslateResult"
+       [class.alert--success]="!result.untranslated && !result.stopped"
+       [class.alert--warning]="result.untranslated > 0 || result.stopped">
+    {{ (result.templates === 1 ? 'Compliance module: 1 template translated.' : 'Compliance module: {{count}} templates translated.')
+      | translate: {count: result.templates} }}
+    @if (result.stopped) {
+      {{ 'Compliance module: The translator stopped answering; untranslated texts keep the Danish text.' | translate }}
+    } @else if (result.untranslated > 0) {
+      {{ 'Compliance module: {{count}} texts could not be translated and keep the Danish text; edit them in the template.' | translate: {count: result.untranslated} }}
+    }
+  </div>
 }
 
 <div class="adhoc-workspace" id="complianceTemplatesWorkspace">
@@ -57,6 +91,8 @@
     (selectedFolderIdChange)="onFolderSelected($event)"
     (createFolder)="onCreateFolder($event)"
     (deleteFolder)="onDeleteFolder($event)"
+    (moveFolder)="onMoveFolder($event)"
+    (dropTemplates)="moveTemplates($event.templateIds, $event.folderId)"
   ></app-compliance-folder-tree>
 
   <div class="adhoc-center">
@@ -107,7 +143,9 @@
         </thead>
         <tbody>
           @for (row of templates; track row.id; let i = $index) {
-            <tr [attr.data-template-id]="row.id">
+            <!-- A tenant checklist is dragged onto a folder of the tree (with the other ticked rows). -->
+            <tr [attr.data-template-id]="row.id" [attr.draggable]="row.isLocked ? null : 'true'"
+                (dragstart)="onTemplateDragStart($event, row)">
               <td>
                 <span class="d-flex align-items-center gap-4">
                   <!-- The tick sits in the type cell, first in the row as in Skallen; a locked template is never moved. -->
@@ -115,7 +153,10 @@
                                 [disabled]="row.isLocked"
                                 [aria-label]="'Compliance module: Select the template' | translate"
                                 (change)="toggleRow(row, $event.checked)"></mat-checkbox>
-                  {{ typeLabels[row.type] | translate }}
+                  <span class="tag" [id]="'complianceTemplateType-' + i">
+                    <mat-icon inline aria-hidden="true">{{ typeIcons[row.type] }}</mat-icon>
+                    {{ typeLabels[row.type] | translate }}
+                  </span>
                 </span>
               </td>
               <td>

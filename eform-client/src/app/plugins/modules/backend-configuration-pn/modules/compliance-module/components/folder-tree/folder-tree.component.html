@@ -1,14 +1,27 @@
-<nav class="archive-rail" id="complianceFolderTree" [attr.aria-label]="'Folders' | translate">
-  <div class="archive-rail__head">
-    <span>{{ 'Folders' | translate }}</span>
+<div class="d-flex flex-column gap-12">
+<!-- As in Skallen: fold every folder, and the drag hint, above the tree. -->
+<div class="d-flex flex-column gap-4" id="complianceFolderTreeTools">
+  <div class="d-flex flex-wrap gap-12">
+    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderExpandAll" (click)="expandAll()">
+      <mat-icon aria-hidden="true">unfold_more</mat-icon><span>{{ 'Expand all' | translate }}</span>
+    </button>
+    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderCollapseAll" (click)="collapseAll()">
+      <mat-icon aria-hidden="true">unfold_less</mat-icon><span>{{ 'Collapse all' | translate }}</span>
+    </button>
   </div>
+  <span class="helper-text" id="complianceFolderDragHint">{{ 'Compliance module: Drag a folder or checklist to move it.' | translate }}</span>
+</div>
 
+<nav class="archive-rail" id="complianceFolderTree" [attr.aria-label]="'Folders' | translate">
+  <!-- A folder dropped here goes to the top level. -->
   <div class="archive-folder-row adhoc-folder-row" id="complianceFolderAll"
-       [class.archive-folder-row--selected]="selectedFolderId === null">
+       [class.archive-folder-row--selected]="selectedFolderId === null"
+       [class.archive-folder-row--drop]="dropTarget === 'all'"
+       (dragover)="onDragOver($event, 'all')" (dragleave)="onDragLeave('all')" (drop)="onDrop($event, 'all')">
     <span class="archive-folder-row__toggle"></span>
     <button type="button" class="archive-folder-row__main"
             [attr.aria-current]="selectedFolderId === null ? 'true' : null" (click)="select(null)">
-      <mat-icon class="archive-folder-row__icon">inventory_2</mat-icon>
+      <mat-icon class="archive-folder-row__icon">library_books</mat-icon>
       <span class="archive-folder-row__name">{{ 'Compliance module: All templates' | translate }}</span>
       <span class="archive-folder-row__count">{{ allCount }}</span>
     </button>
@@ -16,11 +29,14 @@
 
   <div class="archive-folder-row adhoc-folder-row" id="complianceFolderNone"
        [class.archive-folder-row--selected]="selectedFolderId === withoutFolder"
-       [class.archive-folder-row--empty]="withoutFolderCount === 0">
+       [class.archive-folder-row--empty]="withoutFolderCount === 0"
+       [class.archive-folder-row--drop]="dropTarget === 'none'"
+       (dragover)="onDragOver($event, 'none')" (dragleave)="onDragLeave('none')" (drop)="onDrop($event, 'none')">
+    <!-- Checklists dropped here leave their folder. -->
     <span class="archive-folder-row__toggle"></span>
     <button type="button" class="archive-folder-row__main"
             [attr.aria-current]="selectedFolderId === withoutFolder ? 'true' : null" (click)="select(withoutFolder)">
-      <mat-icon class="archive-folder-row__icon">folder_off</mat-icon>
+      <mat-icon class="archive-folder-row__icon">folder_open</mat-icon>
       <span class="archive-folder-row__name">{{ 'No folder' | translate }}</span>
       <span class="archive-folder-row__count">{{ withoutFolderCount }}</span>
     </button>
@@ -31,7 +47,12 @@
          [style.--adhoc-folder-depth]="row.depth"
          [class.archive-folder-row--selected]="selectedFolderId === row.folder.id"
          [class.archive-folder-row--empty]="row.folder.templateCount === 0"
-         [attr.data-folder-id]="row.folder.id">
+         [class.archive-folder-row--drop]="dropTarget === row.folder.id"
+         [attr.data-folder-id]="row.folder.id"
+         [attr.draggable]="row.folder.isLocked ? null : 'true'"
+         (dragstart)="onFolderDragStart($event, row.folder)" (dragend)="onDragEnd()"
+         (dragover)="onDragOver($event, row.folder.id)" (dragleave)="onDragLeave(row.folder.id)"
+         (drop)="onDrop($event, row.folder.id)">
       @if (hasChildren(row.folder)) {
         <button type="button" class="archive-folder-row__toggle" [id]="'complianceFolderToggle-' + row.folder.id"
                 [attr.aria-expanded]="!isCollapsed(row.folder)"
@@ -44,11 +65,14 @@
       }
       <button type="button" class="archive-folder-row__main" [id]="'complianceFolder-' + row.folder.id"
               [attr.aria-current]="selectedFolderId === row.folder.id ? 'true' : null" (click)="select(row.folder.id)">
-        <mat-icon class="archive-folder-row__icon">{{ selectedFolderId === row.folder.id ? 'folder_open' : 'folder' }}</mat-icon>
-        <span class="archive-folder-row__name">{{ row.folder.name }}</span>
+        <!-- A locked Microting folder shows its lock in place of the folder icon, as in Skallen. -->
         @if (row.folder.isLocked) {
-          <mat-icon class="archive-lock" [attr.aria-label]="'Compliance module: Microting folder' | translate">lock</mat-icon>
+          <mat-icon class="archive-folder-row__icon archive-lock"
+                    [attr.aria-label]="'Compliance module: Microting folder' | translate">lock</mat-icon>
+        } @else {
+          <mat-icon class="archive-folder-row__icon">{{ selectedFolderId === row.folder.id ? 'folder_open' : 'folder' }}</mat-icon>
         }
+        <span class="archive-folder-row__name">{{ row.folder.name }}</span>
         <span class="archive-folder-row__count">{{ row.folder.templateCount }}</span>
       </button>
       @if (canDelete(row.folder)) {
@@ -96,3 +120,4 @@
     </div>
   }
 </nav>
+</div>

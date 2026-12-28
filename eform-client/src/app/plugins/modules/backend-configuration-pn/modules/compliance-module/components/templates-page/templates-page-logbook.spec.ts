@@ -26,6 +26,7 @@ describe('ComplianceTemplatesPageComponent with logbooks', () => {
 
   function setUp(logbooks: boolean): void {
     service = {
+      getTranslationStatus: vi.fn(() => of({success: true, message: '', model: {templateCount: 0, available: true}})),
       getFolders: vi.fn(() => of({success: true, message: '', model: []})),
       getTemplates: vi.fn(() => of({success: true, message: '', model: structuredClone(ROWS)})),
       createTemplate: vi.fn(() => of({success: true, message: '', model: 30})),
