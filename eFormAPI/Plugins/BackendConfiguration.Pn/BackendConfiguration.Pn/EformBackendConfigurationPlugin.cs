@@ -342,6 +342,8 @@ public class EformBackendConfigurationPlugin : IEformPlugin
         services.AddTransient<Services.ComplianceLocations.IComplianceLocationService, Services.ComplianceLocations.ComplianceLocationService>();
         // Shared areas in every module (p6s1): "Områder" and Halebid's guard on the areas it points at.
         Services.SharedAreas.SharedAreasRegistrations.Add(services);
+        // Egenkontrol › Program › Miljøtilsyn (E3): the property list, step 1 and the tanks, on the shared areas.
+        Services.ComplianceMiljoetilsyn.MiljoetilsynRegistrations.Add(services);
         // Area types (Compliance part 6): the customer's list of types, with default modules, colour and "Afslut".
         Services.SharedAreas.AreaTypesRegistrations.Add(services);
         // Opsætning's "Godkend og overfør" (N3): writes through the shared areas and the area types above.

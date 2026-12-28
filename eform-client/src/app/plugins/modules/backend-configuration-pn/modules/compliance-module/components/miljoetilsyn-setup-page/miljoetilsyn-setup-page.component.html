@@ -1,0 +1,161 @@
+<div id="complianceMiljoetilsynSetupPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <h1 class="d-flex align-items-center gap-12" style="margin: 0">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">eco</mat-icon>
+    <span id="complianceMiljoetilsynSetupTitle">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}@if (loaded) { · {{ subtitle }}}</span>
+  </h1>
+  <div class="d-flex flex-wrap gap-4" id="complianceMiljoetilsynSteps">
+    <button type="button" class="btn-primary btn-small" aria-current="step" id="complianceMiljoetilsynStep1">
+      {{ 'Compliance miljoetilsyn: 1 Control plan, environmental technology and slurry tanks' | translate }}
+    </button>
+    <!-- Steps 2 and 3 come with E4. -->
+    <button type="button" class="btn-neutral btn-small" disabled id="complianceMiljoetilsynStep2">
+      {{ 'Compliance miljoetilsyn: 2 Stall sections' | translate }}
+    </button>
+    <button type="button" class="btn-neutral btn-small" disabled id="complianceMiljoetilsynStep3">
+      {{ 'Compliance miljoetilsyn: 3 Checklists' | translate }}
+    </button>
+  </div>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceMiljoetilsynSetupError">{{ error | translate }}</div>
+}
+
+@if (loaded) {
+  @for (property of properties; track property.propertyId) {
+    <section class="mb-3 complianceMiljoetilsynProperty" [attr.data-property-id]="property.propertyId">
+      @if (properties.length > 1) {
+        <h2>{{ property.name }}</h2>
+      }
+      <div class="d-flex flex-wrap align-items-start gap-12">
+        @for (group of groups; track group.name) {
+          <div class="card d-flex flex-column gap-12 complianceMiljoetilsynGroup" style="min-width: 260px; flex: 1 1 260px">
+            <h3 class="card-title">{{ group.name }}</h3>
+            @for (element of group.elements; track element.setTemplateId) {
+              <label class="d-flex align-items-center gap-4">
+                <input type="checkbox" class="complianceMiljoetilsynElement"
+                       [id]="'complianceMiljoetilsynElement-' + property.propertyId + '-' + element.setTemplateId"
+                       [checked]="property.on.has(element.setTemplateId)"
+                       (change)="toggle(property, element.setTemplateId, $any($event.target).checked)">
+                <span>{{ element.name }}</span>
+              </label>
+            }
+          </div>
+        } @empty {
+          <div class="card helper-text" style="min-width: 260px; flex: 1 1 260px" id="complianceMiljoetilsynNoElements">
+            {{ 'Compliance miljoetilsyn: Miljøtilsyn has no elements yet' | translate }}
+          </div>
+        }
+
+        <div class="card d-flex flex-column gap-12 complianceMiljoetilsynTanks" style="min-width: 420px; flex: 1.4 1 420px">
+          <h3 class="card-title">{{ 'Compliance miljoetilsyn: Slurry tanks' | translate }}</h3>
+          <table class="table m-0" [id]="'complianceMiljoetilsynTankTable-' + property.propertyId">
+            <thead>
+              <tr>
+                <th>{{ 'Compliance miljoetilsyn: Name' | translate }}</th>
+                <th>{{ 'Compliance miljoetilsyn: Type' | translate }}</th>
+                <th>{{ 'Compliance miljoetilsyn: Alarm' | translate }}</th>
+                <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (tank of property.tanks; track tank.id) {
+                @if (!tank.closedAt) {
+                  <tr class="complianceMiljoetilsynTank" [attr.data-tank-id]="tank.id">
+                    <td>
+                      <div class="field">
+                        <input type="text" class="complianceMiljoetilsynTankName" maxlength="250"
+                               [attr.aria-label]="'Compliance miljoetilsyn: Name' | translate" [(ngModel)]="tank.name">
+                      </div>
+                    </td>
+                    <td>
+                      <span class="d-flex flex-wrap gap-4" [matTooltip]="tank.hasHadControl ? ('Compliance miljoetilsyn: The tank has had a control' | translate) : ''">
+                        <label class="d-flex align-items-center gap-4">
+                          <input type="radio" [name]="'tankType-' + tank.id" [checked]="tank.isOpen" [disabled]="tank.hasHadControl"
+                                 class="complianceMiljoetilsynTankOpen" (change)="tank.isOpen = true">
+                          {{ 'Compliance miljoetilsyn: Open' | translate }}
+                        </label>
+                        <label class="d-flex align-items-center gap-4">
+                          <input type="radio" [name]="'tankType-' + tank.id" [checked]="!tank.isOpen" [disabled]="tank.hasHadControl"
+                                 class="complianceMiljoetilsynTankClosed" (change)="tank.isOpen = false">
+                          {{ 'Compliance miljoetilsyn: Closed' | translate }}
+                        </label>
+                      </span>
+                    </td>
+                    <td>
+                      <input type="checkbox" class="complianceMiljoetilsynTankAlarm" [disabled]="tank.hasHadControl"
+                             [attr.aria-label]="'Compliance miljoetilsyn: Alarm' | translate"
+                             [checked]="tank.hasAlarm" (change)="tank.hasAlarm = $any($event.target).checked">
+                    </td>
+                    <td class="actions-cell">
+                      <button type="button" class="btn-cancel complianceMiljoetilsynTankCloseBtn" [disabled]="busyTank"
+                              (click)="closeTank(tank)">
+                        {{ 'Compliance miljoetilsyn: Close tank' | translate }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              }
+              @for (tank of property.tanks; track tank.id) {
+                @if (tank.closedAt) {
+                  <tr class="complianceMiljoetilsynClosedTank helper-text" [attr.data-tank-id]="tank.id">
+                    <td><s>{{ tank.name }}</s></td>
+                    <td colspan="2">
+                      {{ 'Compliance miljoetilsyn: Closed {{date}}' | translate: {date: closedOn(tank)} }}@if (tank.closedReason) { · {{ tank.closedReason }}}
+                    </td>
+                    <td class="actions-cell">
+                      <button type="button" class="btn-cancel complianceMiljoetilsynTankReopenBtn" [disabled]="busyTank"
+                              (click)="reopenTank(tank)">
+                        {{ 'Compliance miljoetilsyn: Reopen' | translate }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              }
+              @for (old of property.oldTanks; track $index) {
+                <tr class="complianceMiljoetilsynOldTank helper-text">
+                  <td>{{ old.name }}</td>
+                  <td>
+                    @if (old.isOpen === true) {
+                      {{ 'Compliance miljoetilsyn: Open' | translate }}
+                    } @else if (old.isOpen === false) {
+                      {{ 'Compliance miljoetilsyn: Closed' | translate }}
+                    } @else { – }
+                  </td>
+                  <td>
+                    @if (old.hasAlarm === true) {
+                      <mat-icon fontSet="material-symbols-outlined" [attr.aria-label]="'Compliance miljoetilsyn: Alarm' | translate">check</mat-icon>
+                    } @else { – }
+                  </td>
+                  <td class="complianceMiljoetilsynOldTankNote">{{ 'Compliance miljoetilsyn: Running in the old setup' | translate }}</td>
+                </tr>
+              }
+              @if (!property.tanks.length && !property.oldTanks.length) {
+                <tr>
+                  <td colspan="4" class="helper-text complianceMiljoetilsynNoTanks">
+                    {{ 'Compliance miljoetilsyn: No slurry tanks yet' | translate }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <a href="" class="complianceMiljoetilsynAddTank" [id]="'complianceMiljoetilsynAddTank-' + property.propertyId"
+             (click)="$event.preventDefault(); busyTank || addTank(property)">
+            + {{ 'Compliance miljoetilsyn: Add tank' | translate }}
+          </a>
+        </div>
+      </div>
+    </section>
+  }
+
+  <div class="d-flex justify-content-end gap-12">
+    <button type="button" class="btn-cancel" id="complianceMiljoetilsynSetupCancel" (click)="cancel()">
+      {{ 'Compliance miljoetilsyn: Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-primary" id="complianceMiljoetilsynSetupSave" [disabled]="saving || busyTank" (click)="save()">
+      {{ 'Compliance miljoetilsyn: Save step 1' | translate }}
+    </button>
+  </div>
+}
+</div>

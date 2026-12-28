@@ -339,6 +339,25 @@ export const routes: Routes = [
           ),
       },
       {
+        // "Egenkontrol › Program › Miljøtilsyn" (E3): the property list, a sibling of compliance-module/workers for the
+        // reason given there. Under program/, so the menu keeps Egenkontrol marked.
+        path: 'compliance-module/program/miljoetilsyn',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/miljoetilsyn-page/miljoetilsyn-page.component').then(
+            (m) => m.ComplianceMiljoetilsynPageComponent
+          ),
+      },
+      {
+        // Miljøtilsyn step 1 (E3) for `?propertyIds=1,2`: a sibling for the same reason.
+        path: 'compliance-module/program/miljoetilsyn/setup',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/miljoetilsyn-setup-page/miljoetilsyn-setup-page.component').then(
+            (m) => m.ComplianceMiljoetilsynSetupPageComponent
+          ),
+      },
+      {
         // Compliance module (new): admin only, and only while the module is on for this tenant. Off, the guard
         // sends the user to the start page; the API answers 404 too (ComplianceModuleFilter) and the menu entry is
         // listed only while it is on.

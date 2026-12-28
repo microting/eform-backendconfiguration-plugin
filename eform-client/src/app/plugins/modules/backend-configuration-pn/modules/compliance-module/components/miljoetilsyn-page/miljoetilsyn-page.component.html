@@ -1,0 +1,109 @@
+<div id="complianceMiljoetilsynPage">
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <a href="" id="complianceMiljoetilsynBack" (click)="backToProgram($event)">← {{ 'Compliance module: Program' | translate }}</a>
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <h1 class="d-flex align-items-center gap-12" style="margin: 0">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">eco</mat-icon>
+      <span id="complianceMiljoetilsynTitle">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}</span>
+    </h1>
+    <button type="button" class="btn-primary ml-auto" id="complianceMiljoetilsynSetUpSelected"
+            [disabled]="!selected.size" (click)="setUpSelected()">
+      {{ 'Compliance miljoetilsyn: Set up selected' | translate }}
+    </button>
+  </div>
+  <p class="body-text mb-0" id="complianceMiljoetilsynLead" [innerHTML]="'Compliance miljoetilsyn: List lead' | translate"></p>
+
+  <div class="d-flex flex-wrap align-items-end gap-12" id="complianceMiljoetilsynFilters">
+    <div class="field">
+      <input type="search" id="complianceMiljoetilsynSearch" style="width: 250px"
+             [attr.aria-label]="'Search' | translate"
+             [placeholder]="'Compliance properties: Search address, CHR or CVR' | translate"
+             [(ngModel)]="search">
+    </div>
+    <div class="field">
+      <select id="complianceMiljoetilsynZip" [(ngModel)]="zip"
+              [attr.aria-label]="'Compliance properties: Postcode' | translate">
+        <option [ngValue]="null">{{ 'Compliance properties: All postcodes ({{count}})' | translate: {count: rows.length} }}</option>
+        @for (code of zipCodes; track code.zip) {
+          <option [ngValue]="code.zip">{{ zipLabel(code) }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <select id="complianceMiljoetilsynStatus" [(ngModel)]="status"
+              [attr.aria-label]="'Compliance miljoetilsyn: Status' | translate">
+        <option ngValue="all">{{ 'Compliance miljoetilsyn: All' | translate }}</option>
+        <option ngValue="notSetUp">{{ 'Compliance miljoetilsyn: Not set up' | translate }}</option>
+        <option ngValue="setUp">{{ 'Compliance miljoetilsyn: Set up' | translate }}</option>
+      </select>
+    </div>
+  </div>
+</mat-card>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceMiljoetilsynError">{{ error | translate }}</div>
+}
+@if (loaded && !setPublished) {
+  <div class="alert alert--warning mb-3" role="status" id="complianceMiljoetilsynNotPublished">
+    {{ 'Compliance miljoetilsyn: Miljøtilsyn is not published yet' | translate }}
+  </div>
+}
+
+<div class="table-scroll">
+  <table class="table" id="complianceMiljoetilsynTable">
+    <thead>
+      <tr>
+        <th style="width: 40px">
+          <input type="checkbox" id="complianceMiljoetilsynSelectAll"
+                 [attr.aria-label]="'Compliance miljoetilsyn: Select all shown' | translate"
+                 [checked]="allShownSelected" [indeterminate]="someShownSelected" [disabled]="!setPublished"
+                 (change)="toggleAllShown($any($event.target).checked)">
+        </th>
+        <th>{{ 'Compliance properties: Property' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: Control plan' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: Environmental technology' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: Slurry tanks' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: Stall sections' | translate }}</th>
+        <th>{{ 'Compliance miljoetilsyn: Status' | translate }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of shown; track row.id) {
+        <tr [attr.data-property-id]="row.id">
+          <td>
+            <input type="checkbox" class="complianceMiljoetilsynSelect" [id]="'complianceMiljoetilsynSelect-' + row.id"
+                   [attr.aria-label]="'Compliance miljoetilsyn: Select {{name}}' | translate: {name: row.name}"
+                   [checked]="selected.has(row.id)" [disabled]="!setPublished"
+                   (change)="toggle(row, $any($event.target).checked)">
+          </td>
+          <td>
+            <b class="complianceMiljoetilsynName">{{ row.name }}</b>
+            <div class="helper-text complianceMiljoetilsynAddress">{{ addressUnder(row) || '–' }}</div>
+          </td>
+          <td class="complianceMiljoetilsynControlPlan">{{ row.controlPlanCount || '–' }}</td>
+          <td class="complianceMiljoetilsynTechnology">{{ row.technologyCount || '–' }}</td>
+          <td class="complianceMiljoetilsynTanks">{{ row.tankCount || '–' }}</td>
+          <td class="complianceMiljoetilsynSections">{{ row.stallSectionCount || '–' }}</td>
+          <td>
+            <span class="badge complianceMiljoetilsynStatus" [class.badge-success]="row.isSetUp" [class.badge-neutral]="!row.isSetUp">
+              {{ (row.isSetUp ? 'Compliance miljoetilsyn: Set up' : 'Compliance miljoetilsyn: Not set up') | translate }}
+            </span>
+          </td>
+        </tr>
+      } @empty {
+        @if (loaded) {
+          <tr>
+            <td colspan="7" class="helper-text" id="complianceMiljoetilsynEmpty">
+              @if (rows.length) {
+                {{ 'Compliance properties: No properties match.' | translate }}
+              } @else {
+                {{ 'Compliance miljoetilsyn: There are no properties yet. Create them under Ejendomme.' | translate }}
+              }
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>
+</div>
