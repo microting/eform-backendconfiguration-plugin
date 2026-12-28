@@ -64,11 +64,11 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
 
     expect(service.getSharedCalendars).toHaveBeenCalledTimes(1);
     expect(text(el().querySelector('#complianceSharedCalendarsLead'))).toBe(
-      'Hver ejendom har én fælles kalender over frister for de kontroller, der kører. Vælg, hvilke kontrolsæt den ' +
-      'viser. Kalenderen kan deles med et link og ses uden login. Den viser kun kontroller, frister og om de er ' +
+      'Hver ejendom har én fælles kalender over frister for de opgaver, der kører. Vælg, hvilke kontrolsamlinger den ' +
+      'viser. Kalenderen kan deles med et link og ses uden login. Den viser kun opgaver, frister og om de er ' +
       'udført, ingen navne.');
     const heads = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable thead th')).map(text);
-    expect(heads.slice(0, 3)).toEqual(['Ejendom', 'Kontrolsæt med kontroller, der kører', 'Vises i den fælles kalender']);
+    expect(heads.slice(0, 3)).toEqual(['Ejendom', 'Kontrolsamlinger med opgaver, der kører', 'Vises i den fælles kalender']);
     expect(el().querySelector('#complianceModuleTab-calendar')!.classList.contains('tab--active')).toBe(true);
 
     const rows = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable tbody tr')) as HTMLElement[];

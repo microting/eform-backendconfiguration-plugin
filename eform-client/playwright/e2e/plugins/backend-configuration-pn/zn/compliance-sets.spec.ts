@@ -59,6 +59,7 @@ import {
   openCalendarOn,
   openEditorWithDraft,
   openPlanning,
+  openControlEditor,
   openProgram,
   openTaskListOn,
   ownPointsLabel,
@@ -280,10 +281,10 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await waitForSidebar(page);
   });
 
-  test('"Miljøtilsyn" is locked; copy it to an own set and add a template with "Hver udendørs"', async ({ page }) => {
+  test('"Miljøtilsyn" is locked; copy it to an own control, add a template in Redigér, "Hver udendørs" shown read only', async ({ page }) => {
     seeded();
-    // Login, Program (two calls), a refused save, the copy with the three reads after it, and one list save with
-    // its two reads (API_TIMEOUT each): 6 minutes.
+    // Login, Program (one call), a refused save, the copy with its list read, Redigér (three reads), the save with
+    // its list read, one API save and Redigér again (three reads) (API_TIMEOUT each): 6 minutes.
     test.setTimeout(BUDGET.LOCKED_AND_COPY);
     const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
     const vandsystem = (await templatesNamed(page.request, token, VANDSYSTEM.name)).filter(t => t.isLocked);
@@ -291,68 +292,76 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
 
     const sets = await openProgram(page);
     const locked = sets.filter(s => s.name === MILJOETILSYN);
-    expect(locked.map(s => ({ isLocked: s.isLocked, templateCount: s.templateCount })),
-      'one "Miljøtilsyn", locked, with Vandsystem').toEqual([{ isLocked: true, templateCount: 1 }]);
+    expect(locked.map(s => ({ isLocked: s.isLocked, templateCount: s.templateCount, kind: s.kind })),
+      'one "Miljøtilsyn", locked, with Vandsystem').toEqual([{ isLocked: true, templateCount: 1, kind: 'miljoetilsyn' }]);
     const lockedId = locked[0].id;
-    await selectSet(page, sets, lockedId);
+    expect(sets[0].id, 'Miljøtilsyn is the first row').toBe(lockedId);
+    const lockedRow = await selectSet(page, sets, lockedId);
 
-    // Read-only: the lock, the rows without edit controls, no add bar and no Slet.
-    await expect(page.locator(`#complianceSet-${lockedId} mat-icon.archive-lock[aria-label="${TEXT.lockedSet}"]`),
+    // Locked: the lock, Start, Nulstil kørsel (disabled until E2) and Kopiér til egen, but no Redigér and no Slet.
+    await expect(lockedRow.locator(`mat-icon.archive-lock[aria-label="${TEXT.lockedSet}"]`),
       'the list marks the set locked').toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceSetLocked')).toHaveAttribute('aria-label', TEXT.lockedSet,
-      { timeout: UI_TIMEOUT });
-    const lockedRow = page.locator('#complianceSetTable #complianceSetRow-0');
-    await expect(lockedRow).toHaveAttribute('data-template-id', String(vandsystem[0].id), { timeout: UI_TIMEOUT });
-    await expect(lockedRow.locator('td').nth(0)).toHaveText(exactText(VANDSYSTEM.name), { timeout: UI_TIMEOUT });
-    await expect(lockedRow.locator('td').nth(1)).toHaveText(exactText(TEXT.theProperty), { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceSetTable tbody tr')).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceSetAppliesTo-0, #complianceSetRemove-0, #complianceSetAddBar, #complianceSetDeleteBtn'))
+    await expect(lockedRow).toContainText('Gemmes i Planlægning som Miljøtilsyn', { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#complianceControlStart-${lockedId}`)).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(page.locator(`#complianceControlReset-${lockedId}`)).toBeDisabled({ timeout: UI_TIMEOUT });
+    await expect(page.locator(`#complianceControlEdit-${lockedId}, #complianceControlDelete-${lockedId}`))
       .toHaveCount(0, { timeout: UI_TIMEOUT });
     // Not even by API: a locked set answers 409.
     await call(page.request, 'PUT', `${SETS_API}/${lockedId}/templates`, token, 'changing "Miljøtilsyn" (expecting 409)',
       { data: [], status: 409 });
 
-    // "Kopiér til egen": the copy is selected and editable.
+    // "Kopiér til egen": the copy is an own control in the list.
     const copy = waitForApiResponse(page, `POST compliance-module/sets/${lockedId}/copy`,
       r => isApi(r, 'POST', `${SETS_API}/${lockedId}/copy`), API_TIMEOUT);
     const list = waitForApiResponse(page, 'GET compliance-module/sets after the copy', r => isApi(r, 'GET', SETS_API),
       API_TIMEOUT);
-    const copyRead = waitForApiResponse(page, 'GET compliance-module/sets/{copy}',
-      r => hasPath(r, 'GET', new RegExp(`^${escapeRegExp(SETS_API)}/\\d+$`))
-        && !new URL(r.url()).pathname.endsWith(`/sets/${lockedId}`), API_TIMEOUT);
-    const available = waitForApiResponse(page, 'GET compliance-module/templates?type=1 for "+ Skabelon"',
-      r => isApi(r, 'GET', TEMPLATES_API) && new URL(r.url()).searchParams.get('type') === String(SCHEDULED_CONTROL),
-      API_TIMEOUT);
-    ignoreUnhandledRejections(copy, list, copyRead, available);
-    await page.locator('#complianceSetCopyBtn').click({ timeout: UI_TIMEOUT });
+    ignoreUnhandledRejections(copy, list);
+    await page.locator(`#complianceControlCopy-${lockedId}`).click({ timeout: UI_TIMEOUT });
     copySetId = (await okBody(await copy, 'copying "Miljøtilsyn"')).model;
     expect(copySetId, 'the copy is a set of its own').not.toBe(lockedId);
     const afterCopy: ControlSetListItem[] = (await okBody(await list, 'the set list after the copy')).model ?? [];
-    expect(afterCopy.filter(s => s.id === copySetId).map(s => ({ name: s.name, isLocked: s.isLocked })),
-      'the copy is listed, unlocked').toEqual([{ name: MILJOETILSYN_COPY, isLocked: false }]);
-    expect((await okBody(await copyRead, 'the copy')).model?.id, 'the editor reads the copy').toBe(copySetId);
-    const offered = (await okBody(await available, 'the templates "+ Skabelon" offers')).model ?? [];
-    expect(offered.map((t: any) => t.id), '"+ Skabelon" offers the own template').toContain(templateId);
-    await expect(page.locator(`#complianceSet-${copySetId}`)).toHaveAttribute('aria-current', 'true',
-      { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceSetTitle')).toContainText(MILJOETILSYN_COPY, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceSetLocked')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    expect(afterCopy.filter(s => s.id === copySetId).map(s => ({ name: s.name, isLocked: s.isLocked, kind: s.kind })),
+      'the copy is listed, unlocked and own').toEqual([{ name: MILJOETILSYN_COPY, isLocked: false, kind: 'own' }]);
+    await selectSet(page, afterCopy, copySetId);
+    await expect(page.locator(`#complianceControlEdit-${copySetId}`)).toBeVisible({ timeout: UI_TIMEOUT });
 
-    // "+ Skabelon": the own template, "Hver udendørs".
-    await page.locator('#complianceSetAddTemplate').selectOption({ label: templateName }, { timeout: UI_TIMEOUT });
-    await page.locator('#complianceSetAddAppliesTo').selectOption({ label: TEXT.eachOutdoor }, { timeout: UI_TIMEOUT });
-    const save = waitForApiResponse(page, `PUT compliance-module/sets/${copySetId}/templates`,
-      r => isApi(r, 'PUT', `${SETS_API}/${copySetId}/templates`), API_TIMEOUT);
-    const reread = waitForApiResponse(page, `GET compliance-module/sets/${copySetId} after the add`,
-      r => isApi(r, 'GET', `${SETS_API}/${copySetId}`), API_TIMEOUT);
-    const relist = waitForApiResponse(page, 'GET compliance-module/sets after the add', r => isApi(r, 'GET', SETS_API),
+    // "Redigér": Vandsystem (in Microting's folder) is shown ticked; the own template is ticked too and saved with
+    // the name in one call.
+    let editor = await openControlEditor(page, copySetId);
+    await expect(editor.dialog.locator(`#complianceControlTemplate-${vandsystem[0].id}`)).toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(editor.dialog.locator(`#complianceControlTemplate-${templateId}`)).not.toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(editor.dialog.locator('#complianceControlEditorNote')).toContainText('Skabelonerne i Miljøtilsyn vises ikke her',
+      { timeout: UI_TIMEOUT });
+    await editor.dialog.locator(`#complianceControlTemplate-${templateId}`).check({ timeout: UI_TIMEOUT });
+    const save = waitForApiResponse(page, `PUT compliance-module/sets/${copySetId}`,
+      r => isApi(r, 'PUT', `${SETS_API}/${copySetId}`), API_TIMEOUT);
+    const relist = waitForApiResponse(page, 'GET compliance-module/sets after the save', r => isApi(r, 'GET', SETS_API),
       API_TIMEOUT);
-    ignoreUnhandledRejections(save, reread, relist);
-    await page.locator('#complianceSetAddBtn').click({ timeout: UI_TIMEOUT });
-    await okBody(await save, 'adding the template to the set');
-    const model = (await okBody(await reread, 'the set after the add')).model;
-    await okBody(await relist, 'the set list after the add');
-    expect(model.templates.map((t: any) => ({
+    ignoreUnhandledRejections(save, relist);
+    await editor.dialog.locator('#complianceControlEditorSaveBtn').click({ timeout: UI_TIMEOUT });
+    const sent = (await save).request().postDataJSON();
+    await okBody(await save, 'saving the control');
+    expect(sent.templates.map((t: any) => [t.controlTemplateId, t.appliesTo]),
+      'one request with both templates on the property').toEqual([
+      [vandsystem[0].id, APPLIES_TO_PROPERTY], [templateId, APPLIES_TO_PROPERTY]]);
+    await expect(editor.dialog).toBeHidden({ timeout: UI_TIMEOUT });
+    await okBody(await relist, 'the set list after the save');
+    await expect(page.locator(`#complianceControlCreates-${copySetId}`))
+      .toContainText(`${VANDSYSTEM.name}, ${templateName}`, { timeout: UI_TIMEOUT });
+    await captureState(page, '03a-program-kontroller');
+
+    // "Gælder for" is not in the editor (E0, R2 = A); a per-area row made by API still works and is shown read only.
+    // The rollout tests below need the own template on each outdoor place.
+    await callOk(page.request, 'PUT', `${SETS_API}/${copySetId}/templates`, token, 'the own template "Hver udendørs"', {
+      data: [
+        { controlTemplateId: vandsystem[0].id, appliesTo: APPLIES_TO_PROPERTY, fallbackRepeatType: null,
+          fallbackRepeatEvery: null },
+        { controlTemplateId: templateId, appliesTo: APPLIES_TO_EACH_OUTDOOR, fallbackRepeatType: null,
+          fallbackRepeatEvery: null },
+      ],
+    });
+    editor = await openControlEditor(page, copySetId);
+    expect(editor.set.templates.map((t: any) => ({
       controlTemplateId: t.controlTemplateId, appliesTo: t.appliesTo, fallbackRepeatType: t.fallbackRepeatType,
       fallbackRepeatEvery: t.fallbackRepeatEvery,
     })), 'Vandsystem on the property, then the own template on each outdoor place with "Hver måned" as fallback')
@@ -362,13 +371,13 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
         { controlTemplateId: templateId, appliesTo: APPLIES_TO_EACH_OUTDOOR, fallbackRepeatType: REPEAT_MONTH,
           fallbackRepeatEvery: 1 },
       ]);
-    await expect(page.locator('#complianceSetRow-1')).toHaveAttribute('data-template-id', String(templateId),
+    await expect(editor.dialog.locator(`[data-applies-to-readonly="${templateId}"]`)).toHaveText(exactText(TEXT.eachOutdoor),
       { timeout: UI_TIMEOUT });
-    await expect(selectedOption(page, '#complianceSetAppliesTo-1')).toHaveText(exactText(TEXT.eachOutdoor),
+    await expect(editor.dialog.locator(`[data-applies-to-readonly="${vandsystem[0].id}"], select`)).toHaveCount(0,
       { timeout: UI_TIMEOUT });
-    await expect(selectedOption(page, '#complianceSetFallback-1')).toHaveText(exactText(TEXT.everyMonth),
-      { timeout: UI_TIMEOUT });
-    await captureState(page, '03-program');
+    await captureState(page, '03b-program-edit');
+    await editor.dialog.locator('#complianceControlEditorCancelBtn').click({ timeout: UI_TIMEOUT });
+    await expect(editor.dialog).toBeHidden({ timeout: UI_TIMEOUT });
   });
 
   test('a non-admin cannot reach "Program" or "Planlægning"; the URLs redirect', async ({ page, browser }) => {

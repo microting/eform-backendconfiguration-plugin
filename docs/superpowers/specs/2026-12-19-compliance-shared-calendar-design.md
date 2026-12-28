@@ -98,8 +98,8 @@ columns. Ids are loose keys.
   `LanguageId`, `CreatedByUserId`, `ExpiresAt` (date, null), `RevokedAt` (null), `RevokedByUserId` (null).
 - **p5s3 `AddSharedCalendarSets`.** `SharedCalendarSets`: `PropertyId`, `ControlSetId`, unique on both. Kept per
   property, not on the link, so "Nyt link" keeps the choice and the admin preview works without a link.
-- **One rule for sets** *(our call)*: the effective sets are the chosen sets that still exist; if there are none,
-  all sets with a control on the property.
+- **One rule for sets** *(our call)*: with no choice saved, all sets with a control on the property; otherwise
+  only the chosen sets that still exist. A saved choice never widens to unchosen sets (with none left, nothing shows).
 - **One live link per property** *(our call: the mock shows one)*. Create and withdraw run in one transaction that
   first locks the property's own row (`SELECT ... FROM Properties WHERE Id = @id FOR UPDATE`; a read, no schema
   change). Two parallel "Nyt link" are serialised and leave one live link.
@@ -291,7 +291,7 @@ migration is released before its plugin step; the release cascade follows. Only 
 - **Dates.** `from=2026-13-01`, a non-Monday, 43 days, and a range outside the browse window each give 400 without a
   parse exception.
 - **Sets (K3).** No rows = all sets; a saved choice limits the entries and evicts the cache; a deleted chosen set
-  drops out, and with none left all sets show.
+  drops out, and a saved choice never widens to unchosen sets (with none left, nothing shows).
 
 ## Risks to existing tenants
 

@@ -1,6 +1,7 @@
 /**
- * The run of a control (E2): "Udrul til ejendomme ▸" opens `program/run/:setId`, step 1 "Vælg ejendomme" and step 2
- * "Planlæg", then "Gem i Planlægning" saves the rollout with a plan per task, runs it and opens Planlægning.
+ * The run of a control (E2): "Start" on the control's row in Kontroller opens `program/run/:setId`, step 1
+ * "Vælg ejendomme" and step 2 "Planlæg", then "Gem i Planlægning" saves the rollout with a plan per task, runs it
+ * and opens Planlægning.
  */
 import { Page, Response, expect } from '@playwright/test';
 import { API_TIMEOUT, SLOW_API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
@@ -25,7 +26,7 @@ export interface RunPageOpen {
 }
 
 /**
- * Clicks "Udrul til ejendomme ▸" on the selected set and waits for the run page's reads: the properties, the
+ * Clicks "Start" on the control's row in Program's Kontroller list and waits for the run page's reads: the properties, the
  * rollouts and, for a set that has one (`rerun`), its newest rollout.
  */
 export async function openRunPage(page: Page, setId: number, rerun: boolean): Promise<RunPageOpen> {
@@ -38,8 +39,8 @@ export async function openRunPage(page: Page, setId: number, rerun: boolean): Pr
       r => hasPath(r, 'GET', new RegExp(`^${escapeRegExp(ROLLOUTS_API)}/\\d+$`)), API_TIMEOUT)
     : null;
   ignoreUnhandledRejections(properties, rollouts, ...(rollout ? [rollout] : []));
-  await expect(page.locator('#complianceSetRolloutBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
-  await page.locator('#complianceSetRolloutBtn').click({ timeout: UI_TIMEOUT });
+  await expect(page.locator(`#complianceControlStart-${setId}`)).toBeEnabled({ timeout: UI_TIMEOUT });
+  await page.locator(`#complianceControlStart-${setId}`).click({ timeout: UI_TIMEOUT });
   await expect(page).toHaveURL(new RegExp(`${escapeRegExp(PROGRAM_URL)}/run/${setId}$`), { timeout: UI_TIMEOUT });
   await okBody(await properties, 'the properties');
   await okBody(await rollouts, 'the rollouts');

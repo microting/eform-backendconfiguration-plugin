@@ -50,10 +50,10 @@ describe('ComplianceProgramPageComponent with logbooks', () => {
     expect(getLogbooks).not.toHaveBeenCalled();
   });
 
-  it('flag on: the Logbøger block sits below Sæt in the rail', () => {
+  it('flag on: the Logbøger block sits under the Kontroller list', () => {
     render(true);
 
-    const rail = q('#complianceSetList #complianceLogbookRail');
+    const rail = q('#complianceProgramLogbooks #complianceLogbookRail');
     expect(rail).not.toBeNull();
     expect(getLogbooks).toHaveBeenCalledTimes(1);
     expect(q('#complianceLogbook-7')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Skadedyr på 1 ejendom');

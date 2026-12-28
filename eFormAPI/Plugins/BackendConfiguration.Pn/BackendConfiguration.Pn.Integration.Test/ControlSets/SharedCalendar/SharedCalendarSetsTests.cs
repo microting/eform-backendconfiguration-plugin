@@ -5,6 +5,7 @@ using System.Net;
 using BackendConfiguration.Pn.Controllers;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceSharedCalendar;
 using BackendConfiguration.Pn.Services.BackendConfigurationLocalizationService;
+using BackendConfiguration.Pn.Services.ComplianceControlSets;
 using BackendConfiguration.Pn.Services.ComplianceSharedCalendar;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,7 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 
 /// <summary>
 /// Choosing the sets a property's shared calendar shows (p5s3, spec sections 2 and 7): no rows means all sets, a
-/// saved choice limits the entries and drops the cached public answers, a deleted chosen set falls back to all, a
+/// saved choice limits the entries and drops the cached public answers, a deleted chosen set drops out (none left: nothing shown), a saved choice never widens to unchosen sets, a
 /// set chosen again revives its row (the unique index allows one row per pair), and a set without a control on the
 /// property is refused. Module on; today "Wed w4".
 /// </summary>
@@ -138,7 +139,7 @@ public class SharedCalendarSetsTests : SharedCalendarTestBase
     }
 
     [Test]
-    public async Task OnlyChosenSetDeleted_NoneLeft_AllLiveSetsShown()
+    public async Task OnlyChosenSetDeleted_NoneLeft_NothingShown()
     {
         await SaveAsync(_firstSet);
         Assert.That(Controls(await ReadAsync()), Is.EqualTo(new[] { FirstControl }));
@@ -146,8 +147,29 @@ public class SharedCalendarSetsTests : SharedCalendarTestBase
 
         var calendar = await ReadAsync();
 
-        Assert.That(Controls(calendar), Is.EqualTo(new[] { SecondControl }),
-            "the only chosen set is gone, so every live set is shown");
+        Assert.That(Controls(calendar), Is.Empty,
+            "the only chosen set is gone: the calendar fails closed, it never widens to every set");
+    }
+
+    [Test]
+    public async Task OnlyChosenSetDeletedThroughTheService_CachedAnswerDropped_NothingShown()
+    {
+        await SaveAsync(_firstSet);
+        var cache = await RequestAsync((SharedCalendarCache x) => Task.FromResult(x));
+        var reads = 0;
+        Task<SharedCalendarModel> Cached() => cache.GetOrReadAsync(PropertyId, DanishLanguageId, From, To, async () =>
+        {
+            reads++;
+            return await ReadAsync();
+        });
+        Assert.That(Controls(await Cached()), Is.EqualTo(new[] { FirstControl }));
+
+        var deleted = await RequestAsync((IComplianceControlSetService x) => x.DeleteAsync(_firstSet));
+        Assert.That(deleted.Success, Is.True, deleted.Message);
+
+        var after = await Cached();
+        Assert.That(reads, Is.EqualTo(2), "deleting the set dropped the cached answer");
+        Assert.That(Controls(after), Is.Empty, "the public calendar shows nothing, not every set");
     }
 
     [Test]
@@ -196,26 +218,49 @@ public class SharedCalendarSetsTests : SharedCalendarTestBase
     }
 
     [Test]
-    public async Task ChosenSetLosesAllLinks_FallsBackToAllLiveSets_ResaveRefused()
+    public async Task ChosenSetLosesAllLinks_UnchosenSetsStayHidden_ResaveRefused()
     {
         await SaveAsync(_firstSet);
-        await using (var db = CreateFreshBackendConfigurationDbContext())
-        {
-            var linkIds = await db.ControlTaskLinks.Where(x => x.PropertyId == PropertyId)
-                .Join(db.ControlRollouts, l => l.ControlRolloutId, r => r.Id, (l, r) => new { l.Id, r.ControlSetId })
-                .Where(x => x.ControlSetId == _firstSet).Select(x => x.Id).ToListAsync();
-            await db.ControlTaskLinks.Where(x => linkIds.Contains(x.Id))
-                .ExecuteUpdateAsync(u => u.SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
-        }
+        await RemoveLinksOfSetAsync(_firstSet);
 
         var calendar = await ReadAsync();
         var list = await RequestAsync((SharedCalendarService x) => x.ListAsync(CancellationToken.None));
         var refused = await Assert.ThrowsAsync<ComplianceRequestException>(() => SaveAsync(_firstSet));
 
-        Assert.That(Controls(calendar), Does.Contain(SecondControl), "the fallback shows the live sets");
-        Assert.That(list.Model.Single(x => x.PropertyId == PropertyId).ShownSetIds, Does.Contain(_secondSet));
+        Assert.That(Controls(calendar), Does.Not.Contain(SecondControl), "a saved choice never widens to unchosen sets");
+        Assert.That(calendar.Sets, Has.Count.EqualTo(1), "only the chosen set's history");
+        Assert.That(list.Model.Single(x => x.PropertyId == PropertyId).ShownSetIds, Does.Not.Contain(_secondSet));
         Assert.That(refused.StatusCode, Is.EqualTo(400));
         Assert.That(refused.ErrorKeys, Is.EqualTo(new[] { "SharedCalendarSetNotOnProperty" }));
+    }
+
+    [Test]
+    public async Task OneChosenSetDeleted_TheOtherLostItsLinks_NothingFromUnchosenSetsShows()
+    {
+        var third = await SeedRunningControlAsync(PropertyId,
+            await TemplateAsync("Ccc kontrol", new SeedField("Aflæst", FieldFrequencyUnit.Week, 1)),
+            await SeedWorkerTagAsync($"Hold {Guid.NewGuid():N}", PropertyId, SiteId));
+        var thirdSet = await SetOfAsync(third.LinkId);
+        await SaveAsync(_firstSet, _secondSet);
+        await RemoveSetAsync(_firstSet);
+        await RemoveLinksOfSetAsync(_secondSet);
+
+        var calendar = await ReadAsync();
+        var list = await RequestAsync((SharedCalendarService x) => x.ListAsync(CancellationToken.None));
+
+        Assert.That(Controls(calendar), Does.Not.Contain("Ccc kontrol"), "the unchosen set stays hidden");
+        Assert.That(calendar.Sets, Has.Count.EqualTo(1), "only the chosen set left, by its history");
+        Assert.That(list.Model.Single(x => x.PropertyId == PropertyId).ShownSetIds, Does.Not.Contain(thirdSet));
+    }
+
+    private async Task RemoveLinksOfSetAsync(int setId)
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var linkIds = await db.ControlTaskLinks.Where(x => x.PropertyId == PropertyId)
+            .Join(db.ControlRollouts, l => l.ControlRolloutId, r => r.Id, (l, r) => new { l.Id, r.ControlSetId })
+            .Where(x => x.ControlSetId == setId).Select(x => x.Id).ToListAsync();
+        await db.ControlTaskLinks.Where(x => linkIds.Contains(x.Id))
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.WorkflowState, Constants.WorkflowStates.Removed));
     }
 
     private async Task RemoveSetAsync(int setId)

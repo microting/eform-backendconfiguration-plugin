@@ -1,95 +1,101 @@
-import {Component, OnInit, inject} from '@angular/core';
-import {FormsModule} from '@angular/forms';
+import {DatePipe} from '@angular/common';
+import {Component, Injector, OnInit, inject} from '@angular/core';
+import {MatIconButton} from '@angular/material/button';
 import {MatCard} from '@angular/material/card';
+import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
+import {MatTooltip} from '@angular/material/tooltip';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
-import {ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
+import {ControlSetListItemModel, ControlSetModel, isMiljoetilsyn} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
-import {complianceErrorText} from '../../services/compliance-errors';
+import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
+import {
+  ComplianceControlEditorDialogComponent,
+  ControlEditorDialogData,
+} from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
-import {ComplianceSetEditorComponent} from '../set-editor/set-editor.component';
 
 /**
- * "Program": the sets ("Sæt", a lock on Microting's) beside the selected set's templates, "+ Nyt sæt", and
- * "Udrul til ejendomme", which opens the set's run (ComplianceRunPageComponent). While logbooks are on, "Logbøger" sits below
- * "Sæt" (ComplianceLogbookRailComponent); off, it is never created.
+ * "Program": the Kontroller list (Skallen `liste()`): Miljøtilsyn first (locked, "Kopiér til egen"), then the
+ * customer's own controls with "Redigér" and Slet. Each row says what it creates and when it last ran. "Start" opens
+ * the run of the control; "Nulstil kørsel" is shown and wired by E2. "Ny kontrol" and "Redigér" open the two-step
+ * editor. While logbooks are on, "Logbøger" sits under the list; off, it is never created.
  */
 @Component({
   selector: 'app-compliance-program-page',
   imports: [
-    FormsModule, MatCard, MatIcon, TranslatePipe, ComplianceLogbookRailComponent, ComplianceModuleTabsComponent,
-    ComplianceSetEditorComponent,
+    DatePipe, MatCard, MatIcon, MatIconButton, MatTooltip, TranslatePipe, ComplianceLogbookRailComponent,
+    ComplianceModuleTabsComponent,
   ],
   templateUrl: './program-page.component.html',
 })
 export class ComplianceProgramPageComponent implements OnInit {
   private service = inject(ComplianceControlSetsService);
+  private dialog = inject(MatDialog);
+  private injector = inject(Injector);
   private router = inject(Router);
   readonly flags = inject(ComplianceFeatureFlagsStore);
 
   sets: ControlSetListItemModel[] = [];
-  selectedSetId: number | null = null;
-  creating = false;
-  newName = '';
+  /** The control whose Slet waits for its confirmation. */
+  deleting: ControlSetListItemModel | null = null;
   error: string | null = null;
-
-  get selected(): ControlSetListItemModel | undefined {
-    return this.sets.find(s => s.id === this.selectedSetId);
-  }
 
   ngOnInit(): void {
     this.loadSets();
   }
 
-  /** Reads the list again and keeps the selection (or selects the given set, else the first). */
-  loadSets(select: number | null = this.selectedSetId): void {
-    this.service.getSets().subscribe(result => {
-      if (!result?.success) {
-        return;
-      }
-      this.sets = result.model ?? [];
-      this.selectedSetId = this.sets.some(s => s.id === select) ? select : this.sets[0]?.id ?? null;
-    });
-  }
-
-  select(id: number): void {
-    this.selectedSetId = id;
-  }
-
-  startCreate(): void {
-    this.creating = true;
-    this.newName = '';
-    this.error = null;
-  }
-
-  cancelCreate(): void {
-    this.creating = false;
-    this.newName = '';
-  }
-
-  submitCreate(): void {
-    const name = this.newName.trim();
-    if (!name) {
-      return;
-    }
-    this.service.createSet({name, description: null}).subscribe({
-      next: result => {
-        if (result?.success) {
-          this.cancelCreate();
-          this.loadSets(result.model);
-        } else {
-          this.showError(result);
-        }
-      },
+  loadSets(): void {
+    this.service.getSets().pipe(requireSuccess()).subscribe({
+      next: result => this.sets = result.model ?? [],
       error: e => this.showError(e),
     });
   }
 
-  openRollout(set: ControlSetModel): void {
-    this.router.navigate([`${COMPLIANCE_MODULE_URL}/program/run`, set.id]).catch(() => false);
+  readonly isMiljoetilsyn = isMiljoetilsyn;
+
+  /** The run of the control (E2's page). Miljøtilsyn runs there too until its own setup (E3) exists. */
+  start(set: ControlSetListItemModel): void {
+    this.router.navigate([COMPLIANCE_MODULE_URL, 'program', 'run', set.id]);
+  }
+
+  edit(set: ControlSetListItemModel): void {
+    this.error = null;
+    this.service.getSet(set.id).pipe(requireSuccess()).subscribe({
+      next: result => this.openEditor(result.model),
+      error: e => this.showError(e),
+    });
+  }
+
+  openEditor(set: ControlSetModel | null): void {
+    const data: ControlEditorDialogData = {set};
+    // The page's injector: the set service is provided by the module's routes, which a dialog does not see.
+    this.dialog.open(ComplianceControlEditorDialogComponent, {data, injector: this.injector, width: '720px', maxWidth: '95vw'})
+      .afterClosed().subscribe(id => {
+        if (id) {
+          this.loadSets();
+        }
+      });
+  }
+
+  copy(set: ControlSetListItemModel): void {
+    this.error = null;
+    this.service.copySet(set.id).pipe(requireSuccess()).subscribe({
+      next: () => this.loadSets(),
+      error: e => this.showError(e),
+    });
+  }
+
+  confirmDelete(set: ControlSetListItemModel): void {
+    this.deleting = null;
+    this.error = null;
+    this.service.deleteSet(set.id).pipe(requireSuccess()).subscribe({
+      next: () => this.loadSets(),
+      error: e => this.showError(e),
+    });
   }
 
   private showError(error: unknown): void {

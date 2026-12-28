@@ -163,7 +163,7 @@ public class ComplianceControlSetServiceTests : ControlSetsServiceTestBase
     {
         var water = await TemplateAsync("Vandsystem", new SeedField("Vandmåler aflæst", FieldFrequencyUnit.Month, 1));
         var feed = await TemplateAsync("Fodersystem", new SeedField("Trug", FieldFrequencyUnit.Week, 1));
-        var setId = await NewSetAsync("Miljøtilsyn", "Microting");
+        var setId = await NewSetAsync("Microting-sæt", "Microting");
         await ReplaceAsync(setId, Item(water));
         await LockSetAsync(setId);
         var before = await SetStateAsync(setId);
@@ -191,7 +191,7 @@ public class ComplianceControlSetServiceTests : ControlSetsServiceTestBase
         var water = await TemplateAsync("Vandsystem", new SeedField("Vandmåler aflæst", FieldFrequencyUnit.Month, 1));
         var tank = await TemplateAsync("Gyllebeholder", new SeedField("Flydelag"));
         var feed = await TemplateAsync("Fodersystem", new SeedField("Trug", FieldFrequencyUnit.Week, 1));
-        var setId = await NewSetAsync("Miljøtilsyn", "Microting");
+        var setId = await NewSetAsync("Microting-sæt", "Microting");
         await ReplaceAsync(setId, Item(feed, ControlAppliesTo.EachStable), Item(tank, ControlAppliesTo.EachOutdoor, 4, 1),
             Item(water));
         await LockSetAsync(setId);
@@ -206,16 +206,17 @@ public class ComplianceControlSetServiceTests : ControlSetsServiceTestBase
         var row = await db.ControlSets.AsNoTracking().SingleAsync(x => x.Id == copied.Model);
         Assert.Multiple(() =>
         {
-            Assert.That(copy.Name, Is.EqualTo("Miljøtilsyn (kopi)"));
+            Assert.That(copy.Name, Is.EqualTo("Microting-sæt (kopi)"));
             Assert.That(copy.Description, Is.EqualTo("Microting"));
             Assert.That(copy.IsLocked, Is.False);
             Assert.That(row.SourceSetId, Is.EqualTo(setId));
             Assert.That(row.SourceKey, Is.Null);
             Assert.That(row.SourceVersion, Is.Null);
+            // A copy of a locked set applies each template to the property (E1, call 4).
             Assert.That(copy.Templates.Select(x => (x.ControlTemplateId, x.AppliesTo, x.SortOrder, x.FallbackRepeatType,
                     x.FallbackRepeatEvery, x.RhythmText)),
-                Is.EqualTo(source.Templates.Select(x => (x.ControlTemplateId, x.AppliesTo, x.SortOrder, x.FallbackRepeatType,
-                    x.FallbackRepeatEvery, x.RhythmText))));
+                Is.EqualTo(source.Templates.Select((x, i) => (x.ControlTemplateId, ControlAppliesTo.Property, i,
+                    x.FallbackRepeatType, x.FallbackRepeatEvery, x.RhythmText))));
             Assert.That(copy.Templates.Select(x => x.ControlTemplateId), Is.EqualTo(new[] { feed, tank, water }));
         });
 
@@ -226,23 +227,14 @@ public class ComplianceControlSetServiceTests : ControlSetsServiceTestBase
     }
 
     [Test]
-    public async Task DeleteSet_WithRollout_Answers409()
+    public async Task DeleteSet_WithRollout_IsAllowed_TheRolloutStays()
     {
+        // E1, call 5: a set that has run can be deleted; its rollout stays for Planlægning.
         var water = await TemplateAsync("Vandsystem", new SeedField("Vandmåler aflæst", FieldFrequencyUnit.Month, 1));
         var setId = await NewSetAsync("Egne");
         await ReplaceAsync(setId, Item(water));
         var rolloutId = await RolloutAsync(setId);
-        var before = await SetStateAsync(setId);
-
-        Assert.That(await StatusOfAsync(() => SetsAsync(x => x.DeleteAsync(setId))), Is.EqualTo(409));
-        Assert.That(await SetStateAsync(setId), Is.EqualTo(before));
-
-        // Control: once the rollout is gone, the set can be deleted, and its templates go with it.
-        await using (var db = CreateFreshBackendConfigurationDbContext())
-        {
-            await db.ControlRollouts.Where(x => x.Id == rolloutId)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.WorkflowState, Removed));
-        }
+        await RunAsync(rolloutId, DateTime.UtcNow);
 
         var deleted = await SetsAsync(x => x.DeleteAsync(setId));
         Assert.That(deleted.Success, Is.True, deleted.Message);
@@ -251,6 +243,8 @@ public class ComplianceControlSetServiceTests : ControlSetsServiceTestBase
             Is.EqualTo(Removed));
         Assert.That(await after.ControlSetTemplates.Where(x => x.ControlSetId == setId).Select(x => x.WorkflowState)
             .ToListAsync(), Is.All.EqualTo(Removed));
+        Assert.That(await after.ControlRollouts.Where(x => x.Id == rolloutId).Select(x => x.WorkflowState).SingleAsync(),
+            Is.Not.EqualTo(Removed), "the rollout stays");
         Assert.That((await SetsAsync(x => x.ListAsync())).Model.Select(x => x.Id), Does.Not.Contain(setId));
         Assert.That(await StatusOfAsync(() => SetsAsync(x => x.GetAsync(setId))), Is.EqualTo(404));
     }
