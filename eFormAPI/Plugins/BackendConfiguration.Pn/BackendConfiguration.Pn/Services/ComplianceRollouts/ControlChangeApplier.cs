@@ -33,6 +33,8 @@ internal sealed class ControlChangeRefusedException(string message) : Exception(
 /// <item>Name, rhythm or group differs: NotStarted, the Danish name is renamed, <c>ChangeRepeat</c> from the task's
 /// own start date, or <c>UpdateTask</c> with the new group; Running or Paused, the change is put in PendingChange for
 /// "Anvend" (Task 10) and the task is untouched; Changed.</item>
+/// <item>Planned start date differs (E2, NotStarted only): the task's start date is moved (<c>ChangeStartDate</c>)
+/// and the link's PlannedStartDate written; Changed.</item>
 /// <item>Closed: untouched and not counted (null).</item>
 /// <item>The task was deleted outside Compliance: untouched; a re-run does not make it again ("Opret igen" does).</item>
 /// </list>
@@ -101,9 +103,20 @@ internal sealed class ControlChangeApplier(
                 written.CheckListId = desired.CheckListId;
             }
 
+            var startDate = task.StartDate;
+            if (difference.HasFlag(ControlDifference.StartDate) && desired.PlannedStartDate is { } planned)
+            {
+                startDate = DateTime.SpecifyKind(planned.Date, DateTimeKind.Utc);
+                Require(await taskListService.ChangeStartDate(new TaskListBatchStartDateModel
+                {
+                    TaskIds = [task.Id], StartDate = startDate.Value
+                }).ConfigureAwait(false));
+                written.PlannedStartDate = startDate;
+            }
+
             if (!running && difference.HasFlag(ControlDifference.Rhythm) && desired.Rhythm is { } rhythm)
             {
-                await ChangeRepeatAsync(task.Id, task.StartDate, rhythm).ConfigureAwait(false);
+                await ChangeRepeatAsync(task.Id, startDate, rhythm).ConfigureAwait(false);
                 (written.RepeatType, written.RepeatEvery) = (rhythm.RepeatType, rhythm.RepeatEvery);
             }
 
@@ -336,13 +349,13 @@ internal sealed class ControlChangeApplier(
     {
         var link = await dbContext.ControlTaskLinks.FirstAsync(x => x.Id == linkId, ct).ConfigureAwait(false);
         var before = (link.WrittenName, link.WrittenCheckListId, link.WrittenRepeatType, link.WrittenRepeatEvery,
-            link.WrittenWorkerTagId, link.PendingChange);
+            link.WrittenWorkerTagId, link.PendingChange, link.PlannedStartDate);
         (link.WrittenName, link.WrittenCheckListId, link.WrittenRepeatType, link.WrittenRepeatEvery,
-            link.WrittenWorkerTagId) = (written.Name, written.CheckListId, written.RepeatType, written.RepeatEvery,
-            written.WorkerTagId);
+            link.WrittenWorkerTagId, link.PlannedStartDate) = (written.Name, written.CheckListId, written.RepeatType,
+            written.RepeatEvery, written.WorkerTagId, written.PlannedStartDate);
         link.PendingChange = pending;
         if (!backInScope && before == (link.WrittenName, link.WrittenCheckListId, link.WrittenRepeatType, link.WrittenRepeatEvery,
-                link.WrittenWorkerTagId, link.PendingChange))
+                link.WrittenWorkerTagId, link.PendingChange, link.PlannedStartDate))
         {
             return;
         }
@@ -360,5 +373,6 @@ internal sealed class ControlChangeApplier(
         public int RepeatType { get; set; } = link.WrittenRepeatType;
         public int RepeatEvery { get; set; } = link.WrittenRepeatEvery;
         public int WorkerTagId { get; set; } = link.WrittenWorkerTagId;
+        public DateTime? PlannedStartDate { get; set; } = link.PlannedStartDate;
     }
 }

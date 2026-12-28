@@ -16,7 +16,6 @@ import {
 import {ControlTemplateType} from '../../models/compliance-templates.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
-import {ComplianceRolloutDialogComponent} from '../rollout-dialog/rollout-dialog.component';
 import {ComplianceProgramPageComponent} from './program-page.component';
 
 const SETS: ControlSetListItemModel[] = [
@@ -44,6 +43,7 @@ describe('ComplianceProgramPageComponent', () => {
   let sets: Record<string, ReturnType<typeof vi.fn>>;
   let templates: Record<string, ReturnType<typeof vi.fn>>;
   let dialog: {open: ReturnType<typeof vi.fn>};
+  let router: {navigate: ReturnType<typeof vi.fn>};
 
   beforeEach(() => {
     sets = {
@@ -61,13 +61,14 @@ describe('ComplianceProgramPageComponent', () => {
       ]})),
     };
     dialog = {open: vi.fn(() => ({afterClosed: () => of(null)}))};
+    router = {navigate: vi.fn(() => Promise.resolve(true))};
     TestBed.configureTestingModule({
       imports: [ComplianceProgramPageComponent, TranslateModule.forRoot()],
       providers: [
         {provide: ComplianceControlSetsService, useValue: sets},
         {provide: ComplianceTemplatesService, useValue: templates},
         {provide: MatDialog, useValue: dialog},
-        {provide: Router, useValue: {navigate: vi.fn()}},
+        {provide: Router, useValue: router},
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -188,7 +189,7 @@ describe('ComplianceProgramPageComponent', () => {
       .toEqual([[10, 0], [11, 3], [12, 1], [20, 0]]);
   });
 
-  it('creates a set and opens the rollout dialog for the selected set', async () => {
+  it('creates a set and opens the run of the selected set', async () => {
     await render();
 
     await click('#complianceNewSetBtn');
@@ -202,7 +203,7 @@ describe('ComplianceProgramPageComponent', () => {
     await click('#complianceSet-1');
     expect(text('#complianceSetRolloutBtn')).toBe('Udrul til ejendomme ▸');
     await click('#complianceSetRolloutBtn');
-    expect(dialog.open).toHaveBeenCalledWith(ComplianceRolloutDialogComponent,
-      expect.objectContaining({data: {setId: 1, setName: 'Miljøtilsyn'}, injector: expect.anything()}));
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/program/run', 1]);
+    expect(dialog.open).not.toHaveBeenCalled();
   });
 });

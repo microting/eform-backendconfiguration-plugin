@@ -18,6 +18,15 @@ public static class ComplianceRolloutErrors
     public const string GroupHasNoMembers = "ComplianceRolloutGroupHasNoMembers";
     public const string PropertyBusy = "ComplianceRolloutPropertyBusy";
 
+    /// <summary>The plan per task (E2) does not name each live task of the control exactly once.</summary>
+    public const string TasksInvalid = "ComplianceRolloutTasksInvalid";
+
+    /// <summary>A task of the plan per task has no start date: Skallen's "Sæt startdato på alle opgaver."</summary>
+    public const string TaskStartDateRequired = "ComplianceRolloutTaskStartDateRequired";
+
+    /// <summary>A task of the plan per task has no group: Skallen's "Vælg medarbejdergruppe på alle opgaver."</summary>
+    public const string TaskGroupRequired = "ComplianceRolloutTaskGroupRequired";
+
     /// <summary>Shown for a control task that could not be made; the exception goes only to Sentry and the log.</summary>
     public const string TaskNotCreated = "ComplianceRolloutTaskNotCreated";
 

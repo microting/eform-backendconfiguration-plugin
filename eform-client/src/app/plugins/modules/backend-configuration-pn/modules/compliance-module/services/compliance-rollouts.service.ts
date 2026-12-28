@@ -7,6 +7,8 @@ import {
   ControlPropertyRunResultModel,
   ControlRolloutListItemModel,
   ControlRolloutModel,
+  ControlRolloutPlanModel,
+  ControlRolloutPlanRequestModel,
   ControlRolloutRunModel,
 } from '../models/compliance-rollouts.models';
 
@@ -16,6 +18,7 @@ const ROOT = 'api/backend-configuration-pn/compliance-module';
 export const ComplianceRolloutsMethods = {
   Rollouts: `${ROOT}/rollouts`,
   GroupCheck: `${ROOT}/rollouts/group-check`,
+  Plan: `${ROOT}/rollouts/plan`,
 };
 
 /**
@@ -49,6 +52,11 @@ export class ComplianceRolloutsService {
   checkGroup(workerTagId: number, propertyIds: number[]): Observable<OperationDataResult<number[]>> {
     const query = [`workerTagId=${workerTagId}`, ...propertyIds.map(id => `propertyIds=${id}`)].join('&');
     return this.apiBaseService.get(`${ComplianceRolloutsMethods.GroupCheck}?${query}`);
+  }
+
+  /** Step 2 of a run ("Planlæg"): the set's tasks and the groups on the chosen properties. Writes nothing. */
+  plan(model: ControlRolloutPlanRequestModel): Observable<OperationDataResult<ControlRolloutPlanModel>> {
+    return this.apiBaseService.post(ComplianceRolloutsMethods.Plan, model);
   }
 
   /** Writes nothing. */

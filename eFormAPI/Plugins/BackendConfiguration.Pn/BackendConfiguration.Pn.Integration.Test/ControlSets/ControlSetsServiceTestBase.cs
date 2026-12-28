@@ -45,6 +45,7 @@ public abstract class ControlSetsServiceTestBase : ControlSetsTestBase
         await db.ControlTaskLinks.ExecuteDeleteAsync();
         await db.ControlRolloutRuns.ExecuteDeleteAsync();
         await db.ControlRolloutProperties.ExecuteDeleteAsync();
+        await db.ControlRolloutTemplates.ExecuteDeleteAsync();
         await db.ControlRollouts.ExecuteDeleteAsync();
         await db.ControlSetTemplates.ExecuteDeleteAsync();
         await db.ControlSets.ExecuteDeleteAsync();

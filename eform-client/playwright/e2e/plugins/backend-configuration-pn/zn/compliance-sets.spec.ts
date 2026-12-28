@@ -26,8 +26,6 @@ import {
 import {
   APPLIES_TO_EACH_OUTDOOR,
   APPLIES_TO_PROPERTY,
-  CHANGE_NEW,
-  CHANGE_UNCHANGED,
   CONTROLS_API,
   ControlSetListItem,
   LOCATION_OUTDOOR,
@@ -37,8 +35,6 @@ import {
   PROGRAM_URL,
   Planning,
   REPEAT_MONTH,
-  GROUP_CHECK_API,
-  ROLLOUTS_API,
   SETS_API,
   STATE_CLOSED,
   STATE_NOT_STARTED,
@@ -50,16 +46,13 @@ import {
   blockTitleText,
   calendarBlocks,
   captureState,
-  closeRolloutDialog,
   controlAt,
   danishLabel,
   escapeRegExp,
   exactText,
   expectPartThreeStatus,
   expectRefusedByRouter,
-  expectRunFinished,
   expectTimeLeftBefore,
-  fillDialogField,
   hasPath,
   isPlanningOf,
   nextUtcMidnight,
@@ -67,7 +60,6 @@ import {
   openEditorWithDraft,
   openPlanning,
   openProgram,
-  openRolloutDialog,
   openTaskListOn,
   ownPointsLabel,
   planningOf,
@@ -83,12 +75,19 @@ import {
   selectedOption,
   taskListOf,
   taskListRow,
-  tickRolloutProperty,
   today,
-  waitForRunProperties,
   withBrowserErrors,
   workerGroupByName,
 } from './compliance-control-sets.helpers';
+import {
+  RUN_TEXT,
+  expectAllTaskDates,
+  nextToPlan,
+  openRunPage,
+  planAllTasks,
+  runPropertyCheck,
+  saveInPlanning,
+} from './compliance-run.helpers';
 
 /**
  * Part 3 of the Compliance module switched ON (shard zn): Microting's locked set "Miljøtilsyn" and an own copy of it,
@@ -144,7 +143,6 @@ const templateName = `Tjek ${rand}`;
 const fieldLabel = `Låg lukket ${rand}`;
 const editedLabel = `Låg lukket og tæt ${rand}`;
 const ownPointLabel = `Rist ren ${rand}`;
-const rolloutName = `Udrulning ${rand}`;
 
 // A non-administrator in a group of its own, with access to the plugin (as part 2's compliance-module-templates spec).
 const plainUser = {
@@ -201,12 +199,12 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     // two worker groups and two workers provisioned through the SDK (SLOW_API_TIMEOUT plus two list calls each), then
     // eight API calls, one of them a template save with its translation run (SLOW_API_TIMEOUT): 12 minutes.
     test.setTimeout(BUDGET.SETUP);
-    // Tests 3 to 5 must run within one UTC day: test 3 saves the rollout from today, and when tests 4 and 5 reopen it
-    // on a later day the dialog moves its past start date to next Monday, which changes the calendar week and the
-    // preview's "Uændret". The budget from here to the end of test 5: this setup and tests 1 to 5, 48 minutes.
+    // Tests 3 to 5 must run within one UTC day: they plan the tasks from today, and when test 5 reruns on a later day
+    // the run page clears the saved start date (it is in the past), which the rerun's "kept" check and its "Uændret"
+    // need. The budget from here to the end of test 5: this setup and tests 1 to 5, 48 minutes.
     expectTimeLeftBefore(nextUtcMidnight(),
       BUDGET.SETUP + BUDGET.LOCKED_AND_COPY + BUDGET.NON_ADMIN + BUDGET.ROLLOUT + BUDGET.RUN + BUDGET.RUN_AGAIN,
-      'tests 3 to 5 reopen the rollout saved today and must run within one UTC day');
+      'tests 3 to 5 plan from today and rerun that plan, so they must run within one UTC day');
     const page = await browser.newPage();
     try {
       const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
@@ -402,116 +400,89 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await expectPartThreeStatus(page.request, userToken, p1, 403);
   });
 
-  test('roll out to two properties: the property whose group has no members is marked and must get another group', async ({
+  test('the run of the set: step 1 needs a property; step 2 lists the tasks and warns where a group has no worker', async ({
     page,
   }) => {
     seeded();
-    // Login, Program (two calls), the dialog (three calls), four group checks, and the save and preview of the
-    // rollout (SLOW_API_TIMEOUT each): 6 minutes.
+    // Login, Program (two calls), the run page (three calls), the plan (API_TIMEOUT), and UI steps: 6 minutes.
     test.setTimeout(BUDGET.ROLLOUT);
     await openCopiedSet(page);
-    const { dialog, rollout } = await openRolloutDialog(page);
+    const { rollout } = await openRunPage(page, copySetId, false);
     expect(rollout, 'the copied set has no rollout yet').toBeNull();
+    await expect(page.locator('#complianceRunTitle')).toHaveText(MILJOETILSYN_COPY, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceRunStep2')).toHaveText(RUN_TEXT.step2, { timeout: UI_TIMEOUT });
 
-    await fillDialogField(page, '#complianceRolloutName', rolloutName);
-    // Today, so the controls show in this week's calendar (the dialog defaults to next Monday).
-    await fillDialogField(page, '#complianceRolloutStartDate', today());
-    await dialog.locator('#complianceRolloutGroup').selectOption({ label: group1 }, { timeout: UI_TIMEOUT });
+    // "Næste" without a property is refused, and asks nothing.
+    await page.locator('#complianceRunNextBtn').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceRunError')).toHaveText(RUN_TEXT.noProperty, { timeout: UI_TIMEOUT });
 
-    // The first property: the group has members there.
-    expect(await tickRolloutProperty(page, p1, g1), `${group1} has members on ${property1.name}`).toEqual([]);
-    await expect(dialog.locator(`#complianceRolloutNoMembers-${p1}`)).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await expect(dialog.locator('#complianceRolloutPreviewBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
+    await runPropertyCheck(page, p1).check({ timeout: UI_TIMEOUT });
+    await runPropertyCheck(page, p2).check({ timeout: UI_TIMEOUT });
+    await captureState(page, '04-run-step1');
+    const { sent, plan } = await nextToPlan(page);
+    expect([...sent.propertyIds].sort(), 'the plan asks for the two properties').toEqual([p1, p2].sort());
+    expect(sent.rolloutId, 'a first run').toBe(0);
+    expect(plan.tasks.map((t: any) => t.name), 'the set\'s tasks, Vandsystem and the own template')
+      .toEqual(expect.arrayContaining([VANDSYSTEM.name, templateName]));
+    const groups = Object.fromEntries(plan.groups.map((g: any) => [g.id, g.propertyIdsWithout]));
+    expect(groups[g1], `${group1} has no worker on ${property2.name}`).toEqual([p2]);
+    expect(groups[g2], `${group2} has no worker on ${property1.name}`).toEqual([p1]);
+    await expect(page.locator('#complianceRunRerunInfo')).toHaveCount(0, { timeout: UI_TIMEOUT });
 
-    // The second: it has none, so the property is marked and the dialog waits.
-    expect(await tickRolloutProperty(page, p2, g1), `${group1} has no members on ${property2.name}`).toEqual([p2]);
-    const marked = dialog.locator(`#complianceRolloutNoMembers-${p2}`);
-    await expect(marked).toContainText(TEXT.noMembers, { timeout: UI_TIMEOUT });
-    await expect(dialog.locator(`#complianceRolloutNoMembers-${p1}`)).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await expect(dialog.locator('#complianceRolloutPreviewBtn')).toBeDisabled({ timeout: UI_TIMEOUT });
-    await expect(dialog.locator('#complianceRolloutRunBtn')).toBeDisabled({ timeout: UI_TIMEOUT });
+    // "Gem i Planlægning" with nothing set is refused, and saves nothing.
+    await page.locator('#complianceRunSaveBtn').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceRunError')).toHaveText(RUN_TEXT.missingBoth, { timeout: UI_TIMEOUT });
 
-    // Another group for that property: both groups are checked again, and the mark goes.
-    const check1 = waitForApiResponse(page, `GET rollouts/group-check for ${group1} after the property's own group`,
-      r => isApi(r, 'GET', GROUP_CHECK_API) && new URL(r.url()).searchParams.get('workerTagId') === String(g1),
-      API_TIMEOUT);
-    const check2 = waitForApiResponse(page, `GET rollouts/group-check for ${group2}`,
-      r => isApi(r, 'GET', GROUP_CHECK_API) && new URL(r.url()).searchParams.get('workerTagId') === String(g2),
-      API_TIMEOUT);
-    ignoreUnhandledRejections(check1, check2);
-    await dialog.locator(`#complianceRolloutPropertyGroup-${p2}`).selectOption({ label: group2 }, { timeout: UI_TIMEOUT });
-    expect((await okBody(await check1, `the check of ${group1}`)).model, `${group1} on ${property1.name}`).toEqual([]);
-    expect((await okBody(await check2, `the check of ${group2}`)).model, `${group2} on ${property2.name}`).toEqual([]);
-    await expect(marked).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await expect(dialog.locator('#complianceRolloutPreviewBtn')).toBeEnabled({ timeout: UI_TIMEOUT });
-    await captureState(page, '04-rollout-dialog');
+    // A group without a worker on a chosen property: the property is named in the warning.
+    await planAllTasks(page, today(), `${group1} (1/2)`);
+    const warning = page.locator(`.complianceRunNoAccess[data-property-id="${p2}"]`);
+    await expect(warning).toContainText(`${property2.name} ${RUN_TEXT.noAccess}`, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`.complianceRunNoAccess[data-property-id="${p1}"]`)).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await captureState(page, '05-run-step2');
 
-    // "Forhåndsvisning" saves the rollout and shows three new controls; it writes nothing else.
-    const create = waitForApiResponse(page, 'POST compliance-module/rollouts', r => isApi(r, 'POST', ROLLOUTS_API),
-      SLOW_API_TIMEOUT);
-    const preview = waitForApiResponse(page, 'POST compliance-module/rollouts/{id}/preview',
-      r => hasPath(r, 'POST', new RegExp(`^${escapeRegExp(ROLLOUTS_API)}/\\d+/preview$`)),
-      SLOW_API_TIMEOUT);
-    ignoreUnhandledRejections(create, preview);
-    await dialog.locator('#complianceRolloutPreviewBtn').click({ timeout: UI_TIMEOUT });
-    const created = await create;
-    rolloutId = (await okBody(created, 'saving the rollout')).model;
-    expect(rolloutId, 'the new rollout id').toBeGreaterThan(0);
-    const sent = created.request().postDataJSON();
-    expect({
-      name: sent.name, startDate: sent.defaultStartDate, group: sent.defaultWorkerTagId,
-      properties: sent.properties.map((p: any) => ({ propertyId: p.propertyId, workerTagId: p.workerTagId }))
-        .sort((a: any, b: any) => a.propertyId - b.propertyId),
-    }, 'the rollout as the dialog saved it').toEqual({
-      name: rolloutName, startDate: today(), group: g1,
-      properties: [{ propertyId: p1, workerTagId: null }, { propertyId: p2, workerTagId: g2 }]
-        .sort((a, b) => a.propertyId - b.propertyId),
-    });
-    const rows = (await okBody(await preview, 'the preview')).model ?? [];
-    expect(rows.map((r: any) => `${r.propertyId}:${r.name}:${r.change}`).sort(), 'the preview: three new controls')
-      .toEqual(expectedControls().map(c => `${c}:${CHANGE_NEW}`));
-    await expect(dialog.locator('#compliancePreviewCount-new')).toHaveText('3', { timeout: UI_TIMEOUT });
-    for (const group of ['changed', 'unchanged', 'leftOut', 'skipped']) {
-      await expect(dialog.locator(`#compliancePreviewCount-${group}`)).toHaveText('0', { timeout: UI_TIMEOUT });
-    }
-    await captureState(page, '05-rollout-preview');
+    // "Tilbage" keeps the ticked properties.
+    await page.locator('#complianceRunBackBtn').click({ timeout: UI_TIMEOUT });
+    await expect(runPropertyCheck(page, p1)).toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(runPropertyCheck(page, p2)).toBeChecked({ timeout: UI_TIMEOUT });
 
-    // Nothing is made by the preview.
+    // Nothing is saved before "Gem i Planlægning".
     const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
     for (const id of [p1, p2]) {
       expect((await planningOf(page.request, token, id)).controls, `no control on ${id} before a run`).toEqual([]);
     }
   });
 
-  test('the run shows "Ejendom 2 af 2"; the calendar shows the new controls dimmed', async ({ page }) => {
-    rolledOut();
-    // Login, Program, the dialog with two group checks, the save, the run and its two property requests (each
-    // creates its controls' tasks: up to 2 x SLOW_API_TIMEOUT), and the calendar: 9 minutes.
+  test('"Gem i Planlægning" saves the plan per task, runs both properties and opens Planlægning; the calendar shows the controls dimmed', async ({
+    page,
+  }) => {
+    seeded();
+    // Login, Program, the run page (three calls), the plan, the save, the run and its two property requests (each
+    // creates its controls' tasks: up to 2 x SLOW_API_TIMEOUT), Planlægning and the calendar: 9 minutes.
     test.setTimeout(BUDGET.RUN);
     await openCopiedSet(page);
-    const { dialog, rollout } = await openRolloutDialog(page, [g1, g2]);
-    expect(rollout?.id, 'the dialog opens the set\'s rollout').toBe(rolloutId);
+    await openRunPage(page, copySetId, false);
+    await runPropertyCheck(page, p1).check({ timeout: UI_TIMEOUT });
+    await runPropertyCheck(page, p2).check({ timeout: UI_TIMEOUT });
+    const { plan } = await nextToPlan(page);
+    // Today, so the controls show in this week's calendar. The first property's group, which has no worker on the
+    // second: its Vandsystem goes out unassigned ("Ikke tildelt") and is assigned there in Planlægning.
+    await planAllTasks(page, today(), `${group1} (1/2)`);
 
-    const update = waitForApiResponse(page, `PUT compliance-module/rollouts/${rolloutId}`,
-      r => isApi(r, 'PUT', `${ROLLOUTS_API}/${rolloutId}`), SLOW_API_TIMEOUT);
-    const run = waitForApiResponse(page, `POST compliance-module/rollouts/${rolloutId}/runs`,
-      r => isApi(r, 'POST', `${ROLLOUTS_API}/${rolloutId}/runs`), SLOW_API_TIMEOUT);
-    ignoreUnhandledRejections(update, run);
-    const properties = waitForRunProperties(page, [p1, p2]);
-    await dialog.locator('#complianceRolloutRunBtn').click({ timeout: UI_TIMEOUT });
-    await okBody(await update, 'saving the rollout');
-    const started = (await okBody(await run, 'starting the run')).model;
-    expect([...started.propertyIds].sort(), 'the run covers both properties').toEqual([p1, p2].sort());
-    const [result1, result2] = await Promise.all(properties);
-    expect((await okBody(result1, `running ${property1.name}`)).model?.new, `two new controls on ${property1.name}`)
-      .toBe(2);
-    expect((await okBody(result2, `running ${property2.name}`)).model?.new, `one new control on ${property2.name}`)
-      .toBe(1);
-    // expectRunFinished also asserts "Ejendom 2 af 2".
-    await expectRunFinished(dialog, 2, { new: '3', changed: '0', unchanged: '0', leftOut: '0', skipped: '0', failed: '0' });
-    await closeRolloutDialog(page, dialog);
+    const saved = await saveInPlanning(page, 0, [p1, p2]);
+    rolloutId = saved.rolloutId;
+    expect({
+      startDate: saved.sent.defaultStartDate, group: saved.sent.defaultWorkerTagId,
+      properties: saved.sent.properties.map((p: any) => p.propertyId).sort(),
+      templates: saved.sent.templates.map((t: any) => `${t.controlSetTemplateId}:${t.startDate}:${t.workerTagId}`).sort(),
+    }, 'the rollout as the run page saved it').toEqual({
+      startDate: today(), group: g1, properties: [p1, p2].sort(),
+      templates: plan.tasks.map((t: any) => `${t.controlSetTemplateId}:${today()}:${g1}`).sort(),
+    });
+    const [result1, result2] = saved.results;
+    expect(result1?.new, `two new controls on ${property1.name}`).toBe(2);
+    expect(result2?.new, `one new control on ${property2.name}`).toBe(1);
 
-    // The controls exist, not started.
+    // The controls exist, not started; the second property's has no group.
     const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
     const planning1 = await planningOf(page.request, token, p1);
     const planning2 = await planningOf(page.request, token, p2);
@@ -532,9 +503,11 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     }
   });
 
-  test('run again: preview shows Uændret, nothing new is created', async ({ page }) => {
+  test('run again: the last run\'s properties and plan are kept, the rerun is explained, nothing new is created', async ({
+    page,
+  }) => {
     rolledOut();
-    // Login, Program, the dialog with two group checks, the save and preview, the run and its two property requests
+    // Login, Program, the run page (four calls), the plan, the save, the run and its two property requests
     // (SLOW_API_TIMEOUT each) and six API reads: 8 minutes.
     test.setTimeout(BUDGET.RUN_AGAIN);
     const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
@@ -544,35 +517,21 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const tasksBefore = (await taskListOf(page.request, token, [p1, p2])).map(t => t.id).sort();
 
     await openCopiedSet(page);
-    const { dialog } = await openRolloutDialog(page, [g1, g2]);
-    const update = waitForApiResponse(page, `PUT compliance-module/rollouts/${rolloutId}`,
-      r => isApi(r, 'PUT', `${ROLLOUTS_API}/${rolloutId}`), SLOW_API_TIMEOUT);
-    const preview = waitForApiResponse(page, `POST compliance-module/rollouts/${rolloutId}/preview`,
-      r => isApi(r, 'POST', `${ROLLOUTS_API}/${rolloutId}/preview`), SLOW_API_TIMEOUT);
-    ignoreUnhandledRejections(update, preview);
-    await dialog.locator('#complianceRolloutPreviewBtn').click({ timeout: UI_TIMEOUT });
-    await okBody(await update, 'saving the rollout');
-    const rows = (await okBody(await preview, 'the preview')).model ?? [];
-    expect(rows.map((r: any) => `${r.propertyId}:${r.name}:${r.change}`).sort(), 'the preview: three unchanged controls')
-      .toEqual(expectedControls().map(c => `${c}:${CHANGE_UNCHANGED}`));
-    await expect(dialog.locator('#compliancePreviewCount-unchanged')).toHaveText('3', { timeout: UI_TIMEOUT });
-    for (const group of ['new', 'changed', 'leftOut', 'skipped']) {
-      await expect(dialog.locator(`#compliancePreviewCount-${group}`)).toHaveText('0', { timeout: UI_TIMEOUT });
-    }
+    const { rollout } = await openRunPage(page, copySetId, true);
+    expect(rollout?.id, 'the run page opens the set\'s rollout').toBe(rolloutId);
+    expect(rollout?.runCount, 'it has run once').toBe(1);
+    await expect(runPropertyCheck(page, p1), 'the last run\'s properties are ticked').toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(runPropertyCheck(page, p2)).toBeChecked({ timeout: UI_TIMEOUT });
+    const { sent } = await nextToPlan(page);
+    expect(sent.rolloutId, 'the plan of the set\'s rollout').toBe(rolloutId);
+    await expect(page.locator('#complianceRunRerunInfo')).toContainText(RUN_TEXT.rerun, { timeout: UI_TIMEOUT });
+    // The saved start date is kept.
+    await expectAllTaskDates(page, today());
+    await captureState(page, '05b-run-rerun');
 
-    // "Kør" from the preview: the run changes nothing.
-    const run = waitForApiResponse(page, `POST compliance-module/rollouts/${rolloutId}/runs`,
-      r => isApi(r, 'POST', `${ROLLOUTS_API}/${rolloutId}/runs`), SLOW_API_TIMEOUT);
-    ignoreUnhandledRejections(run);
-    const properties = waitForRunProperties(page, [p1, p2]);
-    await dialog.locator('#complianceRolloutRunBtn').click({ timeout: UI_TIMEOUT });
-    await okBody(await run, 'starting the second run');
-    for (const [i, answer] of (await Promise.all(properties)).entries()) {
-      expect((await okBody(answer, `the second run of property ${[p1, p2][i]}`)).model?.new,
-        'nothing new on the second run').toBe(0);
-    }
-    await expectRunFinished(dialog, 2, { new: '0', changed: '0', unchanged: '3', leftOut: '0', skipped: '0', failed: '0' });
-    await closeRolloutDialog(page, dialog);
+    const saved = await saveInPlanning(page, rolloutId, [p1, p2]);
+    expect(saved.results.map(r => r?.new), 'nothing new on the second run').toEqual([0, 0]);
+    expect(saved.results.reduce((n, r) => n + (r?.unchanged ?? 0), 0), 'the three controls are unchanged').toBe(3);
 
     const linksAfter = [
       ...(await planningOf(page.request, token, p1)).controls, ...(await planningOf(page.request, token, p2)).controls,

@@ -17,8 +17,8 @@ namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
 /// <summary>
 /// What the calendar's CreateTask writes after the wizard (calendar :1883-1907), for a task found by its id: the
 /// rule's weekday on the AreaRulePlanning and the Planning, the calendar row (first board, the rollout's hour and
-/// length) and the one worker group. No reconcile: the task is inactive. A calendar row or group the task already
-/// has is kept, so adopting a task whose create crashed half-way (Task 9) never writes them twice.
+/// length) and the one worker group, or none for group 0 (an unassigned control, E2). No reconcile: the task is
+/// inactive. A calendar row or group the task already has is kept, so adopting a task whose create crashed half-way (Task 9) never writes them twice.
 /// </summary>
 internal class ControlTaskWriter(
     BackendConfigurationPnDbContext dbContext,
@@ -66,7 +66,7 @@ internal class ControlTaskWriter(
             }.Create(dbContext).ConfigureAwait(false);
         }
 
-        if (!await dbContext.AreaRulePlanningWorkerTags.AnyAsync(x => x.AreaRulePlanningId == arp.Id
+        if (workerTagId > 0 && !await dbContext.AreaRulePlanningWorkerTags.AnyAsync(x => x.AreaRulePlanningId == arp.Id
                 && x.WorkflowState != Constants.WorkflowStates.Removed, ct).ConfigureAwait(false))
         {
             await new AreaRulePlanningWorkerTag

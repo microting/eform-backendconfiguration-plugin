@@ -55,7 +55,8 @@ internal sealed class ControlTaskCreator(
             Generation = generation, AreaRulePlanningId = 0, State = ControlState.NotStarted,
             LastChange = ControlChange.New, LastRunId = runId, WrittenName = desired.DanishName,
             WrittenCheckListId = desired.CheckListId, WrittenRepeatType = rhythm.RepeatType,
-            WrittenRepeatEvery = rhythm.RepeatEvery, WrittenWorkerTagId = desired.WorkerTagId
+            WrittenRepeatEvery = rhythm.RepeatEvery, WrittenWorkerTagId = desired.WorkerTagId,
+            PlannedStartDate = PlannedOf(desired)
         };
         try
         {
@@ -94,13 +95,15 @@ internal sealed class ControlTaskCreator(
         link.WrittenRepeatType = rhythm.RepeatType;
         link.WrittenRepeatEvery = rhythm.RepeatEvery;
         link.WrittenWorkerTagId = desired.WorkerTagId;
+        link.PlannedStartDate = PlannedOf(desired);
         link.LastRunId = runId;
         var areaRulePlanningId = 0;
         try
         {
             // 2. and 3. The wizard's create, with a name in every active language so nothing is machine-translated.
             var calendar = (CalendarService)calendarService;
-            var startDate = DateTime.SpecifyKind(rollout.DefaultStartDate.Date, DateTimeKind.Utc);
+            // The task's planned date (E2), or the rollout's one start date for a rollout saved without a plan.
+            var startDate = PlannedOf(desired) ?? DateTime.SpecifyKind(rollout.DefaultStartDate.Date, DateTimeKind.Utc);
             OperationResult result;
             (result, areaRulePlanningId) = await wizard.CreateTaskCoreAsync(new TaskWizardCreateModel
             {
@@ -156,6 +159,9 @@ internal sealed class ControlTaskCreator(
                 .ConfigureAwait(false);
         }
     }
+
+    private static DateTime? PlannedOf(DesiredControl desired) =>
+        desired.PlannedStartDate is { } date ? DateTime.SpecifyKind(date.Date, DateTimeKind.Utc) : null;
 
     private static ControlRhythm RhythmOf(DesiredControl desired) =>
         desired.Rhythm ?? throw new InvalidOperationException($"A skipped control has no task: {desired.SkipReason}");
