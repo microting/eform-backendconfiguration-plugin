@@ -32,9 +32,9 @@ import {
   folderIndent,
 } from '../folder-tree/folder-tree.component';
 import {ComplianceTemplateUsageDialogComponent, TemplateUsageDialogData} from '../template-usage-dialog/template-usage-dialog.component';
-import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {openTemplateTypeDialog} from '../template-type-dialog/template-type-dialog.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 
 /** Where the module's pages live in the app. */
 export const COMPLIANCE_TEMPLATES_URL = '/plugins/backend-configuration-pn/compliance-module/templates';
@@ -82,7 +82,7 @@ export function usageChip(row: ComplianceTemplateListItemModel): {key: string; p
   selector: 'app-compliance-templates-page',
   imports: [
     FormsModule, MatCard, MatCheckbox, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
-    ComplianceFolderTreeComponent, ComplianceModuleTabsComponent,
+    ComplianceFolderTreeComponent, CompliancePageTitleComponent,
   ],
   templateUrl: './templates-page.component.html',
 })

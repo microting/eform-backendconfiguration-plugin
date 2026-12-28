@@ -51,7 +51,7 @@ const MODULE_CHEMICALS = 3;
 const KIND_ROOM = 2;
 
 const LIVE_CHEMICALS = 'Der står stadig kemi i området. Flyt eller fjern produkterne i Kemi først.';
-const NAME_LOCKED = 'Navnet rettes under Compliance (ny) › Områder, fordi området også bruges i Compliance.';
+const NAME_LOCKED = 'Navnet rettes under Ejendomme › Områder, fordi området også bruges i Compliance.';
 
 let propertyId = 0;
 let kemiPlaceId = 0;

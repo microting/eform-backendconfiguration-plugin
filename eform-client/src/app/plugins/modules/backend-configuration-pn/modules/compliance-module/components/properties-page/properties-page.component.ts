@@ -16,7 +16,8 @@ import {
 } from '../../models/compliance-properties.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {CompliancePropertiesService} from '../../services/compliance-properties.service';
-import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {
   CompliancePropertyDialogComponent,
   PropertyDialogData,
@@ -39,7 +40,7 @@ export const PROPERTY_SETUP_URL = `${COMPLIANCE_MODULE_URL}/properties/setup`;
  */
 @Component({
   selector: 'app-compliance-properties-page',
-  imports: [FormsModule, MatCard, MatIcon, MatIconButton, MatTooltip, TranslatePipe, ComplianceModuleTabsComponent],
+  imports: [FormsModule, MatCard, MatIcon, MatIconButton, MatTooltip, TranslatePipe, CompliancePageTitleComponent],
   templateUrl: './properties-page.component.html',
 })
 export class CompliancePropertiesPageComponent implements OnInit, OnDestroy {

@@ -106,7 +106,7 @@ describe('ComplianceLogbookStatusPanelComponent', () => {
   it('says how to make a logbook when there is none', () => {
     render([]);
 
-    expect(clean(q('#complianceLogbookStatusEmpty'))).toBe('Ingen logbøger endnu. Opret en i Skabeloner.');
+    expect(clean(q('#complianceLogbookStatusEmpty'))).toBe('Ingen logbøger endnu. Opret en i Tjeklister.');
   });
 
   it('reads the entry time as the wall clock, text or the interceptor\'s Date', () => {

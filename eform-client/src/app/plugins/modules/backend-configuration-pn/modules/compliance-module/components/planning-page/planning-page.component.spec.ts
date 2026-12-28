@@ -122,7 +122,7 @@ describe('CompliancePlanningPageComponent', () => {
       await render();
 
       expect(service.getPlanning).toHaveBeenCalledWith(11);
-      expect(text('#compliancePlanningTitle')).toBe('Planlægning');
+      expect(text('#compliancePlanningTitle')).toBe('Egenkontrol');
       expect(text('label[for="compliancePlanningProperty"]')).toBe('Ejendom');
       expect(text('#compliancePlanningLocationsBtn')).toBe('Områder');
       expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningTable thead th'))
@@ -400,10 +400,8 @@ describe('CompliancePlanningPageComponent', () => {
     expect(service.getPlanning).toHaveBeenLastCalledWith(12);
     expect(router.navigate).not.toHaveBeenCalled();
 
-    const areasTab = q<HTMLAnchorElement>('#complianceModuleTab-areas')!;
-    expect(areasTab.getAttribute('href')).toBe(`${COMPLIANCE_MODULE_URL}/areas?propertyId=12`);
-    areasTab.click();
-    expect(router.navigate).toHaveBeenLastCalledWith([`${COMPLIANCE_MODULE_URL}/areas`], {queryParams: {propertyId: 12}});
+    const planningTab = q<HTMLAnchorElement>('#complianceModuleTab-planning')!;
+    expect(planningTab.getAttribute('href')).toBe(`${COMPLIANCE_MODULE_URL}/planning?propertyId=12`);
   });
 
   function pickSecondProperty(): void {
@@ -437,14 +435,13 @@ describe('CompliancePlanningPageComponent', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it('renders the module tabs with Planlægning active (seven tabs)', async () => {
+  it('renders the Egenkontrol tabs with Planlægning active', async () => {
     await render();
 
-    const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a.tab')) as HTMLAnchorElement[];
-    expect(links.map(a => a.textContent!.trim()))
-      .toEqual(['Skabeloner', 'Program', 'Planlægning', 'Områder', 'Kalender', 'Status', 'Rapporter', 'Medarbejdere', 'Ejendomme']);
-    expect(links.map(a => a.classList.contains('tab--active'))).toEqual([false, false, true, false, false, false, false, false, false]);
-    expect(q('#complianceModuleTab-planning')!.getAttribute('aria-current')).toBe('page');
+    const links = Array.from(fixture.nativeElement.querySelectorAll('#complianceModuleTabs a')) as HTMLAnchorElement[];
+    expect(links.map(a => a.querySelector('.compliance-module-tab__label')!.textContent!.trim()))
+      .toEqual(['Program', 'Planlægning', 'Kalender', 'Status', 'Rapporter']);
+    expect(links.map(a => a.classList.contains('mdc-tab--active'))).toEqual([false, true, false, false, false]);
   });
 
   // The host's DateInterceptor turns "2027-01-06T00:00:00" into a Date (date-fns parseJSON): "Start" still shows it.

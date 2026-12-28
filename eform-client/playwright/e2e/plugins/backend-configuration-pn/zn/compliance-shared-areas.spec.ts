@@ -76,7 +76,7 @@ const KIND_STABLE = 1;
 
 const TAIL_BITE_API = '/api/backend-configuration-pn/tail-bite';
 const MODULES_REFUSED = 'Modulet bruger stadig området, så det kan ikke fjernes.';
-const SHARED_NOTICE = 'Området bruges også i Compliance. Omdøb eller slet det under Compliance (ny) › Områder.';
+const SHARED_NOTICE = 'Området bruges også i Compliance. Omdøb eller slet det under Ejendomme › Områder.';
 
 const BC_DB = customerDatabase('eform-backend-configuration-plugin');
 const SDK_DB = customerDatabase('SDK');

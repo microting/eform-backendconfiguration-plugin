@@ -49,7 +49,7 @@ test.describe('Screenshots of the new Ejendomme pages', () => {
 
   test('harness check: the module\'s landing page, where the Ejendomme tab will go', async ({ page }) => {
     await openTemplatesPage(page);
-    await expect(page.locator('#complianceModuleTabs')).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceTemplatesTitle')).toBeVisible({ timeout: UI_TIMEOUT });
     await captureNewPage(page, '00-compliance-module-landing');
   });
 

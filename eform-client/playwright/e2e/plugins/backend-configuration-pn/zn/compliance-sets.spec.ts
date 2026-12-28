@@ -665,7 +665,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
       r => isPlanningOf(r, p1), API_TIMEOUT);
     ignoreUnhandledRejections(back);
     await page.goBack({ timeout: API_TIMEOUT });
-    await expect(page.locator('#compliancePlanningTitle')).toHaveText(TEXT.planning, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePlanningTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
     await okBody(await back, 'the controls after "Områder"');
 
     // "+ Egne punkter (0)" makes the control's own-points template and opens it in the template editor.

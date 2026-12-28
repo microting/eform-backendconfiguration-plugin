@@ -14,6 +14,6 @@ describe('Halebid shared-area texts', () => {
       expect(typeof text, name).toBe('string');
       expect((text as string).match(/{{\w+}}/g), name).toEqual(['{{modules}}']);
     }
-    expect(da[NOTICE as keyof typeof da]).toBe('Området bruges også i {{modules}}. Omdøb eller slet det under Compliance (ny) › Områder.');
+    expect(da[NOTICE as keyof typeof da]).toBe('Området bruges også i {{modules}}. Omdøb eller slet det under Ejendomme › Områder.');
   });
 });

@@ -1,14 +1,8 @@
 <div id="complianceAreaMatrixPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <span class="helper-text">{{ 'Compliance module: Properties' | translate }} ›</span>
-      <span id="complianceAreaMatrixTitle">{{ 'Compliance area matrix: Setup' | translate }}</span>
-    </h2>
-  </div>
-  <!-- Opsætning belongs to Ejendomme (R7): its tab is marked here too. -->
-  <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
+  <h1 appCompliancePageTitle icon="grid_on">
+    <span id="complianceAreaMatrixTitle">{{ 'Compliance area matrix: Property setup' | translate }}</span>
+  </h1>
   <p class="body-text mb-0" id="complianceAreaMatrixLead">
     {{ 'Compliance area matrix: The number of areas of each type on each property. The names come from' | translate }}
     <a id="complianceAreaMatrixTypesLink" [routerLink]="areaTypesLink" [queryParams]="{tab: 'types'}">{{

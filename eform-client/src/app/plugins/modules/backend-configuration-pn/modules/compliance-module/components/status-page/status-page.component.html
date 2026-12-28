@@ -1,9 +1,8 @@
 <mat-card class="eform-sub-header status-sub-header d-flex flex-column gap-12 mb-3 p-3">
   <div class="d-flex flex-row flex-wrap align-items-end gap-12">
-    <h2 class="status-title d-flex align-items-center gap-12">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <span id="complianceStatusTitle">{{ 'Compliance module: Status' | translate }}</span>
-    </h2>
+    <h1 appCompliancePageTitle icon="verified" class="status-title">
+      <span id="complianceStatusTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
+    </h1>
     <div class="d-flex flex-wrap align-items-end gap-12 ml-auto">
       <div class="field">
         <label for="complianceStatusPeriod">{{ 'Compliance module: Period' | translate }}</label>
@@ -27,6 +26,7 @@
     </div>
   </div>
   <app-compliance-module-tabs active="status"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="complianceStatusLead" style="max-width: 900px" [innerHTML]="'Compliance module: Status lead' | translate"></p>
 </mat-card>
 
 @if (error) {

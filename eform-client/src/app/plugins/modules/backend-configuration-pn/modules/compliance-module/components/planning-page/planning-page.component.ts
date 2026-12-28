@@ -20,6 +20,7 @@ import {
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {ComplianceOwnPointsRowComponent} from '../own-points-row/own-points-row.component';
 import {PROPERTY_CARD_EDIT_PLACES_PARAMS} from '../property-card-page/property-card-page.component';
 import {
@@ -89,7 +90,10 @@ export function pendingParts(text: string): {from: string; to: string; raw: stri
  */
 @Component({
   selector: 'app-compliance-planning-page',
-  imports: [FormsModule, MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceOwnPointsRowComponent],
+  imports: [
+    FormsModule, MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePageTitleComponent,
+    ComplianceOwnPointsRowComponent,
+  ],
   templateUrl: './planning-page.component.html',
 })
 export class CompliancePlanningPageComponent implements OnInit {

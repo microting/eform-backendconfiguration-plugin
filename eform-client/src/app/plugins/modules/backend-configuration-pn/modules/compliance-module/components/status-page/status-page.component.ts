@@ -22,6 +22,7 @@ import {ComplianceOfficeRegistrationService} from '../../services/compliance-off
 import {ComplianceStatusService} from '../../services/compliance-status.service';
 import {ComplianceLogbookStatusPanelComponent} from '../logbook-status-panel/logbook-status-panel.component';
 import {ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {
   ComplianceOfficeRegistrationDialogComponent,
   OfficeRegistrationDialogData,
@@ -71,7 +72,8 @@ export function resolvePeriod(preset: StatusPeriodPreset, today: Date): {from: s
   selector: 'app-compliance-status-page',
   imports: [
     FormsModule, MatCard, RouterLink, TranslatePipe, ComplianceLogbookStatusPanelComponent,
-    ComplianceModuleTabsComponent, ComplianceStatusSetTreeComponent, ComplianceStatusRoundsPanelComponent,
+    ComplianceModuleTabsComponent, CompliancePageTitleComponent, ComplianceStatusSetTreeComponent,
+    ComplianceStatusRoundsPanelComponent,
   ],
   templateUrl: './status-page.component.html',
 })

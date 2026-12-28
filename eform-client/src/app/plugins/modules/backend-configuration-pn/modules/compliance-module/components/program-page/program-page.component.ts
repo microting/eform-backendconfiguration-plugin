@@ -18,6 +18,7 @@ import {
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
 import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 
 /**
  * "Program": the Kontroller list (Skallen `liste()`): Miljøtilsyn first (locked, "Kopiér til egen"), then the
@@ -30,6 +31,7 @@ import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-ta
   imports: [
     DatePipe, MatCard, MatIcon, MatIconButton, MatTooltip, TranslatePipe, ComplianceLogbookRailComponent,
     ComplianceModuleTabsComponent,
+    CompliancePageTitleComponent,
   ],
   templateUrl: './program-page.component.html',
 })

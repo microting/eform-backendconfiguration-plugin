@@ -58,7 +58,7 @@ describe('ComplianceLogbookRailComponent', () => {
   it('says how to make one when there is none', () => {
     render([]);
 
-    expect(text('#complianceNoLogbooks')).toBe('Ingen logbøger endnu. Opret en i Skabeloner.');
+    expect(text('#complianceNoLogbooks')).toBe('Ingen logbøger endnu. Opret en i Tjeklister.');
   });
 
   it('opens the placements dialog and reads the list again only when it was saved', () => {

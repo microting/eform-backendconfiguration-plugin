@@ -1,10 +1,9 @@
 <div id="complianceWorkersPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+    <h1 appCompliancePageTitle icon="group">
       <span id="complianceWorkersTitle">{{ 'Compliance workers: Workers' | translate }}</span>
-    </h2>
+    </h1>
     <button type="button" class="btn-cancel ml-auto" id="complianceWorkersGroupsLink" (click)="openGroups()">
       {{ 'Compliance groups: Groups' | translate }}
     </button>
@@ -18,7 +17,7 @@
       {{ 'Compliance workers: Create worker' | translate }}
     </button>
   </div>
-  <app-compliance-module-tabs active="workers"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="complianceWorkersLead" style="max-width: 900px" [innerHTML]="'Compliance workers: Workers lead' | translate"></p>
 
   <div class="tabs" role="group" id="complianceWorkersTabs">
     <button type="button" class="tab" id="complianceWorkersTab-active" [class.tab--active]="tab === 'active'"

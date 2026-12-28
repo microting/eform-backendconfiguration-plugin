@@ -1,9 +1,9 @@
-<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3">
-  <h2 class="d-flex align-items-center gap-12">
-    <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-    <span id="complianceReportsTitle">{{ 'Compliance module: Reports' | translate }}</span>
-  </h2>
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <h1 appCompliancePageTitle icon="verified">
+    <span id="complianceReportsTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
+  </h1>
   <app-compliance-module-tabs active="reports"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="complianceReportsLead" style="max-width: 900px" [innerHTML]="'Compliance module: Reports lead' | translate"></p>
 </mat-card>
 
 @if (error) {

@@ -10,6 +10,7 @@ import {
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
 import {complianceErrorText} from '../../services/compliance-errors';
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {
   ComplianceSharedCalendarSetsPanelComponent,
   sharedCalendarSetNames,
@@ -24,7 +25,10 @@ export const SHARED_CALENDARS_LOAD_ERROR = 'Compliance module: The calendars cou
  */
 @Component({
   selector: 'app-compliance-shared-calendars-page',
-  imports: [MatCard, TranslatePipe, ComplianceModuleTabsComponent, ComplianceSharedCalendarSetsPanelComponent],
+  imports: [
+    MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePageTitleComponent,
+    ComplianceSharedCalendarSetsPanelComponent,
+  ],
   templateUrl: './shared-calendars-page.component.html',
 })
 export class ComplianceSharedCalendarsPageComponent implements OnInit {

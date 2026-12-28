@@ -1,11 +1,8 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <div class="d-flex flex-row flex-wrap align-items-end gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <span id="complianceAreasTitle">{{ 'Compliance module: Areas' | translate }}</span>
-    </h2>
-  </div>
-  <app-compliance-module-tabs active="areas"></app-compliance-module-tabs>
+  <h1 appCompliancePageTitle icon="location_on">
+    <span id="complianceAreasTitle">{{ 'Compliance module: Areas' | translate }}</span>
+  </h1>
+  <p class="body-text mb-0" id="complianceAreasLead" style="max-width: 900px" [innerHTML]="'Compliance module: Areas lead' | translate"></p>
 </mat-card>
 
 <app-compliance-area-types-panel></app-compliance-area-types-panel>

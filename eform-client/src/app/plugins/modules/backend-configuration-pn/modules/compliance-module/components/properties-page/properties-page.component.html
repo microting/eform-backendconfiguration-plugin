@@ -1,15 +1,14 @@
 <div id="compliancePropertiesPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+    <h1 appCompliancePageTitle icon="home_work">
       <span id="compliancePropertiesTitle">{{ 'Compliance properties: Properties' | translate }}</span>
-    </h2>
+    </h1>
     <button type="button" class="btn-primary ml-auto" id="compliancePropertiesCreate" (click)="openCreate()">
       {{ 'Compliance properties: New property' | translate }}
     </button>
   </div>
-  <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="compliancePropertiesLead" style="max-width: 900px" [innerHTML]="'Compliance properties: Properties lead' | translate"></p>
 
   <div class="d-flex flex-wrap align-items-end gap-12" id="compliancePropertiesFilters">
     <div class="field">

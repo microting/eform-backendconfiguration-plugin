@@ -70,7 +70,7 @@ export const VANDSYSTEM = {
 
 /** The Danish UI texts the specs read (i18n/da.ts). */
 export const TEXT = {
-  templatesTitle: 'Skabeloner',
+  templatesTitle: 'Tjeklister',
   lockedNotice: 'Microting-skabelon, kan ikke redigeres',
   number: 'Tal',
   yesNo: 'Ja/Nej',

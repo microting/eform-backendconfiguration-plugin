@@ -42,7 +42,8 @@ import {
   ComplianceAreaMatrixCellDialogComponent,
 } from '../area-matrix-cell-dialog/area-matrix-cell-dialog.component';
 import {ComplianceDraftBarComponent} from '../draft-bar/draft-bar.component';
-import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 
 /** Shown when the matrix did not arrive (a refusal without a reason, or no answer at all). */
 export const AREA_MATRIX_LOAD_ERROR = 'Compliance area matrix: The matrix could not be loaded';
@@ -67,7 +68,7 @@ export const AREA_MATRIX_CHIPS: readonly {kind: PropertyLocationKind; label: str
  */
 @Component({
   selector: 'app-compliance-area-matrix-page',
-  imports: [FormsModule, MatCard, RouterLink, TranslatePipe, ComplianceModuleTabsComponent,
+  imports: [FormsModule, MatCard, RouterLink, TranslatePipe, CompliancePageTitleComponent,
     ComplianceAreaMatrixComponent, ComplianceDraftBarComponent],
   providers: [ComplianceAreaMatrixService],
   templateUrl: './area-matrix-page.component.html',

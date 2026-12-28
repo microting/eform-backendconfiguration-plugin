@@ -167,7 +167,7 @@ describe('CompliancePropertyCardPageComponent', () => {
     expect(Array.from(el.querySelectorAll('#compliancePropertyCardTabs .tab')).map(t => t.textContent?.trim()))
       .toEqual(['Stalde og områder', 'Medarbejdere', 'Kontroller', 'Stamdata']);
     expect(el.querySelector('#compliancePropertyCardReadiness')?.children.length).toBe(0);
-    expect(el.querySelector('#complianceModuleTab-areas')).not.toBeNull();
+    expect(el.querySelector('#complianceModuleTabs')).toBeNull();
   });
 
   it('opens the tab ?tab= names and writes a change back', async () => {
@@ -258,9 +258,9 @@ describe('CompliancePropertyCardPageComponent', () => {
     const el = await render();
 
     expect(text(el, '#compliancePropertyCardNoAreas')).toBe(
-      'Ingen områder endnu. Sæt dem op i Compliance (ny) › Ejendomme › Opsætning.');
+      'Ingen områder endnu. Sæt dem op i Ejendomme › Opsætning.');
     click(el, '#compliancePropertyCardBreadcrumbProperties');
-    expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/properties`]);
+    expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/properties/overview`]);
   });
 
   it('"Redigér stamdata" opens the R7 dialog on the property and reads the card again after a save', async () => {

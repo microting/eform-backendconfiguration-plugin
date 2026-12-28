@@ -54,7 +54,7 @@ describe('ComplianceAreaMatrixPageComponent', () => {
   it('loads page 0 of 200 and shows the matrix, the breadcrumb and "Viser 1–1 af 1"', () => {
     render();
     expect(service.get).toHaveBeenCalledWith({search: '', page: 0, pageSize: 200});
-    expect(text('#complianceAreaMatrixTitle')).toBe('Opsætning');
+    expect(text('#complianceAreaMatrixTitle')).toBe('Opsætning ejendomme');
     expect(el().querySelector('app-compliance-area-matrix')).not.toBeNull();
     expect(text('#complianceAreaMatrixShown')).toBe('Viser 1–1 af 1');
     expect(el().querySelector('#complianceAreaMatrixPaging')).toBeNull();
@@ -66,7 +66,7 @@ describe('ComplianceAreaMatrixPageComponent', () => {
     answer.types = [];
     render();
     expect(text('#complianceAreaMatrixNoTypes'))
-      .toBe('Der er ingen områdetyper endnu. Opret dem i Compliance (ny) › Områder.');
+      .toBe('Der er ingen områdetyper endnu. Opret dem i Ejendomme › Områder.');
     expect(el().querySelector('app-compliance-area-matrix')).not.toBeNull();
   });
 

@@ -67,8 +67,6 @@ export const LOCATION_OUTDOOR = 3;
 
 /** The Danish UI texts the part 3 specs read (i18n/da.ts). */
 export const TEXT = {
-  program: 'Program',
-  planning: 'Planlægning',
   lockedSet: 'Microting-sæt, kan ikke redigeres',
   theProperty: 'Ejendommen',
   eachOutdoor: 'Hver udendørs',
@@ -517,7 +515,7 @@ export async function openProgram(page: Page): Promise<ControlSetListItem[]> {
   await page.goto(`${BASE_URL}${PROGRAM_URL}`, { timeout: API_TIMEOUT });
   const sets: ControlSetListItem[] = (await okBody(await list, 'the set list')).model ?? [];
   expect(sets.length, 'Program lists at least Microting\'s set').toBeGreaterThan(0);
-  await expect(page.locator('#complianceProgramTitle')).toHaveText(TEXT.program, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceProgramTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
   await expect(page.locator('#complianceControlList tbody tr[data-set-id]')).toHaveCount(sets.length,
     { timeout: UI_TIMEOUT });
   return sets;
@@ -616,7 +614,7 @@ export async function openPlanning(page: Page, propertyId: number, propertyName:
   await page.goto(`${BASE_URL}${PLANNING_URL}`, { timeout: API_TIMEOUT });
   await okBody(await properties, 'the properties');
   const firstPlanning = await first;
-  await expect(page.locator('#compliancePlanningTitle')).toHaveText(TEXT.planning, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#compliancePlanningTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
   if (queryParam(firstPlanning, 'propertyId') === String(propertyId)) {
     return (await okBody(firstPlanning, `the controls of ${propertyName}`)).model;
   }

@@ -1,9 +1,8 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
+    <h1 appCompliancePageTitle icon="library_books">
       <span id="complianceTemplatesTitle">{{ 'Compliance module: Templates' | translate }}</span>
-    </h2>
+    </h1>
     <!-- "Oversæt N skabeloner": only while a template misses a translation and the host can translate. -->
     @if (showTranslateAll && translationStatus; as status) {
       <button type="button" class="btn-secondary btn-secondary--icon-left ml-auto" id="complianceTranslateAllBtn"
@@ -19,7 +18,7 @@
       {{ 'Compliance module: + New checklist' | translate }}
     </button>
   </div>
-  <app-compliance-module-tabs active="templates"></app-compliance-module-tabs>
+  <p class="body-text mb-0" id="complianceTemplatesLead" style="max-width: 900px" [innerHTML]="'Compliance module: Checklists lead' | translate"></p>
 
   @if (creating) {
     <div class="d-flex flex-wrap align-items-end gap-12" id="complianceNewTemplateBar">

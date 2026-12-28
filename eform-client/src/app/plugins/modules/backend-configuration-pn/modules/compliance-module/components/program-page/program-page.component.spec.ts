@@ -92,6 +92,8 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
   it('lists Kontroller, Opretter and Senest gemt with Miljøtilsyn first', async () => {
     await render();
 
+    expect(text('#complianceProgramTitle')).toBe('Egenkontrol');
+    expect(text('#complianceModuleTab-program .compliance-module-tab__label')).toBe('Program');
     const heads = Array.from(fixture.nativeElement.querySelectorAll('#complianceControlList thead th'))
       .map(th => (th as HTMLElement).textContent!.trim()).slice(0, 3);
     expect(heads).toEqual(['Kontroller', 'Opretter', 'Senest gemt']);

@@ -166,9 +166,9 @@ describe('CompliancePropertiesPageComponent', () => {
     expect(service.list).toHaveBeenCalledTimes(2);
   });
 
-  it('marks Ejendomme active in the module tabs', async () => {
+  it('has no module tabs: Ejendomme is a menu entry of its own', async () => {
     await render();
-    expect(q('#complianceModuleTab-properties')!.classList.contains('tab--active')).toBe(true);
+    expect(q('#complianceModuleTabs')).toBeNull();
   });
 
   it('tells an empty tenant to use Ny ejendom, and a search without hits that nothing matches', async () => {

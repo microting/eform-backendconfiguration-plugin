@@ -1,13 +1,11 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-column gap-12">
-    <h2 class="d-flex align-items-center gap-12" style="margin: 0" id="compliancePropertyCardTitle">
-      <span class="helper-text">{{ 'Compliance module: Compliance (new)' | translate }} ›</span>
-      <a class="helper-text" id="compliancePropertyCardBreadcrumbProperties" [href]="moduleUrl + '/properties'" (click)="go($event, 'properties')">
-        {{ 'Compliance property card: Properties' | translate }}
-      </a>
-      <span class="helper-text">›</span>
+    <a class="helper-text" id="compliancePropertyCardBreadcrumbProperties" [href]="moduleUrl + '/properties/overview'" (click)="go($event, 'properties/overview')">
+      ‹ {{ 'Compliance property card: Properties' | translate }}
+    </a>
+    <h1 appCompliancePageTitle icon="home_work" id="compliancePropertyCardTitle">
       <span id="compliancePropertyCardName">{{ card?.name }}</span>
-    </h2>
+    </h1>
     <div class="d-flex flex-wrap align-items-center gap-12">
       @if (identityLine) {
         <span class="helper-text" id="compliancePropertyCardIdentity">{{ identityLine }}</span>
@@ -19,7 +17,6 @@
       }
     </div>
   </div>
-  <app-compliance-module-tabs active="properties"></app-compliance-module-tabs>
 </mat-card>
 
 <!-- "Klar til drift" (N5); empty until it is read. -->

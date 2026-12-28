@@ -327,7 +327,7 @@ export async function openReportsPage(page: Page): Promise<OpenedReportsPage> {
   expect(new URL(response.url()).searchParams.get('setId'), 'the page reads the first set')
     .toBe(String(first.sets[0].id));
   const list = (await saved()).model ?? [];
-  await expect(page.locator('#complianceReportsTitle')).toHaveText(REPORTS_TEXT.reports, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceReportsTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
   await expect(page.locator('#complianceSavedReportsTitle')).toHaveText(savedTitle(list.length), { timeout: UI_TIMEOUT });
   return { form: { ...form, sets: first.sets }, saved: list };
 }

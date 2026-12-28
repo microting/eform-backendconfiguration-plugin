@@ -195,7 +195,7 @@ test.describe('The Rapporter tab, switched on', () => {
       const { year } = cph();
       const { form } = await openReportsPage(page);
       await expect(page.locator('#complianceModuleTab-reports'), 'the "Rapporter" tab is the active one')
-        .toHaveAttribute('aria-current', 'page', { timeout: UI_TIMEOUT });
+        .toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
       expect(form.sets[0], 'the locked set is listed first').toMatchObject({ name: MILJOETILSYN, isLocked: true });
       await expect(selectedOption(page, '#complianceReportsSet'), 'the page opens on Miljøtilsyn')
         .toHaveText(MILJOETILSYN, { timeout: UI_TIMEOUT });

@@ -69,7 +69,7 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
       'udført, ingen navne.');
     const heads = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable thead th')).map(text);
     expect(heads.slice(0, 3)).toEqual(['Ejendom', 'Kontrolsamlinger med opgaver, der kører', 'Vises i den fælles kalender']);
-    expect(el().querySelector('#complianceModuleTab-calendar')!.classList.contains('tab--active')).toBe(true);
+    expect(el().querySelector('#complianceModuleTab-calendar')!.classList.contains('mdc-tab--active')).toBe(true);
 
     const rows = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable tbody tr')) as HTMLElement[];
     expect(rows).toHaveLength(2);
