@@ -503,45 +503,56 @@ export interface ControlSetListItem {
   name: string;
   isLocked: boolean;
   templateCount: number;
+  kind: string;
 }
 
 /**
- * Opens "Program" by URL; returns the set list once the page has also read the first set, which it selects. A
- * different set is selected with {@link selectSet}.
+ * Opens "Program" by URL; returns the Kontroller list once the page has rendered it (Miljøtilsyn first). Since E1 the
+ * page reads no set on open: "Redigér" reads one ({@link openControlEditor}).
  */
 export async function openProgram(page: Page): Promise<ControlSetListItem[]> {
   await leaveCurrentDocument(page);
   const list = waitForApiResponse(page, 'GET compliance-module/sets on Program', r => isApi(r, 'GET', SETS_API),
     API_TIMEOUT);
-  const firstSet = waitForApiResponse(page, 'GET compliance-module/sets/{id} for the selected set',
-    r => hasPath(r, 'GET', new RegExp(`^${escapeRegExp(SETS_API)}/\\d+$`)), API_TIMEOUT);
-  ignoreUnhandledRejections(list, firstSet);
+  ignoreUnhandledRejections(list);
   await page.goto(`${BASE_URL}${PROGRAM_URL}`, { timeout: API_TIMEOUT });
   const sets: ControlSetListItem[] = (await okBody(await list, 'the set list')).model ?? [];
   expect(sets.length, 'Program lists at least Microting\'s set').toBeGreaterThan(0);
-  const shown = (await okBody(await firstSet, 'the selected set')).model;
-  expect(shown?.id, 'Program selects the first set').toBe(sets[0].id);
   await expect(page.locator('#complianceProgramTitle')).toHaveText(TEXT.program, { timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceSetTitle')).toContainText(sets[0].name, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceControlList tbody tr[data-set-id]')).toHaveCount(sets.length,
+    { timeout: UI_TIMEOUT });
   return sets;
 }
 
-/** Selects a set in Program's list and returns it as the editor read it. */
-export async function selectSet(page: Page, sets: ControlSetListItem[], id: number): Promise<any> {
+/** The control's row in Program's Kontroller list, checked to be listed. */
+export async function selectSet(page: Page, sets: ControlSetListItem[], id: number): Promise<Locator> {
   const set = sets.find(s => s.id === id);
   expect(set, `set ${id} is in Program's list`).toBeTruthy();
-  let model: any = null;
-  // The first set is already selected and read by openProgram.
-  if (sets[0].id !== id) {
-    const read = waitForApiResponse(page, `GET compliance-module/sets/${id}`,
-      r => isApi(r, 'GET', `${SETS_API}/${id}`), API_TIMEOUT);
-    ignoreUnhandledRejections(read);
-    await page.locator(`#complianceSetList #complianceSet-${id}`).click({ timeout: UI_TIMEOUT });
-    model = (await okBody(await read, `set ${id}`)).model;
-  }
-  await expect(page.locator(`#complianceSet-${id}`)).toHaveAttribute('aria-current', 'true', { timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceSetTitle')).toContainText(set!.name, { timeout: UI_TIMEOUT });
-  return model;
+  const row = page.locator(`#complianceControlList #complianceControlRow-${id}`);
+  await expect(row.locator(`#complianceControlName-${id}`)).toContainText(set!.name, { timeout: UI_TIMEOUT });
+  return row;
+}
+
+/**
+ * "Redigér" on an own control: the page reads the set, then the editor reads the folders and the scheduled
+ * templates. Returns the dialog and the set as it was read.
+ */
+export async function openControlEditor(page: Page, id: number): Promise<{ dialog: Locator; set: any }> {
+  const read = waitForApiResponse(page, `GET compliance-module/sets/${id} for Redigér`,
+    r => isApi(r, 'GET', `${SETS_API}/${id}`), API_TIMEOUT);
+  const folders = waitForApiResponse(page, 'GET compliance-module/folders in the editor',
+    r => isApi(r, 'GET', `${MODULE_API}/folders`), API_TIMEOUT);
+  const templates = waitForApiResponse(page, 'GET compliance-module/templates?type=1 in the editor',
+    r => isApi(r, 'GET', TEMPLATES_API) && new URL(r.url()).searchParams.get('type') === '1', API_TIMEOUT);
+  ignoreUnhandledRejections(read, folders, templates);
+  await page.locator(`#complianceControlEdit-${id}`).click({ timeout: UI_TIMEOUT });
+  const set = (await okBody(await read, `set ${id}`)).model;
+  await okBody(await folders, 'the folders');
+  await okBody(await templates, 'the scheduled templates');
+  const dialog = page.locator('mat-dialog-container');
+  await expect(dialog.locator('#complianceControlEditor')).toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(dialog.locator('#complianceControlEditorLoading')).toHaveCount(0, { timeout: UI_TIMEOUT });
+  return { dialog, set };
 }
 
 /** The text of the selected option of a <select>. */

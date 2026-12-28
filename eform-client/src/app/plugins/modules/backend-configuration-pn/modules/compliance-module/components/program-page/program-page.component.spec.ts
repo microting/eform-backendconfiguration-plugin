@@ -7,66 +7,54 @@ import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
-import {
-  ControlAppliesTo,
-  ControlRepeatType,
-  ControlSetListItemModel,
-  ControlSetModel,
-} from '../../models/compliance-control-sets.models';
-import {ControlTemplateType} from '../../models/compliance-templates.models';
+import {ControlAppliesTo, ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
+import {ComplianceControlEditorDialogComponent} from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceProgramPageComponent} from './program-page.component';
 
-const SETS: ControlSetListItemModel[] = [
-  {id: 1, name: 'Miljøtilsyn', isLocked: true, templateCount: 16, updatedSinceLastRun: false},
-  {id: 2, name: 'Egne', isLocked: false, templateCount: 2, updatedSinceLastRun: true},
-];
+const MILJOETILSYN: ControlSetListItemModel = {
+  id: 1, name: 'Miljøtilsyn', isLocked: true, templateCount: 1, updatedSinceLastRun: false, kind: 'miljoetilsyn',
+  rolloutId: null, runCount: 0, lastRunAt: null, propertyCount: 0, taskNames: ['Vandsystem'],
+};
+const OWN: ControlSetListItemModel = {
+  id: 2, name: 'Vandrunde', isLocked: false, templateCount: 6, updatedSinceLastRun: true, kind: 'own',
+  rolloutId: 9, runCount: 2, lastRunAt: '2027-01-03T08:00:00Z', propertyCount: 4,
+  taskNames: ['Vandsystem', 'Ventilation', 'Siloer', 'Fodersystem'],
+};
+const NEW_OWN: ControlSetListItemModel = {
+  id: 3, name: 'Foderrunde', isLocked: false, templateCount: 1, updatedSinceLastRun: false, kind: 'own',
+  rolloutId: null, runCount: 0, lastRunAt: null, propertyCount: 0, taskNames: ['Fodersystem'],
+};
 
-function setModel(id: number): ControlSetModel {
-  const locked = id === 1;
-  return {
-    id, name: locked ? 'Miljøtilsyn' : 'Egne', description: null, isLocked: locked,
-    templates: [
-      {controlTemplateId: 10, templateName: 'Vandsystem', sortOrder: 0, appliesTo: ControlAppliesTo.Property,
-        fallbackRepeatType: null, fallbackRepeatEvery: null, rhythmText: 'Hver måned (Vandmåler aflæst)', fieldCount: 3},
-      {controlTemplateId: 11, templateName: 'Gyllebeholder', sortOrder: 1, appliesTo: ControlAppliesTo.EachOutdoor,
-        fallbackRepeatType: null, fallbackRepeatEvery: null, rhythmText: 'Hver 3. måned', fieldCount: 5},
-      {controlTemplateId: 12, templateName: 'Brandslukker', sortOrder: 2, appliesTo: ControlAppliesTo.EachStable,
-        fallbackRepeatType: ControlRepeatType.Month, fallbackRepeatEvery: 1, rhythmText: 'Hver måned', fieldCount: 2},
-    ],
-  };
-}
+const OWN_MODEL: ControlSetModel = {
+  id: 2, name: 'Vandrunde', description: null, isLocked: false,
+  templates: [{controlTemplateId: 10, templateName: 'Vandsystem', sortOrder: 0, appliesTo: ControlAppliesTo.Property,
+    fallbackRepeatType: null, fallbackRepeatEvery: null, rhythmText: '', fieldCount: 3}],
+};
 
-describe('ComplianceProgramPageComponent', () => {
+describe('ComplianceProgramPageComponent (Kontroller)', () => {
   let fixture: ComponentFixture<ComplianceProgramPageComponent>;
   let sets: Record<string, ReturnType<typeof vi.fn>>;
-  let templates: Record<string, ReturnType<typeof vi.fn>>;
   let dialog: {open: ReturnType<typeof vi.fn>};
+  let closeWith: number | undefined;
   let router: {navigate: ReturnType<typeof vi.fn>};
 
   beforeEach(() => {
+    closeWith = undefined;
     sets = {
-      getSets: vi.fn(() => of({success: true, message: '', model: structuredClone(SETS)})),
-      getSet: vi.fn((id: number) => of({success: true, message: '', model: setModel(id)})),
-      createSet: vi.fn(() => of({success: true, message: '', model: 3})),
+      getSets: vi.fn(() => of({success: true, message: '', model: structuredClone([MILJOETILSYN, NEW_OWN, OWN])})),
+      getSet: vi.fn(() => of({success: true, message: '', model: structuredClone(OWN_MODEL)})),
       copySet: vi.fn(() => of({success: true, message: '', model: 4})),
       deleteSet: vi.fn(() => of({success: true, message: ''})),
-      replaceTemplates: vi.fn(() => of({success: true, message: ''})),
     };
-    templates = {
-      getTemplates: vi.fn(() => of({success: true, message: '', model: [
-        {id: 20, type: ControlTemplateType.ScheduledControl, name: 'Fodersystem', firstFieldLabels: [], folderId: null,
-          folderName: null, fieldCount: 6, isLocked: false},
-      ]})),
-    };
-    dialog = {open: vi.fn(() => ({afterClosed: () => of(null)}))};
-    router = {navigate: vi.fn(() => Promise.resolve(true))};
+    dialog = {open: vi.fn(() => ({afterClosed: () => of(closeWith)}))};
+    router = {navigate: vi.fn()};
     TestBed.configureTestingModule({
       imports: [ComplianceProgramPageComponent, TranslateModule.forRoot()],
       providers: [
         {provide: ComplianceControlSetsService, useValue: sets},
-        {provide: ComplianceTemplatesService, useValue: templates},
+        {provide: ComplianceTemplatesService, useValue: {}},
         {provide: MatDialog, useValue: dialog},
         {provide: Router, useValue: router},
       ],
@@ -101,109 +89,85 @@ describe('ComplianceProgramPageComponent', () => {
     await refresh();
   }
 
-  it('lists sets with a lock on locked ones and hides edit actions for them, offering "Kopiér til egen"', async () => {
+  it('lists Kontroller, Opretter and Senest gemt with Miljøtilsyn first', async () => {
     await render();
 
-    expect(text('#complianceProgramTitle')).toBe('Program');
-    expect(text('#complianceNewSetBtn')).toBe('+ Nyt sæt');
-    expect(text('#complianceModuleTab-program')).toBe('Program');
-    const rows = Array.from(fixture.nativeElement.querySelectorAll('[data-set-id]')) as HTMLElement[];
-    expect(rows.map(r => r.querySelector('.archive-folder-row__name')!.textContent!.trim()))
-      .toEqual(['Miljøtilsyn', 'Egne']);
-    expect(rows[0].querySelector('.archive-lock')).not.toBeNull();
-    expect(rows.map(r => r.querySelector('.archive-folder-row__count')!.textContent!.trim())).toEqual(['16', '2']);
+    const heads = Array.from(fixture.nativeElement.querySelectorAll('#complianceControlList thead th'))
+      .map(th => (th as HTMLElement).textContent!.trim()).slice(0, 3);
+    expect(heads).toEqual(['Kontroller', 'Opretter', 'Senest gemt']);
+    const rows = Array.from(fixture.nativeElement.querySelectorAll('#complianceControlList tbody tr[data-set-id]'))
+      .map(r => (r as HTMLElement).dataset['setId']);
+    expect(rows).toEqual(['1', '3', '2']);
+    expect(text('#complianceNewControlBtn')).toContain('Ny kontrol');
 
-    // The locked set is selected first: read-only, with "Kopiér til egen".
-    expect(sets.getSet).toHaveBeenCalledWith(1);
-    expect(q('#complianceSetLocked')).not.toBeNull();
-    expect(q('#complianceSetAppliesTo-0')).toBeNull();
-    expect(q('#complianceSetRemove-0')).toBeNull();
-    expect(q('#complianceSetAddBar')).toBeNull();
-    expect(q('#complianceSetDeleteBtn')).toBeNull();
-    expect(text('#complianceSetRow-1')).toContain('Hver udendørs');
-    expect(text('#complianceSetCopyBtn')).toBe('Kopiér til egen');
-    await click('#complianceSetCopyBtn');
+    expect(text('#complianceControlRow-1')).toContain('Gemmes i Planlægning som Miljøtilsyn');
+    expect(q('#complianceControlName-1 .archive-lock')).not.toBeNull();
+    expect(text('#complianceControlCreates-1'))
+      .toBe('Kontrolplan, miljøteknologi, gyllebeholdere og staldafsnit med gylleudslusning');
+    expect(text('#complianceControlLastSaved-1')).toBe('Ikke kørt endnu');
+
+    expect(text('#complianceControlCreates-2'))
+      .toBe('Egen kontrol · 6 opgaver Vandsystem, Ventilation, Siloer, Fodersystem og 2 mere');
+    expect(text('#complianceControlLastSaved-2')).toBe('03.01.2027 Kørt 2 gange · 4 ejendomme Ændret siden sidste kørsel');
+    expect(text('#complianceControlCreates-3')).toBe('Egen kontrol · 1 opgave Fodersystem');
+  });
+
+  it('Miljøtilsyn has Start, a disabled Nulstil kørsel and Kopiér til egen; no Redigér or Slet', async () => {
+    await render();
+
+    expect(q('#complianceControlStart-1')).not.toBeNull();
+    expect(q<HTMLButtonElement>('#complianceControlReset-1')!.disabled).toBe(true);
+    expect(text('#complianceControlCopy-1')).toBe('Kopiér til egen');
+    expect(q('#complianceControlEdit-1')).toBeNull();
+    expect(q('#complianceControlDelete-1')).toBeNull();
+    // Own controls: no copy, but Redigér and Slet.
+    expect(q('#complianceControlCopy-2')).toBeNull();
+    expect(text('#complianceControlEdit-2')).toContain('Redigér');
+    expect(q('#complianceControlDelete-2')).not.toBeNull();
+
+    await click('#complianceControlCopy-1');
     expect(sets.copySet).toHaveBeenCalledWith(1);
-    expect(sets.replaceTemplates).not.toHaveBeenCalled();
-
-    // An own set has the edit actions.
-    await click('#complianceSet-2');
-    expect(q('#complianceSetLocked')).toBeNull();
-    expect(q('#complianceSetAppliesTo-0')).not.toBeNull();
-    expect(q('#complianceSetRemove-0')).not.toBeNull();
-    expect(q('#complianceSetAddBar')).not.toBeNull();
+    expect(sets.getSets).toHaveBeenCalledTimes(2);
   });
 
-  it('shows rhythm text with the driving field, e.g. "Hver måned (Vandmåler aflæst)"', async () => {
+  it('Start opens the run page of the control', async () => {
     await render();
 
-    expect(text('#complianceSetRhythm-0')).toBe('Hver måned (Vandmåler aflæst)');
-    expect(text('#complianceSetRow-0')).toContain('Vandsystem');
-    expect(text('#complianceSetRow-0')).toContain('Ejendommen');
-    expect(text('#complianceSetRow-0')).toContain('3');
+    await click('#complianceControlStart-2');
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program', 'run', 2]);
   });
 
-  it('asks for a fallback rhythm, default "Hver måned", when every field is "Altid"', async () => {
+  it('Ny kontrol opens the editor empty; Redigér reads the set and opens it; a save reads the list again', async () => {
     await render();
-    await click('#complianceSet-2');
 
-    expect(q('#complianceSetFallback-0')).toBeNull();
-    const fallback = q<HTMLSelectElement>('#complianceSetFallback-2')!;
-    expect(text('label[for="complianceSetFallback-2"]')).toBe('Reserverytme');
-    expect(fallback.options[fallback.selectedIndex].textContent!.trim()).toBe('Hver måned');
+    closeWith = 5;
+    await click('#complianceNewControlBtn');
+    expect(dialog.open).toHaveBeenCalledWith(ComplianceControlEditorDialogComponent,
+      expect.objectContaining({data: {set: null}}));
+    expect(sets.getSets).toHaveBeenCalledTimes(2);
 
-    fallback.value = fallback.options[0].value;
-    fallback.dispatchEvent(new Event('change'));
-    await refresh();
-    const sent = sets.replaceTemplates.mock.calls[0];
-    expect(sent[0]).toBe(2);
-    expect(sent[1].map((r: any) => [r.controlTemplateId, r.appliesTo, r.fallbackRepeatType, r.fallbackRepeatEvery]))
-      .toEqual([[10, 0, null, null], [11, 3, null, null], [12, 1, ControlRepeatType.Week, 1]]);
+    closeWith = undefined;
+    await click('#complianceControlEdit-2');
+    expect(sets.getSet).toHaveBeenCalledWith(2);
+    expect(dialog.open).toHaveBeenLastCalledWith(ComplianceControlEditorDialogComponent,
+      expect.objectContaining({data: {set: OWN_MODEL}}));
+    expect(sets.getSets).toHaveBeenCalledTimes(2);
   });
 
-  it('shows "Sættet er opdateret, kør udrulningen igen" when updatedSinceLastRun', async () => {
-    await render();
-    expect(q('#complianceSetUpdated')).toBeNull();
-
-    await click('#complianceSet-2');
-    expect(text('#complianceSetUpdated')).toBe('Sættet er opdateret, kør udrulningen igen');
-  });
-
-  it('adds, moves and removes templates by sending the whole list in order', async () => {
-    await render();
-    await click('#complianceSet-2');
-
-    await click('#complianceSetDown-0');
-    expect(sets.replaceTemplates.mock.calls[0][1].map((r: any) => [r.controlTemplateId, r.sortOrder]))
-      .toEqual([[11, 0], [10, 1], [12, 2]]);
-
-    await click('#complianceSetRemove-1');
-    expect(sets.replaceTemplates.mock.calls[1][1].map((r: any) => r.controlTemplateId)).toEqual([10, 12]);
-
-    const add = q<HTMLSelectElement>('#complianceSetAddTemplate')!;
-    add.value = add.options[1].value;
-    add.dispatchEvent(new Event('change'));
-    await refresh();
-    await click('#complianceSetAddBtn');
-    expect(sets.replaceTemplates.mock.calls[2][1].map((r: any) => [r.controlTemplateId, r.appliesTo]))
-      .toEqual([[10, 0], [11, 3], [12, 1], [20, 0]]);
-  });
-
-  it('creates a set and opens the run of the selected set', async () => {
+  it('Slet asks first and says the setup stays when the control has run', async () => {
     await render();
 
-    await click('#complianceNewSetBtn');
-    const name = q<HTMLInputElement>('#complianceNewSetName')!;
-    name.value = 'Stald 2';
-    name.dispatchEvent(new Event('input'));
-    await refresh();
-    await click('#complianceNewSetSaveBtn');
-    expect(sets.createSet).toHaveBeenCalledWith({name: 'Stald 2', description: null});
+    await click('#complianceControlDelete-3');
+    expect(text('#complianceControlDeleteConfirm')).not.toContain('Planlægning');
+    await click('#complianceControlDeleteCancelBtn');
+    expect(q('#complianceControlDeleteConfirm')).toBeNull();
+    expect(sets.deleteSet).not.toHaveBeenCalled();
 
-    await click('#complianceSet-1');
-    expect(text('#complianceSetRolloutBtn')).toBe('Udrul til ejendomme ▸');
-    await click('#complianceSetRolloutBtn');
-    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/program/run', 1]);
-    expect(dialog.open).not.toHaveBeenCalled();
+    await click('#complianceControlDelete-2');
+    expect(text('#complianceControlDeleteConfirm')).toContain('Slet "Vandrunde"?');
+    expect(text('#complianceControlDeleteConfirm')).toContain('Dens opsætning i Planlægning bliver stående');
+    await click('#complianceControlDeleteConfirmBtn');
+    expect(sets.deleteSet).toHaveBeenCalledWith(2);
+    expect(sets.getSets).toHaveBeenCalledTimes(2);
   });
 });

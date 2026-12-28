@@ -38,7 +38,25 @@ export interface ControlSetListItemModel {
   templateCount: number;
   /** "Sættet er opdateret, kør udrulningen igen". */
   updatedSinceLastRun: boolean;
+  /** Microting's locked "Miljøtilsyn", or the customer's own control. */
+  kind: ControlSetKind;
+  /** The set's newest live rollout ("its run"); null before the first Start. */
+  rolloutId: number | null;
+  /** "Kørt N gange": the highest run number; 0 when it has not run. */
+  runCount: number;
+  /** "Senest gemt": when the latest run started (UTC, ISO); null when it has not run. */
+  lastRunAt: string | null;
+  /** "· M ejendomme": the live properties of the rollout. */
+  propertyCount: number;
+  /** "Opretter": the Danish names of the first four templates, in order. */
+  taskNames: string[];
 }
+
+/** ControlSetKinds.cs. */
+export type ControlSetKind = 'miljoetilsyn' | 'own';
+
+/** Microting's locked "Miljøtilsyn" (ControlSetKinds.Miljoetilsyn). */
+export const isMiljoetilsyn = (set: {kind: ControlSetKind}): boolean => set.kind === 'miljoetilsyn';
 
 /** A set with its templates in order. */
 export interface ControlSetModel {
@@ -49,10 +67,14 @@ export interface ControlSetModel {
   templates: ControlSetTemplateModel[];
 }
 
-/** The name and description of a new or renamed set. */
+/**
+ * The name and description of a new or renamed set. "Ny kontrol" and "Redigér kontrol" send the templates too, saved
+ * with the name in one transaction (at least one); left out, the set's templates stay as they are.
+ */
 export interface ControlSetCreateModel {
   name: string | null;
   description: string | null;
+  templates?: ControlSetTemplateModel[];
 }
 
 /**

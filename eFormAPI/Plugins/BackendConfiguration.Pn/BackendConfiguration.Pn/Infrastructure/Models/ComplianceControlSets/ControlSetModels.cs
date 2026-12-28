@@ -19,6 +19,31 @@ public sealed class ControlSetListItemModel
     /// rollouts started: "Sættet er opdateret, kør udrulningen igen".
     /// </summary>
     public bool UpdatedSinceLastRun { get; set; }
+
+    /// <summary><see cref="ControlSetKinds.Miljoetilsyn"/> for Microting's locked set, else <see cref="ControlSetKinds.Own"/>.</summary>
+    public string Kind { get; set; } = ControlSetKinds.Own;
+
+    /// <summary>The set's newest live rollout ("its run"), or null before the first "Start".</summary>
+    public int? RolloutId { get; set; }
+
+    /// <summary>"Kørt N gange": the highest run number of that rollout; 0 when it has not run.</summary>
+    public int RunCount { get; set; }
+
+    /// <summary>"Senest gemt": when that rollout's latest run started (UTC); null when it has not run.</summary>
+    public System.DateTime? LastRunAt { get; set; }
+
+    /// <summary>"· M ejendomme": the live properties of that rollout.</summary>
+    public int PropertyCount { get; set; }
+
+    /// <summary>"Opretter": the Danish names of the set's first four templates, in order.</summary>
+    public List<string> TaskNames { get; set; } = new();
+}
+
+/// <summary>The values of <see cref="ControlSetListItemModel.Kind"/>.</summary>
+public static class ControlSetKinds
+{
+    public const string Miljoetilsyn = "miljoetilsyn";
+    public const string Own = "own";
 }
 
 /// <summary>A set with its templates in order.</summary>
@@ -31,11 +56,17 @@ public sealed class ControlSetModel
     public List<ControlSetTemplateModel> Templates { get; set; } = new();
 }
 
-/// <summary>The name and description of a new or renamed set.</summary>
+/// <summary>
+/// The name and description of a new or renamed set. "Ny kontrol" and "Redigér kontrol" also send
+/// <see cref="Templates"/>, saved with the name in one transaction; null leaves the set's templates as they are.
+/// </summary>
 public sealed class ControlSetCreateModel
 {
     public string? Name { get; set; }
     public string? Description { get; set; }
+
+    /// <summary>The set's templates, in order, as <c>PUT sets/{id}/templates</c> takes them; when sent, at least one.</summary>
+    public List<ControlSetTemplateModel>? Templates { get; set; }
 }
 
 /// <summary>

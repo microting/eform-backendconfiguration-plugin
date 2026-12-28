@@ -400,6 +400,7 @@ internal sealed class ComplianceRolloutService(
     {
         await RequireOnAsync(ct).ConfigureAwait(false);
         var rollout = await LiveRolloutAsync(id, ct).ConfigureAwait(false);
+        await RequireLiveSetAsync(rollout.ControlSetId, ct).ConfigureAwait(false);
         var order = await RunOrderAsync(id, ct).ConfigureAwait(false);
         var names = await dbContext.Properties.AsNoTracking()
             .Where(p => order.Contains(p.Id))
@@ -515,6 +516,7 @@ internal sealed class ComplianceRolloutService(
         var rollout = await dbContext.ControlRollouts
                           .FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed, ct).ConfigureAwait(false)
                       ?? throw ComplianceRequestException.NotFound(ComplianceRolloutErrors.RolloutNotFound);
+        await RequireLiveSetAsync(rollout.ControlSetId, ct).ConfigureAwait(false);
 
         ControlRolloutRun? run = null;
         for (var attempt = 0; run == null; attempt++)
@@ -548,6 +550,7 @@ internal sealed class ComplianceRolloutService(
         // Read for every property, so turning the module off between two properties stops at the next one.
         await RequireOnAsync(ct).ConfigureAwait(false);
         var rollout = await LiveRolloutAsync(id, ct).ConfigureAwait(false);
+        await RequireLiveSetAsync(rollout.ControlSetId, ct).ConfigureAwait(false);
         if (!await dbContext.ControlRolloutRuns.AnyAsync(x => x.Id == runId && x.ControlRolloutId == id
                 && x.WorkflowState != Removed, ct).ConfigureAwait(false))
         {
@@ -962,6 +965,19 @@ internal sealed class ComplianceRolloutService(
         await dbContext.ControlRollouts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.WorkflowState != Removed, ct).ConfigureAwait(false)
         ?? throw ComplianceRequestException.NotFound(ComplianceRolloutErrors.RolloutNotFound);
+
+    /// <summary>
+    /// A set deleted after it ran keeps its rollout for Planlægning, but the rollout is not run again (spec E0, call
+    /// 5): its rows are gone, so a run (or its preview) would leave every control out. 404.
+    /// </summary>
+    private async Task RequireLiveSetAsync(int setId, CancellationToken ct)
+    {
+        if (!await dbContext.ControlSets.AnyAsync(x => x.Id == setId && x.WorkflowState != Removed, ct)
+                .ConfigureAwait(false))
+        {
+            throw ComplianceRequestException.NotFound(ComplianceControlSetErrors.SetNotFound);
+        }
+    }
 
     private async Task<string> RolloutNameAsync(int id, CancellationToken ct) =>
         await dbContext.ControlRollouts.AsNoTracking().Where(x => x.Id == id).Select(x => x.Name)
