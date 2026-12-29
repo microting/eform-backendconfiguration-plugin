@@ -22,5 +22,5 @@ export const READINESS_ITEM_KEYS: Readonly<Record<PropertyReadinessKey, {label: 
   areas: {label: 'Compliance readiness: Stables and areas', action: 'Compliance readiness: Set up in Ejendomme setup'},
   workers: {label: 'Compliance readiness: Workers with access', action: 'Compliance readiness: Give access'},
   miljoeteam: {label: 'Compliance readiness: At least one from Miljøteam', action: 'Compliance readiness: Choose from Miljøteam'},
-  controls: {label: 'Compliance readiness: Controls set up (Compliance)', action: 'Compliance readiness: Set up in Compliance'},
+  controls: {label: 'Compliance readiness: Controls set up', action: 'Compliance readiness: Set up in Egenkontrol'},
 };

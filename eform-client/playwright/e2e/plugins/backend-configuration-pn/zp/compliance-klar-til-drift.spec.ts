@@ -129,7 +129,7 @@ test.describe.serial('Klar til drift (Compliance (ny), N5)', () => {
       timeout: UI_TIMEOUT,
     });
     await expect(box.locator('[id^="compliancePropertyReadinessAction-"]')).toHaveText([
-      'Ret stamdata', 'Sæt op i Opsætning ejendomme', 'Giv adgang', 'Vælg fra Miljøteam', 'Sæt op i Compliance',
+      'Ret stamdata', 'Sæt op i Opsætning ejendomme', 'Giv adgang', 'Vælg fra Miljøteam', 'Sæt op i Egenkontrol',
     ], { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'n5-02-card-0-of-5');
 

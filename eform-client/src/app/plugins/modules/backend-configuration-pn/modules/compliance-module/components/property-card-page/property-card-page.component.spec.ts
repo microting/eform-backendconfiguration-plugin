@@ -164,7 +164,8 @@ describe('CompliancePropertyCardPageComponent', () => {
     expect(workers.list).toHaveBeenCalledWith({tab: 'active', propertyId: 11});
     expect(text(el, '#compliancePropertyCardName')).toBe('Kortgården');
     expect(text(el, '#compliancePropertyCardIdentity')).toBe('CHR 123456 · Ejer ApS');
-    expect(Array.from(el.querySelectorAll('#compliancePropertyCardTabs .tab')).map(t => t.textContent?.trim()))
+    expect(Array.from(el.querySelectorAll('#compliancePropertyCardTabs .compliance-property-card-tab__label'))
+      .map(t => t.textContent?.trim()))
       .toEqual(['Stalde og områder', 'Medarbejdere', 'Kontroller', 'Stamdata']);
     expect(el.querySelector('#compliancePropertyCardReadiness')?.children.length).toBe(0);
     expect(el.querySelector('#complianceModuleTabs')).toBeNull();
@@ -179,7 +180,8 @@ describe('CompliancePropertyCardPageComponent', () => {
 
     click(el, '#compliancePropertyCardTabControls');
     expect(router.navigate).toHaveBeenCalledWith([], {queryParams: {tab: 'controls'}, replaceUrl: true});
-    expect(text(el, '#compliancePropertyCardControlsTotal')).toBe('5');
+    expect(text(el, '#compliancePropertyCardControlsSummary')).toBe(
+      '5 aktive kontroller. Kontroller sættes op i Egenkontrol.');
   });
 
   it('shows the open areas as a tree with type, kind and "Bruges i"', async () => {
@@ -290,7 +292,72 @@ describe('CompliancePropertyCardPageComponent', () => {
 
     const cells = Array.from(el.querySelectorAll('#compliancePropertyCardWorkersTable tbody tr td'))
       .map(td => td.textContent?.trim());
-    expect(cells).toEqual(['Mette Kort', 'MK', 'Driftsleder', '12345678', 'Miljøteam']);
+    expect(cells).toEqual(['Mette Kort', 'MK', 'Driftsleder', 'Miljøteam']);
+  });
+
+  it('Medarbejdere has Skallen\'s four columns, the groups as chips and "—" in empty cells', async () => {
+    workers.list.mockReturnValue(of({success: true, message: '', model: {activeCount: 2, resignedCount: 0, rows: [
+      {siteId: 9, firstName: 'Mette', lastName: 'Kort', initials: 'MK', roleName: 'Driftsleder', phone: '',
+        tags: [{id: 1, name: 'Miljøteam'}, {id: 2, name: 'Team 1'}]},
+      {siteId: 10, firstName: 'tester', lastName: 'login', initials: null, roleName: null, phone: '', tags: []},
+    ]}}));
+    queryParams = {tab: 'workers'};
+    const el = await render();
+
+    expect(Array.from(el.querySelectorAll('#compliancePropertyCardWorkersTable thead th')).map(th => th.textContent?.trim()))
+      .toEqual(['Medarbejder', 'Initialer', 'Rolle', 'Grupper']);
+    const rows = el.querySelectorAll('#compliancePropertyCardWorkersTable tbody tr');
+    expect(Array.from(rows[0].querySelectorAll('.chip')).map(c => c.textContent?.trim())).toEqual(['Miljøteam', 'Team 1']);
+    expect(Array.from(rows[1].querySelectorAll('td')).map(td => td.textContent?.trim()))
+      .toEqual(['tester login', '—', '—', '—']);
+    click(el, '#compliancePropertyCardOpenWorkers');
+    expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/workers`]);
+  });
+
+  it('the header has "Redigér stamdata" in the title row and the numbers in bold', async () => {
+    const el = await render();
+
+    const titleRow = el.querySelector('#compliancePropertyCardTitle')!.parentElement!;
+    expect(titleRow.querySelector('#compliancePropertyCardEditBtn')).not.toBeNull();
+    expect(Array.from(el.querySelectorAll('#compliancePropertyCardIdentity b')).map(b => b.textContent)).toEqual(['123456']);
+  });
+
+  it('the tabs are underline tabs with an icon each and the counts once read', async () => {
+    const el = await render();
+
+    const tabs = Array.from(el.querySelectorAll<HTMLElement>('#compliancePropertyCardTabs [mat-tab-link]'));
+    expect(tabs.map(t => t.querySelector('mat-icon')?.textContent?.trim()))
+      .toEqual(['location_on', 'group', 'fact_check', 'info']);
+    expect(tabs.map(t => t.querySelector('.compliance-property-card-tab__count')?.textContent?.trim() ?? null))
+      .toEqual(['3', '1', '5', null]);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('#compliancePropertyCardTabPanel')?.getAttribute('role')).toBe('tabpanel');
+  });
+
+  it('Kontroller is one card named after the property, with "Åbn Egenkontrol › Program" and "Åbn Status"', async () => {
+    card.controls.mockReturnValue(of({success: true, message: '', model: {liveControlCount: 1, rollouts: []}}));
+    queryParams = {tab: 'controls'};
+    const el = await render();
+
+    expect(text(el, '#compliancePropertyCardControlsTitle')).toBe('Compliance på Kortgården');
+    expect(text(el, '#compliancePropertyCardControlsSummary')).toBe('1 aktiv kontrol. Kontroller sættes op i Egenkontrol.');
+    expect(text(el, '#compliancePropertyCardOpenProgram')).toBe('Åbn Egenkontrol › Program');
+    click(el, '#compliancePropertyCardOpenProgram');
+    expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/program`]);
+    click(el, '#compliancePropertyCardOpenStatus');
+    expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/status`]);
+  });
+
+  it('Stamdata is a two-column grid of Adresse, CHR, CVR and Ejer with its own "Redigér stamdata"', async () => {
+    queryParams = {tab: 'master-data'};
+    const el = await render();
+
+    expect(Array.from(el.querySelectorAll('#compliancePropertyCardMasterData dt')).map(dt => dt.textContent?.trim()))
+      .toEqual(['Adresse', 'CHR-nr.', 'CVR-nr.', 'Ejer (organisation)']);
+    expect(text(el, '#compliancePropertyCardMasterOwner')).toBe('Ejer ApS');
+    click(el, '#compliancePropertyCardMasterEditBtn');
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(dialog.open.mock.calls[0][0]).toBe(CompliancePropertyDialogComponent);
   });
 
   it('a property that cannot be read shows an error instead of the tabs', async () => {
