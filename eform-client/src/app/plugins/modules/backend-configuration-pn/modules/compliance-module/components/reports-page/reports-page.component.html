@@ -74,13 +74,14 @@
     </table>
   </div>
 } @else {
-  <!-- position-relative: without it, the inline hosts around this page are hit-tested on top of the button and take its clicks. -->
-  <div class="mb-3 position-relative">
-    <button type="button" class="btn-secondary d-flex align-items-center gap-4" id="complianceReportsBack"
-            (click)="backToList()">
-      <mat-icon>arrow_back</mat-icon>{{ 'Compliance module: All controls' | translate }}
-    </button>
-  </div>
+  <!-- position-relative: without it, the inline hosts around this page are hit-tested on top of the breadcrumb link and take its clicks. -->
+  <nav class="breadcrumbs mb-3 position-relative" id="complianceReportsBreadcrumb">
+    <a href="" id="complianceReportsBack" (click)="$event.preventDefault(); backToList()">{{ 'Compliance module: All controls' | translate }}</a>
+    @if (openName; as name) {
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{{ name }}</span>
+    }
+  </nav>
   @if (view === 'builder') {
     <mat-card class="d-flex flex-column gap-12 mb-3 p-3" id="complianceReportsForm">
       <div class="d-flex flex-wrap align-items-end gap-12">

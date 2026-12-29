@@ -1,8 +1,10 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-column gap-12">
-    <a class="helper-text" id="compliancePropertyCardBreadcrumbProperties" [href]="moduleUrl + '/properties/overview'" (click)="go($event, 'properties/overview')">
-      ‹ {{ 'Compliance property card: Properties' | translate }}
-    </a>
+    <nav class="breadcrumbs mb-0" id="compliancePropertyCardBreadcrumb">
+      <a id="compliancePropertyCardBreadcrumbProperties" [href]="moduleUrl + '/properties/overview'" (click)="go($event, 'properties/overview')">{{ 'Compliance property card: Properties' | translate }}</a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{{ card?.name }}</span>
+    </nav>
     <h1 appCompliancePageTitle icon="home_work" id="compliancePropertyCardTitle">
       <span id="compliancePropertyCardName">{{ card?.name }}</span>
     </h1>

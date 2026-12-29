@@ -1,6 +1,10 @@
 <div id="complianceMiljoetilsynPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <a href="" id="complianceMiljoetilsynBack" (click)="backToProgram($event)">← {{ 'Compliance module: Program' | translate }}</a>
+  <nav class="breadcrumbs mb-0" id="complianceMiljoetilsynBreadcrumb">
+    <a href="" id="complianceMiljoetilsynBack" (click)="backToProgram($event)">{{ 'Compliance module: Program' | translate }}</a>
+    <span aria-hidden="true">›</span>
+    <span aria-current="page">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}</span>
+  </nav>
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
     <h1 class="d-flex align-items-center gap-12" style="margin: 0">
       <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">eco</mat-icon>

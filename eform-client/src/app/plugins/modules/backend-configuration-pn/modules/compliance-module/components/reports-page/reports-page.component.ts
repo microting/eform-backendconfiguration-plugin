@@ -212,6 +212,14 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
     this.logbookId = logbookId;
   }
 
+  /** The breadcrumb's last part: the open set's or logbook's name. */
+  get openName(): string | null {
+    if (this.view === 'logbook') {
+      return this.form?.logbooks?.find(logbook => logbook.id === this.logbookId)?.name ?? null;
+    }
+    return this.form?.sets.find(set => set.id === this.setId)?.name ?? null;
+  }
+
   /** "Alle kontroller". */
   backToList(): void {
     this.view = 'list';

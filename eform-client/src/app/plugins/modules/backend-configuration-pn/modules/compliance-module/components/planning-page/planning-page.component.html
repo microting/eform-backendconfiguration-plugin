@@ -1,16 +1,15 @@
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  @if (rolloutId) {
+    <nav class="breadcrumbs mb-0" id="compliancePlanningSetupBar">
+      <a href="" id="compliancePlanningBackToSetups" (click)="$event.preventDefault(); backToSetups()">{{ 'Compliance module: Planning' | translate }}</a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page" id="compliancePlanningSetupName">{{ setupName }}</span>
+    </nav>
+  }
   <div class="d-flex flex-row flex-wrap align-items-end gap-12">
     <h1 appCompliancePageTitle icon="verified">
       <span id="compliancePlanningTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
     </h1>
-    @if (rolloutId) {
-      <span class="d-flex align-items-center gap-12" id="compliancePlanningSetupBar">
-        <button type="button" class="btn-secondary" id="compliancePlanningBackToSetups" (click)="backToSetups()">
-          ← {{ 'Compliance module: Planning' | translate }}
-        </button>
-        <b id="compliancePlanningSetupName">{{ setupName }}</b>
-      </span>
-    }
     <div class="field">
       <label for="compliancePlanningProperty">{{ 'Property' | translate }}</label>
       <select id="compliancePlanningProperty" [ngModel]="propertyId" (ngModelChange)="pickProperty($event)">
