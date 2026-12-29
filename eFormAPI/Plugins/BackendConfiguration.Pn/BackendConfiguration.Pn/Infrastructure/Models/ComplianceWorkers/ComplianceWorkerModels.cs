@@ -31,8 +31,11 @@ public sealed class WorkerListRow
     public List<WorkerPropertyRefModel> Properties { get; set; } = [];
 
     /// <summary>"Funktioner n af 6": the apps the worker has access to.</summary>
-    public int FunctionsOn { get; set; }
-    public int FunctionsTotal { get; set; }
+    public int FunctionsOn => Functions.Count;
+    public int FunctionsTotal => WorkerListFunctions.All.Length;
+
+    /// <summary>The <see cref="WorkerListFunctions"/> the worker has access to, in their order: the icons that are on.</summary>
+    public List<string> Functions { get; set; } = [];
     public string LanguageCode { get; set; } = "da";
     public DateOnly? HireDate { get; set; }
 
@@ -42,6 +45,20 @@ public sealed class WorkerListRow
     public DateOnly? ResignedAt { get; set; }
     public short? ResignReason { get; set; }
     public string? ResignReasonText { get; set; }
+}
+
+/// <summary>The six functions of the list's "Funktioner" column, in Skallen's order (as "Medarbejdere › Opsætning").</summary>
+public static class WorkerListFunctions
+{
+    public const string Compliance = "compliance";
+    public const string Adhoc = WorkerFunctionNames.Adhoc;
+    public const string Archive = WorkerFunctionNames.Archive;
+    public const string Halebid = "halebid";
+    public const string Chemical = WorkerFunctionNames.Chemical;
+    public const string TimeRegistration = "timeRegistration";
+
+    /// <summary>Same order as ComplianceWorkersService.FunctionsOf.</summary>
+    public static readonly string[] All = [Compliance, Adhoc, Archive, Halebid, Chemical, TimeRegistration];
 }
 
 public sealed class WorkerRefModel

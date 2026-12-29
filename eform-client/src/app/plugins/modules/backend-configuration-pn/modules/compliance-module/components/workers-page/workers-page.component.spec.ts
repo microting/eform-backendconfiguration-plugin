@@ -135,7 +135,7 @@ describe('ComplianceWorkersPageComponent', () => {
     expect(text('#complianceWorkersCreate')).toBe('Opret medarbejder');
     expect(text('#complianceWorkersTab-active')).toBe('Aktive 2');
     expect(text('#complianceWorkersTab-resigned')).toBe('Ophørte 1');
-    expect(q('#complianceWorkersTab-active')!.classList).toContain('tab--active');
+    expect(q('#complianceWorkersTab-active')!.getAttribute('aria-selected')).toBe('true');
     expect(text('#complianceWorkersShowing')).toBe('Viser 2 af 2');
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceWorkersTable thead th')).slice(0, -1)
       .map((th: any) => th.textContent.trim()))
@@ -143,7 +143,7 @@ describe('ComplianceWorkersPageComponent', () => {
     expect(cells()).toEqual([
       ['MLU Mette Lund MLU · 1021', 'Medarbejder', '12345678', 'Stald Mark +1', 'Grindsted 2 · Vejen 1', '4 af 6',
         'Dansk DA', '03-2026', '4 m'],
-      ['Ivan Petrenko —', '—', '12345678', '—', 'Hedegård 1', '4 af 6', 'Ukrainsk UK', '—', '—'],
+      ['IP Ivan Petrenko IP · —', '—', '12345678', '—', 'Hedegård', '4 af 6', 'Ukrainsk UK', '—', '—'],
     ]);
     // Roles in their order.
     expect(Array.from(q<HTMLSelectElement>('#complianceWorkersRole')!.options).map(o => o.textContent!.trim()))

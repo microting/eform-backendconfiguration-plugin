@@ -37,6 +37,8 @@ export interface WorkerListRow {
   /** "Funktioner n af 6". */
   functionsOn: number;
   functionsTotal: number;
+  /** The functions that are on (ids of WORKER_FUNCTION_COLUMNS); absent from an older server, which shows no icons. */
+  functions?: string[];
   languageCode: string;
   hireDate?: string | null;
   /** No "Ansættelsesdato" yet (a worker made on the old page): Redigér shows a warning. */
@@ -286,30 +288,53 @@ function byTownNoTownLast(a: PropertyTownGroup, b: PropertyTownGroup): number {
   return a.town.localeCompare(b.town, 'da');
 }
 
-/** A town and how many of the worker's properties lie in it. */
+/** A town and how many of the worker's properties lie in it; `town` is null for those without one ("Uden by"). */
 export interface TownCount {
-  town: string;
+  town: string | null;
   count: number;
 }
 
-/**
- * The worker's properties grouped by town, most properties first, then by town name: "Grindsted 3 · Vejen 1". A
- * property without a town counts under its own name.
- */
+/** The worker's properties grouped by town, most properties first, then by town name; "Uden by" last. */
 export function propertyTowns(properties: WorkerPropertyRefModel[]): TownCount[] {
-  const counts = new Map<string, number>();
+  const counts = new Map<string | null, number>();
   for (const property of properties) {
-    const town = property.city?.trim() || property.name;
+    const town = property.city?.trim() || null;
     counts.set(town, (counts.get(town) ?? 0) + 1);
   }
   return [...counts.entries()]
     .map(([town, count]) => ({town, count}))
-    .sort((a, b) => b.count - a.count || a.town.localeCompare(b.town, 'da'));
+    .sort(byCountNoTownLast);
 }
 
-/** The "Ejendomme" cell: "Grindsted 3 · Vejen 1"; empty for none. */
-export function propertyTownsText(properties: WorkerPropertyRefModel[]): string {
-  return propertyTowns(properties).map(t => `${t.town} ${t.count}`).join(' · ');
+/** Most properties first, then by town in Danish order; "Uden by" last. */
+function byCountNoTownLast(a: TownCount, b: TownCount): number {
+  if (a.town === null || b.town === null) {
+    return (a.town === null ? 1 : 0) - (b.town === null ? 1 : 0);
+  }
+  return b.count - a.count || a.town.localeCompare(b.town, 'da');
+}
+
+/**
+ * The "Ejendomme" cell (MM-1): none; one property by its name; several grouped by town ("Vejen 2 · Uden by 1"), or
+ * only their count when none of them has a town.
+ */
+export type WorkerPropertiesCell =
+  | {kind: 'none'}
+  | {kind: 'one'; name: string}
+  | {kind: 'count'; count: number}
+  | {kind: 'towns'; towns: TownCount[]};
+
+export function workerPropertiesCell(properties: WorkerPropertyRefModel[]): WorkerPropertiesCell {
+  if (!properties.length) {
+    return {kind: 'none'};
+  }
+  if (properties.length === 1) {
+    return {kind: 'one', name: properties[0].name};
+  }
+  const towns = propertyTowns(properties);
+  return towns.length === 1 && towns[0].town === null
+    ? {kind: 'count', count: properties.length}
+    : {kind: 'towns', towns};
 }
 
 /** The cell's tooltip: the property names, by name. */
@@ -340,9 +365,28 @@ export function referencePeriodText(months: number | null | undefined): string {
   return isReferencePeriod(months) ? `${months} m` : '—';
 }
 
+/** "48 t": the chip of a reference period, 4 m green and 12 m amber; null for none (plain "—"). */
+export function referencePeriodTag(months: number | null | undefined): 'tag-green' | 'tag-amber' | null {
+  if (!isReferencePeriod(months)) {
+    return null;
+  }
+  return months === 4 ? 'tag-green' : 'tag-amber';
+}
+
 /** The groups cell: the first two names, then "+n" for the rest. */
 export function groupsSummary(tags: WorkerRefModel[]): {names: string[]; more: number} {
   return {names: tags.slice(0, 2).map(t => t.name), more: Math.max(0, tags.length - 2)};
+}
+
+/**
+ * The avatar's and the sub-line's initials: the worker's own, else the first letters of the first and last name (a
+ * worker made on the old page has none until its first save here).
+ */
+export function workerInitials(row: Pick<WorkerListRow, 'initials' | 'firstName' | 'lastName'>): string {
+  if (row.initials) {
+    return row.initials;
+  }
+  return [row.firstName, row.lastName].map(n => n.trim().charAt(0)).join('').toLocaleUpperCase('da');
 }
 
 export function workerFullName(row: Pick<WorkerListRow, 'firstName' | 'lastName'>): string {

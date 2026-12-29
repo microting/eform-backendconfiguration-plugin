@@ -5,6 +5,7 @@ import {MatCard} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
+import {MatTabLink, MatTabNav, MatTabNavPanel} from '@angular/material/tabs';
 import {MatTooltip} from '@angular/material/tooltip';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -28,12 +29,15 @@ import {
   languageLabel,
   languageShortCode,
   propertyNamesText,
-  propertyTownsText,
+  referencePeriodTag,
   referencePeriodText,
   resignReasonLabel,
   workerFullName,
+  workerInitials,
   workerLanguageOptions,
+  workerPropertiesCell,
 } from '../../models/compliance-workers.models';
+import {WORKER_FUNCTION_COLUMNS} from '../../models/compliance-worker-functions.models';
 import {MiljoeteamStatusModel} from '../../models/compliance-worker-groups.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {CompliancePropertiesService} from '../../services/compliance-properties.service';
@@ -68,6 +72,9 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
   return {key: 'Compliance workers: {{on}} of {{total}}', params: {on: row.functionsOn, total: row.functionsTotal}};
 }
 
+/** "Funktioner": the six functions of Medarbejdere ▸ Opsætning (not the ones of a later version), with their icons. */
+export const WORKER_LIST_FUNCTIONS = WORKER_FUNCTION_COLUMNS.filter(c => c.mode !== 'unavailable');
+
 /**
  * "Medarbejdere" of Compliance (ny) (spec R9, Screens; P2): the tabs Aktive and Ophørte with their counts, the filters
  * (search, Rolle, Gruppe, Ejendom, Sprog) with Nulstil, and per row Redigér and Ophør (Aktive) or Genansæt (Ophørte).
@@ -77,10 +84,57 @@ export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'function
 @Component({
   selector: 'app-compliance-workers-page',
   imports: [
-    FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe,
+    FormsModule, MatCard, MatIcon, MatIconButton, MatMenu, MatMenuItem, MatMenuTrigger, MatTabLink, MatTabNav,
+    MatTabNavPanel, MatTooltip, TranslatePipe,
     CompliancePageTitleComponent, ComplianceWorkerPhotoComponent, ComplianceMiljoeteamBannerComponent,
   ],
   templateUrl: './workers-page.component.html',
+  // Aktive / Ophørte as the Egenkontrol tabs (P1: Material's tab tokens, blue label and underline), the initials avatar
+  // and the function icons (MM-1). The tab tokens are the same as ComplianceModuleTabsComponent's: keep them in sync.
+  styles: [`
+    #complianceWorkersTabs {
+      --mat-tab-active-indicator-color: var(--md-primary);
+      --mat-tab-active-focus-indicator-color: var(--md-primary);
+      --mat-tab-active-hover-indicator-color: var(--md-primary);
+      --mat-tab-active-label-text-color: var(--md-primary);
+      --mat-tab-active-focus-label-text-color: var(--md-primary);
+      --mat-tab-active-hover-label-text-color: var(--md-primary);
+      --mat-tab-inactive-label-text-color: var(--md-on-surface-variant);
+      --mat-tab-label-text-size: 15px;
+    }
+    .complianceWorkersTabCount {
+      margin-left: 6px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--md-surface-variant);
+      color: var(--md-on-surface-variant);
+    }
+    .mdc-tab--active .complianceWorkersTabCount {
+      background: var(--md-primary-container);
+      color: var(--md-primary);
+    }
+    .complianceWorkerInitials {
+      display: inline-grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--md-primary-container);
+      color: var(--md-primary);
+    }
+    .complianceWorkerFunctionIcon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
+      color: var(--md-outline);
+    }
+    .complianceWorkerFunctionIcon--on {
+      color: var(--md-primary);
+    }
+  `],
 })
 export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceWorkersService);
@@ -95,8 +149,16 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   readonly hireMonth = hireMonthText;
   readonly day = dayText;
   readonly period = referencePeriodText;
-  readonly towns = propertyTownsText;
+  readonly periodTag = referencePeriodTag;
+  readonly initials = workerInitials;
+  readonly propertiesCell = workerPropertiesCell;
   readonly propertyNames = propertyNamesText;
+  readonly functionIcons = WORKER_LIST_FUNCTIONS;
+
+  /** For screen readers: the functions that are on, as the icons show them in colour only. */
+  functionsOnText(row: WorkerListRow): string {
+    return WORKER_LIST_FUNCTIONS.filter(f => row.functions?.includes(f.id)).map(f => f.label).join(', ');
+  }
   readonly groups = groupsSummary;
   readonly functions = functionsText;
   readonly reasonLabel = resignReasonLabel;
