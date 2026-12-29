@@ -35,13 +35,20 @@ internal sealed partial class ControlDesiredStateBuilder
 {
     private static readonly CultureInfo Danish = new("da-DK");
 
+    /// <summary>
+    /// The set version a plain Miljøtilsyn run builds (a property not set up in the steps): its rows, and rows published
+    /// before <c>AddedInVersion</c> existed. A plain run has never built a later row, so a re-run adds none by itself.
+    /// </summary>
+    internal const int PlainRunVersion = 1;
+
     private Task<bool> IsMiljoetilsynAsync(ControlRollout rollout, CancellationToken ct) =>
         dbContext.ControlSets.AsNoTracking().AnyAsync(x => x.Id == rollout.ControlSetId && x.IsLocked
             && x.SourceKey == MiljoetilsynSetupService.SetSourceKey && x.WorkflowState != Removed, ct);
 
     /// <summary>
     /// The property was saved in step 1: it has element rows in the rollout, in any state (step 1 writes the ones not
-    /// ticked removed). A property put into the rollout another way keeps the general build, so nothing changes for it.
+    /// ticked removed). A property put into the rollout another way keeps the general build of the
+    /// <see cref="PlainRunVersion"/> rows, so nothing changes for it.
     /// </summary>
     private Task<bool> IsSetUpInStepsAsync(ControlRollout rollout, int propertyId, CancellationToken ct) =>
         dbContext.ControlSetupElements.AsNoTracking()

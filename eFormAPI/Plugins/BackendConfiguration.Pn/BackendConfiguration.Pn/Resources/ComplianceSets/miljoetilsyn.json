@@ -7,7 +7,7 @@
     { "templateKey": "fodersystem", "appliesTo": "Property", "sortOrder": 1, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
     { "templateKey": "toerfodersystem", "appliesTo": "Property", "sortOrder": 2, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
     { "templateKey": "vaadfodersystem", "appliesTo": "Property", "sortOrder": 3, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
-    { "templateKey": "vandsystem", "appliesTo": "Property", "sortOrder": 4, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "vandsystem", "appliesTo": "Property", "sortOrder": 4, "fallbackRepeatType": null, "fallbackRepeatEvery": null, "addedInVersion": 1 },
     { "templateKey": "ventilationssystem", "appliesTo": "Property", "sortOrder": 5, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
     { "templateKey": "siloer-og-roerfoering", "appliesTo": "Property", "sortOrder": 6, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
     { "templateKey": "staldinventar", "appliesTo": "Property", "sortOrder": 7, "fallbackRepeatType": null, "fallbackRepeatEvery": null },

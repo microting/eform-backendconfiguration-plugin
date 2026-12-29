@@ -443,6 +443,132 @@ public class MiljoetilsynContentRunTests : ComplianceRolloutRerunTestBase
         });
     }
 
+    private async Task<int> MiljoetilsynSetIdAsync()
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        return await db.ControlSets.Where(x => x.SourceKey == MiljoetilsynVersionService.SetKey
+                                               && x.WorkflowState != Removed)
+            .Select(x => x.Id).SingleAsync();
+    }
+
+    private async Task<int> SetRowIdAsync(string key)
+    {
+        var setId = await MiljoetilsynSetIdAsync();
+        var templateId = await TemplateIdAsync(key);
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        return await db.ControlSetTemplates.Where(x => x.ControlSetId == setId && x.ControlTemplateId == templateId
+                                                       && x.WorkflowState != Removed)
+            .Select(x => x.Id).SingleAsync();
+    }
+
+    private async Task<List<int>> LiveLinkTemplatesAsync(int propertyId)
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        return await db.ControlTaskLinks.AsNoTracking()
+            .Where(x => x.PropertyId == propertyId && x.WorkflowState != Removed)
+            .Select(x => x.ControlTemplateId).ToListAsync();
+    }
+
+    /// <summary>A plain rollout of Miljøtilsyn ("Udrul til ejendomme", not the steps) on a property with a group.</summary>
+    private async Task<(int Rollout, int Property)> PlainRolloutAsync()
+    {
+        var (propertyId, group) = await PropertyWithGroupAsync($"Miljø S3 {Guid.NewGuid():N}"[..24]);
+        var rolloutId = await CreateRolloutAsync(NewRollout(await MiljoetilsynSetIdAsync(), group, propertyId));
+        return (rolloutId, propertyId);
+    }
+
+    [Test]
+    public async Task Publish_MarksVandsystemAsTheFirstVersionsRow_AndTheOthersAsVersionTwo()
+    {
+        var setId = await MiljoetilsynSetIdAsync();
+        var vandsystem = await TemplateIdAsync("vandsystem");
+
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var rows = await db.ControlSetTemplates.AsNoTracking()
+            .Where(x => x.ControlSetId == setId && x.WorkflowState != Removed)
+            .Select(x => new { x.ControlTemplateId, x.AddedInVersion }).ToListAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Has.Count.EqualTo(16));
+            Assert.That(rows.Where(x => x.AddedInVersion == 1).Select(x => x.ControlTemplateId),
+                Is.EqualTo(new[] { vandsystem }));
+            Assert.That(rows.Count(x => x.AddedInVersion == 2), Is.EqualTo(15));
+        });
+    }
+
+    [Test]
+    public async Task FirstPlainRun_OnAPropertyNotSetUpInTheSteps_BuildsOnlyTheFirstVersionsRows()
+    {
+        var (rolloutId, propertyId) = await PlainRolloutAsync();
+
+        var result = await RunAgainAsync(rolloutId, propertyId);
+
+        var links = await LiveLinkTemplatesAsync(propertyId);
+        var vandsystem = await TemplateIdAsync("vandsystem");
+        Assert.Multiple(() =>
+        {
+            Assert.That((result.New, result.Failed), Is.EqualTo((1, 0)), string.Join("; ", result.Messages));
+            Assert.That(links, Is.EqualTo(new[] { vandsystem }));
+        });
+    }
+
+    [Test]
+    public async Task PlainRerun_AddsNothing()
+    {
+        var (rolloutId, propertyId) = await PlainRolloutAsync();
+        var first = await RunAgainAsync(rolloutId, propertyId);
+        Assert.That((first.New, first.Failed), Is.EqualTo((1, 0)), string.Join("; ", first.Messages));
+
+        var again = await RunAgainAsync(rolloutId, propertyId);
+
+        var links = await LiveLinkTemplatesAsync(propertyId);
+        var vandsystem = await TemplateIdAsync("vandsystem");
+        Assert.Multiple(() =>
+        {
+            Assert.That((again.New, again.Unchanged, again.Failed), Is.EqualTo((0, 1, 0)),
+                string.Join("; ", again.Messages));
+            Assert.That(links, Is.EqualTo(new[] { vandsystem }));
+        });
+    }
+
+    [Test]
+    public async Task PropertySetUpInTheSteps_GetsWhatItTicked_NewRowsIncluded()
+    {
+        var propertyId = await PropertyAsync();
+        var ticked = new[] { "vandsystem", "gyllekoeling" };
+        var elementIds = new List<int>();
+        foreach (var key in ticked)
+        {
+            elementIds.Add(await SetRowIdAsync(key));
+        }
+
+        var saved = await StepsAsync(x => x.SaveSetupAsync(new MiljoetilsynSetupSaveModel
+        {
+            Properties = [new MiljoetilsynPropertySave { PropertyId = propertyId, ElementIds = elementIds }]
+        }));
+        Assert.That(saved.Success, Is.True, saved.Message);
+        var templates = await StepsAsync(x => x.SaveTemplatesAsync(new MiljoetilsynTemplatesSaveModel
+        {
+            PropertyIds = [propertyId]
+        }));
+        Assert.That(templates.Success, Is.True, templates.Message);
+
+        var result = await RunAgainAsync(templates.Model, propertyId);
+
+        var expected = new List<int>();
+        foreach (var key in ticked)
+        {
+            expected.Add(await TemplateIdAsync(key));
+        }
+
+        var links = await LiveLinkTemplatesAsync(propertyId);
+        Assert.Multiple(() =>
+        {
+            Assert.That((result.New, result.Failed), Is.EqualTo((2, 0)), string.Join("; ", result.Messages));
+            Assert.That(links, Is.EquivalentTo(expected));
+        });
+    }
+
     private async Task<int> TankAsync(int propertyId, string name, bool isOpen, bool hasAlarm)
     {
         var created = await StepsAsync(x => x.CreateTankAsync(propertyId,

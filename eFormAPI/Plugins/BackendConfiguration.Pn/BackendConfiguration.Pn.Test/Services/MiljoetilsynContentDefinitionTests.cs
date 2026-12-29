@@ -196,6 +196,9 @@ public class MiljoetilsynContentDefinitionTests
                 Is.All.EqualTo(((int?)null, (int?)null)));
             Assert.That(set.Templates.Select(x => x.TemplateKey), Is.EquivalentTo(Shipped().Select(x => x.Key)),
                 "every shipped template is in the set");
+            Assert.That(set.Templates.Where(x => x.AddedInVersion != null).Select(x => (x.TemplateKey, x.AddedInVersion)),
+                Is.EqualTo(new[] { ("vandsystem", (int?)1) }),
+                "only Vandsystem came with version 1; the rest default to the file's version");
         });
     }
 

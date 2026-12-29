@@ -30,9 +30,11 @@ internal sealed partial class ControlDesiredStateBuilder(BackendConfigurationPnD
     internal async Task<IReadOnlyList<DesiredControl>> BuildAsync(ControlRollout rollout, int propertyId,
         CancellationToken ct)
     {
-        // Microting's locked Miljøtilsyn, on a property set up in its steps, is built from its setup (E4); all else as before.
-        if (await IsMiljoetilsynAsync(rollout, ct).ConfigureAwait(false)
-            && await IsSetUpInStepsAsync(rollout, propertyId, ct).ConfigureAwait(false))
+        // Microting's locked Miljøtilsyn, on a property set up in its steps, is built from its setup (E4). On any other
+        // property it is a plain run: only the first version's rows, so a row a later version adds stays off until it
+        // is ticked in step 1. All else as before.
+        var plainMiljoetilsyn = await IsMiljoetilsynAsync(rollout, ct).ConfigureAwait(false);
+        if (plainMiljoetilsyn && await IsSetUpInStepsAsync(rollout, propertyId, ct).ConfigureAwait(false))
         {
             return await BuildMiljoetilsynAsync(rollout, propertyId, ct).ConfigureAwait(false);
         }
@@ -52,6 +54,8 @@ internal sealed partial class ControlDesiredStateBuilder(BackendConfigurationPnD
                                 && template.WorkflowState != Removed
                                 // Only a scheduled control is ever rolled out (a set holds no other type).
                                 && template.Type == ControlTemplateType.ScheduledControl
+                                && (!plainMiljoetilsyn || row.AddedInVersion == null
+                                                       || row.AddedInVersion <= PlainRunVersion)
                           orderby row.SortOrder, row.Id
                           select new
                           {
