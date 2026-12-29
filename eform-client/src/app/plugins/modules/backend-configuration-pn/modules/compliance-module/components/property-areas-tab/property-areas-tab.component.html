@@ -177,36 +177,40 @@
               <span class="d-inline-flex align-items-center gap-4">
                 <span aria-hidden="true" [style.background]="type?.color || 'transparent'"
                       style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none;"></span>
-                <select class="location-type" [id]="'compliancePropertyAreasType-' + location.id" [disabled]="saving"
-                        [attr.aria-label]="'Area' | translate" (change)="setType(row, $any($event.target))">
-                  <option value="" [selected]="location.areaTypeId == null">
-                    @if (tank) {
-                      {{ 'Compliance miljoetilsyn: Slurry tank' | translate }}
-                    } @else {
-                      {{ 'Compliance module: No type' | translate }}
-                    }
-                  </option>
-                  @for (group of typeGroupsOf(location); track group.kind) {
-                    <optgroup [label]="kindLabels[group.kind] | translate">
-                      @for (t of group.types; track t.id) {
-                        <option [value]="t.id" [selected]="location.areaTypeId === t.id" [disabled]="typeLocked(location, t)">
-                          @if (t.closedAt) {
-                            {{ 'Compliance module: {{name}} (closed)' | translate: {name: t.name} }}
-                          } @else {
-                            {{ t.name }}
-                          }
-                        </option>
+                <span class="field">
+                  <select class="location-type" [id]="'compliancePropertyAreasType-' + location.id" [disabled]="saving"
+                          [attr.aria-label]="'Area' | translate" (change)="setType(row, $any($event.target))">
+                    <option value="" [selected]="location.areaTypeId == null">
+                      @if (tank) {
+                        {{ 'Compliance miljoetilsyn: Slurry tank' | translate }}
+                      } @else {
+                        {{ 'Compliance module: No type' | translate }}
                       }
-                    </optgroup>
-                  }
-                </select>
+                    </option>
+                    @for (group of typeGroupsOf(location); track group.kind) {
+                      <optgroup [label]="kindLabels[group.kind] | translate">
+                        @for (t of group.types; track t.id) {
+                          <option [value]="t.id" [selected]="location.areaTypeId === t.id" [disabled]="typeLocked(location, t)">
+                            @if (t.closedAt) {
+                              {{ 'Compliance module: {{name}} (closed)' | translate: {name: t.name} }}
+                            } @else {
+                              {{ t.name }}
+                            }
+                          </option>
+                        }
+                      </optgroup>
+                    }
+                  </select>
+                </span>
               </span>
             </td>
             <td>
-              <input type="text" class="location-name" [id]="'compliancePropertyAreasName-' + location.id" maxlength="250"
-                     [value]="location.name" [disabled]="saving"
-                     [attr.aria-label]="'Compliance module: Designation' | translate"
-                     (keydown.enter)="$any($event.target).blur()" (change)="rename(row, $any($event.target))">
+              <span class="field">
+                <input type="text" class="location-name" [id]="'compliancePropertyAreasName-' + location.id" maxlength="250"
+                       [value]="location.name" [disabled]="saving"
+                       [attr.aria-label]="'Compliance module: Designation' | translate"
+                       (keydown.enter)="$any($event.target).blur()" (change)="rename(row, $any($event.target))">
+              </span>
             </td>
             <td class="location-kind">
               <span class="helper-text">{{ kindLabels[location.kind] | translate }}</span>
