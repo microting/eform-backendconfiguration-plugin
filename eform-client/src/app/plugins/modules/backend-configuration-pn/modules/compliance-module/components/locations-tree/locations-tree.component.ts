@@ -21,7 +21,7 @@ import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/c
 import {nameWithDesignation, suggestDesignation} from './area-name-suggestion';
 
 /** The kinds of area, in the order the tree's selects list them. */
-const LOCATION_KINDS = [PropertyLocationKind.Stable, PropertyLocationKind.Room, PropertyLocationKind.Outdoor];
+export const LOCATION_KINDS = [PropertyLocationKind.Stable, PropertyLocationKind.Room, PropertyLocationKind.Outdoor];
 
 export const LOCATION_KIND_LABELS: Record<PropertyLocationKind, string> = {
   [PropertyLocationKind.Stable]: 'Compliance module: Stable',
@@ -73,8 +73,18 @@ export interface AreaTypeGroup {
   types: AreaTypeModel[];
 }
 
+/**
+ * An area used in Compliance or Halebid keeps its kind: a type of another kind would change it, so the server refuses
+ * it.
+ */
+export function typeChangesUsedKind(location: PropertyLocationModel, type: AreaTypeModel): boolean {
+  const modules = location.modules ?? [];
+  return type.kind !== location.kind
+    && [LocationModule.Compliance, LocationModule.TailBite].some(m => modules.includes(m));
+}
+
 /** The types grouped by kind, in kind order and then sortOrder; kinds without a type are left out. */
-function groupByKind(types: AreaTypeModel[]): AreaTypeGroup[] {
+export function groupByKind(types: AreaTypeModel[]): AreaTypeGroup[] {
   return LOCATION_KINDS
     .map(kind => ({
       kind,
@@ -245,9 +255,7 @@ export class ComplianceLocationsTreeComponent implements OnChanges {
 
   /** An area used in Compliance or Halebid keeps its kind: a type of another kind would change it, so the server refuses it. */
   typeLocked(location: PropertyLocationModel, type: AreaTypeModel): boolean {
-    const modules = location.modules ?? [];
-    return type.kind !== location.kind
-      && (modules.includes(LocationModule.Compliance) || modules.includes(LocationModule.TailBite));
+    return typeChangesUsedKind(location, type);
   }
 
   setType(location: PropertyLocationModel, target: HTMLSelectElement): void {

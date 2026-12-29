@@ -115,8 +115,8 @@ async function addHalebidArea(page: Page, tailBite: TailBitePage, parent: string
 }
 
 /**
- * Opens "Planlægning" on the property and clicks "Områder", which opens the property card's places tree (P3);
- * returns the area tree once it is read.
+ * Opens "Planlægning" on the property and clicks "Områder", which opens the property card on "Stalde og områder" (P3);
+ * returns its table (EM-4) once the areas are read.
  */
 async function openAreasPage(page: Page) {
   await openPlanning(page, propertyId, property.name);
@@ -125,11 +125,11 @@ async function openAreasPage(page: Page) {
   ignoreUnhandledRejections(tree);
   await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
   await expect(page.locator('#compliancePropertyCardName')).toHaveText(property.name, { timeout: UI_TIMEOUT });
-  // P3: "Områder" opens the property card on "Stalde og områder" › "Redigér steder".
-  await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
-    { timeout: UI_TIMEOUT });
+  // P3: "Områder" opens the property card on "Stalde og områder" (Skallen's table since EM-4).
   await okBody(await tree, 'the places');
-  return page.locator('app-compliance-locations-tree');
+  const areas = page.locator('app-compliance-property-areas-tab');
+  await expect(areas.locator('#compliancePropertyCardAreasTable')).toBeVisible({ timeout: UI_TIMEOUT });
+  return areas;
 }
 
 /** Clicks a "Bruges i" box, waits for the page's reread of the tree after it, and returns the modules route's answer. */
@@ -140,7 +140,7 @@ async function clickModuleBox(page: Page, areas: Locator, areaId: number, module
     r => isApi(r, 'GET', propertyLocationsApi(propertyId)), API_TIMEOUT);
   ignoreUnhandledRejections(put, reread);
   // click, not check/uncheck: a refused change puts the box back, which check() would report as its own failure.
-  await areas.locator(`#complianceLocationModule-${areaId}-${module}`).click({ timeout: UI_TIMEOUT });
+  await areas.locator(`#compliancePropertyAreasModule-${areaId}-${module}`).click({ timeout: UI_TIMEOUT });
   const response = await put;
   await reread;
   return response;
@@ -270,22 +270,22 @@ test.describe('Shared areas, switched on', () => {
         expect(complianceAreaId, 'the Compliance area has an id').toBeGreaterThan(0);
 
         const areas = await openAreasPage(page);
-        const table = areas.locator('#complianceLocationsTable');
+        const table = areas.locator('#compliancePropertyCardAreasTable');
         const rowOf = (id: number) => table.locator(`tbody tr[data-location-id="${id}"]`);
-        await expect(rowOf(complianceAreaId).locator('.location-name')).toHaveText(COMPLIANCE_AREA, { timeout: UI_TIMEOUT });
-        await expect(rowOf(stableId).locator('.location-name'), 'the Halebid stable is listed').toHaveText(STABLE,
+        await expect(rowOf(complianceAreaId).locator('.location-name')).toHaveValue(COMPLIANCE_AREA, { timeout: UI_TIMEOUT });
+        await expect(rowOf(stableId).locator('.location-name'), 'the Halebid stable is listed').toHaveValue(STABLE,
           { timeout: UI_TIMEOUT });
-        await expect(rowOf(penId).locator('.location-name'), 'its pen is listed below it').toHaveText(PEN,
+        await expect(rowOf(penId).locator('.location-name'), 'its pen is listed below it').toHaveValue(PEN,
           { timeout: UI_TIMEOUT });
 
         // "Bruges i": Halebid ticked on the stable, Compliance ticked on the Compliance area.
-        await expect(areas.locator(`#complianceLocationModule-${stableId}-${MODULE_TAIL_BITE}`),
+        await expect(areas.locator(`#compliancePropertyAreasModule-${stableId}-${MODULE_TAIL_BITE}`),
           'Halebid is ticked on the Halebid stable').toBeChecked({ timeout: UI_TIMEOUT });
-        await expect(areas.locator(`#complianceLocationModule-${stableId}-${MODULE_COMPLIANCE}`),
+        await expect(areas.locator(`#compliancePropertyAreasModule-${stableId}-${MODULE_COMPLIANCE}`),
           'Compliance is offered, not ticked, on the Halebid stable').not.toBeChecked({ timeout: UI_TIMEOUT });
-        await expect(areas.locator(`#complianceLocationModule-${complianceAreaId}-${MODULE_COMPLIANCE}`),
+        await expect(areas.locator(`#compliancePropertyAreasModule-${complianceAreaId}-${MODULE_COMPLIANCE}`),
           'Compliance is ticked on the Compliance area').toBeChecked({ timeout: UI_TIMEOUT });
-        await expect(areas.locator(`#complianceLocationModule-${complianceAreaId}-${MODULE_TAIL_BITE}`),
+        await expect(areas.locator(`#compliancePropertyAreasModule-${complianceAreaId}-${MODULE_TAIL_BITE}`),
           'Halebid is offered, not ticked, on the Compliance area').not.toBeChecked({ timeout: UI_TIMEOUT });
       });
 
@@ -296,7 +296,7 @@ test.describe('Shared areas, switched on', () => {
         const areas = await openAreasPage(page);
         const response = await clickModuleBox(page, areas, stableId, MODULE_COMPLIANCE);
         await okBody(response, `ticking Compliance on ${STABLE}`);
-        await expect(areas.locator(`#complianceLocationModule-${stableId}-${MODULE_COMPLIANCE}`))
+        await expect(areas.locator(`#compliancePropertyAreasModule-${stableId}-${MODULE_COMPLIANCE}`))
           .toBeChecked({ timeout: UI_TIMEOUT });
 
         const tailBite = new TailBitePage(page);
@@ -332,7 +332,7 @@ test.describe('Shared areas, switched on', () => {
         // A pen must keep one module, so Compliance is ticked first (its parent has it since the test before).
         const ticked = await clickModuleBox(page, areas, penId, MODULE_COMPLIANCE);
         await okBody(ticked, `ticking Compliance on ${PEN}`);
-        await expect(areas.locator(`#complianceLocationModule-${penId}-${MODULE_COMPLIANCE}`))
+        await expect(areas.locator(`#compliancePropertyAreasModule-${penId}-${MODULE_COMPLIANCE}`))
           .toBeChecked({ timeout: UI_TIMEOUT });
 
         const refused = await clickModuleBox(page, areas, penId, MODULE_TAIL_BITE);
@@ -341,9 +341,9 @@ test.describe('Shared areas, switched on', () => {
         const body = await refused.json();
         expect(body.success, 'the untick is refused').toBe(false);
         expect(body.message).toBe(MODULES_REFUSED);
-        await expect(areas.locator('#complianceLocationsError'), 'the page shows the server\'s text')
+        await expect(areas.locator('#compliancePropertyCardAreasError'), 'the page shows the server\'s text')
           .toHaveText(MODULES_REFUSED, { timeout: UI_TIMEOUT });
-        await expect(areas.locator(`#complianceLocationModule-${penId}-${MODULE_TAIL_BITE}`),
+        await expect(areas.locator(`#compliancePropertyAreasModule-${penId}-${MODULE_TAIL_BITE}`),
           'Halebid stays ticked on the pen').toBeChecked({ timeout: UI_TIMEOUT });
       });
   });

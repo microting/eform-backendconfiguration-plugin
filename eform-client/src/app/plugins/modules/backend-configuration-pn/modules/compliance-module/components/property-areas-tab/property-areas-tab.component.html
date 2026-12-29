@@ -1,0 +1,318 @@
+<div class="d-flex flex-column gap-12" id="compliancePropertyAreasTab">
+  <p class="helper-text m-0" id="compliancePropertyAreasLead">
+    {{ 'Compliance property areas: The areas are set up in' | translate }}
+    <a id="compliancePropertyAreasSetupLink" [href]="setupUrl" (click)="go($event, setupUrl)">{{ 'Compliance property areas: Ejendomme › Opsætning' | translate }}</a>.
+    {{ 'Compliance property areas: The names come from' | translate }}
+    <a id="compliancePropertyAreasTypesLink" [href]="areaTypesUrl" (click)="go($event, areaTypesUrl)">{{ 'Compliance property areas: Ejendomme › Områder' | translate }}</a>.
+  </p>
+
+  <div class="d-flex flex-wrap align-items-center gap-12">
+    <button type="button" class="btn-primary" id="compliancePropertyAreasNewBtn" [disabled]="saving" (click)="startAdd()">
+      {{ 'Compliance property areas: + New area' | translate }}
+    </button>
+    @if (tanksOn) {
+      <button type="button" class="btn-secondary" id="compliancePropertyAreasAddTankBtn" [disabled]="saving" (click)="addTank()">
+        {{ 'Compliance property areas: + Add slurry tank' | translate }}
+      </button>
+    }
+    <button type="button" class="btn-secondary" id="compliancePropertyAreasOldTanksBtn" [disabled]="saving" (click)="openOldTanks()">
+      {{ 'Compliance module: Get slurry tanks' | translate }}
+    </button>
+  </div>
+
+  @if (adding) {
+    <div class="d-flex flex-wrap align-items-end gap-12" id="compliancePropertyAreasNewBar">
+      <div class="field">
+        <label for="compliancePropertyAreasNewType">{{ 'Area' | translate }}</label>
+        <select id="compliancePropertyAreasNewType" (change)="chooseNewType($any($event.target).value)">
+          <option value="" [selected]="newTypeId === null">{{ 'Compliance module: No type' | translate }}</option>
+          @for (group of openTypeGroups; track group.kind) {
+            <optgroup [label]="kindLabels[group.kind] | translate">
+              @for (type of group.types; track type.id) {
+                <option [value]="type.id" [selected]="newTypeId === type.id">{{ type.name }}</option>
+              }
+            </optgroup>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="compliancePropertyAreasNewKind">{{ 'Compliance property areas: Category' | translate }}</label>
+        <select id="compliancePropertyAreasNewKind" [(ngModel)]="newKind" [disabled]="newTypeId !== null">
+          @for (kind of kinds; track kind) {
+            <option [ngValue]="kind">{{ kindLabels[kind] | translate }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="compliancePropertyAreasNewParent">{{ 'Compliance module: Under' | translate }}</label>
+        <select id="compliancePropertyAreasNewParent" (change)="chooseNewParent($any($event.target).value)">
+          <option value="" [selected]="newParentId === null">{{ 'Compliance property areas: Top level' | translate }}</option>
+          @for (row of rows; track row.location.id) {
+            <option [value]="row.location.id" [selected]="newParentId === row.location.id">{{ row.location.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="field flex-grow-1">
+        <label for="compliancePropertyAreasNewName">{{ 'Compliance module: Designation' | translate }}</label>
+        <input type="text" id="compliancePropertyAreasNewName" maxlength="250" [(ngModel)]="newName"
+               (keydown.enter)="submitAdd()" (keydown.escape)="adding = false">
+      </div>
+      <button type="button" class="btn-cancel" id="compliancePropertyAreasNewCancelBtn" (click)="adding = false">
+        {{ 'Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-primary" id="compliancePropertyAreasNewSaveBtn" [disabled]="!newName.trim() || saving"
+              (click)="submitAdd()">
+        {{ 'Save' | translate }}
+      </button>
+    </div>
+  }
+
+  @if (oldTanks) {
+    <div class="d-flex flex-column gap-12" id="compliancePropertyAreasOldTanks">
+      @for (tank of oldTanks; track tank; let i = $index) {
+        <label class="d-flex align-items-center gap-12">
+          <input type="checkbox" [id]="'compliancePropertyAreasOldTank-' + i" [checked]="chosenOldTanks.has(tank)"
+                 (change)="toggleOldTank(tank)">
+          {{ tank }}
+        </label>
+      } @empty {
+        <span class="helper-text" id="compliancePropertyAreasNoOldTanks">
+          {{ 'Compliance module: No slurry tanks to get' | translate }}
+        </span>
+      }
+      <div class="d-flex flex-row justify-content-end gap-12">
+        <button type="button" class="btn-cancel" id="compliancePropertyAreasOldTanksCancelBtn" (click)="oldTanks = null">
+          {{ 'Cancel' | translate }}
+        </button>
+        <button type="button" class="btn-primary" id="compliancePropertyAreasOldTanksImportBtn"
+                [disabled]="!chosenOldTanks.size || saving" (click)="importOldTanks()">
+          {{ 'Compliance module: Import the chosen' | translate }}
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (error) {
+    <div class="alert alert--error" role="alert" id="compliancePropertyCardAreasError">{{ error | translate }}</div>
+  }
+  @if (note) {
+    <div class="alert alert--info" role="status" id="compliancePropertyAreasNote">{{ note | translate }}</div>
+  }
+  @if (refused.length) {
+    <div class="alert alert--warning" role="alert" id="compliancePropertyCardRefused">
+      <span>{{ 'Compliance property card: Not changed' | translate }}</span>
+      <ul class="mb-0">
+        @for (r of refused; track $index) {
+          <li><b>{{ r.name }}</b>: {{ r.message }}</li>
+        }
+      </ul>
+    </div>
+  }
+  @if (closing) {
+    <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12" role="alert"
+         id="compliancePropertyCardCloseConfirm">
+      <span>
+        {{ 'Compliance property card: {{name}} has {{count}} active controls. Close them first?' | translate:
+          {name: closing.location.name, count: closing.subtreeControls} }}
+      </span>
+      <button type="button" class="btn-cancel ml-auto" id="compliancePropertyCardCloseCancelBtn" (click)="closing = null">
+        {{ 'Cancel' | translate }}
+      </button>
+      <button type="button" class="btn-delete" id="compliancePropertyCardCloseConfirmBtn" (click)="confirmClose()">
+        {{ 'Compliance property card: Close controls and area' | translate }}
+      </button>
+    </div>
+  }
+
+  @if (selected.size) {
+    <div class="d-flex flex-wrap align-items-center gap-12" id="compliancePropertyAreasBulkBar">
+      <span class="helper-text" id="compliancePropertyCardSelectedCount">
+        {{ 'Compliance property card: {{count}} selected' | translate: {count: selected.size} }} ·
+        {{ 'Compliance module: Used in' | translate }}:
+      </span>
+      @for (module of appModules; track module) {
+        <span class="d-inline-flex align-items-center gap-4">
+          {{ moduleNameKeys[module] | translate }}
+          <button type="button" class="btn-secondary" [id]="'compliancePropertyCardAddModule-' + module"
+                  [attr.aria-label]="'+ ' + (moduleNameKeys[module] | translate)"
+                  [disabled]="saving" (click)="setModuleOnSelected(module, true)">+</button>
+          <button type="button" class="btn-secondary" [id]="'compliancePropertyCardRemoveModule-' + module"
+                  [attr.aria-label]="'− ' + (moduleNameKeys[module] | translate)"
+                  [disabled]="saving" (click)="setModuleOnSelected(module, false)">−</button>
+        </span>
+      }
+    </div>
+  }
+
+  <div class="table-scroll">
+    <table class="table" id="compliancePropertyCardAreasTable">
+      <thead>
+        <tr>
+          <th>
+            <input type="checkbox" id="compliancePropertyAreasSelectAll" [checked]="allSelected" [disabled]="!rows.length"
+                   [attr.aria-label]="'Compliance property areas: Select all' | translate" (change)="toggleAll()">
+          </th>
+          <th>{{ 'Area' | translate }}</th>
+          <th>{{ 'Compliance module: Designation' | translate }}</th>
+          <th>{{ 'Compliance property areas: Category' | translate }}</th>
+          @for (module of appModules; track module) {
+            <th [attr.data-module]="module">{{ moduleNameKeys[module] | translate }}</th>
+          }
+          <th></th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows; track row.location.id) {
+          @let location = row.location;
+          @let type = typeOf(location.areaTypeId);
+          @let tank = tankOf(location.id);
+          @let standard = standardOf(row);
+          <tr [attr.data-location-id]="location.id" [attr.data-depth]="row.depth" [class.compliance-property-areas-tank]="!!tank">
+            <td>
+              <input type="checkbox" [id]="'compliancePropertyCardSelect-' + location.id" [attr.aria-label]="location.name"
+                     [checked]="selected.has(location.id)" (change)="toggleSelected(location.id)">
+            </td>
+            <td [style.padding-left.px]="12 + row.depth * 24">
+              <span class="d-inline-flex align-items-center gap-4">
+                <span aria-hidden="true" [style.background]="type?.color || 'transparent'"
+                      style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none;"></span>
+                <select class="location-type" [id]="'compliancePropertyAreasType-' + location.id" [disabled]="saving"
+                        [attr.aria-label]="'Area' | translate" (change)="setType(row, $any($event.target))">
+                  <option value="" [selected]="location.areaTypeId == null">
+                    @if (tank) {
+                      {{ 'Compliance miljoetilsyn: Slurry tank' | translate }}
+                    } @else {
+                      {{ 'Compliance module: No type' | translate }}
+                    }
+                  </option>
+                  @for (group of typeGroupsOf(location); track group.kind) {
+                    <optgroup [label]="kindLabels[group.kind] | translate">
+                      @for (t of group.types; track t.id) {
+                        <option [value]="t.id" [selected]="location.areaTypeId === t.id" [disabled]="typeLocked(location, t)">
+                          @if (t.closedAt) {
+                            {{ 'Compliance module: {{name}} (closed)' | translate: {name: t.name} }}
+                          } @else {
+                            {{ t.name }}
+                          }
+                        </option>
+                      }
+                    </optgroup>
+                  }
+                </select>
+              </span>
+            </td>
+            <td>
+              <input type="text" class="location-name" [id]="'compliancePropertyAreasName-' + location.id" maxlength="250"
+                     [value]="location.name" [disabled]="saving"
+                     [attr.aria-label]="'Compliance module: Designation' | translate"
+                     (keydown.enter)="$any($event.target).blur()" (change)="rename(row, $any($event.target))">
+            </td>
+            <td class="location-kind">
+              <span class="helper-text">{{ kindLabels[location.kind] | translate }}</span>
+              @if (tank) {
+                <!-- The tank matrix's (E3) Type and Alarm; locked once the tank has had a control. -->
+                <span class="d-flex flex-wrap align-items-center gap-4 compliance-property-areas-tank-data"
+                      [matTooltip]="tank.hasHadControl ? ('Compliance miljoetilsyn: The tank has had a control' | translate) : ''">
+                  <select [id]="'compliancePropertyAreasTankType-' + tank.id" [disabled]="tank.hasHadControl || saving"
+                          [attr.aria-label]="'Compliance miljoetilsyn: Type' | translate"
+                          (change)="setTankOpen(tank, $any($event.target))">
+                    <option value="open" [selected]="tank.isOpen">{{ 'Compliance miljoetilsyn: Open' | translate }}</option>
+                    <option value="closed" [selected]="!tank.isOpen">{{ 'Compliance miljoetilsyn: Closed' | translate }}</option>
+                  </select>
+                  <label class="d-flex align-items-center gap-4">
+                    <input type="checkbox" [id]="'compliancePropertyAreasTankAlarm-' + tank.id" [checked]="tank.hasAlarm"
+                           [disabled]="tank.hasHadControl || saving"
+                           (change)="setTankAlarm(tank, $any($event.target))">
+                    {{ 'Compliance miljoetilsyn: Alarm' | translate }}
+                  </label>
+                </span>
+              }
+            </td>
+            @for (module of appModules; track module) {
+              @let cell = appCell(location, module);
+              <td class="location-module" [attr.data-module]="module">
+                @if (cell.shown) {
+                  <input type="checkbox" [id]="'compliancePropertyAreasModule-' + location.id + '-' + module"
+                         [attr.aria-label]="moduleNameKeys[module] | translate"
+                         [checked]="cell.checked" [disabled]="cell.disabled || saving"
+                         (change)="toggleModule(row, cell, $any($event.target))">
+                } @else {
+                  <span class="helper-text">–</span>
+                }
+              </td>
+            }
+            <td>
+              @if (standard) {
+                <span class="d-inline-flex align-items-center gap-4">
+                  <span class="tag tag-warning" [id]="'compliancePropertyAreasDiffers-' + location.id">
+                    {{ 'Compliance property areas: differs' | translate }}
+                  </span>
+                  <a href="" [id]="'compliancePropertyAreasUseStandard-' + location.id"
+                     (click)="$event.preventDefault(); useStandard(row)">
+                    {{ 'Compliance property areas: Use standard' | translate }}
+                  </a>
+                </span>
+              }
+            </td>
+            <td class="actions-cell">
+              <button type="button" class="btn-secondary" [id]="'compliancePropertyCardClose-' + location.id"
+                      [disabled]="saving" (click)="askClose(row)">
+                {{ 'Compliance property card: Close' | translate }}
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          @if (loaded) {
+            <tr>
+              <td colspan="8" class="helper-text" id="compliancePropertyCardNoAreas">
+                {{ 'Compliance property card: No areas yet. Set them up in Compliance (ny) › Ejendomme › Opsætning.' | translate }}
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <details id="compliancePropertyAreasClosed">
+    <summary id="compliancePropertyCardClosedToggle">
+      {{ 'Compliance property card: Closed ({{count}})' | translate: {count: closed.length} }}
+    </summary>
+    <div class="table-scroll mt-2">
+      <table class="table" id="compliancePropertyCardClosedTable">
+        <tbody>
+          @for (row of closed; track row.area.id) {
+            @let tank = tankOf(row.area.id);
+            <tr [attr.data-location-id]="row.area.id" [attr.data-depth]="row.depth">
+              <td [style.padding-left.px]="12 + row.depth * 24"><b>{{ row.area.name }}</b></td>
+              <td class="helper-text">{{ typeOf(row.area.areaTypeId)?.name }}</td>
+              <td class="helper-text">
+                {{ 'Compliance property card: Closed {{date}}' | translate: {date: (row.area.closedAt | date: 'dd.MM.yyyy')} }}
+                @if (tank?.closedReason; as reason) { · {{ reason }} }
+              </td>
+              <td class="actions-cell">
+                @if (row.area.reopenBlockedBy; as block) {
+                  <span class="helper-text" [id]="'compliancePropertyCardReopenBlocked-' + row.area.id">
+                    {{ reopenBlockKeys[block] | translate }}
+                  </span>
+                } @else {
+                  <button type="button" class="btn-secondary" [id]="'compliancePropertyCardReopen-' + row.area.id"
+                          [disabled]="saving" (click)="reopen(row.area)">
+                    {{ 'Compliance property card: Reopen' | translate }}
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="helper-text" id="compliancePropertyCardNoClosed">
+                {{ 'Compliance property card: No closed areas' | translate }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>

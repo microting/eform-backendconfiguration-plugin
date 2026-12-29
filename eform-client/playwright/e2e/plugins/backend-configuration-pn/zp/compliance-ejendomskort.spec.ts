@@ -217,7 +217,8 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
     await okBody(await reopened, 'Genåbn');
     await okBody(await after, 'the closed areas after Genåbn');
     await expect(page.locator('#compliancePropertyCardNoClosed')).toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#compliancePropertyCardClosedToggle')).toHaveText('Åbne områder', {
+    // EM-4: "Afsluttede (n)" is a fold-out under the table; it counts again, it does not turn into "Åbne områder".
+    await expect(page.locator('#compliancePropertyCardClosedToggle')).toHaveText('Afsluttede (0)', {
       timeout: UI_TIMEOUT,
     });
   });

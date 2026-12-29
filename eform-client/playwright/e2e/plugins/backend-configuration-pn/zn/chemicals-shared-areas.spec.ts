@@ -70,18 +70,18 @@ async function areaIdByName(page: Page, name: string): Promise<number> {
   return matches[0].id;
 }
 
-/** Opens "Planlægning" on the property and clicks "Områder"; returns the area tree once it is read. */
+/** Opens "Planlægning" on the property and clicks "Områder"; returns the card's areas table once it is read. */
 async function openAreasPage(page: Page) {
   await openPlanning(page, propertyId, property.name);
   const tree = waitForApiResponse(page, `GET the places of ${property.name}`,
     r => isApi(r, 'GET', propertyLocationsApi(propertyId)), API_TIMEOUT);
   ignoreUnhandledRejections(tree);
   await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-  // P3: "Områder" opens the property card on "Stalde og områder" › "Redigér steder".
-  await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
-    { timeout: UI_TIMEOUT });
+  // P3: "Områder" opens the property card on "Stalde og områder" (Skallen's table since EM-4).
   await okBody(await tree, 'the places');
-  return page.locator('app-compliance-locations-tree');
+  const areas = page.locator('app-compliance-property-areas-tab');
+  await expect(areas.locator('#compliancePropertyCardAreasTable')).toBeVisible({ timeout: UI_TIMEOUT });
+  return areas;
 }
 
 const openKemi = (page: Page, screen: 'locations' | 'inventory') =>
@@ -115,36 +115,36 @@ test.describe('Kemi on the shared areas, switched on', () => {
     await setComplianceModule(request, token, false);
   });
 
-  test('a place made on the Kemi page shows in "Områder" with "Kemi" ticked', async ({ page }) => {
+  test('a place made on the Kemi page shows in the card\'s "Stalde og områder" table, not in Compliance', async ({ page }) => {
     test.setTimeout(BUDGET.UI_TEST);
     const kemi = await openKemi(page, 'locations');
     await kemi.createLocation(KEMI_PLACE);
     kemiPlaceId = await areaIdByName(page, KEMI_PLACE);
 
     const areas = await openAreasPage(page);
-    const row = areas.locator(`#complianceLocationsTable tbody tr[data-location-id="${kemiPlaceId}"]`);
-    await expect(row.locator('.location-name')).toHaveText(KEMI_PLACE, { timeout: UI_TIMEOUT });
-    const boxSelector = `#complianceLocationModule-${kemiPlaceId}-${MODULE_CHEMICALS}`;
-    const box = row.locator(boxSelector);
-    await expect(box, 'Kemi is ticked on the Kemi place').toBeChecked({ timeout: UI_TIMEOUT });
-    // `has` is matched inside each label, so it takes a bare selector, not a locator rooted at the tree.
-    const label = row.locator('label').filter({ has: page.locator(boxSelector) });
-    await expect(label, 'the box is named "Kemi"').toHaveText('Kemi', { timeout: UI_TIMEOUT });
+    const row = areas.locator(`#compliancePropertyCardAreasTable tbody tr[data-location-id="${kemiPlaceId}"]`);
+    await expect(row.locator('.location-name')).toHaveValue(KEMI_PLACE, { timeout: UI_TIMEOUT });
+    // EM-4: the table's app columns are Compliance and Halebid (as on Områder); Kemi has none.
+    await expect(row.locator(`#compliancePropertyAreasModule-${kemiPlaceId}-${MODULE_COMPLIANCE}`),
+      'the Kemi place is not used in Compliance').not.toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(areas.locator(`#compliancePropertyCardAreasTable thead th[data-module="${MODULE_CHEMICALS}"]`),
+      'no Kemi column').toHaveCount(0, { timeout: UI_TIMEOUT });
     await captureState(page, '30-kemi-areas-tree');
   });
 
-  test('a rename in "Områder" shows on the Kemi page', async ({ page }) => {
+  test('a rename in the card\'s table shows on the Kemi page', async ({ page }) => {
     expect(kemiPlaceId, 'the first test made the Kemi place').toBeGreaterThan(0);
     test.setTimeout(BUDGET.UI_TEST);
     // Signed in by the Kemi page first: "Områder" is reached from there as in the test before.
     const kemi = await openKemi(page, 'locations');
     const areas = await openAreasPage(page);
-    await areas.locator(`#complianceLocationEdit-${kemiPlaceId}`).click({ timeout: UI_TIMEOUT });
-    await areas.locator(`#complianceLocationEditName-${kemiPlaceId}`).fill(KEMI_PLACE_RENAMED, { timeout: UI_TIMEOUT });
+    // Betegnelse is the area's name on the property: Enter writes it.
+    const name = areas.locator(`#compliancePropertyAreasName-${kemiPlaceId}`);
+    await name.fill(KEMI_PLACE_RENAMED, { timeout: UI_TIMEOUT });
     const put = waitForApiResponse(page, `PUT locations/${kemiPlaceId}`,
       r => isApi(r, 'PUT', `${MODULE_API}/locations/${kemiPlaceId}`), API_TIMEOUT);
     ignoreUnhandledRejections(put);
-    await areas.locator(`#complianceLocationEditSave-${kemiPlaceId}`).click({ timeout: UI_TIMEOUT });
+    await name.press('Enter', { timeout: UI_TIMEOUT });
     await okBody(await put, `renaming ${KEMI_PLACE}`);
 
     // Already signed in: back to the Kemi page without the sign-in form.
@@ -154,29 +154,30 @@ test.describe('Kemi on the shared areas, switched on', () => {
     await expect(kemi.locationRow(KEMI_PLACE), 'and not the old one').toHaveCount(0, { timeout: UI_TIMEOUT });
   });
 
-  test('deleting a place with a product in "Områder" shows "Der står stadig kemi i området…"', async ({ page }) => {
+  test('"Afslut" on a place with a product in the card\'s table shows "Der står stadig kemi i området…"', async ({ page }) => {
     expect(kemiPlaceId, 'the first test made the Kemi place').toBeGreaterThan(0);
     test.setTimeout(BUDGET.UI_TEST);
     const kemi = await openKemi(page, 'inventory');
     await kemi.registerPlacement(product, KEMI_PLACE_RENAMED, 'On the shelf');
 
     const areas = await openAreasPage(page);
-    const deleted = waitForApiResponse(page, `DELETE locations/${kemiPlaceId}`,
-      r => isApi(r, 'DELETE', `${MODULE_API}/locations/${kemiPlaceId}`), API_TIMEOUT);
-    const reread = waitForApiResponse(page, 'GET the places after the refused delete',
+    // EM-4: the table removes an area with Afslut (R3's close, history kept); the old tree's delete is gone.
+    const closed = waitForApiResponse(page, `PUT shared-locations/${kemiPlaceId}/close`,
+      r => isApi(r, 'PUT', `${MODULE_API}/shared-locations/${kemiPlaceId}/close`), API_TIMEOUT);
+    const reread = waitForApiResponse(page, 'GET the places after the refused close',
       r => isApi(r, 'GET', propertyLocationsApi(propertyId)), API_TIMEOUT);
-    ignoreUnhandledRejections(deleted, reread);
-    await areas.locator(`#complianceLocationDelete-${kemiPlaceId}`).click({ timeout: UI_TIMEOUT });
-    const response = await deleted;
+    ignoreUnhandledRejections(closed, reread);
+    await areas.locator(`#compliancePropertyCardClose-${kemiPlaceId}`).click({ timeout: UI_TIMEOUT });
+    const response = await closed;
     await reread;
     // A refusal is HTTP 200 with success false, so the host keeps the message.
-    expect(response.status(), 'a refused delete answers HTTP 200').toBe(200);
+    expect(response.status(), 'a refused close answers HTTP 200').toBe(200);
     const body = await response.json();
-    expect(body.success, 'the delete is refused').toBe(false);
+    expect(body.success, 'the close is refused').toBe(false);
     expect(body.message).toBe(LIVE_CHEMICALS);
-    await expect(areas.locator('#complianceLocationsError'), 'the page shows the server\'s text')
+    await expect(areas.locator('#compliancePropertyCardAreasError'), 'the page shows the server\'s text')
       .toHaveText(LIVE_CHEMICALS, { timeout: UI_TIMEOUT });
-    await expect(areas.locator(`#complianceLocationsTable tbody tr[data-location-id="${kemiPlaceId}"]`),
+    await expect(areas.locator(`#compliancePropertyCardAreasTable tbody tr[data-location-id="${kemiPlaceId}"]`),
       'the place stays').toHaveCount(1, { timeout: UI_TIMEOUT });
   });
 

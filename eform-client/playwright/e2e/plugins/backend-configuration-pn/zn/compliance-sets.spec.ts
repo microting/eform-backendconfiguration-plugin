@@ -639,21 +639,19 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const control = controlAt(planning, outdoorPlace);
     expect(control.ownPointsCount, 'the control has no own points yet').toBe(0);
 
-    // "Områder": the button opens the property card's places tree (P3); a stable at the top of the tree.
+    // "Områder": the button opens the property card on "Stalde og områder" (P3); a stable at the top of its table.
     const tree = waitForApiResponse(page, `GET the places of ${property1.name}`,
       r => isApi(r, 'GET', propertyLocationsApi(p1)), API_TIMEOUT);
     ignoreUnhandledRejections(tree);
     await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
     await expect(page.locator('#compliancePropertyCardName')).toHaveText(property1.name, { timeout: UI_TIMEOUT });
-    // P3: "Områder" opens the property card on "Stalde og områder" › "Redigér steder".
-    await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
-      { timeout: UI_TIMEOUT });
-    const areas = page.locator('app-compliance-locations-tree');
+    // EM-4: Skallen's table on the tab, with "+ Nyt område" above it.
+    const areas = page.locator('app-compliance-property-areas-tab');
     const places = (await okBody(await tree, 'the places')).model ?? [];
     expect(places.map((p: any) => p.name), 'the tree holds the outdoor place').toContain(outdoorPlace);
-    await areas.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
-    await areas.locator('#complianceLocationKind').selectOption({ label: TEXT.stable }, { timeout: UI_TIMEOUT });
-    const name = areas.locator('#complianceLocationName');
+    await areas.locator('#compliancePropertyAreasNewBtn').click({ timeout: UI_TIMEOUT });
+    await areas.locator('#compliancePropertyAreasNewKind').selectOption({ label: TEXT.stable }, { timeout: UI_TIMEOUT });
+    const name = areas.locator('#compliancePropertyAreasNewName');
     await name.fill(stablePlace, { timeout: UI_TIMEOUT });
     await expect(name).toHaveValue(stablePlace, { timeout: UI_TIMEOUT });
     const create = waitForApiResponse(page, `POST the place ${stablePlace}`,
@@ -661,11 +659,11 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const reread = waitForApiResponse(page, 'GET the places after the add',
       r => isApi(r, 'GET', propertyLocationsApi(p1)), API_TIMEOUT);
     ignoreUnhandledRejections(create, reread);
-    await areas.locator('#complianceLocationSaveBtn').click({ timeout: UI_TIMEOUT });
+    await areas.locator('#compliancePropertyAreasNewSaveBtn').click({ timeout: UI_TIMEOUT });
     const placeId = (await okBody(await create, `adding ${stablePlace}`)).model;
     await okBody(await reread, 'the places after the add');
-    await expect(areas.locator(`#complianceLocationsTable tr[data-location-id="${placeId}"] .location-name`))
-      .toHaveText(exactText(stablePlace), { timeout: UI_TIMEOUT });
+    await expect(areas.locator(`#compliancePropertyCardAreasTable tr[data-location-id="${placeId}"] .location-name`))
+      .toHaveValue(stablePlace, { timeout: UI_TIMEOUT });
     await captureState(page, '08-places');
 
     // Back on "Planlægning" (P3: from the property card, through Back; the page wrote the property to its address
