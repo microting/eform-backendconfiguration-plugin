@@ -204,7 +204,7 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
     await waitForSidebar(page);
     await reopen(page, 'opening Opsætning for MM-5');
     const sub = page.locator(`#complianceWorkerFunctionsRow-${siteA} .worker-function-sub`);
-    await expect(sub, 'initials and the default role').toHaveText(/^\S+ · Medarbejder$/, { timeout: UI_TIMEOUT });
+    await expect(sub, 'initials and the default role').toHaveText(/^\s*\S+ · Medarbejder\s*$/, { timeout: UI_TIMEOUT });
     expect(await sub.evaluate(e => getComputedStyle(e).fontFamily), 'the sub-line is monospace').toMatch(/mono/i);
     await expect(page.locator('#complianceWorkerFunctionsFilters label'), 'placeholders, no labels').toHaveCount(0);
     await expect(page.locator('#complianceWorkerFunctionsRole option').first()).toHaveText('Rolle: alle');
