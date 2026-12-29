@@ -3,21 +3,22 @@
   <nav class="breadcrumbs mb-0" id="complianceWorkerGroupsBreadcrumb">
     <a id="complianceWorkerGroupsBack" [routerLink]="workersLink">{{ 'Compliance workers: Workers' | translate }}</a>
     <span aria-hidden="true">›</span>
-    <span aria-current="page">{{ 'Compliance workers: Worker groups' | translate }}</span>
+    <span aria-current="page">{{ 'Compliance groups: Groups' | translate }}</span>
   </nav>
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
     <h1 appCompliancePageTitle icon="groups">
-      <span id="complianceWorkerGroupsTitle">{{ 'Compliance workers: Worker groups' | translate }}</span>
+      <span id="complianceWorkerGroupsTitle">{{ 'Compliance groups: Groups' | translate }}</span>
     </h1>
     <button type="button" class="btn-cancel ml-auto" id="complianceWorkerGroupsStandard" (click)="openStandardGroups()">
       {{ 'Compliance groups: Create standard groups' | translate }}
     </button>
-    <button type="button" class="btn-primary" id="complianceWorkerGroupsCreate" (click)="startCreate()">
-      {{ 'Compliance groups: New group' | translate }}
+    <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceWorkerGroupsCreate"
+            (click)="startCreate()">
+      <mat-icon aria-hidden="true">add</mat-icon>{{ 'Compliance groups: New group' | translate }}
     </button>
   </div>
   <p class="body-text mb-0" id="complianceWorkerGroupsLead">
-    {{ 'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.' | translate }}
+    {{ 'Compliance groups: A group receives tasks in Adhoc and Controls. Groups give no rights – the role does.' | translate }}
   </p>
 </mat-card>
 
@@ -40,30 +41,33 @@
 }
 
 <div class="d-flex flex-row flex-wrap gap-12 align-items-start">
-  <mat-card class="p-3" style="flex: 0 1 320px; min-width: 260px;" id="complianceWorkerGroupsList">
-    <nav [attr.aria-label]="'Compliance groups: Groups' | translate" class="d-flex flex-column gap-12">
+  <mat-card class="p-2" style="flex: 0 1 320px; min-width: 260px;" id="complianceWorkerGroupsList">
+    <nav [attr.aria-label]="'Compliance groups: Groups' | translate" class="d-flex flex-column">
       @for (group of groups; track group.tagId) {
-        <button type="button" class="tab d-flex align-items-center justify-content-start gap-12" style="text-align: left"
-                [id]="'complianceWorkerGroup-' + group.tagId" [class.tab--active]="group.tagId === selectedTagId"
-                [attr.aria-pressed]="group.tagId === selectedTagId" (click)="select(group)">
-          <mat-icon>{{ group.locked ? 'lock' : 'groups' }}</mat-icon>
-          @let muted = group.tagId !== selectedTagId;
-          <span class="d-flex flex-column" style="flex: 1">
-            <b>{{ group.name }}</b>
-            @let sub = subtitle(group);
-            @if (isKey(sub)) {
-              <small [class.helper-text]="muted" [id]="'complianceWorkerGroupWarn-' + group.tagId">{{ sub.key | translate }}</small>
-            } @else if (sub) {
-              <small [class.helper-text]="muted">{{ sub }}</small>
-            } @else if (group.locked) {
-              <small [class.helper-text]="muted">{{ 'Compliance groups: Locked' | translate }}</small>
-            }
-          </span>
-          <span [class.helper-text]="muted" [id]="'complianceWorkerGroupCount-' + group.tagId">{{ group.members.length }}</span>
-        </button>
+        @let current = group.tagId === selectedTagId;
+        <div class="archive-folder-row" [class.archive-folder-row--selected]="current">
+          <button type="button" class="archive-folder-row__main gap-12" [id]="'complianceWorkerGroup-' + group.tagId"
+                  [attr.aria-pressed]="current" (click)="select(group)">
+            <mat-icon aria-hidden="true">{{ group.locked ? 'lock' : 'group' }}</mat-icon>
+            <span class="d-flex flex-column" style="flex: 1; min-width: 0">
+              <b class="archive-folder-row__name">{{ group.name }}</b>
+              @let sub = subtitle(group);
+              @if (isKey(sub)) {
+                <small class="helper-text" [id]="'complianceWorkerGroupWarn-' + group.tagId">{{ sub.key | translate }}</small>
+              } @else if (sub) {
+                <small class="helper-text">{{ sub }}</small>
+              } @else if (group.locked) {
+                <small class="helper-text">{{ 'Compliance groups: Locked' | translate }}</small>
+              } @else {
+                <small class="helper-text">—</small>
+              }
+            </span>
+            <span class="archive-folder-row__count" [id]="'complianceWorkerGroupCount-' + group.tagId">{{ group.members.length }}</span>
+          </button>
+        </div>
       } @empty {
         @if (loaded) {
-          <span class="helper-text" id="complianceWorkerGroupsEmpty">{{ 'Compliance groups: No groups yet' | translate }}</span>
+          <span class="helper-text p-2" id="complianceWorkerGroupsEmpty">{{ 'Compliance groups: No groups yet' | translate }}</span>
         }
       }
     </nav>
@@ -71,31 +75,63 @@
 
   <mat-card class="p-3 d-flex flex-column gap-12" style="flex: 1 1 480px;" id="complianceWorkerGroupDetail">
     @if (creating) {
-      <h3 class="mb-0" id="complianceWorkerGroupNewTitle">{{ 'Compliance groups: New group' | translate }}</h3>
+      <h2 class="mb-0" id="complianceWorkerGroupNewTitle">{{ 'Compliance groups: New group' | translate }}</h2>
       <p class="helper-text mb-0">{{ 'Compliance groups: Give the group a name. Then you add workers.' | translate }}</p>
-    }
-    @if (creating || (selected && !selected.locked)) {
-      <div class="field">
-        <label for="complianceWorkerGroupName">{{ 'Compliance groups: Name' | translate }} *</label>
-        <input type="text" id="complianceWorkerGroupName" required [maxlength]="nameMaxLength" [(ngModel)]="name"
-               [placeholder]="'Compliance groups: E.g. Team Farrowing' | translate" [attr.aria-invalid]="!name.trim()">
+    } @else if (selected; as group) {
+      <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+        @if (group.locked) {
+          <h2 class="mb-0 d-flex align-items-center gap-12" id="complianceWorkerGroupLockedTitle">
+            <mat-icon aria-hidden="true">lock</mat-icon>{{ group.name }}
+            <span class="helper-text">{{ 'Compliance groups: Locked' | translate }}</span>
+          </h2>
+        } @else {
+          <h2 class="mb-0 d-flex align-items-center gap-12" id="complianceWorkerGroupTitle">
+            <mat-icon aria-hidden="true">group</mat-icon>{{ group.name }}
+          </h2>
+          @if (deleting) {
+            <span class="body-text ml-auto">{{ 'Compliance groups: Delete {{name}}?' | translate: {name: group.name} }}</span>
+            <button type="button" class="btn-delete" id="complianceWorkerGroupDeleteConfirm" (click)="confirmDelete()">
+              {{ 'Delete' | translate }}
+            </button>
+            <button type="button" class="btn-cancel" id="complianceWorkerGroupDeleteCancel" (click)="deleting = false">
+              {{ 'Cancel' | translate }}
+            </button>
+          } @else {
+            <button type="button" class="btn-delete ml-auto" id="complianceWorkerGroupDelete"
+                    [disabled]="saving || group.members.length > 0"
+                    [title]="(group.members.length > 0 ? 'Compliance groups: Take the workers out of the group first' : 'Compliance groups: Delete the group') | translate"
+                    (click)="askDelete()">
+              {{ 'Compliance groups: Delete group' | translate }}
+            </button>
+          }
+        }
       </div>
+      @if (group.locked) {
+        <p class="body-text mb-0" id="complianceWorkerGroupLockedText">
+          {{ 'Compliance groups: Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.' | translate }}
+        </p>
+        @if (group.description) {
+          <div class="d-flex flex-column">
+            <span class="helper-text">{{ 'Compliance groups: Area of responsibility' | translate }}</span>
+            <span class="body-text" id="complianceWorkerGroupDescriptionText">{{ group.description }}</span>
+          </div>
+        }
+      }
     }
-    @if (selected?.locked) {
-      <h3 class="mb-0 d-flex align-items-center gap-12" id="complianceWorkerGroupLockedTitle">
-        {{ selected!.name }}
-        <span class="helper-text d-flex align-items-center"><mat-icon>lock</mat-icon>{{ 'Compliance groups: Locked' | translate }}</span>
-      </h3>
-      <p class="body-text mb-0" id="complianceWorkerGroupLockedText">
-        {{ 'Compliance groups: Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.' | translate }}
-      </p>
-    }
-    @if (creating || selected) {
-      <div class="field">
-        <label for="complianceWorkerGroupDescription">{{ 'Compliance groups: Area of responsibility' | translate }}</label>
-        <textarea id="complianceWorkerGroupDescription" rows="3" [maxlength]="descriptionMaxLength"
-                  [placeholder]="'Compliance groups: What does the group take care of?' | translate"
-                  [(ngModel)]="description"></textarea>
+
+    @if (creating || (selected && !selected.locked)) {
+      <div class="d-flex flex-row flex-wrap gap-12">
+        <div class="field" style="flex: 1 1 240px">
+          <label for="complianceWorkerGroupName">{{ 'Compliance groups: Name' | translate }} *</label>
+          <input type="text" id="complianceWorkerGroupName" required [maxlength]="nameMaxLength" [(ngModel)]="name"
+                 [placeholder]="'Compliance groups: E.g. Team Farrowing' | translate" [attr.aria-invalid]="!name.trim()">
+        </div>
+        <div class="field" style="flex: 1 1 240px">
+          <label for="complianceWorkerGroupDescription">{{ 'Compliance groups: Area of responsibility' | translate }}</label>
+          <textarea id="complianceWorkerGroupDescription" rows="2" [maxlength]="descriptionMaxLength"
+                    [placeholder]="'Compliance groups: What does the group take care of?' | translate"
+                    [(ngModel)]="description"></textarea>
+        </div>
       </div>
       <div class="d-flex flex-row flex-wrap gap-12 align-items-center">
         <button type="button" class="btn-primary" id="complianceWorkerGroupSave" [disabled]="!canSave" (click)="save()">
@@ -105,73 +141,12 @@
           <button type="button" class="btn-cancel" id="complianceWorkerGroupCancel" (click)="cancelCreate()">
             {{ 'Cancel' | translate }}
           </button>
-        } @else if (!selected!.locked) {
-          @if (deleting) {
-            <span class="body-text">{{ 'Compliance groups: Delete {{name}}?' | translate: {name: selected!.name} }}</span>
-            <button type="button" class="btn-delete" id="complianceWorkerGroupDeleteConfirm" (click)="confirmDelete()">
-              {{ 'Delete' | translate }}
-            </button>
-            <button type="button" class="btn-cancel" id="complianceWorkerGroupDeleteCancel" (click)="deleting = false">
-              {{ 'Cancel' | translate }}
-            </button>
-          } @else {
-            <button type="button" class="btn-delete ml-auto" id="complianceWorkerGroupDelete"
-                    [disabled]="saving || selected!.members.length > 0"
-                    [title]="(selected!.members.length > 0 ? 'Compliance groups: Take the workers out of the group first' : 'Compliance groups: Delete the group') | translate"
-                    (click)="askDelete()">
-              {{ 'Compliance groups: Delete group' | translate }}
-            </button>
-          }
         }
       </div>
     }
 
     @if (selected; as group) {
-      <h4 class="mb-0" id="complianceWorkerGroupMembersTitle">
-        {{ 'Compliance groups: In {{name}} {{count}}' | translate: {name: group.name, count: group.members.length} }}
-      </h4>
-      <ul class="mb-0" id="complianceWorkerGroupMembers" style="list-style: none; padding-left: 0">
-        @for (member of group.members; track member.siteId) {
-          <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupMember-' + member.siteId">
-            <span>{{ member.name }}@if (member.initials) { · {{ member.initials }}}@if (member.roleName) { · {{ member.roleName }}}</span>
-            @if (!group.locked) {
-              <button type="button" class="btn-cancel ml-auto" [id]="'complianceWorkerGroupRemove-' + member.siteId"
-                      [disabled]="saving" [title]="'Compliance groups: Take {{name}} out of {{group}}' | translate: {name: member.name, group: group.name}"
-                      (click)="removeMember(member.siteId, member.name)">
-                {{ 'Compliance groups: Remove' | translate }}
-              </button>
-            }
-          </li>
-        } @empty {
-          <li class="helper-text" id="complianceWorkerGroupNoMembers">
-            {{ 'Compliance groups: No workers yet. Press Add in the list below.' | translate }}
-          </li>
-        }
-      </ul>
-
-      @if (!group.locked) {
-        <h4 class="mb-0">{{ 'Compliance groups: All workers {{count}}' | translate: {count: workers.length} }}</h4>
-        <div class="field">
-          <label for="complianceWorkerGroupSearch">{{ 'Search' | translate }}</label>
-          <input type="search" id="complianceWorkerGroupSearch" style="width: 250px"
-                 [placeholder]="'Compliance groups: Search name or initials' | translate" [(ngModel)]="search">
-        </div>
-        <ul class="mb-0" id="complianceWorkerGroupCandidates" style="list-style: none; padding-left: 0">
-          @for (worker of candidates; track worker.siteId) {
-            <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupCandidate-' + worker.siteId">
-              <span>{{ fullName(worker) }}@if (worker.roleName) { · {{ worker.roleName }}}</span>
-              <button type="button" class="btn-primary ml-auto" [id]="'complianceWorkerGroupAdd-' + worker.siteId"
-                      [disabled]="saving" (click)="addMember(worker)">
-                {{ 'Compliance groups: Add' | translate }}
-              </button>
-            </li>
-          } @empty {
-            <li class="helper-text">{{ 'Compliance groups: No workers match.' | translate }}</li>
-          }
-        </ul>
-      }
-
-      <h4 class="mb-0">{{ 'Compliance groups: Open tasks in Controls – who can solve them' | translate }}</h4>
+      <h3 class="mb-0">{{ 'Compliance groups: Open tasks in Controls – who can solve them' | translate }}</h3>
       <ul class="mb-0" id="complianceWorkerGroupOpenTasks" style="list-style: none; padding-left: 0">
         @for (tasks of group.openTasks; track tasks.propertyId) {
           @let text = coverage(tasks);
@@ -183,6 +158,71 @@
           <li class="helper-text" id="complianceWorkerGroupNoOpenTasks">{{ 'Compliance groups: No open tasks' | translate }}</li>
         }
       </ul>
+
+      <h3 class="mb-0" id="complianceWorkerGroupMembersTitle">
+        {{ 'Compliance groups: In {{name}} {{count}}' | translate: {name: group.name, count: group.members.length} }}
+      </h3>
+      <ul class="mb-0 d-flex flex-column gap-4" id="complianceWorkerGroupMembers" style="list-style: none; padding-left: 0">
+        @for (member of group.members; track member.siteId) {
+          @let removeLabel = 'Compliance groups: Take {{name}} out of {{group}}' | translate: {name: member.name, group: group.name};
+          <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupMember-' + member.siteId">
+            <span class="badge badge-neutral">{{ member.initials || '—' }}</span>
+            <span>{{ member.name }}</span>
+            @if (member.roleName) {
+              <span class="helper-text">{{ member.roleName }}</span>
+            }
+            @if (!group.locked) {
+              <button mat-icon-button type="button" class="ml-auto" [id]="'complianceWorkerGroupRemove-' + member.siteId"
+                      [disabled]="saving" [title]="removeLabel" [attr.aria-label]="removeLabel"
+                      (click)="removeMember(member.siteId, member.name)">
+                <mat-icon>close</mat-icon>
+              </button>
+            }
+          </li>
+        } @empty {
+          <li class="helper-text" id="complianceWorkerGroupNoMembers">
+            {{ 'Compliance groups: No workers yet. Press Add in the list below.' | translate }}
+          </li>
+        }
+      </ul>
+
+      @if (!group.locked) {
+        <h3 class="mb-0">{{ 'Compliance groups: All workers {{count}}' | translate: {count: workers.length} }}</h3>
+        <div class="d-flex flex-row flex-wrap align-items-center gap-12" id="complianceWorkerGroupFilters">
+          <div class="field">
+            <input type="search" id="complianceWorkerGroupSearch" style="width: 250px"
+                   [attr.aria-label]="'Search' | translate"
+                   [placeholder]="'Compliance groups: Search name or initials' | translate" [(ngModel)]="search">
+          </div>
+          <div class="field">
+            <select id="complianceWorkerGroupRole" [attr.aria-label]="'Compliance workers: Role' | translate"
+                    [(ngModel)]="roleId">
+              <option [ngValue]="null">{{ 'Compliance workers: Role: all' | translate }}</option>
+              @for (role of roles; track role.id) {
+                <option [ngValue]="role.id">{{ role.name }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        <ul class="mb-0 d-flex flex-column gap-4" id="complianceWorkerGroupCandidates" style="list-style: none; padding-left: 0">
+          @for (worker of candidates; track worker.siteId) {
+            @let detail = candidateDetail(worker);
+            <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupCandidate-' + worker.siteId">
+              <span class="badge badge-neutral">{{ worker.initials || '—' }}</span>
+              <span>{{ fullName(worker) }}</span>
+              @if (detail) {
+                <span class="helper-text" [id]="'complianceWorkerGroupCandidateDetail-' + worker.siteId">{{ detail }}</span>
+              }
+              <button mat-stroked-button type="button" class="ml-auto" [id]="'complianceWorkerGroupAdd-' + worker.siteId"
+                      style="--mat-button-outlined-container-height: 32px" [disabled]="saving" (click)="addMember(worker)">
+                {{ 'Compliance groups: Add' | translate }}
+              </button>
+            </li>
+          } @empty {
+            <li class="helper-text">{{ 'Compliance groups: No workers match.' | translate }}</li>
+          }
+        </ul>
+      }
     }
   </mat-card>
 </div>

@@ -80,8 +80,8 @@ const PAGES: ChromePage[] = [
     lead: 'Giv medarbejderne adgang til funktionerne på én gang.',
   },
   {
-    name: 'grupper', path: 'worker-groups', titleId: 'complianceWorkerGroupsTitle', title: 'Medarbejdergrupper',
-    icon: 'groups', tab: null, leadId: 'complianceWorkerGroupsLead', lead: 'Vælg en gruppe.',
+    name: 'grupper', path: 'worker-groups', titleId: 'complianceWorkerGroupsTitle', title: 'Grupper',
+    icon: 'groups', tab: null, leadId: 'complianceWorkerGroupsLead', lead: 'En gruppe modtager opgaver i Adhoc og Kontroller.',
   },
   {
     name: 'ejendomme', path: 'properties/overview', titleId: 'compliancePropertiesTitle', title: 'Ejendomme',

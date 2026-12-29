@@ -2330,6 +2330,7 @@ export const enUS= {
   'Compliance groups: Assign Miljøteam on {{property}}': 'Assign Miljøteam on {{property}}',
   'Compliance groups: Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.': 'Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.',
   'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.': 'Choose a group. Press Add next to a worker to put them in the group.',
+  'Compliance groups: A group receives tasks in Adhoc and Controls. Groups give no rights – the role does.': 'A group receives tasks in Adhoc and Controls. Groups give no rights – the role does.',
   'Compliance groups: Choose among all other workers (they get access to the property)': 'Choose among all other workers (they get access to the property)',
   'Compliance groups: Choose at least one worker.': 'Choose at least one worker.',
   'Compliance groups: Create Miljøteam again': 'Create Miljøteam again',

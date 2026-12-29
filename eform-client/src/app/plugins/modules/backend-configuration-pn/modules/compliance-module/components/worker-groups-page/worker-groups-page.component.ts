@@ -1,5 +1,6 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {MatButton, MatIconButton} from '@angular/material/button';
 import {MatCard} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
@@ -15,7 +16,7 @@ import {
   coverageText,
   groupSubtitle,
 } from '../../models/compliance-worker-groups.models';
-import {WorkerListRow, workerFullName} from '../../models/compliance-workers.models';
+import {WorkerListRow, WorkerRoleModel, workerFullName} from '../../models/compliance-workers.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {ComplianceWorkerGroupsService} from '../../services/compliance-worker-groups.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
@@ -32,15 +33,16 @@ export const GROUPS_LOAD_ERROR = 'Compliance groups: The groups could not be loa
 export const WORKERS_PAGE_LINK = `${COMPLIANCE_MODULE_URL}/workers/overview`;
 
 /**
- * "Grupper" of Compliance (ny) (spec R11): the groups on the left (Miljøteam first, locked), the chosen group on the
- * right with Navn, Ansvarsområde, Gem and Slet, its members with Fjern, "Alle medarbejdere" with Tilføj, and the
- * read-only "Åbne opgaver i Kontroller – hvem kan løse dem". "Ny gruppe" uses the same panel. Opening the page
- * ensures Miljøteam (M9); a Miljøteam deleted outside the plugin is offered "Opret Miljøteam igen". Reached by URL and
- * from Medarbejdere until the module tab is decided.
+ * "Grupper" of Compliance (ny) (spec R11, laid out as Skallen in MM-6): the list card on the left (Miljøteam first,
+ * locked), the panel card of the chosen group on the right with Slet in its header, Navn, Ansvarsområde and Gem (text
+ * only for the locked Miljøteam), the read-only "Åbne opgaver i Kontroller – hvem kan løse dem", its members with ×,
+ * and "Alle medarbejdere" with a search, a Rolle filter and Tilføj. "Ny gruppe" uses the same panel. Opening the page
+ * ensures Miljøteam (M9); a Miljøteam deleted outside the plugin is offered "Opret Miljøteam igen".
  */
 @Component({
   selector: 'app-compliance-worker-groups-page',
-  imports: [FormsModule, MatCard, MatIcon, RouterLink, TranslatePipe, CompliancePageTitleComponent],
+  imports: [FormsModule, MatButton, MatCard, MatIcon, MatIconButton, RouterLink, TranslatePipe,
+    CompliancePageTitleComponent],
   templateUrl: './worker-groups-page.component.html',
 })
 export class ComplianceWorkerGroupsPageComponent implements OnInit {
@@ -57,6 +59,8 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
 
   groups: WorkerGroupRow[] = [];
   workers: WorkerListRow[] = [];
+  /** The Rolle filter's options: the roles the active workers have, by name. */
+  roles: RoleOption[] = [];
   miljoeteam: MiljoeteamStatusModel | null = null;
   loaded = false;
   /** The group shown on the right; null with `creating` false shows nothing. */
@@ -65,6 +69,8 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
   name = '';
   description = '';
   search = '';
+  /** The Rolle filter of "Alle medarbejdere"; null is "Rolle: alle". */
+  roleId: number | null = null;
   saving = false;
   /** "Slet" of the selected group waits for confirmation. */
   deleting = false;
@@ -87,7 +93,7 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
     return this.miljoeteam?.state === 'deletedOutside';
   }
 
-  /** "Alle medarbejdere": active workers not in the group, filtered by name or initials. */
+  /** "Alle medarbejdere": active workers not in the group, filtered by name or initials and by role. */
   get candidates(): WorkerListRow[] {
     const group = this.selected;
     if (!group) {
@@ -96,7 +102,14 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
     const members = new Set(group.members.map(m => m.siteId));
     const search = this.search.trim().toLocaleLowerCase();
     return this.workers.filter(w => !members.has(w.siteId))
+      .filter(w => this.roleId == null || w.roleId === this.roleId)
       .filter(w => !search || `${workerFullName(w)} ${w.initials ?? ''}`.toLocaleLowerCase().includes(search));
+  }
+
+  /** A candidate's role and their other groups ("Medarbejder · Verify Team"). */
+  candidateDetail(worker: WorkerListRow): string {
+    return [worker.roleName, ...worker.tags.filter(t => t.id !== this.selectedTagId).map(t => t.name)]
+      .filter(Boolean).join(' · ');
   }
 
   get canSave(): boolean {
@@ -110,6 +123,7 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
   select(group: WorkerGroupRow): void {
     this.show(group);
     this.search = '';
+    this.roleId = null;
     this.error = null;
   }
 
@@ -225,6 +239,7 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
       }
       this.groups = groups.model?.groups ?? [];
       this.workers = workers?.model?.rows ?? [];
+      this.roles = workerRoles(this.workers);
       if (this.creating) {
         return;
       }
@@ -261,4 +276,16 @@ export class ComplianceWorkerGroupsPageComponent implements OnInit {
       },
     });
   }
+}
+
+type RoleOption = Pick<WorkerRoleModel, 'id' | 'name'>;
+
+function workerRoles(workers: WorkerListRow[]): RoleOption[] {
+  const roles = new Map<number, string>();
+  for (const w of workers) {
+    if (w.roleId != null && w.roleName) {
+      roles.set(w.roleId, w.roleName);
+    }
+  }
+  return [...roles].map(([id, name]) => ({id, name})).sort((a, b) => a.name.localeCompare(b.name, 'da'));
 }
