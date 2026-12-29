@@ -468,12 +468,15 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
     private List<MenuItemTranslation> SuffixTranslations(MenuNameSuffix suffix)
     {
         var e2eIds = suffix.E2EIds.ToList();
+        var links = suffix.Links.ToList();
         var locales = suffix.ByLocale.Keys.ToList();
-        // By E2EId, or by template: the menu editor may give a page it moved into a group the group's E2EId.
+        // By E2EId, by template, or by exact link (Link-type rows only, never a dropdown): the menu editor may give a
+        // page it moved into a group the group's E2EId, with or without its template.
         return dbContext.MenuItemTranslations
             .Where(t => locales.Contains(t.LocaleName)
                         && (e2eIds.Contains(t.MenuItem.E2EId)
-                            || (t.MenuItem.MenuTemplate != null && e2eIds.Contains(t.MenuItem.MenuTemplate.E2EId))))
+                            || (t.MenuItem.MenuTemplate != null && e2eIds.Contains(t.MenuItem.MenuTemplate.E2EId))
+                            || (t.MenuItem.Type == MenuItemTypeEnum.Link && links.Contains(t.MenuItem.Link))))
             .ToList();
     }
 
@@ -765,11 +768,15 @@ public class PluginMenuSyncService(BaseDbContext dbContext)
 
 /// <summary>
 /// A suffix that marks menu entries as superseded while something is on (the compliance module's " (gammel)", M2):
-/// the entries with an E2EId in <see cref="E2EIds"/> (or made from such a template) get, in each language of
+/// the entries with an E2EId in <see cref="E2EIds"/> (or made from such a template), and the Link-type entries whose
+/// Link is exactly one of <see cref="Links"/>, get, in each language of
 /// <see cref="ByLocale"/>, that language's suffix after their name. Nothing is stored: turning it off takes one
 /// trailing suffix off again, which gives back the exact name from before, an admin's own rename included, and keeps
 /// an edit made in between, minus the suffix. A name that already ends with its suffix is never given a second one,
 /// and an empty name stays empty. Position, parent, icon and security groups are never touched. The one name this
 /// cannot give back is one that already ended with the suffix before it was turned on: off takes that suffix off too.
 /// </summary>
-public sealed record MenuNameSuffix(IReadOnlyCollection<string> E2EIds, IReadOnlyDictionary<string, string> ByLocale);
+public sealed record MenuNameSuffix(
+    IReadOnlyCollection<string> E2EIds,
+    IReadOnlyCollection<string> Links,
+    IReadOnlyDictionary<string, string> ByLocale);

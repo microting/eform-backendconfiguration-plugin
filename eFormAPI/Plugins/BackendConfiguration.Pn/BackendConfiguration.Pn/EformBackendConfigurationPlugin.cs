@@ -2613,11 +2613,14 @@ public class EformBackendConfigurationPlugin : IEformPlugin
     /// M2: while the module is on, the old entries it covers keep their place, pages and security groups, and their
     /// names get " (gammel)" (en " (old)", de " (alt)", uk " (старе)"): Medarbejdere (property-workers), Ejendomme
     /// (properties) and Compliance (compliance-report, which Egenkontrol › Status replaces). Switching off takes the
-    /// suffix off again (PluginMenuSyncService.MenuNameSuffix).
+    /// suffix off again (PluginMenuSyncService.MenuNameSuffix). Each is also found by its exact link: an entry an
+    /// admin moved into a group can carry the group's E2EId and no template.
     /// </summary>
     internal static readonly MenuNameSuffix LegacyMenuSuffix = new(
         ["backend-configuration-pn-property-workers", "backend-configuration-pn-properties",
             "backend-configuration-pn-compliance-report"],
+        ["/plugins/backend-configuration-pn/property-workers", "/plugins/backend-configuration-pn/properties",
+            "/plugins/backend-configuration-pn/compliance-report"],
         new Dictionary<string, string>
         {
             [LocaleNames.Danish] = " (gammel)",
