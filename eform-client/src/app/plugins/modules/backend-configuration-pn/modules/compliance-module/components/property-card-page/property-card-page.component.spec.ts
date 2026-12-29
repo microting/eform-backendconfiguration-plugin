@@ -3,7 +3,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialog} from '@angular/material/dialog';
 import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
-import {EMPTY, of, throwError} from 'rxjs';
+import {of} from 'rxjs';
 import {ApiBaseService} from 'src/app/common/services';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
@@ -14,15 +14,9 @@ import {ComplianceAreaTypesMethods} from '../../services/compliance-area-types.s
 import {ComplianceLocationsService} from '../../services/compliance-locations.service';
 import {CompliancePropertyCardService} from '../../services/compliance-property-card.service';
 import {ComplianceWorkersService} from '../../services/compliance-workers.service';
-import {flattenLocations} from '../locations-tree/locations-tree.component';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 import {CompliancePropertyDialogComponent} from '../properties-page/property-dialog/property-dialog.component';
-import {
-  CompliancePropertyCardPageComponent,
-  bulkModules,
-  closedRows,
-  propertyCardTab,
-} from './property-card-page.component';
+import {CompliancePropertyCardPageComponent, propertyCardTab} from './property-card-page.component';
 
 const C = LocationModule.Compliance;
 const T = LocationModule.TailBite;
@@ -44,28 +38,10 @@ const TYPES: AreaTypeModel[] = [
     closedAt: null, propertyCount: 1},
 ];
 
-function closedArea(id: number, extra: Partial<PropertyCardClosedAreaModel> = {}): PropertyCardClosedAreaModel {
-  return {id, parentId: null, name: `Lukket ${id}`, kind: PropertyLocationKind.Stable, areaTypeId: null,
-    closedAt: '2026-12-20T10:00:00Z', reopenBlockedBy: null, ...extra};
-}
-
 describe('property card helpers', () => {
   it('propertyCardTab reads the four tabs and opens "Stalde og områder" otherwise', () => {
     expect(['areas', 'workers', 'controls', 'master-data', 'eboard', null].map(propertyCardTab))
       .toEqual(['areas', 'workers', 'controls', 'master-data', 'areas', 'areas']);
-  });
-
-  it('bulkModules offers the modules any ticked area may use, in enum order', () => {
-    const rows = flattenLocations(structuredClone(TREE));
-    expect(bulkModules(rows, new Set([3]))).toEqual([C]);
-    expect(bulkModules(rows, new Set([3, 1]))).toEqual([C, T]);
-    expect(bulkModules(rows, new Set())).toEqual([]);
-  });
-
-  it('closedRows indents an area under the closed area above it only', () => {
-    const rows = closedRows([closedArea(1), closedArea(2, {parentId: 1}), closedArea(3, {parentId: 2}),
-      closedArea(4, {parentId: 99})]);
-    expect(rows.map(r => r.depth)).toEqual([0, 1, 2, 0]);
   });
 
   it('propertyAddressLine prefers the structured address and falls back to the free one', () => {
@@ -117,7 +93,7 @@ describe('CompliancePropertyCardPageComponent', () => {
         {provide: CompliancePropertyCardService, useValue: card},
         {provide: ComplianceLocationsService, useValue: locations},
         {provide: ComplianceWorkersService, useValue: workers},
-        // The page provides the real ComplianceAreaTypesService; it reads the types through ApiBaseService.
+        // The areas tab provides the real ComplianceAreaTypesService; it reads the types through ApiBaseService.
         {provide: ApiBaseService, useValue: {get: vi.fn((url: string) => url === ComplianceAreaTypesMethods.AreaTypes
           ? of({success: true, message: '', model: structuredClone(TYPES)})
           : of({success: false, message: `unexpected GET ${url}`}))}},
@@ -184,83 +160,11 @@ describe('CompliancePropertyCardPageComponent', () => {
       '5 aktive kontroller. Kontroller sættes op i Egenkontrol.');
   });
 
-  it('shows the open areas as a tree with type, kind and "Bruges i"', async () => {
+  it('shows "Stalde og områder" as its table, and links on to the other pages through the router', async () => {
     const el = await render();
 
-    const rows = Array.from(el.querySelectorAll<HTMLElement>('#compliancePropertyCardAreasTable tbody tr'));
-    expect(rows.map(r => [r.dataset['locationId'], r.dataset['depth']])).toEqual([['1', '0'], ['2', '1'], ['3', '0']]);
-    expect(rows[0].querySelector('.location-type')?.textContent?.trim()).toBe('Farestald');
-    expect(rows[0].querySelector('.location-modules')?.textContent?.replace(/\s+/g, ' ').trim())
-      .toBe(`${da['Tail biting: module Compliance']}, ${da['Tail biting: module Tail biting']}`);
-  });
-
-  it('"+ ‹modul›" on the ticked areas calls the bulk endpoint and names the refused ones', async () => {
-    const el = await render();
-
-    click(el, '#compliancePropertyCardSelect-1');
-    click(el, '#compliancePropertyCardSelect-3');
-    click(el, `#compliancePropertyCardAddModule-${T}`);
-
-    expect(locations.setModuleOnMany).toHaveBeenCalledWith(11, {locationIds: [1, 3], module: T, enabled: true});
-    expect(text(el, '#compliancePropertyCardRefused')).toContain('Farestald 1: Bruges af Halebid');
-  });
-
-  it('"Afslut" on an area with live controls below asks first, then closes them with it', async () => {
-    const el = await render();
-
-    click(el, '#compliancePropertyCardClose-1');
-    expect(card.close).not.toHaveBeenCalled();
-    expect(text(el, '#compliancePropertyCardCloseConfirm')).toContain('Farestald 1 har 3 aktive kontroller');
-
-    click(el, '#compliancePropertyCardCloseConfirmBtn');
-    expect(card.close).toHaveBeenCalledWith(1, true);
-  });
-
-  it('"Afslut" asks when the refused close finds controls the tree did not show', async () => {
-    // The host's interceptor completes the 409 without a value.
-    card.close.mockReturnValueOnce(EMPTY);
-    const el = await render();
-    const withControls = structuredClone(TREE);
-    withControls[1].liveControlCount = 2;
-    locations.getTree.mockReturnValue(of({success: true, message: '', model: withControls}));
-
-    click(el, '#compliancePropertyCardClose-3');
-    expect(card.close).toHaveBeenCalledWith(3, false);
-    expect(text(el, '#compliancePropertyCardCloseConfirm')).toContain('Kontor har 2 aktive kontroller');
-    expect(el.querySelector('#compliancePropertyCardAreasError')).toBeNull();
-  });
-
-  it('a refused close without controls shows the failure, not the question', async () => {
-    card.close.mockReturnValueOnce(throwError(() => ({success: false, message: 'Der er et åbent udbrud'})));
-    const el = await render();
-
-    click(el, '#compliancePropertyCardClose-3');
-    expect(el.querySelector('#compliancePropertyCardCloseConfirm')).toBeNull();
-    expect(el.querySelector('#compliancePropertyCardAreasError')).not.toBeNull();
-  });
-
-  it('"Afsluttede (n)" offers "Genåbn" only where the server would reopen', async () => {
-    closed = [closedArea(5), closedArea(6, {parentId: 5, reopenBlockedBy: 'parent'}),
-      closedArea(8, {reopenBlockedBy: 'type'})];
-    const el = await render();
-
-    expect(text(el, '#compliancePropertyCardClosedToggle')).toBe('Afsluttede (3)');
-    click(el, '#compliancePropertyCardClosedToggle');
-    expect(el.querySelector('#compliancePropertyCardReopen-6')).toBeNull();
-    expect(text(el, '#compliancePropertyCardReopenBlocked-6')).toBe('Genåbn området ovenover først');
-    expect(text(el, '#compliancePropertyCardReopenBlocked-8')).toBe('Typen er afsluttet');
-    expect(text(el, '#compliancePropertyCardClosedTable tbody tr')).toContain('Afsluttet 20.12.2026');
-
-    click(el, '#compliancePropertyCardReopen-5');
-    expect(card.reopen).toHaveBeenCalledWith(5);
-  });
-
-  it('says so when there are no areas, and links on to the other pages through the router', async () => {
-    locations.getTree.mockReturnValue(of({success: true, message: '', model: []}));
-    const el = await render();
-
-    expect(text(el, '#compliancePropertyCardNoAreas')).toBe(
-      'Ingen områder endnu. Sæt dem op i Ejendomme › Opsætning.');
+    expect(el.querySelector('app-compliance-property-areas-tab #compliancePropertyCardAreasTable')).not.toBeNull();
+    expect(el.querySelector('#compliancePropertyCardEditPlacesToggle')).toBeNull();
     click(el, '#compliancePropertyCardBreadcrumbProperties');
     expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/properties/overview`]);
   });

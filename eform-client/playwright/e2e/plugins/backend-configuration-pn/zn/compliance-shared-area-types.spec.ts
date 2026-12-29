@@ -14,8 +14,9 @@ import {
 
 /**
  * The customer's area types, switched ON (shard zn): "Områder" › "Typer (hele kunden)" adds a stable type with Halebid
- * among its defaults, "Steder på ejendommen" makes two areas from it with the suggested names "Farestald" and
- * "Farestald 2", closing the type keeps it on those areas as "Farestald (afsluttet)" and takes it out of "+ Nyt sted",
+ * among its defaults, the card's "Stalde og områder" table makes two areas from it with the suggested names "Farestald"
+ * and "Farestald 2", closing the type keeps it on those areas as "Farestald (afsluttet)" and takes it out of
+ * "+ Nyt område",
  * and a non-admin cannot reach the area-types routes or the page.
  *
  * Setup turns the switch on as the first user (as compliance-shared-areas.spec.ts), seeds a property and switches
@@ -137,7 +138,8 @@ async function openTypesTab(page: Page): Promise<Locator> {
 }
 
 /**
- * Runs `act`, which opens "Steder på ejendommen", and returns the area tree once it and the types it offers are read.
+ * Runs `act`, which opens the card's "Stalde og områder", and returns its table (EM-4) once it and the types it offers
+ * are read.
  */
 async function readPlaces(page: Page, what: string, act: () => Promise<void>): Promise<Locator> {
   const tree = waitForGet(page, `GET the places of ${property.name} ${what}`, propertyLocationsApi(propertyId));
@@ -145,16 +147,15 @@ async function readPlaces(page: Page, what: string, act: () => Promise<void>): P
   await act();
   await okBody(await tree, `the places ${what}`);
   await okBody(await types, `the area types ${what}`);
-  return page.locator('app-compliance-locations-tree');
+  return page.locator('app-compliance-property-areas-tab');
 }
 
-/** Opens "Planlægning" on the property and clicks "Områder", which opens the property card's places tree (P3). */
+/** Opens "Planlægning" on the property and clicks "Områder", which opens the card on "Stalde og områder" (P3). */
 async function openPlacesFromPlanning(page: Page): Promise<Locator> {
   await openPlanning(page, propertyId, property.name);
   return readPlaces(page, 'on "Steder"', async () => {
     await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
-      { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyCardAreasTable')).toBeVisible({ timeout: UI_TIMEOUT });
   });
 }
 
@@ -173,35 +174,29 @@ async function panelChange(page: Page, what: string, predicate: (r: Response) =>
 }
 
 /**
- * "+ Nyt sted" at the top with the type Farestald: checks the suggested name, the fixed kind and the ticked defaults,
- * saves, and returns the new area's id once the tree is read again.
+ * "+ Nyt område" at the top with the type Farestald (EM-4): checks the suggested Betegnelse and the fixed category,
+ * saves, and returns the new area's id once the table is read again. The new area takes the type's defaults (the
+ * caller checks its app boxes).
  */
-async function addFromType(page: Page, areas: Locator, expectedName: string,
-  expectedDesignation: string): Promise<number> {
-  await areas.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
-  const form = areas.locator('#complianceLocationNewBar');
+async function addFromType(page: Page, areas: Locator, expectedName: string): Promise<number> {
+  await areas.locator('#compliancePropertyAreasNewBtn').click({ timeout: UI_TIMEOUT });
+  const form = areas.locator('#compliancePropertyAreasNewBar');
   await expect(form).toBeVisible({ timeout: UI_TIMEOUT });
-  await form.locator('#complianceLocationNewType').selectOption({ label: TYPE_NAME }, { timeout: UI_TIMEOUT });
-  await expect(form.locator('#complianceLocationName'), `the name suggested from ${TYPE_NAME}`)
+  await form.locator('#compliancePropertyAreasNewType').selectOption({ label: TYPE_NAME }, { timeout: UI_TIMEOUT });
+  // The "Betegnelse" helper (R2): the bare type name for the first area of the type, so it is never "… 1".
+  await expect(form.locator('#compliancePropertyAreasNewName'), `the Betegnelse suggested from ${TYPE_NAME}`)
     .toHaveValue(expectedName, { timeout: UI_TIMEOUT });
-  // The "Betegnelse" helper (R2): empty for the first area of the type, so it is never "… 1".
-  await expect(form.locator('#complianceLocationDesignation'), 'the suggested Betegnelse')
-    .toHaveValue(expectedDesignation, { timeout: UI_TIMEOUT });
-  const kind = form.locator('#complianceLocationKind');
-  await expect(kind, 'the type fixes the kind').toBeDisabled({ timeout: UI_TIMEOUT });
+  const kind = form.locator('#compliancePropertyAreasNewKind');
+  await expect(kind, 'the type fixes the category').toBeDisabled({ timeout: UI_TIMEOUT });
   await expect(kind.locator('option:checked'), 'a Farestald is a stable').toHaveText(TEXT.stable,
     { timeout: UI_TIMEOUT });
-  for (const module of DEFAULT_MODULES) {
-    await expect(form.locator(`#complianceLocationNewModule-${module}`), `default module ${module} is ticked`)
-      .toBeChecked({ timeout: UI_TIMEOUT });
-  }
 
   const create = waitForApiResponse(page, `POST the area ${expectedName}`,
     r => isApi(r, 'POST', propertyLocationsApi(propertyId)), API_TIMEOUT);
   ignoreUnhandledRejections(create);
   const reread = waitForGet(page, `GET the places of ${property.name} after adding ${expectedName}`,
     propertyLocationsApi(propertyId));
-  await form.locator('#complianceLocationSaveBtn').click({ timeout: UI_TIMEOUT });
+  await form.locator('#compliancePropertyAreasNewSaveBtn').click({ timeout: UI_TIMEOUT });
   const body = await okBody(await create, `adding ${expectedName}`);
   // Halebid is on for the property, so no default is left out and the answer names none.
   expect(body.message ?? '', 'every default of the type was kept').toBe('');
@@ -214,7 +209,7 @@ async function addFromType(page: Page, areas: Locator, expectedName: string,
 
 /** The selected option of an area's Type select. */
 function typeOf(areas: Locator, areaId: number): Locator {
-  return areas.locator(`#complianceLocationType-${areaId} option:checked`);
+  return areas.locator(`#compliancePropertyAreasType-${areaId} option:checked`);
 }
 
 test.describe('Area types, switched on', () => {
@@ -344,27 +339,27 @@ test.describe('Area types, switched on', () => {
         `Bruges på ${usage.propertyCount} ejendomme`, { timeout: UI_TIMEOUT });
     });
 
-    test('"Steder": choosing Farestald suggests "Farestald", then "Farestald 2", and the rows show the type',
+    test('"Stalde og områder": choosing Farestald suggests "Farestald", then "Farestald 2", and the rows show the type',
       async ({ page }) => {
         expect(typeId, 'the first test made the type').toBeGreaterThan(0);
         test.setTimeout(BUDGET.PLACES_TEST);
         const areas = await openPlacesFromPlanning(page);
 
-        firstAreaId = await addFromType(page, areas, TYPE_NAME, '');
-        const rowOf = (id: number) => areas.locator(`#complianceLocationsTable tbody tr[data-location-id="${id}"]`);
-        await expect(rowOf(firstAreaId).locator('.location-name')).toHaveText(TYPE_NAME, { timeout: UI_TIMEOUT });
+        firstAreaId = await addFromType(page, areas, TYPE_NAME);
+        const rowOf = (id: number) => areas.locator(`#compliancePropertyCardAreasTable tbody tr[data-location-id="${id}"]`);
+        await expect(rowOf(firstAreaId).locator('.location-name')).toHaveValue(TYPE_NAME, { timeout: UI_TIMEOUT });
         // The next suggestion needs the first area in the rows: the name is then taken, so it is numbered.
-        secondAreaId = await addFromType(page, areas, `${TYPE_NAME} 2`, '2');
-        await expect(rowOf(secondAreaId).locator('.location-name')).toHaveText(`${TYPE_NAME} 2`,
+        secondAreaId = await addFromType(page, areas, `${TYPE_NAME} 2`);
+        await expect(rowOf(secondAreaId).locator('.location-name')).toHaveValue(`${TYPE_NAME} 2`,
           { timeout: UI_TIMEOUT });
 
         for (const id of [firstAreaId, secondAreaId]) {
-          await expect(areas.locator(`#complianceLocationType-${id}`), `area ${id} has the type`)
+          await expect(areas.locator(`#compliancePropertyAreasType-${id}`), `area ${id} has the type`)
             .toHaveValue(String(typeId), { timeout: UI_TIMEOUT });
           await expect(typeOf(areas, id), `area ${id} shows ${TYPE_NAME}`).toHaveText(TYPE_NAME,
             { timeout: UI_TIMEOUT });
           for (const module of DEFAULT_MODULES) {
-            await expect(areas.locator(`#complianceLocationModule-${id}-${module}`),
+            await expect(areas.locator(`#compliancePropertyAreasModule-${id}-${module}`),
               `area ${id} is used in module ${module}`).toBeChecked({ timeout: UI_TIMEOUT });
           }
         }
@@ -392,24 +387,24 @@ test.describe('Area types, switched on', () => {
           () => row.locator(`#complianceAreaTypeClose-${typeId}`).click({ timeout: UI_TIMEOUT }));
         await expect(row, 'a closed type leaves the live list').toHaveCount(0, { timeout: UI_TIMEOUT });
 
-        // The property card's places tree (P3): the tree and its types are read again when it opens.
+        // The card's "Stalde og områder" table (EM-4): the areas and the types are read again when it opens.
         const areas = await readPlaces(page, 'on the card after the close',
           () => page.goto(`${BASE_URL}${CARD_URL(propertyId)}?tab=areas&places=edit`, { timeout: API_TIMEOUT })
             .then(() => undefined));
         for (const id of [firstAreaId, secondAreaId]) {
-          await expect(areas.locator(`#complianceLocationType-${id}`), `area ${id} keeps the type`)
+          await expect(areas.locator(`#compliancePropertyAreasType-${id}`), `area ${id} keeps the type`)
             .toHaveValue(String(typeId), { timeout: UI_TIMEOUT });
           await expect(typeOf(areas, id), `area ${id} shows the type as closed`).toHaveText(TEXT.closedType,
             { timeout: UI_TIMEOUT });
         }
 
         // The types are read (the rows above show the closed one), so its absence from the add form is real.
-        await areas.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
-        const newType = areas.locator('#complianceLocationNewType');
+        await areas.locator('#compliancePropertyAreasNewBtn').click({ timeout: UI_TIMEOUT });
+        const newType = areas.locator('#compliancePropertyAreasNewType');
         await expect(newType, 'the add form offers types').toBeVisible({ timeout: UI_TIMEOUT });
         await expect(newType.locator('option', { hasText: TYPE_NAME }), `${TYPE_NAME} is not offered`)
           .toHaveCount(0, { timeout: UI_TIMEOUT });
-        await areas.locator('#complianceLocationCancelBtn').click({ timeout: UI_TIMEOUT });
+        await areas.locator('#compliancePropertyAreasNewCancelBtn').click({ timeout: UI_TIMEOUT });
 
         const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
         const closed = (await listTypes(page.request, token)).find(t => t.id === typeId);

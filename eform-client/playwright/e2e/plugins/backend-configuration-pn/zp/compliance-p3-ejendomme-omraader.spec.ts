@@ -1,6 +1,5 @@
 import { test, expect, Locator, Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, apiToken, callOk, loginAs } from '../archive-api-helpers';
-import { exactText } from '../compliance-history-fixture';
 import {
   API_TIMEOUT,
   SLOW_API_TIMEOUT,
@@ -15,7 +14,7 @@ import { captureNewPage } from './compliance-ejendomme.helpers';
 /**
  * Correction plan step P3 (shard zp): Ejendomme › Oversigt without the "Opsætning" button (it is in the menu) and with
  * the readiness chips, Ejendomme › Områder with only the customer-wide list of area types (GAP-omraader A), and the
- * places of one property edited on its card ("Stalde og områder" › "Redigér steder"). An old link to the former
+ * places of one property edited on its card ("Stalde og områder", Skallen's table since EM-4). An old link to the former
  * "Steder på ejendommen" view goes on to the card. Screenshots go to playwright-results/compliance-ejendomme/ (the zp
  * artifact) for the before/after page.
  */
@@ -47,7 +46,7 @@ const PLACE = `Kalvehytte P3 ${STAMP}`;
 
 let propertyId = 0;
 
-/** Opens the property card on "Stalde og områder" › "Redigér steder" by URL; returns the places tree once read. */
+/** Opens the property card on "Stalde og områder" by URL; returns its table (EM-4) once the places are read. */
 async function openCardPlaces(page: Page, path: string): Promise<Locator> {
   await leaveCurrentDocument(page);
   const tree = waitForApiResponse(page, `GET the places of ${PROPERTY_NAME}`,
@@ -57,9 +56,9 @@ async function openCardPlaces(page: Page, path: string): Promise<Locator> {
   await okBody(await tree, 'the places');
   await expect(page).toHaveURL(new RegExp(`${CARD_PATH(propertyId)}\\?.*places=edit`), { timeout: UI_TIMEOUT });
   await expect(page.locator('#compliancePropertyCardName')).toHaveText(PROPERTY_NAME, { timeout: UI_TIMEOUT });
-  await expect(page.locator('#compliancePropertyCardEditPlacesToggle')).toHaveAttribute('aria-pressed', 'true',
+  await expect(page.locator('#compliancePropertyCardEditPlacesToggle'), 'no "Redigér steder" mode (EM-4)').toHaveCount(0,
     { timeout: UI_TIMEOUT });
-  return page.locator('#compliancePropertyCardTabPanel app-compliance-locations-tree');
+  return page.locator('#compliancePropertyCardTabPanel app-compliance-property-areas-tab');
 }
 
 test.describe.serial('Compliance (ny) › Ejendomme and Områder (P3)', () => {
@@ -118,22 +117,22 @@ test.describe.serial('Compliance (ny) › Ejendomme and Områder (P3)', () => {
     await captureNewPage(page, 'p3-02-omraader');
   });
 
-  test('an old "Steder på ejendommen" link opens the property card with its places tree', async ({ page }) => {
+  test('an old "Steder på ejendommen" link opens the property card on "Stalde og områder"', async ({ page }) => {
     test.setTimeout(BUDGET.PAGE);
-    const tree = await openCardPlaces(page, `${AREAS_PATH}?propertyId=${propertyId}&tab=places`);
-    await expect(tree.locator('#complianceLocationNewBtn')).toBeVisible({ timeout: UI_TIMEOUT });
+    const tab = await openCardPlaces(page, `${AREAS_PATH}?propertyId=${propertyId}&tab=places`);
+    await expect(tab.locator('#compliancePropertyAreasNewBtn')).toBeVisible({ timeout: UI_TIMEOUT });
   });
 
-  test('the property card adds a place in "Redigér steder" and lists it under "Stalde og områder"', async ({ page }) => {
+  test('the property card adds a place in the "Stalde og områder" table', async ({ page }) => {
     test.setTimeout(BUDGET.PLACES);
-    const tree = await openCardPlaces(page, `${CARD_PATH(propertyId)}?tab=areas&places=edit`);
+    const tab = await openCardPlaces(page, `${CARD_PATH(propertyId)}?tab=areas&places=edit`);
 
-    await tree.locator('#complianceLocationNewBtn').click({ timeout: UI_TIMEOUT });
-    // No type is chosen yet, so the kind is free.
-    const kind = tree.locator('#complianceLocationKind');
+    await tab.locator('#compliancePropertyAreasNewBtn').click({ timeout: UI_TIMEOUT });
+    // No type is chosen yet, so the category is free.
+    const kind = tab.locator('#compliancePropertyAreasNewKind');
     await expect(kind).toBeEnabled({ timeout: UI_TIMEOUT });
     await kind.selectOption({ label: 'Stald' }, { timeout: UI_TIMEOUT });
-    const name = tree.locator('#complianceLocationName');
+    const name = tab.locator('#compliancePropertyAreasNewName');
     await name.fill(PLACE, { timeout: UI_TIMEOUT });
     await expect(name).toHaveValue(PLACE, { timeout: UI_TIMEOUT });
     const create = waitForApiResponse(page, `POST the place ${PLACE}`,
@@ -141,17 +140,11 @@ test.describe.serial('Compliance (ny) › Ejendomme and Områder (P3)', () => {
     const reread = waitForApiResponse(page, 'GET the places after the add',
       r => isApi(r, 'GET', LOCATIONS_API(propertyId)), API_TIMEOUT);
     ignoreUnhandledRejections(create, reread);
-    await tree.locator('#complianceLocationSaveBtn').click({ timeout: UI_TIMEOUT });
+    await tab.locator('#compliancePropertyAreasNewSaveBtn').click({ timeout: UI_TIMEOUT });
     const placeId = (await okBody(await create, `adding ${PLACE}`)).model;
     await okBody(await reread, 'the places after the add');
-    await expect(tree.locator(`#complianceLocationsTable tr[data-location-id="${placeId}"] .location-name`))
-      .toHaveText(exactText(PLACE), { timeout: UI_TIMEOUT });
+    await expect(tab.locator(`#compliancePropertyCardAreasTable tr[data-location-id="${placeId}"] .location-name`))
+      .toHaveValue(PLACE, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'p3-03-ejendomskort-rediger-steder');
-
-    // "Tilbage til områderne": the card's own list shows the new place.
-    await page.locator('#compliancePropertyCardEditPlacesToggle').click({ timeout: UI_TIMEOUT });
-    await expect(page).not.toHaveURL(/places=edit/, { timeout: UI_TIMEOUT });
-    await expect(page.locator(`#compliancePropertyCardAreasTable tr[data-location-id="${placeId}"] .location-name`))
-      .toHaveText(exactText(PLACE), { timeout: UI_TIMEOUT });
   });
 });
