@@ -316,19 +316,19 @@
             <dl class="form-grid mb-0" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
               <div>
                 <dt class="helper-text">{{ 'Compliance property card: Address' | translate }}</dt>
-                <dd class="mb-0" id="compliancePropertyCardMasterAddress">{{ addressLine(card) || '–' }}</dd>
+                <dd id="compliancePropertyCardMasterAddress">{{ addressLine(card) || '–' }}</dd>
               </div>
               <div>
                 <dt class="helper-text">{{ 'Compliance property card: CHR no.' | translate }}</dt>
-                <dd class="mb-0" id="compliancePropertyCardMasterChr">{{ card.chr || '–' }}</dd>
+                <dd id="compliancePropertyCardMasterChr">{{ card.chr || '–' }}</dd>
               </div>
               <div>
                 <dt class="helper-text">{{ 'Compliance property card: CVR no.' | translate }}</dt>
-                <dd class="mb-0" id="compliancePropertyCardMasterCvr">{{ card.cvr || '–' }}</dd>
+                <dd id="compliancePropertyCardMasterCvr">{{ card.cvr || '–' }}</dd>
               </div>
               <div>
                 <dt class="helper-text">{{ 'Compliance property card: Owner (organisation)' | translate }}</dt>
-                <dd class="mb-0" id="compliancePropertyCardMasterOwner">{{ card.ownerName || '–' }}</dd>
+                <dd id="compliancePropertyCardMasterOwner">{{ card.ownerName || '–' }}</dd>
               </div>
             </dl>
             <button type="button" class="btn-secondary align-self-start d-flex align-items-center gap-4"

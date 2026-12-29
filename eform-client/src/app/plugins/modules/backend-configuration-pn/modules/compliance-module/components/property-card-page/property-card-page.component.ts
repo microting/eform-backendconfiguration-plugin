@@ -112,7 +112,8 @@ export function closedRows(areas: PropertyCardClosedAreaModel[]): ClosedRow[] {
   selector: 'app-compliance-property-card-page',
   imports: [DatePipe, MatCard, MatIcon, MatTabLink, MatTabNav, MatTabNavPanel, TranslatePipe, CompliancePageTitleComponent,
     CompliancePropertyReadinessComponent, ComplianceLocationsTreeComponent],
-  styles: [COMPLIANCE_TAB_STYLES],
+  // Stamdata's values sit under their labels, without the browser's dd indent.
+  styles: [COMPLIANCE_TAB_STYLES, 'dd { margin: 0; }'],
   providers: [ComplianceAreaTypesService],
   templateUrl: './property-card-page.component.html',
 })

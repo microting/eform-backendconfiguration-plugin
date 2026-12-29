@@ -169,7 +169,8 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
       .locator('td').last()).toHaveText('—', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'em5-01-ejendomskort-medarbejdere');
 
-    await page.locator('#compliancePropertyCardTabControls').click({ timeout: UI_TIMEOUT });
+    // Opened by address, so the screenshots show neither the tab's ripple nor its sliding underline.
+    await openCard(page, 'controls');
     await expect(page.locator('#compliancePropertyCardControlsTitle')).toHaveText(`Compliance på ${PROPERTY_NAME}`, {
       timeout: UI_TIMEOUT,
     });
@@ -177,7 +178,7 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
       .toHaveText(['Åbn Egenkontrol › Program', 'Åbn Status'], { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'em5-02-ejendomskort-kontroller');
 
-    await page.locator('#compliancePropertyCardTabMasterData').click({ timeout: UI_TIMEOUT });
+    await openCard(page, 'master-data');
     await expect(page.locator('#compliancePropertyCardMasterData dt'))
       .toHaveText(['Adresse', 'CHR-nr.', 'CVR-nr.', 'Ejer (organisation)'], { timeout: UI_TIMEOUT });
     await expect(page.locator('#compliancePropertyCardMasterData dl')).toHaveCSS('display', 'grid', { timeout: UI_TIMEOUT });
