@@ -293,7 +293,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const sets = await openProgram(page);
     const locked = sets.filter(s => s.name === MILJOETILSYN);
     expect(locked.map(s => ({ isLocked: s.isLocked, templateCount: s.templateCount, kind: s.kind })),
-      'one "Miljøtilsyn", locked, with Vandsystem').toEqual([{ isLocked: true, templateCount: 1, kind: 'miljoetilsyn' }]);
+      'one "Miljøtilsyn", locked, with its 16 checklists').toEqual([{ isLocked: true, templateCount: 16, kind: 'miljoetilsyn' }]);
     const lockedId = locked[0].id;
     expect(sets[0].id, 'Miljøtilsyn is the first row').toBe(lockedId);
     const lockedRow = await selectSet(page, sets, lockedId);

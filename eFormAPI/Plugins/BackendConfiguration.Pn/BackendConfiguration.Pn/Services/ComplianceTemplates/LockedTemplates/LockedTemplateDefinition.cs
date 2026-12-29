@@ -20,8 +20,11 @@ public sealed record LockedTemplateDefinition(
     LockedTexts? En,
     IReadOnlyList<LockedFieldDefinition> Fields);
 
-/// <summary>A locked folder, matched by <paramref name="Key"/> (ControlFolders.SourceKey).</summary>
-public sealed record LockedFolderRef(string Key, string Name);
+/// <summary>
+/// A locked folder, matched by <paramref name="Key"/> (ControlFolders.SourceKey). <paramref name="SortOrder"/> is
+/// written when the folder is created (0 when not given); an existing folder keeps its own.
+/// </summary>
+public sealed record LockedFolderRef(string Key, string Name, int? SortOrder = null);
 
 /// <summary>The template's name and description in one language.</summary>
 public sealed record LockedTexts(string Name, string? Description);

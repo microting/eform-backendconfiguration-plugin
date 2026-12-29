@@ -115,11 +115,14 @@ public class LockedTemplateDefinitionTests
         var water = Shipped().Single(x => x.Key == "vandsystem");
         Assert.Multiple(() =>
         {
-            Assert.That(water.Version, Is.EqualTo(1));
+            Assert.That(water.Version, Is.EqualTo(2));
             Assert.That(water.Type, Is.EqualTo(ControlTemplateType.ScheduledControl));
             Assert.That(water.Da.Name, Is.EqualTo("Vandsystem"));
             Assert.That(water.FolderPath, Is.EqualTo(new[]
-                { new LockedFolderRef("miljoetilsyn", "Miljøtilsyn"), new LockedFolderRef("kontrolplan", "Kontrolplan") }));
+            {
+                new LockedFolderRef("miljoetilsyn", "Miljøtilsyn", 0), new LockedFolderRef("kontrolplan", "Kontrolplan", 0),
+                new LockedFolderRef("kp-foder-og-vand", "Foder og vand", 1)
+            }));
             Assert.That(water.Fields.Select(x => (x.Key, x.FieldType, x.Da.Label)), Is.EqualTo(new[]
             {
                 ("drikkenipler", "CheckBox", "Drikkenipler virker"), ("vandmaaler", "Number", "Vandmåler aflæst"),

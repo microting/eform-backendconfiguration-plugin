@@ -434,7 +434,10 @@ public sealed class LockedTemplatePublisher(
         return new Languages(danish, languages.FirstOrDefault(x => x.LanguageCode == EnglishCode)?.Id);
     }
 
-    /// <summary>The folder path, matched by SourceKey; a missing folder is created, a renamed or moved one updated.</summary>
+    /// <summary>
+    /// The folder path, matched by SourceKey; a missing folder is created (with the shipped sort order), a renamed or
+    /// moved one updated. An existing folder's sort order is left as it is.
+    /// </summary>
     private async Task<int?> EnsureFoldersAsync(IReadOnlyList<LockedFolderRef> path, CancellationToken ct)
     {
         int? parentId = null;
@@ -446,7 +449,8 @@ public sealed class LockedTemplatePublisher(
             {
                 folder = new ControlFolder
                 {
-                    Name = wanted.Name, ParentId = parentId, SortOrder = 0, IsLocked = true, SourceKey = wanted.Key
+                    Name = wanted.Name, ParentId = parentId, SortOrder = wanted.SortOrder ?? 0, IsLocked = true,
+                    SourceKey = wanted.Key
                 };
                 if (!await TryCreateAsync(folder).ConfigureAwait(false))
                 {

@@ -1,0 +1,86 @@
+{
+  "key": "ventilationssystem",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "kontrolplan",
+      "name": "Kontrolplan",
+      "sortOrder": 0
+    },
+    {
+      "key": "kp-stald-og-inventar",
+      "name": "Stald og inventar",
+      "sortOrder": 2
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Ventilationssystem",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "spjaeld",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Spjæld bevæger sig frit",
+        "description": null
+      },
+      "en": {
+        "label": "Dampers move freely",
+        "description": null
+      },
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "foelere",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Følere rengjort",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "noedopluk",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Nødopluk testet",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

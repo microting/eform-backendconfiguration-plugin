@@ -1,0 +1,83 @@
+{
+  "key": "forsuring",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "miljoeteknologi",
+      "name": "Miljøteknologi",
+      "sortOrder": 3
+    },
+    {
+      "key": "mt-forsuring",
+      "name": "Forsuring",
+      "sortOrder": 3
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Forsuring",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "ph",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "pH målt",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "syretank",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Syretank kontrolleret",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "logbog",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Logbog udfyldt",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

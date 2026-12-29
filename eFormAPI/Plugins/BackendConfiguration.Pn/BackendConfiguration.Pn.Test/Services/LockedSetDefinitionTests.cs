@@ -18,10 +18,11 @@ public class LockedSetDefinitionTests
         var miljoe = Shipped().Single(x => x.Key == "miljoetilsyn");
         Assert.Multiple(() =>
         {
-            Assert.That(miljoe.Version, Is.EqualTo(1));
+            Assert.That(miljoe.Version, Is.EqualTo(2));
             Assert.That(miljoe.NameDa, Is.EqualTo("Miljøtilsyn"));
             Assert.That(miljoe.DescriptionDa, Is.EqualTo("Microtings kontrolprogram til miljøtilsyn"));
-            Assert.That(miljoe.Templates.Single().TemplateKey, Is.EqualTo("vandsystem"));
+            Assert.That(miljoe.Templates, Has.Count.EqualTo(16));
+            Assert.That(miljoe.Templates.Select(x => x.TemplateKey), Does.Contain("vandsystem"));
         });
     }
 

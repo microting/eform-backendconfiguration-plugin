@@ -1,0 +1,83 @@
+{
+  "key": "gyllepumper",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "kontrolplan",
+      "name": "Kontrolplan",
+      "sortOrder": 0
+    },
+    {
+      "key": "kp-stald-og-inventar",
+      "name": "Stald og inventar",
+      "sortOrder": 2
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Gyllepumper",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "pumpe",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Pumpe kører",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "utaetheder",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Ingen utætheder",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "omroerer",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Omrører virker",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

@@ -1,9 +1,10 @@
 {
   "key": "vandsystem",
-  "version": 1,
+  "version": 2,
   "folderPath": [
-    { "key": "miljoetilsyn", "name": "Miljøtilsyn" },
-    { "key": "kontrolplan", "name": "Kontrolplan" }
+    { "key": "miljoetilsyn", "name": "Miljøtilsyn", "sortOrder": 0 },
+    { "key": "kontrolplan", "name": "Kontrolplan", "sortOrder": 0 },
+    { "key": "kp-foder-og-vand", "name": "Foder og vand", "sortOrder": 1 }
   ],
   "type": "ScheduledControl",
   "da": { "name": "Vandsystem", "description": null },
@@ -14,7 +15,7 @@
       "fieldType": "CheckBox",
       "required": false,
       "da": { "label": "Drikkenipler virker", "description": null },
-      "en": null,
+      "en": { "label": "Drinking nipples are working", "description": null },
       "options": [],
       "unitName": null,
       "minValue": null,

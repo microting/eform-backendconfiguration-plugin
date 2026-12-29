@@ -1,9 +1,24 @@
 {
   "key": "miljoetilsyn",
-  "version": 1,
+  "version": 2,
   "nameDa": "Miljøtilsyn",
   "descriptionDa": "Microtings kontrolprogram til miljøtilsyn",
   "templates": [
-    { "templateKey": "vandsystem", "appliesTo": "Property", "sortOrder": 1, "fallbackRepeatType": null, "fallbackRepeatEvery": null }
+    { "templateKey": "fodersystem", "appliesTo": "Property", "sortOrder": 1, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "toerfodersystem", "appliesTo": "Property", "sortOrder": 2, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "vaadfodersystem", "appliesTo": "Property", "sortOrder": 3, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "vandsystem", "appliesTo": "Property", "sortOrder": 4, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "ventilationssystem", "appliesTo": "Property", "sortOrder": 5, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "siloer-og-roerfoering", "appliesTo": "Property", "sortOrder": 6, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "staldinventar", "appliesTo": "Property", "sortOrder": 7, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gyllepumper", "appliesTo": "Property", "sortOrder": 8, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gylleudslusning", "appliesTo": "EachSelectedStable", "sortOrder": 9, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gyllekoeling", "appliesTo": "Property", "sortOrder": 10, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "forsuring", "appliesTo": "Property", "sortOrder": 11, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "luftrensning", "appliesTo": "Property", "sortOrder": 12, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gyllebeholder-aaben", "appliesTo": "EachOpenTank", "sortOrder": 13, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gyllebeholder-aaben-alarm", "appliesTo": "EachOpenTankWithAlarm", "sortOrder": 14, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gyllebeholder-lukket", "appliesTo": "EachClosedTank", "sortOrder": 15, "fallbackRepeatType": null, "fallbackRepeatEvery": null },
+    { "templateKey": "gyllebeholder-lukket-alarm", "appliesTo": "EachClosedTankWithAlarm", "sortOrder": 16, "fallbackRepeatType": null, "fallbackRepeatEvery": null }
   ]
 }

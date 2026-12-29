@@ -64,7 +64,7 @@ export const ACTION_CREATE_FOLLOW_UP = 3;
 /** Microting's locked template (Resources/ComplianceTemplates/vandsystem.json). */
 export const VANDSYSTEM = {
   name: 'Vandsystem',
-  folderPath: ['Miljøtilsyn', 'Kontrolplan'],
+  folderPath: ['Miljøtilsyn', 'Kontrolplan', 'Foder og vand'],
   fieldLabels: ['Drikkenipler virker', 'Vandmåler aflæst', 'Ingen utætheder'],
 };
 
