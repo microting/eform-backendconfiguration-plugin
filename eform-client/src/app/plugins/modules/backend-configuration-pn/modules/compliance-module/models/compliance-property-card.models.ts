@@ -45,7 +45,7 @@ export interface PropertyCardRolloutModel {
   liveControlCount: number;
 }
 
-/** "Kontroller": the rollouts on the property, and every live control on it. */
+/** "Kontroller": the rollouts on the property (the card shows only the total), and every live control on it. */
 export interface PropertyCardControlsModel {
   rollouts: PropertyCardRolloutModel[];
   liveControlCount: number;

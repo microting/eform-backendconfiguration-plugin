@@ -109,7 +109,7 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
   test('the card shows the four tabs and the areas as a tree', async ({ page }) => {
     await openCard(page);
 
-    await expect(page.locator('#compliancePropertyCardTabs .tab'))
+    await expect(page.locator('#compliancePropertyCardTabs .compliance-property-card-tab__label'))
       .toHaveText(['Stalde og områder', 'Medarbejdere', 'Kontroller', 'Stamdata'], { timeout: UI_TIMEOUT });
     await expect(page.locator('#compliancePropertyCardTabAreas')).toHaveAttribute('aria-selected', 'true', {
       timeout: UI_TIMEOUT,
@@ -124,6 +124,66 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
       timeout: UI_TIMEOUT,
     });
     await captureNewPage(page, 'r6-01-ejendomskort-stalde-og-omraader');
+  });
+
+  test('EM-3: the header row, the full-width "Klar til drift" card and underline tabs with counts', async ({ page }) => {
+    await openCard(page);
+
+    // "Redigér stamdata" sits on the title row, right of the name.
+    const editBtn = page.locator('#compliancePropertyCardEditBtn');
+    await expect(editBtn).toBeVisible({ timeout: UI_TIMEOUT });
+    const title = await page.locator('#compliancePropertyCardTitle').boundingBox({ timeout: UI_TIMEOUT });
+    const edit = await editBtn.boundingBox({ timeout: UI_TIMEOUT });
+    expect(title && edit, 'the title and its button are on screen').toBeTruthy();
+    expect(Math.abs((edit!.y + edit!.height / 2) - (title!.y + title!.height / 2)), 'one row').toBeLessThan(20);
+    expect(edit!.x, 'the button is right of the name').toBeGreaterThan(title!.x + title!.width);
+    await expect(page.locator('#compliancePropertyCardIdentity b').first()).toHaveText('54361', { timeout: UI_TIMEOUT });
+
+    // "Klar til drift" is as wide as the tabs below it, not a small centred box.
+    const box = page.locator('#compliancePropertyReadinessBox');
+    await expect(box.locator('.compliancePropertyReadinessItem')).toHaveCount(5, { timeout: UI_TIMEOUT });
+    const boxRect = await box.boundingBox({ timeout: UI_TIMEOUT });
+    const tabsRect = await page.locator('#compliancePropertyCardTabs').boundingBox({ timeout: UI_TIMEOUT });
+    expect(boxRect && tabsRect, 'the card and the tabs are on screen').toBeTruthy();
+    expect(Math.abs(boxRect!.width - tabsRect!.width), 'the card fills the width').toBeLessThan(4);
+
+    // Underline tabs with an icon and a count: 3 areas, 1 worker, 0 controls, nothing on Stamdata.
+    const tabs = page.locator('#compliancePropertyCardTabs a');
+    await expect(tabs.locator('mat-icon')).toHaveText(['location_on', 'group', 'fact_check', 'info'], {
+      timeout: UI_TIMEOUT,
+    });
+    await expect(tabs.locator('.compliance-property-card-tab__count')).toHaveText(['3', '1', '0'], { timeout: UI_TIMEOUT });
+    const current = page.locator('#compliancePropertyCardTabAreas');
+    await expect(current).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
+    await expect(current, 'underlined, not a filled pill').toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', {
+      timeout: UI_TIMEOUT,
+    });
+    await captureNewPage(page, 'em3-01-ejendomskort-header-klar-til-drift-tabs');
+  });
+
+  test('EM-5: Medarbejdere has Skallen\'s columns, Kontroller is one card, Stamdata is a grid', async ({ page }) => {
+    await openCard(page, 'workers');
+    await expect(page.locator('#compliancePropertyCardWorkersTable thead th'))
+      .toHaveText(['Medarbejder', 'Initialer', 'Rolle', 'Grupper'], { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyCardWorkersTable tbody tr').filter({ hasText: 'Karla Kortsen' })
+      .locator('td').last()).toHaveText('—', { timeout: UI_TIMEOUT });
+    await captureNewPage(page, 'em5-01-ejendomskort-medarbejdere');
+
+    // Opened by address, so the screenshots show neither the tab's ripple nor its sliding underline.
+    await openCard(page, 'controls');
+    await expect(page.locator('#compliancePropertyCardControlsTitle')).toHaveText(`Compliance på ${PROPERTY_NAME}`, {
+      timeout: UI_TIMEOUT,
+    });
+    await expect(page.locator('#compliancePropertyCardControls button'))
+      .toHaveText(['Åbn Egenkontrol › Program', 'Åbn Status'], { timeout: UI_TIMEOUT });
+    await captureNewPage(page, 'em5-02-ejendomskort-kontroller');
+
+    await openCard(page, 'master-data');
+    await expect(page.locator('#compliancePropertyCardMasterData dt'))
+      .toHaveText(['Adresse', 'CHR-nr.', 'CVR-nr.', 'Ejer (organisation)'], { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyCardMasterData dl')).toHaveCSS('display', 'grid', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyCardMasterEditBtn')).toBeVisible({ timeout: UI_TIMEOUT });
+    await captureNewPage(page, 'em5-03-ejendomskort-stamdata');
   });
 
   test('Afslut moves the stable and its section to Afsluttede (2), and Genåbn brings them back', async ({ page }) => {
@@ -173,7 +233,8 @@ test.describe('Ejendomskort (Compliance (ny)), switched on', () => {
 
     await page.locator('#compliancePropertyCardTabControls').click({ timeout: UI_TIMEOUT });
     await expect(page).toHaveURL(/[?&]tab=controls\b/, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#compliancePropertyCardNoControls')).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyCardControlsSummary'))
+      .toHaveText('0 aktive kontroller. Kontroller sættes op i Egenkontrol.', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'r6-04-ejendomskort-kontroller');
 
     await openCard(page, 'master-data');

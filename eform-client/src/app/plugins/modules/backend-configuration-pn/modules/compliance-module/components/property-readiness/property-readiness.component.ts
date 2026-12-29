@@ -8,9 +8,9 @@ import {
 } from '../../models/compliance-property-readiness.models';
 
 /**
- * "Klar til drift: n af m" on the property card (N5): a bar, and the items with a tick, or the item's button while it
- * is missing. Open when something is missing, closed when all is there (Skallen); the header toggles it. The page
- * acts on the buttons.
+ * "Klar til drift: n af m" on the property card (N5), as Skallen's full-width card: a bar (green once all is there), and
+ * one row per item with a tick, or the item's button while it is missing. Open when something is missing, closed when
+ * all is there (Skallen); the header toggles it. The page acts on the buttons.
  */
 @Component({
   selector: 'app-compliance-property-readiness',
@@ -29,6 +29,12 @@ export class CompliancePropertyReadinessComponent implements OnChanges {
     if (changes['readiness']?.firstChange) {
       this.open = !this.ready;
     }
+  }
+
+  /** The bar's fill, 0–100. */
+  get percent(): number {
+    const r = this.readiness();
+    return r.readyTotal ? Math.round(100 * r.readyCount / r.readyTotal) : 0;
   }
 
   get ready(): boolean {

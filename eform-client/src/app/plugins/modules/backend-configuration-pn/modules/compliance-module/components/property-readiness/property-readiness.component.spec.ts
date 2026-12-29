@@ -45,11 +45,37 @@ describe('CompliancePropertyReadinessComponent', () => {
     expect(el.querySelector('#compliancePropertyReadinessToggle')?.getAttribute('aria-expanded')).toBe('true');
     expect(Array.from(el.querySelectorAll('.compliancePropertyReadinessLabel')).map(x => x.textContent?.trim()))
       .toEqual(['Stamdata (adresse, CHR, CVR)', 'Stalde og områder', 'Medarbejdere med adgang',
-        'Mindst én fra Miljøteam', 'Kontroller sat op (Compliance)']);
+        'Mindst én fra Miljøteam', 'Kontroller sat op']);
     expect(Array.from(el.querySelectorAll('[id^="compliancePropertyReadinessAction-"]')).map(b => b.textContent?.trim()))
       .toEqual(['Sæt op i Opsætning ejendomme', 'Giv adgang', 'Vælg fra Miljøteam']);
-    const bar = el.querySelector<HTMLProgressElement>('#compliancePropertyReadinessBar')!;
-    expect([bar.value, bar.max]).toEqual([2, 5]);
+    expect(el.querySelector<HTMLElement>('#compliancePropertyReadinessBar > span')!.style.width).toBe('40%');
+  });
+
+  it('is one full-width card with the bar filled to the share done, green only when all is there', () => {
+    const el = render(readiness(['masterData', 'controls']));
+
+    const box = el.querySelector<HTMLElement>('#compliancePropertyReadinessBox')!;
+    expect(box.classList).toContain('card');
+    expect(box.getAttribute('data-ready')).toBe('false');
+    const fill = el.querySelector<HTMLElement>('#compliancePropertyReadinessBar > span')!;
+    expect(fill.style.width).toBe('40%');
+    expect(fill.style.background).toBe('');
+    expect(Array.from(el.querySelectorAll('[id^="compliancePropertyReadinessAction-"]')).map(b => b.textContent?.trim()))
+      .toEqual(['Sæt op i Opsætning ejendomme', 'Giv adgang', 'Vælg fra Miljøteam']);
+
+    fixture.destroy();
+    const done = render(readiness(KEYS));
+    expect(done.querySelector('#compliancePropertyReadinessBox')?.getAttribute('data-ready')).toBe('true');
+    const doneFill = done.querySelector<HTMLElement>('#compliancePropertyReadinessBar > span')!;
+    expect(doneFill.style.width).toBe('100%');
+    expect(doneFill.style.background).toContain('--progress-fill');
+  });
+
+  it('names Egenkontrol on the controls item\'s button', () => {
+    const el = render(readiness([]));
+
+    expect(el.querySelector('#compliancePropertyReadinessAction-controls')?.textContent?.trim())
+      .toBe('Sæt op i Egenkontrol');
   });
 
   it('emits the item of a pressed button', () => {

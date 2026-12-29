@@ -2,6 +2,8 @@ import {Component, OnInit, inject} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {MatCard} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
+import {MatIcon} from '@angular/material/icon';
+import {MatTabLink, MatTabNav, MatTabNavPanel} from '@angular/material/tabs';
 import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {finalize} from 'rxjs';
@@ -33,7 +35,7 @@ import {
   ComplianceMiljoeteamAssignDialogComponent,
   MiljoeteamAssignDialogData,
 } from '../miljoeteam-banner/assign-dialog/assign-dialog.component';
-import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
+import {COMPLIANCE_MODULE_URL, COMPLIANCE_TAB_STYLES} from '../module-tabs/module-tabs.component';
 import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {
   CompliancePropertyDialogComponent,
@@ -46,12 +48,19 @@ import {CompliancePropertyReadinessComponent} from '../property-readiness/proper
 /** The card's tabs, as `?tab=` names them. */
 export type PropertyCardTab = 'areas' | 'workers' | 'controls' | 'master-data';
 
-export const PROPERTY_CARD_TABS: {tab: PropertyCardTab; id: string; label: string}[] = [
-  {tab: 'areas', id: 'compliancePropertyCardTabAreas', label: 'Compliance property card: Stables and areas'},
-  {tab: 'workers', id: 'compliancePropertyCardTabWorkers', label: 'Compliance property card: Workers'},
-  {tab: 'controls', id: 'compliancePropertyCardTabControls', label: 'Compliance property card: Controls'},
-  {tab: 'master-data', id: 'compliancePropertyCardTabMasterData', label: 'Compliance property card: Master data'},
+/** The card's tabs, with Skallen's icons. */
+export const PROPERTY_CARD_TABS: {tab: PropertyCardTab; id: string; icon: string; label: string}[] = [
+  {tab: 'areas', id: 'compliancePropertyCardTabAreas', icon: 'location_on', label: 'Compliance property card: Stables and areas'},
+  {tab: 'workers', id: 'compliancePropertyCardTabWorkers', icon: 'group', label: 'Compliance property card: Workers'},
+  {tab: 'controls', id: 'compliancePropertyCardTabControls', icon: 'fact_check', label: 'Compliance property card: Controls'},
+  {tab: 'master-data', id: 'compliancePropertyCardTabMasterData', icon: 'info', label: 'Compliance property card: Master data'},
 ];
+
+/** One part of the header's "CHR ‹chr› · CVR ‹cvr› · ‹ejer›": the number is bold after its label. */
+export interface IdentityPart {
+  label: string | null;
+  value: string;
+}
 
 /**
  * The card's address for editing a property's places: "Stalde og områder" with the places tree open. Ejendomme ›
@@ -94,14 +103,17 @@ export function closedRows(areas: PropertyCardClosedAreaModel[]): ClosedRow[] {
  * "Compliance (ny)" › "Ejendomme" › ‹navn› (R6): one property's existing data in four tabs. "Stalde og områder" shows
  * the open areas ("Områder"'s tree) with "+ / − ‹modul›" on the ticked ones, "Afslut" per area, and "Afsluttede (n)"
  * with "Genåbn" (R3). "Redigér steder" (`?places=edit`) swaps them for the places tree, where places are added, renamed,
- * nested and deleted. "Medarbejdere", "Kontroller" and "Stamdata" are read-only. The tab is `?tab=`, written back on a
+ * nested and deleted. "Medarbejdere", "Kontroller" and "Stamdata" are read-only; Stamdata has a second "Redigér
+ * stamdata" that opens the header's dialog. The tabs are the module's underline tabs with a count each, as Skallen. The tab is `?tab=`, written back on a
  * change. The slot `#compliancePropertyCardReadiness` holds "Klar til drift" (N5) once it is read; it is read again
  * after every save on the card.
  */
 @Component({
   selector: 'app-compliance-property-card-page',
-  imports: [DatePipe, MatCard, TranslatePipe, CompliancePageTitleComponent, CompliancePropertyReadinessComponent,
-    ComplianceLocationsTreeComponent],
+  imports: [DatePipe, MatCard, MatIcon, MatTabLink, MatTabNav, MatTabNavPanel, TranslatePipe, CompliancePageTitleComponent,
+    CompliancePropertyReadinessComponent, ComplianceLocationsTreeComponent],
+  // Stamdata's values sit under their labels, without the browser's dd indent.
+  styles: [COMPLIANCE_TAB_STYLES, 'dd { margin: 0; }'],
   providers: [ComplianceAreaTypesService],
   templateUrl: './property-card-page.component.html',
 })
@@ -274,17 +286,40 @@ export class CompliancePropertyCardPageComponent implements OnInit {
   /** A link to another page of the module, through the router (as the module tabs). */
   go(event: Event, page: string): void {
     event.preventDefault();
+    this.open(page);
+  }
+
+  /** A button to another page of the module. */
+  open(page: string): void {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/${page}`]);
   }
 
   /** The header's "CHR ‹chr› · CVR ‹cvr› · ‹ejer›", leaving out what is missing. */
-  get identityLine(): string {
+  get identity(): IdentityPart[] {
     const card = this.card;
     if (!card) {
-      return '';
+      return [];
     }
-    return [card.chr ? `CHR ${card.chr}` : '', card.cvr ? `CVR ${card.cvr}` : '', card.ownerName ?? '']
-      .filter(Boolean).join(' · ');
+    const parts: IdentityPart[] = [
+      {label: 'CHR', value: card.chr ?? ''},
+      {label: 'CVR', value: card.cvr ?? ''},
+      {label: null, value: card.ownerName ?? ''},
+    ];
+    return parts.filter(p => !!p.value);
+  }
+
+  /** A tab's count once it is read: the open areas, the workers with access, the active controls; none on Stamdata. */
+  tabCount(tab: PropertyCardTab): number | null {
+    switch (tab) {
+      case 'areas':
+        return this.areasLoaded ? this.rows.length : null;
+      case 'workers':
+        return this.workersLoaded ? this.workers.length : null;
+      case 'controls':
+        return this.controls?.liveControlCount ?? null;
+      default:
+        return null;
+    }
   }
 
   typeOf(areaTypeId: number | null | undefined): AreaTypeModel | undefined {

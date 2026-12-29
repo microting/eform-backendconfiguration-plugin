@@ -1,19 +1,27 @@
 @let title = 'Compliance readiness: Ready for operation: {{n}} of {{m}}' | translate: {n: readiness().readyCount, m: readiness().readyTotal};
-<div class="list-item d-flex flex-column gap-12 mb-3 p-3" id="compliancePropertyReadinessBox">
-  <button type="button" class="status-plain-button d-flex align-items-center gap-12" id="compliancePropertyReadinessToggle"
+@let readyColor = ready ? 'var(--progress-fill)' : null;
+<!-- Skallen's full-width card: the header (icon, title, bar, chevron) toggles one row per item below it. -->
+<div class="card d-flex flex-column mb-3" id="compliancePropertyReadinessBox" style="padding: 12px 20px;"
+     [attr.data-ready]="ready" [style.border-color]="readyColor">
+  <button type="button" class="d-flex align-items-center gap-12" id="compliancePropertyReadinessToggle"
+          style="padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;"
           [attr.aria-expanded]="open" (click)="open = !open">
-    <mat-icon fontSet="material-symbols-outlined">{{ ready ? 'task_alt' : 'checklist' }}</mat-icon>
-    <b id="compliancePropertyReadinessTitle">{{ title }}</b>
-    <progress [max]="readiness().readyTotal" [value]="readiness().readyCount" id="compliancePropertyReadinessBar"
-              [attr.aria-label]="title"></progress>
-    <mat-icon fontSet="material-symbols-outlined">{{ open ? 'expand_less' : 'expand_more' }}</mat-icon>
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true"
+              [style.color]="readyColor">{{ ready ? 'task_alt' : 'checklist' }}</mat-icon>
+    <b id="compliancePropertyReadinessTitle" style="white-space: nowrap;">{{ title }}</b>
+    <!-- Inside the button, so only its look: the title already says "n af m". -->
+    <span class="progress" id="compliancePropertyReadinessBar" aria-hidden="true" style="flex: 1 1 auto;">
+      <span [style.width.%]="percent" [style.background]="readyColor"></span>
+    </span>
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{ open ? 'expand_less' : 'expand_more' }}</mat-icon>
   </button>
   @if (open) {
-    <div class="d-flex flex-column gap-12" id="compliancePropertyReadinessItems">
+    <div class="d-flex flex-column mt-2" id="compliancePropertyReadinessItems">
       @for (item of readiness().items; track item.key) {
-        <div class="d-flex align-items-center gap-12 compliancePropertyReadinessItem" [attr.data-key]="item.key"
-             [attr.data-ok]="item.ok">
-          <mat-icon fontSet="material-symbols-outlined" [class.helper-text]="!item.ok">
+        <div class="list-item gap-12 compliancePropertyReadinessItem" [attr.data-key]="item.key" [attr.data-ok]="item.ok"
+             style="justify-content: flex-start; min-height: 52px;">
+          <mat-icon fontSet="material-symbols-outlined" aria-hidden="true" [class.helper-text]="!item.ok"
+                    [style.color]="item.ok ? 'var(--progress-fill)' : null">
             {{ item.ok ? 'check_circle' : 'radio_button_unchecked' }}
           </mat-icon>
           <span class="compliancePropertyReadinessLabel">{{ itemKeys[item.key].label | translate }}</span>

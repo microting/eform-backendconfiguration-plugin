@@ -14,19 +14,10 @@ export type ComplianceModuleTab = 'program' | 'planning' | 'calendar' | 'status'
 const PROPERTY_TABS: ComplianceModuleTab[] = ['planning'];
 
 /**
- * The tabs of Egenkontrol (Program, Planlægning, Kalender, Status, Rapporter), underlined and with Skallen's icons.
- * Only those five pages show them.
- * Plain links that navigate through the router, so a page renders them without RouterLink's wiring. A page with a
- * chosen property passes it, and the tab that shows one property ("Planlægning") opens on it. Clicking the active tab
- * does nothing while the address is the tab's own page; from any other address it opens the tab's page.
+ * The module's underlined tabs (P1). The host's tab overrides target mat-tab-group only, so a nav bar sets Material's
+ * tab tokens itself (blue label and underline, as Skallen's tabs). Shared by Egenkontrol's tabs and the property card's.
  */
-@Component({
-  selector: 'app-compliance-module-tabs',
-  imports: [MatIcon, MatTabLink, MatTabNav, MatTabNavPanel, TranslatePipe],
-  templateUrl: './module-tabs.component.html',
-  // The host's tab overrides target mat-tab-group only, so the nav bar sets Material's tab tokens itself (blue label and
-  // underline, as Skallen's tabs).
-  styles: [`
+export const COMPLIANCE_TAB_STYLES = `
     :host {
       --mat-tab-active-indicator-color: var(--md-primary);
       --mat-tab-active-focus-indicator-color: var(--md-primary);
@@ -38,7 +29,20 @@ const PROPERTY_TABS: ComplianceModuleTab[] = ['planning'];
       --mat-tab-label-text-size: 15px;
     }
     .compliance-module-tab__icon { margin-right: 8px; }
-  `],
+  `;
+
+/**
+ * The tabs of Egenkontrol (Program, Planlægning, Kalender, Status, Rapporter), underlined and with Skallen's icons.
+ * Only those five pages show them.
+ * Plain links that navigate through the router, so a page renders them without RouterLink's wiring. A page with a
+ * chosen property passes it, and the tab that shows one property ("Planlægning") opens on it. Clicking the active tab
+ * does nothing while the address is the tab's own page; from any other address it opens the tab's page.
+ */
+@Component({
+  selector: 'app-compliance-module-tabs',
+  imports: [MatIcon, MatTabLink, MatTabNav, MatTabNavPanel, TranslatePipe],
+  templateUrl: './module-tabs.component.html',
+  styles: [COMPLIANCE_TAB_STYLES],
 })
 export class ComplianceModuleTabsComponent {
   private router = inject(Router);
