@@ -9,6 +9,7 @@ import {detectChanges} from '../../../../testing/detect-changes';
 import {MiljoetilsynSetupModel} from '../../models/compliance-miljoetilsyn.models';
 import {ComplianceMiljoetilsynService} from '../../services/compliance-miljoetilsyn.service';
 import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
+import {MILJOETILSYN_SECTIONS_URL} from '../miljoetilsyn-steps/miljoetilsyn-steps.component';
 import {ComplianceMiljoetilsynSetupPageComponent} from './miljoetilsyn-setup-page.component';
 
 const SETUP: MiljoetilsynSetupModel = {
@@ -97,10 +98,10 @@ describe('ComplianceMiljoetilsynSetupPageComponent', () => {
     expect(text(q('.complianceMiljoetilsynClosedTank'))).toContain('Nedlagt 3.1.2027 · Revet ned');
     expect(all('.complianceMiljoetilsynOldTank td').map(text)).toEqual(['Beholder A', 'Åben', 'check', 'Kører i den gamle opsætning']);
     expect(q('.complianceMiljoetilsynOldTank input')).toBeNull();
-    expect(text(q('#complianceMiljoetilsynSetupSave'))).toBe('Gem trin 1');
+    expect(text(q('#complianceMiljoetilsynSetupSave'))).toBe('Næste: Staldafsnit');
   });
 
-  it('"Gem trin 1" sends the ticks in set order and the open tanks, then goes back to the list', async () => {
+  it('"Næste: Staldafsnit" sends the ticks in set order and the open tanks, then opens step 2', async () => {
     await render();
     (all('.complianceMiljoetilsynElement')[0] as HTMLInputElement).click();
     const name = q<HTMLInputElement>('.complianceMiljoetilsynTankName')!;
@@ -112,7 +113,7 @@ describe('ComplianceMiljoetilsynSetupPageComponent', () => {
     expect(service.save).toHaveBeenCalledWith({properties: [{
       propertyId: 5, elementIds: [11, 12], tanks: [{id: 70, name: 'Beholder Nord', isOpen: true, hasAlarm: false}],
     }]});
-    expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_URL]);
+    expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_SECTIONS_URL], {queryParams: {propertyIds: '5'}});
   });
 
   it('adds a tank with the next free name at once', async () => {

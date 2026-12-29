@@ -33,7 +33,7 @@ namespace BackendConfiguration.Pn.Services.ComplianceMiljoetilsyn;
 /// Nothing here runs the rollout: step 1 only records the choices and adds the property to the Miljøtilsyn setup. The
 /// old "03. Flydelag" areas, their rules and tasks are only read (R3 A: "Kører i den gamle opsætning").
 /// </remarks>
-public sealed class MiljoetilsynSetupService(
+public sealed partial class MiljoetilsynSetupService(
     BackendConfigurationPnDbContext db,
     SharedLocationService shared,
     IEFormCoreService coreHelper)
@@ -45,7 +45,7 @@ public sealed class MiljoetilsynSetupService(
 
     private static readonly StringComparer DanishNames = StringComparer.Create(new CultureInfo("da-DK"), true);
 
-    private static readonly ControlAppliesTo[] TankRows =
+    internal static readonly ControlAppliesTo[] TankRows =
     [
         ControlAppliesTo.EachOpenTank, ControlAppliesTo.EachOpenTankWithAlarm, ControlAppliesTo.EachClosedTank,
         ControlAppliesTo.EachClosedTankWithAlarm
@@ -317,9 +317,9 @@ public sealed class MiljoetilsynSetupService(
 
     // ------------------------------------------------------------------ reads
 
-    private sealed record ElementGroup(string Name, int SortOrder, bool IsControlPlan, bool IsTechnology);
+    internal sealed record ElementGroup(string Name, int SortOrder, bool IsControlPlan, bool IsTechnology);
 
-    private sealed record ElementRow(int SetTemplateId, int TemplateId, ElementGroup Group);
+    internal sealed record ElementRow(int SetTemplateId, int TemplateId, ElementGroup Group, ControlAppliesTo AppliesTo);
 
     private sealed class TankPair
     {
@@ -367,14 +367,18 @@ public sealed class MiljoetilsynSetupService(
     /// The set rows that are elements (every row but the tank rows), in set order, each with its group: the folder
     /// right below the locked Miljøtilsyn folder that holds its template (Kontrolplan, Miljøteknologi, …).
     /// </summary>
-    private async Task<List<ElementRow>> ElementRowsAsync(int setId, CancellationToken ct)
+    private Task<List<ElementRow>> ElementRowsAsync(int setId, CancellationToken ct) => ReadElementRowsAsync(db, setId, ct);
+
+    /// <summary>The element rows of the set, as <see cref="ElementRowsAsync"/>; the Miljøtilsyn run (E4) reads them too.</summary>
+    internal static async Task<List<ElementRow>> ReadElementRowsAsync(BackendConfigurationPnDbContext db, int setId,
+        CancellationToken ct)
     {
         var rows = await (from row in db.ControlSetTemplates.AsNoTracking()
                           join template in db.ControlTemplates on row.ControlTemplateId equals template.Id
                           where row.ControlSetId == setId && row.WorkflowState != Removed
                                 && !TankRows.Contains(row.AppliesTo)
                           orderby row.SortOrder, row.Id
-                          select new { row.Id, TemplateId = template.Id, template.ControlFolderId })
+                          select new { row.Id, TemplateId = template.Id, template.ControlFolderId, row.AppliesTo })
             .ToListAsync(ct).ConfigureAwait(false);
         var folders = await db.ControlFolders.AsNoTracking()
             .Where(x => x.WorkflowState != Removed)
@@ -408,7 +412,7 @@ public sealed class MiljoetilsynSetupService(
             return other;
         }
 
-        return rows.Select(x => new ElementRow(x.Id, x.TemplateId, GroupOf(x.ControlFolderId))).ToList();
+        return rows.Select(x => new ElementRow(x.Id, x.TemplateId, GroupOf(x.ControlFolderId), x.AppliesTo)).ToList();
     }
 
     private async Task<Dictionary<int, string>> DanishTemplateNamesAsync(IReadOnlyCollection<int> templateIds,
@@ -608,7 +612,11 @@ public sealed class MiljoetilsynSetupService(
         }
     }
 
-    /// <summary>The property's elements (place 0) of the element rows: the wanted ones live, the others removed.</summary>
+    /// <summary>
+    /// The property's elements (place 0) of the element rows: the wanted ones live, the others removed. A row never
+    /// ticked is written removed as well, so every property saved in step 1 has its rows: they mark it as set up in the
+    /// steps, which the Miljøtilsyn build goes by (E4).
+    /// </summary>
     private async Task WriteElementsAsync(int rolloutId, int propertyId, IReadOnlySet<int> wanted,
         IReadOnlySet<int> elementRows, CancellationToken ct)
     {
@@ -633,10 +641,24 @@ public sealed class MiljoetilsynSetupService(
             }
         }
 
-        foreach (var row in existing.Where(x => x.WorkflowState != Removed && !wanted.Contains(x.ControlSetTemplateId)
-                                                && elementRows.Contains(x.ControlSetTemplateId)))
+        foreach (var setTemplateId in elementRows.Where(id => !wanted.Contains(id)))
         {
-            await row.Delete(db).ConfigureAwait(false);
+            var row = existing.FirstOrDefault(x => x.ControlSetTemplateId == setTemplateId);
+            if (row == null)
+            {
+                // Written removed, so the property counts as set up in the steps (E4).
+                row = new ControlSetupElement
+                {
+                    ControlRolloutId = rolloutId, PropertyId = propertyId, ControlSetTemplateId = setTemplateId,
+                    LocationKey = 0
+                };
+                await row.Create(db).ConfigureAwait(false);
+                await row.Delete(db).ConfigureAwait(false);
+            }
+            else if (row.WorkflowState != Removed)
+            {
+                await row.Delete(db).ConfigureAwait(false);
+            }
         }
     }
 

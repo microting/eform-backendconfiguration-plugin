@@ -358,6 +358,23 @@ export const routes: Routes = [
           ),
       },
       {
+        // Miljøtilsyn steps 2 (Staldafsnit) and 3 (Tjeklister), E4, for `?propertyIds=1,2`: siblings for the same reason.
+        path: 'compliance-module/program/miljoetilsyn/setup/sections',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/miljoetilsyn-sections-page/miljoetilsyn-sections-page.component').then(
+            (m) => m.ComplianceMiljoetilsynSectionsPageComponent
+          ),
+      },
+      {
+        path: 'compliance-module/program/miljoetilsyn/setup/templates',
+        canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        loadComponent: () =>
+          import('./modules/compliance-module/components/miljoetilsyn-templates-page/miljoetilsyn-templates-page.component').then(
+            (m) => m.ComplianceMiljoetilsynTemplatesPageComponent
+          ),
+      },
+      {
         // Compliance module (new): admin only, and only while the module is on for this tenant. Off, the guard
         // sends the user to the start page; the API answers 404 too (ComplianceModuleFilter) and the menu entry is
         // listed only while it is on.

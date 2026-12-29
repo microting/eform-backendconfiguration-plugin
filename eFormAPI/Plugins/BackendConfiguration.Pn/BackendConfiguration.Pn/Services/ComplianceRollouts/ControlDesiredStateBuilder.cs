@@ -22,7 +22,7 @@ namespace BackendConfiguration.Pn.Services.ComplianceRollouts;
 /// <see cref="ControlRolloutTemplate"/>) gives each task its own group and planned start date; a planned group with no
 /// live member on the property makes the control unassigned there (group 0, "Ikke tildelt"). Reads only.
 /// </summary>
-internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext dbContext, IEFormCoreService coreHelper,
+internal sealed partial class ControlDesiredStateBuilder(BackendConfigurationPnDbContext dbContext, IEFormCoreService coreHelper,
     IWorkerTagMembershipService membership)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
@@ -30,6 +30,13 @@ internal sealed class ControlDesiredStateBuilder(BackendConfigurationPnDbContext
     internal async Task<IReadOnlyList<DesiredControl>> BuildAsync(ControlRollout rollout, int propertyId,
         CancellationToken ct)
     {
+        // Microting's locked Miljøtilsyn, on a property set up in its steps, is built from its setup (E4); all else as before.
+        if (await IsMiljoetilsynAsync(rollout, ct).ConfigureAwait(false)
+            && await IsSetUpInStepsAsync(rollout, propertyId, ct).ConfigureAwait(false))
+        {
+            return await BuildMiljoetilsynAsync(rollout, propertyId, ct).ConfigureAwait(false);
+        }
+
         var ownGroup = await dbContext.ControlRolloutProperties.AsNoTracking()
             .Where(x => x.ControlRolloutId == rollout.Id && x.PropertyId == propertyId && x.WorkflowState != Removed)
             .Select(x => x.WorkerTagId)

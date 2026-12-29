@@ -89,6 +89,124 @@ export interface MiljoetilsynTankCreateModel {
   hasAlarm: boolean;
 }
 
+// ------------------------------------------------------------------ step 2, Staldafsnit (E4)
+
+export interface MiljoetilsynStable {
+  id: number;
+  name: string;
+}
+
+export interface MiljoetilsynSection {
+  id: number;
+  name: string;
+  /** The stable the section is in; null at the top. */
+  stableName: string | null;
+  /** The per-section task (Gylleudslusning) is on here. */
+  isOn: boolean;
+  /** A control was made here: × closes the section and keeps its history. */
+  hasHadControl: boolean;
+}
+
+export interface MiljoetilsynPropertySections {
+  propertyId: number;
+  name: string;
+  stables: MiljoetilsynStable[];
+  sections: MiljoetilsynSection[];
+}
+
+export interface MiljoetilsynSectionsModel {
+  /** The set's per-section tasks; empty while it has none. */
+  sectionElements: MiljoetilsynElement[];
+  /** The chosen properties with a per-section task ticked in step 1. */
+  properties: MiljoetilsynPropertySections[];
+  /** The names of the others. */
+  without: string[];
+}
+
+export interface MiljoetilsynSectionsCreateModel {
+  count: number;
+  name: string;
+  stableId: number | null;
+  isOn: boolean;
+}
+
+export interface MiljoetilsynSectionsSaveModel {
+  properties: {propertyId: number; sectionIds: number[]}[];
+}
+
+// ------------------------------------------------------------------ step 3, Tjeklister (E4)
+
+export interface MiljoetilsynTemplateOption {
+  id: number;
+  name: string;
+}
+
+export interface MiljoetilsynTaskTemplate {
+  setTemplateId: number;
+  name: string;
+  /** The set row's own checklist ("Standard"). */
+  ownTemplateId: number;
+  perSection: boolean;
+  /** The checklist for all; null is the own. */
+  controlTemplateId: number | null;
+  noTemplate: boolean;
+}
+
+/** A task's checklist: null and noTemplate false is "as for all" on a property, the own one for all. */
+export interface MiljoetilsynTemplateChoice {
+  setTemplateId: number;
+  controlTemplateId: number | null;
+  noTemplate: boolean;
+}
+
+export interface MiljoetilsynTankTemplate {
+  id: number;
+  name: string;
+  isOpen: boolean;
+  hasAlarm: boolean;
+  /** The checklist the tank's type fixes; null when Miljøtilsyn has none for it. */
+  templateName: string | null;
+}
+
+export interface MiljoetilsynPropertyTemplates {
+  propertyId: number;
+  name: string;
+  choices: MiljoetilsynTemplateChoice[];
+  sectionCount: number;
+  tanks: MiljoetilsynTankTemplate[];
+}
+
+export interface MiljoetilsynTemplatesModel {
+  options: MiljoetilsynTemplateOption[];
+  tasks: MiljoetilsynTaskTemplate[];
+  properties: MiljoetilsynPropertyTemplates[];
+}
+
+export interface MiljoetilsynTemplatesSaveModel {
+  propertyIds: number[];
+  forAll: MiljoetilsynTemplateChoice[];
+  properties: {propertyId: number; choices: MiljoetilsynTemplateChoice[]}[];
+}
+
+/** A checklist select's value: a template id, "none" (Ingen skabelon) or "standard" (as for all, on a property). */
+export type MiljoetilsynChoiceValue = number | 'none' | 'standard';
+
+export function choiceValue(choice: {controlTemplateId: number | null; noTemplate: boolean} | undefined,
+                            standard: MiljoetilsynChoiceValue): MiljoetilsynChoiceValue {
+  if (!choice) {
+    return standard;
+  }
+  return choice.noTemplate ? 'none' : choice.controlTemplateId ?? standard;
+}
+
+export function choiceOf(setTemplateId: number, value: MiljoetilsynChoiceValue): MiljoetilsynTemplateChoice {
+  return {
+    setTemplateId,
+    controlTemplateId: typeof value === 'number' ? value : null,
+    noTemplate: value === 'none',
+  };
+}
+
 /** The ids of the chosen properties as the step 1 address carries them (`?propertyIds=1,2`). */
 export function parsePropertyIds(value: string | null | undefined): number[] {
   const ids = (value ?? '').split(',').map(x => Number(x.trim())).filter(x => Number.isInteger(x) && x > 0);

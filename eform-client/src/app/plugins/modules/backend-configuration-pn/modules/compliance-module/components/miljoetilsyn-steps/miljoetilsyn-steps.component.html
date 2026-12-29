@@ -1,0 +1,26 @@
+<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <h1 class="d-flex align-items-center gap-12" style="margin: 0">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">eco</mat-icon>
+    <span id="complianceMiljoetilsynSetupTitle">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}@if (subtitle) { · {{ subtitle }}}</span>
+  </h1>
+  <div class="d-flex flex-wrap gap-4" id="complianceMiljoetilsynSteps">
+    @for (s of steps; track s.step) {
+      @if (s.step === step) {
+        <button type="button" class="btn-primary btn-small" aria-current="step" [id]="'complianceMiljoetilsynStep' + s.step">
+          {{ s.label | translate }}
+        </button>
+      } @else if (s.step < step) {
+        <!-- Done: green, and it opens that step again. -->
+        <button type="button" class="badge badge-success complianceMiljoetilsynStepDone" [id]="'complianceMiljoetilsynStep' + s.step"
+                style="border: none; cursor: pointer; padding: 6px 12px; font-size: 0.875rem; font-weight: 600"
+                (click)="open(s.step)">
+          {{ s.label | translate }}
+        </button>
+      } @else {
+        <button type="button" class="btn-neutral btn-small" disabled [id]="'complianceMiljoetilsynStep' + s.step">
+          {{ s.label | translate }}
+        </button>
+      }
+    }
+  </div>
+</mat-card>

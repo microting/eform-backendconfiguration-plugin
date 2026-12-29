@@ -4,10 +4,15 @@ import {OperationDataResult, OperationResult} from 'src/app/common/models';
 import {ApiBaseService} from 'src/app/common/services';
 import {
   MiljoetilsynPropertyListModel,
+  MiljoetilsynSectionsCreateModel,
+  MiljoetilsynSectionsModel,
+  MiljoetilsynSectionsSaveModel,
   MiljoetilsynSetupModel,
   MiljoetilsynSetupSaveModel,
   MiljoetilsynTankCreateModel,
   MiljoetilsynTankSave,
+  MiljoetilsynTemplatesModel,
+  MiljoetilsynTemplatesSaveModel,
 } from '../models/compliance-miljoetilsyn.models';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 
@@ -17,6 +22,9 @@ export const ComplianceMiljoetilsynMethods = {
   Setup: `${COMPLIANCE_API_ROOT}/miljoetilsyn/setup`,
   PropertyRoot: `${COMPLIANCE_API_ROOT}/properties`,
   Tanks: `${COMPLIANCE_API_ROOT}/tanks`,
+  Sections: `${COMPLIANCE_API_ROOT}/miljoetilsyn/sections`,
+  SectionProperties: `${COMPLIANCE_API_ROOT}/miljoetilsyn/properties`,
+  Templates: `${COMPLIANCE_API_ROOT}/miljoetilsyn/templates`,
 };
 
 /**
@@ -57,5 +65,35 @@ export class ComplianceMiljoetilsynService {
   /** "Genopret". */
   reopenTank(id: number): Observable<OperationResult> {
     return this.apiBaseService.put(`${ComplianceMiljoetilsynMethods.Tanks}/${id}/reopen`, {});
+  }
+
+  // ---------------------------------------------------------------- steps 2 and 3 (E4)
+
+  sections(propertyIds: number[]): Observable<OperationDataResult<MiljoetilsynSectionsModel>> {
+    return this.apiBaseService.get(ComplianceMiljoetilsynMethods.Sections, {propertyIds: propertyIds.join(',')});
+  }
+
+  /** "Opret flere": answers the new sections' ids. */
+  createSections(propertyId: number, model: MiljoetilsynSectionsCreateModel): Observable<OperationDataResult<number[]>> {
+    return this.apiBaseService.post(`${ComplianceMiljoetilsynMethods.SectionProperties}/${propertyId}/sections`, model);
+  }
+
+  /** "Næste: Tjeklister": the sections with the per-section task, per property. */
+  saveSections(model: MiljoetilsynSectionsSaveModel): Observable<OperationResult> {
+    return this.apiBaseService.put(ComplianceMiljoetilsynMethods.Sections, model);
+  }
+
+  /** × on a section: deleted, or closed with its history when it has had a control. */
+  deleteSection(id: number): Observable<OperationResult> {
+    return this.apiBaseService.delete(`${ComplianceMiljoetilsynMethods.Sections}/${id}`);
+  }
+
+  templates(propertyIds: number[]): Observable<OperationDataResult<MiljoetilsynTemplatesModel>> {
+    return this.apiBaseService.get(ComplianceMiljoetilsynMethods.Templates, {propertyIds: propertyIds.join(',')});
+  }
+
+  /** "Gemmes som Miljøtilsyn": answers the setup's (rollout's) id, which the page then runs. */
+  saveTemplates(model: MiljoetilsynTemplatesSaveModel): Observable<OperationDataResult<number>> {
+    return this.apiBaseService.put(ComplianceMiljoetilsynMethods.Templates, model);
   }
 }
