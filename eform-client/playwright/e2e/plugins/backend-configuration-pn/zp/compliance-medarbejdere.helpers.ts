@@ -180,7 +180,7 @@ export async function openTab(page: Page, tab: WorkerTab): Promise<any[]> {
   const list = waitForWorkersList(page, tab, `switching to ${tab}`);
   await page.locator(`#complianceWorkersTab-${tab}`).click({ timeout: UI_TIMEOUT });
   const rows = await list;
-  await expect(page.locator(`#complianceWorkersTab-${tab}`)).toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });
+  await expect(page.locator(`#complianceWorkersTab-${tab}`)).toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
   await expect(page.locator('#complianceWorkersTable')).toHaveAttribute('data-tab', tab, { timeout: UI_TIMEOUT });
   await expectRowCount(page, rows.length);
   return rows;

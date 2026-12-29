@@ -39,7 +39,6 @@ public sealed class ComplianceWorkersService(
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string Created = Constants.WorkflowStates.Created;
     private const string DefaultLanguageCode = "da";
-    private const int FunctionsTotal = 6;
     private const int InitialsAttempts = 3;
     private const string DefaultRoleKey = "employee";
 
@@ -436,11 +435,7 @@ public sealed class ComplianceWorkersService(
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
         Properties = user.PropertyIds.Distinct().Where(properties.ContainsKey).Select(id => properties[id])
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
-        FunctionsOn = new[]
-        {
-            user.ComplianceApp, user.AdHocApp, user.ArchiveApp, user.HalebidApp, user.ChemistryApp, user.TimeApp
-        }.Count(x => x.HasAccess),
-        FunctionsTotal = FunctionsTotal,
+        Functions = FunctionsOf(user),
         LanguageCode = string.IsNullOrEmpty(user.LanguageCode) ? DefaultLanguageCode : user.LanguageCode,
         HireDate = profile?.HireDate,
         HireDateMissing = profile?.HireDate == null,
@@ -451,6 +446,15 @@ public sealed class ComplianceWorkersService(
         ResignReason = user.Resigned ? profile?.ResignReason : null,
         ResignReasonText = user.Resigned ? profile?.ResignReasonText : null
     };
+
+    /// <summary>The apps the worker has access to, in the order of the "Funktioner" icons.</summary>
+    internal static List<string> FunctionsOf(DeviceUserModel user) => new (string Name, AppInstallModel? App)[]
+        {
+            (WorkerListFunctions.Compliance, user.ComplianceApp), (WorkerListFunctions.Adhoc, user.AdHocApp),
+            (WorkerListFunctions.Archive, user.ArchiveApp), (WorkerListFunctions.Halebid, user.HalebidApp),
+            (WorkerListFunctions.Chemical, user.ChemistryApp), (WorkerListFunctions.TimeRegistration, user.TimeApp)
+        }
+        .Where(x => x.App?.HasAccess == true).Select(x => x.Name).ToList();
 
     private static bool Matches(WorkerListRow row, string search) =>
         new[] { $"{row.FirstName} {row.LastName}", row.Initials, row.EmployeeNo, row.Phone, row.Email }

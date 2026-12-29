@@ -6,13 +6,12 @@ import {
   hireMonthText,
   propertyNamesText,
   propertyTowns,
-  propertyTownsText,
   referencePeriodText,
   resignReasonLabel,
 } from './compliance-workers.models';
 
 describe('compliance-workers models', () => {
-  it('groups the properties by town, most first, then by name; a property without a town counts under its name', () => {
+  it('groups the properties by town, most first, then by name; those without a town count as "Uden by", last', () => {
     const properties = [
       {id: 1, name: 'Hedegård', city: 'Vejen'},
       {id: 2, name: 'Bakkegård', city: 'Grindsted'},
@@ -23,12 +22,10 @@ describe('compliance-workers models', () => {
     ];
     expect(propertyTowns(properties)).toEqual([
       {town: 'Grindsted', count: 3},
-      {town: 'Mosegård', count: 1},
       {town: 'Vejen', count: 1},
-      {town: 'Åbo', count: 1},
+      {town: null, count: 2},
     ]);
-    expect(propertyTownsText(properties)).toBe('Grindsted 3 · Mosegård 1 · Vejen 1 · Åbo 1');
-    expect(propertyTownsText([])).toBe('');
+    expect(propertyTowns([])).toEqual([]);
     expect(propertyNamesText(properties)).toBe('Bakkegård, Engly, Hedegård, Mosegård, Skovly, Åbo');
   });
 

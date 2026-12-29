@@ -17,16 +17,17 @@
   </div>
   <p class="body-text mb-0" id="complianceWorkersLead" style="max-width: 900px" [innerHTML]="'Compliance workers: Workers lead' | translate"></p>
 
-  <div class="tabs" role="group" id="complianceWorkersTabs">
-    <button type="button" class="tab" id="complianceWorkersTab-active" [class.tab--active]="tab === 'active'"
-            [attr.aria-pressed]="tab === 'active'" (click)="setTab('active')">
-      {{ 'Compliance workers: Active {{count}}' | translate: {count: activeCount} }}
-    </button>
-    <button type="button" class="tab" id="complianceWorkersTab-resigned" [class.tab--active]="tab === 'resigned'"
-            [attr.aria-pressed]="tab === 'resigned'" (click)="setTab('resigned')">
-      {{ 'Compliance workers: Resigned {{count}}' | translate: {count: resignedCount} }}
-    </button>
-  </div>
+  <nav mat-tab-nav-bar id="complianceWorkersTabs" [tabPanel]="workersTabPanel" mat-stretch-tabs="false"
+       [attr.aria-label]="'Compliance workers: Workers' | translate">
+    <a mat-tab-link id="complianceWorkersTab-active" [active]="tab === 'active'" (click)="setTab('active')">
+      {{ 'Compliance workers: Active tab' | translate }} <span class="complianceWorkersTabCount">{{ activeCount }}</span>
+    </a>
+    <a mat-tab-link id="complianceWorkersTab-resigned" [active]="tab === 'resigned'" (click)="setTab('resigned')">
+      {{ 'Compliance workers: Resigned tab' | translate }} <span class="complianceWorkersTabCount">{{ resignedCount }}</span>
+    </a>
+  </nav>
+  <!-- The list below is the tabs' panel; this empty panel only gives the links their aria wiring. -->
+  <mat-tab-nav-panel #workersTabPanel></mat-tab-nav-panel>
 
   <div class="d-flex flex-wrap align-items-center gap-12" id="complianceWorkersFilters">
     <div class="field">
@@ -180,7 +181,7 @@
         }
         <th>{{ 'Compliance workers: Hired' | translate }}</th>
         @if (tab === 'active') {
-          <th>{{ 'Compliance workers: 48 h' | translate }}</th>
+          <th style="white-space: nowrap">{{ 'Compliance workers: 48 h' | translate }}</th>
         } @else {
           <th>{{ 'Compliance workers: Resigned' | translate }}</th>
         }
@@ -200,9 +201,7 @@
               }
               <app-compliance-worker-photo [siteId]="row.siteId" [photoKey]="row.photoKey"
                                            [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName(row)}">
-                @if (row.initials) {
-                  <span class="badge badge-neutral complianceWorkerInitials" [id]="'complianceWorkerInitials-' + i">{{ row.initials }}</span>
-                }
+                <span class="complianceWorkerInitials" [id]="'complianceWorkerInitials-' + i">{{ initials(row) }}</span>
               </app-compliance-worker-photo>
               <div>
                 <div><b class="complianceWorkerName">{{ fullName(row) }}</b>
@@ -210,9 +209,7 @@
                     <span class="badge badge-success complianceWorkerImported ml-2">{{ 'Compliance import: Imported' | translate }}</span>
                   }
                 </div>
-                <div class="helper-text complianceWorkerSub">
-                  {{ row.initials || '—' }}@if (row.employeeNo) { · {{ row.employeeNo }}}
-                </div>
+                <div class="helper-text mono complianceWorkerSub">{{ initials(row) }} · {{ row.employeeNo || '—' }}</div>
               </div>
             </div>
           </td>
@@ -224,7 +221,7 @@
             @if (groupCell.names.length) {
               <div class="chip-row">
                 @for (name of groupCell.names; track $index) {
-                  <span class="chip">{{ name }}</span>
+                  <span class="tag-blue">{{ name }}</span>
                 }
                 @if (groupCell.more) {
                   <span class="helper-text">+{{ groupCell.more }}</span>
@@ -236,14 +233,42 @@
           </td>
           @if (tab === 'active') {
             <td class="complianceWorkerProperties">
-              @if (row.properties.length) {
-                <span [matTooltip]="propertyNames(row.properties)">{{ towns(row.properties) }}</span>
-              } @else {
+              @let propertyCell = propertiesCell(row.properties);
+              @if (propertyCell.kind === 'none') {
                 <span class="helper-text">—</span>
+              } @else if (propertyCell.kind === 'one') {
+                {{ propertyCell.name }}
+              } @else {
+                <a href="" class="complianceWorkerPropertiesLink" [id]="'complianceWorkerProperties-' + i"
+                   [matMenuTriggerFor]="propertiesMenu" [matTooltip]="propertyNames(row.properties)"
+                   (click)="$event.preventDefault()">
+                  @if (propertyCell.kind === 'count') {
+                    {{ 'Compliance module: {{n}} properties' | translate: {n: propertyCell.count} }}
+                  } @else {
+                    @for (town of propertyCell.towns; track town.town; let last = $last) {
+                      {{ town.town ?? ('Compliance workers: No town' | translate) }} {{ town.count }}@if (!last) { · }
+                    }
+                  }
+                </a>
+                <mat-menu #propertiesMenu="matMenu">
+                  @for (property of row.properties; track property.id) {
+                    <div mat-menu-item class="complianceWorkerPropertiesItem">{{ property.name }}</div>
+                  }
+                </mat-menu>
               }
             </td>
             <td class="complianceWorkerFunctions" style="white-space: nowrap">
-              {{ functions(row).key | translate: functions(row).params }}
+              @if (row.functions) {
+                @for (fn of functionIcons; track fn.id) {
+                  @let on = row.functions.includes(fn.id);
+                  <mat-icon class="complianceWorkerFunctionIcon" [class.complianceWorkerFunctionIcon--on]="on"
+                            [attr.data-fn]="fn.id" [attr.data-on]="on" [matTooltip]="fn.label"
+                            aria-hidden="true">{{ fn.icon }}</mat-icon>
+                }
+                <span class="cdk-visually-hidden">{{ functionsOnText(row) }}</span>
+              }
+              @let fnText = functions(row);
+              <span class="complianceWorkerFunctionsText">{{ fnText.key | translate: fnText.params }}</span>
             </td>
             <td class="complianceWorkerLanguage" style="white-space: nowrap">
               {{ languageName(row.languageCode) | translate }}
@@ -262,7 +287,13 @@
           }
           <td class="complianceWorkerHired" style="white-space: nowrap">{{ hireMonth(row.hireDate) }}</td>
           @if (tab === 'active') {
-            <td class="complianceWorkerPeriod" style="white-space: nowrap">{{ period(row.referencePeriodMonths) }}</td>
+            <td class="complianceWorkerPeriod" style="white-space: nowrap">
+              @if (periodTag(row.referencePeriodMonths); as tagClass) {
+                <span class="complianceWorkerPeriodChip" [class]="tagClass">{{ period(row.referencePeriodMonths) }}</span>
+              } @else {
+                {{ period(row.referencePeriodMonths) }}
+              }
+            </td>
           } @else {
             <td class="complianceWorkerResignedAt" style="white-space: nowrap">
               <span class="tag-red complianceWorkerResignedChip">
