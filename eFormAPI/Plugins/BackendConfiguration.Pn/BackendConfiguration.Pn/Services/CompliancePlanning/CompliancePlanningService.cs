@@ -47,7 +47,7 @@ internal sealed class CompliancePlanningService(
 
     // ------------------------------------------------------------------ the list
 
-    public async Task<OperationDataResult<CompliancePlanningModel>> GetAsync(int propertyId,
+    public async Task<OperationDataResult<CompliancePlanningModel>> GetAsync(int propertyId, int? rolloutId = null,
         CancellationToken ct = default)
     {
         await RequireOnAsync(ct).ConfigureAwait(false);
@@ -63,6 +63,7 @@ internal sealed class CompliancePlanningService(
                 .ToListAsync(ct).ConfigureAwait(false))
             .GroupBy(x => (x.ControlTemplateId, x.LocationKey, x.Part))
             .Select(g => g.OrderByDescending(x => x.Generation).First())
+            .Where(x => rolloutId == null || x.ControlRolloutId == rolloutId)
             .OrderBy(x => x.Id)
             .ToList();
         var model = new CompliancePlanningModel();
@@ -287,6 +288,13 @@ internal sealed class CompliancePlanningService(
 
         return linkIds;
     }
+
+    /// <summary>
+    /// "Luk" of one control, as the tab's action does it (the task made inactive, rounds and reports kept), without
+    /// its own points following: "Nulstil" of a setup (E2) closes every control of the setup itself.
+    /// </summary>
+    internal Task<ControlActionResultModel> CloseOneAsync(int linkId, CancellationToken ct) =>
+        ApplyOneAsync(new ControlPlanningActionModel { Action = ControlPlanningAction.Close }, linkId, ct);
 
     private async Task<List<ControlTaskLink>> OwnPointsOfAsync(int mainLinkId, CancellationToken ct)
     {

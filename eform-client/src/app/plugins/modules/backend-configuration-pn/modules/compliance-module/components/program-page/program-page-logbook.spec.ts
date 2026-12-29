@@ -8,6 +8,7 @@ import {ApiBaseService} from 'src/app/common/services';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
+import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {ComplianceLogbooksService} from '../../services/compliance-logbooks.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
@@ -32,6 +33,7 @@ describe('ComplianceProgramPageComponent with logbooks', () => {
         {provide: Router, useValue: {navigate: vi.fn()}},
         // E5: the Miljøtilsyn version banner reads its own route; hidden here.
         {provide: ApiBaseService, useValue: {get: vi.fn(() => of({success: true, model: {show: false, version: 1, newTemplateNames: []}}))}},
+        {provide: CompliancePlanningService, useValue: {resetSetup: vi.fn()}},
       ],
     });
     TestBed.inject(ComplianceFeatureFlagsStore).logbooks.set(logbooks);

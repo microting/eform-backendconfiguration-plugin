@@ -94,3 +94,40 @@ export interface ControlActionResultModel {
   /** Danish, as the server words it. */
   message: string;
 }
+
+/** A property of a saved setup (CompliancePlanningSetupModels.cs PlanningSetupPropertyModel). */
+export interface PlanningSetupPropertyModel {
+  propertyId: number;
+  propertyName: string;
+}
+
+/** One saved setup in Planlægning (CompliancePlanningSetupModels.cs PlanningSetupModel, E2). */
+export interface PlanningSetupModel {
+  rolloutId: number;
+  name: string;
+  controlSetId: number;
+  /** Microting's locked Miljøtilsyn control: listed first, shown with a lock. */
+  isMiljoetilsyn: boolean;
+  /** The control was deleted after it ran; the setup stays until it is deleted here. */
+  controlRemoved: boolean;
+  properties: PlanningSetupPropertyModel[];
+  /** The control's tasks. */
+  taskCount: number;
+  ownPointsCount: number;
+  notStartedCount: number;
+  /** Not started, with a task and a group: what "Start planlagte" starts. */
+  plannedCount: number;
+  runningCount: number;
+  pausedCount: number;
+  runCount: number;
+  /** "Senest gemt"; the server's date time, or the interceptor's Date. */
+  savedAt: string | Date;
+}
+
+/** What "Start planlagte" did. */
+export interface PlanningStartPlannedResultModel {
+  started: number;
+  notPlanned: number;
+  /** "<ejendom>: <opgave>: <the server's reason>" per refused control. */
+  failures: string[];
+}

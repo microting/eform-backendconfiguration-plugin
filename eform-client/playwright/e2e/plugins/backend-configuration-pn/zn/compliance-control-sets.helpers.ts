@@ -601,8 +601,9 @@ export function isPlanningOf(r: Response, propertyId: number): boolean {
 }
 
 /**
- * Opens "Planlægning" by URL on a property and returns the page's planning read. The page opens on the first property;
- * another is picked in its property select. (Navigated by URL: the page's tabs are not relied on.)
+ * Opens "Planlægning" by URL on a property and returns the page's planning read. The address names the property (a bare
+ * "Planlægning" lists the saved setups, E2), so the page opens on it; the property select is the fallback. (Navigated
+ * by URL: the page's tabs are not relied on.)
  */
 export async function openPlanning(page: Page, propertyId: number, propertyName: string): Promise<Planning> {
   await leaveCurrentDocument(page);
@@ -611,7 +612,7 @@ export async function openPlanning(page: Page, propertyId: number, propertyName:
   const first = waitForApiResponse(page, 'GET compliance-module/planning for the first property',
     r => isApi(r, 'GET', PLANNING_API), API_TIMEOUT);
   ignoreUnhandledRejections(properties, first);
-  await page.goto(`${BASE_URL}${PLANNING_URL}`, { timeout: API_TIMEOUT });
+  await page.goto(`${BASE_URL}${PLANNING_URL}?propertyId=${propertyId}`, { timeout: API_TIMEOUT });
   await okBody(await properties, 'the properties');
   const firstPlanning = await first;
   await expect(page.locator('#compliancePlanningTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });

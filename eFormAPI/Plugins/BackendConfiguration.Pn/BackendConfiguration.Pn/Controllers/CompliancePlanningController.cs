@@ -20,8 +20,9 @@ public class CompliancePlanningController(
     IBackendConfigurationLocalizationService localization) : Controller
 {
     [HttpGet("planning")]
-    public Task<OperationDataResult<CompliancePlanningModel>> Get([FromQuery] int propertyId) =>
-        Run(() => planningService.GetAsync(propertyId, HttpContext.RequestAborted));
+    public Task<OperationDataResult<CompliancePlanningModel>> Get([FromQuery] int propertyId,
+        [FromQuery] int? rolloutId) =>
+        Run(() => planningService.GetAsync(propertyId, rolloutId, HttpContext.RequestAborted));
 
     [HttpPost("planning/actions")]
     public Task<OperationDataResult<List<ControlActionResultModel>>> Apply(

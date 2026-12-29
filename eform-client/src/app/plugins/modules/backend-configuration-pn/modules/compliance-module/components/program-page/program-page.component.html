@@ -17,6 +17,35 @@
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceProgramError">{{ error | translate }}</div>
 }
+@if (notice) {
+  <div class="alert alert--success mb-3" role="status" id="complianceProgramNotice">{{ notice.key | translate: notice.params }}</div>
+}
+@if (resetting; as set) {
+  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert"
+       id="complianceControlResetConfirm">
+    <span class="d-flex flex-column">
+      <b class="confirm-title">{{ 'Compliance module: Reset run of "{{name}}"?' | translate: {name: set.name} }}</b>
+      <span class="confirm-text">
+        {{ (set.propertyCount === 1 ? 'Compliance module: Reset text one' : 'Compliance module: Reset text')
+          | translate: {name: set.name, n: set.propertyCount} }}
+        {{ 'Compliance module: Reset history note' | translate }}
+      </span>
+      <span class="helper-text">
+        @if (!isMiljoetilsyn(set)) {
+          {{ 'Compliance module: Reset own note' | translate }}
+        }
+        {{ 'Compliance module: Reset templates note' | translate }}
+      </span>
+    </span>
+    <button type="button" class="btn-cancel ml-auto" id="complianceControlResetCancelBtn" (click)="resetting = null">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-delete d-flex align-items-center gap-4" id="complianceControlResetConfirmBtn"
+            (click)="confirmReset(set)">
+      <mat-icon>restart_alt</mat-icon>{{ 'Compliance module: Reset run' | translate }}
+    </button>
+  </div>
+}
 @if (deleting; as set) {
   <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert"
        id="complianceControlDeleteConfirm">
@@ -109,9 +138,9 @@
                         (click)="start(set)">
                   <mat-icon>play_arrow</mat-icon>{{ 'Compliance module: Start' | translate }}
                 </button>
-                <!-- "Nulstil kørsel" is wired by E2 (POST rollouts/{id}/reset); until then it is shown, disabled. -->
+                <!-- "Nulstil kørsel" (E2b): deletes the control's setup in Planlægning; off until the control has one. -->
                 <button type="button" class="btn-secondary d-flex align-items-center gap-4" [id]="'complianceControlReset-' + set.id"
-                        disabled [title]="(set.runCount ? 'Compliance module: Delete the setup in Planlægning, so the next run starts over' : 'Compliance module: Not run yet') | translate">
+                        [disabled]="set.rolloutId === null" (click)="askReset(set)" [title]="(set.runCount ? 'Compliance module: Delete the setup in Planlægning, so the next run starts over' : 'Compliance module: Not run yet') | translate">
                   <mat-icon>restart_alt</mat-icon>{{ 'Compliance module: Reset run' | translate }}
                 </button>
                 @if (isMiljoetilsyn(set)) {
@@ -127,7 +156,7 @@
                   <button mat-icon-button type="button" [id]="'complianceControlDelete-' + set.id"
                           [matTooltip]="'Delete' | translate"
                           [attr.aria-label]="'Compliance module: Delete {{name}}' | translate: {name: set.name}"
-                          (click)="deleting = set">
+                          (click)="askDelete(set)">
                     <mat-icon color="warn" fontSet="material-symbols-outlined">delete</mat-icon>
                   </button>
                 }

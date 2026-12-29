@@ -9,6 +9,7 @@ import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ControlSetListItemModel, ControlSetModel, isMiljoetilsyn} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
+import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {
@@ -24,8 +25,9 @@ import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 /**
  * "Program": the Kontroller list (Skallen `liste()`): Miljøtilsyn first (locked, "Kopiér til egen"), then the
  * customer's own controls with "Redigér" and Slet. Each row says what it creates and when it last ran. "Start" opens
- * the run of the control; "Nulstil kørsel" is shown and wired by E2. "Ny kontrol" and "Redigér" open the two-step
- * editor. While logbooks are on, "Logbøger" sits under the list; off, it is never created.
+ * the run of the control; "Nulstil kørsel" deletes its setup in Planlægning (E2b, decision E0-reset A). "Ny
+ * kontrol" and "Redigér" open the two-step editor. While logbooks are on, "Logbøger" sits under the list; off, it is
+ * never created.
  */
 @Component({
   selector: 'app-compliance-program-page',
@@ -41,11 +43,15 @@ export class ComplianceProgramPageComponent implements OnInit {
   private dialog = inject(MatDialog);
   private injector = inject(Injector);
   private router = inject(Router);
+  private planning = inject(CompliancePlanningService);
   readonly flags = inject(ComplianceFeatureFlagsStore);
 
   sets: ControlSetListItemModel[] = [];
   /** The control whose Slet waits for its confirmation. */
   deleting: ControlSetListItemModel | null = null;
+  /** The control whose "Nulstil kørsel" waits for its confirmation. */
+  resetting: ControlSetListItemModel | null = null;
+  notice: {key: string; params: Record<string, unknown>} | null = null;
   error: string | null = null;
 
   ngOnInit(): void {
@@ -109,6 +115,36 @@ export class ComplianceProgramPageComponent implements OnInit {
   /** "Kør Miljøtilsyn" on the version banner: Miljøtilsyn's own setup (E3), as its "Start". */
   runMiljoetilsyn(): void {
     this.router.navigate([MILJOETILSYN_URL]);
+  }
+
+  /** One confirmation at a time: Slet and "Nulstil kørsel" close each other's. */
+  askDelete(set: ControlSetListItemModel): void {
+    this.resetting = null;
+    this.notice = null;
+    this.deleting = set;
+  }
+
+  askReset(set: ControlSetListItemModel): void {
+    this.deleting = null;
+    this.notice = null;
+    this.resetting = set;
+  }
+
+  /** Deletes the control's setup (POST rollouts/{id}/reset); the control stays, its next run is run 1. */
+  confirmReset(set: ControlSetListItemModel): void {
+    if (set.rolloutId === null) {
+      return;
+    }
+
+    this.resetting = null;
+    this.error = null;
+    this.planning.resetSetup(set.rolloutId).pipe(requireSuccess()).subscribe({
+      next: () => {
+        this.notice = {key: 'Compliance module: The run of "{{name}}" is reset', params: {name: set.name}};
+        this.loadSets();
+      },
+      error: e => this.showError(e),
+    });
   }
 
   private showError(error: unknown): void {

@@ -16,6 +16,7 @@ internal static class CompliancePlanningRegistrations
     {
         services.AddTransient<CompliancePlanningService>();
         services.AddTransient<ICompliancePlanningService>(sp => sp.GetRequiredService<CompliancePlanningService>());
+        services.AddTransient<ICompliancePlanningSetupsService, CompliancePlanningSetupsService>();
         services.AddTransient<CloseLinksAtLocation>(sp => placeId =>
             sp.GetRequiredService<CompliancePlanningService>().CloseLinksAtLocationAsync(placeId));
     }

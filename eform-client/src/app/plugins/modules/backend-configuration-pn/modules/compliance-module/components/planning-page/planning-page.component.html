@@ -3,6 +3,14 @@
     <h1 appCompliancePageTitle icon="verified">
       <span id="compliancePlanningTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
     </h1>
+    @if (rolloutId) {
+      <span class="d-flex align-items-center gap-12" id="compliancePlanningSetupBar">
+        <button type="button" class="btn-secondary" id="compliancePlanningBackToSetups" (click)="backToSetups()">
+          ← {{ 'Compliance module: Planning' | translate }}
+        </button>
+        <b id="compliancePlanningSetupName">{{ setupName }}</b>
+      </span>
+    }
     <div class="field">
       <label for="compliancePlanningProperty">{{ 'Property' | translate }}</label>
       <select id="compliancePlanningProperty" [ngModel]="propertyId" (ngModelChange)="pickProperty($event)">
@@ -35,7 +43,7 @@
     </div>
   </div>
   <app-compliance-module-tabs active="planning" [propertyId]="propertyId"></app-compliance-module-tabs>
-  <p class="body-text mb-0" id="compliancePlanningLead" style="max-width: 900px" [innerHTML]="'Compliance module: Planning lead' | translate"></p>
+  <p class="body-text mb-0" id="compliancePlanningLead" style="max-width: 900px" [innerHTML]="'Compliance module: Planning property lead' | translate"></p>
 </mat-card>
 
 @if (error) {
