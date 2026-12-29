@@ -1,10 +1,11 @@
 <div class="d-flex flex-wrap align-items-center gap-12 mb-3">
-  <button type="button" class="btn-secondary" id="complianceSharedCalendarBackBtn" (click)="back()">
-    ‹ {{ 'Back' | translate }}
-  </button>
-  <span class="helper-text">
-    {{ 'Compliance module: Egenkontrol' | translate }} › {{ 'Compliance module: Calendar' | translate }}
-  </span>
+  <nav class="breadcrumbs mb-0" id="complianceSharedCalendarBreadcrumb">
+    <a href="" id="complianceSharedCalendarBackBtn" (click)="$event.preventDefault(); back()">{{ 'Compliance module: Calendar' | translate }}</a>
+    @if (row(); as current) {
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{{ current.propertyName }}</span>
+    }
+  </nav>
   @if (row()) {
     <button type="button" class="btn-secondary ml-auto" id="complianceSharedCalendarSetUpBtn"
             [attr.aria-expanded]="settingUp()" (click)="settingUp.set(!settingUp())">

@@ -80,7 +80,7 @@ describe('ComplianceMiljoetilsynPageComponent', () => {
     await render();
 
     expect(text('#complianceMiljoetilsynTitle')).toBe('Miljøtilsyn');
-    expect(text('#complianceMiljoetilsynBack')).toBe('← Program');
+    expect(text('#complianceMiljoetilsynBack')).toBe('Program');
     // The lead is bound through [innerHTML] for its bold words; the test DOM's sanitizer leaves it empty, so its text
     // is read from the translation.
     expect(q('#complianceMiljoetilsynLead')).not.toBeNull();

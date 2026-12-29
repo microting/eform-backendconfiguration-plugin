@@ -1,11 +1,12 @@
 @if (model) {
   <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+    <nav class="breadcrumbs mb-0" id="complianceEditorBreadcrumb">
+      <a id="complianceEditorBack" [href]="templatesUrl" (click)="$event.preventDefault(); cancel()">{{ 'Compliance module: Templates' | translate }}</a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{{ danishName }}</span>
+    </nav>
     <div class="d-flex flex-row flex-wrap align-items-end gap-12">
       <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-        <a class="helper-text" id="complianceEditorBack" [href]="templatesUrl" (click)="$event.preventDefault(); cancel()">
-          {{ 'Compliance module: Templates' | translate }}
-        </a>
-        <span class="helper-text">›</span>
         <span id="complianceEditorTitle">{{ danishName }}</span>
         @if (draftIsCurrent) {
           <span class="badge badge-warning" id="complianceEditorDraftBadge">{{ 'Compliance module: Draft' | translate }}</span>
@@ -194,11 +195,8 @@
     </mat-card>
   </div>
 } @else if (error) {
-  <h2 class="d-flex align-items-center gap-12 mb-3" style="margin: 0">
-    <a class="helper-text" id="complianceEditorBack" [href]="templatesUrl" (click)="$event.preventDefault(); cancel()">
-      {{ 'Compliance module: Templates' | translate }}
-    </a>
-    <span class="helper-text">›</span>
-  </h2>
+  <nav class="breadcrumbs" id="complianceEditorBreadcrumb">
+    <a id="complianceEditorBack" [href]="templatesUrl" (click)="$event.preventDefault(); cancel()">{{ 'Compliance module: Templates' | translate }}</a>
+  </nav>
   <div class="alert alert--error" role="alert" id="complianceEditorError">{{ error | translate }}</div>
 }

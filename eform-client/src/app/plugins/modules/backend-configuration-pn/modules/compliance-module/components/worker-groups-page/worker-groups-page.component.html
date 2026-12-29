@@ -1,9 +1,11 @@
 <div id="complianceWorkerGroupsPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+  <nav class="breadcrumbs mb-0" id="complianceWorkerGroupsBreadcrumb">
+    <a id="complianceWorkerGroupsBack" [routerLink]="workersLink">{{ 'Compliance workers: Workers' | translate }}</a>
+    <span aria-hidden="true">›</span>
+    <span aria-current="page">{{ 'Compliance workers: Worker groups' | translate }}</span>
+  </nav>
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
-    <a class="btn-cancel d-flex align-items-center gap-4" id="complianceWorkerGroupsBack" [routerLink]="workersLink">
-      <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'Compliance workers: Workers' | translate }}
-    </a>
     <h1 appCompliancePageTitle icon="groups">
       <span id="complianceWorkerGroupsTitle">{{ 'Compliance workers: Worker groups' | translate }}</span>
     </h1>
