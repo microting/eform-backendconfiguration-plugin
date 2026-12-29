@@ -36,4 +36,13 @@ public class ComplianceModuleLegacyNamesTests
             Assert.That(today.Count(x => x.E2EId == e2eId), Is.EqualTo(1), e2eId);
         }
     }
+
+    [Test]
+    public void TheCoveredLinks_AreExactlyTheCoveredEntriesLinks()
+    {
+        var today = new EformBackendConfigurationPlugin().BuildNavigationMenu(false);
+        var suffix = EformBackendConfigurationPlugin.LegacyMenuSuffix;
+
+        Assert.That(suffix.Links, Is.EquivalentTo(today.Where(x => suffix.E2EIds.Contains(x.E2EId)).Select(x => x.Link)));
+    }
 }
