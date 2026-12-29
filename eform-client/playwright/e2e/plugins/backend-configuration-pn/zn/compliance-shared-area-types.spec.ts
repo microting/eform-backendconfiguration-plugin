@@ -82,6 +82,8 @@ const CARD_URL = (id: number) => `/plugins/backend-configuration-pn/compliance-m
 const TEXT = {
   areas: 'Områder',
   stable: 'Stald',
+  // The section heading is plural (EM-7).
+  stableHeading: 'Stalde',
   closedType: `${TYPE_NAME} (afsluttet)`,
   stableDefaults: 'Standard for nye: Compliance, Halebid',
 };
@@ -301,7 +303,7 @@ test.describe('Area types, switched on', () => {
       test.setTimeout(BUDGET.UI_TEST);
       const panel = await openTypesTab(page);
       const stables = panel.locator(`#complianceAreaTypes-${KIND_STABLE}`);
-      await expect(stables.locator('h3'), 'the first section is Stald').toHaveText(TEXT.stable,
+      await expect(stables.locator('h3'), 'the first section is Stalde').toHaveText(TEXT.stableHeading,
         { timeout: UI_TIMEOUT });
 
       await expect(stables.locator(`#complianceAreaTypesNewDefaults-${KIND_STABLE}`), 'Stald\'s "Standard for nye"')

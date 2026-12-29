@@ -161,7 +161,9 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
     await expect(page.locator('#compliancePropertiesShowing'))
       .toHaveText(`Viser ${model.items.length} af ${model.total} ejendomme`, { timeout: UI_TIMEOUT });
     await expect(page.locator('#compliancePropertiesTable thead th')).toHaveText(
-      ['Ejendom', 'Postnr. og by', 'Områder', 'CHR-nr.', 'CVR-nr.', 'Ejer (organisation)', ''], { timeout: UI_TIMEOUT });
+      // Ejendom carries the sort arrow (EM-1); the icon's ligature is part of its text.
+      [/^\s*Ejendom\s+arrow_upward\s*$/, 'Postnr. og by', 'Områder', 'CHR-nr.', 'CVR-nr.', 'Ejer (organisation)', ''],
+      { timeout: UI_TIMEOUT });
 
     const addressNamed = row(page, ids.addressNamed);
     await expect(addressNamed.locator('.compliancePropertyName')).toHaveText(line(ADDRESS_NAMED), { timeout: UI_TIMEOUT });

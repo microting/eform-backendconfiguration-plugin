@@ -1,6 +1,7 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {FormsModule} from '@angular/forms';
+import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {Observable, finalize} from 'rxjs';
 import {OperationResult} from 'src/app/common/models';
@@ -22,6 +23,31 @@ import {LOCATION_KIND_LABELS} from '../locations-tree/locations-tree.component';
 
 /** The kinds of type, in the order the panel shows them. */
 const KINDS = [PropertyLocationKind.Stable, PropertyLocationKind.Room, PropertyLocationKind.Outdoor];
+
+/** Every module a type may carry, one column each in every section; a kind that cannot carry one shows "–". */
+const MODULE_COLUMNS = [...new Set(KINDS.flatMap(kind => AREA_TYPE_DEFAULT_MODULES[kind]))].sort((a, b) => a - b);
+
+/** The header icons, as on the worker functions (Opsætning medarbejdere). */
+const MODULE_ICONS: Readonly<Partial<Record<LocationModule, string>>> = {
+  [LocationModule.Compliance]: 'fact_check',
+  [LocationModule.TailBite]: 'pets',
+};
+
+/** A section's plural heading (Stalde, Rum, Udendørs), its empty-row text and its add row's placeholder. */
+const SECTION_LABELS: Readonly<Record<PropertyLocationKind, {heading: string; empty: string; placeholder: string}>> = {
+  [PropertyLocationKind.Stable]: {
+    heading: 'Compliance module: Stables', empty: 'Compliance module: No stables yet.',
+    placeholder: 'Compliance module: New name, e.g. Kalvehytte',
+  },
+  [PropertyLocationKind.Room]: {
+    heading: 'Compliance module: Rooms', empty: 'Compliance module: No rooms yet.',
+    placeholder: 'Compliance module: New name, e.g. Værksted',
+  },
+  [PropertyLocationKind.Outdoor]: {
+    heading: 'Compliance module: Outdoor areas', empty: 'Compliance module: No outdoor areas yet.',
+    placeholder: 'Compliance module: New name, e.g. Plansilo',
+  },
+};
 
 /** One category of the panel: its live types and the modules a type of it can default to. */
 export interface AreaTypeSection {
@@ -58,7 +84,7 @@ function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
 }
 
 /**
- * "Typer (hele kunden)": the customer's area types by category (Stald, Rum, Udendørs). A type is renamed inline, its
+ * "Typer (hele kunden)": the customer's area types by category (Stalde, Rum, Udendørs). A type is renamed inline, its
  * default modules ("Standard for nye") ticked, a stable type given an eBoard colour, closed ("Afslut") and reopened
  * ("Genåbn"), and deleted ("Slet") while no property uses it. Every change goes to the server and the list is read
  * again; one request runs at a time, a change made meanwhile waits for it, and a refusal is shown as the server words
@@ -66,7 +92,7 @@ function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
  */
 @Component({
   selector: 'app-compliance-area-types-panel',
-  imports: [FormsModule, NgTemplateOutlet, TranslatePipe],
+  imports: [FormsModule, MatIcon, NgTemplateOutlet, TranslatePipe],
   templateUrl: './area-types-panel.component.html',
 })
 export class ComplianceAreaTypesPanelComponent implements OnInit {
@@ -76,6 +102,9 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   readonly palette = AREA_TYPE_PALETTE;
   readonly kindLabels = LOCATION_KIND_LABELS;
   readonly moduleNameKeys = LOCATION_MODULE_NAME_KEYS;
+  readonly moduleColumns = MODULE_COLUMNS;
+  readonly moduleIcons = MODULE_ICONS;
+  readonly sectionLabels = SECTION_LABELS;
   /** The inline background wins over `.chip-selected`, so the chosen chip's ring is set inline too. */
   readonly selectedColorRing = '0 0 0 2px #fff, 0 0 0 4px #1c1b1f';
 

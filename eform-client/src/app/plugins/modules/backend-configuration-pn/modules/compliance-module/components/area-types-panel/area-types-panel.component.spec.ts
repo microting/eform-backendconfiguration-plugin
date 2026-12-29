@@ -95,28 +95,30 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     detectChanges(fixture);
   }
 
-  it('lists the types in sections Stald, Rum and Udendørs, with "Standard for nye" over Compliance and Halebid for Stald, Compliance only for the others',
-    async () => {
+  it('lists the types in sections Stalde, Rum and Udendørs, each with one header row: Compliance and Halebid', async () => {
       await render();
 
       expect(service.list).toHaveBeenCalledTimes(1);
       expect(all('[id^="complianceAreaTypes-"]').map(s => s.id))
         .toEqual([`complianceAreaTypes-${STABLE}`, `complianceAreaTypes-${ROOM}`, `complianceAreaTypes-${OUTDOOR}`]);
       expect([STABLE, ROOM, OUTDOOR].map(k => section(k).querySelector('h3')!.textContent!.trim()))
-        .toEqual(['Stald', 'Rum', 'Udendørs']);
+        .toEqual(['Stalde', 'Rum', 'Udendørs']);
       // By sortOrder, then name.
       expect(rowIds(STABLE)).toEqual([2, 5, 1]);
       expect(rowIds(ROOM)).toEqual([3]);
       expect(rowIds(OUTDOOR)).toEqual([4]);
 
-      const defaults = (kind: PropertyLocationKind) => section(kind).querySelector('.area-type-defaults-header')!
-        .textContent!.trim();
+      // The header text without its icon's ligature.
       const columns = (kind: PropertyLocationKind) => all('.area-type-module-header', section(kind))
-        .map(th => th.textContent!.trim());
-      expect([STABLE, ROOM, OUTDOOR].map(defaults)).toEqual(['Standard for nye', 'Standard for nye', 'Standard for nye']);
+        .map(th => {
+          const copy = th.cloneNode(true) as HTMLElement;
+          copy.querySelectorAll('mat-icon').forEach(icon => icon.remove());
+          return copy.textContent!.trim();
+        });
+      expect([STABLE, ROOM, OUTDOOR].map(k => all('thead tr', section(k)).length)).toEqual([1, 1, 1]);
       expect(columns(STABLE)).toEqual(['Compliance', 'Halebid']);
-      expect(columns(ROOM)).toEqual(['Compliance']);
-      expect(columns(OUTDOOR)).toEqual(['Compliance']);
+      expect(columns(ROOM)).toEqual(['Compliance', 'Halebid']);
+      expect(columns(OUTDOOR)).toEqual(['Compliance', 'Halebid']);
 
       expect(q<HTMLInputElement>('#complianceAreaTypeName-1')!.value).toBe('Slagtesvinestald');
       expect(q<HTMLInputElement>(`#complianceAreaTypeModule-1-${C}`)!.checked).toBe(true);
@@ -467,4 +469,49 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     click(`#complianceAreaTypeAdd-${STABLE}`);
     expect(service.create).toHaveBeenLastCalledWith(expect.objectContaining({color: '#9588fd'}));
   });
+  it('EM-7: Halebid and Farve show "–" outside Stalde; each name has its colour dot', async () => {
+    await render();
+    const cells = (id: number) => all(`[data-area-type-id="${id}"] td`).map(td => td.textContent!.trim());
+    // Navn, Compliance, Halebid, Farve, Ejendomme, actions.
+    expect(cells(3).slice(2, 5)).toEqual(['–', '–', '0']);
+    expect(cells(4).slice(2, 5)).toEqual(['–', '–', '1']);
+    expect(q(`#complianceAreaTypeModule-3-${C}`)).not.toBeNull();
+    expect(q('[id^="complianceAreaTypeColor-3-"]')).toBeNull();
+    const dot = (id: number) => q<HTMLElement>(`[data-area-type-id="${id}"] .area-type-dot`)!.style.background;
+    expect(dot(2)).toBe('#5ba8ff');
+    expect(dot(3)).toContain('var(--md-outline)');
+  });
+
+  it('EM-7: an empty section says so in one row that spans the table', async () => {
+    types = [type(3, 'Klimarum', ROOM, {sortOrder: 1})];
+    await render();
+    expect(text(`#complianceAreaTypesEmpty-${STABLE}`)).toBe('Ingen stalde endnu.');
+    expect(text(`#complianceAreaTypesEmpty-${OUTDOOR}`)).toBe('Ingen udendørs områder endnu.');
+    expect(q(`#complianceAreaTypesEmpty-${ROOM}`)).toBeNull();
+    const headerCells = all('thead th', section(STABLE)).length;
+    expect(q(`#complianceAreaTypesEmpty-${STABLE}`)!.getAttribute('colspan')).toBe(String(headerCells));
+
+    types = [];
+    await render();
+    expect(text(`#complianceAreaTypesEmpty-${ROOM}`)).toBe('Ingen rum endnu.');
+  });
+
+  it('EM-7: the add row sits inside the table frame, with a placeholder per section and Tilføj enabled once typed',
+    async () => {
+      await render();
+      for (const kind of [STABLE, ROOM, OUTDOOR]) {
+        const frame = section(kind).querySelector('.table-scroll')!;
+        expect(frame.contains(q(`#complianceAreaTypeNewName-${kind}`))).toBe(true);
+        expect(frame.contains(q(`#complianceAreaTypeAdd-${kind}`))).toBe(true);
+        expect(q(`#complianceAreaTypeNewName-${kind}`)!.parentElement!.classList.contains('field')).toBe(true);
+      }
+      expect([STABLE, ROOM, OUTDOOR].map(k => q<HTMLInputElement>(`#complianceAreaTypeNewName-${k}`)!.placeholder))
+        .toEqual(['Nyt navn, fx Kalvehytte', 'Nyt navn, fx Værksted', 'Nyt navn, fx Plansilo']);
+      const addButton = () => q<HTMLButtonElement>(`#complianceAreaTypeAdd-${ROOM}`)!;
+      expect(addButton().disabled).toBe(true);
+      expect(addButton().classList.contains('btn-primary')).toBe(true);
+      typeText(`#complianceAreaTypeNewName-${ROOM}`, 'Værksted');
+      await settle();
+      expect(addButton().disabled).toBe(false);
+    });
 });

@@ -35,8 +35,9 @@ export const PROPERTY_SETUP_URL = `${COMPLIANCE_MODULE_URL}/properties/setup`;
 /**
  * "Ejendomme › Oversigt" of Compliance (ny) (spec R7): search ("Søg adresse, CHR eller CVR", also Navn and Ejer),
  * "Alle postnumre (n)", "Viser x af y" and per property Ejendom, Postnr. og by, Områder, CHR-nr., CVR-nr., Ejer and
- * Redigér. The list is filtered by the server; an answer for filters that changed meanwhile is dropped. No import,
- * no Kilde (E5) and no delete (X7).
+ * Redigér. The list is filtered and sorted A–Å by the server; an answer for filters that changed meanwhile is dropped.
+ * The Ejendom header turns the order around (EM-1). The whole row opens the card. No import, no Kilde (E5) and no
+ * delete (X7).
  */
 @Component({
   selector: 'app-compliance-properties-page',
@@ -54,7 +55,11 @@ export class CompliancePropertiesPageComponent implements OnInit, OnDestroy {
   search = '';
   zip: string | null = null;
 
+  /** As the server sends them: A–Å by name. */
   rows: PropertyOverviewRow[] = [];
+  /** `rows` in the order the Ejendom header asks for. */
+  shownRows: PropertyOverviewRow[] = [];
+  descending = false;
   zipCodes: PropertyZipCodeModel[] = [];
   total = 0;
   loaded = false;
@@ -81,6 +86,7 @@ export class CompliancePropertiesPageComponent implements OnInit, OnDestroy {
       }
       this.error = null;
       this.rows = result.model?.items ?? [];
+      this.order();
       this.zipCodes = result.model?.zipCodes ?? [];
       this.total = result.model?.total ?? 0;
       this.loaded = true;
@@ -106,6 +112,16 @@ export class CompliancePropertiesPageComponent implements OnInit, OnDestroy {
   onZipChange(zip: string | null): void {
     this.zip = zip;
     this.reloads.next();
+  }
+
+  /** The Ejendom header: A–Å, then Å–A. */
+  toggleSort(): void {
+    this.descending = !this.descending;
+    this.order();
+  }
+
+  private order(): void {
+    this.shownRows = this.descending ? [...this.rows].reverse() : this.rows;
   }
 
   /** "‹postnr.› ‹by› (n)" in the postcode select. */
