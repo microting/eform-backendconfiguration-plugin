@@ -59,7 +59,7 @@
         <!-- The whole row opens the card; the name is its keyboard stop. -->
         <tr [attr.data-property-id]="row.id" style="cursor: pointer" (click)="openCard(row)">
           <td>
-            <b class="compliancePropertyName" [id]="'compliancePropertyName-' + i" role="link" tabindex="0"
+            <b class="compliancePropertyName" [id]="'compliancePropertyName-' + i" role="link" tabindex="0" style="font-weight: 700"
                (keydown.enter)="openCard(row)">{{ row.name }}</b>
             @if (row.readyTotal) {
               @let ready = row.readyCount === row.readyTotal;
