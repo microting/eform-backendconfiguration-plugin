@@ -9,6 +9,7 @@ import {detectChanges} from '../../../../../testing/detect-changes';
 import {WorkerListRow} from '../../../models/compliance-workers.models';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {ComplianceWorkerDialogComponent, WorkerDialogData} from './worker-dialog.component';
+import {WORKER_DIALOG_DATE_PROVIDERS} from './worker-dialog.testing';
 
 /** Redigér's note "Uden billede vises initialerne …" is shown only while the worker has no photo. */
 describe('ComplianceWorkerDialogComponent photo note', () => {
@@ -29,6 +30,7 @@ describe('ComplianceWorkerDialogComponent photo note', () => {
     TestBed.configureTestingModule({
       imports: [ComplianceWorkerDialogComponent, TranslateModule.forRoot()],
       providers: [
+        ...WORKER_DIALOG_DATE_PROVIDERS,
         {provide: MatDialogRef, useValue: {close: vi.fn()}},
         {provide: MAT_DIALOG_DATA, useValue: data},
         {provide: ComplianceWorkersService, useValue: service},

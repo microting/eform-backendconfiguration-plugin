@@ -1,8 +1,10 @@
-import {Component, inject} from '@angular/core';
+import {Component, Injector, inject} from '@angular/core';
 import {MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle} from '@angular/material/dialog';
+import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {saveAs} from 'file-saver';
-import {finalize} from 'rxjs';
+import {catchError, defaultIfEmpty, finalize, map, of} from 'rxjs';
+import {BackendConfigurationPnPropertiesService} from '../../../../../services/backend-configuration-pn-properties.service';
 import {
   WorkerImportPreviewModel,
   WorkerImportResultModel,
@@ -46,6 +48,37 @@ export const IMPORT_COLUMNS: {header: string; required: boolean; values: string;
   {header: '48 t-periode', required: false, values: '4, 12', empty: 'Compliance import: None'},
 ];
 
+/** "Navn på ejendom": the template's placeholder, used by the example when the tenant has no property. */
+export const EXAMPLE_PROPERTY_PLACEHOLDER = 'Navn på ejendom';
+
+/**
+ * "Prøv med eksempelfilen": eight made-up workers on one property. Six are Klar (one of them in the group "Foder",
+ * which a tenant usually does not have, to show "Opret Foder"); row 8 has a wrong mobile number and row 9 no hire date,
+ * so step 2 shows errors too. In the columns' order.
+ */
+export function exampleRows(property: string): string[][] {
+  return [
+    ['Birthe', 'Skov', '+45 20 11 22 33', 'birthe@example.com', '1001', '01-03-2026', 'Medarbejder', 'Foder', 'da',
+      property, 'Nej', '4'],
+    ['Ion', 'Rusu', '+40 723 556 677', '', '1002', '15-01-2026', 'Medarbejder', '', 'en', property, 'Nej', '12'],
+    ['Oksana', 'Melnyk', '+380 67 123 4567', '', '1003', '01-02-2026', 'Medarbejder', '', 'en', property, 'Nej', '4'],
+    ['Anders', 'Holm', '20 44 55 66', 'anders@example.com', '1004', '01-08-2025', 'Medarbejder', '', 'da', property,
+      'Nej', '4'],
+    ['Piotr', 'Nowak', '+48 512 345 678', '', '1005', '01-04-2026', 'Medarbejder', '', 'en', property, 'Nej', '4'],
+    ['Sofie', 'Krogh', '20 77 88 99', '', '1006', '01-05-2026', 'Medarbejder', '', 'da', property, 'Nej', '12'],
+    ['Jonas', 'Berg', '1234', '', '1007', '01-06-2026', 'Medarbejder', '', 'da', property, 'Nej', '4'],
+    ['Maria', 'Popescu', '+40 745 000 111', '', '1008', '', 'Medarbejder', '', 'en', property, 'Nej', '4'],
+  ];
+}
+
+/** The example as the CSV "Hent skabelon (CSV)" gives: UTF-8 with BOM, semicolons, the headers in row 1. */
+export function exampleFile(property: string): File {
+  const field = (value: string) => /[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  const lines = [IMPORT_COLUMNS.map(c => c.header), ...exampleRows(property)]
+    .map(cells => cells.map(field).join(';'));
+  return new File(['\uFEFF' + lines.join('\r\n') + '\r\n'], 'medarbejdere-eksempel.csv', {type: 'text/csv'});
+}
+
 /** The status chip of a row: its class and its text. */
 const STATUS_CHIPS: Record<WorkerImportStatus, {css: string; key: string}> = {
   ok: {css: 'badge-success', key: 'Compliance import: Ready'},
@@ -61,15 +94,18 @@ const STATUS_CHIPS: Record<WorkerImportStatus, {css: string; key: string}> = {
  */
 @Component({
   selector: 'app-compliance-worker-import-dialog',
-  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe],
+  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, TranslatePipe],
   templateUrl: './import-dialog.component.html',
 })
 export class ComplianceWorkerImportDialogComponent {
   private dialogRef = inject<MatDialogRef<ComplianceWorkerImportDialogComponent, WorkerImportDialogResult>>(MatDialogRef);
   private service = inject(ComplianceWorkersService);
   private groupsService = inject(ComplianceWorkerGroupsService);
+  /** For the example's property; read only when the example is asked for. */
+  private injector = inject(Injector);
 
   readonly columns = IMPORT_COLUMNS;
+  readonly exampleRowCount = exampleRows('').length;
   readonly steps: {step: WorkerImportStep; key: string}[] = [
     {step: 'file', key: 'Compliance import: 1 Choose file'},
     {step: 'check', key: 'Compliance import: 2 Check rows'},
@@ -140,6 +176,27 @@ export class ComplianceWorkerImportDialogComponent {
   choose(file: File): void {
     this.file = file;
     this.check();
+  }
+
+  /**
+   * "Prøv med eksempelfilen": the example on the tenant's first property goes through the dry run like a chosen file,
+   * so step 2 shows it; nothing is created until "Importér ‹n› medarbejdere".
+   */
+  tryExample(): void {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.error = null;
+    this.injector.get(BackendConfigurationPnPropertiesService).getAllPropertiesDictionary().pipe(
+      map(r => (r?.success && r.model?.[0]?.name) || EXAMPLE_PROPERTY_PLACEHOLDER),
+      catchError(() => of(EXAMPLE_PROPERTY_PLACEHOLDER)),
+      // The error interceptor may complete without a value.
+      defaultIfEmpty(EXAMPLE_PROPERTY_PLACEHOLDER),
+    ).subscribe(property => {
+      this.busy = false;
+      this.choose(exampleFile(property));
+    });
   }
 
   /** The dry run of the chosen file (also after "Opret ‹gruppe›"). */
