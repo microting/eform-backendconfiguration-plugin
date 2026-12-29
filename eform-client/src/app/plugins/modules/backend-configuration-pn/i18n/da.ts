@@ -2228,6 +2228,7 @@ export const da = {
   'Compliance groups: Assign Miljøteam on {{property}}': 'Tildel Miljøteam på {{property}}',
   'Compliance groups: Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.': 'Kontrollerer og kvitterer for alle lovpligtige opgaver. Gruppen er låst: der skal være mindst én fra Miljøteam pr. ejendom, og det styres under Redigér på den enkelte medarbejder.',
   'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.': 'Vælg en gruppe. Tryk Tilføj ud for en medarbejder for at sætte vedkommende i gruppen.',
+  'Compliance groups: A group receives tasks in Adhoc and Controls. Groups give no rights – the role does.': 'En gruppe modtager opgaver i Adhoc og Kontroller. Grupper giver ikke rettigheder – det gør rollen.',
   'Compliance groups: Choose among all other workers (they get access to the property)': 'Vælg blandt alle andre medarbejdere (får adgang til ejendommen)',
   'Compliance groups: Choose at least one worker.': 'Vælg mindst én medarbejder.',
   'Compliance groups: Create Miljøteam again': 'Opret Miljøteam igen',

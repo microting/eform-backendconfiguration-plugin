@@ -2246,6 +2246,7 @@ export const deDE = {
   'Compliance groups: Assign Miljøteam on {{property}}': 'Miljøteam zuweisen für {{property}}',
   'Compliance groups: Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.': 'Prüft und quittiert alle gesetzlich vorgeschriebenen Aufgaben. Die Gruppe ist gesperrt: Pro Liegenschaft muss mindestens eine Person aus dem Miljøteam da sein; das wird unter Bearbeiten beim einzelnen Mitarbeiter eingestellt.',
   'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.': 'Wählen Sie eine Gruppe. Drücken Sie Hinzufügen neben einem Mitarbeiter, um ihn in die Gruppe aufzunehmen.',
+  'Compliance groups: A group receives tasks in Adhoc and Controls. Groups give no rights – the role does.': 'Eine Gruppe erhält Aufgaben in Adhoc und Kontrollen. Gruppen geben keine Rechte – das tut die Rolle.',
   'Compliance groups: Choose among all other workers (they get access to the property)': 'Unter allen anderen Mitarbeitern wählen (sie erhalten Zugang zur Liegenschaft)',
   'Compliance groups: Choose at least one worker.': 'Wählen Sie mindestens einen Mitarbeiter.',
   'Compliance groups: Create Miljøteam again': 'Miljøteam erneut anlegen',

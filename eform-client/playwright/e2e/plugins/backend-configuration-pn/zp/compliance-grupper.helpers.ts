@@ -29,7 +29,7 @@ export const STANDARD_NAMES = ['Teknik og vedligehold', 'Foder', 'Vask og hygiej
   'Levering og logistik', 'Gylle', 'Kontor', 'Mark'];
 
 export const TEXT = {
-  title: 'Medarbejdergrupper',
+  title: 'Grupper',
   locked: 'Låst',
   newGroup: 'Ny gruppe',
   nameInUse: 'Der findes allerede en gruppe med det navn.',
@@ -121,7 +121,7 @@ export function groupButton(page: Page, tagId: number): Locator {
 /** Selects a group in the list; the right side shows it. */
 export async function selectGroup(page: Page, tagId: number): Promise<void> {
   await groupButton(page, tagId).click({ timeout: UI_TIMEOUT });
-  await expect(groupButton(page, tagId)).toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });
+  await expect(groupButton(page, tagId)).toHaveAttribute('aria-pressed', 'true', { timeout: UI_TIMEOUT });
 }
 
 /**

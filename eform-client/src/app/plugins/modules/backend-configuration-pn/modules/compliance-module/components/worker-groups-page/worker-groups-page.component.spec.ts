@@ -98,7 +98,7 @@ describe('ComplianceWorkerGroupsPageComponent', () => {
 
     expect(service.ensureMiljoeteam).toHaveBeenCalledWith();
     expect(service.ensureMiljoeteam.mock.invocationCallOrder[0]).toBeLessThan(service.list.mock.invocationCallOrder[0]);
-    expect(text('#complianceWorkerGroupsTitle')).toBe('Medarbejdergrupper');
+    expect(text('#complianceWorkerGroupsTitle')).toBe('Grupper');
     expect(text('#complianceWorkerGroup-1')).toContain('Miljøteam');
     expect(text('#complianceWorkerGroup-1')).toContain('Låst');
     expect(text('#complianceWorkerGroupLockedText')).toContain('Gruppen er låst');
@@ -163,7 +163,7 @@ describe('ComplianceWorkerGroupsPageComponent', () => {
     expect(text('#complianceWorkerGroupsMessage'))
       .toBe('Kontor er oprettet. Tryk Tilføj ud for de medarbejdere, der skal være med.');
     expect(q<HTMLInputElement>('#complianceWorkerGroupName')!.value).toBe('Kontor');
-    expect(q('#complianceWorkerGroup-8')!.classList).toContain('tab--active');
+    expect(q('#complianceWorkerGroup-8')!.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('a refused save shows the server reason and keeps the edit', async () => {
@@ -210,5 +210,83 @@ describe('ComplianceWorkerGroupsPageComponent', () => {
     expect(dialog.open).toHaveBeenCalledWith(ComplianceStandardGroupsDialogComponent, expect.anything());
     expect(service.list.mock.calls.length).toBe(lists + 1);
     expect(text('#complianceWorkerGroupsMessage')).toBe('Standardgrupperne er oprettet.');
+  });
+
+  describe('MM-6: laid out as Skallen', () => {
+    const staff = (siteId: number, firstName: string, initials: string, roleId: number, roleName: string,
+      tags: {id: number; name: string}[]) =>
+      ({...worker(siteId, firstName, 'Test'), initials, roleId, roleName, tags}) as WorkerListRow;
+
+    beforeEach(() => {
+      const workers = TestBed.inject(ComplianceWorkersService) as unknown as {list: ReturnType<typeof vi.fn>};
+      workers.list.mockReturnValue(of({success: true, message: '', model: {
+        rows: [
+          staff(51, 'Anna', 'AT', 2, 'Medarbejder', [{id: 7, name: 'Foder'}, {id: 9, name: 'Verify Team'}]),
+          staff(52, 'Bo', 'BT', 3, 'Leder', []),
+          staff(53, 'Carl', 'CT', 2, 'Medarbejder', []),
+        ], activeCount: 3, resignedCount: 0,
+      }}));
+    });
+
+    it('title "Grupper" under the breadcrumb, the Skallen lead, and the list card highlights the chosen group', async () => {
+      await render();
+
+      expect(text('#complianceWorkerGroupsTitle')).toBe('Grupper');
+      expect(text('#complianceWorkerGroupsBreadcrumb')).toMatch(/^Medarbejdere ?› ?Grupper$/);
+      expect(text('#complianceWorkerGroupsLead'))
+        .toBe('En gruppe modtager opgaver i Adhoc og Kontroller. Grupper giver ikke rettigheder – det gør rollen.');
+      expect(q('#complianceWorkerGroup-1')!.parentElement!.classList).toContain('archive-folder-row--selected');
+      expect(q('#complianceWorkerGroup-8')!.parentElement!.classList).not.toContain('archive-folder-row--selected');
+      expect(text('#complianceWorkerGroup-8')).toContain('—');
+    });
+
+    it('members show initials, name, role and a × button; candidates show role and their other groups', async () => {
+      await render();
+      await click('#complianceWorkerGroup-8');
+
+      expect(text('#complianceWorkerGroupTitle')).toContain('Kontor');
+      expect(q('#complianceWorkerGroupDelete')).not.toBeNull();
+      expect(text('#complianceWorkerGroupCandidate-51 .badge')).toBe('AT');
+      expect(text('#complianceWorkerGroupCandidateDetail-51')).toBe('Medarbejder · Foder · Verify Team');
+      expect(text('#complianceWorkerGroupAdd-51')).toBe('Tilføj');
+      expect(q('#complianceWorkerGroupAdd-51')!.hasAttribute('mat-stroked-button')).toBe(true);
+      expect(q('#complianceWorkerGroupCandidateDetail-52')!.textContent!.trim()).toBe('Leder');
+
+      await click('#complianceWorkerGroup-7');
+      const member = Array.from(q('#complianceWorkerGroupMember-42')!.children, c => c.textContent!.trim());
+      expect(member).toEqual(['MLU', 'Mette Lund', 'Medarbejder', 'close']);
+      expect(q('#complianceWorkerGroupRemove-42')!.getAttribute('aria-label')).toBe('Tag Mette Lund ud af Foder');
+      // Anna is in Foder already: her other group is only Verify Team.
+      expect(text('#complianceWorkerGroupCandidateDetail-51')).toBe('Medarbejder · Verify Team');
+    });
+
+    it('the Rolle filter lists the workers\' roles by name and narrows "Alle medarbejdere"', async () => {
+      await render();
+      await click('#complianceWorkerGroup-8');
+      const role = q<HTMLSelectElement>('#complianceWorkerGroupRole')!;
+      expect(Array.from(role.options, o => o.textContent!.trim())).toEqual(['Rolle: alle', 'Leder', 'Medarbejder']);
+
+      role.value = role.options[2].value;
+      role.dispatchEvent(new Event('change'));
+      await settle();
+      expect(q('#complianceWorkerGroupAdd-51')).not.toBeNull();
+      expect(q('#complianceWorkerGroupAdd-52')).toBeNull();
+      expect(q('#complianceWorkerGroupAdd-53')).not.toBeNull();
+
+      await click('#complianceWorkerGroup-7');
+      expect(q<HTMLSelectElement>('#complianceWorkerGroupRole')!.selectedIndex).toBe(0);
+      expect(q('#complianceWorkerGroupAdd-52')).not.toBeNull();
+    });
+
+    it('the locked Miljøteam shows its Ansvarsområde as text, without a field or Gem', async () => {
+      service.list.mockReturnValue(of({success: true, message: '', model: {groups: structuredClone([
+        {...MILJOETEAM, description: 'Lovpligtige opgaver'}, FODER, KONTOR])}}));
+      await render();
+
+      expect(text('#complianceWorkerGroupDescriptionText')).toBe('Lovpligtige opgaver');
+      expect(q('#complianceWorkerGroupDescription')).toBeNull();
+      expect(q('#complianceWorkerGroupSave')).toBeNull();
+      expect(text('#complianceWorkerGroup-1')).toContain('Lovpligtige opgaver');
+    });
   });
 });

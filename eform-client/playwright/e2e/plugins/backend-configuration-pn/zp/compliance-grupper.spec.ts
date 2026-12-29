@@ -97,7 +97,7 @@ test.describe('Grupper (Compliance (ny)), switched on', () => {
     expect(miljoeteam[0].name).toBe(MILJOETEAM);
     expect(miljoeteam[0].locked).toBe(true);
     await expect(groupButton(page, miljoeteam[0].tagId)).toContainText(TEXT.locked, { timeout: UI_TIMEOUT });
-    await expect(groupButton(page, miljoeteam[0].tagId), 'Miljøteam is selected').toHaveClass(/tab--active/, {
+    await expect(groupButton(page, miljoeteam[0].tagId), 'Miljøteam is selected').toHaveAttribute('aria-pressed', 'true', {
       timeout: UI_TIMEOUT,
     });
     await expect(page.locator('#complianceWorkerGroupLockedText')).toContainText('Gruppen er låst', { timeout: UI_TIMEOUT });
@@ -130,7 +130,7 @@ test.describe('Grupper (Compliance (ny)), switched on', () => {
     expect(row, 'the new group is listed while still empty').toBeDefined();
     expect(row.description).toBe(GROUP.description);
     expect(row.members).toEqual([]);
-    await expect(groupButton(page, groupId), 'the new group is selected').toHaveClass(/tab--active/, { timeout: UI_TIMEOUT });
+    await expect(groupButton(page, groupId), 'the new group is selected').toHaveAttribute('aria-pressed', 'true', { timeout: UI_TIMEOUT });
     await expect(groupButton(page, groupId)).toContainText('Fodring', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceWorkerGroupNoMembers')).toHaveText(TEXT.noMembers, { timeout: UI_TIMEOUT });
 

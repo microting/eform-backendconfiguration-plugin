@@ -1943,6 +1943,7 @@ export const ukUA = {
   'Compliance groups: Assign Miljøteam on {{property}}': 'Призначити Miljøteam на {{property}}',
   'Compliance groups: Checks and signs off all statutory tasks. The group is locked: there must be at least one from Miljøteam per property, and that is set under Edit on each worker.': 'Перевіряє та підтверджує всі обов\'язкові завдання. Групу заблоковано: на кожному об\'єкті має бути щонайменше один працівник із Miljøteam, і це налаштовується в «Редагувати» для кожного працівника.',
   'Compliance groups: Choose a group. Press Add next to a worker to put them in the group.': 'Виберіть групу. Натисніть «Додати» біля працівника, щоб додати його до групи.',
+  'Compliance groups: A group receives tasks in Adhoc and Controls. Groups give no rights – the role does.': 'Група отримує завдання в Adhoc і Перевірках. Групи не дають прав – це робить роль.',
   'Compliance groups: Choose among all other workers (they get access to the property)': 'Виберіть серед усіх інших працівників (вони отримають доступ до об\'єкта)',
   'Compliance groups: Choose at least one worker.': 'Виберіть щонайменше одного працівника.',
   'Compliance groups: Create Miljøteam again': 'Створити Miljøteam знову',
