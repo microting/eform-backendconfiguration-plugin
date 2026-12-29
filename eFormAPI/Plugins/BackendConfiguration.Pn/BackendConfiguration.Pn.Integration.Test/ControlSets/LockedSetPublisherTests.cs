@@ -398,14 +398,15 @@ public class LockedSetPublisherTests : ComplianceModuleTestBase
 
         await using var read = CreateFreshBackendConfigurationDbContext();
         var set = await read.ControlSets.AsNoTracking().SingleAsync(x => x.SourceKey == "miljoetilsyn");
-        var entry = await read.ControlSetTemplates.AsNoTracking().SingleAsync(x => x.ControlSetId == set.Id);
-        var template = await read.ControlTemplates.AsNoTracking().SingleAsync(x => x.Id == entry.ControlTemplateId);
+        var entries = await read.ControlSetTemplates.AsNoTracking().Where(x => x.ControlSetId == set.Id).ToListAsync();
+        var template = await read.ControlTemplates.AsNoTracking().SingleAsync(x => x.SourceKey == "vandsystem");
+        var entry = entries.Single(x => x.ControlTemplateId == template.Id);
         Assert.Multiple(() =>
         {
             Assert.That(on.Success, Is.True, on.Message);
             Assert.That(sets.Order, Is.GreaterThan(templates.Order));
-            Assert.That(template.SourceKey, Is.EqualTo("vandsystem"));
-            Assert.That(set.SourceVersion, Is.EqualTo(1));
+            Assert.That(entries, Has.Count.EqualTo(16));
+            Assert.That(set.SourceVersion, Is.EqualTo(2));
             Assert.That(entry.AppliesTo, Is.EqualTo(ControlAppliesTo.Property));
         });
     }

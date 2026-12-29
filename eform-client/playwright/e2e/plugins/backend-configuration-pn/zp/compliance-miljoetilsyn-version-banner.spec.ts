@@ -8,17 +8,24 @@ import { captureNewPage } from './compliance-ejendomme.helpers';
 /**
  * The "Ny version N af Miljøtilsyn" banner on Egenkontrol › Program (plan step E5, shard zp).
  *
- * The real answer first: the CI tenant has Microting's Miljøtilsyn at version 1 and has never run it, so the server
- * hides the banner (if the plugin ever ships version 2 of miljoetilsyn.json, a tenant that has run it would show it,
- * and this test must change with that release). A new version cannot be published from a test (the version ships in the plugin), so the second
+ * The real answer first: the plugin ships version 2 of miljoetilsyn.json (S3), and earlier zp specs
+ * (compliance-miljoetilsyn-steps) have run Miljøtilsyn on the CI tenant without ticking a version-2 row, so the
+ * server shows "Ny version 2 af Miljøtilsyn" and names the 15 checklists version 2 adds. Vandsystem came with
+ * version 1, so it is not among them. "No run, no banner" and the other rules are pinned by
+ * MiljoetilsynVersionServiceTests (NoRunYet_HidesTheBanner and the rest). The second
  * test answers GET miljoetilsyn/version itself to show the banner, writes the CI screenshot
  * program-miljoetilsyn-banner with captureNewPage (playwright-results/compliance-ejendomme/, which the PR workflow
  * uploads) and checks that "Ikke relevant for os" posts the dismissal and hides it. The dismissal is answered too, so
- * the tenant keeps no setting from this spec. The server's rules are pinned by MiljoetilsynVersionServiceTests.
+ * the tenant keeps no setting from this spec.
  */
 
 const VERSION_API = `${MODULE_API}/miljoetilsyn/version`;
 const DISMISS_API = `${VERSION_API}/dismiss`;
+
+/** The Danish names of the checklists Miljøtilsyn version 2 adds (Resources/ComplianceTemplates), sorted for the comparison. */
+const NEW_IN_VERSION_2 = ['Fodersystem', 'Forsuring', 'Åben alarm', 'Åben', 'Lukket alarm', 'Lukket', 'Gyllekøling',
+  'Gyllepumper', 'Gylleudslusning', 'Luftrensning', 'Siloer og rørføring', 'Staldinventar', 'Tørfodersystem',
+  'Vådfodersystem', 'Ventilationssystem'].sort();
 
 // Sign-in (up to a minute and a half on a cold app) and Program's calls (API_TIMEOUT each): 4 minutes.
 const LOGIN_AND_PAGE_TIMEOUT = 240000;
@@ -45,12 +52,16 @@ test.describe('Miljøtilsyn version banner on Program', () => {
     return (await okBody(await version, 'the Miljøtilsyn version')).model;
   }
 
-  test('Miljøtilsyn has not run: the server hides the banner', async ({ page }) => {
+  test('Miljøtilsyn has run and version 2 ships: the server shows the banner with the 15 new checklists', async ({ page }) => {
     const model = await openProgramWithVersion(page);
 
-    expect(model?.show, 'no run of Miljøtilsyn on the CI tenant').toBe(false);
+    expect({ show: model?.show, version: model?.version },
+      'Miljøtilsyn has run on the CI tenant and version 2 ships').toEqual({ show: true, version: 2 });
+    expect([...(model?.newTemplateNames ?? [])].sort(), 'the 15 checklists version 2 adds; Vandsystem came with 1')
+      .toEqual(NEW_IN_VERSION_2);
     await expect(page.locator('#complianceProgramWorkspace')).toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceMiljoetilsynVersionBanner')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceMiljoetilsynVersionTitle'))
+      .toHaveText('Ny version 2 af Miljøtilsyn', { timeout: UI_TIMEOUT });
   });
 
   test('a new version: the banner, its screenshot, and "Ikke relevant for os"', async ({ page }) => {

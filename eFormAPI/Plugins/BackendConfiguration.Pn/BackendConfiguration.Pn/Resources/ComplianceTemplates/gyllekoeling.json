@@ -1,0 +1,86 @@
+{
+  "key": "gyllekoeling",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "miljoeteknologi",
+      "name": "Miljøteknologi",
+      "sortOrder": 3
+    },
+    {
+      "key": "mt-gyllekoeling",
+      "name": "Gyllekøling",
+      "sortOrder": 2
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Gyllekøling",
+    "description": null
+  },
+  "en": {
+    "name": "Slurry cooling",
+    "description": null
+  },
+  "fields": [
+    {
+      "key": "koeleanlaeg",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Køleanlæg kører",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "driftstimer",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Driftstimer aflæst",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "temperatur",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Temperatur noteret",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

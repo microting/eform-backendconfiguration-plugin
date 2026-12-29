@@ -1259,11 +1259,13 @@ public class EformBackendConfigurationPlugin : IEformPlugin
     {
         try
         {
+            // Timed: a release that ships new templates publishes them here, on the startup thread, once.
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var result = services.GetRequiredService<Services.ComplianceTemplates.LockedTemplates.LockedTemplatePublisher>()
                 .PublishAsync().GetAwaiter().GetResult();
             if (result.Created + result.Updated + result.Revived > 0)
             {
-                Console.WriteLine($"LockedTemplatePublisher: {result}");
+                Console.WriteLine($"LockedTemplatePublisher: {result} in {stopwatch.ElapsedMilliseconds} ms");
             }
         }
         catch (Exception e)

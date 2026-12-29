@@ -16,9 +16,9 @@ import { captureNewPage } from './compliance-ejendomme.helpers';
  * Plan step E4: Miljøtilsyn setup steps 2 "Staldafsnit" and 3 "Tjeklister" (shard zp).
  *
  * Setup makes, through the API, a property of this run's own and step 1 for it (Vandsystem and one open tank).
- * Step 1's "Næste: Staldafsnit" opens step 2. Microting's published Miljøtilsyn has no task per stall section until
- * its 28 checklists land (S3), so step 2 says so and "Næste: Tjeklister" opens step 3. There Vandsystem gets "Afviger"
- * for the property and back, the tank's row has no checklist for its type, and "Gemmes som Miljøtilsyn" runs the
+ * Step 1's "Næste: Staldafsnit" opens step 2. Microting's published Miljøtilsyn has one task per stall section since
+ * S3 (Gylleudslusning), not ticked in step 1 here, so step 2 says so and "Næste: Tjeklister" opens step 3. There Vandsystem gets "Afviger"
+ * for the property and back, the tank's checklist follows its type (not chosen), and "Gemmes som Miljøtilsyn" runs the
  * setup and opens Planlægning with it. Screenshots go to the shard's artifact.
  */
 
@@ -104,14 +104,15 @@ test.describe.serial('Miljøtilsyn steps 2 and 3 (Compliance (ny), E4)', () => {
     const step2 = (await okBody(await sections, 'step 2')).model;
     await expect(page).toHaveURL(new RegExp(`${SETUP_PATH}/sections\\?propertyIds=${propertyId}$`), { timeout: UI_TIMEOUT });
 
-    // Step 2: step 1 is done, the lead; the published set has no task per stall section yet (S3).
+    // Step 2: step 1 is done, the lead; the published set's task per stall section (S3) is not ticked here.
     await expect(page.locator('#complianceMiljoetilsynStep1')).toHaveClass(/complianceMiljoetilsynStepDone/, { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceMiljoetilsynStep2')).toHaveAttribute('aria-current', 'step', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceMiljoetilsynSectionsLead')).toHaveText(
       'Staldafsnit med gylleudslusning får kontrollen af udslusningen. Opret mange på én gang.', { timeout: UI_TIMEOUT });
-    expect(step2.sectionElements, 'the published Miljøtilsyn has no task per stall section before S3').toEqual([]);
-    await expect(page.locator('#complianceMiljoetilsynNoSectionTask')).toHaveText(
-      'Miljøtilsyn har endnu ingen opgave pr. staldafsnit', { timeout: UI_TIMEOUT });
+    expect(step2.sectionElements.map((x: any) => x.name), 'the published Miljøtilsyn\'s task per stall section (S3)')
+      .toEqual(['Gylleudslusning']);
+    await expect(page.locator('#complianceMiljoetilsynNoSectionProperties')).toHaveText(
+      'Ingen af ejendommene har Gylleudslusning valgt i trin 1', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'e4-02-step2');
 
     const sectionsSaved = waitForApiResponse(page, 'PUT miljoetilsyn/sections (Næste: Tjeklister)',

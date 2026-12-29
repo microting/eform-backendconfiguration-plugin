@@ -1,0 +1,83 @@
+{
+  "key": "siloer-og-roerfoering",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "kontrolplan",
+      "name": "Kontrolplan",
+      "sortOrder": 0
+    },
+    {
+      "key": "kp-foder-og-vand",
+      "name": "Foder og vand",
+      "sortOrder": 1
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Siloer og rørføring",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "revner",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Ingen revner",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "laag",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Låg lukker tæt",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "roer",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Rør fastgjort",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

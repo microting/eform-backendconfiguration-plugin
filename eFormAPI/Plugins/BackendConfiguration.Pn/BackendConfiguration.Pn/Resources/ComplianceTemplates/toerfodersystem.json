@@ -1,0 +1,177 @@
+{
+  "key": "toerfodersystem",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "kontrolplan",
+      "name": "Kontrolplan",
+      "sortOrder": 0
+    },
+    {
+      "key": "kp-foder-og-vand",
+      "name": "Foder og vand",
+      "sortOrder": 1
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Tørfodersystem",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "doseringer",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Doseringer kontrolleret",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 3,
+      "rules": []
+    },
+    {
+      "key": "taet",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Er fodersystemet tæt?",
+        "description": null
+      },
+      "en": {
+        "label": "Is the feeding system leak-proof",
+        "description": null
+      },
+      "options": [
+        {
+          "key": "ja",
+          "da": "Ja",
+          "en": null
+        },
+        {
+          "key": "nej",
+          "da": "Nej",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": [
+        {
+          "condition": "Equals",
+          "conditionValue": "nej",
+          "action": "RequirePhoto",
+          "actionValue": null
+        },
+        {
+          "condition": "Equals",
+          "conditionValue": "nej",
+          "action": "RequireComment",
+          "actionValue": null
+        },
+        {
+          "condition": "Equals",
+          "conditionValue": "nej",
+          "action": "CreateFollowUp",
+          "actionValue": "7;u=1;c=1;t=Utæthed i fodersystem"
+        }
+      ]
+    },
+    {
+      "key": "temperatur",
+      "fieldType": "Number",
+      "required": true,
+      "da": {
+        "label": "Temperatur i foderkøkken",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": "°C",
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": [
+        {
+          "condition": "LessThan",
+          "conditionValue": "5",
+          "action": "RequireComment",
+          "actionValue": null
+        },
+        {
+          "condition": "GreaterThan",
+          "conditionValue": "25",
+          "action": "RequirePhoto",
+          "actionValue": null
+        },
+        {
+          "condition": "GreaterThan",
+          "conditionValue": "25",
+          "action": "RequireComment",
+          "actionValue": null
+        },
+        {
+          "condition": "GreaterThan",
+          "conditionValue": "25",
+          "action": "CreateFollowUp",
+          "actionValue": "7;u=1;c=1;t=For høj temperatur i foderkøkken"
+        }
+      ]
+    },
+    {
+      "key": "foderrester",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Foderrester fjernet",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "alarmer",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Alarmer testet",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

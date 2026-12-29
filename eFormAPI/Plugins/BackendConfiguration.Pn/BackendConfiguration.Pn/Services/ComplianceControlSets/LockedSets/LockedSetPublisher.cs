@@ -24,8 +24,9 @@ namespace BackendConfiguration.Pn.Services.ComplianceControlSets.LockedSets;
 /// taken over).</item>
 /// <item>A template is found by its live <c>SourceKey</c> with <c>CheckListId &gt; 0</c>. A key not found is skipped,
 /// logged and returned; the version is then not written, so the next startup tries again.</item>
-/// <item>A set row it adds, or lists again after removing it, gets <c>AddedInVersion</c> = the shipped version: the
-/// Miljøtilsyn version banner (E5) names those rows.</item>
+/// <item>A set row it adds gets <c>AddedInVersion</c> = the version the file gives the row (else the shipped
+/// version); a row it lists again after removing it gets the shipped version. The Miljøtilsyn version banner (E5) names
+/// those rows, and a plain Miljøtilsyn run builds only the first version's rows.</item>
 /// <item><c>SourceVersion</c> is written last, with the claim cleared.</item>
 /// </list>
 /// Never touched: rollouts, their properties and task links.
@@ -162,7 +163,8 @@ public sealed class LockedSetPublisher(BackendConfigurationPnDbContext dbContext
                 {
                     ControlSetId = row.Id, ControlTemplateId = templateId, AppliesTo = entry.AppliesTo,
                     SortOrder = entry.SortOrder, FallbackRepeatType = entry.FallbackRepeatType,
-                    FallbackRepeatEvery = entry.FallbackRepeatEvery, AddedInVersion = definition.Version
+                    FallbackRepeatEvery = entry.FallbackRepeatEvery,
+                    AddedInVersion = entry.AddedInVersion ?? definition.Version
                 };
                 await existing.Create(dbContext).ConfigureAwait(false);
             }

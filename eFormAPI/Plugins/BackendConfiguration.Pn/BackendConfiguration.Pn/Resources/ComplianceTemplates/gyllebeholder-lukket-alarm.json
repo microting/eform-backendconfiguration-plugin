@@ -1,0 +1,205 @@
+{
+  "key": "gyllebeholder-lukket-alarm",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "gyllebeholdere",
+      "name": "Gyllebeholdere",
+      "sortOrder": 2
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Lukket alarm",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "kabler",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Kabler",
+        "description": null
+      },
+      "en": null,
+      "options": [
+        {
+          "key": "ok",
+          "da": "OK",
+          "en": null
+        },
+        {
+          "key": "ikke-ok",
+          "da": "Ikke OK",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 12,
+      "rules": []
+    },
+    {
+      "key": "kabelomslutning",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Kabelomslutning",
+        "description": null
+      },
+      "en": null,
+      "options": [
+        {
+          "key": "ok",
+          "da": "OK",
+          "en": null
+        },
+        {
+          "key": "ikke-ok",
+          "da": "Ikke OK",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 12,
+      "rules": []
+    },
+    {
+      "key": "fugemasse",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Fugemassen",
+        "description": null
+      },
+      "en": null,
+      "options": [
+        {
+          "key": "ok",
+          "da": "OK",
+          "en": null
+        },
+        {
+          "key": "ikke-ok",
+          "da": "Ikke OK",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 12,
+      "rules": []
+    },
+    {
+      "key": "advarselsmaerkning",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Advarselsmærkning",
+        "description": null
+      },
+      "en": null,
+      "options": [
+        {
+          "key": "ok",
+          "da": "OK",
+          "en": null
+        },
+        {
+          "key": "ikke-ok",
+          "da": "Ikke OK",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 12,
+      "rules": []
+    },
+    {
+      "key": "telt-lukket",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Telt lukket",
+        "description": null
+      },
+      "en": null,
+      "options": [
+        {
+          "key": "ja",
+          "da": "Ja",
+          "en": null
+        },
+        {
+          "key": "nej",
+          "da": "Nej",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 1,
+      "rules": []
+    },
+    {
+      "key": "telt-uden-skader",
+      "fieldType": "SingleSelect",
+      "required": true,
+      "da": {
+        "label": "Telt uden skader",
+        "description": null
+      },
+      "en": null,
+      "options": [
+        {
+          "key": "ja",
+          "da": "Ja",
+          "en": null
+        },
+        {
+          "key": "nej",
+          "da": "Nej",
+          "en": null
+        }
+      ],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 1,
+      "rules": [
+        {
+          "condition": "Equals",
+          "conditionValue": "nej",
+          "action": "CreateFollowUp",
+          "actionValue": "7;u=1;c=1;t=Telt uden skader: Nej"
+        }
+      ]
+    }
+  ]
+}

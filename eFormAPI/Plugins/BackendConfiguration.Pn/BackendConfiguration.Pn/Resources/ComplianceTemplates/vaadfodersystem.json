@@ -1,0 +1,47 @@
+{
+  "key": "vaadfodersystem",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "kontrolplan",
+      "name": "Kontrolplan",
+      "sortOrder": 0
+    },
+    {
+      "key": "kp-foder-og-vand",
+      "name": "Foder og vand",
+      "sortOrder": 1
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Vådfodersystem",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "doseringer",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Doseringer kontrolleret",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": "Month",
+      "frequencyEvery": 3,
+      "rules": []
+    }
+  ]
+}

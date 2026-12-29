@@ -296,21 +296,23 @@ public class LockedTemplatePublisherTests : ComplianceModuleTestBase
     {
         var result = await Publisher(new EmbeddedLockedTemplateSource()).PublishAsync();
 
-        Assert.That(result, Is.EqualTo(new LockedPublishResult(1, 0, 0, 0)));
+        Assert.That(result, Is.EqualTo(new LockedPublishResult(16, 0, 0, 0)));
         await using var db = CreateFreshBackendConfigurationDbContext();
         var folders = await db.ControlFolders.AsNoTracking().ToListAsync();
         var root = folders.Single(x => x.SourceKey == "miljoetilsyn");
         var plan = folders.Single(x => x.SourceKey == "kontrolplan");
+        var feedAndWater = folders.Single(x => x.SourceKey == "kp-foder-og-vand");
         var row = await RowAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(folders, Has.Count.EqualTo(2));
+            Assert.That(folders, Has.Count.EqualTo(10));
             Assert.That((root.Name, root.ParentId, root.IsLocked), Is.EqualTo(("Miljøtilsyn", (int?)null, true)));
             Assert.That((plan.Name, plan.ParentId, plan.IsLocked), Is.EqualTo(("Kontrolplan", (int?)root.Id, true)));
-            Assert.That(row.ControlFolderId, Is.EqualTo(plan.Id));
+            Assert.That((feedAndWater.Name, feedAndWater.ParentId), Is.EqualTo(("Foder og vand", (int?)plan.Id)));
+            Assert.That(row.ControlFolderId, Is.EqualTo(feedAndWater.Id));
             Assert.That(row.IsLocked, Is.True);
             Assert.That(row.Type, Is.EqualTo(ControlTemplateType.ScheduledControl));
-            Assert.That(row.SourceVersion, Is.EqualTo(1));
+            Assert.That(row.SourceVersion, Is.EqualTo(2));
             Assert.That(row.PublishClaimedAt, Is.Null, "the claim is cleared");
             Assert.That(row.CheckListId, Is.Not.Zero);
             Assert.That(row.SourceTemplateId, Is.Null);
@@ -753,7 +755,7 @@ public class LockedTemplatePublisherTests : ComplianceModuleTestBase
 
         Assert.That(result.Success, Is.True, result.Message);
         var row = await RowAsync();
-        Assert.That((row.SourceVersion, row.CheckListId != 0), Is.EqualTo(((int?)1, true)));
+        Assert.That((row.SourceVersion, row.CheckListId != 0), Is.EqualTo(((int?)2, true)));
         Assert.That(step.Order, Is.EqualTo(20));
     }
 

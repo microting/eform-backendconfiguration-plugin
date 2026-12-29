@@ -1,0 +1,86 @@
+{
+  "key": "staldinventar",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "kontrolplan",
+      "name": "Kontrolplan",
+      "sortOrder": 0
+    },
+    {
+      "key": "kp-stald-og-inventar",
+      "name": "Stald og inventar",
+      "sortOrder": 2
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Staldinventar",
+    "description": null
+  },
+  "en": {
+    "name": "Pen equipment",
+    "description": null
+  },
+  "fields": [
+    {
+      "key": "kanter",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Inventar uden skarpe kanter",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "laager",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Låger lukker",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "gulve",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Gulve hele",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

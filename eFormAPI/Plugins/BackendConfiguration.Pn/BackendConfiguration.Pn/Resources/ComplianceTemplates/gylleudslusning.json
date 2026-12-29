@@ -1,0 +1,83 @@
+{
+  "key": "gylleudslusning",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "miljoeteknologi",
+      "name": "Miljøteknologi",
+      "sortOrder": 3
+    },
+    {
+      "key": "mt-gylleudslusning",
+      "name": "Gylleudslusning",
+      "sortOrder": 1
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Gylleudslusning",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "prop",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Proppen tæt",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "kanal",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Kanal tømt",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "dato",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Dato for udslusning noteret",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}

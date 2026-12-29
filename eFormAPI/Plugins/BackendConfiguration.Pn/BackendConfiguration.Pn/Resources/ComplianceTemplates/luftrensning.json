@@ -1,0 +1,83 @@
+{
+  "key": "luftrensning",
+  "version": 1,
+  "folderPath": [
+    {
+      "key": "miljoetilsyn",
+      "name": "Miljøtilsyn",
+      "sortOrder": 0
+    },
+    {
+      "key": "miljoeteknologi",
+      "name": "Miljøteknologi",
+      "sortOrder": 3
+    },
+    {
+      "key": "mt-luftrensning",
+      "name": "Luftrensning",
+      "sortOrder": 4
+    }
+  ],
+  "type": "ScheduledControl",
+  "da": {
+    "name": "Luftrensning",
+    "description": null
+  },
+  "en": null,
+  "fields": [
+    {
+      "key": "pumper",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Pumper kører",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "vandstand",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Vandstand ok",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    },
+    {
+      "key": "driftsdata",
+      "fieldType": "CheckBox",
+      "required": true,
+      "da": {
+        "label": "Driftsdata aflæst",
+        "description": null
+      },
+      "en": null,
+      "options": [],
+      "unitName": null,
+      "minValue": null,
+      "maxValue": null,
+      "decimalCount": null,
+      "frequencyUnit": null,
+      "frequencyEvery": null,
+      "rules": []
+    }
+  ]
+}
