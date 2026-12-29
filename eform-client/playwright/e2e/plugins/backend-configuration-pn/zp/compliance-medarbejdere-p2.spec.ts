@@ -38,7 +38,7 @@ const CREATE_TIMEOUT = 360000;
 const PROPERTY_NAME = 'P2 Medarbejdere ejendom';
 // Own CHR: the old create refuses a second live property with the same CVR + CHR pair.
 const PROPERTY_CHR = '54371';
-const WORKER = { firstName: 'Olena', lastName: 'Kovalenko', phone: '52102030', hireDate: '2026-12-01' };
+const WORKER = { firstName: 'Olena', lastName: 'Kovalenko', phone: '52102030', hireDate: '01-12-2026' };
 
 let token = '';
 let propertyId = 0;

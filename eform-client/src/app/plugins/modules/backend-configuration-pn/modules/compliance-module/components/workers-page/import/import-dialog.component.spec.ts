@@ -101,7 +101,7 @@ describe('ComplianceWorkerImportDialogComponent', () => {
     expect(all('.complianceWorkerImportStep').map(x => x.textContent!.trim()))
       .toEqual(['1 Vælg fil', '2 Tjek rækker', '3 Færdig']);
     expect(q('.complianceWorkerImportStep[data-step="file"]')!.getAttribute('aria-current')).toBe('step');
-    expect(text('#complianceWorkerImportDrop')).toContain('Træk en CSV- eller XLSX-fil hertil');
+    expect(text('#complianceWorkerImportDrop')).toContain('Træk filen hertil, eller');
     expect(q<HTMLInputElement>('#complianceWorkerImportFile')!.accept).toBe('.csv,.xlsx');
     expect(all('#complianceWorkerImportGuide tbody tr')).toHaveLength(12);
     expect(fixture.nativeElement.textContent.toLowerCase()).not.toContain('sms');

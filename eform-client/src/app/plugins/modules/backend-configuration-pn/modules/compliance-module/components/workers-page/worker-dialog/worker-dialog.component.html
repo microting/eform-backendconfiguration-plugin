@@ -9,8 +9,9 @@
     {{ 'Compliance workers: Create worker' | translate }}
   }
 </h3>
-<!-- No flex-column on mat-dialog-content (see office-registration-dialog): the column is the inner div. -->
-<div mat-dialog-content>
+<!-- No flex-column on mat-dialog-content (see office-registration-dialog): the column is the inner div. 720 px wide
+     (Skallen), so the property picker wraps inside instead of widening the dialog; the content scrolls. -->
+<div mat-dialog-content style="width: 720px; max-width: 100%">
   <div class="d-flex flex-column gap-12" id="complianceWorkerDialog">
     @if (error) {
       <div class="alert alert--error" role="alert" id="complianceWorkerDialogError">{{ error | translate }}</div>
@@ -50,7 +51,7 @@
     }
 
     <b class="body-text">{{ 'Compliance workers: Person' | translate }}</b>
-    <div class="d-flex flex-wrap gap-12">
+    <div class="form-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
       <div class="field">
         <label for="complianceWorkerFirstName">{{ 'Compliance workers: First name' | translate }} *</label>
         <input type="text" id="complianceWorkerFirstName" required [(ngModel)]="firstName"
@@ -60,6 +61,18 @@
         <label for="complianceWorkerLastName">{{ 'Compliance workers: Last name' | translate }} *</label>
         <input type="text" id="complianceWorkerLastName" required [(ngModel)]="lastName"
                [attr.aria-invalid]="!lastName.trim()">
+      </div>
+      <div class="field" style="position: relative">
+        <label for="complianceWorkerHireDate">
+          {{ 'Compliance workers: Hire date' | translate }}@if (!isEdit) { *}
+        </label>
+        <input type="text" id="complianceWorkerHireDate" autocomplete="off" style="padding-right: 48px"
+               [matDatepicker]="hireDatePicker" [required]="!isEdit" [(ngModel)]="hireDay"
+               [placeholder]="'Compliance workers: dd-mm-yyyy' | translate"
+               [attr.aria-invalid]="hireDateUnreadable || (!isEdit && !hireDay)" (dateInput)="onHireDateInput($event)">
+        <mat-datepicker-toggle id="complianceWorkerHireDateToggle" [for]="hireDatePicker"
+                               style="position: absolute; right: 0; bottom: -2px"/>
+        <mat-datepicker #hireDatePicker/>
       </div>
       <div class="field">
         <label for="complianceWorkerRole">{{ 'Compliance workers: Role' | translate }}</label>
@@ -88,13 +101,6 @@
         <input type="text" id="complianceWorkerEmployeeNo" [(ngModel)]="employeeNo"
                [placeholder]="'Compliance workers: From the payroll system' | translate">
       </div>
-      <div class="field">
-        <label for="complianceWorkerHireDate">
-          {{ 'Compliance workers: Hire date' | translate }}@if (!isEdit) { *}
-        </label>
-        <input type="date" id="complianceWorkerHireDate" [required]="!isEdit" [(ngModel)]="hireDate"
-               [attr.aria-invalid]="!isEdit && !hireDate">
-      </div>
     </div>
     @if (hireDateMissing) {
       <div class="alert alert--warning" role="note" id="complianceWorkerHireDateMissing">
@@ -103,7 +109,7 @@
     }
 
     <b class="body-text">{{ 'Compliance workers: Contact' | translate }}</b>
-    <div class="d-flex flex-wrap gap-12">
+    <div class="form-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
       <div class="field">
         <label for="complianceWorkerPhone">
           {{ 'Compliance workers: Mobile number' | translate }}@if (!isEdit) { *}
@@ -138,12 +144,18 @@
     <div class="d-flex flex-column gap-4" role="group" id="complianceWorkerTags"
          aria-labelledby="complianceWorkerTagsLegend">
       <span class="body-text" id="complianceWorkerTagsLegend">{{ 'Compliance workers: Worker groups' | translate }}</span>
-      <div class="d-flex flex-wrap gap-12">
+      <!-- Pills, blue when chosen: the checkbox covers the pill, invisible, so a click anywhere on it toggles. -->
+      <div class="d-flex flex-wrap gap-4">
         @for (tag of data.tags; track tag.id) {
-          <label class="d-flex align-items-center gap-4">
+          <label class="chip complianceWorkerTagPill" style="position: relative"
+                 [class.chip-selected]="tagIds.has(tag.id)">
             <input type="checkbox" [id]="'complianceWorkerTag-' + tag.id" [checked]="tagIds.has(tag.id)"
+                   style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer"
                    (change)="toggle(tagIds, tag.id)">
-            <span class="body-text">{{ tag.name }}</span>
+            @if (tagIds.has(tag.id)) {
+              <mat-icon aria-hidden="true" style="font-size: 18px; width: 18px; height: 18px">check</mat-icon>
+            }
+            <span>{{ tag.name }}</span>
           </label>
         }
       </div>
@@ -159,19 +171,34 @@
         {{ 'Compliance workers: Access to properties' | translate }} *
       </span>
       <div class="d-flex flex-wrap align-items-center gap-12">
-        <input type="search" id="complianceWorkerPropertySearch" style="flex: 1 1 250px"
-               [attr.aria-label]="'Compliance bulk: Search property' | translate"
-               [placeholder]="'Compliance bulk: Search property' | translate" [(ngModel)]="propertySearch">
+        <div class="field" style="flex: 1 1 200px">
+          <input type="search" id="complianceWorkerPropertySearch"
+                 [attr.aria-label]="'Compliance bulk: Search property' | translate"
+                 [placeholder]="'Compliance bulk: Search property' | translate" [(ngModel)]="propertySearch">
+        </div>
+        <span class="helper-text" id="complianceWorkerPropertyCount" aria-live="polite">
+          {{ 'Compliance run: {{n}} of {{total}} selected' | translate: {n: selectedPropertyCount, total: data.properties.length} }}
+        </span>
         <button type="button" class="btn-cancel" id="complianceWorkerPropertySelectShown"
                 [disabled]="!propertyGroups.length" (click)="selectAllShown()">
           {{ 'Compliance workers: Select all shown' | translate }}
+        </button>
+        <button type="button" class="btn-cancel" id="complianceWorkerPropertyDeselectAll"
+                [disabled]="!selectedPropertyCount" (click)="deselectAllProperties()">
+          {{ 'Compliance workers: Deselect all' | translate }}
         </button>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-12 p-2" id="complianceWorkerPropertyGroups"
            style="border: 1px solid var(--md-outline-variant); border-radius: var(--radius-sm, 4px)">
         @for (group of propertyGroups; track group.town) {
+          @let townSelection = townState(group);
           <div class="d-flex flex-wrap align-items-center gap-12 complianceWorkerPropertyTown">
-            <b class="body-text">{{ group.town ?? ('Compliance workers: No town' | translate) }}</b>
+            <label class="d-flex align-items-center gap-4">
+              <input type="checkbox" class="complianceWorkerPropertyTownToggle"
+                     [checked]="townSelection === 'all'" [indeterminate]="townSelection === 'some'"
+                     (change)="toggleTown(group)">
+              <b class="body-text">{{ group.town ?? ('Compliance workers: No town' | translate) }}</b>
+            </label>
             @for (property of group.properties; track property.id) {
               <label class="d-flex align-items-center gap-4">
                 <input type="checkbox" [id]="'complianceWorkerProperty-' + property.id"
@@ -214,15 +241,17 @@
     </div>
   </div>
 </div>
+<!-- Skallen's footer: "Ophør medarbejder" as a red outline on the left, Annullér and Gem on the right. -->
 <div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
-  <button type="button" class="btn-cancel mr-auto" id="complianceWorkerCancelBtn" (click)="cancel()">
-    {{ 'Cancel' | translate }}
-  </button>
   @if (isEdit) {
-    <button type="button" class="btn-delete" id="complianceWorkerResignBtn" (click)="resign()">
+    <button type="button" class="btn-cancel mr-auto" id="complianceWorkerResignBtn"
+            style="color: var(--md-alert); border-color: var(--md-alert)" (click)="resign()">
       {{ 'Compliance workers: Resign worker' | translate }}
     </button>
   }
+  <button type="button" class="btn-cancel" id="complianceWorkerCancelBtn" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
   <button type="button" class="btn-primary" id="complianceWorkerSaveBtn" [disabled]="!canSave" (click)="save()">
     @if (isEdit) {
       {{ 'Save' | translate }}

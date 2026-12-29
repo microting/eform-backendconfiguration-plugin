@@ -1,8 +1,14 @@
 import {Component, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {MAT_DATE_FORMATS, MatDateFormats} from '@angular/material/core';
+import {
+  MatDatepicker, MatDatepickerInput, MatDatepickerInputEvent, MatDatepickerToggle,
+} from '@angular/material/datepicker';
 import {MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle} from '@angular/material/dialog';
+import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ToastrService} from 'ngx-toastr';
+import {format, parseISO} from 'date-fns';
 import {Subscription, catchError, finalize, from, of, switchMap} from 'rxjs';
 import {CommonDictionaryModel} from 'src/app/common/models';
 import {
@@ -37,6 +43,14 @@ import {ComplianceWorkerTakeoverComponent} from '../takeover/takeover.component'
 /** squareJpeg could not decode the chosen file: nothing was sent. */
 const PHOTO_UNREADABLE = Object.freeze({photoUnreadable: true});
 
+/** "Ansættelsesdato" reads and writes dd-mm-åååå, whatever the browser's locale. */
+export const WORKER_HIRE_DATE_FORMATS: MatDateFormats = {
+  parse: {dateInput: 'dd-MM-yyyy'},
+  display: {dateInput: 'dd-MM-yyyy', monthYearLabel: 'MMM yyyy', dateA11yLabel: 'PP', monthYearA11yLabel: 'MMMM yyyy'},
+};
+
+/** A town of the property picker: all, some or none of its shown properties have access. */
+export type TownSelection = 'all' | 'some' | 'none';
 
 export interface WorkerDialogData {
   /** Absent: "Opret medarbejder". Present: "Redigér" of this row. */
@@ -71,10 +85,12 @@ export interface WorkerDialogResult {
 @Component({
   selector: 'app-compliance-worker-dialog',
   imports: [
-    FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, TranslatePipe, ComplianceWorkerPhotoComponent,
-    ComplianceWorkerTakeoverComponent,
+    FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, MatDatepicker, MatDatepickerInput,
+    MatDatepickerToggle, MatIcon, TranslatePipe, ComplianceWorkerPhotoComponent, ComplianceWorkerTakeoverComponent,
   ],
   templateUrl: './worker-dialog.component.html',
+  // The host provides the date-fns DateAdapter (it follows the user's language); the format is the dialog's own.
+  providers: [{provide: MAT_DATE_FORMATS, useValue: WORKER_HIRE_DATE_FORMATS}],
 })
 export class ComplianceWorkerDialogComponent {
   private dialogRef = inject<MatDialogRef<ComplianceWorkerDialogComponent, WorkerDialogResult>>(MatDialogRef);
@@ -90,7 +106,10 @@ export class ComplianceWorkerDialogComponent {
   lastName = this.row?.lastName ?? '';
   employeeNo = this.row?.employeeNo ?? '';
   roleId: number | null = this.row ? this.row.roleId ?? null : this.defaultRoleId();
-  hireDate = this.row?.hireDate ?? '';
+  /** "Ansættelsesdato"; the row and the request carry it as yyyy-MM-dd. */
+  hireDay: Date | null = this.row?.hireDate ? parseISO(this.row.hireDate) : null;
+  /** Text in "Ansættelsesdato" that is no date (or a year before 1900, e.g. "26"): Gem waits, so no date is wiped. */
+  hireDateUnreadable = false;
   phoneNumber = this.row?.phone ?? '';
   email = this.row?.email ?? '';
   languageCode = this.row?.languageCode || this.data.languages[0]?.languageCode || 'da';
@@ -128,7 +147,7 @@ export class ComplianceWorkerDialogComponent {
 
   /** Redigér of a worker made before the view: no "Ansættelsesdato" yet. */
   get hireDateMissing(): boolean {
-    return !this.hireDate && !!this.row?.hireDateMissing;
+    return !this.hireDay && !!this.row?.hireDateMissing;
   }
 
   get canSave(): boolean {
@@ -136,7 +155,8 @@ export class ComplianceWorkerDialogComponent {
       && !!this.firstName.trim()
       && !!this.lastName.trim()
       && this.propertyIds.size > 0
-      && (this.isEdit || (!!this.phoneNumber.trim() && !!this.hireDate));
+      && !this.hireDateUnreadable
+      && (this.isEdit || (!!this.phoneNumber.trim() && !!this.hireDay));
   }
 
   get model(): WorkerSaveModel {
@@ -148,7 +168,7 @@ export class ComplianceWorkerDialogComponent {
       email: this.email.trim(),
       languageCode: this.languageCode,
       roleId: this.roleId,
-      hireDate: this.hireDate || null,
+      hireDate: this.hireDay ? format(this.hireDay, 'yyyy-MM-dd') : null,
       referencePeriodMonths: this.referencePeriodMonths,
       // In the pickers' order, so the request does not depend on the order of the clicks.
       propertyIds: this.data.properties.map(p => p.id).filter(id => this.propertyIds.has(id)),
@@ -190,6 +210,40 @@ export class ComplianceWorkerDialogComponent {
   /** "Vælg alle viste": every property the search shows gets access. */
   selectAllShown(): void {
     this.propertyGroups.flatMap(g => g.properties).forEach(p => this.propertyIds.add(p.id));
+  }
+
+  /** The datepicker's input: a typed text it cannot read leaves the date null, which must not count as "no date". */
+  onHireDateInput(event: MatDatepickerInputEvent<Date>): void {
+    const typed = (event.targetElement as HTMLInputElement).value.trim();
+    this.hireDateUnreadable = event.value ? event.value.getFullYear() < 1900 : !!typed;
+  }
+
+  /** "n af m valgt": the properties with access, of all the tenant's. */
+  get selectedPropertyCount(): number {
+    return this.data.properties.filter(p => this.propertyIds.has(p.id)).length;
+  }
+
+  /** "Fravælg alle": no property keeps access, shown or not. */
+  deselectAllProperties(): void {
+    this.propertyIds.clear();
+  }
+
+  /** The town's checkbox: checked when all its shown properties have access, indeterminate when some do. */
+  townState(group: PropertyTownGroup): TownSelection {
+    const chosen = group.properties.filter(p => this.propertyIds.has(p.id)).length;
+    if (chosen === 0) {
+      return 'none';
+    }
+    return chosen === group.properties.length ? 'all' : 'some';
+  }
+
+  /** The town's checkbox: all its shown properties get access, or, when they all have it, lose it. */
+  toggleTown(group: PropertyTownGroup): void {
+    if (this.townState(group) === 'all') {
+      group.properties.forEach(p => this.propertyIds.delete(p.id));
+    } else {
+      group.properties.forEach(p => this.propertyIds.add(p.id));
+    }
   }
 
   toggle(set: Set<number>, id: number): void {

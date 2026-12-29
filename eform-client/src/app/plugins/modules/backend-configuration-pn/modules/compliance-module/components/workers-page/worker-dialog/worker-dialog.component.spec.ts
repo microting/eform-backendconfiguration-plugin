@@ -9,6 +9,7 @@ import {detectChanges} from '../../../../../testing/detect-changes';
 import {WorkerListRow} from '../../../models/compliance-workers.models';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {ComplianceWorkerDialogComponent, WorkerDialogData} from './worker-dialog.component';
+import {WORKER_DIALOG_DATE_PROVIDERS} from './worker-dialog.testing';
 
 const ROLES = [
   {id: 1, key: 'leader', name: 'Leder', sortOrder: 1, isLeader: true},
@@ -47,6 +48,7 @@ describe('ComplianceWorkerDialogComponent', () => {
     TestBed.configureTestingModule({
       imports: [ComplianceWorkerDialogComponent, TranslateModule.forRoot()],
       providers: [
+        ...WORKER_DIALOG_DATE_PROVIDERS,
         {provide: MatDialogRef, useValue: dialogRef},
         {provide: MAT_DIALOG_DATA, useValue: data},
         {provide: ComplianceWorkersService, useValue: service},
@@ -106,7 +108,7 @@ describe('ComplianceWorkerDialogComponent', () => {
       await set('#complianceWorkerPhone', '87654321');
       await set('#complianceWorkerProperty-4', true);
       expect(saveBtn().disabled, 'still no hire date').toBe(true);
-      await set('#complianceWorkerHireDate', '2026-12-01');
+      await set('#complianceWorkerHireDate', '01-12-2026');
       expect(saveBtn().disabled).toBe(false);
 
       await set('#complianceWorkerTag-8', true);

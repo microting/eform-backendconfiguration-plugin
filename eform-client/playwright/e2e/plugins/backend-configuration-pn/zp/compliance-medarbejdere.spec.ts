@@ -61,7 +61,7 @@ const BUDGET = {
 const PROPERTY = { name: 'R9 Medarbejdere ejendom', chrNumber: '24680', address: 'Engvej 1, 6600 Vejen', cvrNumber: '1111111' };
 const GROUP = 'R9-medarbejdere';
 const LEGACY = { name: 'Gamle', surname: 'Hansen', language: 'Dansk', workerEmail: 'r9-gamle@example.com' };
-const CREATED = { firstName: 'Mette', lastName: 'Lund', phone: '22446688', employeeNo: '1021', hireDate: '2026-12-01' };
+const CREATED = { firstName: 'Mette', lastName: 'Lund', phone: '22446688', employeeNo: '1021', hireDate: '01-12-2026' };
 const EDITED_EMPLOYEE_NO = '2021';
 
 let token = '';

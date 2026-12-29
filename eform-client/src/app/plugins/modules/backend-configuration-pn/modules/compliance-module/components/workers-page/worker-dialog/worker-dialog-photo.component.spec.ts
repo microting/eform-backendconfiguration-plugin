@@ -10,6 +10,7 @@ import {detectChanges} from '../../../../../testing/detect-changes';
 import {WorkerListRow} from '../../../models/compliance-workers.models';
 import {ComplianceWorkersService} from '../../../services/compliance-workers.service';
 import {ComplianceWorkerDialogComponent, WorkerDialogData} from './worker-dialog.component';
+import {WORKER_DIALOG_DATE_PROVIDERS} from './worker-dialog.testing';
 
 /** Redigér's photo box (N7): "Vælg fil" and "Fjern billede" take effect at once, and the dialog says so on close. */
 describe('ComplianceWorkerDialogComponent photo', () => {
@@ -34,6 +35,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
     TestBed.configureTestingModule({
       imports: [ComplianceWorkerDialogComponent, TranslateModule.forRoot()],
       providers: [
+        ...WORKER_DIALOG_DATE_PROVIDERS,
         {provide: MatDialogRef, useValue: dialogRef},
         {provide: MAT_DIALOG_DATA, useValue: data},
         {provide: ComplianceWorkersService, useValue: service},
