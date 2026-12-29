@@ -328,6 +328,10 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     // "Redigér": Vandsystem (in Microting's folder) is shown ticked; the own template is ticked too and saved with
     // the name in one call.
     let editor = await openControlEditor(page, copySetId);
+    // The copy carries Miljøtilsyn's 16 checklists (S3); the save below checks they are all on the property.
+    const copied: number[] = editor.set.templates.map((t: any) => t.controlTemplateId);
+    expect(copied, 'the copy has the 16 Miljøtilsyn checklists, Vandsystem among them').toHaveLength(16);
+    expect(copied, 'Vandsystem is in the copy').toContain(vandsystem[0].id);
     await expect(editor.dialog.locator(`#complianceControlTemplate-${vandsystem[0].id}`)).toBeChecked({ timeout: UI_TIMEOUT });
     await expect(editor.dialog.locator(`#complianceControlTemplate-${templateId}`)).not.toBeChecked({ timeout: UI_TIMEOUT });
     await expect(editor.dialog.locator('#complianceControlEditorNote')).toContainText('Skabelonerne i Miljøtilsyn vises ikke her',
@@ -341,13 +345,18 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await editor.dialog.locator('#complianceControlEditorSaveBtn').click({ timeout: UI_TIMEOUT });
     const sent = (await save).request().postDataJSON();
     await okBody(await save, 'saving the control');
-    expect(sent.templates.map((t: any) => [t.controlTemplateId, t.appliesTo]),
-      'one request with both templates on the property').toEqual([
-      [vandsystem[0].id, APPLIES_TO_PROPERTY], [templateId, APPLIES_TO_PROPERTY]]);
+    const sentRows: [number, number][] = sent.templates.map((t: any) => [t.controlTemplateId, t.appliesTo]);
+    expect(sentRows.at(-1), 'the own template is added last, on the property')
+      .toEqual([templateId, APPLIES_TO_PROPERTY]);
+    expect(sentRows.slice(0, -1), 'one request with the 16 copied checklists, all on the property')
+      .toEqual(expect.arrayContaining(copied.map(id => [id, APPLIES_TO_PROPERTY])));
+    expect(sentRows, 'the 16 copied checklists and the own template, nothing else').toHaveLength(17);
     await expect(editor.dialog).toBeHidden({ timeout: UI_TIMEOUT });
     await okBody(await relist, 'the set list after the save');
-    await expect(page.locator(`#complianceControlCreates-${copySetId}`))
-      .toContainText(`${VANDSYSTEM.name}, ${templateName}`, { timeout: UI_TIMEOUT });
+    // 17 tasks: the list names the first 4 and says "og 13 mere".
+    const creates = page.locator(`#complianceControlCreates-${copySetId}`);
+    await expect(creates).toContainText('Egen kontrol · 17 opgaver', { timeout: UI_TIMEOUT });
+    await expect(creates).toContainText('og 13 mere', { timeout: UI_TIMEOUT });
     await captureState(page, '03a-program-kontroller');
 
     // "Gælder for" is not in the editor (E0, R2 = A); a per-area row made by API still works and is shown read only.
