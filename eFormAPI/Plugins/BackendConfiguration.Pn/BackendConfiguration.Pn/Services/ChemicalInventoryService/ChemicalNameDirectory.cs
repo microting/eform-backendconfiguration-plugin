@@ -23,7 +23,6 @@ namespace BackendConfiguration.Pn.Services.ChemicalInventoryService;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Infrastructure.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Abstractions;
@@ -60,12 +59,5 @@ public class ChemicalNameDirectory(BaseDbContext baseDbContext, IEFormCoreServic
             .Select(s => new { s.Id, s.Name })
             .ToListAsync().ConfigureAwait(false);
         return sites.ToDictionary(s => s.Id, s => s.Name ?? string.Empty);
-    }
-
-    public async Task<IReadOnlySet<int>> UnlistedWorkerIdsAsync(IEnumerable<int> sdkSiteIds)
-    {
-        var core = await coreHelper.GetCore().ConfigureAwait(false);
-        return await ResignedWorkerRetention.HiddenSiteIdsAsync(core.DbContextHelper.GetDbContext(), sdkSiteIds)
-            .ConfigureAwait(false);
     }
 }

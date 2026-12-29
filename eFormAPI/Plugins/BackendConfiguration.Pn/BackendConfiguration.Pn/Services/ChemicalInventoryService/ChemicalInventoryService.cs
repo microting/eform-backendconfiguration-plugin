@@ -24,6 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using BackendConfigurationAdhocService;
+using Infrastructure.Helpers;
 using Infrastructure.Models.Chemicals;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure.Constants;
@@ -44,7 +45,8 @@ public partial class ChemicalInventoryService(
     IAdhocPhotoStorage fileStorage,
     IChemicalBaseClient chemicalBase,
     TimeProvider time,
-    SharedAreaWriter areaWriter) : IChemicalInventoryService
+    SharedAreaWriter areaWriter,
+    IListedWorkerFilter? listedWorkers = null) : IChemicalInventoryService
 {
     internal const int MaxNoteLength = 1000;
 

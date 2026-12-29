@@ -193,13 +193,13 @@ public class ResignedWorkerRetentionTests : LederWorkerTestBase
     }
 
     [Test]
-    public async Task KemiNameDirectory_ListsLeaveTheHiddenOneOut_ButItsNameStillResolves()
+    public async Task KemiWorkerFilter_LeavesTheHiddenOneOut_ButItsNameStillResolves()
     {
         var three = await ThreeResignedAsync((await PropertyAsync()).Id);
         var directory = new ChemicalNameDirectory(BaseDbContext, LederTestData.CoreHelper(Core));
         int[] ids = [three.Hidden, three.Recent, three.Boundary];
 
-        var unlisted = await directory.UnlistedWorkerIdsAsync(ids);
+        var unlisted = await new ListedWorkerFilter(LederTestData.CoreHelper(Core)).UnlistedSiteIdsAsync(ids);
         var names = await directory.WorkerNamesAsync(ids);
 
         Assert.Multiple(() =>

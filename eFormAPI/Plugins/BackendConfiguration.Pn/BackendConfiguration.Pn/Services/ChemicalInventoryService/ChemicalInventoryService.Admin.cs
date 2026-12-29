@@ -80,8 +80,11 @@ public partial class ChemicalInventoryService
     {
         var workerIds = await AssignedWorkerIdsAsync(propertyId).ConfigureAwait(false);
         // MED-delete B: a worker resigned more than five years ago is no longer listed (writes still accept the id).
-        var unlisted = await names.UnlistedWorkerIdsAsync(workerIds).ConfigureAwait(false);
-        workerIds = workerIds.Where(id => !unlisted.Contains(id)).ToList();
+        if (listedWorkers != null)
+        {
+            var unlisted = await listedWorkers.UnlistedSiteIdsAsync(workerIds).ConfigureAwait(false);
+            workerIds = workerIds.Where(id => !unlisted.Contains(id)).ToList();
+        }
         var stored = await dbContext.ChemicalWorkerPermissions.AsNoTracking()
             .Where(p => p.PropertyId == propertyId && p.WorkflowState != Removed)
             .ToDictionaryAsync(p => p.WorkerId).ConfigureAwait(false);

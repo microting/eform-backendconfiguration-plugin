@@ -72,3 +72,24 @@ public static class ResignedWorkerRetention
         return items.Where(x => !hidden.Contains(siteId(x))).ToList();
     }
 }
+
+/// <summary>
+/// <see cref="ResignedWorkerRetention"/> for services without the SDK at hand (Kemi's worker permission list). Optional
+/// where it is used: without it nothing is filtered.
+/// </summary>
+public interface IListedWorkerFilter
+{
+    /// <summary>The SDK site ids among <paramref name="siteIds"/> that are no longer listed.</summary>
+    Task<HashSet<int>> UnlistedSiteIdsAsync(IEnumerable<int> siteIds);
+}
+
+public sealed class ListedWorkerFilter(Microting.eFormApi.BasePn.Abstractions.IEFormCoreService coreHelper)
+    : IListedWorkerFilter
+{
+    public async Task<HashSet<int>> UnlistedSiteIdsAsync(IEnumerable<int> siteIds)
+    {
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        return await ResignedWorkerRetention.HiddenSiteIdsAsync(core.DbContextHelper.GetDbContext(), siteIds)
+            .ConfigureAwait(false);
+    }
+}
