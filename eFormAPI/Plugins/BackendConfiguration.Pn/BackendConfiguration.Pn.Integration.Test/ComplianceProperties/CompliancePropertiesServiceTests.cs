@@ -104,7 +104,7 @@ public class CompliancePropertiesServiceTests : CompliancePropertiesTestBase
     }
 
     [Test]
-    public async Task Create_RefusesMissingAddressFieldsAndName_BeforeWritingAnything()
+    public async Task Create_RefusesMissingAddressFields_BeforeWritingAnything()
     {
         var before = await BackendConfigurationPnDbContext!.Properties.CountAsync();
         var model = new PropertySaveModel { Street = " ", ZipCode = "66", City = "", Name = "x" };
@@ -112,8 +112,6 @@ public class CompliancePropertiesServiceTests : CompliancePropertiesTestBase
         Assert.That(await RefusalAsync(() => Sut().CreateAsync(model)), Is.EqualTo(string.Join(",",
             CompliancePropertyErrors.StreetRequired, CompliancePropertyErrors.ZipCodeInvalid,
             CompliancePropertyErrors.CityRequired)));
-        Assert.That(await RefusalAsync(() => Sut().CreateAsync(Model(name: " "))),
-            Is.EqualTo(PropertyValidator.NameRequired));
         Assert.That(await BackendConfigurationPnDbContext.Properties.CountAsync(), Is.EqualTo(before));
     }
 

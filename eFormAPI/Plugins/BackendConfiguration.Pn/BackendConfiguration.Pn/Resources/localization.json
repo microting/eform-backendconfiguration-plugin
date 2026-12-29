@@ -20024,5 +20024,36 @@
       "el-GR": "The checklist does not exist or is not a scheduled control",
       "is-IS": "The checklist does not exist or is not a scheduled control"
     }
+  },
+  {
+    "Key": "CompliancePropertyInUse",
+    "LocalizedValue": {
+      "da": "Ejendommen er i brug og kan ikke slettes.",
+      "de": "Die Liegenschaft wird verwendet und kann nicht gelöscht werden.",
+      "en-US": "The property is in use and cannot be deleted.",
+      "uk-UA": "Об'єкт використовується, і його не можна видалити.",
+      "pl-PL": "The property is in use and cannot be deleted.",
+      "no-NO": "The property is in use and cannot be deleted.",
+      "sv-SE": "The property is in use and cannot be deleted.",
+      "es-ES": "The property is in use and cannot be deleted.",
+      "fr-FR": "The property is in use and cannot be deleted.",
+      "it-IT": "The property is in use and cannot be deleted.",
+      "nl-NL": "The property is in use and cannot be deleted.",
+      "pt-BR": "The property is in use and cannot be deleted.",
+      "pt-PT": "The property is in use and cannot be deleted.",
+      "fi-FI": "The property is in use and cannot be deleted.",
+      "et-ET": "The property is in use and cannot be deleted.",
+      "lv-LV": "The property is in use and cannot be deleted.",
+      "lt-LT": "The property is in use and cannot be deleted.",
+      "ro-RO": "The property is in use and cannot be deleted.",
+      "hr-HR": "The property is in use and cannot be deleted.",
+      "sl-SL": "The property is in use and cannot be deleted.",
+      "cs-CZ": "The property is in use and cannot be deleted.",
+      "sk-SK": "The property is in use and cannot be deleted.",
+      "hu-HU": "The property is in use and cannot be deleted.",
+      "bg-BG": "The property is in use and cannot be deleted.",
+      "el-GR": "The property is in use and cannot be deleted.",
+      "is-IS": "The property is in use and cannot be deleted."
+    }
   }
 ]

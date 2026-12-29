@@ -180,7 +180,10 @@ export class CompliancePropertyCardPageComponent implements OnInit {
       });
   }
 
-  /** "Redigér stamdata": R7's dialog on this property; a save reads the header and "Stamdata" again. */
+  /**
+   * "Redigér stamdata": R7's dialog on this property; a save reads the header and "Stamdata" again, a delete goes
+   * back to the list.
+   */
   editMasterData(): void {
     const card = this.card;
     if (!card) {
@@ -191,7 +194,10 @@ export class CompliancePropertyCardPageComponent implements OnInit {
     this.dialog.open<CompliancePropertyDialogComponent, PropertyDialogData, PropertyDialogResult>(
       CompliancePropertyDialogComponent, {data, minWidth: 640, maxWidth: '95vw'})
       .afterClosed().subscribe(result => {
-        if (result) {
+        if ((result as {deletedId?: number} | undefined)?.deletedId) {
+          // "Slet ejendom" (EM-2): the card is gone, back to the list.
+          this.router.navigate([`${COMPLIANCE_MODULE_URL}/properties/overview`]);
+        } else if (result) {
           this.reloadCard();
           this.reloadReadiness();
         }

@@ -13,7 +13,7 @@ using Services.ComplianceProperties;
 using Services.CompliancePropertyCard;
 
 /// <summary>
-/// "Compliance (ny)" › "Ejendomme" (R7): the overview, "Ny ejendom", "Redigér ejendom" and the CVR lookup that
+/// "Compliance (ny)" › "Ejendomme" (R7): the overview, "Ny ejendom", "Redigér ejendom" with "Slet ejendom" (EM-2), and the CVR lookup that
 /// prefills Ejer. Admin only, and 404 while the module is off. The old properties endpoints are not used. Each row of
 /// the overview carries "Klar til drift" (N5) from <see cref="PropertyReadinessService"/>, the card's own rule.
 /// </summary>
@@ -22,6 +22,7 @@ using Services.CompliancePropertyCard;
 [Route("api/backend-configuration-pn/compliance-module")]
 public class CompliancePropertiesController(
     CompliancePropertiesService properties,
+    CompliancePropertyDeleteService deletes,
     PropertyReadinessService readiness,
     IBackendConfigurationLocalizationService localization) : Controller
 {
@@ -44,6 +45,18 @@ public class CompliancePropertiesController(
     public Task<OperationResult> Update(int id, [FromBody] PropertySaveModel? model) =>
         RunRefusals(() => properties.UpdateAsync(id, ComplianceModuleResponses.Required(model),
                 HttpContext.RequestAborted),
+            message => new OperationResult(false, message));
+
+    /// <summary>"Slet ejendom": what uses the property; the button is off while anything does.</summary>
+    [HttpGet("properties/{id:int}/usage")]
+    public Task<OperationDataResult<PropertyUsageModel>> Usage(int id) =>
+        RunRefusals(() => deletes.UsageAsync(id, HttpContext.RequestAborted),
+            message => new OperationDataResult<PropertyUsageModel>(false, message));
+
+    /// <summary>A soft delete, refused while anything uses the property.</summary>
+    [HttpDelete("properties/{id:int}")]
+    public Task<OperationResult> Delete(int id) =>
+        RunRefusals(() => deletes.DeleteAsync(id, HttpContext.RequestAborted),
             message => new OperationResult(false, message));
 
     /// <summary>Best effort: <c>ownerName</c> is null when the register did not answer.</summary>

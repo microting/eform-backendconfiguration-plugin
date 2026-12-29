@@ -25,6 +25,8 @@ describe('CompliancePropertyDialogComponent', () => {
   let dialogRef: {close: ReturnType<typeof vi.fn>};
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let lookups: Subject<unknown>;
+  /** What the usage call answers for the next render; null: it fails. */
+  let dialogUsage: {key: string; count: number}[] | null = [];
 
   async function render(row: PropertyOverviewRow | null): Promise<void> {
     dialogRef = {close: vi.fn()};
@@ -33,6 +35,10 @@ describe('CompliancePropertyDialogComponent', () => {
       create: vi.fn(() => of({success: true, message: '', model: {id: 50}})),
       update: vi.fn(() => of({success: true, message: ''})),
       cvrLookup: vi.fn(() => lookups),
+      usage: vi.fn(() => of(dialogUsage === null
+        ? {success: false, message: 'x'}
+        : {success: true, message: '', model: {items: dialogUsage}})),
+      delete: vi.fn(() => of({success: true, message: ''})),
     };
     TestBed.configureTestingModule({
       imports: [CompliancePropertyDialogComponent, TranslateModule.forRoot()],
@@ -66,6 +72,7 @@ describe('CompliancePropertyDialogComponent', () => {
   }
 
   afterEach(() => {
+    dialogUsage = [];
     fixture?.destroy();
     vi.restoreAllMocks();
   });
@@ -81,19 +88,20 @@ describe('CompliancePropertyDialogComponent', () => {
     await settle();
   }
 
-  it('Ny ejendom: By from the postcode, Navn follows the address, and the save sends the structured fields', async () => {
+  it('Ny ejendom: By from the postcode, an empty Navn shows the address, and the save sends the structured fields', async () => {
     await render(null);
     expect(text('#compliancePropertyDialogTitle')).toBe('Ny ejendom');
 
     await type('#compliancePropertyStreet', 'Hedevej 12');
     await type('#compliancePropertyZipCode', '6600');
     expect(value('#compliancePropertyCity')).toBe('Vejen');
-    expect(value('#compliancePropertyName')).toBe('Hedevej 12, 6600 Vejen');
+    expect(value('#compliancePropertyName')).toBe('');
+    expect(q<HTMLInputElement>('#compliancePropertyName')!.placeholder).toBe('Hedevej 12, 6600 Vejen');
 
     // A new postcode replaces the suggested town.
     await type('#compliancePropertyZipCode', '7400');
     expect(value('#compliancePropertyCity')).toBe('Herning');
-    expect(value('#compliancePropertyName')).toBe('Hedevej 12, 7400 Herning');
+    expect(q<HTMLInputElement>('#compliancePropertyName')!.placeholder).toBe('Hedevej 12, 7400 Herning');
 
     await type('#compliancePropertyChr', ' 112233 ');
     q<HTMLButtonElement>('#compliancePropertySaveBtn')!.click();
@@ -103,7 +111,7 @@ describe('CompliancePropertyDialogComponent', () => {
       .map(l => ({da: 11, 'en-US': 12, 'de-DE': 13} as Record<string, number>)[l.locale])
       .filter(id => id !== undefined);
     expect(service.create).toHaveBeenCalledWith({
-      street: 'Hedevej 12', zipCode: '7400', city: 'Herning', name: 'Hedevej 12, 7400 Herning', chr: '112233',
+      street: 'Hedevej 12', zipCode: '7400', city: 'Herning', name: '', chr: '112233',
       cvr: null, ownerName: null, languageIds: expectedLanguages,
     });
     expect(dialogRef.close).toHaveBeenCalledWith({savedId: 50});
@@ -123,15 +131,12 @@ describe('CompliancePropertyDialogComponent', () => {
   it('shows the field errors and sends nothing while a required field is missing', async () => {
     await render(null);
     await type('#compliancePropertyZipCode', '66');
-    // Navn followed the address ("66"); emptied by hand it stays empty.
-    await type('#compliancePropertyName', '');
     q<HTMLButtonElement>('#compliancePropertySaveBtn')!.click();
     await settle();
 
     expect(text('#compliancePropertyStreetError')).toBe('Skriv vej og nr.');
     expect(text('#compliancePropertyZipCodeError')).toBe('Fire cifre.');
     expect(text('#compliancePropertyCityError')).toBe('Skriv byen.');
-    expect(text('#compliancePropertyNameError')).toBe('Skriv et navn.');
     expect(service.create).not.toHaveBeenCalled();
   });
 
@@ -165,18 +170,19 @@ describe('CompliancePropertyDialogComponent', () => {
     expect(q<HTMLButtonElement>('#compliancePropertySaveBtn')!.disabled).toBe(false);
   });
 
-  it('Redigér of a new row: Navn follows the address it was made from', async () => {
+  it('Redigér of a new row: Navn named by its address opens empty, so the name follows the address', async () => {
     await render(NEW_ROW);
     expect(text('#compliancePropertyDialogTitle')).toBe('Redigér ejendom');
     expect(text('#compliancePropertyDialogNote')).toBe('Medarbejdere med adgang til ejendommen beholder adgangen.');
 
+    expect(value('#compliancePropertyName')).toBe('');
     await type('#compliancePropertyStreet', 'Hedevej 14');
-    expect(value('#compliancePropertyName')).toBe('Hedevej 14, 6600 Vejen');
+    expect(q<HTMLInputElement>('#compliancePropertyName')!.placeholder).toBe('Hedevej 14, 6600 Vejen');
     q<HTMLButtonElement>('#compliancePropertySaveBtn')!.click();
     await settle();
 
     expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
-      street: 'Hedevej 14', name: 'Hedevej 14, 6600 Vejen', chr: '123456', cvr: '12345678', ownerName: 'Hedegård ApS',
+      street: 'Hedevej 14', name: '', chr: '123456', cvr: '12345678', ownerName: 'Hedegård ApS',
     }));
     expect(dialogRef.close).toHaveBeenCalledWith({savedId: 7});
   });
@@ -199,6 +205,63 @@ describe('CompliancePropertyDialogComponent', () => {
     await settle();
 
     expect(text('#compliancePropertyDialogError')).toBe('Ejendommen findes allerede');
+    expect(dialogRef.close).not.toHaveBeenCalled();
+  });
+
+  it('Ny ejendom has no "Slet ejendom" and asks nothing about use', async () => {
+    await render(null);
+    expect(q('#compliancePropertyDeleteBtn')).toBeNull();
+    expect(service.usage).not.toHaveBeenCalled();
+  });
+
+  it('Slet ejendom is off, with the reason, while anything uses the property', async () => {
+    dialogUsage = [{key: 'workers', count: 2}, {key: 'areas', count: 1}];
+    await render(NEW_ROW);
+
+    expect(service.usage).toHaveBeenCalledWith(7);
+    expect(q<HTMLButtonElement>('#compliancePropertyDeleteBtn')!.disabled).toBe(true);
+    expect(text('#compliancePropertyDeleteBlocked'))
+      .toBe('Ejendommen er i brug og kan ikke slettes: Medarbejdere (2), Områder og steder (1).');
+  });
+
+  it('Slet ejendom stays off when the use could not be read', async () => {
+    dialogUsage = null;
+    await render(NEW_ROW);
+
+    expect(q<HTMLButtonElement>('#compliancePropertyDeleteBtn')!.disabled).toBe(true);
+    expect(text('#compliancePropertyDeleteBlocked')).toBe('Kunne ikke tjekke, om ejendommen er i brug');
+  });
+
+  it('Slet ejendom of an unused property confirms inline, Fortryd backs out, Slet deletes and closes', async () => {
+    await render(NEW_ROW);
+    expect(q('#compliancePropertyDeleteBlocked')).toBeNull();
+
+    q<HTMLButtonElement>('#compliancePropertyDeleteBtn')!.click();
+    await settle();
+    expect(text('#compliancePropertyDeleteConfirm')).toContain('Slet Hedevej 12, 6600 Vejen?');
+    q<HTMLButtonElement>('#compliancePropertyDeleteUndoBtn')!.click();
+    await settle();
+    expect(q('#compliancePropertyDeleteConfirm')).toBeNull();
+    expect(service.delete).not.toHaveBeenCalled();
+
+    q<HTMLButtonElement>('#compliancePropertyDeleteBtn')!.click();
+    await settle();
+    q<HTMLButtonElement>('#compliancePropertyDeleteConfirmBtn')!.click();
+    await settle();
+    expect(service.delete).toHaveBeenCalledWith(7);
+    expect(dialogRef.close).toHaveBeenCalledWith({deletedId: 7});
+  });
+
+  it('a delete the server refuses keeps the dialog open with its reason', async () => {
+    await render(NEW_ROW);
+    service.delete.mockReturnValueOnce(of({success: false, message: 'Ejendommen er i brug og kan ikke slettes.'}));
+    q<HTMLButtonElement>('#compliancePropertyDeleteBtn')!.click();
+    await settle();
+    q<HTMLButtonElement>('#compliancePropertyDeleteConfirmBtn')!.click();
+    await settle();
+
+    expect(text('#compliancePropertyDialogError')).toBe('Ejendommen er i brug og kan ikke slettes.');
+    expect(q('#compliancePropertyDeleteConfirm')).toBeNull();
     expect(dialogRef.close).not.toHaveBeenCalled();
   });
 });

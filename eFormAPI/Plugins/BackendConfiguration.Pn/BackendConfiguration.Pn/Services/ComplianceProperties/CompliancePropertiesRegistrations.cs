@@ -5,7 +5,7 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// "Compliance (ny)" › "Ejendomme" (R7): the overview, the Ny/Redigér dialog and its CVR lookup; and "Klar til drift"
+/// "Compliance (ny)" › "Ejendomme" (R7): the overview, the Ny/Redigér dialog, its CVR lookup and "Slet ejendom"; and "Klar til drift"
 /// (N5), which the overview and the card share.
 /// </summary>
 internal static class CompliancePropertiesRegistrations
@@ -13,6 +13,7 @@ internal static class CompliancePropertiesRegistrations
     internal static void Add(IServiceCollection services)
     {
         services.AddTransient<CompliancePropertiesService>();
+        services.AddTransient<CompliancePropertyDeleteService>();
         services.AddTransient<CompliancePropertyCard.PropertyReadinessService>();
         services.AddHttpClient<ICvrLookup, CvrLookup>(http =>
         {
