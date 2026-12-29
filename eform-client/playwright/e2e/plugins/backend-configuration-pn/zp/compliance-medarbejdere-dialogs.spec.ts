@@ -68,7 +68,7 @@ test.describe('Medarbejdere dialogs in Skallen\'s shape (Compliance (ny), MM-3 a
     const width = await page.locator('mat-dialog-container [mat-dialog-content]').evaluate(e => e.getBoundingClientRect().width);
     expect(width, 'the content is 720 px wide, not the whole screen').toBeLessThanOrEqual(720);
     await expect(page.locator('#complianceWorkerHireDate')).toHaveValue('01-03-2026', { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceWorkerPropertyCount')).toHaveText(/^1 af \d+ valgt$/, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkerPropertyCount')).toHaveText(/^\s*1 af \d+ valgt\s*$/, { timeout: UI_TIMEOUT });
 
     // Ophør medarbejder is on the left of Annuller and Gem.
     const x = async (id: string) => (await page.locator(id).boundingBox())!.x;
@@ -82,7 +82,7 @@ test.describe('Medarbejdere dialogs in Skallen\'s shape (Compliance (ny), MM-3 a
     await expect(page.locator('#complianceWorkerHireDate')).toHaveValue('15-03-2026', { timeout: UI_TIMEOUT });
 
     await page.locator('#complianceWorkerPropertyDeselectAll').click({ timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceWorkerPropertyCount')).toHaveText(/^0 af \d+ valgt$/, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkerPropertyCount')).toHaveText(/^\s*0 af \d+ valgt\s*$/, { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceWorkerSaveBtn'), 'no property: Gem is off').toBeDisabled({ timeout: UI_TIMEOUT });
 
     await page.locator('#complianceWorkerCancelBtn').click({ timeout: UI_TIMEOUT });
