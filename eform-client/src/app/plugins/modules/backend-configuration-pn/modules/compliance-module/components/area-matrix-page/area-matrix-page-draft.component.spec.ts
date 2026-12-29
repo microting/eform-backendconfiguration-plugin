@@ -80,7 +80,7 @@ describe('ComplianceAreaMatrixPageComponent, the draft (N3)', () => {
     (cell(11, 1).querySelector('input') as HTMLInputElement).click();
     detectChanges(fixture);
     expect(JSON.parse(window.sessionStorage.getItem(KEY)!)['11|1'].targetCount).toBe(1);
-    expect(text('#complianceDraftBarTotals')).toContain('+1 · −0 i kladden på 1 ejendomme');
+    expect(text('#complianceDraftBarTotals')).toContain('+1 · −0 på 1 ejendomme');
 
     fixture.destroy();
     render();

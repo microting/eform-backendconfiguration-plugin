@@ -56,7 +56,7 @@ describe('ComplianceAreaMatrixPageComponent', () => {
     expect(service.get).toHaveBeenCalledWith({search: '', page: 0, pageSize: 200});
     expect(text('#complianceAreaMatrixTitle')).toBe('Opsætning ejendomme');
     expect(el().querySelector('app-compliance-area-matrix')).not.toBeNull();
-    expect(text('#complianceAreaMatrixShown')).toBe('Viser 1–1 af 1');
+    expect(text('#complianceAreaMatrixShown')).toBe('1 af 1 ejendomme');
     expect(el().querySelector('#complianceAreaMatrixPaging')).toBeNull();
     expect(el().querySelector('#complianceAreaMatrixTypesLink')!.getAttribute('href'))
       .toBe('/plugins/backend-configuration-pn/compliance-module/areas?tab=types');

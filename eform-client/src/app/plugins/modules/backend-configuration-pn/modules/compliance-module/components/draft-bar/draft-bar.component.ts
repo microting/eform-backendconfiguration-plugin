@@ -2,13 +2,16 @@ import {ChangeDetectionStrategy, Component, EventEmitter, Input, Output} from '@
 import {TranslatePipe} from '@ngx-translate/core';
 
 /**
- * The bar of an Opsætning draft (N3, shared with R12): "+n · −m i kladden på k ‹ejendomme› · kladde, ikke overført
- * endnu", "Fortryd ændringer" and "Godkend og overfør"; with no change, that nothing is transferred before approval.
+ * The bar of an Opsætning draft (N3, shared with R12), sticky to the bottom of the page (EM-6, MM-5): "+n · −m på k
+ * ‹ejendomme› · kladde, ikke overført endnu", "Fortryd ændringer" and "Godkend og overfør"; with no change, that
+ * nothing is transferred before approval.
  */
 @Component({
   selector: 'app-compliance-draft-bar',
   imports: [TranslatePipe],
   templateUrl: './draft-bar.component.html',
+  // The host is the bar: sticky to the bottom of the page (.compliance-draft-bar, in the host app's SCSS).
+  host: {class: 'compliance-draft-bar', id: 'complianceDraftBar', role: 'status'},
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ComplianceDraftBarComponent {

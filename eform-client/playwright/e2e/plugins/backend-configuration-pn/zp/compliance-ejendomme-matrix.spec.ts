@@ -191,7 +191,7 @@ test.describe('Ejendomme › Opsætning (R5), read only', () => {
     await expect(cell(page, propertyB, stableTypeId), '0 shows empty').toHaveText('', { timeout: UI_TIMEOUT });
     await expect(cell(page, propertyB, roomTypeId)).toHaveText('', { timeout: UI_TIMEOUT });
     await expect(matrixRow(page, propertyB).locator('.area-matrix-untyped')).toHaveText('', { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceAreaMatrixShown')).toHaveText('Viser 1–2 af 2', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreaMatrixShown')).toHaveText('2 af 2 ejendomme', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'r5-area-matrix');
 
     const narrowed = await search(page, PROPERTY_B);

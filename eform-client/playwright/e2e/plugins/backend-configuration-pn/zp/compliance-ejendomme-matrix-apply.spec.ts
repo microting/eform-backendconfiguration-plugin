@@ -185,7 +185,7 @@ test.describe('Ejendomme › Opsætning (N3), draft and Godkend og overfør', ()
     // B's room: a cell of one is unticked with one click.
     await cell(page, propertyB, roomTypeId).locator('input.area-matrix-tick').click({ timeout: UI_TIMEOUT });
     await expect(cell(page, propertyB, roomTypeId)).toHaveAttribute('data-change', 'remove', { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceDraftBarTotals')).toContainText('+2 · −1 i kladden på 2 ejendomme',
+    await expect(page.locator('#complianceDraftBarTotals')).toContainText('+2 · −1 på 2 ejendomme',
       { timeout: UI_TIMEOUT });
 
     // A reload of the tab keeps the draft (sessionStorage).
@@ -244,5 +244,57 @@ test.describe('Ejendomme › Opsætning (N3), draft and Godkend og overfør', ()
       'named by the Betegnelse helper').toEqual([STABLE_TYPE, `${STABLE_TYPE} 2`]);
     expect((await cellAreas(request, token, propertyB, roomTypeId)).map(x => x.name), 'nothing closed on B')
       .toEqual([ROOM_TYPE, `${ROOM_TYPE} 2`]);
+  });
+
+  // EM-6: runs after the apply above (A has two stables, B two rooms); it drafts one cell and undoes it again.
+  test('EM-6: title summary, the bar stuck to the bottom, the copy icon on row hover and a frame that fits', async ({ page }) => {
+    test.setTimeout(BUDGET.UI_TEST);
+    await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await waitForSidebar(page);
+    await openMatrix(page);
+    await expect(page.locator('#complianceAreaMatrixShown')).toHaveText('2 af 2 ejendomme', { timeout: UI_TIMEOUT });
+    await expect(page.locator('label[for="complianceAreaMatrixSearch"]'), 'a placeholder, no label').toHaveCount(0);
+    await expect(page.locator('#complianceAreaMatrixDraftSummary'), 'no summary without a draft').toHaveCount(0);
+
+    await cell(page, propertyB, stableTypeId).locator('input.area-matrix-tick').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreaMatrixDraftSummary')).toContainText('+1 · −0 i kladden', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceDraftBarTotals'))
+      .toHaveText(/\+1 · −0 på 1 ejendomme · kladde, ikke overført endnu/, { timeout: UI_TIMEOUT });
+
+    // The copy icon: no border, hidden until its row is hovered.
+    const copy = page.locator(`#complianceAreaMatrixCopy-${propertyA}`);
+    await page.mouse.move(0, 0);
+    await expect(copy).toHaveCSS('opacity', '0', { timeout: UI_TIMEOUT });
+    await expect(copy).toHaveCSS('border-top-width', '0px');
+    await page.locator(`#complianceAreaMatrixRow-${propertyA}`).hover({ timeout: UI_TIMEOUT });
+    await expect(copy).toHaveCSS('opacity', '1', { timeout: UI_TIMEOUT });
+
+    // The frame is as wide as the matrix, not the card.
+    const frame = await page.locator('#complianceAreaMatrix').boundingBox();
+    const table = await page.locator('#complianceAreaMatrix table').boundingBox();
+    expect(frame && table && frame.width - table.width, 'the frame fits the matrix').toBeLessThanOrEqual(4);
+
+    // A short window: the page scrolls and the bar stays on the bottom edge.
+    await page.setViewportSize({ width: 1440, height: 420 });
+    const bar = page.locator('app-compliance-draft-bar');
+    await expect(bar).toHaveCSS('position', 'sticky', { timeout: UI_TIMEOUT });
+    const barBottom = async () => {
+      const box = await bar.boundingBox();
+      return box ? Math.round(box.y + box.height) : -1;
+    };
+    // The bar's normal place is below the window (the page is taller than 420 px), so only sticky keeps it in view.
+    await expect.poll(async () => {
+      const box = await page.locator('#complianceAreaMatrixPage').boundingBox();
+      return box ? Math.round(box.y + box.height) : -1;
+    }, { message: 'the page is taller than the window', timeout: UI_TIMEOUT }).toBeGreaterThan(440);
+    await expect.poll(barBottom, { message: 'the bar sits on the bottom of the window', timeout: UI_TIMEOUT })
+      .toBeLessThanOrEqual(420);
+    await expect.poll(barBottom, { timeout: UI_TIMEOUT }).toBeGreaterThan(300);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await captureNewPage(page, 'em6-area-matrix-draft');
+
+    await page.locator('#complianceDraftBarUndo').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceDraftBarEmpty')).toBeVisible({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreaMatrixDraftSummary')).toHaveCount(0);
   });
 });

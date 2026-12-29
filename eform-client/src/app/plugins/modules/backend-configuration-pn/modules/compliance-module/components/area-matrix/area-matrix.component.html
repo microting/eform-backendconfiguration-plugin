@@ -1,4 +1,4 @@
-<div class="table-scroll" id="complianceAreaMatrix">
+<div class="table-scroll compliance-setup-frame" id="complianceAreaMatrix">
   <table class="table" style="width: auto">
     <thead>
       <tr>
@@ -43,7 +43,7 @@
                 }
               </div>
               @if (editable) {
-                <button type="button" class="btn-icon area-matrix-copy" [id]="'complianceAreaMatrixCopy-' + row.propertyId"
+                <button type="button" class="icon-button compliance-setup-copy area-matrix-copy" [id]="'complianceAreaMatrixCopy-' + row.propertyId"
                         [attr.aria-label]="'Compliance area matrix: Use this setup on every shown property' | translate"
                         [matTooltip]="'Compliance area matrix: Use this setup on every shown property' | translate"
                         (click)="rowCopy.emit(row)">

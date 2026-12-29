@@ -33,7 +33,7 @@ describe('ComplianceDraftBarComponent', () => {
     fixture.componentRef.setInput('minus', 1);
     fixture.componentRef.setInput('scopeCount', 2);
     detectChanges(fixture);
-    expect(text('#complianceDraftBarTotals')).toBe('+3 · −1 i kladden på 2 ejendomme · kladde, ikke overført endnu');
+    expect(text('#complianceDraftBarTotals')).toBe('+3 · −1 på 2 ejendomme · kladde, ikke overført endnu');
     let undo = 0;
     let approve = 0;
     fixture.componentInstance.undo.subscribe(() => undo++);
