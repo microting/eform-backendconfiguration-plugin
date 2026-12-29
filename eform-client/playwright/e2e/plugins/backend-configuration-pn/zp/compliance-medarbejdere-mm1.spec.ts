@@ -1,11 +1,11 @@
-import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, loginAs } from '../archive-api-helpers';
-import { UI_TIMEOUT } from '../wait-helpers';
-import { setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
-import { captureNewPage } from './compliance-ejendomme.helpers';
+import { APIRequestContext, test, expect } from '@playwright/test';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, apiToken, callOk, loginAs } from '../archive-api-helpers';
+import { SLOW_API_TIMEOUT, UI_TIMEOUT } from '../wait-helpers';
+import { propertyIdByName } from '../zn/compliance-control-sets.helpers';
+import { PLUGIN, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
+import { captureNewPage, sdkLanguageIds } from './compliance-ejendomme.helpers';
 import {
   DEFAULT_ROLE_KEY,
-  createPropertyViaApi,
   createWorkerViaApi,
   openTab,
   openWorkersPage,
@@ -31,6 +31,28 @@ const FUNCTIONS = ['compliance', 'adhoc', 'archive', 'halebid', 'chemical', 'tim
 let oneSiteId = 0;
 let twoSiteId = 0;
 
+/**
+ * Like createPropertyViaApi, but with its own CHR: the create refuses a second live property with the same CVR and CHR,
+ * and the helper's pair is used by the Medarbejdere specs that run after this file.
+ */
+async function createProperty(request: APIRequestContext, token: string, name: string, chr: string): Promise<number> {
+  await callOk(request, 'POST', `/api/${PLUGIN}/properties`, token, `creating property ${name}`, {
+    data: {
+      address: 'Testvej 11, 7200 Grindsted',
+      chr,
+      cvr: '12345678',
+      isFarm: true,
+      languagesIds: await sdkLanguageIds(request, token),
+      mainMailAddress: 'medarbejdere-mm1@example.com',
+      name,
+      tailBiteEnabled: false,
+      workorderEnable: false,
+    },
+    timeout: SLOW_API_TIMEOUT,
+  });
+  return propertyIdByName(request, token, name);
+}
+
 test.describe('Medarbejdere ▸ Oversigt (MM-1)', () => {
   test.describe.configure({ timeout: LOGIN_AND_PAGE_TIMEOUT });
 
@@ -38,8 +60,8 @@ test.describe('Medarbejdere ▸ Oversigt (MM-1)', () => {
     test.setTimeout(SETUP_TIMEOUT);
     const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     await setComplianceModule(request, token, true);
-    const first = await createPropertyViaApi(request, token, ONE_PROPERTY);
-    const second = await createPropertyViaApi(request, token, OTHER_PROPERTY);
+    const first = await createProperty(request, token, ONE_PROPERTY, '54811');
+    const second = await createProperty(request, token, OTHER_PROPERTY, '54812');
     const roleId = (await workerRoles(request, token)).find(r => r.key === DEFAULT_ROLE_KEY)?.id ?? null;
     expect(roleId, 'the default role "Medarbejder" is seeded').not.toBeNull();
     const base = { email: '', languageCode: 'da', roleId, tagIds: [], hireDate: '2025-09-01' };
