@@ -90,8 +90,13 @@ describe('CompliancePropertiesPageComponent', () => {
     expect(service.list).toHaveBeenCalledWith({search: '', zip: null});
     expect(text('#compliancePropertiesTitle')).toBe('Ejendomme');
     expect(text('#compliancePropertiesShowing')).toBe('Viser 2 af 2 ejendomme');
+    // The header text without the sort arrow's ligature.
     const headers = Array.from(fixture.nativeElement.querySelectorAll('#compliancePropertiesTable th'))
-      .map((th: any) => th.textContent.trim()).filter(x => x);
+      .map((th: any) => {
+        const copy = th.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll('mat-icon').forEach(icon => icon.remove());
+        return copy.textContent!.trim();
+      }).filter(x => x);
     expect(headers).toEqual(['Ejendom', 'Postnr. og by', 'Områder', 'CHR-nr.', 'CVR-nr.', 'Ejer (organisation)']);
     expect(cells()).toEqual([
       ['Hedevej 12, 6600 Vejen', '6600 Vejen', '7 områder', '123456', '12345678', 'Hedegård ApS'],
@@ -186,5 +191,59 @@ describe('CompliancePropertiesPageComponent', () => {
     service.list.mockReturnValueOnce(of({success: false, message: ''}));
     await render();
     expect(text('#compliancePropertiesError')).toBe('Ejendommene kunne ikke indlæses.');
+  });
+  it('EM-1: the search, the postcodes and "Viser x af y" stand in one row without labels', async () => {
+    await render();
+    const filters = q('#compliancePropertiesFilters')!;
+    expect(filters.querySelectorAll('label').length).toBe(0);
+    expect(q('#compliancePropertiesSearch')!.getAttribute('aria-label')).toBe('Søg');
+    expect(q('#compliancePropertiesZip')!.getAttribute('aria-label')).toBe('Postnr.');
+    expect(q('#compliancePropertiesShowing')!.parentElement).toBe(filters);
+  });
+
+  it('EM-1: Ejendom is sorted A–Å as the server sends it, and its header turns the order around', async () => {
+    service.list.mockImplementation(() => of({success: true, message: '', model: model([OLD_ROW, NEW_ROW])}));
+    await render();
+    const ids = () => Array.from(fixture.nativeElement.querySelectorAll('#compliancePropertiesTable tbody tr'))
+      .map((tr: any) => Number(tr.dataset.propertyId));
+    const sortHeader = () => q('#compliancePropertiesSortName')!.closest('th')!;
+    expect(ids()).toEqual([3, 7]);
+    expect(sortHeader().getAttribute('aria-sort')).toBe('ascending');
+    expect(text('#compliancePropertiesSortName mat-icon')).toBe('arrow_upward');
+
+    q<HTMLButtonElement>('#compliancePropertiesSortName')!.click();
+    await settle();
+    expect(ids()).toEqual([7, 3]);
+    expect(sortHeader().getAttribute('aria-sort')).toBe('descending');
+    expect(text('#compliancePropertiesSortName mat-icon')).toBe('arrow_downward');
+
+    // A reload keeps the order the header asked for.
+    fixture.componentInstance.onZipChange(null);
+    await settle();
+    expect(ids()).toEqual([7, 3]);
+  });
+
+  it('EM-1: the name is bold text, not a link; the whole row opens the card, Enter on the name too', async () => {
+    await render();
+    const name = q('#compliancePropertyName-1')!;
+    expect(name.tagName).toBe('B');
+    expect(name.closest('a')).toBeNull();
+
+    (fixture.nativeElement.querySelector('tr[data-property-id="3"] .compliancePropertyChr') as HTMLElement).click();
+    name.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    expect(router.navigate.mock.calls).toEqual([
+      [[COMPLIANCE_MODULE_URL, 'properties', 3]],
+      [[COMPLIANCE_MODULE_URL, 'properties', 3]],
+    ]);
+  });
+
+  it('EM-1: Redigér and "+ Tilføj områder" do only their own thing, not the row\'s', async () => {
+    await render();
+    dialogResults.push(undefined);
+    q<HTMLButtonElement>('#compliancePropertyEdit-1')!.click();
+    q<HTMLAnchorElement>('#compliancePropertyAddAreas-1')!.click();
+    await settle();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(router.navigate.mock.calls).toEqual([[[PROPERTY_SETUP_URL]]]);
   });
 });

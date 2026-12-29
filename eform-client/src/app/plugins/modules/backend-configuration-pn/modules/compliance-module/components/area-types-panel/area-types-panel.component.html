@@ -18,49 +18,60 @@
   @for (section of sections; track section.kind) {
     <section class="d-flex flex-column gap-12" [id]="'complianceAreaTypes-' + section.kind">
       <div class="d-flex flex-wrap align-items-baseline gap-12">
-        <h3 style="margin: 0">{{ kindLabels[section.kind] | translate }}</h3>
+        <h3 style="margin: 0">{{ sectionLabels[section.kind].heading | translate }}</h3>
         <span class="helper-text" [id]="'complianceAreaTypesNewDefaults-' + section.kind">
           {{ 'Compliance module: Default for new: {{modules}}' | translate: {modules: newDefaultNames(section)} }}
         </span>
       </div>
+      <!-- One frame: the table and, on a strip under it, the add row. Every section has the same columns; a module or a
+           colour the kind cannot carry shows "–". The empty row spans the module columns plus Navn, Farve, Ejendomme
+           and the actions (+ 4). -->
       <div class="table-scroll">
         <table class="table">
           <thead>
             <tr>
-              <th rowspan="2">{{ 'Name' | translate }}</th>
-              <th class="area-type-defaults-header" [attr.colspan]="section.modules.length">
-                {{ 'Compliance module: Default modules' | translate }}
-              </th>
-              @if (section.hasColor) {
-                <th rowspan="2">{{ 'Compliance module: Colour' | translate }}</th>
+              <th>{{ 'Name' | translate }}</th>
+              @for (module of moduleColumns; track module) {
+                <th class="area-type-module-header">
+                  <span class="d-flex align-items-center gap-4">
+                    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{ moduleIcons[module] }}</mat-icon>
+                    {{ moduleNameKeys[module] | translate }}
+                  </span>
+                </th>
               }
-              <th rowspan="2">{{ 'Compliance module: Properties' | translate }}</th>
-              <th rowspan="2"></th>
-            </tr>
-            <tr>
-              @for (module of section.modules; track module) {
-                <th class="area-type-module-header">{{ moduleNameKeys[module] | translate }}</th>
-              }
+              <th>{{ 'Compliance module: Colour' | translate }}</th>
+              <th>{{ 'Compliance module: Properties' | translate }}</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             @for (type of section.types; track type.id) {
               <tr [attr.data-area-type-id]="type.id">
                 <td>
-                  <input type="text" [id]="'complianceAreaTypeName-' + type.id" maxlength="250" [value]="type.name"
-                         [attr.aria-label]="'Name' | translate" (keydown.enter)="rename(type, $any($event.target))"
-                         (blur)="rename(type, $any($event.target))">
+                  <div class="d-flex align-items-center gap-12">
+                    <span class="area-type-dot" aria-hidden="true" [style.background]="type.color || 'var(--md-outline)'"
+                          style="display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%"></span>
+                    <div class="field">
+                      <input type="text" [id]="'complianceAreaTypeName-' + type.id" maxlength="250" [value]="type.name"
+                             [attr.aria-label]="'Name' | translate" (keydown.enter)="rename(type, $any($event.target))"
+                             (blur)="rename(type, $any($event.target))">
+                    </div>
+                  </div>
                 </td>
-                @for (module of section.modules; track module) {
+                @for (module of moduleColumns; track module) {
                   <td>
-                    <input type="checkbox" [id]="'complianceAreaTypeModule-' + type.id + '-' + module"
-                           [attr.aria-label]="moduleNameKeys[module] | translate"
-                           [checked]="type.modules.includes(module)" [disabled]="busy"
-                           (change)="toggleModule(type, module, $any($event.target))">
+                    @if (section.modules.includes(module)) {
+                      <input type="checkbox" [id]="'complianceAreaTypeModule-' + type.id + '-' + module"
+                             [attr.aria-label]="moduleNameKeys[module] | translate"
+                             [checked]="type.modules.includes(module)" [disabled]="busy"
+                             (change)="toggleModule(type, module, $any($event.target))">
+                    } @else {
+                      <span class="helper-text">–</span>
+                    }
                   </td>
                 }
-                @if (section.hasColor) {
-                  <td>
+                <td>
+                  @if (section.hasColor) {
                     <div class="chip-row">
                       @for (color of palette; track color; let i = $index) {
                         <button type="button" class="chip" [id]="'complianceAreaTypeColor-' + type.id + '-' + i"
@@ -75,8 +86,10 @@
                               [attr.aria-label]="'Compliance module: No colour' | translate" [disabled]="busy"
                               (click)="setColor(type, null)">{{ 'Compliance module: No colour' | translate }}</button>
                     </div>
-                  </td>
-                }
+                  } @else {
+                    <span class="helper-text">–</span>
+                  }
+                </td>
                 <td class="area-type-count">{{ type.propertyCount }}</td>
                 <td class="actions-cell">
                   <div class="d-flex gap-12">
@@ -88,19 +101,29 @@
                   </div>
                 </td>
               </tr>
+            } @empty {
+              <tr>
+                <td class="helper-text" [id]="'complianceAreaTypesEmpty-' + section.kind"
+                    [attr.colspan]="moduleColumns.length + 4">
+                  {{ sectionLabels[section.kind].empty | translate }}
+                </td>
+              </tr>
             }
           </tbody>
         </table>
-      </div>
-      <div class="d-flex flex-wrap align-items-center gap-12">
-        <input type="text" [id]="'complianceAreaTypeNewName-' + section.kind" maxlength="250"
-               [placeholder]="'Compliance module: New name, e.g. Kalvehytte' | translate"
-               [attr.aria-label]="'Name' | translate" [(ngModel)]="newNames[section.kind]"
-               (keydown.enter)="add(section.kind)">
-        <button type="button" class="btn-primary" [id]="'complianceAreaTypeAdd-' + section.kind"
-                [disabled]="busy || !newNames[section.kind].trim()" (click)="add(section.kind)">
-          {{ 'Add' | translate }}
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-12" [id]="'complianceAreaTypeAddRow-' + section.kind"
+             style="padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--md-surface-variant)">
+          <div class="field">
+            <input type="text" [id]="'complianceAreaTypeNewName-' + section.kind" maxlength="250" style="width: 280px"
+                   [placeholder]="sectionLabels[section.kind].placeholder | translate"
+                   [attr.aria-label]="'Name' | translate" [(ngModel)]="newNames[section.kind]"
+                   (keydown.enter)="add(section.kind)">
+          </div>
+          <button type="button" class="btn-primary" [id]="'complianceAreaTypeAdd-' + section.kind"
+                  [disabled]="busy || !newNames[section.kind].trim()" (click)="add(section.kind)">
+            {{ 'Add' | translate }}
+          </button>
+        </div>
       </div>
     </section>
   }

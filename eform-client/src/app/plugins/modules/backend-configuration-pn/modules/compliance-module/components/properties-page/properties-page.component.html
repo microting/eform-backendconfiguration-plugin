@@ -10,23 +10,23 @@
   </div>
   <p class="body-text mb-0" id="compliancePropertiesLead" style="max-width: 900px" [innerHTML]="'Compliance properties: Properties lead' | translate"></p>
 
-  <div class="d-flex flex-wrap align-items-end gap-12" id="compliancePropertiesFilters">
+  <div class="d-flex flex-wrap align-items-center gap-12" id="compliancePropertiesFilters">
     <div class="field">
-      <label for="compliancePropertiesSearch">{{ 'Search' | translate }}</label>
       <input type="search" id="compliancePropertiesSearch" style="width: 250px"
              [placeholder]="'Compliance properties: Search address, CHR or CVR' | translate"
+             [attr.aria-label]="'Search' | translate"
              [ngModel]="search" (ngModelChange)="onSearchChange($event)">
     </div>
     <div class="field">
-      <label for="compliancePropertiesZip">{{ 'Compliance properties: Postcode' | translate }}</label>
-      <select id="compliancePropertiesZip" [ngModel]="zip" (ngModelChange)="onZipChange($event)">
+      <select id="compliancePropertiesZip" [attr.aria-label]="'Compliance properties: Postcode' | translate"
+              [ngModel]="zip" (ngModelChange)="onZipChange($event)">
         <option [ngValue]="null">{{ 'Compliance properties: All postcodes ({{count}})' | translate: {count: total} }}</option>
         @for (code of zipCodes; track code.zip) {
           <option [ngValue]="code.zip">{{ zipLabel(code) }}</option>
         }
       </select>
     </div>
-    <span class="helper-text ml-auto" id="compliancePropertiesShowing">
+    <span class="helper-text" id="compliancePropertiesShowing">
       {{ 'Compliance properties: Showing {{count}} of {{total}} properties' | translate: {count: rows.length, total: total} }}
     </span>
   </div>
@@ -40,7 +40,12 @@
   <table class="table" id="compliancePropertiesTable">
     <thead>
       <tr>
-        <th>{{ 'Compliance properties: Property' | translate }}</th>
+        <th [attr.aria-sort]="descending ? 'descending' : 'ascending'">
+          <button type="button" class="table-sort-btn" id="compliancePropertiesSortName" (click)="toggleSort()">
+            {{ 'Compliance properties: Property' | translate }}
+            <mat-icon class="sort-indicator" fontSet="material-symbols-outlined" aria-hidden="true">{{ descending ? 'arrow_downward' : 'arrow_upward' }}</mat-icon>
+          </button>
+        </th>
         <th>{{ 'Compliance properties: Postcode and town' | translate }}</th>
         <th>{{ 'Compliance properties: Areas' | translate }}</th>
         <th>{{ 'Compliance properties: CHR no.' | translate }}</th>
@@ -50,15 +55,15 @@
       </tr>
     </thead>
     <tbody>
-      @for (row of rows; track row.id; let i = $index) {
-        <tr [attr.data-property-id]="row.id">
+      @for (row of shownRows; track row.id; let i = $index) {
+        <!-- The whole row opens the card; the name is its keyboard stop. -->
+        <tr [attr.data-property-id]="row.id" style="cursor: pointer" (click)="openCard(row)">
           <td>
-            <a class="compliancePropertyName" [id]="'compliancePropertyName-' + i" href="" (click)="$event.preventDefault(); openCard(row)">
-              <b>{{ row.name }}</b>
-            </a>
+            <b class="compliancePropertyName" [id]="'compliancePropertyName-' + i" role="link" tabindex="0"
+               (keydown.enter)="openCard(row)">{{ row.name }}</b>
             @if (row.readyTotal) {
               @let ready = row.readyCount === row.readyTotal;
-              <span class="badge ml-1 compliancePropertyReady" [class.badge-success]="ready" [class.badge-warning]="!ready"
+              <span class="badge ml-1 compliancePropertyReady" [class.tag-green]="ready" [class.tag-amber]="!ready"
                     [id]="'compliancePropertyReady-' + i">
                 @if (ready) {
                   {{ 'Compliance readiness: Ready' | translate }}
@@ -77,7 +82,7 @@
           <td class="compliancePropertyAreas">
             @if (row.openTypedAreaCount) {
               <a href="" class="align-items-center gap-4" style="display: inline-flex" [id]="'compliancePropertyAreas-' + i"
-                 (click)="$event.preventDefault(); openCard(row)">
+                 (click)="$event.preventDefault(); $event.stopPropagation(); openCard(row)">
                 @for (colour of row.typeColours; track $index) {
                   <span class="compliancePropertyAreaDot" [style.background]="colour || 'var(--md-outline)'"
                         style="display: inline-block; width: 10px; height: 10px; border-radius: 50%"></span>
@@ -91,7 +96,7 @@
                 </span>
               </a>
             } @else {
-              <a href="" [id]="'compliancePropertyAddAreas-' + i" (click)="$event.preventDefault(); openSetup()">
+              <a href="" [id]="'compliancePropertyAddAreas-' + i" (click)="$event.preventDefault(); $event.stopPropagation(); openSetup()">
                 + {{ 'Compliance properties: Add areas' | translate }}
               </a>
             }
@@ -100,7 +105,7 @@
           <td class="compliancePropertyCvr">@if (row.cvr) { {{ row.cvr }} } @else { <span class="helper-text">–</span> }</td>
           <td class="compliancePropertyOwner">@if (row.ownerName) { {{ row.ownerName }} } @else { <span class="helper-text">–</span> }</td>
           <td class="actions-cell">
-            <button mat-icon-button type="button" [id]="'compliancePropertyEdit-' + i" (click)="edit(row)"
+            <button mat-icon-button type="button" [id]="'compliancePropertyEdit-' + i" (click)="$event.stopPropagation(); edit(row)"
                     [matTooltip]="'Compliance properties: Edit' | translate"
                     [attr.aria-label]="'Compliance properties: Edit {{name}}' | translate: {name: row.name}">
               <mat-icon fontSet="material-symbols-outlined">edit</mat-icon>
