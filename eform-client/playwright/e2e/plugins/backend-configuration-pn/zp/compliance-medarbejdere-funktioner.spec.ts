@@ -215,6 +215,8 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
       .toHaveText(/\+0 · −1 på 1 medarbejdere · kladde, ikke overført endnu/, { timeout: UI_TIMEOUT });
 
     const copy = page.locator(`#complianceWorkerFunctionsCopy-${siteA}`);
+    // The tick just clicked keeps focus in the row, and :focus-within also shows the icon.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.mouse.move(0, 0);
     await expect(copy).toHaveCSS('opacity', '0', { timeout: UI_TIMEOUT });
     await expect(copy).toHaveCSS('border-top-width', '0px');
