@@ -31,4 +31,11 @@ public interface IChemicalNameDirectory
 
     /// <summary>SDK Site.Name per SDK site id (the worker ids of ChemicalWorkerPermission).</summary>
     Task<IReadOnlyDictionary<int, string>> WorkerNamesAsync(IEnumerable<int> sdkSiteIds);
+
+    /// <summary>
+    /// The SDK site ids that are no longer listed (MED-delete B: resigned more than five years ago,
+    /// <see cref="Infrastructure.Helpers.ResignedWorkerRetention"/>). Lists drop them; names still resolve.
+    /// </summary>
+    Task<IReadOnlySet<int>> UnlistedWorkerIdsAsync(IEnumerable<int> sdkSiteIds) =>
+        Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
 }

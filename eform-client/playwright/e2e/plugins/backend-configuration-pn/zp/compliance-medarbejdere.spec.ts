@@ -257,8 +257,11 @@ test.describe('Medarbejdere (Compliance (ny)), switched on', () => {
     expect(row, 'Ophørte has the worker').toBeDefined();
     expect(row.resignReason, 'the reason is stored').toBe(REASON_OWN_REQUEST);
     const [y, m, d] = resignedAt.split('-');
-    await expect(workerRow(page, siteId).locator('.complianceWorkerResignedAt'))
-      .toHaveText(`${d}-${m}-${y} · ${TEXT.ownRequest}`, { timeout: UI_TIMEOUT });
+    // MM-2: a red "Ophørt <date>" chip, the reason beside it.
+    const resignedCell = workerRow(page, siteId).locator('.complianceWorkerResignedAt');
+    await expect(resignedCell.locator('.complianceWorkerResignedChip'))
+      .toHaveText(`Ophørt ${d}-${m}-${y}`, { timeout: UI_TIMEOUT });
+    await expect(resignedCell.locator('.complianceWorkerResignReason')).toHaveText(TEXT.ownRequest, { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceWorkersResignedNote')).toBeVisible({ timeout: UI_TIMEOUT });
   });
 

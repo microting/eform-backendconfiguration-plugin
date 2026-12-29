@@ -1915,6 +1915,7 @@ export const ukUA = {
   'Compliance workers: Resigned workers have no access to AppM6. Their hours and registrations stay.': 'Звільнені працівники не мають доступу до AppM6. Їхні години та реєстрації зберігаються.',
   'Compliance workers: Resigned {{count}}': 'Звільнені {{count}}',
   'Compliance workers: Resigned': 'Звільнено',
+  'Compliance workers: Resigned {{date}}': 'Звільнено {{date}}',
   'Compliance workers: Retirement': 'Пенсія',
   'Compliance workers: Role': 'Роль',
   'Compliance workers: Search name, mobile or employee number': 'Пошук за ім’ям, мобільним або табельним номером',

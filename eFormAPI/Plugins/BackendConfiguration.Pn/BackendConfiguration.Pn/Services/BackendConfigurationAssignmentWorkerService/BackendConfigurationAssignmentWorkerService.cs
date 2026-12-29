@@ -153,6 +153,9 @@ public class BackendConfigurationAssignmentWorkerService(
                     WorkerId = x.WorkerId,
                     TaskManagementEnabled = x.TaskManagementEnabled
                 }).Distinct().ToListAsync().ConfigureAwait(false);
+                // MED-delete B: a worker resigned more than five years ago is no longer listed.
+                listWorkerId = await ResignedWorkerRetention
+                    .ListedOnlyAsync(sdkDbContext, listWorkerId, x => x.WorkerId).ConfigureAwait(false);
 
                 foreach (var workerId in listWorkerId)
                 {
@@ -258,6 +261,9 @@ public class BackendConfigurationAssignmentWorkerService(
                     WorkerId = x.WorkerId,
                     TaskManagementEnabled = x.TaskManagementEnabled
                 }).Distinct().ToListAsync().ConfigureAwait(false);
+                // MED-delete B: a worker resigned more than five years ago is no longer listed.
+                listWorkerId = await ResignedWorkerRetention
+                    .ListedOnlyAsync(sdkDbContext, listWorkerId, x => x.WorkerId).ConfigureAwait(false);
 
                 foreach (var workerId in listWorkerId)
                 {
@@ -541,8 +547,13 @@ public class BackendConfigurationAssignmentWorkerService(
                         .ToList()
 
                 };
+            // MED-delete B: a worker resigned more than five years ago is no longer listed (ResignedWorkerRetention.IsListed, inlined for SQL).
+            var listedFrom = ResignedWorkerRetention.ListedFrom();
+            var noDateBefore = ResignedWorkerRetention.NoDateBefore;
             sitesQuery = sitesQuery
                 .Where(x => x.Resigned == requestModel.ShowResigned)
+                .Where(x => !x.Resigned || x.ResignedAtDate == null || x.ResignedAtDate < noDateBefore
+                            || x.ResignedAtDate >= listedFrom)
                 .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed);
 
             if (requestModel.TagIds != null && requestModel.TagIds.Count > 0)
