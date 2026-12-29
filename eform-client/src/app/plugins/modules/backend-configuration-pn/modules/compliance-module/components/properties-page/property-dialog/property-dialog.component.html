@@ -82,16 +82,24 @@
     </p>
 
     @if (isEdit) {
-      @if (usageError) {
-        <p class="helper-text text-danger" style="margin: 0" id="compliancePropertyDeleteBlocked">{{ usageError | translate }}</p>
-      } @else if (usage?.length) {
-        <p class="helper-text" style="margin: 0" id="compliancePropertyDeleteBlocked">
-          {{ 'Compliance properties: The property is in use and cannot be deleted:' | translate }}
-          @for (item of usage; track item.key; let last = $last) {
-            <span class="compliancePropertyUsage">{{ ('Compliance properties usage: ' + item.key) | translate }} ({{ item.count }})</span>{{ last ? '.' : ', ' }}
-          }
-        </p>
-      }
+      <!-- "Slet ejendom" leads its own row: the action row keeps the codebase's order, Annuller then Gem. -->
+      <div class="d-flex flex-wrap align-items-center gap-12" id="compliancePropertyDeleteRow">
+        <button type="button" class="btn-delete" id="compliancePropertyDeleteBtn"
+                [disabled]="!canDelete || confirmingDelete" (click)="askDelete()"
+                [attr.aria-describedby]="usage?.length || usageError ? 'compliancePropertyDeleteBlocked' : null">
+          {{ 'Delete property' | translate }}
+        </button>
+        @if (usageError) {
+          <span class="helper-text text-danger" id="compliancePropertyDeleteBlocked">{{ usageError | translate }}</span>
+        } @else if (usage?.length) {
+          <span class="helper-text" id="compliancePropertyDeleteBlocked">
+            {{ 'Compliance properties: The property is in use and cannot be deleted:' | translate }}
+            @for (item of usage; track item.key; let last = $last) {
+              <span class="compliancePropertyUsage">{{ ('Compliance properties usage: ' + item.key) | translate }} ({{ item.count }})</span>{{ last ? '.' : ', ' }}
+            }
+          </span>
+        }
+      </div>
       @if (confirmingDelete) {
         <div class="alert alert--error d-flex flex-wrap align-items-center gap-12" role="alert"
              id="compliancePropertyDeleteConfirm">
@@ -99,13 +107,13 @@
             <b>{{ 'Compliance properties: Delete {{name}}?' | translate: {name: row!.name} }}</b>
             {{ 'Compliance properties: The property disappears from the lists. This cannot be undone.' | translate }}
           </span>
+          <button type="button" class="btn-cancel ml-auto" id="compliancePropertyDeleteUndoBtn" [disabled]="busy"
+                  (click)="confirmingDelete = false">
+            {{ 'Compliance properties: Undo' | translate }}
+          </button>
           <button type="button" class="btn-delete" id="compliancePropertyDeleteConfirmBtn" [disabled]="busy"
                   (click)="confirmDelete()">
             {{ 'Delete' | translate }}
-          </button>
-          <button type="button" class="btn-cancel" id="compliancePropertyDeleteUndoBtn" [disabled]="busy"
-                  (click)="confirmingDelete = false">
-            {{ 'Compliance properties: Undo' | translate }}
           </button>
         </div>
       }
@@ -113,13 +121,6 @@
   </div>
 </div>
 <div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
-  @if (isEdit) {
-    <button type="button" class="btn-delete mr-auto" id="compliancePropertyDeleteBtn"
-            [disabled]="!canDelete || confirmingDelete" (click)="askDelete()"
-            [attr.aria-describedby]="usage?.length || usageError ? 'compliancePropertyDeleteBlocked' : null">
-      {{ 'Delete property' | translate }}
-    </button>
-  }
   <button type="button" class="btn-cancel" id="compliancePropertyCancelBtn" (click)="cancel()">
     {{ 'Cancel' | translate }}
   </button>

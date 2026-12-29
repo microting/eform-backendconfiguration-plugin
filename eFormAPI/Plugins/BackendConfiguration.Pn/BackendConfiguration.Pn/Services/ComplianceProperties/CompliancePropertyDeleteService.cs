@@ -81,11 +81,8 @@ public sealed class CompliancePropertyDeleteService(
                         .Select(x => x.Id))
                     .Concat(db.Compliances.Where(x => x.PropertyId == id && x.WorkflowState != Removed)
                         .Select(x => x.Id))
-                    // A logbook's entries outlive its placement; a report file is brought up to date until closed.
+                    // A logbook's entries outlive its placement.
                     .Concat(db.LogbookEntries.Where(x => x.PropertyId == id && x.WorkflowState != Removed)
-                        .Select(x => x.Id))
-                    .Concat(db.ControlReportFiles.Where(x => x.PropertyId == id && x.WorkflowState != Removed
-                                                             && x.ClosedAt == null)
                         .Select(x => x.Id))),
             (PropertyUsageKeys.Rollouts,
                 db.ControlRolloutProperties.Where(x => x.PropertyId == id && x.WorkflowState != Removed
