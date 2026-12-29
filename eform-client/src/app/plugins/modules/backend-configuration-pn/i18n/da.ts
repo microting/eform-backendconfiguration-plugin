@@ -2210,6 +2210,7 @@ export const da = {
   'Compliance workers: Resigned workers have no access to AppM6. Their hours and registrations stay.': 'Ophørte medarbejdere har ikke adgang til AppM6. Deres timer og registreringer bliver stående.',
   'Compliance workers: Resigned {{count}}': 'Ophørte {{count}}',
   'Compliance workers: Resigned': 'Ophørt',
+  'Compliance workers: Resigned {{date}}': 'Ophørt {{date}}',
   'Compliance workers: Retirement': 'Pension',
   'Compliance workers: Role': 'Rolle',
   'Compliance workers: Search name, mobile or employee number': 'Søg navn, mobil eller lønnr.',

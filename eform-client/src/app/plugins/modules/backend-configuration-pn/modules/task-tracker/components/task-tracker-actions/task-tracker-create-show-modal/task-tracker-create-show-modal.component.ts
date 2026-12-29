@@ -16,6 +16,7 @@ import { Subscription} from 'rxjs';
 import { AutoUnsubscribe } from 'ngx-auto-unsubscribe';
 import {MAT_DIALOG_DATA, MatDialog, MatDialogRef, MatDialogTitle, MatDialogContent, MatDialogActions} from '@angular/material/dialog';
 import {dialogConfigHelper} from 'src/app/common/helpers';
+import {withCaseAssignee} from '../../../../../helpers';
 import {AddPictureDialogComponent} from 'src/app/common/modules/eform-cases/components';
 import {Overlay} from '@angular/cdk/overlay';
 import {Gallery, GalleryItem, ImageItem} from 'ng-gallery';
@@ -207,6 +208,7 @@ export class TaskTrackerCreateShowModalComponent
         const sites = result.model;
         this.getPropertiesAssignmentsSub$ = this.propertyService.getPropertiesAssignments().subscribe(data => {
           if (data && data.success && data.model) {
+            const listedSiteIds = data.model.map(x => x.siteId);
             data.model.forEach(x => x.assignments = x.assignments.filter(y => y.isChecked && y.propertyId === propertyId));
             data.model = data.model.filter((x) => x.assignments.length > 0 && x.taskManagementEnabled);
             this.assignedSitesToProperty = data.model.map(x => {
@@ -214,6 +216,8 @@ export class TaskTrackerCreateShowModalComponent
               return {id: x.siteId, name: site ? site.name : '', description: '',};
             });
             this.assignedSitesToProperty = this.assignedSitesToProperty.filter((x) => x !== null);
+            this.assignedSitesToProperty = withCaseAssignee(this.assignedSitesToProperty, sites,
+              this.currentWorkOrderCase?.assignedSiteId, listedSiteIds);
             if (this.currentWorkOrderCase) {
               this.workOrderCaseForm.patchValue(
                 {

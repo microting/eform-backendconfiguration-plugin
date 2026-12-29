@@ -2228,6 +2228,7 @@ export const deDE = {
   'Compliance workers: Resigned workers have no access to AppM6. Their hours and registrations stay.': 'Ausgeschiedene Mitarbeiter haben keinen Zugang zu AppM6. Ihre Stunden und Registrierungen bleiben erhalten.',
   'Compliance workers: Resigned {{count}}': 'Ausgeschieden {{count}}',
   'Compliance workers: Resigned': 'Ausgeschieden',
+  'Compliance workers: Resigned {{date}}': 'Ausgeschieden {{date}}',
   'Compliance workers: Retirement': 'Rente',
   'Compliance workers: Role': 'Rolle',
   'Compliance workers: Search name, mobile or employee number': 'Name, Handy oder Personalnummer suchen',

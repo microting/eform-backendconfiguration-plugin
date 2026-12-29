@@ -175,6 +175,8 @@
           <th>{{ 'Compliance workers: Properties' | translate }}</th>
           <th>{{ 'Compliance workers: Functions' | translate }}</th>
           <th>{{ 'Compliance workers: Language' | translate }}</th>
+        } @else {
+          <th>{{ 'Compliance workers: Properties' | translate }}</th>
         }
         <th>{{ 'Compliance workers: Hired' | translate }}</th>
         @if (tab === 'active') {
@@ -249,13 +251,30 @@
                 {{ shortCode(row.languageCode).toUpperCase() }}
               </span>
             </td>
+          } @else {
+            <td class="complianceWorkerProperties">
+              @if (row.properties.length) {
+                {{ propertyNames(row.properties) }}
+              } @else {
+                <span class="helper-text">—</span>
+              }
+            </td>
           }
           <td class="complianceWorkerHired" style="white-space: nowrap">{{ hireMonth(row.hireDate) }}</td>
           @if (tab === 'active') {
             <td class="complianceWorkerPeriod" style="white-space: nowrap">{{ period(row.referencePeriodMonths) }}</td>
           } @else {
             <td class="complianceWorkerResignedAt" style="white-space: nowrap">
-              {{ day(row.resignedAt) }}@if (reasonLabel(row.resignReason); as reason) { · {{ reason | translate }}}
+              <span class="tag-red complianceWorkerResignedChip">
+                @if (row.resignedAt) {
+                  {{ 'Compliance workers: Resigned {{date}}' | translate: {date: day(row.resignedAt)} }}
+                } @else {
+                  {{ 'Compliance workers: Resigned' | translate }}
+                }
+              </span>
+              @if (reasonLabel(row.resignReason); as reason) {
+                <span class="helper-text complianceWorkerResignReason ml-2">{{ reason | translate }}</span>
+              }
               @if (row.resignReasonText) {
                 <div class="helper-text">{{ row.resignReasonText }}</div>
               }
@@ -290,7 +309,7 @@
       } @empty {
         @if (loaded) {
           <tr>
-            <td [attr.colspan]="tab === 'active' ? 10 : 6" class="helper-text" id="complianceWorkersEmpty">
+            <td [attr.colspan]="tab === 'active' ? 10 : 7" class="helper-text" id="complianceWorkersEmpty">
               {{ 'Compliance workers: No workers match' | translate }}
             </td>
           </tr>

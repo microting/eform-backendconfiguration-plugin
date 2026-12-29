@@ -150,6 +150,22 @@ describe('ComplianceWorkersPageComponent', () => {
       .toEqual(['Rolle: alle', 'Leder', 'Medarbejder']);
   });
 
+  it('MM-2: Ophørt is a red chip with the date; the reason beside it, "Andet" with its text, no date only "Ophørt"', async () => {
+    const other: WorkerListRow = {...RESIGNED, siteId: 45, firstName: 'Ane', lastName: 'Dal', properties: [],
+      resignedAt: null, resignReason: 5, resignReasonText: 'Flyttet'};
+    service.list.mockImplementation((request: {tab: string}) => of({success: true, message: '', model: {
+      ...listModel(request.tab), rows: request.tab === 'resigned' ? [structuredClone(RESIGNED), other] : [],
+    }}));
+    await render();
+    await click('#complianceWorkersTab-resigned');
+
+    const chips = Array.from(fixture.nativeElement.querySelectorAll('.complianceWorkerResignedChip')) as HTMLElement[];
+    expect(chips.map(c => c.className.split(' ').filter(x => x.startsWith('tag-')))).toEqual([['tag-red'], ['tag-red']]);
+    expect(chips.map(c => c.textContent!.trim())).toEqual(['Ophørt 30-11-2026', 'Ophørt']);
+    expect(cells()[1].slice(3)).toEqual(['—', '03-2026', 'Ophørt Andet Flyttet']);
+    expect(q('#complianceWorkerSelect-0')).toBeNull();
+  });
+
   it('Ophørte shows Ophørt with the reason and the note, and only Genansæt', async () => {
     await render();
     await click('#complianceWorkersTab-resigned');
@@ -158,9 +174,9 @@ describe('ComplianceWorkersPageComponent', () => {
     expect(text('#complianceWorkersResignedNote')).toBe(
       'Ophørte medarbejdere har ikke adgang til AppM6. Deres timer og registreringer bliver stående.');
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceWorkersTable thead th')).slice(0, -1)
-      .map((th: any) => th.textContent.trim())).toEqual(['Navn', 'Rolle', 'Grupper', 'Ansat', 'Ophørt']);
-    expect(cells()).toEqual([['LBJ Lars Bjerg LBJ · 1021', 'Medarbejder', '—', '03-2026',
-      '30-11-2026 · Sæsonansættelse slut']]);
+      .map((th: any) => th.textContent.trim())).toEqual(['Navn', 'Rolle', 'Grupper', 'Ejendomme', 'Ansat', 'Ophørt']);
+    expect(cells()).toEqual([['LBJ Lars Bjerg LBJ · 1021', 'Medarbejder', '—', 'Bakkegård, Hedegård, Skovly',
+      '03-2026', 'Ophørt 30-11-2026 Sæsonansættelse slut']]);
     expect(text('#complianceWorkersShowing')).toBe('Viser 1 af 1');
 
     await click('#actionMenu0');

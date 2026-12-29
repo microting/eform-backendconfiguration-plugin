@@ -2312,6 +2312,7 @@ export const enUS= {
   'Compliance workers: Resigned workers have no access to AppM6. Their hours and registrations stay.': 'Resigned workers have no access to AppM6. Their hours and registrations stay.',
   'Compliance workers: Resigned {{count}}': 'Resigned {{count}}',
   'Compliance workers: Resigned': 'Resigned',
+  'Compliance workers: Resigned {{date}}': 'Resigned {{date}}',
   'Compliance workers: Retirement': 'Retirement',
   'Compliance workers: Role': 'Role',
   'Compliance workers: Search name, mobile or employee number': 'Search name, mobile or employee number',
