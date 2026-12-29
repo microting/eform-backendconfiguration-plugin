@@ -331,8 +331,10 @@ export const routes: Routes = [
       },
       {
         // The property card (R6): a sibling of compliance-module/workers for the same reason. `?tab=` opens a tab.
+        // Its address is under no menu item, so `menuLink` has the host menu mark Ejendomme › Oversigt.
         path: 'compliance-module/properties/:id',
         canActivate: [AuthGuard, IsAdminGuard, complianceModuleGuard],
+        data: {menuLink: '/plugins/backend-configuration-pn/compliance-module/properties/overview'},
         loadComponent: () =>
           import('./modules/compliance-module/components/property-card-page/property-card-page.component').then(
             (m) => m.CompliancePropertyCardPageComponent

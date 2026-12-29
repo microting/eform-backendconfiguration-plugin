@@ -172,12 +172,10 @@
           <th>{{ 'Compliance workers: Mobile number' | translate }}</th>
         }
         <th>{{ 'Compliance workers: Groups' | translate }}</th>
+        <th>{{ 'Compliance workers: Properties' | translate }}</th>
         @if (tab === 'active') {
-          <th>{{ 'Compliance workers: Properties' | translate }}</th>
           <th>{{ 'Compliance workers: Functions' | translate }}</th>
           <th>{{ 'Compliance workers: Language' | translate }}</th>
-        } @else {
-          <th>{{ 'Compliance workers: Properties' | translate }}</th>
         }
         <th>{{ 'Compliance workers: Hired' | translate }}</th>
         @if (tab === 'active') {
@@ -231,32 +229,32 @@
               <span class="helper-text">—</span>
             }
           </td>
+          <td class="complianceWorkerProperties">
+            @let propertyCell = propertiesCell(row.properties);
+            @if (propertyCell.kind === 'none') {
+              <span class="helper-text">—</span>
+            } @else if (propertyCell.kind === 'one') {
+              {{ propertyCell.name }}
+            } @else {
+              <a href="" class="complianceWorkerPropertiesLink" [id]="'complianceWorkerProperties-' + i"
+                 [matMenuTriggerFor]="propertiesMenu" [matTooltip]="propertyNames(row.properties)"
+                 (click)="$event.preventDefault()">
+                @if (propertyCell.kind === 'count') {
+                  {{ 'Compliance module: {{n}} properties' | translate: {n: propertyCell.count} }}
+                } @else {
+                  @for (town of propertyCell.towns; track town.town; let last = $last) {
+                    {{ town.town ?? ('Compliance workers: No town' | translate) }} {{ town.count }}@if (!last) { · }
+                  }
+                }
+              </a>
+              <mat-menu #propertiesMenu="matMenu">
+                @for (property of row.properties; track property.id) {
+                  <div mat-menu-item class="complianceWorkerPropertiesItem">{{ property.name }}</div>
+                }
+              </mat-menu>
+            }
+          </td>
           @if (tab === 'active') {
-            <td class="complianceWorkerProperties">
-              @let propertyCell = propertiesCell(row.properties);
-              @if (propertyCell.kind === 'none') {
-                <span class="helper-text">—</span>
-              } @else if (propertyCell.kind === 'one') {
-                {{ propertyCell.name }}
-              } @else {
-                <a href="" class="complianceWorkerPropertiesLink" [id]="'complianceWorkerProperties-' + i"
-                   [matMenuTriggerFor]="propertiesMenu" [matTooltip]="propertyNames(row.properties)"
-                   (click)="$event.preventDefault()">
-                  @if (propertyCell.kind === 'count') {
-                    {{ 'Compliance module: {{n}} properties' | translate: {n: propertyCell.count} }}
-                  } @else {
-                    @for (town of propertyCell.towns; track town.town; let last = $last) {
-                      {{ town.town ?? ('Compliance workers: No town' | translate) }} {{ town.count }}@if (!last) { · }
-                    }
-                  }
-                </a>
-                <mat-menu #propertiesMenu="matMenu">
-                  @for (property of row.properties; track property.id) {
-                    <div mat-menu-item class="complianceWorkerPropertiesItem">{{ property.name }}</div>
-                  }
-                </mat-menu>
-              }
-            </td>
             <td class="complianceWorkerFunctions" style="white-space: nowrap">
               @if (row.functions) {
                 @for (fn of functionIcons; track fn.id) {
@@ -275,14 +273,6 @@
               <span class="badge badge-neutral complianceWorkerLanguageCode">
                 {{ shortCode(row.languageCode).toUpperCase() }}
               </span>
-            </td>
-          } @else {
-            <td class="complianceWorkerProperties">
-              @if (row.properties.length) {
-                {{ propertyNames(row.properties) }}
-              } @else {
-                <span class="helper-text">—</span>
-              }
             </td>
           }
           <td class="complianceWorkerHired" style="white-space: nowrap">{{ hireMonth(row.hireDate) }}</td>

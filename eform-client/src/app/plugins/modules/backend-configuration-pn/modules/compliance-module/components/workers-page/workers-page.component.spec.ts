@@ -175,7 +175,7 @@ describe('ComplianceWorkersPageComponent', () => {
       'Ophørte medarbejdere har ikke adgang til AppM6. Deres timer og registreringer bliver stående.');
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceWorkersTable thead th')).slice(0, -1)
       .map((th: any) => th.textContent.trim())).toEqual(['Navn', 'Rolle', 'Grupper', 'Ejendomme', 'Ansat', 'Ophørt']);
-    expect(cells()).toEqual([['LBJ Lars Bjerg LBJ · 1021', 'Medarbejder', '—', 'Bakkegård, Hedegård, Skovly',
+    expect(cells()).toEqual([['LBJ Lars Bjerg LBJ · 1021', 'Medarbejder', '—', 'Grindsted 2 · Vejen 1',
       '03-2026', 'Ophørt 30-11-2026 Sæsonansættelse slut']]);
     expect(text('#complianceWorkersShowing')).toBe('Viser 1 af 1');
 
