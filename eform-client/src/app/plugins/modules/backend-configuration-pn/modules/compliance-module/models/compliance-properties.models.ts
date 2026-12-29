@@ -40,6 +40,7 @@ export interface PropertySaveModel {
   street: string;
   zipCode: string;
   city: string;
+  /** Empty: the address line becomes the name (EJD-name C). */
   name: string;
   chr: string | null;
   cvr: string | null;
@@ -50,6 +51,19 @@ export interface PropertySaveModel {
 
 export interface PropertySaveResultModel {
   id: number;
+}
+
+/** "Slet ejendom" (EM-2): what uses the property, in the dialog's order; empty means it can be deleted. */
+export interface PropertyUsageModel {
+  items: PropertyUsageItem[];
+}
+
+export type PropertyUsageKey =
+  'workers' | 'controls' | 'rollouts' | 'areas' | 'adhocTasks' | 'tasks' | 'files' | 'tailBite';
+
+export interface PropertyUsageItem {
+  key: PropertyUsageKey;
+  count: number;
 }
 
 export interface CvrLookupResultModel {

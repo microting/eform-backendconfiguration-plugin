@@ -28,7 +28,8 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 /// <summary>
 /// "Compliance (ny)" › "Ejendomme" (R7). Create and Update go through the same helpers as the old page (folders,
 /// entity groups, PlanningTag, eForm names), with <see cref="PropertySaveOptions"/> for what the new page adds: the
-/// structured address, Ejer and Source, written on the row in the same save, and the PlanningTag name. The rules are
+/// structured address, Ejer and Source, written on the row in the same save, and the PlanningTag name. An empty Navn saves the address line as the name
+/// (EJD-name C), so every reader shows the address; a stored name is never rewritten otherwise. The rules are
 /// <see cref="PropertyValidator"/>'s.
 /// </summary>
 public sealed partial class CompliancePropertiesService(
@@ -109,7 +110,7 @@ public sealed partial class CompliancePropertiesService(
         var core = await coreHelper.GetCore().ConfigureAwait(false);
         var result = await BackendConfigurationPropertiesServiceHelper.Create(new PropertyCreateModel
             {
-                Name = input.Name!,
+                Name = input.EffectiveName,
                 Address = input.Address,
                 Chr = input.Chr!,
                 Cvr = input.Cvr!,
@@ -119,7 +120,7 @@ public sealed partial class CompliancePropertiesService(
             }, core, userService.UserId, db, itemsPlanningDb, settings.Value.MaxChrNumbers,
             settings.Value.MaxCvrNumbers, new PropertySaveOptions
             {
-                PlanningTagName = PlanningTagName(input.Name!, input.Address),
+                PlanningTagName = PlanningTagName(input.EffectiveName, input.Address),
                 Configure = property =>
                 {
                     input.WriteTo(property);
@@ -148,7 +149,7 @@ public sealed partial class CompliancePropertiesService(
         var result = await BackendConfigurationPropertiesServiceHelper.Update(new PropertiesUpdateModel
             {
                 Id = id,
-                Name = input.Name!,
+                Name = input.EffectiveName,
                 Address = input.Address,
                 Chr = input.Chr!,
                 Cvr = input.Cvr!,
@@ -160,7 +161,7 @@ public sealed partial class CompliancePropertiesService(
                 TailBiteEnabled = null
             }, core, userService, db, itemsPlanningDb, localization, new PropertySaveOptions
             {
-                PlanningTagName = PlanningTagName(input.Name!, input.Address),
+                PlanningTagName = PlanningTagName(input.EffectiveName, input.Address),
                 Configure = input.WriteTo
             }).ConfigureAwait(false);
 
@@ -209,7 +210,7 @@ public sealed partial class CompliancePropertiesService(
             throw ComplianceRequestException.BadRequest(errors);
         }
 
-        var refusal = await PropertyValidator.ValidateAsync(db, input.Name, input.Chr, input.Cvr, current,
+        var refusal = await PropertyValidator.ValidateAsync(db, input.EffectiveName, input.Chr, input.Cvr, current,
             settings.Value.MaxChrNumbers, settings.Value.MaxCvrNumbers, ct).ConfigureAwait(false);
         if (refusal != null)
         {
@@ -264,6 +265,9 @@ public sealed partial class CompliancePropertiesService(
             PropertyValidator.Normalise(model.OwnerName));
 
         public string Address => AddressLine(Street!, ZipCode!, City!);
+
+        /// <summary>EJD-name C: an empty Navn makes the address the property's name.</summary>
+        public string EffectiveName => Name ?? Address;
 
         public void WriteTo(Property property)
         {

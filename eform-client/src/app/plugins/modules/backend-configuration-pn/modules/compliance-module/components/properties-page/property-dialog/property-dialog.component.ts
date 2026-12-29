@@ -8,6 +8,7 @@ import {AppSettingsStateService} from 'src/app/modules/application-settings/comp
 import {
   PropertyOverviewRow,
   PropertySaveModel,
+  PropertyUsageItem,
   isLookupCvr,
 } from '../../../models/compliance-properties.models';
 import {complianceErrorText, requireSuccess} from '../../../services/compliance-errors';
@@ -18,27 +19,29 @@ export interface PropertyDialogData {
   row?: PropertyOverviewRow | null;
 }
 
-/** The dialog closes with the saved property's id, or nothing when cancelled. */
-export interface PropertyDialogResult {
-  savedId: number;
-}
+/** The dialog closes with the saved or the deleted property's id, or nothing when cancelled. */
+export type PropertyDialogResult = {savedId: number} | {deletedId: number};
 
 /** The field errors the dialog shows after "Opret ejendom" / "Gem" (Skallen's texts). */
 export interface PropertyFieldErrors {
   street?: boolean;
   zipCode?: boolean;
   city?: boolean;
-  name?: boolean;
 }
 
 /** Shown when the languages for a new property could not be read: "Opret ejendom" stays off. */
 export const PROPERTY_LANGUAGES_ERROR = 'Could not load languages';
 
+/** Shown under "Slet ejendom" when the usage could not be read: the button stays off. */
+export const PROPERTY_USAGE_ERROR = 'Compliance properties: Could not check whether the property is in use';
+
 /**
  * "Ny ejendom" and "Redigér ejendom" (spec R7, Dialog): Vej og nr., Postnr. (By suggested from the postcode table),
- * By, CVR, CHR, Ejer and Navn. Navn starts as the address line and follows it while it still equals the line of
- * the previous values; once edited it stays. When an 8-digit CVR is typed and Ejer is empty, the CVR lookup may fill
- * Ejer; it never overwrites a typed value and never blocks saving. No "Slet ejendom" (X7).
+ * By, CVR, CHR, Ejer and Navn. Navn is optional (EM-2, EJD-name C): empty, the server saves the address line as the
+ * name, so a name that equals the structured address line opens empty and follows the address. When an 8-digit CVR
+ * is typed and Ejer is empty, the CVR lookup may fill Ejer; it never overwrites a typed value and never blocks saving.
+ * Redigér has "Slet ejendom" (EJD-delete A): off, with the reason, while anything uses the property; an inline
+ * confirm; the server refuses a used property too.
  */
 @Component({
   selector: 'app-compliance-property-dialog',
@@ -59,12 +62,8 @@ export class CompliancePropertyDialogComponent implements OnDestroy {
   cvr = this.row?.cvr ?? '';
   chr = this.row?.chr ?? '';
   ownerName = this.row?.ownerName ?? '';
-  name = this.row?.name ?? '';
-
-  /** Navn follows the address while it equals the line of the values before the last change. */
-  private nameFollows = this.row
-    ? !!this.row.street && !!this.row.zipCode && this.row.name === this.line
-    : true;
+  /** Empty when the stored name is the structured address line (as an empty Navn saves it). */
+  name = this.row?.street && this.row.zipCode && this.row.name === this.line ? '' : (this.row?.name ?? '');
   /** The By the postcode table suggested last: replaced on a new postcode, a typed By is kept. */
   private suggestedCity: string | null = null;
   private postcodes: Readonly<Record<string, string>> | null = null;
@@ -76,6 +75,12 @@ export class CompliancePropertyDialogComponent implements OnDestroy {
   error: string | null = null;
   saving = false;
   lookingUp = false;
+
+  /** What uses the property; null while it is read or when it could not be (then the reason is in usageError). */
+  usage: PropertyUsageItem[] | null = null;
+  usageError: string | null = null;
+  confirmingDelete = false;
+  deleting = false;
 
   private lookups = new Subject<string>();
   private subscriptions = new Subscription();
@@ -98,7 +103,12 @@ export class CompliancePropertyDialogComponent implements OnDestroy {
         this.ownerName = owner;
       }
     }));
-    if (!this.isEdit) {
+    if (this.row) {
+      this.subscriptions.add(this.service.usage(this.row.id).pipe(requireSuccess()).subscribe({
+        next: result => (this.usage = result.model?.items ?? []),
+        error: () => (this.usageError = PROPERTY_USAGE_ERROR),
+      }));
+    } else {
       this.subscriptions.add(this.appSettings.getLanguages().pipe(requireSuccess()).subscribe({
         next: result => {
           const byCode = new Map((result.model?.languages ?? []).map(l => [l.languageCode, l.id] as const));
@@ -115,38 +125,35 @@ export class CompliancePropertyDialogComponent implements OnDestroy {
     this.subscriptions.unsubscribe();
   }
 
-  /** The address as typed so far: what Navn follows. */
+  /**
+   * The address as typed so far, "‹vej og nr.›, ‹postnr.› ‹by›" as the server writes Address: the name an empty Navn
+   * saves (shown as its placeholder).
+   */
   get line(): string {
     const town = [this.zipCode.trim(), this.city.trim()].filter(x => !!x).join(' ');
     return [this.street.trim(), town].filter(x => !!x).join(', ');
   }
 
-  get canSave(): boolean {
-    return !this.saving && (this.isEdit || this.languageIds !== null);
+  get busy(): boolean {
+    return this.saving || this.deleting;
   }
 
-  onStreetChange(value: string): void {
-    this.changeAddress(() => (this.street = value));
+  get canSave(): boolean {
+    return !this.busy && (this.isEdit || this.languageIds !== null);
+  }
+
+  /** "Slet ejendom" is on only once the usage was read and nothing uses the property. */
+  get canDelete(): boolean {
+    return !this.busy && this.usage !== null && this.usage.length === 0;
   }
 
   onZipCodeChange(value: string): void {
-    this.changeAddress(() => {
-      this.zipCode = value;
-      const suggestion = this.postcodes?.[value.trim()] ?? null;
-      if (suggestion && (!this.city.trim() || this.city === this.suggestedCity)) {
-        this.city = suggestion;
-      }
-      this.suggestedCity = suggestion ?? this.suggestedCity;
-    });
-  }
-
-  onCityChange(value: string): void {
-    this.changeAddress(() => (this.city = value));
-  }
-
-  onNameChange(value: string): void {
-    this.name = value;
-    this.nameFollows = value === this.line;
+    this.zipCode = value;
+    const suggestion = this.postcodes?.[value.trim()] ?? null;
+    if (suggestion && (!this.city.trim() || this.city === this.suggestedCity)) {
+      this.city = suggestion;
+    }
+    this.suggestedCity = suggestion ?? this.suggestedCity;
   }
 
   onCvrChange(value: string): void {
@@ -164,7 +171,6 @@ export class CompliancePropertyDialogComponent implements OnDestroy {
       street: !this.street.trim(),
       zipCode: !/^[0-9]{4}$/.test(this.zipCode.trim()),
       city: !this.city.trim(),
-      name: !this.name.trim(),
     };
     if (Object.values(this.errors).some(x => x)) {
       return;
@@ -191,15 +197,29 @@ export class CompliancePropertyDialogComponent implements OnDestroy {
     });
   }
 
-  cancel(): void {
-    this.dialogRef.close();
+  askDelete(): void {
+    if (this.canDelete) {
+      this.confirmingDelete = true;
+    }
   }
 
-  /** One address field changed: Navn follows while it still equals the line. */
-  private changeAddress(apply: () => void): void {
-    apply();
-    if (this.nameFollows) {
-      this.name = this.line;
+  confirmDelete(): void {
+    const row = this.row;
+    if (!row || !this.canDelete) {
+      return;
     }
+    this.deleting = true;
+    this.error = null;
+    this.service.delete(row.id).pipe(requireSuccess(), finalize(() => (this.deleting = false))).subscribe({
+      next: () => this.dialogRef.close({deletedId: row.id}),
+      error: e => {
+        this.confirmingDelete = false;
+        this.error = complianceErrorText(e);
+      },
+    });
+  }
+
+  cancel(): void {
+    this.dialogRef.close();
   }
 }

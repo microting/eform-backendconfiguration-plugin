@@ -241,7 +241,11 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
     await fillInDialog(page, page.locator('#compliancePropertyStreet'), CREATED.street);
     await fillInDialog(page, page.locator('#compliancePropertyZipCode'), CREATED.zipCode);
     await expect(page.locator('#compliancePropertyCity')).toHaveValue('Grindsted', { timeout: UI_TIMEOUT });
-    await expect(page.locator('#compliancePropertyName')).toHaveValue(line(CREATED), { timeout: UI_TIMEOUT });
+    // EM-2 (EJD-name C): Navn stays empty and shows the address it stands for.
+    await expect(page.locator('#compliancePropertyName')).toHaveValue('', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyName')).toHaveAttribute('placeholder', line(CREATED), {
+      timeout: UI_TIMEOUT,
+    });
     await fillInDialog(page, page.locator('#compliancePropertyCvr'), CREATED.cvr);
     await expect(page.locator('#compliancePropertyOwner')).toHaveValue(OWNER, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'r7-04-ny-ejendom-filled');
@@ -289,7 +293,11 @@ test.describe.serial('Compliance (ny) › Ejendomme (R7)', () => {
       .toHaveText('Medarbejdere med adgang til ejendommen beholder adgangen.', { timeout: UI_TIMEOUT });
     const moved = { ...ADDRESS_NAMED, street: `Hedevej ${STAMP}A` };
     await fillInDialog(page, page.locator('#compliancePropertyStreet'), moved.street);
-    await expect(page.locator('#compliancePropertyName')).toHaveValue(line(moved), { timeout: UI_TIMEOUT });
+    // EM-2 (EJD-name C): a name that is the address opens empty, so it follows the new address.
+    await expect(page.locator('#compliancePropertyName')).toHaveValue('', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePropertyName')).toHaveAttribute('placeholder', line(moved), {
+      timeout: UI_TIMEOUT,
+    });
     await captureNewPage(page, 'r7-06-rediger-ejendom');
     await save(page, 'PUT', 'Redigér ejendom');
     await expect(row(page, ids.addressNamed).locator('.compliancePropertyName'))

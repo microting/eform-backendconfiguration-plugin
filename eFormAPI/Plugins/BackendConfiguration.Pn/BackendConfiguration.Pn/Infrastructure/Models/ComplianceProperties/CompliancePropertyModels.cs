@@ -78,3 +78,30 @@ public sealed class CvrLookupResultModel
     /// <summary>The company's name, or null when the lookup found nothing or failed.</summary>
     public string? OwnerName { get; set; }
 }
+
+/// <summary>"Slet ejendom" (EM-2): what uses the property; the delete is refused while the list is not empty.</summary>
+public sealed class PropertyUsageModel
+{
+    public List<PropertyUsageItem> Items { get; set; } = [];
+}
+
+public sealed class PropertyUsageItem
+{
+    /// <summary>One of <see cref="PropertyUsageKeys"/>.</summary>
+    public string Key { get; set; } = "";
+
+    public int Count { get; set; }
+}
+
+/// <summary>The kinds of use the dialog names, in its order.</summary>
+public static class PropertyUsageKeys
+{
+    public const string Workers = "workers";
+    public const string Controls = "controls";
+    public const string Rollouts = "rollouts";
+    public const string Areas = "areas";
+    public const string AdhocTasks = "adhocTasks";
+    public const string Tasks = "tasks";
+    public const string Files = "files";
+    public const string TailBite = "tailBite";
+}

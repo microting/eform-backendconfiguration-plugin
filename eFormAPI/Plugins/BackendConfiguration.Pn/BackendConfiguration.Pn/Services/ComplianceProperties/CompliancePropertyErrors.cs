@@ -7,4 +7,5 @@ public static class CompliancePropertyErrors
     public const string ZipCodeInvalid = "CompliancePropertyZipCodeInvalid";
     public const string CityRequired = "CompliancePropertyCityRequired";
     public const string NotFound = "PropertyNotFound";
+    public const string InUse = "CompliancePropertyInUse";
 }

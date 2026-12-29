@@ -14,15 +14,22 @@
 
     <div class="d-flex flex-wrap gap-12">
       <div class="field">
+        <label for="compliancePropertyName">{{ 'Compliance properties: Name (optional – empty = the address)' | translate }}</label>
+        <input type="text" id="compliancePropertyName" style="width: 260px" [(ngModel)]="name" [placeholder]="line">
+      </div>
+      <div class="field">
         <label for="compliancePropertyStreet">{{ 'Compliance properties: Street and number' | translate }} *</label>
-        <input type="text" id="compliancePropertyStreet" style="width: 260px" [ngModel]="street"
-               (ngModelChange)="onStreetChange($event)" [attr.aria-invalid]="errors.street || null">
+        <input type="text" id="compliancePropertyStreet" style="width: 260px" [(ngModel)]="street"
+               [attr.aria-invalid]="errors.street || null">
         @if (errors.street) {
           <span class="helper-text text-danger" id="compliancePropertyStreetError">
             {{ 'Compliance properties: Enter the street and number' | translate }}
           </span>
         }
       </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-12">
       <div class="field">
         <label for="compliancePropertyZipCode">{{ 'Compliance properties: Postcode' | translate }} *</label>
         <input type="text" id="compliancePropertyZipCode" inputmode="numeric" maxlength="4" style="width: 90px"
@@ -35,8 +42,7 @@
       </div>
       <div class="field">
         <label for="compliancePropertyCity">{{ 'Compliance properties: Town' | translate }} *</label>
-        <input type="text" id="compliancePropertyCity" [ngModel]="city" (ngModelChange)="onCityChange($event)"
-               [attr.aria-invalid]="errors.city || null">
+        <input type="text" id="compliancePropertyCity" [(ngModel)]="city" [attr.aria-invalid]="errors.city || null">
         @if (errors.city) {
           <span class="helper-text text-danger" id="compliancePropertyCityError">
             {{ 'Compliance properties: Enter the town' | translate }}
@@ -55,24 +61,14 @@
         <label for="compliancePropertyChr">{{ 'Compliance properties: CHR number (optional)' | translate }}</label>
         <input type="text" id="compliancePropertyChr" inputmode="numeric" [(ngModel)]="chr">
       </div>
-      <div class="field">
-        <label for="compliancePropertyOwner">{{ 'Compliance properties: Owner (organisation)' | translate }}</label>
-        <input type="text" id="compliancePropertyOwner" style="width: 260px" [(ngModel)]="ownerName">
-        @if (lookingUp) {
-          <span class="helper-text" id="compliancePropertyOwnerLookup">
-            {{ 'Compliance properties: Fetching the owner from CVR … (saving works without it)' | translate }}
-          </span>
-        }
-      </div>
     </div>
 
     <div class="field">
-      <label for="compliancePropertyName">{{ 'Compliance properties: Name' | translate }} *</label>
-      <input type="text" id="compliancePropertyName" style="width: 100%" [ngModel]="name"
-             (ngModelChange)="onNameChange($event)" [attr.aria-invalid]="errors.name || null">
-      @if (errors.name) {
-        <span class="helper-text text-danger" id="compliancePropertyNameError">
-          {{ 'Compliance properties: Enter a name' | translate }}
+      <label for="compliancePropertyOwner">{{ 'Compliance properties: Owner (organisation)' | translate }}</label>
+      <input type="text" id="compliancePropertyOwner" style="width: 260px" [(ngModel)]="ownerName">
+      @if (lookingUp) {
+        <span class="helper-text" id="compliancePropertyOwnerLookup">
+          {{ 'Compliance properties: Fetching the owner from CVR … (saving works without it)' | translate }}
         </span>
       }
     </div>
@@ -84,10 +80,47 @@
         {{ 'Compliance properties: The property gets the address as its name. Kontrolplan, Miljøteknologi and Gyllebeholdere are set up under Compliance › Opsætning.' | translate }}
       }
     </p>
+
+    @if (isEdit) {
+      @if (usageError) {
+        <p class="helper-text text-danger" style="margin: 0" id="compliancePropertyDeleteBlocked">{{ usageError | translate }}</p>
+      } @else if (usage?.length) {
+        <p class="helper-text" style="margin: 0" id="compliancePropertyDeleteBlocked">
+          {{ 'Compliance properties: The property is in use and cannot be deleted:' | translate }}
+          @for (item of usage; track item.key; let last = $last) {
+            <span class="compliancePropertyUsage">{{ ('Compliance properties usage: ' + item.key) | translate }} ({{ item.count }})</span>{{ last ? '.' : ', ' }}
+          }
+        </p>
+      }
+      @if (confirmingDelete) {
+        <div class="alert alert--error d-flex flex-wrap align-items-center gap-12" role="alert"
+             id="compliancePropertyDeleteConfirm">
+          <span>
+            <b>{{ 'Compliance properties: Delete {{name}}?' | translate: {name: row!.name} }}</b>
+            {{ 'Compliance properties: The property disappears from the lists. This cannot be undone.' | translate }}
+          </span>
+          <button type="button" class="btn-delete" id="compliancePropertyDeleteConfirmBtn" [disabled]="busy"
+                  (click)="confirmDelete()">
+            {{ 'Delete' | translate }}
+          </button>
+          <button type="button" class="btn-cancel" id="compliancePropertyDeleteUndoBtn" [disabled]="busy"
+                  (click)="confirmingDelete = false">
+            {{ 'Compliance properties: Undo' | translate }}
+          </button>
+        </div>
+      }
+    }
   </div>
 </div>
 <div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
-  <button type="button" class="btn-cancel mr-auto" id="compliancePropertyCancelBtn" (click)="cancel()">
+  @if (isEdit) {
+    <button type="button" class="btn-delete mr-auto" id="compliancePropertyDeleteBtn"
+            [disabled]="!canDelete || confirmingDelete" (click)="askDelete()"
+            [attr.aria-describedby]="usage?.length || usageError ? 'compliancePropertyDeleteBlocked' : null">
+      {{ 'Delete property' | translate }}
+    </button>
+  }
+  <button type="button" class="btn-cancel" id="compliancePropertyCancelBtn" (click)="cancel()">
     {{ 'Cancel' | translate }}
   </button>
   <button type="button" class="btn-primary" id="compliancePropertySaveBtn" [disabled]="!canSave" (click)="save()">

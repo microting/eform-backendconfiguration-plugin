@@ -8,6 +8,7 @@ import {
   PropertyOverviewRequest,
   PropertySaveModel,
   PropertySaveResultModel,
+  PropertyUsageModel,
 } from '../models/compliance-properties.models';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 
@@ -47,6 +48,16 @@ export class CompliancePropertiesService {
   /** "Gem" in Redigér ejendom. */
   update(id: number, model: PropertySaveModel): Observable<OperationResult> {
     return this.apiBaseService.put(`${CompliancePropertiesMethods.Properties}/${id}`, model);
+  }
+
+  /** "Slet ejendom": what uses the property; the button stays off while anything does. */
+  usage(id: number): Observable<OperationDataResult<PropertyUsageModel>> {
+    return this.apiBaseService.get(`${CompliancePropertiesMethods.Properties}/${id}/usage`);
+  }
+
+  /** "Slet ejendom": a soft delete, refused while anything uses the property. */
+  delete(id: number): Observable<OperationResult> {
+    return this.apiBaseService.delete(`${CompliancePropertiesMethods.Properties}/${id}`);
   }
 
   /**
