@@ -1,8 +1,21 @@
 <div id="complianceAreaMatrixPage">
 <mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h1 appCompliancePageTitle icon="grid_on">
-    <span id="complianceAreaMatrixTitle">{{ 'Compliance area matrix: Property setup' | translate }}</span>
-  </h1>
+  <div class="d-flex flex-wrap align-items-center gap-12">
+    <h1 appCompliancePageTitle icon="grid_on">
+      <span id="complianceAreaMatrixTitle">{{ 'Compliance area matrix: Property setup' | translate }}</span>
+    </h1>
+    @if (totals.plus > 0 || totals.minus > 0) {
+      <span class="d-flex align-items-center gap-12 ml-auto" id="complianceAreaMatrixDraftSummary">
+        <span class="helper-text">
+          <b style="color: var(--mat-sys-primary, #1565c0)">+{{ totals.plus }}</b> ·
+          <b style="color: var(--mat-sys-error, #c62828)">−{{ totals.minus }}</b>
+          {{ 'Compliance draft bar: in the draft' | translate }}
+        </span>
+        <button type="button" class="btn-primary" id="complianceAreaMatrixDraftSummaryApprove" [disabled]="applying"
+                (click)="approve()">{{ 'Compliance draft bar: Approve and transfer' | translate }}</button>
+      </span>
+    }
+  </div>
   <p class="body-text mb-0" id="complianceAreaMatrixLead">
     {{ 'Compliance area matrix: The number of areas of each type on each property. The names come from' | translate }}
     <a id="complianceAreaMatrixTypesLink" [routerLink]="areaTypesLink" [queryParams]="{tab: 'types'}">{{
@@ -14,10 +27,10 @@
 </mat-card>
 
 <mat-card class="d-flex flex-column gap-12 p-3">
-  <div class="d-flex flex-wrap align-items-end gap-12">
+  <div class="d-flex flex-wrap align-items-center gap-12" id="complianceAreaMatrixToolbar">
     <div class="field">
-      <label for="complianceAreaMatrixSearch">{{ 'Search' | translate }}</label>
       <input type="search" id="complianceAreaMatrixSearch" style="width: 280px"
+             [attr.aria-label]="'Search' | translate"
              [placeholder]="'Compliance area matrix: Search property, address, CHR or CVR' | translate"
              [ngModel]="search" (ngModelChange)="onSearchChange($event)">
     </div>
@@ -34,8 +47,12 @@
     }
     @if (loaded) {
       <span class="helper-text ml-auto" id="complianceAreaMatrixShown">
-        {{ 'Compliance area matrix: Showing {{from}}–{{to}} of {{total}}' | translate:
-          {from: firstShown, to: lastShown, total: total} }}
+        @if (pageCount > 1) {
+          {{ 'Compliance area matrix: Showing {{from}}–{{to}} of {{total}}' | translate:
+            {from: firstShown, to: lastShown, total: total} }}
+        } @else {
+          {{ 'Compliance module: {{count}} of {{total}} properties' | translate: {count: rows.length, total: total} }}
+        }
       </span>
     }
   </div>
@@ -82,10 +99,10 @@
       </div>
     }
   }
-  @if (loaded) {
-    <app-compliance-draft-bar [plus]="totals.plus" [minus]="totals.minus" [scopeCount]="totals.properties"
-                              scopeLabel="Compliance draft bar: properties" [busy]="applying"
-                              (undo)="undoDraft()" (approve)="approve()"></app-compliance-draft-bar>
-  }
 </mat-card>
+@if (loaded) {
+  <app-compliance-draft-bar [plus]="totals.plus" [minus]="totals.minus" [scopeCount]="totals.properties"
+                            scopeLabel="Compliance draft bar: properties" [busy]="applying"
+                            (undo)="undoDraft()" (approve)="approve()"></app-compliance-draft-bar>
+}
 </div>

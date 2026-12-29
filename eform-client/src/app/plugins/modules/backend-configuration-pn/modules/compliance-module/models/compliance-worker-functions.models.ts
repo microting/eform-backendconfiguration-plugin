@@ -88,6 +88,18 @@ export function workerFunctionsDraftStorageKey(scope: string): string {
   return `bcpn.compliance.worker-functions.draft.${scope}`;
 }
 
+/**
+ * The "INI" of "INI · rolle" (MM-5): the profile's initials, else the first letter of the first and the last name
+ * ("3 Skift" → "3S"); "—" without a name.
+ */
+export function workerSetupInitials(row: Pick<WorkerFunctionsRow, 'firstName' | 'lastName' | 'initials'>): string {
+  if (row.initials) {
+    return row.initials;
+  }
+  const letters = [row.firstName, row.lastName].map(name => (name ?? '').trim().charAt(0)).join('');
+  return letters.toLocaleUpperCase('da') || '—';
+}
+
 /** Search on name, initials or employee number, ignoring case. */
 export function matchesWorkerSearch(row: WorkerFunctionsRow, search: string): boolean {
   const needle = search.trim().toLocaleLowerCase('da');

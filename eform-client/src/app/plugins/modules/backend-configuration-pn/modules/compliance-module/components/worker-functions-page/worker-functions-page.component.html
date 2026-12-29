@@ -14,26 +14,26 @@
 <mat-card class="d-flex flex-column gap-12 p-3">
   <!-- The search and the filters' rows: the count, the matrix and the bulk actions read the same list. -->
   @let shown = shownRows;
-  <div class="d-flex flex-wrap align-items-end gap-12" id="complianceWorkerFunctionsFilters">
+  <div class="d-flex flex-wrap align-items-center gap-12" id="complianceWorkerFunctionsFilters">
     <div class="field">
-      <label for="complianceWorkerFunctionsSearch">{{ 'Search' | translate }}</label>
       <input type="search" id="complianceWorkerFunctionsSearch" style="width: 250px"
+             [attr.aria-label]="'Search' | translate"
              [placeholder]="'Compliance worker functions: Search name, initials or employee number' | translate"
              [(ngModel)]="search">
     </div>
     <div class="field">
-      <label for="complianceWorkerFunctionsRole">{{ 'Compliance workers: Role' | translate }}</label>
-      <select id="complianceWorkerFunctionsRole" [(ngModel)]="roleId">
-        <option [ngValue]="null">{{ 'All' | translate }}</option>
+      <select id="complianceWorkerFunctionsRole" [attr.aria-label]="'Compliance workers: Role' | translate"
+              [(ngModel)]="roleId">
+        <option [ngValue]="null">{{ 'Compliance workers: Role: all' | translate }}</option>
         @for (role of roles; track role.id) {
           <option [ngValue]="role.id">{{ role.name }}</option>
         }
       </select>
     </div>
     <div class="field">
-      <label for="complianceWorkerFunctionsGroup">{{ 'Compliance workers: Group' | translate }}</label>
-      <select id="complianceWorkerFunctionsGroup" [(ngModel)]="tagId">
-        <option [ngValue]="null">{{ 'All' | translate }}</option>
+      <select id="complianceWorkerFunctionsGroup" [attr.aria-label]="'Compliance workers: Group' | translate"
+              [(ngModel)]="tagId">
+        <option [ngValue]="null">{{ 'Compliance workers: Group: all' | translate }}</option>
         @for (group of groups; track group.id) {
           <option [ngValue]="group.id">{{ group.name }}</option>
         }
@@ -95,12 +95,12 @@
                   <div class="d-flex align-items-start gap-12">
                     <div style="flex: 1">
                       <div class="worker-function-name">{{ fullName(row) }}</div>
-                      <div class="helper-text worker-function-sub">
-                        {{ row.initials || '—' }}@if (row.roleName) { · {{ row.roleName }}}@if (row.roleLeader) { · <span
+                      <div class="helper-text mono worker-function-sub">
+                        {{ initials(row) }}@if (row.roleName) { · {{ row.roleName }}}@if (row.roleLeader) { · <span
                           class="worker-function-role-leader">{{ 'Compliance role rights: Leader (from the role)' | translate }}</span>}
                       </div>
                     </div>
-                    <button type="button" class="btn-icon worker-function-copy"
+                    <button type="button" class="icon-button compliance-setup-copy worker-function-copy"
                             [id]="'complianceWorkerFunctionsCopy-' + row.siteId"
                             [attr.aria-label]="'Compliance worker functions: Use these functions on every shown worker' | translate"
                             [matTooltip]="'Compliance worker functions: Use these functions on every shown worker' | translate"
@@ -153,9 +153,11 @@
           : 'Compliance worker functions: There are no active workers.') | translate }}
       </div>
     }
-    <app-compliance-draft-bar [plus]="totals.plus" [minus]="totals.minus" [scopeCount]="totals.workers"
-                              scopeLabel="Compliance draft bar: workers" [busy]="applying"
-                              (undo)="undoDraft()" (approve)="approve()"></app-compliance-draft-bar>
   }
 </mat-card>
+@if (loaded) {
+  <app-compliance-draft-bar [plus]="totals.plus" [minus]="totals.minus" [scopeCount]="totals.workers"
+                            scopeLabel="Compliance draft bar: workers" [busy]="applying"
+                            (undo)="undoDraft()" (approve)="approve()"></app-compliance-draft-bar>
+}
 </div>

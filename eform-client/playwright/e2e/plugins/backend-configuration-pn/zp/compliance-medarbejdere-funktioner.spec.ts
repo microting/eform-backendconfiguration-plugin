@@ -147,7 +147,7 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
       await expect(cell(page, siteA, fn), `A gets ${fn}`).toHaveAttribute('data-change', 'add', { timeout: UI_TIMEOUT });
     }
     await expect(cell(page, siteB, 'chemical')).not.toHaveAttribute('data-change', /.+/, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceDraftBarTotals')).toContainText('+3 · −0 i kladden på 1 medarbejdere',
+    await expect(page.locator('#complianceDraftBarTotals')).toContainText('+3 · −0 på 1 medarbejdere',
       { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'r12-funktioner-draft');
 
@@ -196,5 +196,52 @@ test.describe('Medarbejdere › Opsætning (R12), draft and Godkend og overfør'
       await expect(cell(page, siteA, fn)).not.toHaveAttribute('data-change', /.+/, { timeout: UI_TIMEOUT });
     }
     await expect(page.locator('#complianceDraftBarEmpty'), 'the draft is cleared').toBeVisible({ timeout: UI_TIMEOUT });
+  });
+
+  // MM-5: runs after the apply above (A has Adhoc, Arkiv and Kemi); it drafts one cell and undoes it again.
+  test('MM-5: "INI · rolle" in mono, placeholder filters, the shared bar and the copy icon on row hover', async ({ page }) => {
+    await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await waitForSidebar(page);
+    await reopen(page, 'opening Opsætning for MM-5');
+    const sub = page.locator(`#complianceWorkerFunctionsRow-${siteA} .worker-function-sub`);
+    await expect(sub, 'initials and the default role').toHaveText(/^\s*\S+ · Medarbejder\s*$/, { timeout: UI_TIMEOUT });
+    expect(await sub.evaluate(e => getComputedStyle(e).fontFamily), 'the sub-line is monospace').toMatch(/mono/i);
+    await expect(page.locator('#complianceWorkerFunctionsFilters label'), 'placeholders, no labels').toHaveCount(0);
+    await expect(page.locator('#complianceWorkerFunctionsRole option').first()).toHaveText('Rolle: alle');
+    await expect(page.locator('#complianceWorkerFunctionsGroup option').first()).toHaveText('Gruppe: alle');
+
+    await tick(page, siteA, 'adhoc').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceDraftBarTotals'))
+      .toHaveText(/\+0 · −1 på 1 medarbejdere · kladde, ikke overført endnu/, { timeout: UI_TIMEOUT });
+
+    const copy = page.locator(`#complianceWorkerFunctionsCopy-${siteA}`);
+    // The tick just clicked keeps focus in the row, and :focus-within also shows the icon.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.mouse.move(0, 0);
+    await expect(copy).toHaveCSS('opacity', '0', { timeout: UI_TIMEOUT });
+    await expect(copy).toHaveCSS('border-top-width', '0px');
+    await page.locator(`#complianceWorkerFunctionsRow-${siteA}`).hover({ timeout: UI_TIMEOUT });
+    await expect(copy).toHaveCSS('opacity', '1', { timeout: UI_TIMEOUT });
+
+    await page.setViewportSize({ width: 1440, height: 420 });
+    const bar = page.locator('app-compliance-draft-bar');
+    await expect(bar).toHaveCSS('position', 'sticky', { timeout: UI_TIMEOUT });
+    const barBottom = async () => {
+      const box = await bar.boundingBox();
+      return box ? Math.round(box.y + box.height) : -1;
+    };
+    // The bar's normal place is below the window (the page is taller than 420 px), so only sticky keeps it in view.
+    await expect.poll(async () => {
+      const box = await page.locator('#complianceWorkerFunctionsPage').boundingBox();
+      return box ? Math.round(box.y + box.height) : -1;
+    }, { message: 'the page is taller than the window', timeout: UI_TIMEOUT }).toBeGreaterThan(440);
+    await expect.poll(barBottom, { message: 'the bar sits on the bottom of the window', timeout: UI_TIMEOUT })
+      .toBeLessThanOrEqual(420);
+    await expect.poll(barBottom, { timeout: UI_TIMEOUT }).toBeGreaterThan(300);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await captureNewPage(page, 'mm5-funktioner-draft');
+
+    await page.locator('#complianceDraftBarUndo').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceDraftBarEmpty')).toBeVisible({ timeout: UI_TIMEOUT });
   });
 });

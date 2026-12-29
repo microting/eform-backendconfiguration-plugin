@@ -99,7 +99,7 @@ describe('ComplianceWorkerFunctionsPageComponent (R12)', () => {
     box(1, 'adhoc').click();
     detectChanges(fixture);
     expect(JSON.parse(window.sessionStorage.getItem(KEY)!)['1|adhoc'].value).toBe(true);
-    expect(text('#complianceDraftBarTotals')).toContain('+1 · −0 i kladden på 1 medarbejdere');
+    expect(text('#complianceDraftBarTotals')).toContain('+1 · −0 på 1 medarbejdere');
 
     fixture.destroy();
     render();

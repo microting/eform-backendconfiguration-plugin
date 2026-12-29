@@ -17,6 +17,7 @@ import {
   followsRoleStandard,
   matchesWorkerSearch,
   workerFunctionsDraftStorageKey,
+  workerSetupInitials,
 } from '../../models/compliance-worker-functions.models';
 import {
   WorkerFunctionsDraft,
@@ -72,6 +73,7 @@ export class ComplianceWorkerFunctionsPageComponent implements OnInit, OnDestroy
 
   readonly columns = WORKER_FUNCTION_COLUMNS;
   readonly fullName = workerFullName;
+  readonly initials = workerSetupInitials;
   /** Blue = gets access, red = loses it (Skallen, N3). */
   readonly changeBackground = {
     add: 'color-mix(in srgb, var(--mat-sys-primary, #1565c0) 14%, transparent)',
