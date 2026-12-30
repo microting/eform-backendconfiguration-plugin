@@ -1,14 +1,13 @@
-<div class="d-flex flex-column gap-12" id="complianceAreaTypesPanel">
+<div class="d-flex flex-column gap-12 compliance-area-types" id="complianceAreaTypesPanel">
   @if (error) {
     <div class="alert alert--error" role="alert" id="complianceAreaTypesError">{{ error | translate }}</div>
   }
 
   @if (usage) {
-    <div class="d-flex flex-wrap gap-12 helper-text" id="complianceAreaTypesUsage">
+    <div class="compliance-area-types__facts" id="complianceAreaTypesUsage">
       <span id="complianceAreaTypesUsageTypes">
         {{ 'Compliance module: {{types}} names' | translate: {types: usage.typeCount} }}
       </span>
-      <span aria-hidden="true">·</span>
       <span id="complianceAreaTypesUsageProperties">
         {{ 'Compliance module: Used on {{properties}} properties' | translate: {properties: usage.propertyCount} }}
       </span>
@@ -16,10 +15,10 @@
   }
 
   @for (section of sections; track section.kind) {
-    <section class="d-flex flex-column gap-12" [id]="'complianceAreaTypes-' + section.kind">
-      <div class="d-flex flex-wrap align-items-baseline gap-12">
-        <h3 style="margin: 0">{{ sectionLabels[section.kind].heading | translate }}</h3>
-        <span class="helper-text" [id]="'complianceAreaTypesNewDefaults-' + section.kind">
+    <section [id]="'complianceAreaTypes-' + section.kind">
+      <div class="compliance-area-types__head">
+        <h3>{{ sectionLabels[section.kind].heading | translate }}</h3>
+        <span class="compliance-area-types__lille" [id]="'complianceAreaTypesNewDefaults-' + section.kind">
           {{ 'Compliance module: Default for new: {{modules}}' | translate: {modules: newDefaultNames(section)} }}
         </span>
       </div>
@@ -27,41 +26,40 @@
            colour the kind cannot carry shows "–". The empty row spans the module columns plus Navn, Farve, Ejendomme
            and the actions (+ 4). -->
       <div class="table-scroll">
-        <table class="table">
+        <table class="table compliance-table compliance-area-types__table">
           <thead>
             <tr>
               <th>{{ 'Name' | translate }}</th>
               @for (module of moduleColumns; track module) {
-                <th class="area-type-module-header">
-                  <span class="d-flex align-items-center gap-4">
-                    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{ moduleIcons[module] }}</mat-icon>
-                    {{ moduleNameKeys[module] | translate }}
-                  </span>
+                <th class="area-type-module-header compliance-area-types__app">
+                  <mat-icon class="compliance-area-types__app-icon" fontSet="material-symbols-outlined"
+                            aria-hidden="true">{{ moduleIcons[module] }}</mat-icon>
+                  {{ moduleNameKeys[module] | translate }}
                 </th>
               }
-              <th>{{ 'Compliance module: Colour' | translate }}</th>
-              <th>{{ 'Compliance module: Properties' | translate }}</th>
-              <th></th>
+              <th class="compliance-area-types__color">{{ 'Compliance module: Colour' | translate }}</th>
+              <th class="compliance-area-types__count">{{ 'Compliance module: Properties' | translate }}</th>
+              <th class="compliance-area-types__actions"></th>
             </tr>
           </thead>
           <tbody>
             @for (type of section.types; track type.id) {
               <tr [attr.data-area-type-id]="type.id">
                 <td>
-                  <div class="d-flex align-items-center gap-12">
-                    <span class="area-type-dot" aria-hidden="true" [style.background]="type.color || 'var(--md-outline)'"
-                          style="display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%"></span>
+                  <div class="compliance-area-types__name">
+                    <span class="area-type-dot" aria-hidden="true"
+                          [style.background]="type.color || 'var(--md-outline)'"></span>
                     <div class="field">
-                      <input type="text" [id]="'complianceAreaTypeName-' + type.id" maxlength="250" [value]="type.name"
+                      <input type="text" class="compliance-area-types__input" [id]="'complianceAreaTypeName-' + type.id" maxlength="250" [value]="type.name"
                              [attr.aria-label]="'Name' | translate" (keydown.enter)="rename(type, $any($event.target))"
                              (blur)="rename(type, $any($event.target))">
                     </div>
                   </div>
                 </td>
                 @for (module of moduleColumns; track module) {
-                  <td>
+                  <td class="compliance-area-types__app">
                     @if (section.modules.includes(module)) {
-                      <input type="checkbox" [id]="'complianceAreaTypeModule-' + type.id + '-' + module"
+                      <input type="checkbox" class="compliance-tick" [id]="'complianceAreaTypeModule-' + type.id + '-' + module"
                              [attr.aria-label]="moduleNameKeys[module] | translate"
                              [checked]="type.modules.includes(module)" [disabled]="busy"
                              (change)="toggleModule(type, module, $any($event.target))">
@@ -72,19 +70,23 @@
                 }
                 <td>
                   @if (section.hasColor) {
-                    <div class="chip-row">
+                    <div class="compliance-area-types__swatches">
                       @for (color of palette; track color; let i = $index) {
-                        <button type="button" class="chip" [id]="'complianceAreaTypeColor-' + type.id + '-' + i"
-                                [class.chip-selected]="type.color === color" [style.background]="color"
-                                [style.box-shadow]="type.color === color ? selectedColorRing : null"
+                        <button type="button" class="compliance-area-types__swatch"
+                                [id]="'complianceAreaTypeColor-' + type.id + '-' + i"
+                                [class.compliance-area-types__swatch--selected]="type.color === color"
+                                [style.background]="color"
                                 [attr.aria-label]="('Compliance module: Colour' | translate) + ' ' + color"
                                 [attr.aria-pressed]="type.color === color" [disabled]="busy"
-                                (click)="setColor(type, color)">&nbsp;</button>
+                                (click)="setColor(type, color)"></button>
                       }
-                      <button type="button" class="chip" [id]="'complianceAreaTypeColor-' + type.id + '-none'"
-                              [class.chip-selected]="!type.color" [attr.aria-pressed]="!type.color"
-                              [attr.aria-label]="'Compliance module: No colour' | translate" [disabled]="busy"
-                              (click)="setColor(type, null)">{{ 'Compliance module: No colour' | translate }}</button>
+                      <button type="button" class="compliance-area-types__swatch compliance-area-types__swatch--none"
+                              [id]="'complianceAreaTypeColor-' + type.id + '-none'"
+                              [class.compliance-area-types__swatch--selected]="!type.color"
+                              [attr.aria-pressed]="!type.color"
+                              [attr.aria-label]="'Compliance module: No colour' | translate"
+                              [title]="'Compliance module: No colour' | translate" [disabled]="busy"
+                              (click)="setColor(type, null)"></button>
                     </div>
                   } @else {
                     <span class="helper-text">–</span>
@@ -92,10 +94,11 @@
                 </td>
                 <td class="area-type-count">{{ type.propertyCount }}</td>
                 <td class="actions-cell">
-                  <div class="d-flex gap-12">
-                    <button type="button" class="btn-secondary" [id]="'complianceAreaTypeClose-' + type.id"
-                            [disabled]="busy" (click)="close(type)">
-                      {{ 'Compliance module: Close type' | translate }}
+                  <div class="d-flex">
+                    <button type="button" class="btn-secondary compliance-area-types__btn"
+                            [id]="'complianceAreaTypeClose-' + type.id" [disabled]="busy" (click)="close(type)">
+                      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">event_busy</mat-icon>
+                      <span>{{ 'Compliance module: Close type' | translate }}</span>
                     </button>
                     <ng-container *ngTemplateOutlet="deleteButton; context: {$implicit: type}" />
                   </div>
@@ -111,17 +114,18 @@
             }
           </tbody>
         </table>
-        <div class="d-flex flex-wrap align-items-center gap-12" [id]="'complianceAreaTypeAddRow-' + section.kind"
-             style="padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--md-surface-variant)">
+        <div class="compliance-area-types__add" [id]="'complianceAreaTypeAddRow-' + section.kind">
           <div class="field">
-            <input type="text" [id]="'complianceAreaTypeNewName-' + section.kind" maxlength="250" style="width: 280px"
+            <input type="text" [id]="'complianceAreaTypeNewName-' + section.kind" maxlength="250"
                    [placeholder]="sectionLabels[section.kind].placeholder | translate"
                    [attr.aria-label]="'Name' | translate" [(ngModel)]="newNames[section.kind]"
                    (keydown.enter)="add(section.kind)">
           </div>
-          <button type="button" class="btn-primary" [id]="'complianceAreaTypeAdd-' + section.kind"
+          <button type="button" class="btn-primary compliance-area-types__btn"
+                  [id]="'complianceAreaTypeAdd-' + section.kind"
                   [disabled]="busy || !newNames[section.kind].trim()" (click)="add(section.kind)">
-            {{ 'Add' | translate }}
+            <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">add</mat-icon>
+            <span>{{ 'Add' | translate }}</span>
           </button>
         </div>
       </div>
@@ -153,8 +157,9 @@
                   <td>{{ kindLabels[type.kind] | translate }}</td>
                   <td class="area-type-count">{{ type.propertyCount }}</td>
                   <td class="actions-cell">
-                    <div class="d-flex gap-12">
-                      <button type="button" class="btn-secondary" [id]="'complianceAreaTypeReopen-' + type.id"
+                    <div class="d-flex">
+                      <button type="button" class="btn-secondary compliance-area-types__btn"
+                              [id]="'complianceAreaTypeReopen-' + type.id"
                               [disabled]="busy" (click)="reopen(type)">
                         {{ 'Compliance module: Reopen' | translate }}
                       </button>
@@ -174,9 +179,10 @@
 <!-- "Slet" on a live or a closed type: only while no property uses it (the server refuses it otherwise). -->
 <ng-template #deleteButton let-type>
   @if (type.propertyCount === 0) {
-    <button type="button" class="btn-delete" [id]="'complianceAreaTypeDelete-' + type.id" [disabled]="busy"
-            (click)="delete(type)">
-      {{ 'Delete' | translate }}
+    <button type="button" class="btn-secondary compliance-area-types__btn compliance-area-types__btn--alert"
+            [id]="'complianceAreaTypeDelete-' + type.id" [disabled]="busy" (click)="delete(type)">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">delete</mat-icon>
+      <span>{{ 'Delete' | translate }}</span>
     </button>
   }
 </ng-template>
