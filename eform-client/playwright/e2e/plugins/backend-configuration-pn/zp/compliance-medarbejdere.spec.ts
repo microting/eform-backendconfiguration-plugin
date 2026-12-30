@@ -222,6 +222,8 @@ test.describe('Medarbejdere (Compliance (ny)), switched on', () => {
     await page.locator('#complianceWorkersReset').click({ timeout: UI_TIMEOUT });
     const all = await reset;
     expect(all.map(r => r.siteId), 'Nulstil shows everyone again').toEqual(expect.arrayContaining([siteId, legacySiteId]));
+    // Without a search or a filter Nulstil is gone again (Skallen).
+    await expect(page.locator('#complianceWorkersReset')).toHaveCount(0, { timeout: UI_TIMEOUT });
 
     const role = filterRole();
     const byRole = waitForWorkersList(page, 'active', `the Rolle filter ${role.name}`);

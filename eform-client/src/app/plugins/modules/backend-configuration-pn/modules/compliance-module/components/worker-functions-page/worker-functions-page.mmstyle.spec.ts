@@ -117,4 +117,12 @@ describe('ComplianceWorkerFunctionsPageComponent, the Skallen look', () => {
     expect(off.getAttribute('style')).toBeNull();
     expect(q('#complianceWorkerFunctionsLegend')!.classList).toContain('compliance-matrix-legend');
   });
+
+  it('words the legend as Skallen, with the copy icon inline', () => {
+    const legend = q('#complianceWorkerFunctionsLegend')!;
+    expect(legend.querySelector('mat-icon')!.textContent!.trim()).toBe('content_copy');
+    expect(legend.textContent!.trim().replace(/\s+/g, ' ')).toBe('Blå = gives adgang · Rød = fjernes. Klik på en funktion i '
+      + 'toppen for at give/fjerne den for alle viste medarbejdere; content_copy ved en medarbejder kopierer rækken til '
+      + 'alle viste. Uden eget valg har medarbejderen rollens standard.');
+  });
 });

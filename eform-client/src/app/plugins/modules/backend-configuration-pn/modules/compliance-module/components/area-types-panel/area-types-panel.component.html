@@ -55,6 +55,12 @@
                              (blur)="rename(type, $any($event.target))">
                     </div>
                   </div>
+                  @if (savedId() === type.id) {
+                    <div class="compliance-area-types__saved" role="status" [id]="'complianceAreaTypeSaved-' + type.id">
+                      <mat-icon aria-hidden="true">check</mat-icon>
+                      {{ 'Compliance module: Saved – applies everywhere' | translate }}
+                    </div>
+                  }
                 </td>
                 @for (module of moduleColumns; track module) {
                   <td class="compliance-area-types__app">
@@ -100,7 +106,6 @@
                       <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">event_busy</mat-icon>
                       <span>{{ 'Compliance module: Close type' | translate }}</span>
                     </button>
-                    <ng-container *ngTemplateOutlet="deleteButton; context: {$implicit: type}" />
                   </div>
                 </td>
               </tr>
@@ -129,60 +134,28 @@
           </button>
         </div>
       </div>
+      <!-- "Afsluttede (n)" under the category's table, only while it has a closed type (Skallen). -->
+      @if (section.closed.length) {
+        <details class="compliance-area-types__closed" [id]="'complianceAreaTypesClosed-' + section.kind">
+          <summary [id]="'complianceAreaTypesClosedToggle-' + section.kind">
+            {{ 'Compliance module: Closed types ({{count}})' | translate: {count: section.closed.length} }}
+          </summary>
+          @for (type of section.closed; track type.id) {
+            <div class="compliance-area-types__closed-row" [attr.data-closed-area-type-id]="type.id">
+              <span class="area-type-dot" aria-hidden="true" [style.background]="type.color || 'var(--md-outline)'"></span>
+              <b>{{ type.name }}</b>
+              <span class="compliance-area-types__lille">
+                {{ 'Compliance module: closed {{date}}' | translate: {date: (type.closedAt | date: 'dd-MM-yyyy')} }}
+              </span>
+              <button type="button" class="btn-secondary compliance-area-types__btn"
+                      [id]="'complianceAreaTypeReopen-' + type.id" [disabled]="busy" (click)="reopen(type)">
+                <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">undo</mat-icon>
+                <span>{{ 'Compliance module: Reopen' | translate }}</span>
+              </button>
+            </div>
+          }
+        </details>
+      }
     </section>
   }
-
-  @if (closed.length) {
-    <div class="d-flex flex-column gap-12">
-      <button type="button" class="btn-secondary" id="complianceAreaTypesClosedToggle" style="align-self: flex-start"
-              [attr.aria-expanded]="showClosed" aria-controls="complianceAreaTypesClosed"
-              (click)="showClosed = !showClosed">
-        {{ 'Compliance module: Closed types ({{count}})' | translate: {count: closed.length} }}
-      </button>
-      @if (showClosed) {
-        <div class="table-scroll" id="complianceAreaTypesClosed">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>{{ 'Name' | translate }}</th>
-                <th>{{ 'Compliance module: Kind' | translate }}</th>
-                <th>{{ 'Compliance module: Properties' | translate }}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (type of closed; track type.id) {
-                <tr [attr.data-closed-area-type-id]="type.id">
-                  <td>{{ type.name }}</td>
-                  <td>{{ kindLabels[type.kind] | translate }}</td>
-                  <td class="area-type-count">{{ type.propertyCount }}</td>
-                  <td class="actions-cell">
-                    <div class="d-flex">
-                      <button type="button" class="btn-secondary compliance-area-types__btn"
-                              [id]="'complianceAreaTypeReopen-' + type.id"
-                              [disabled]="busy" (click)="reopen(type)">
-                        {{ 'Compliance module: Reopen' | translate }}
-                      </button>
-                      <ng-container *ngTemplateOutlet="deleteButton; context: {$implicit: type}" />
-                    </div>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-    </div>
-  }
 </div>
-
-<!-- "Slet" on a live or a closed type: only while no property uses it (the server refuses it otherwise). -->
-<ng-template #deleteButton let-type>
-  @if (type.propertyCount === 0) {
-    <button type="button" class="btn-secondary compliance-area-types__btn compliance-area-types__btn--alert"
-            [id]="'complianceAreaTypeDelete-' + type.id" [disabled]="busy" (click)="delete(type)">
-      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">delete</mat-icon>
-      <span>{{ 'Delete' | translate }}</span>
-    </button>
-  }
-</ng-template>

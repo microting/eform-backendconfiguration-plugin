@@ -108,22 +108,22 @@ describe('ComplianceWorkersPageComponent (P2)', () => {
     expect(fixture.nativeElement.querySelectorAll('#complianceWorkersFilters label')).toHaveLength(0);
   });
 
-  it('Sprog filters on the server; Nulstil is off without a filter and clears Sprog', async () => {
+  it('Sprog filters on the server; Nulstil is shown only with a filter and clears Sprog', async () => {
     await render();
-    const reset = () => q<HTMLButtonElement>('#complianceWorkersReset')!;
-    expect(reset().disabled).toBe(true);
+    const reset = () => q<HTMLButtonElement>('#complianceWorkersReset');
+    expect(reset()).toBeNull();
 
     const language = q<HTMLSelectElement>('#complianceWorkersLanguage')!;
     language.selectedIndex = 3;
     language.dispatchEvent(new Event('change'));
     await settle();
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({languageCode: 'uk-UA'}));
-    expect(reset().disabled).toBe(false);
+    expect(reset()).not.toBeNull();
 
-    reset().click();
+    reset()!.click();
     await settle();
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({languageCode: null}));
-    expect(reset().disabled).toBe(true);
+    expect(reset()).toBeNull();
   });
 
   it('passes the dialog the three app languages, and the properties with their town from the overview',

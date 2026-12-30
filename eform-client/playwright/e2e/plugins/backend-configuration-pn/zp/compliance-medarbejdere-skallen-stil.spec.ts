@@ -142,6 +142,16 @@ test.describe('Medarbejdere in the Skallen look', () => {
     const frame = page.locator('#complianceWorkerFunctionsMatrix');
     expect(await css(frame, 'max-height'), 'the frame scrolls inside itself').not.toBe('none');
 
+    // René, 30.12.2026 (MED-legend): Skallen's legend under the grid, the copy icon inline, and no separate
+    // "uden eget valg" line above the grid.
+    const legend = page.locator('#complianceWorkerFunctionsLegend');
+    await expect(legend.locator('mat-icon')).toHaveText('content_copy', { timeout: UI_TIMEOUT });
+    expect(await css(legend.locator('mat-icon'), 'font-size'), "Skallen's 15px copy icon").toBe('15px');
+    await expect(legend).toHaveText('Blå = gives adgang · Rød = fjernes. Klik på en funktion i toppen for at give/fjerne '
+      + 'den for alle viste medarbejdere; content_copy ved en medarbejder kopierer rækken til alle viste. Uden eget valg '
+      + 'har medarbejderen rollens standard.', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceRoleRightsStandardsHint')).toHaveCount(0, { timeout: UI_TIMEOUT });
+
     await captureNewPage(page, 'mmstyle-opsaetning');
   });
 

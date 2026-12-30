@@ -1,5 +1,5 @@
-import {Component, OnInit, inject} from '@angular/core';
-import {NgTemplateOutlet} from '@angular/common';
+import {Component, DestroyRef, OnInit, inject, signal} from '@angular/core';
+import {DatePipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
@@ -19,7 +19,9 @@ import {LocationModule, PropertyLocationKind} from '../../models/compliance-loca
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
 import {requireAnswer} from '../../services/compliance-errors';
 import {COMPLIANCE_GENERIC_ERROR, complianceErrorMessage} from '../../services/compliance-templates.service';
-import {LOCATION_KIND_LABELS} from '../locations-tree/locations-tree.component';
+
+/** How long "Gemt – slår igennem alle steder" stays under a renamed type (Skallen: 2 s). */
+export const AREA_TYPE_SAVED_MS = 2000;
 
 /** The kinds of type, in the order the panel shows them. */
 const KINDS = [PropertyLocationKind.Stable, PropertyLocationKind.Room, PropertyLocationKind.Outdoor];
@@ -49,7 +51,7 @@ const SECTION_LABELS: Readonly<Record<PropertyLocationKind, {heading: string; em
   },
 };
 
-/** One category of the panel: its live types and the modules a type of it can default to. */
+/** One category of the panel: its live and closed types and the modules a type of it can default to. */
 export interface AreaTypeSection {
   kind: PropertyLocationKind;
   modules: LocationModule[];
@@ -58,6 +60,8 @@ export interface AreaTypeSection {
   /** Only a stable type carries an eBoard colour. */
   hasColor: boolean;
   types: AreaTypeModel[];
+  /** "Afsluttede (n)" under the category's table. */
+  closed: AreaTypeModel[];
 }
 
 /**
@@ -86,21 +90,21 @@ function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
 /**
  * "Typer (hele kunden)": the customer's area types by category (Stalde, Rum, Udendørs). A type is renamed inline, its
  * default modules ("Standard for nye") ticked, a stable type given an eBoard colour, closed ("Afslut") and reopened
- * ("Genåbn"), and deleted ("Slet") while no property uses it. Every change goes to the server and the list is read
- * again; one request runs at a time, a change made meanwhile waits for it, and a refusal is shown as the server words
- * it.
+ * ("Genåbn") from its category's "Afsluttede (n)". A saved rename shows "Gemt" under the name for a moment (Skallen).
+ * Every change goes to the server and the list is read again; one request runs at a time, a change made meanwhile
+ * waits for it, and a refusal is shown as the server words it.
  */
 @Component({
   selector: 'app-compliance-area-types-panel',
-  imports: [FormsModule, MatIcon, NgTemplateOutlet, TranslatePipe],
+  imports: [DatePipe, FormsModule, MatIcon, TranslatePipe],
   templateUrl: './area-types-panel.component.html',
 })
 export class ComplianceAreaTypesPanelComponent implements OnInit {
   private service = inject(ComplianceAreaTypesService);
   private translate = inject(TranslateService);
+  private destroyRef = inject(DestroyRef);
 
   readonly palette = AREA_TYPE_PALETTE;
-  readonly kindLabels = LOCATION_KIND_LABELS;
   readonly moduleNameKeys = LOCATION_MODULE_NAME_KEYS;
   readonly moduleColumns = MODULE_COLUMNS;
   readonly moduleIcons = MODULE_ICONS;
@@ -108,10 +112,11 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
 
   sections: AreaTypeSection[] = KINDS.map(kind => ({
     kind, modules: AREA_TYPE_DEFAULT_MODULES[kind], newDefaults: newTypeDefaults(kind),
-    hasColor: kind === PropertyLocationKind.Stable, types: [],
+    hasColor: kind === PropertyLocationKind.Stable, types: [], closed: [],
   }));
-  closed: AreaTypeModel[] = [];
-  showClosed = false;
+  /** The type whose rename was just saved: "Gemt" shows under its name; null otherwise. */
+  readonly savedId = signal<number | null>(null);
+  private savedTimer: ReturnType<typeof setTimeout> | undefined;
   /** "n navne · Bruges på n ejendomme"; null until read, and while it cannot be read (the line is left out). */
   usage: AreaTypeUsageModel | null = null;
   private usageReads = 0;
@@ -125,6 +130,10 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   error: string | null = null;
   private running?: Change;
   private queued: Change[] = [];
+
+  constructor() {
+    this.destroyRef.onDestroy(() => clearTimeout(this.savedTimer));
+  }
 
   ngOnInit(): void {
     this.reload();
@@ -143,11 +152,14 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
           return;
         }
         const types = result.model ?? [];
-        this.sections = this.sections.map(section => ({
-          ...section,
-          types: types.filter(t => t.kind === section.kind && !t.closedAt).sort(byOrder),
-        }));
-        this.closed = types.filter(t => !!t.closedAt).sort((a, b) => a.kind - b.kind || byOrder(a, b));
+        this.sections = this.sections.map(section => {
+          const ofKind = types.filter(t => t.kind === section.kind);
+          return {
+            ...section,
+            types: ofKind.filter(t => !t.closedAt).sort(byOrder),
+            closed: ofKind.filter(t => !!t.closedAt).sort(byOrder),
+          };
+        });
         this.readUsage();
       },
       error: e => this.showError(e),
@@ -183,8 +195,9 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
       restore();
       return;
     }
-    this.update(type, `name:${name}`, () => ({name}),
-      {restore, keepEnabled: true, skip: () => name === this.current(type).name});
+    this.update(type, `name:${name}`, () => ({name}), {
+      restore, keepEnabled: true, skip: () => name === this.current(type).name, done: () => this.showSaved(type.id),
+    });
   }
 
   toggleModule(type: AreaTypeModel, module: LocationModule, target: HTMLInputElement): void {
@@ -214,7 +227,7 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
     // be changed on its row. Worked out when it is sent, so a type added just before counts.
     this.run(`create:${kind}:${name}`, () => this.service.create({
       name, kind, modules: newTypeDefaults(kind),
-      color: newTypeColor(kind, [...this.sections.flatMap(s => s.types), ...this.closed]),
+      color: newTypeColor(kind, this.allTypes()),
     }), {done: () => this.newNames[kind] = ''});
   }
 
@@ -224,10 +237,6 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
 
   reopen(type: AreaTypeModel): void {
     this.run(`reopen:${type.id}`, () => this.service.reopen(type.id));
-  }
-
-  delete(type: AreaTypeModel): void {
-    this.run(`delete:${type.id}`, () => this.service.delete(type.id));
   }
 
   /**
@@ -257,7 +266,19 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
 
   /** The type as the panel holds it now: the list may have been read again since `type` was shown. */
   private current(type: AreaTypeModel): AreaTypeModel {
-    return [...this.sections.flatMap(s => s.types), ...this.closed].find(t => t.id === type.id) ?? type;
+    return this.allTypes().find(t => t.id === type.id) ?? type;
+  }
+
+  /** Every type the panel holds, live and closed. */
+  private allTypes(): AreaTypeModel[] {
+    return this.sections.flatMap(s => [...s.types, ...s.closed]);
+  }
+
+  /** "Gemt" under the renamed type for {@link AREA_TYPE_SAVED_MS}; a later rename moves it. */
+  private showSaved(id: number): void {
+    clearTimeout(this.savedTimer);
+    this.savedId.set(id);
+    this.savedTimer = setTimeout(() => this.savedId.set(null), AREA_TYPE_SAVED_MS);
   }
 
   /**

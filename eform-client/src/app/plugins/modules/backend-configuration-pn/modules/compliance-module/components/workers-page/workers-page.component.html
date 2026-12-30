@@ -11,8 +11,8 @@
     <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceWorkersImport" (click)="openImport()">
       <mat-icon>upload_file</mat-icon>{{ 'Compliance import: Import workers' | translate }}
     </button>
-    <button type="button" class="btn-primary" id="complianceWorkersCreate" (click)="openCreate()">
-      {{ 'Compliance workers: Create worker' | translate }}
+    <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceWorkersCreate" (click)="openCreate()">
+      <mat-icon aria-hidden="true">add</mat-icon>{{ 'Compliance workers: Create worker' | translate }}
     </button>
   </div>
   <p class="body-text mb-0" id="complianceWorkersLead" style="max-width: 900px" [innerHTML]="'Compliance workers: Workers lead' | translate"></p>
@@ -72,10 +72,12 @@
         }
       </select>
     </div>
-    <button type="button" class="btn-cancel" id="complianceWorkersReset" [disabled]="!hasFilters"
-            (click)="resetFilters()">
-      {{ 'Compliance workers: Reset' | translate }}
-    </button>
+    <!-- Nulstil only while a search or a filter is set (Skallen). -->
+    @if (hasFilters) {
+      <button type="button" class="btn-cancel" id="complianceWorkersReset" (click)="resetFilters()">
+        {{ 'Compliance workers: Reset' | translate }}
+      </button>
+    }
     <span class="helper-text ml-auto" id="complianceWorkersShowing">
       {{ 'Compliance workers: Showing {{count}} of {{total}}' | translate: {count: rows.length, total: tabTotal} }}
     </span>
