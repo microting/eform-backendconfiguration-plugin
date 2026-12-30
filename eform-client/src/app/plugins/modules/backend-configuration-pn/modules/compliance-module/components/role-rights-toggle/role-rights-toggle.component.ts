@@ -28,9 +28,6 @@ export const ROLE_RIGHTS_ERROR = 'Compliance role rights: The role rights could 
       <span class="helper-text" id="complianceRoleRightsHint">
         {{ 'Compliance role rights: A role from Afsnitsleder up makes the worker a leader in the app.' | translate }}
       </span>
-      <span class="helper-text" id="complianceRoleRightsStandardsHint">
-        {{ 'Compliance role rights: A worker without an own choice gets the role standard functions.' | translate }}
-      </span>
       @if (error) {
         <span class="text-danger" role="alert" id="complianceRoleRightsError">{{ error | translate }}</span>
       }

@@ -132,7 +132,9 @@ describe('ComplianceWorkersPageComponent', () => {
     });
     expect(q('#complianceWorkersPage')).not.toBeNull();
     expect(text('#complianceWorkersTitle')).toBe('Medarbejdere');
-    expect(text('#complianceWorkersCreate')).toBe('Opret medarbejder');
+    // The "+" icon comes first (Skallen); the label is unchanged.
+    expect(text('#complianceWorkersCreate')).toBe('addOpret medarbejder');
+    expect(q('#complianceWorkersCreate mat-icon')!.getAttribute('aria-hidden')).toBe('true');
     expect(text('#complianceWorkersTab-active')).toBe('Aktive 2');
     expect(text('#complianceWorkersTab-resigned')).toBe('Ophørte 1');
     expect(q('#complianceWorkersTab-active')!.getAttribute('aria-selected')).toBe('true');

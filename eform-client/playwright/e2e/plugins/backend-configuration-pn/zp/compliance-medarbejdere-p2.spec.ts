@@ -134,7 +134,12 @@ test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', (
       ['Language', 'Sprog: alle']]) {
       await expect(page.locator(`#complianceWorkers${id} option:checked`)).toHaveText(label, { timeout: UI_TIMEOUT });
     }
-    await expect(page.locator('#complianceWorkersReset')).toBeDisabled({ timeout: UI_TIMEOUT });
+    // René, 30.12.2026 (MED-reset): Nulstil is shown only while a search or a filter is set, as Skallen.
+    await expect(page.locator('#complianceWorkersReset')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    // MED-buttons: "Opret medarbejder" carries Skallen's "+" icon in front of the unchanged label.
+    const create = page.locator('#complianceWorkersCreate');
+    await expect(create.locator('mat-icon')).toHaveText('add', { timeout: UI_TIMEOUT });
+    await expect(create).toContainText('Opret medarbejder', { timeout: UI_TIMEOUT });
   });
 
   test('Opret with Ukrainsk saves uk-UA; the list shows "Ukrainsk UK" and Sprog finds the worker', async ({ page }) => {
@@ -180,7 +185,7 @@ test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', (
     const rows = await filtered;
     expect(rows.map(r => r.siteId), 'Sprog finds the worker').toContain(siteId);
     expect(rows.every(r => r.languageCode === 'uk-UA'), 'and only Ukrainian workers').toBe(true);
-    await expect(page.locator('#complianceWorkersReset')).toBeEnabled({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkersReset')).toBeVisible({ timeout: UI_TIMEOUT });
     await captureNewPage(page, 'medarbejdere-p2-sprog');
   });
 });

@@ -51,11 +51,6 @@ export class ComplianceAreaTypesService {
     return this.apiBaseService.put(`${ComplianceAreaTypesMethods.AreaTypes}/${id}/reopen`, {});
   }
 
-  /** Refused while a live area has the type. */
-  delete(id: number): Observable<OperationResult> {
-    return this.apiBaseService.delete(`${ComplianceAreaTypesMethods.AreaTypes}/${id}`);
-  }
-
   /** Gives a shared area a type, or none (null); its modules, name and place stay as they are. */
   setLocationType(locationId: number, areaTypeId: number | null): Observable<OperationResult> {
     return this.apiBaseService.put(`${ComplianceLocationsMethods.SharedLocations}/${locationId}/type`, {areaTypeId});

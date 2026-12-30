@@ -7,7 +7,7 @@ import {detectChanges} from '../../../../testing/detect-changes';
 import {AreaTypeModel} from '../../models/compliance-area-types.models';
 import {LocationModule, PropertyLocationKind} from '../../models/compliance-locations.models';
 import {ComplianceAreaTypesService} from '../../services/compliance-area-types.service';
-import {ComplianceAreaTypesPanelComponent} from './area-types-panel.component';
+import {AREA_TYPE_SAVED_MS, ComplianceAreaTypesPanelComponent} from './area-types-panel.component';
 
 const C = LocationModule.Compliance;
 const T = LocationModule.TailBite;
@@ -43,7 +43,6 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       update: vi.fn(ok),
       close: vi.fn(ok),
       reopen: vi.fn(ok),
-      delete: vi.fn(ok),
       usage: vi.fn(() => of({success: true, message: '', model: {typeCount: 5, propertyCount: 3}})),
     };
     TestBed.configureTestingModule({
@@ -130,7 +129,9 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       expect(q<HTMLInputElement>(`#complianceAreaTypeNewName-${STABLE}`)!.placeholder).toBe('Nyt navn, fx Kalvehytte');
       expect(text(`#complianceAreaTypeAdd-${STABLE} > span`)).toBe('Tilføj');
       expect(text('#complianceAreaTypeClose-1 > span')).toBe('Afslut');
-      expect(q('#complianceAreaTypesClosedToggle')).toBeNull();
+      // No closed type: no "Afsluttede" under any table, and no "Slet" anywhere (René, 30.12.2026).
+      expect(q('details.compliance-area-types__closed')).toBeNull();
+      expect(q('[id^="complianceAreaTypeDelete-"]')).toBeNull();
     });
 
   it('shows the colour chips only for Stald and saves a chip as {color: "#d04d4d"}', async () => {
@@ -212,49 +213,93 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(q<HTMLInputElement>('#complianceAreaTypeName-1')!.value).toBe('Slagtesvinestald');
   });
 
-  it('shows the property count, and "Slet" only when it is 0', async () => {
+  it('shows the property count; only "Afslut" is offered, also on a type no property uses', async () => {
     await render();
 
     expect(text('[data-area-type-id="1"] .area-type-count')).toBe('3');
     expect(text('[data-area-type-id="4"] .area-type-count')).toBe('1');
     expect(text('[data-area-type-id="3"] .area-type-count')).toBe('0');
-    expect(q('#complianceAreaTypeDelete-1')).toBeNull();
-    expect(q('#complianceAreaTypeDelete-4')).toBeNull();
-    expect(text('#complianceAreaTypeDelete-3 > span')).toBe('Slet');
-
-    click('#complianceAreaTypeDelete-3');
-    expect(service.delete).toHaveBeenCalledWith(3);
-    expect(service.list).toHaveBeenCalledTimes(2);
+    expect(all('[data-area-type-id="3"] button').map(b => b.id)).toEqual(['complianceAreaTypeClose-3']);
   });
 
-  it('closes with "Afslut", and lists the type under "Afsluttede (1)" with "Genåbn"', async () => {
+  it('closes with "Afslut", and lists the type under its own category\'s "Afsluttede (1)" with "Genåbn"', async () => {
     await render();
 
     service.list.mockReturnValue(of({success: true, message: '', model: types.map(t => t.id === 1
-      ? {...t, closedAt: '2026-12-21T00:00:00Z'} : t)}));
+      ? {...t, closedAt: '2026-12-21T12:00:00Z'} : t)}));
     click('#complianceAreaTypeClose-1');
     expect(service.close).toHaveBeenCalledWith(1);
     await settle();
 
     expect(rowIds(STABLE)).toEqual([2, 5]);
-    expect(text('#complianceAreaTypesClosedToggle')).toBe('Afsluttede (1)');
-    expect(q('#complianceAreaTypeReopen-1')).toBeNull();
-    click('#complianceAreaTypesClosedToggle');
-    expect(text('#complianceAreaTypeReopen-1')).toBe('Genåbn');
-    // Used on three properties: no "Slet".
-    expect(q('#complianceAreaTypeDelete-1')).toBeNull();
+    const foldOut = q<HTMLDetailsElement>(`#complianceAreaTypesClosed-${STABLE}`)!;
+    // Under the Stalde table, folded in, and none under Rum and Udendørs.
+    expect(section(STABLE).contains(foldOut)).toBe(true);
+    expect(foldOut.previousElementSibling!.classList.contains('table-scroll')).toBe(true);
+    expect(foldOut.open).toBe(false);
+    expect(text(`#complianceAreaTypesClosedToggle-${STABLE}`)).toBe('Afsluttede (1)');
+    expect(q(`#complianceAreaTypesClosed-${ROOM}`)).toBeNull();
+    expect(q(`#complianceAreaTypesClosed-${OUTDOOR}`)).toBeNull();
+    // One line: the dot, the name, "afsluttet dd-mm-åååå" and Genåbn; no "Slet".
+    const line = q('[data-closed-area-type-id="1"]')!;
+    expect(text('[data-closed-area-type-id="1"] b')).toBe('Slagtesvinestald');
+    expect(text('[data-closed-area-type-id="1"] .compliance-area-types__lille')).toBe('afsluttet 21-12-2026');
+    expect(line.querySelector('.area-type-dot')).not.toBeNull();
+    expect(text('#complianceAreaTypeReopen-1 > span')).toBe('Genåbn');
+    expect(all('button', line).map(b => b.id)).toEqual(['complianceAreaTypeReopen-1']);
 
     click('#complianceAreaTypeReopen-1');
     expect(service.reopen).toHaveBeenCalledWith(1);
   });
 
-  it('offers "Slet" on a closed type nobody uses', async () => {
-    types[2].closedAt = '2026-12-21T00:00:00Z';
+  it('gives each category with a closed type its own "Afsluttede (n)", sorted as the table', async () => {
+    types[2].closedAt = '2026-12-20T12:00:00Z';
+    types[1].closedAt = '2026-12-19T12:00:00Z';
+    types[4].closedAt = '2026-12-18T12:00:00Z';
     await render();
-    click('#complianceAreaTypesClosedToggle');
-    expect(text('#complianceAreaTypeDelete-3 > span')).toBe('Slet');
-    click('#complianceAreaTypeDelete-3');
-    expect(service.delete).toHaveBeenCalledWith(3);
+
+    expect(all('details.compliance-area-types__closed').map(d => d.id))
+      .toEqual([`complianceAreaTypesClosed-${STABLE}`, `complianceAreaTypesClosed-${ROOM}`]);
+    expect(text(`#complianceAreaTypesClosedToggle-${STABLE}`)).toBe('Afsluttede (2)');
+    expect(text(`#complianceAreaTypesClosedToggle-${ROOM}`)).toBe('Afsluttede (1)');
+    expect(all('[data-closed-area-type-id]', q(`#complianceAreaTypesClosed-${STABLE}`)!)
+      .map(r => Number(r.dataset.closedAreaTypeId))).toEqual([2, 5]);
+    expect(rowIds(STABLE)).toEqual([1]);
+    expect(rowIds(ROOM)).toEqual([]);
+  });
+
+  it('shows "Gemt – slår igennem alle steder" under a saved rename for 2 s', async () => {
+    await render();
+    vi.useFakeTimers();
+    try {
+      q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Klimarum 2';
+      key('#complianceAreaTypeName-3', 'Enter');
+      expect(service.update).toHaveBeenCalledTimes(1);
+      const saved = q('#complianceAreaTypeSaved-3')!;
+      expect(saved.closest('td')!.contains(q('#complianceAreaTypeName-3'))).toBe(true);
+      expect(saved.getAttribute('role')).toBe('status');
+      expect(text('#complianceAreaTypeSaved-3 mat-icon')).toBe('check');
+      expect(text('#complianceAreaTypeSaved-3')).toBe('check Gemt – slår igennem alle steder');
+
+      vi.advanceTimersByTime(AREA_TYPE_SAVED_MS - 1);
+      detectChanges(fixture);
+      expect(q('#complianceAreaTypeSaved-3')).not.toBeNull();
+      vi.advanceTimersByTime(1);
+      detectChanges(fixture);
+      expect(q('#complianceAreaTypeSaved-3')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows no "Gemt" when the rename is refused', async () => {
+    service.update.mockReturnValueOnce(of({success: false, message: DUPLICATE}));
+    await render();
+
+    q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Farestald';
+    key('#complianceAreaTypeName-3', 'Enter');
+    expect(q('#complianceAreaTypeSaved-3')).toBeNull();
+    expect(text('#complianceAreaTypesError')).toBe(DUPLICATE);
   });
 
   it('shows the server\'s refusal "Der findes allerede en type med det navn."', async () => {
@@ -377,7 +422,7 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(service.update).toHaveBeenCalledWith(3, {name: 'Klimarum 2', color: null, modules: [C], sortOrder: 1});
   });
 
-  it('queues a double click on "Slet" once, and passes over a queued rename the type already has when it is sent',
+  it('queues a double click on "Afslut" once, and passes over a queued rename the type already has when it is sent',
     async () => {
       const pending = new Subject<{success: boolean; message: string}>();
       service.update.mockReturnValueOnce(pending);
@@ -386,8 +431,8 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       q<HTMLInputElement>('#complianceAreaTypeName-3')!.value = 'Klimarum 2';
       q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
       detectChanges(fixture);
-      click('#complianceAreaTypeDelete-5');
-      click('#complianceAreaTypeDelete-5');
+      click('#complianceAreaTypeClose-5');
+      click('#complianceAreaTypeClose-5');
       // The same name again, after another change: queued, but the first rename has saved it by the time it is sent.
       q('#complianceAreaTypeName-3')!.dispatchEvent(new Event('blur'));
       detectChanges(fixture);
@@ -396,8 +441,8 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       pending.next({success: true, message: ''});
       pending.complete();
       detectChanges(fixture);
-      expect(service.delete).toHaveBeenCalledTimes(1);
-      expect(service.delete).toHaveBeenCalledWith(5);
+      expect(service.close).toHaveBeenCalledTimes(1);
+      expect(service.close).toHaveBeenCalledWith(5);
       expect(service.update).toHaveBeenCalledTimes(1);
     });
 
@@ -533,8 +578,9 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       expect(text('#complianceAreaTypesUsage')).toBe('5 navne Bruges på 3 ejendomme');
     });
 
-  it('Skallen look: Ingen farve is an empty swatch in the palette row; Afslut, Slet and Tilføj carry their icons',
+  it('Skallen look: Ingen farve is an empty swatch in the palette row; Afslut, Genåbn and Tilføj carry their icons',
     async () => {
+      types[2].closedAt = '2026-12-19T12:00:00Z';
       await render();
       const none = q<HTMLButtonElement>('#complianceAreaTypeColor-2-none')!;
       expect(none.classList.contains(SWATCH)).toBe(true);
@@ -544,11 +590,11 @@ describe('ComplianceAreaTypesPanelComponent', () => {
 
       const icon = (selector: string) => q(`${selector} > mat-icon`)?.textContent?.trim();
       expect(icon('#complianceAreaTypeClose-1')).toBe('event_busy');
-      expect(icon('#complianceAreaTypeDelete-3')).toBe('delete');
+      expect(icon('#complianceAreaTypeReopen-3')).toBe('undo');
       expect(icon(`#complianceAreaTypeAdd-${STABLE}`)).toBe('add');
-      const del = q('#complianceAreaTypeDelete-3')!;
-      expect(Array.from(del.classList)).toEqual(expect.arrayContaining(
-        ['btn-secondary', 'compliance-area-types__btn', 'compliance-area-types__btn--alert']));
       expect(q('#complianceAreaTypeClose-1')!.classList.contains('compliance-area-types__btn')).toBe(true);
+      expect(q('#complianceAreaTypeReopen-3')!.classList.contains('compliance-area-types__btn')).toBe(true);
+      expect(q(`#complianceAreaTypesClosed-${ROOM} [data-closed-area-type-id="3"]`)!.classList
+        .contains('compliance-area-types__closed-row')).toBe(true);
     });
 });

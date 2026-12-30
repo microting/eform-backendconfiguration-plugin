@@ -140,7 +140,10 @@
         </table>
       </div>
       <p class="helper-text mb-0 compliance-matrix-legend" id="complianceWorkerFunctionsLegend">
-        {{ 'Compliance worker functions: Blue = gets access · Red = loses access. Click a function to give or remove it for every shown worker; the copy icon copies a row to every shown worker.' | translate }}
+        <!-- Skallen's legend, the copy icon inline; it also says what a worker without an own choice has. -->
+        {{ 'Compliance worker functions: Blue = gives access · Red = is removed. Click a function at the top to give/remove it for every shown worker;' | translate }}
+        <mat-icon aria-hidden="true">content_copy</mat-icon>
+        {{ 'Compliance worker functions: by a worker copies the row to every shown worker. Without an own choice the worker has the role standard.' | translate }}
       </p>
     } @else {
       <div class="helper-text" id="complianceWorkerFunctionsEmpty">

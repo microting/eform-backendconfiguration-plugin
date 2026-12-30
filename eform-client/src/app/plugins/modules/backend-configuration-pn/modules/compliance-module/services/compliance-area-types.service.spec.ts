@@ -15,7 +15,6 @@ describe('ComplianceAreaTypesService', () => {
       get: vi.fn().mockReturnValue(of({success: true})),
       post: vi.fn().mockReturnValue(of({success: true})),
       put: vi.fn().mockReturnValue(of({success: true})),
-      delete: vi.fn().mockReturnValue(of({success: true})),
     };
     // Not providedIn root: the page provides it.
     TestBed.configureTestingModule({
@@ -52,11 +51,6 @@ describe('ComplianceAreaTypesService', () => {
     expect(api.put).toHaveBeenLastCalledWith(`${root}/area-types/7/close`, {});
     service.reopen(7).subscribe();
     expect(api.put).toHaveBeenLastCalledWith(`${root}/area-types/7/reopen`, {});
-  });
-
-  it('delete DELETEs compliance-module/area-types/7', () => {
-    service.delete(7).subscribe();
-    expect(api.delete).toHaveBeenCalledWith(`${root}/area-types/7`);
   });
 
   it('setLocationType PUTs {areaTypeId: 7} and {areaTypeId: null} to compliance-module/shared-locations/5/type', () => {
