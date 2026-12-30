@@ -58,30 +58,28 @@
       </div>
     }
     @if (shown.length) {
-      <div class="table-scroll" id="complianceWorkerFunctionsMatrix">
-        <table class="table" style="width: auto">
+      <div class="table-scroll compliance-setup-frame compliance-matrix-frame" id="complianceWorkerFunctionsMatrix">
+        <table class="table compliance-table compliance-matrix">
           <thead>
             <tr>
-              <th rowspan="2" style="position: sticky; left: 0; z-index: 2; min-width: 240px">
+              <th rowspan="2" class="compliance-matrix__name">
                 {{ 'Compliance worker functions: Worker' | translate }}
               </th>
-              <th [attr.colspan]="columns.length" style="text-align: center">
+              <th [attr.colspan]="columns.length">
                 {{ 'Compliance worker functions: Functions' | translate }}
               </th>
             </tr>
             <tr>
               @for (column of columns; track column.id) {
-                <th class="worker-function-column" [id]="'complianceWorkerFunctionsColumn-' + column.id"
+                <th class="worker-function-column compliance-matrix__fn" [id]="'complianceWorkerFunctionsColumn-' + column.id"
                     [attr.data-mode]="column.mode"
-                    style="text-align: center; min-width: 92px; white-space: normal"
                     [style.opacity]="column.mode === 'unavailable' ? 0.5 : 1"
-                    [style.cursor]="column.mode === 'writable' ? 'pointer' : null"
                     [attr.role]="column.mode === 'writable' ? 'button' : null"
                     [attr.tabindex]="column.mode === 'writable' ? 0 : null"
                     [matTooltip]="column.mode === 'writable' ? ('Compliance worker functions: Click: give or remove for every shown worker' | translate) : ''"
                     (click)="onColumnToggle(column)" (keydown.enter)="onColumnToggle(column)">
                   <div class="d-flex flex-column align-items-center gap-4">
-                    <mat-icon aria-hidden="true" style="font-size: 18px; width: 18px; height: 18px">{{ column.icon }}</mat-icon>
+                    <mat-icon aria-hidden="true">{{ column.icon }}</mat-icon>
                     <span>{{ column.label }}</span>
                   </div>
                 </th>
@@ -91,15 +89,14 @@
           <tbody>
             @for (row of shown; track row.siteId; let first = $first) {
               <tr class="worker-function-row" [id]="'complianceWorkerFunctionsRow-' + row.siteId">
-                <td style="position: sticky; left: 0; z-index: 1; background: inherit">
-                  <div class="d-flex align-items-start gap-12">
-                    <div style="flex: 1">
-                      <div class="worker-function-name">{{ fullName(row) }}</div>
-                      <div class="helper-text mono worker-function-sub">
-                        {{ initials(row) }}@if (row.roleName) { · {{ row.roleName }}}@if (row.roleLeader) { · <span
-                          class="worker-function-role-leader">{{ 'Compliance role rights: Leader (from the role)' | translate }}</span>}
-                      </div>
-                    </div>
+                <!-- "Name INI · Rolle" on one line (Skallen), cut with an ellipsis; the title shows the whole name. -->
+                <td class="compliance-matrix__name">
+                  <div class="d-flex align-items-center gap-4">
+                    <span class="compliance-matrix__line" [title]="fullName(row)">
+                      <span class="worker-function-name">{{ fullName(row) }}</span>
+                      <span class="helper-text mono worker-function-sub compliance-matrix__sub">{{ initials(row) }}@if (row.roleName) { · {{ row.roleName }}}@if (row.roleLeader) { · <span
+                          class="worker-function-role-leader">{{ 'Compliance role rights: Leader (from the role)' | translate }}</span>}</span>
+                    </span>
                     <button type="button" class="icon-button compliance-setup-copy worker-function-copy"
                             [id]="'complianceWorkerFunctionsCopy-' + row.siteId"
                             [attr.aria-label]="'Compliance worker functions: Use these functions on every shown worker' | translate"
@@ -112,22 +109,20 @@
                 @for (column of columns; track column.id) {
                   @if (column.mode === 'unavailable') {
                     @if (first) {
-                      <td class="helper-text worker-function-unavailable" [attr.rowspan]="shown.length"
-                          [id]="'complianceWorkerFunctionsUnavailable-' + column.id"
-                          style="text-align: center; vertical-align: middle; white-space: normal; max-width: 110px">
+                      <td class="helper-text worker-function-unavailable compliance-matrix__off" [attr.rowspan]="shown.length"
+                          [id]="'complianceWorkerFunctionsUnavailable-' + column.id">
                         {{ column.note! | translate }}
                       </td>
                     }
                   } @else {
                     @let delta = change(row, column);
                     @let locked = isLocked(row, column);
-                    <td class="worker-function-cell" [attr.data-fn]="column.id" [attr.data-change]="delta"
+                    <td class="worker-function-cell compliance-matrix__cell" [attr.data-fn]="column.id" [attr.data-change]="delta"
                         [attr.data-locked]="locked"
-                        style="text-align: center"
                         [style.background]="delta ? changeBackground[delta] : null"
                         [matTooltip]="column.mode === 'readOnly' ? (column.note! | translate) : (lock(row, column) ?? '')">
                       <!-- The box shows the draft: put back what the click changed, and let [checked] follow the draft. -->
-                      <input #tick type="checkbox" class="worker-function-tick" [checked]="value(row, column)"
+                      <input #tick type="checkbox" class="worker-function-tick compliance-tick" [checked]="value(row, column)"
                              [disabled]="locked"
                              [attr.aria-label]="column.label + ' · ' + fullName(row)"
                              (change)="tick.checked = value(row, column); onCellToggle(row, column)">
@@ -144,7 +139,7 @@
           </tbody>
         </table>
       </div>
-      <p class="helper-text mb-0" id="complianceWorkerFunctionsLegend">
+      <p class="helper-text mb-0 compliance-matrix-legend" id="complianceWorkerFunctionsLegend">
         {{ 'Compliance worker functions: Blue = gets access · Red = loses access. Click a function to give or remove it for every shown worker; the copy icon copies a row to every shown worker.' | translate }}
       </p>
     } @else {

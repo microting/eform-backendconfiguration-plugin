@@ -140,10 +140,11 @@ describe('ComplianceWorkersPageComponent', () => {
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceWorkersTable thead th')).slice(0, -1)
       .map((th: any) => th.textContent.trim()))
       .toEqual(['Navn', 'Rolle', 'Mobilnummer', 'Grupper', 'Ejendomme', 'Funktioner', 'Sprog', 'Ansat', '48 t']);
+    // Sprog: the visible code, then the name a screen reader reads (René, 30.12.2026: only the code is visible).
     expect(cells()).toEqual([
       ['MLU Mette Lund MLU · 1021', 'Medarbejder', '12345678', 'Stald Mark +1', 'Grindsted 2 · Vejen 1', '4 af 6',
-        'Dansk DA', '03-2026', '4 m'],
-      ['IP Ivan Petrenko IP · —', '—', '12345678', '—', 'Hedegård', '4 af 6', 'Ukrainsk UK', '—', '—'],
+        'DA Dansk', '03-2026', '4 m'],
+      ['IP Ivan Petrenko IP · —', '—', '12345678', '—', 'Hedegård', '4 af 6', 'UK Ukrainsk', '—', '—'],
     ]);
     // Roles in their order.
     expect(Array.from(q<HTMLSelectElement>('#complianceWorkersRole')!.options).map(o => o.textContent!.trim()))

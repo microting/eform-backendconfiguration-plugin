@@ -41,7 +41,7 @@
 }
 
 <div class="d-flex flex-row flex-wrap gap-12 align-items-start">
-  <mat-card class="p-2" style="flex: 0 1 320px; min-width: 260px;" id="complianceWorkerGroupsList">
+  <mat-card class="p-2 compliance-panel" style="flex: 0 1 320px; min-width: 260px;" id="complianceWorkerGroupsList">
     <nav [attr.aria-label]="'Compliance groups: Groups' | translate" class="d-flex flex-column">
       @for (group of groups; track group.tagId) {
         @let current = group.tagId === selectedTagId;
@@ -73,7 +73,7 @@
     </nav>
   </mat-card>
 
-  <mat-card class="p-3 d-flex flex-column gap-12" style="flex: 1 1 480px;" id="complianceWorkerGroupDetail">
+  <mat-card class="p-3 d-flex flex-column gap-12 compliance-panel" style="flex: 1 1 480px;" id="complianceWorkerGroupDetail">
     @if (creating) {
       <h2 class="mb-0" id="complianceWorkerGroupNewTitle">{{ 'Compliance groups: New group' | translate }}</h2>
       <p class="helper-text mb-0">{{ 'Compliance groups: Give the group a name. Then you add workers.' | translate }}</p>
@@ -162,11 +162,11 @@
       <h3 class="mb-0" id="complianceWorkerGroupMembersTitle">
         {{ 'Compliance groups: In {{name}} {{count}}' | translate: {name: group.name, count: group.members.length} }}
       </h3>
-      <ul class="mb-0 d-flex flex-column gap-4" id="complianceWorkerGroupMembers" style="list-style: none; padding-left: 0">
+      <ul class="compliance-list-box" id="complianceWorkerGroupMembers">
         @for (member of group.members; track member.siteId) {
           @let removeLabel = 'Compliance groups: Take {{name}} out of {{group}}' | translate: {name: member.name, group: group.name};
-          <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupMember-' + member.siteId">
-            <span class="badge badge-neutral">{{ member.initials || '—' }}</span>
+          <li class="body-text" [id]="'complianceWorkerGroupMember-' + member.siteId">
+            <span class="badge compliance-avatar">{{ member.initials || '—' }}</span>
             <span>{{ member.name }}</span>
             @if (member.roleName) {
               <span class="helper-text">{{ member.roleName }}</span>
@@ -204,11 +204,11 @@
             </select>
           </div>
         </div>
-        <ul class="mb-0 d-flex flex-column gap-4" id="complianceWorkerGroupCandidates" style="list-style: none; padding-left: 0">
+        <ul class="compliance-list-box" id="complianceWorkerGroupCandidates">
           @for (worker of candidates; track worker.siteId) {
             @let detail = candidateDetail(worker);
-            <li class="body-text d-flex align-items-center gap-12" [id]="'complianceWorkerGroupCandidate-' + worker.siteId">
-              <span class="badge badge-neutral">{{ worker.initials || '—' }}</span>
+            <li class="body-text" [id]="'complianceWorkerGroupCandidate-' + worker.siteId">
+              <span class="badge compliance-avatar">{{ worker.initials || '—' }}</span>
               <span>{{ fullName(worker) }}</span>
               @if (detail) {
                 <span class="helper-text" [id]="'complianceWorkerGroupCandidateDetail-' + worker.siteId">{{ detail }}</span>

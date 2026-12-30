@@ -79,11 +79,13 @@ describe('ComplianceWorkersPageComponent (P2)', () => {
   const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
   const text = (selector: string) => q(selector)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
 
-  it('shows the language by name with its code as a chip, not the raw "uk-UA" (inactive languages too)', async () => {
+  it('shows the language as its code, not the raw "uk-UA", with the name for screen readers (inactive languages too)', async () => {
     await render();
 
-    expect(text('.complianceWorkerLanguage')).toBe('Ukrainsk UK');
-    expect(q('.complianceWorkerLanguageCode')!.classList).toContain('badge-neutral');
+    // René, 30.12.2026: only the code is visible ("UK"), not "Ukrainsk UK".
+    expect(text('.complianceWorkerLanguageCode')).toBe('UK');
+    expect(q('.complianceWorkerLanguageCode')!.classList).toContain('compliance-code');
+    expect(text('.complianceWorkerLanguageName')).toBe('Ukrainsk');
   });
 
   it('the header has Grupper, Importér and Opret, and no Opsætning (it is in the menu)', async () => {
