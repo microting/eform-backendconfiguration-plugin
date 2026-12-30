@@ -175,8 +175,10 @@ test.describe('Ejendomme › Opsætning (N3), draft and Godkend og overfør', ()
     ignoreUnhandledRejections(areas);
     await cell(page, propertyA, stableTypeId).locator('.area-matrix-count').click({ timeout: UI_TIMEOUT });
     await okBody(await areas, 'the cell dialog');
-    await page.locator('#complianceAreaMatrixCellMore').click({ timeout: UI_TIMEOUT });
+    // "Nye områder" counts the draft's new areas: the tick already made one, so "+" makes it two.
     await expect(page.locator('#complianceAreaMatrixCellAdding')).toHaveText('1', { timeout: UI_TIMEOUT });
+    await page.locator('#complianceAreaMatrixCellMore').click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceAreaMatrixCellAdding')).toHaveText('2', { timeout: UI_TIMEOUT });
     await page.locator('#complianceAreaMatrixCellDone').click({ timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceAreaMatrixCellDone')).toBeHidden({ timeout: UI_TIMEOUT });
     await expect(cell(page, propertyA, stableTypeId)).toHaveText('2', { timeout: UI_TIMEOUT });
