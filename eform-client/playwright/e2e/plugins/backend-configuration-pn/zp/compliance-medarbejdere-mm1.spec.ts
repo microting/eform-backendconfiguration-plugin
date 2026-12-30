@@ -92,7 +92,9 @@ test.describe('Medarbejdere ▸ Oversigt (MM-1)', () => {
     const one = workerRow(page, oneSiteId);
     const initials = (rows.find(r => r.siteId === oneSiteId)?.initials ?? '') as string;
     expect(initials, 'the create gave the worker initials').not.toBe('');
-    await expect(one.locator('.complianceWorkerInitials')).toHaveText(initials, { timeout: UI_TIMEOUT });
+    // René, 30.12.2026 (MED-avatar): the login's avatar or a Gravatar, as time planning; no initials badge.
+    await expect(one.locator('.complianceWorkerInitials')).toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(one.locator('img.complianceWorkerAvatar')).toHaveAttribute('src', /^(https:\/\/www\.gravatar\.com\/avatar\/|api\/images\/login-page-images\?fileName=)/, { timeout: UI_TIMEOUT });
     await expect(one.locator('.complianceWorkerSub')).toHaveText(`${initials} · 4101`, { timeout: UI_TIMEOUT });
     await expect(one.locator('.complianceWorkerProperties'), 'one property: its name only, no count')
       .toHaveText(ONE_PROPERTY, { timeout: UI_TIMEOUT });

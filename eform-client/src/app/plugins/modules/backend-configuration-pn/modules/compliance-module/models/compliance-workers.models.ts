@@ -39,6 +39,10 @@ export interface WorkerListRow {
   functionsTotal: number;
   /** The functions that are on (ids of WORKER_FUNCTION_COLUMNS); absent from an older server, which shows no icons. */
   functions?: string[];
+  /** "n af 6 · standard": the Rolle-rettigheder switch is on and the worker has the role's standard (no own choice). */
+  followsRoleStandard?: boolean;
+  /** The worker's login avatar (profile picture or Gravatar); null without a login: the default Gravatar is shown. */
+  avatarUrl?: string | null;
   languageCode: string;
   hireDate?: string | null;
   /** No "Ansættelsesdato" yet (a worker made on the old page): Redigér shows a warning. */

@@ -128,10 +128,16 @@
           </div>
           <button type="button" class="btn-primary compliance-area-types__btn"
                   [id]="'complianceAreaTypeAdd-' + section.kind"
-                  [disabled]="busy || !newNames[section.kind].trim()" (click)="add(section.kind)">
+                  [disabled]="busy" (click)="add(section.kind)">
             <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">add</mat-icon>
             <span>{{ 'Add' | translate }}</span>
           </button>
+          @if (addMessages[section.kind]; as message) {
+            <span [id]="'complianceAreaTypeAddMessage-' + section.kind" role="status"
+                  [class]="'compliance-area-types__msg compliance-area-types__msg--' + message.kind">
+              {{ message.key | translate: message.params }}
+            </span>
+          }
         </div>
       </div>
       <!-- "Afsluttede (n)" under the category's table, only while it has a closed type (Skallen). -->

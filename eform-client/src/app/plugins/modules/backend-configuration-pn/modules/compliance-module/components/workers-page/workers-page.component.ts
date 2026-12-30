@@ -65,11 +65,16 @@ export const WORKERS_SEARCH_DEBOUNCE_MS = 300;
 /** Shown when the list did not arrive (a refusal without a reason, or no answer at all). */
 export const WORKERS_LOAD_ERROR = 'Compliance workers: The workers could not be loaded';
 
-/** "Funktioner": "n af 6", as a translation key and its parameters. */
-export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'functionsTotal'>): {
+/** A worker without a login gets Gravatar's default picture, as time planning's Planlægning. */
+export const DEFAULT_WORKER_AVATAR = 'https://www.gravatar.com/avatar/?d=retro&s=32';
+
+/** "Funktioner": "n af 6", and "n af 6 · standard" for a worker with the role's standard (Skallen), as a key and params. */
+export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'functionsTotal' | 'followsRoleStandard'>): {
   key: string; params: {on: number; total: number};
 } {
-  return {key: 'Compliance workers: {{on}} of {{total}}', params: {on: row.functionsOn, total: row.functionsTotal}};
+  const key = row.followsRoleStandard ? 'Compliance workers: {{on}} of {{total}} · standard'
+    : 'Compliance workers: {{on}} of {{total}}';
+  return {key, params: {on: row.functionsOn, total: row.functionsTotal}};
 }
 
 /** "Funktioner": the six functions of Medarbejdere ▸ Opsætning (not the ones of a later version), with their icons. */
@@ -89,7 +94,7 @@ export const WORKER_LIST_FUNCTIONS = WORKER_FUNCTION_COLUMNS.filter(c => c.mode 
     CompliancePageTitleComponent, ComplianceWorkerPhotoComponent, ComplianceMiljoeteamBannerComponent,
   ],
   templateUrl: './workers-page.component.html',
-  // Aktive / Ophørte as the Egenkontrol tabs (P1: Material's tab tokens, blue label and underline), the initials avatar
+  // Aktive / Ophørte as the Egenkontrol tabs (P1: Material's tab tokens, blue label and underline), the login avatar
   // and the function icons' colours (MM-1; their 16 px size is the theme's .compliance-fn-icons). The tab tokens are
   // the same as ComplianceModuleTabsComponent's: keep them in sync.
   styles: [`
@@ -115,16 +120,12 @@ export const WORKER_LIST_FUNCTIONS = WORKER_FUNCTION_COLUMNS.filter(c => c.mode 
       background: var(--md-primary-container);
       color: var(--md-primary);
     }
-    .complianceWorkerInitials {
-      display: inline-grid;
-      place-items: center;
+    .complianceWorkerAvatar {
+      display: block;
       width: 32px;
       height: 32px;
       border-radius: 50%;
-      font-size: 11px;
-      font-weight: 700;
-      background: var(--md-primary-container);
-      color: var(--md-primary);
+      object-fit: cover;
     }
     .complianceWorkerFunctionIcon {
       color: var(--md-surface-variant);
@@ -159,6 +160,7 @@ export class ComplianceWorkersPageComponent implements OnInit, OnDestroy {
   }
   readonly groups = groupsSummary;
   readonly functions = functionsText;
+  readonly defaultAvatar = DEFAULT_WORKER_AVATAR;
   readonly reasonLabel = resignReasonLabel;
   readonly shortCode = languageShortCode;
 

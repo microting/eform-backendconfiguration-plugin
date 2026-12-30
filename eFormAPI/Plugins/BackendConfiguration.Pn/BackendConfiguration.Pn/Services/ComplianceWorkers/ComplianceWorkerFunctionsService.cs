@@ -102,12 +102,8 @@ public sealed class ComplianceWorkerFunctionsService(
             };
             if (roleRights && RoleStandards.For(profile?.RoleKey) is { } standard)
             {
-                var own = choices.GetValueOrDefault(user.SiteId);
                 row.RoleStandard = WorkerFunctionNames.Writable.Where(standard.Contains).ToList();
-                // An own choice is a stored one, or a flag changed elsewhere that the next sync stores as one.
-                row.OwnChoice = WorkerFunctionNames.Writable
-                    .Where(fn => own?.ContainsKey(fn) == true || WorkerFunctionWriter.Value(user, fn) != standard.Contains(fn))
-                    .ToList();
+                row.OwnChoice = WorkerFunctionWriter.OwnChoices(user, standard, choices.GetValueOrDefault(user.SiteId));
             }
 
             return row;

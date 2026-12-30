@@ -144,9 +144,9 @@ describe('ComplianceWorkersPageComponent', () => {
       .toEqual(['Navn', 'Rolle', 'Mobilnummer', 'Grupper', 'Ejendomme', 'Funktioner', 'Sprog', 'Ansat', '48 t']);
     // Sprog: the visible code, then the name a screen reader reads (René, 30.12.2026: only the code is visible).
     expect(cells()).toEqual([
-      ['MLU Mette Lund MLU · 1021', 'Medarbejder', '12345678', 'Stald Mark +1', 'Grindsted 2 · Vejen 1', '4 af 6',
+      ['Mette Lund MLU · 1021', 'Medarbejder', '12345678', 'Stald Mark +1', 'Grindsted 2 · Vejen 1', '4 af 6',
         'DA Dansk', '03-2026', '4 m'],
-      ['IP Ivan Petrenko IP · —', '—', '12345678', '—', 'Hedegård', '4 af 6', 'UK Ukrainsk', '—', '—'],
+      ['Ivan Petrenko IP · —', '—', '12345678', '—', 'Hedegård', '4 af 6', 'UK Ukrainsk', '—', '—'],
     ]);
     // Roles in their order.
     expect(Array.from(q<HTMLSelectElement>('#complianceWorkersRole')!.options).map(o => o.textContent!.trim()))
@@ -178,7 +178,7 @@ describe('ComplianceWorkersPageComponent', () => {
       'Ophørte medarbejdere har ikke adgang til AppM6. Deres timer og registreringer bliver stående.');
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceWorkersTable thead th')).slice(0, -1)
       .map((th: any) => th.textContent.trim())).toEqual(['Navn', 'Rolle', 'Grupper', 'Ejendomme', 'Ansat', 'Ophørt']);
-    expect(cells()).toEqual([['LBJ Lars Bjerg LBJ · 1021', 'Medarbejder', '—', 'Grindsted 2 · Vejen 1',
+    expect(cells()).toEqual([['Lars Bjerg LBJ · 1021', 'Medarbejder', '—', 'Grindsted 2 · Vejen 1',
       '03-2026', 'Ophørt 30-11-2026 Sæsonansættelse slut']]);
     expect(text('#complianceWorkersShowing')).toBe('Viser 1 af 1');
 
@@ -274,5 +274,8 @@ describe('ComplianceWorkersPageComponent', () => {
   it('writes Funktioner as "n af 6"', () => {
     expect(functionsText({functionsOn: 4, functionsTotal: 6}))
       .toEqual({key: 'Compliance workers: {{on}} of {{total}}', params: {on: 4, total: 6}});
+    // MED-fnstd: a worker with the role's standard reads "4 af 6 · standard" (Skallen).
+    expect(functionsText({functionsOn: 4, functionsTotal: 6, followsRoleStandard: true}))
+      .toEqual({key: 'Compliance workers: {{on}} of {{total}} · standard', params: {on: 4, total: 6}});
   });
 });

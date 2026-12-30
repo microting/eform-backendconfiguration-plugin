@@ -210,6 +210,16 @@ internal sealed class WorkerFunctionWriter(
         }
     }
 
+    /// <summary>
+    /// The writable functions where the worker has an own choice (R17b): a stored one, or a flag changed elsewhere that
+    /// the next sync stores as one. None: the worker has the role's standard.
+    /// </summary>
+    internal static List<string> OwnChoices(DeviceUserModel user, IReadOnlySet<string> standard,
+        IReadOnlyDictionary<string, bool>? stored) =>
+        WorkerFunctionNames.Writable
+            .Where(fn => stored?.ContainsKey(fn) == true || Value(user, fn) != standard.Contains(fn))
+            .ToList();
+
     /// <summary>What the cell shows: the same app flags the old page's columns and Oversigt's "n af 6" read.</summary>
     internal static bool Value(DeviceUserModel user, string fn) => fn switch
     {

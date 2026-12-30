@@ -85,7 +85,8 @@ public class ComplianceRoleStandardsTests : LederWorkerTestBase
         TestContextLogger<ComplianceRoleStandardsSync>.Instance);
 
     private ComplianceWorkersService Saves(ComplianceRoleStandardsSync? standards = null) => new(AdminService(), Db,
-        LederTestData.CoreHelper(Core), ServiceCaller(ActorId, isAdmin: true), Localization(), standards ?? Standards());
+        LederTestData.CoreHelper(Core), ServiceCaller(ActorId, isAdmin: true), Localization(), standards ?? Standards(),
+        BaseDbContext);
 
     private ComplianceWorkerCoverageService Coverage(ComplianceRoleStandardsSync? standards = null) => new(
         Saves(standards), AdminService(), Db,
@@ -439,6 +440,44 @@ public class ComplianceRoleStandardsTests : LederWorkerTestBase
         Assert.That((await RowAsync(worker)).OwnChoice, Is.Empty);
         var stored = await Db.WorkerFunctionChoices.AsNoTracking().SingleAsync(x => x.SiteId == worker.SiteId);
         Assert.That(stored.WorkflowState, Is.EqualTo(Constants.WorkflowStates.Removed), "removed, kept for its key");
+    }
+
+    /// <summary>The worker's row on Medarbejdere › Oversigt.</summary>
+    private async Task<WorkerListRow> ListRowAsync(Worker w)
+    {
+        var index = await Saves().IndexAsync(new WorkerListRequest { Search = w.LastName });
+        Assert.That(index.Success, Is.True, index.Message);
+        return index.Model.Rows.Single(x => x.SiteId == w.SiteId);
+    }
+
+    [Test]
+    public async Task Oversigt_SaysStandardOnlyWhileTheSwitchIsOnAndTheWorkerHasNoOwnChoice()
+    {
+        var (worker, _) = await RoleWorkerAsync("employee");
+        Assert.That((await ListRowAsync(worker)).FollowsRoleStandard, Is.False, "switch off: no standard");
+
+        await SwitchOnAsync();
+        Assert.That((await ListRowAsync(worker)).FollowsRoleStandard, Is.True, "the role's standard, no own choice");
+
+        Assert.That((await ApplyAsync(worker, Adhoc, false)).Refused, Is.Empty);
+        Assert.That((await ListRowAsync(worker)).FollowsRoleStandard, Is.False, "an own choice");
+
+        Assert.That((await ApplyAsync(worker, Adhoc, true)).Refused, Is.Empty);
+        Assert.That((await ListRowAsync(worker)).FollowsRoleStandard, Is.True, "back to the standard");
+    }
+
+    [Test]
+    public async Task Oversigt_GivesALoginItsGravatar_AndAWorkerWithoutALoginNone()
+    {
+        var (withLogin, _) = await RoleWorkerAsync("employee");
+        var login = await LoginOfAsync(withLogin);
+        var expected = login.ProfilePictureSnapshot != null
+            ? $"api/images/login-page-images?fileName={login.ProfilePictureSnapshot}"
+            : $"https://www.gravatar.com/avatar/{login.EmailSha256}?s=32&d=identicon";
+        Assert.That((await ListRowAsync(withLogin)).AvatarUrl, Is.EqualTo(expected));
+
+        var withoutLogin = await CreateWorkerAsync(web: false, email: "");
+        Assert.That((await ListRowAsync(withoutLogin)).AvatarUrl, Is.Null);
     }
 
     // ------------------------------------------------------------------ switch off: today, exactly

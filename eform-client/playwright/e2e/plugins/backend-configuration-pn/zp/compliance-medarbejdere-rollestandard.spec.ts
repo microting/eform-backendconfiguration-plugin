@@ -9,7 +9,7 @@ import {
 import { MODULE_API, PLUGIN, isApi, okBody, setComplianceModule, waitForSidebar } from '../zn/compliance-module.helpers';
 import { propertyIdByName } from '../zn/compliance-control-sets.helpers';
 import { captureNewPage, sdkLanguageIds } from './compliance-ejendomme.helpers';
-import { createWorkerViaApi, workerRoles } from './compliance-medarbejdere.helpers';
+import { createWorkerViaApi, openWorkersPage, workerRow, workerRoles } from './compliance-medarbejdere.helpers';
 
 /**
  * Roadmap step R17b (shard zp): role standards as a live fallback in Medarbejdere › Opsætning. With the switch off the
@@ -182,5 +182,19 @@ test.describe('Medarbejdere › Opsætning (R17b), role standards', () => {
     await expect(cell(page, siteO, 'archive').locator('.worker-function-standard')).toHaveCount(0, { timeout: UI_TIMEOUT });
     await expect(cell(page, siteO, 'chemical').locator('input')).toBeChecked({ timeout: UI_TIMEOUT });
     await captureNewPage(page, 'r17b-setup-on');
+  });
+
+  // René, 30.12.2026 (MED-fnstd): Oversigt writes "· standard" after the count, as Skallen's fnCelle.
+  test('with the switch on, Oversigt says "n af 6 · standard" for E and only "n af 6" for O', async ({ page }) => {
+    await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await waitForSidebar(page);
+    const rows = await openWorkersPage(page);
+    const listed = (siteId: number) => rows.find(r => r.siteId === siteId);
+    expect(listed(siteE)?.followsRoleStandard, 'E has the role standard').toBe(true);
+    expect(listed(siteO)?.followsRoleStandard, 'O has an own choice (Arkiv)').toBe(false);
+    const text = (siteId: number) => workerRow(page, siteId).locator('.complianceWorkerFunctionsText');
+    await expect(text(siteE)).toHaveText(`${listed(siteE).functionsOn} af 6 · standard`, { timeout: UI_TIMEOUT });
+    await expect(text(siteO)).toHaveText(`${listed(siteO).functionsOn} af 6`, { timeout: UI_TIMEOUT });
+    await captureNewPage(page, 'medarbejdere-fnstd');
   });
 });

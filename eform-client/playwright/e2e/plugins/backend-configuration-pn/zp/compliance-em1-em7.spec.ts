@@ -204,14 +204,24 @@ test.describe.serial('Ejendomme Oversigt and Områder (EM-1, EM-7)', () => {
       await expect(frame.locator('thead tr'), `one header row (kind ${kind})`).toHaveCount(1, { timeout: UI_TIMEOUT });
       await expect(frame.locator(`#complianceAreaTypeNewName-${kind}`), `the add row is in the frame (kind ${kind})`)
         .toBeVisible({ timeout: UI_TIMEOUT });
-      await expect(frame.locator(`#complianceAreaTypeAdd-${kind}`)).toBeDisabled({ timeout: UI_TIMEOUT });
+      // René, 30.12.2026 (OMR-tilfoej): Tilføj is always enabled, as Skallen.
+      await expect(frame.locator(`#complianceAreaTypeAdd-${kind}`)).toBeEnabled({ timeout: UI_TIMEOUT });
     }
     await expect(page.locator(`tr[data-area-type-id="${typeId}"]`), 'the run\'s type is listed under Stalde')
       .toHaveCount(1, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'em7-01-omraader');
 
-    await page.locator(`#complianceAreaTypeNewName-${KIND_STABLE}`).fill('Kalvehytte', { timeout: UI_TIMEOUT });
-    await expect(page.locator(`#complianceAreaTypeAdd-${KIND_STABLE}`), 'Tilføj once something is typed')
-      .toBeEnabled({ timeout: UI_TIMEOUT });
+    // An empty name and a taken one (compared without case) are answered next to Tilføj, in the browser.
+    const add = page.locator(`#complianceAreaTypeAdd-${KIND_STABLE}`);
+    const message = page.locator(`#complianceAreaTypeAddMessage-${KIND_STABLE}`);
+    await add.click({ timeout: UI_TIMEOUT });
+    await expect(message).toHaveText('Skriv et navn.', { timeout: UI_TIMEOUT });
+    await expect(message).toHaveClass(/compliance-area-types__msg--error/, { timeout: UI_TIMEOUT });
+    await page.locator(`#complianceAreaTypeNewName-${KIND_STABLE}`).fill(TYPE_NAME.toUpperCase(), { timeout: UI_TIMEOUT });
+    await add.click({ timeout: UI_TIMEOUT });
+    await expect(message).toHaveText(`Findes allerede: ${TYPE_NAME}`, { timeout: UI_TIMEOUT });
+    const style = await message.evaluate(e => ({ size: getComputedStyle(e).fontSize }));
+    expect(style.size, "Skallen's 12.5px message").toBe('12.5px');
+    await captureNewPage(page, 'em7-02-tilfoej-findes');
   });
 });

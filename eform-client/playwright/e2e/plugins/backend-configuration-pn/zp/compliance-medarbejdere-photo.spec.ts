@@ -93,9 +93,13 @@ function waitForPhotoRead(page: Page, what: string) {
   return read;
 }
 
-/** The list's avatar cell of the worker: the photo when it has one, else the initials badge. */
+/**
+ * The list's avatar cell of the worker: the photo when it has one, else the login avatar; this worker has no e-mail, so
+ * no login, and gets Gravatar's default (René, 30.12.2026: no initials badge on Oversigt).
+ */
 const listPhoto = (page: Page) => workerRow(page, siteId).locator('.complianceWorkerPhoto');
-const listInitials = (page: Page) => workerRow(page, siteId).locator('.complianceWorkerInitials');
+const listAvatar = (page: Page) => workerRow(page, siteId).locator('img.complianceWorkerAvatar');
+const DEFAULT_AVATAR = 'https://www.gravatar.com/avatar/?d=retro&s=32';
 const dialogPhoto = (page: Page) => page.locator('#complianceWorkerPhotoBox .complianceWorkerPhoto');
 
 /** The image has been decoded (an object URL that failed would leave naturalWidth 0). */
@@ -140,10 +144,10 @@ test.describe('Medarbejdere: the worker photo', () => {
     await call(request, 'GET', photoPath(), token, 'the photo of a worker without one', { status: 404 });
   });
 
-  test('without a photo the list and Redigér show the initials', async ({ page }) => {
+  test('without a photo the list shows the default Gravatar and Redigér the initials', async ({ page }) => {
     const rows = await openWorkersPage(page);
     expect(rows.find(r => r.siteId === siteId)?.photoKey ?? null, 'no photo key yet').toBeNull();
-    await expect(listInitials(page)).toHaveText(WORKER.initials, { timeout: UI_TIMEOUT });
+    await expect(listAvatar(page)).toHaveAttribute('src', DEFAULT_AVATAR, { timeout: UI_TIMEOUT });
     await expect(listPhoto(page)).toHaveCount(0, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'medarbejdere-foto-uden-liste');
 
@@ -206,7 +210,7 @@ test.describe('Medarbejdere: the worker photo', () => {
     await expect(page.locator('#complianceWorkerPhotoRemove')).toHaveCount(0, { timeout: UI_TIMEOUT });
     await closeDialog(page);
     await expect(listPhoto(page)).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await expect(listInitials(page)).toHaveText(WORKER.initials, { timeout: UI_TIMEOUT });
+    await expect(listAvatar(page)).toHaveAttribute('src', DEFAULT_AVATAR, { timeout: UI_TIMEOUT });
     await call(request, 'GET', photoPath(), token, 'the removed photo', { status: 404 });
   });
 });

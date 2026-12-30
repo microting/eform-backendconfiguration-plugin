@@ -14,6 +14,7 @@ using Infrastructure.Models;
 using Infrastructure.Models.AssignmentWorker;
 using Infrastructure.Models.ComplianceWorkers;
 using Microsoft.EntityFrameworkCore;
+using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eForm.Infrastructure.Constants;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
@@ -34,7 +35,8 @@ public sealed class ComplianceWorkersService(
     IEFormCoreService coreHelper,
     IUserService userService,
     IBackendConfigurationLocalizationService localization,
-    ComplianceRoleStandardsSync? standards = null)
+    ComplianceRoleStandardsSync? standards = null,
+    BaseDbContext? baseDbContext = null)
 {
     private const string Removed = Constants.WorkflowStates.Removed;
     private const string Created = Constants.WorkflowStates.Created;
@@ -55,7 +57,7 @@ public sealed class ComplianceWorkersService(
             .Where(x => x.WorkflowState != Removed && siteIds.Contains(x.SiteId))
             .ToDictionaryAsync(x => x.SiteId, ct).ConfigureAwait(false);
         var roles = await db.WorkerRoles.AsNoTracking().Where(x => x.WorkflowState != Removed)
-            .ToDictionaryAsync(x => x.Id, x => x.Name, ct).ConfigureAwait(false);
+            .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
         var propertyIds = shown.SelectMany(x => x.PropertyIds).Distinct().ToList();
         var properties = await db.Properties.AsNoTracking()
             .Where(x => x.WorkflowState != Removed && propertyIds.Contains(x.Id))
@@ -67,7 +69,23 @@ public sealed class ComplianceWorkersService(
             .Where(x => x.WorkflowState != Removed && tagIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name, ct).ConfigureAwait(false);
 
-        var rows = shown.Select(user => Row(user, profiles.GetValueOrDefault(user.SiteId), roles, properties, tags));
+        // "n af 6 · standard" (MED-fnstd): only while the Rolle-rettigheder switch is on, as Opsætning.
+        var roleRights = await ComplianceRoleRightsSwitch.IsEnabledAsync(db, ct).ConfigureAwait(false);
+        var choices = roleRights
+            ? await WorkerFunctionChoiceStore.LiveAsync(db, siteIds, ct).ConfigureAwait(false)
+            : [];
+        var avatars = await AvatarUrlsAsync(shown, ct).ConfigureAwait(false);
+
+        var rows = shown.Select(user =>
+        {
+            var profile = profiles.GetValueOrDefault(user.SiteId);
+            var role = profile?.RoleId is { } roleId ? roles.GetValueOrDefault(roleId) : null;
+            var row = Row(user, profile, role, properties, tags);
+            row.FollowsRoleStandard = roleRights && RoleStandards.For(role?.Key) is { } standard
+                && WorkerFunctionWriter.OwnChoices(user, standard, choices.GetValueOrDefault(user.SiteId)).Count == 0;
+            row.AvatarUrl = avatars.GetValueOrDefault(EmailKey(user.WorkerEmail));
+            return row;
+        });
         var search = request.Search?.Trim();
         if (!string.IsNullOrEmpty(search))
         {
@@ -417,7 +435,37 @@ public sealed class ComplianceWorkersService(
         propertyIds.Distinct().Select(id => new PropertyAssignmentWorkerModel { PropertyId = id, IsChecked = true })
             .ToList();
 
-    private static WorkerListRow Row(DeviceUserModel user, WorkerProfile? profile, Dictionary<int, string> roles,
+    /// <summary>
+    /// The avatar of each worker whose e-mail is a login (MED-avatar, as time planning's Planlægning): the login's profile
+    /// picture, else its Gravatar. One read of the logins for the whole list; keyed by the lower-cased, trimmed e-mail.
+    /// A worker without a login has none, and the client shows the default Gravatar.
+    /// </summary>
+    private async Task<Dictionary<string, string>> AvatarUrlsAsync(IEnumerable<DeviceUserModel> users,
+        CancellationToken ct)
+    {
+        var emails = users.Select(x => EmailKey(x.WorkerEmail)).Where(x => x != "").Distinct().ToList();
+        if (baseDbContext == null || emails.Count == 0)
+        {
+            return [];
+        }
+
+        var logins = await baseDbContext.Users.AsNoTracking()
+            .Where(x => x.Email != null && emails.Contains(x.Email.ToLower()))
+            .Select(x => new { x.Id, x.Email, x.ProfilePictureSnapshot, x.EmailSha256 })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return logins.GroupBy(x => EmailKey(x.Email)).ToDictionary(g => g.Key, g =>
+        {
+            var login = g.OrderBy(x => x.Id).First();
+            return login.ProfilePictureSnapshot != null
+                ? $"api/images/login-page-images?fileName={login.ProfilePictureSnapshot}"
+                : $"https://www.gravatar.com/avatar/{login.EmailSha256}?s=32&d=identicon";
+        });
+    }
+
+    /// <summary>An e-mail as the avatars are keyed: trimmed and lower case.</summary>
+    private static string EmailKey(string? email) => (email ?? "").Trim().ToLowerInvariant();
+
+    private static WorkerListRow Row(DeviceUserModel user, WorkerProfile? profile, WorkerRole? role,
         Dictionary<int, WorkerPropertyRefModel> properties, Dictionary<int, string> tags) => new()
     {
         SiteId = user.SiteId,
@@ -427,7 +475,7 @@ public sealed class ComplianceWorkersService(
         PhotoKey = profile?.PhotoKey,
         EmployeeNo = user.EmployeeNo ?? "",
         RoleId = profile?.RoleId,
-        RoleName = profile?.RoleId is { } roleId ? roles.GetValueOrDefault(roleId) : null,
+        RoleName = role?.Name,
         Phone = user.PhoneNumber ?? "",
         Email = user.WorkerEmail ?? "",
         TimeRegistrationEnabled = user.TimeRegistrationEnabled == true,

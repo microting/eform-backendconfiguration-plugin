@@ -201,7 +201,9 @@
               }
               <app-compliance-worker-photo [siteId]="row.siteId" [photoKey]="row.photoKey"
                                            [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName(row)}">
-                <span class="complianceWorkerInitials" [id]="'complianceWorkerInitials-' + i">{{ initials(row) }}</span>
+                <!-- Without a photo: the login's avatar (profile picture or Gravatar), as time planning (René, 30.12.2026). -->
+                <img class="complianceWorkerAvatar" [id]="'complianceWorkerAvatar-' + i" alt="" width="32" height="32"
+                     [src]="row.avatarUrl ?? defaultAvatar">
               </app-compliance-worker-photo>
               <div>
                 <div><b class="complianceWorkerName">{{ fullName(row) }}</b>

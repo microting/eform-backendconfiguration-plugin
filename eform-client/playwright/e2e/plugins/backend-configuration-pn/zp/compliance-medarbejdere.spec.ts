@@ -160,7 +160,7 @@ test.describe('Medarbejdere (Compliance (ny)), switched on', () => {
     expect(rows.map(r => r.siteId), 'Aktive has the new worker').toContain(createdSiteId);
 
     const row = workerRow(page, createdSiteId);
-    await expect(row.locator('.complianceWorkerInitials')).toHaveText('MLU', { timeout: UI_TIMEOUT });
+    await expect(row.locator('img.complianceWorkerAvatar')).toHaveAttribute('src', /^(https:\/\/www\.gravatar\.com\/avatar\/|api\/images\/login-page-images\?fileName=)/, { timeout: UI_TIMEOUT });
     await expect(row.locator('.complianceWorkerName')).toHaveText('Mette Lund', { timeout: UI_TIMEOUT });
     await expect(row.locator('.complianceWorkerSub')).toHaveText(`MLU · ${CREATED.employeeNo}`, { timeout: UI_TIMEOUT });
     await expect(row.locator('.complianceWorkerRole')).toHaveText(filterRole().name, { timeout: UI_TIMEOUT });
@@ -283,7 +283,7 @@ test.describe('Medarbejdere (Compliance (ny)), switched on', () => {
 
     const active = await openTab(page, 'active');
     expect(active.map(r => r.siteId), 'Aktive has the worker again').toContain(siteId);
-    await expect(workerRow(page, siteId).locator('.complianceWorkerInitials')).toHaveText('MLU', { timeout: UI_TIMEOUT });
+    await expect(workerRow(page, siteId).locator('.complianceWorkerSub')).toHaveText(/^\s*MLU · /, { timeout: UI_TIMEOUT });
   });
 
   test('switched off, the page is refused and the API answers 404', async ({ page }) => {
