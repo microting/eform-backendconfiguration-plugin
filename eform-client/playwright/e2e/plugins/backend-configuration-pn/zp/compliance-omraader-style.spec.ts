@@ -243,7 +243,7 @@ test.describe.serial('Ejendomme › Områder in Skallen\'s look', () => {
         { timeout: UI_TIMEOUT });
       const foldOut = stables.locator(`#complianceAreaTypesClosed-${KIND_STABLE}`);
       await expect(foldOut, 'folded in').not.toHaveAttribute('open', '', { timeout: UI_TIMEOUT });
-      await expect(foldOut.locator('summary')).toHaveText(/^Afsluttede \(\d+\)$/, { timeout: UI_TIMEOUT });
+      await expect(foldOut.locator('summary')).toHaveText(/^\s*Afsluttede \(\d+\)\s*$/, { timeout: UI_TIMEOUT });
       expect(await foldOut.evaluate(e => e.previousElementSibling?.classList.contains('table-scroll')),
         'the fold-out is under the Stalde table').toBe(true);
       const summary = await foldOut.locator('summary').evaluate(e => {
@@ -254,7 +254,7 @@ test.describe.serial('Ejendomme › Områder in Skallen\'s look', () => {
       await foldOut.locator('summary').click({ timeout: UI_TIMEOUT });
       const line = foldOut.locator(`[data-closed-area-type-id="${typeId}"]`);
       await expect(line.locator('b')).toHaveText(RENAMED, { timeout: UI_TIMEOUT });
-      await expect(line.locator('.compliance-area-types__lille')).toHaveText(/^afsluttet \d{2}-\d{2}-\d{4}$/,
+      await expect(line.locator('.compliance-area-types__lille')).toHaveText(/^\s*afsluttet \d{2}-\d{2}-\d{4}\s*$/,
         { timeout: UI_TIMEOUT });
       const reopen = line.locator(`#complianceAreaTypeReopen-${typeId}`);
       await expect(reopen.locator('mat-icon')).toHaveText('undo', { timeout: UI_TIMEOUT });
