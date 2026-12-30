@@ -105,8 +105,6 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   readonly moduleColumns = MODULE_COLUMNS;
   readonly moduleIcons = MODULE_ICONS;
   readonly sectionLabels = SECTION_LABELS;
-  /** The inline background wins over `.chip-selected`, so the chosen chip's ring is set inline too. */
-  readonly selectedColorRing = '0 0 0 2px #fff, 0 0 0 4px #1c1b1f';
 
   sections: AreaTypeSection[] = KINDS.map(kind => ({
     kind, modules: AREA_TYPE_DEFAULT_MODULES[kind], newDefaults: newTypeDefaults(kind),

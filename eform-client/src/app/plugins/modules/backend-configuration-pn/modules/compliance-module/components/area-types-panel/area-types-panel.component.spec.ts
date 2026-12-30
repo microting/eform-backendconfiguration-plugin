@@ -14,6 +14,8 @@ const T = LocationModule.TailBite;
 const STABLE = PropertyLocationKind.Stable;
 const ROOM = PropertyLocationKind.Room;
 const OUTDOOR = PropertyLocationKind.Outdoor;
+const SWATCH = 'compliance-area-types__swatch';
+const SELECTED = 'compliance-area-types__swatch--selected';
 
 function type(id: number, name: string, kind: PropertyLocationKind, extra: Partial<AreaTypeModel> = {}): AreaTypeModel {
   return {id, name, kind, color: null, sortOrder: 0, modules: [C], closedAt: null, propertyCount: 0, ...extra};
@@ -126,8 +128,8 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       expect(q<HTMLInputElement>(`#complianceAreaTypeModule-2-${T}`)!.checked).toBe(false);
       expect(q(`#complianceAreaTypeModule-3-${T}`)).toBeNull();
       expect(q<HTMLInputElement>(`#complianceAreaTypeNewName-${STABLE}`)!.placeholder).toBe('Nyt navn, fx Kalvehytte');
-      expect(text(`#complianceAreaTypeAdd-${STABLE}`)).toBe('Tilføj');
-      expect(text('#complianceAreaTypeClose-1')).toBe('Afslut');
+      expect(text(`#complianceAreaTypeAdd-${STABLE} > span`)).toBe('Tilføj');
+      expect(text('#complianceAreaTypeClose-1 > span')).toBe('Afslut');
       expect(q('#complianceAreaTypesClosedToggle')).toBeNull();
     });
 
@@ -138,11 +140,12 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(chips.map(c => c.id)).toEqual([
       ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => `complianceAreaTypeColor-2-${i}`), 'complianceAreaTypeColor-2-none',
     ]);
-    expect(chips.every(c => c.classList.contains('chip'))).toBe(true);
-    expect(chips.filter(c => c.classList.contains('chip-selected')).map(c => c.id)).toEqual(['complianceAreaTypeColor-2-1']);
+    expect(chips.every(c => c.classList.contains(SWATCH))).toBe(true);
+    expect(chips.filter(c => c.classList.contains(SELECTED)).map(c => c.id)).toEqual(['complianceAreaTypeColor-2-1']);
     expect(q<HTMLElement>('#complianceAreaTypeColor-2-0')!.style.background).not.toBe('');
-    expect(q('#complianceAreaTypeColor-1-none')!.classList.contains('chip-selected')).toBe(true);
-    expect(text('#complianceAreaTypeColor-1-none')).toBe('Ingen farve');
+    expect(all('[id^="complianceAreaTypeColor-1-"]').filter(c => c.classList.contains(SELECTED)).map(c => c.id))
+      .toEqual(['complianceAreaTypeColor-1-none']);
+    expect(q('#complianceAreaTypeColor-1-none')!.getAttribute('title')).toBe('Ingen farve');
     expect(q('#complianceAreaTypeColor-1-none')!.getAttribute('aria-label')).toBe('Ingen farve');
     expect(all('[id^="complianceAreaTypeColor-3-"]')).toEqual([]);
     expect(all('[id^="complianceAreaTypeColor-4-"]')).toEqual([]);
@@ -217,7 +220,7 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(text('[data-area-type-id="3"] .area-type-count')).toBe('0');
     expect(q('#complianceAreaTypeDelete-1')).toBeNull();
     expect(q('#complianceAreaTypeDelete-4')).toBeNull();
-    expect(text('#complianceAreaTypeDelete-3')).toBe('Slet');
+    expect(text('#complianceAreaTypeDelete-3 > span')).toBe('Slet');
 
     click('#complianceAreaTypeDelete-3');
     expect(service.delete).toHaveBeenCalledWith(3);
@@ -249,7 +252,7 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     types[2].closedAt = '2026-12-21T00:00:00Z';
     await render();
     click('#complianceAreaTypesClosedToggle');
-    expect(text('#complianceAreaTypeDelete-3')).toBe('Slet');
+    expect(text('#complianceAreaTypeDelete-3 > span')).toBe('Slet');
     click('#complianceAreaTypeDelete-3');
     expect(service.delete).toHaveBeenCalledWith(3);
   });
@@ -290,14 +293,6 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     detectChanges(fixture);
     click('#complianceAreaTypeClose-3');
     expect(service.close).toHaveBeenCalledTimes(1);
-  });
-
-  it('marks the chosen colour with a ring, which the chip\'s own background cannot hide', async () => {
-    await render();
-
-    const ringed = all('[id^="complianceAreaTypeColor-2-"]').filter(c => c.style.boxShadow !== '').map(c => c.id);
-    expect(ringed).toEqual(['complianceAreaTypeColor-2-1']);
-    expect(all('[id^="complianceAreaTypeColor-1-"]').filter(c => c.style.boxShadow !== '')).toEqual([]);
   });
 
   it('sends a rename made while another change is on its way once that change is over, and keeps what was typed',
@@ -432,7 +427,7 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       detectChanges(fixture);
       expect(text('#complianceAreaTypesError')).toBe(DUPLICATE);
     });
-  it('shows "5 navne · Bruges på 3 ejendomme" and reads it again after a change', async () => {
+  it('shows "5 navne" and "Bruges på 3 ejendomme" and reads it again after a change', async () => {
     await render();
 
     expect(text('#complianceAreaTypesUsageTypes')).toBe('5 navne');
@@ -513,5 +508,47 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       typeText(`#complianceAreaTypeNewName-${ROOM}`, 'Værksted');
       await settle();
       expect(addButton().disabled).toBe(false);
+    });
+
+  it('Skallen look: the panel class, fixed-width module columns with the icon above the label, and no dot between the facts',
+    async () => {
+      await render();
+      expect(q('#complianceAreaTypesPanel')!.classList.contains('compliance-area-types')).toBe(true);
+      for (const kind of [STABLE, ROOM, OUTDOOR]) {
+        const table = section(kind).querySelector('table')!;
+        expect(Array.from(table.classList))
+          .toEqual(expect.arrayContaining(['compliance-table', 'compliance-area-types__table']));
+        const headers = all('thead th.compliance-area-types__app', table);
+        expect(headers.every(th => th.firstElementChild!.matches('mat-icon.compliance-area-types__app-icon'))).toBe(true);
+        expect(all('thead th', table).map(th => th.className.split(' ').filter(c => c.startsWith('compliance-'))))
+          .toEqual([[], ['compliance-area-types__app'], ['compliance-area-types__app'], ['compliance-area-types__color'],
+            ['compliance-area-types__count'], ['compliance-area-types__actions']]);
+        expect(section(kind).querySelector(`#complianceAreaTypeAddRow-${kind}`)!.classList
+          .contains('compliance-area-types__add')).toBe(true);
+      }
+      expect(q(`#complianceAreaTypeModule-1-${C}`)!.closest('td')!.classList.contains('compliance-area-types__app'))
+        .toBe(true);
+      expect(all('[id^="complianceAreaTypeModule-"]').every(tick => tick.classList.contains('compliance-tick'))).toBe(true);
+      expect(q('#complianceAreaTypeName-1')!.classList.contains('compliance-area-types__input')).toBe(true);
+      expect(text('#complianceAreaTypesUsage')).toBe('5 navne Bruges på 3 ejendomme');
+    });
+
+  it('Skallen look: Ingen farve is an empty swatch in the palette row; Afslut, Slet and Tilføj carry their icons',
+    async () => {
+      await render();
+      const none = q<HTMLButtonElement>('#complianceAreaTypeColor-2-none')!;
+      expect(none.classList.contains(SWATCH)).toBe(true);
+      expect(none.classList.contains('compliance-area-types__swatch--none')).toBe(true);
+      expect(none.textContent!.trim()).toBe('');
+      expect(none.parentElement!.classList.contains('compliance-area-types__swatches')).toBe(true);
+
+      const icon = (selector: string) => q(`${selector} > mat-icon`)?.textContent?.trim();
+      expect(icon('#complianceAreaTypeClose-1')).toBe('event_busy');
+      expect(icon('#complianceAreaTypeDelete-3')).toBe('delete');
+      expect(icon(`#complianceAreaTypeAdd-${STABLE}`)).toBe('add');
+      const del = q('#complianceAreaTypeDelete-3')!;
+      expect(Array.from(del.classList)).toEqual(expect.arrayContaining(
+        ['btn-secondary', 'compliance-area-types__btn', 'compliance-area-types__btn--alert']));
+      expect(q('#complianceAreaTypeClose-1')!.classList.contains('compliance-area-types__btn')).toBe(true);
     });
 });
