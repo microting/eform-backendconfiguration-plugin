@@ -45,6 +45,9 @@ const LEAD = 'Jeres liste over stalde, rum og udendørs områder. Navnene her er
   + 'ejendomskortet – så hedder det samme sted det samme overalt. Bruges i er standard for alle ejendomme; en ejendom '
   + 'kan afvige. Kategorierne og listen over, hvor områder kan bruges, vedligeholdes af Microting.';
 let typeId = 0;
+/** The type Tilføj adds in the browser; deleted with the run's own type. */
+const ADDED_NAME = `${TYPE_NAME} ny`;
+let addedId = 0;
 
 /** An outlined 32px button: Afslut and Genåbn. */
 const OUTLINED = { height: 32, color: PRIMARY, bg: SURFACE, border: '1px' };
@@ -96,9 +99,12 @@ test.describe.serial('Ejendomme › Områder in Skallen\'s look', () => {
 
   test.afterAll(async ({ request }) => {
     test.setTimeout(BUDGET.TEARDOWN);
+    const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     if (typeId) {
-      const token = await apiToken(request, ADMIN_EMAIL, ADMIN_PASSWORD);
       await callOk(request, 'DELETE', `${AREA_TYPES_API}/${typeId}`, token, `deleting the area type ${TYPE_NAME}`);
+    }
+    if (addedId) {
+      await callOk(request, 'DELETE', `${AREA_TYPES_API}/${addedId}`, token, `deleting the area type ${ADDED_NAME}`);
     }
   });
 
@@ -270,4 +276,33 @@ test.describe.serial('Ejendomme › Områder in Skallen\'s look', () => {
         .toHaveValue(RENAMED, { timeout: UI_TIMEOUT });
       await expect(line, 'and out of the fold-out').toHaveCount(0, { timeout: UI_TIMEOUT });
     });
+
+  // René, 30.12.2026 (OMR-tilfoej): what was added is said next to Tilføj, as Skallen.
+  test('Tilføj says "<navn> er tilføjet og kan nu vælges på ejendommene."', async ({ page }) => {
+    test.setTimeout(BUDGET.CHANGES);
+    await openAreas(page);
+    const panel = page.locator('#complianceAreaTypesPanel');
+    await panel.locator(`#complianceAreaTypeNewName-${KIND_STABLE}`).fill(ADDED_NAME, { timeout: UI_TIMEOUT });
+    const created = waitForApiResponse(page, 'POST area-types', r => isApi(r, 'POST', AREA_TYPES_API), API_TIMEOUT);
+    ignoreUnhandledRejections(created);
+    await panel.locator(`#complianceAreaTypeAdd-${KIND_STABLE}`).click({ timeout: UI_TIMEOUT });
+    addedId = (await okBody(await created, 'the add')).model;
+    const message = panel.locator(`#complianceAreaTypeAddMessage-${KIND_STABLE}`);
+    await expect(message).toHaveText(`${ADDED_NAME} er tilføjet og kan nu vælges på ejendommene.`,
+      { timeout: UI_TIMEOUT });
+    await expect(message).toHaveClass(/compliance-area-types__msg--added/, { timeout: UI_TIMEOUT });
+    await expect(panel.locator(`#complianceAreaTypeName-${addedId}`)).toHaveValue(ADDED_NAME, { timeout: UI_TIMEOUT });
+    await expect(panel.locator(`#complianceAreaTypeNewName-${KIND_STABLE}`)).toHaveValue('', { timeout: UI_TIMEOUT });
+    const style = await message.evaluate(e => {
+      const probe = document.createElement('span');
+      probe.style.color = 'color-mix(in srgb, var(--status-aktiv-bg) 75%, var(--md-on-surface))';
+      e.appendChild(probe);
+      const ok = getComputedStyle(probe).color;
+      probe.remove();
+      return { size: getComputedStyle(e).fontSize, color: getComputedStyle(e).color, ok };
+    });
+    expect(style.size, 'Skallen .ok: 12.5px').toBe('12.5px');
+    expect(style.color, 'Skallen .ok colour').toBe(style.ok);
+    await captureNewPage(page, 'omr-05-tilfoejet');
+  });
 });

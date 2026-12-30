@@ -167,7 +167,6 @@ describe('ComplianceAreaTypesPanelComponent', () => {
   it('adds "Kalvehytte" under Stald as {name, kind: Stable, color: first free, modules: [Compliance, Halebid]}', async () => {
     await render();
 
-    expect(q<HTMLButtonElement>(`#complianceAreaTypeAdd-${STABLE}`)!.disabled).toBe(true);
     typeText(`#complianceAreaTypeNewName-${STABLE}`, '  Kalvehytte ');
     click(`#complianceAreaTypeAdd-${STABLE}`);
     // Farestald has #5ba8ff; #d04d4d is the first colour no type has.
@@ -175,11 +174,41 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(service.list).toHaveBeenCalledTimes(2);
     await settle();
     expect(q<HTMLInputElement>(`#complianceAreaTypeNewName-${STABLE}`)!.value).toBe('');
+    // Skallen: what was added, next to Tilføj.
+    expect(text(`#complianceAreaTypeAddMessage-${STABLE}`))
+      .toBe('Kalvehytte er tilføjet og kan nu vælges på ejendommene.');
+    expect(q(`#complianceAreaTypeAddMessage-${STABLE}`)!.classList).toContain('compliance-area-types__msg--added');
 
     typeText(`#complianceAreaTypeNewName-${ROOM}`, 'Mellemgang');
     key(`#complianceAreaTypeNewName-${ROOM}`, 'Enter');
     expect(service.create).toHaveBeenLastCalledWith({name: 'Mellemgang', kind: ROOM, color: null, modules: [C]});
   });
+
+  it('keeps Tilføj enabled: an empty name says "Skriv et navn.", a taken one "Findes allerede", and nothing is sent',
+    async () => {
+      types.push(type(6, 'Kalve-hytte', STABLE, {closedAt: '2026-12-01T12:00:00Z'}));
+      await render();
+      const message = () => text(`#complianceAreaTypeAddMessage-${STABLE}`);
+
+      expect(q<HTMLButtonElement>(`#complianceAreaTypeAdd-${STABLE}`)!.disabled).toBe(false);
+      click(`#complianceAreaTypeAdd-${STABLE}`);
+      expect(message()).toBe('Skriv et navn.');
+      expect(q(`#complianceAreaTypeAddMessage-${STABLE}`)!.classList).toContain('compliance-area-types__msg--error');
+
+      // Compared as Skallen: case, spaces and "-" do not count, and every kind is searched.
+      typeText(`#complianceAreaTypeNewName-${STABLE}`, 'klima rum');
+      click(`#complianceAreaTypeAdd-${STABLE}`);
+      expect(message()).toBe('Findes allerede: Klimarum');
+
+      typeText(`#complianceAreaTypeNewName-${STABLE}`, 'Kalvehytte');
+      key(`#complianceAreaTypeNewName-${STABLE}`, 'Enter');
+      expect(message()).toBe('Findes allerede: Kalve-hytte (afsluttet – genåbn den)');
+      expect(service.create).not.toHaveBeenCalled();
+      // One message at a time: another section's add clears it.
+      click(`#complianceAreaTypeAdd-${ROOM}`);
+      expect(q(`#complianceAreaTypeAddMessage-${STABLE}`)).toBeNull();
+      expect(text(`#complianceAreaTypeAddMessage-${ROOM}`)).toBe('Skriv et navn.');
+    });
 
   it('ticks Halebid as a default and sends the whole module list', async () => {
     await render();
@@ -313,12 +342,14 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     // The field shows the name the type still has.
     expect(q<HTMLInputElement>('#complianceAreaTypeName-3')!.value).toBe('Klimarum');
 
+    // A name the panel does not know (another user's new type): the server's refusal.
     service.create.mockReturnValueOnce(of({success: false, message: DUPLICATE}));
-    typeText(`#complianceAreaTypeNewName-${STABLE}`, 'Farestald');
+    typeText(`#complianceAreaTypeNewName-${STABLE}`, 'Kalvehytte');
     click(`#complianceAreaTypeAdd-${STABLE}`);
     expect(text('#complianceAreaTypesError')).toBe(DUPLICATE);
+    expect(q(`#complianceAreaTypeAddMessage-${STABLE}`)).toBeNull();
     // A refused add keeps what was typed.
-    expect(q<HTMLInputElement>(`#complianceAreaTypeNewName-${STABLE}`)!.value).toBe('Farestald');
+    expect(q<HTMLInputElement>(`#complianceAreaTypeNewName-${STABLE}`)!.value).toBe('Kalvehytte');
   });
 
   it('sends one request while busy', async () => {
@@ -536,7 +567,7 @@ describe('ComplianceAreaTypesPanelComponent', () => {
     expect(text(`#complianceAreaTypesEmpty-${ROOM}`)).toBe('Ingen rum endnu.');
   });
 
-  it('EM-7: the add row sits inside the table frame, with a placeholder per section and Tilføj enabled once typed',
+  it('EM-7: the add row sits inside the table frame, with a placeholder per section and Tilføj always enabled',
     async () => {
       await render();
       for (const kind of [STABLE, ROOM, OUTDOOR]) {
@@ -548,11 +579,9 @@ describe('ComplianceAreaTypesPanelComponent', () => {
       expect([STABLE, ROOM, OUTDOOR].map(k => q<HTMLInputElement>(`#complianceAreaTypeNewName-${k}`)!.placeholder))
         .toEqual(['Nyt navn, fx Kalvehytte', 'Nyt navn, fx Værksted', 'Nyt navn, fx Plansilo']);
       const addButton = () => q<HTMLButtonElement>(`#complianceAreaTypeAdd-${ROOM}`)!;
-      expect(addButton().disabled).toBe(true);
-      expect(addButton().classList.contains('btn-primary')).toBe(true);
-      typeText(`#complianceAreaTypeNewName-${ROOM}`, 'Værksted');
-      await settle();
+      // Always enabled (René, 30.12.2026, as Skallen): an empty name is answered with "Skriv et navn.".
       expect(addButton().disabled).toBe(false);
+      expect(addButton().classList.contains('btn-primary')).toBe(true);
     });
 
   it('Skallen look: the panel class, fixed-width module columns with the icon above the label, and no dot between the facts',

@@ -25,7 +25,8 @@ const ROWS: WorkerListRow[] = [
   BASE,
   {...BASE, siteId: 2, firstName: 'bruger', lastName: 'test', initials: 'BT', employeeNo: '1042',
     tags: [{id: 7, name: 'Team 1'}], properties: [{id: 9, name: 'TEST PERFORMANCE', city: null}],
-    referencePeriodMonths: 4},
+    referencePeriodMonths: 4, followsRoleStandard: true,
+    avatarUrl: 'https://www.gravatar.com/avatar/abc?s=32&d=identicon'},
   {...BASE, siteId: 3, firstName: 'fsfdaf', lastName: 'sfsfdf', functionsOn: 1, functions: ['compliance'],
     properties: [{id: 4, name: 'Hedegård', city: 'Vejen'}, {id: 5, name: 'Mosegård', city: null},
       {id: 6, name: 'Skovly', city: 'Vejen'}], referencePeriodMonths: 12},
@@ -105,13 +106,25 @@ describe('ComplianceWorkersPageComponent (MM-1)', () => {
     expect(q('#complianceWorkersTab-resigned')!.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('gives every worker an avatar with initials and the line "INI · lønnr", derived when none is saved', async () => {
+  it('gives every worker the login avatar, else the default Gravatar, and the line "INI · lønnr"', async () => {
     await render();
 
-    expect(text(row(1).querySelector('.complianceWorkerInitials'))).toBe('3S');
+    // René, 30.12.2026 (MED-avatar): no initials badge; a worker without a login gets Gravatar's default.
+    expect(row(1).querySelector('.complianceWorkerInitials')).toBeNull();
+    expect(row(1).querySelector<HTMLImageElement>('img.complianceWorkerAvatar')!.getAttribute('src'))
+      .toBe('https://www.gravatar.com/avatar/?d=retro&s=32');
+    expect(row(2).querySelector<HTMLImageElement>('img.complianceWorkerAvatar')!.getAttribute('src'))
+      .toBe('https://www.gravatar.com/avatar/abc?s=32&d=identicon');
     expect(text(row(1).querySelector('.complianceWorkerSub'))).toBe('3S · —');
     expect(text(row(2).querySelector('.complianceWorkerSub'))).toBe('BT · 1042');
     expect(row(2).querySelector('.complianceWorkerSub')!.classList).toContain('mono');
+  });
+
+  it('writes "· standard" after the count for a worker with the role\'s standard (Skallen)', async () => {
+    await render();
+
+    expect(text(row(1).querySelector('.complianceWorkerFunctionsText'))).toBe('2 af 6');
+    expect(text(row(2).querySelector('.complianceWorkerFunctionsText'))).toBe('2 af 6 · standard');
   });
 
   it('shows one property by its name, several grouped by town or counted; the link opens the list', async () => {

@@ -83,6 +83,18 @@ interface Change {
   hooks: RunHooks;
 }
 
+/** What a name is compared by for "Findes allerede" (Skallen's noegle): case, spaces, "-", "_" and "." ignored. */
+export function areaTypeNameKey(name: string): string {
+  return name.toLowerCase().replace(/[\s\-_.]+/g, '');
+}
+
+/** The add row's line next to Tilføj (Skallen): a refusal, or what was added. */
+export interface AddMessage {
+  kind: 'error' | 'added';
+  key: string;
+  params?: {name: string};
+}
+
 function byOrder(a: AreaTypeModel, b: AreaTypeModel): number {
   return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
 }
@@ -122,6 +134,8 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
   private usageReads = 0;
   /** The add row's name, per kind. */
   newNames: Record<number, string> = Object.fromEntries(KINDS.map(kind => [kind, '']));
+  /** The add row's message, per kind; absent when there is none. */
+  addMessages: Partial<Record<number, AddMessage>> = {};
   /**
    * `running`: a change is on its way, until the list is read again; changes made meanwhile wait in `queued`, in order.
    * `busy`: it also disables the controls (every change but a rename).
@@ -218,9 +232,24 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
     }
   }
 
+  /**
+   * Tilføj is always enabled (Skallen): an empty name says "Skriv et navn.", a name any type already has (closed ones
+   * too) says "Findes allerede: …", and an added type says so next to the button.
+   */
   add(kind: PropertyLocationKind): void {
+    this.addMessages = {};
     const name = this.newNames[kind].trim();
     if (!name) {
+      this.addMessages[kind] = {kind: 'error', key: 'Compliance module: Write a name.'};
+      return;
+    }
+    const nameKey = areaTypeNameKey(name);
+    const existing = this.allTypes().find(t => areaTypeNameKey(t.name) === nameKey);
+    if (existing) {
+      const key = existing.closedAt
+        ? 'Compliance module: Already exists: {{name}} (closed – reopen it)'
+        : 'Compliance module: Already exists: {{name}}';
+      this.addMessages[kind] = {kind: 'error', key, params: {name: existing.name}};
       return;
     }
     // A new type starts with its kind's "Standard for nye" and, as a stable, the first colour no type has; both can
@@ -228,7 +257,15 @@ export class ComplianceAreaTypesPanelComponent implements OnInit {
     this.run(`create:${kind}:${name}`, () => this.service.create({
       name, kind, modules: newTypeDefaults(kind),
       color: newTypeColor(kind, this.allTypes()),
-    }), {done: () => this.newNames[kind] = ''});
+    }), {
+      done: () => {
+        this.newNames[kind] = '';
+        this.addMessages[kind] = {
+          kind: 'added', key: 'Compliance module: {{name}} is added and can now be chosen on the properties.',
+          params: {name},
+        };
+      },
+    });
   }
 
   close(type: AreaTypeModel): void {

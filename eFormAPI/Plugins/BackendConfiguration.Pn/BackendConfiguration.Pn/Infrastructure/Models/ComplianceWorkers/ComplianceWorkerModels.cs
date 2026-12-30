@@ -36,6 +36,18 @@ public sealed class WorkerListRow
 
     /// <summary>The <see cref="WorkerListFunctions"/> the worker has access to, in their order: the icons that are on.</summary>
     public List<string> Functions { get; set; } = [];
+
+    /// <summary>
+    /// "n af 6 · standard": the Rolle-rettigheder switch is on, the role has a standard and the worker has no own
+    /// choice (as Medarbejdere › Opsætning). False otherwise.
+    /// </summary>
+    public bool FollowsRoleStandard { get; set; }
+
+    /// <summary>
+    /// The worker's login avatar (profile picture or Gravatar, as time planning), or null when the worker's e-mail is
+    /// no login; the client then shows the default Gravatar.
+    /// </summary>
+    public string? AvatarUrl { get; set; }
     public string LanguageCode { get; set; } = "da";
     public DateOnly? HireDate { get; set; }
 
