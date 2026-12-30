@@ -20,7 +20,7 @@ public class LegacyTaskReaderTests : TestBaseSetup
         _pw = (await LegacySeed.WorkerAsync(BackendConfigurationPnDbContext!)).PropertyWorkerId;
     }
 
-    private Task<IReadOnlyList<LegacyFamily>> ReadAsync() => Sut.ReadInScopeAsync(LegacySeed.Now, CancellationToken.None);
+    private Task<IReadOnlyList<LegacyFamily>> ReadAsync() => Sut.ReadInScopeAsync(CancellationToken.None);
 
     [Test]
     public async Task WebRootWithThreeGenerations_GivesOneFamily_WithNewestLeading()
@@ -77,19 +77,22 @@ public class LegacyTaskReaderTests : TestBaseSetup
     }
 
     [Test]
-    public async Task CompletedThirteenMonthsAgo_IsExcluded_TwelveMonthsAgo_IsIncluded()
+    public async Task CompletedAndOpenTasks_AreInScope_WhateverTheirAge()
     {
         var db = BackendConfigurationPnDbContext!;
-        await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Completed, Guid.NewGuid(),
+        var recent = await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Completed, Guid.NewGuid(),
+            updatedAt: LegacySeed.Now.AddMonths(-1));
+        var thirteenMonths = await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Completed, Guid.NewGuid(),
             updatedAt: LegacySeed.Now.AddMonths(-13));
-        var edge = await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Completed, Guid.NewGuid(),
-            updatedAt: LegacySeed.Now.AddMonths(-12));
-        var old = await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Ongoing, Guid.NewGuid(),
+        var tenYears = await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Completed, Guid.NewGuid(),
+            updatedAt: LegacySeed.Now.AddYears(-10));
+        var oldOpen = await LegacySeed.RowAsync(db, _pw, CaseStatusesEnum.Ongoing, Guid.NewGuid(),
             updatedAt: LegacySeed.Now.AddMonths(-30));
 
         var ids = (await ReadAsync()).Select(f => f.Leading.Id).ToList();
 
-        Assert.That(ids, Is.EquivalentTo(new[] { edge.Id, old.Id }), "open tasks are in scope whatever their age");
+        Assert.That(ids, Is.EquivalentTo(new[] { recent.Id, thirteenMonths.Id, tenYears.Id, oldOpen.Id }),
+            "every live task family migrates, however long ago it was completed");
     }
 
     [Test]
@@ -157,7 +160,7 @@ public class LegacyTaskReaderTests : TestBaseSetup
         await LegacySeed.RowAsync(db, _pw, groupId: wanted);
         await LegacySeed.RowAsync(db, _pw, groupId: Guid.NewGuid());
 
-        var families = await Sut.ReadInScopeAsync(LegacySeed.Now, CancellationToken.None, wanted);
+        var families = await Sut.ReadInScopeAsync(CancellationToken.None, wanted);
 
         Assert.That(families.Select(f => f.GroupId), Is.EqualTo(new[] { wanted }));
     }
