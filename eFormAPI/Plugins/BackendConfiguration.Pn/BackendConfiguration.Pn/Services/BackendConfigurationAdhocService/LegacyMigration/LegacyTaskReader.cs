@@ -22,12 +22,11 @@ using Microting.EformBackendConfigurationBase.Infrastructure.Enum;
 public class LegacyTaskReader(BackendConfigurationPnDbContext db)
 {
     /// <summary>
-    /// Families whose newest-generation leading row is not Removed and not NewTask, and is Ongoing, Ordered or
-    /// Awaiting, or Completed with UpdatedAt no more than 12 months before <paramref name="nowUtc"/> (inclusive).
+    /// Families whose newest-generation leading row is not Removed and not NewTask, and is Ongoing, Ordered,
+    /// Awaiting or Completed, whatever its age.
     /// With <paramref name="onlyGroupId"/> only that family is read (a retry).
     /// </summary>
-    public async Task<IReadOnlyList<LegacyFamily>> ReadInScopeAsync(DateTime nowUtc, CancellationToken ct,
-        Guid? onlyGroupId = null)
+    public async Task<IReadOnlyList<LegacyFamily>> ReadInScopeAsync(CancellationToken ct, Guid? onlyGroupId = null)
     {
         var rowsQuery = db.WorkorderCases.AsNoTracking().IgnoreQueryFilters().Include(x => x.PropertyWorker).AsQueryable();
         if (onlyGroupId != null)
@@ -38,7 +37,6 @@ public class LegacyTaskReader(BackendConfigurationPnDbContext db)
         var all = await rowsQuery.ToListAsync(ct);
         var byId = all.ToDictionary(x => x.Id);
         var keys = ResolveGroups(all, byId);
-        var cutoff = nowUtc.AddMonths(-12);
 
         var picked = new List<PickedFamily>();
         foreach (var family in all.GroupBy(x => keys[x.Id]))
@@ -48,7 +46,7 @@ public class LegacyTaskReader(BackendConfigurationPnDbContext db)
                 continue;
             }
 
-            var pick = PickLeading(family.Key, family.ToList(), byId, cutoff);
+            var pick = PickLeading(family.Key, family.ToList(), byId);
             if (pick != null)
             {
                 picked.Add(pick);
@@ -74,7 +72,7 @@ public class LegacyTaskReader(BackendConfigurationPnDbContext db)
         WorkorderCase Leading, bool Duplicate);
 
     private static PickedFamily? PickLeading(GroupKey key, List<WorkorderCase> rows,
-        Dictionary<int, WorkorderCase> byId, DateTime cutoff)
+        Dictionary<int, WorkorderCase> byId)
     {
         var depth = rows.ToDictionary(x => x.Id, x => DepthOf(x, byId));
         var leadingRows = rows
@@ -96,12 +94,8 @@ public class LegacyTaskReader(BackendConfigurationPnDbContext db)
         }
 
         var leading = live[0];
-        var inScope = leading.CaseStatusesEnum switch
-        {
-            CaseStatusesEnum.Ongoing or CaseStatusesEnum.Ordered or CaseStatusesEnum.Awaiting => true,
-            CaseStatusesEnum.Completed => leading.UpdatedAt >= cutoff,
-            _ => false,
-        };
+        var inScope = leading.CaseStatusesEnum is CaseStatusesEnum.Ongoing or CaseStatusesEnum.Ordered
+            or CaseStatusesEnum.Awaiting or CaseStatusesEnum.Completed;
         return inScope ? new PickedFamily(key, rows, depth, leading, live.Count > 1) : null;
     }
 

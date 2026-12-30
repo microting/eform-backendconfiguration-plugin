@@ -71,7 +71,7 @@ public class AdhocLegacyMigrator(
 
         try
         {
-            var families = await _reader.ReadInScopeAsync(now, ct);
+            var families = await _reader.ReadInScopeAsync(ct);
             report.InScopeOpen = families.Count(f => f.Leading.CaseStatusesEnum != CaseStatusesEnum.Completed);
             report.InScopeDone = families.Count - report.InScopeOpen;
 
@@ -233,7 +233,7 @@ public class AdhocLegacyMigrator(
     private async Task<LegacyFamily?> ReReadFamilyAsync(Guid groupId, CancellationToken ct)
     {
         db.ChangeTracker.Clear();
-        var fresh = await _reader.ReadInScopeAsync(_clock.GetUtcNow().UtcDateTime, ct, groupId);
+        var fresh = await _reader.ReadInScopeAsync(ct, groupId);
         return fresh.FirstOrDefault(f => f.GroupId == groupId && !f.PendingGroupId && !f.InvalidPropertyWorker);
     }
 
