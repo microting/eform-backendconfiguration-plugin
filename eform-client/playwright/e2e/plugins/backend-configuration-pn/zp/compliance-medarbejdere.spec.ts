@@ -283,7 +283,7 @@ test.describe('Medarbejdere (Compliance (ny)), switched on', () => {
 
     const active = await openTab(page, 'active');
     expect(active.map(r => r.siteId), 'Aktive has the worker again').toContain(siteId);
-    await expect(workerRow(page, siteId).locator('.complianceWorkerSub')).toHaveText(/^MLU · /, { timeout: UI_TIMEOUT });
+    await expect(workerRow(page, siteId).locator('.complianceWorkerSub')).toHaveText(/^\s*MLU · /, { timeout: UI_TIMEOUT });
   });
 
   test('switched off, the page is refused and the API answers 404', async ({ page }) => {
