@@ -12,7 +12,7 @@
 <!-- No flex-column on mat-dialog-content (see office-registration-dialog): the column is the inner div. 720 px wide
      (Skallen), so the property picker wraps inside instead of widening the dialog; the content scrolls. -->
 <div mat-dialog-content style="width: 720px; max-width: 100%">
-  <div class="d-flex flex-column gap-12" id="complianceWorkerDialog">
+  <div class="d-flex flex-column gap-12 compliance-dialog" id="complianceWorkerDialog">
     @if (error) {
       <div class="alert alert--error" role="alert" id="complianceWorkerDialogError">{{ error | translate }}</div>
     }
@@ -50,7 +50,7 @@
       </div>
     }
 
-    <b class="body-text">{{ 'Compliance workers: Person' | translate }}</b>
+    <b class="body-text compliance-dialog-section" [class.compliance-dialog-section--first]="!row">{{ 'Compliance workers: Person' | translate }}</b>
     <div class="form-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
       <div class="field">
         <label for="complianceWorkerFirstName">{{ 'Compliance workers: First name' | translate }} *</label>
@@ -108,7 +108,7 @@
       </div>
     }
 
-    <b class="body-text">{{ 'Compliance workers: Contact' | translate }}</b>
+    <b class="body-text compliance-dialog-section">{{ 'Compliance workers: Contact' | translate }}</b>
     <div class="form-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
       <div class="field">
         <label for="complianceWorkerPhone">
@@ -140,7 +140,7 @@
       }
     </span>
 
-    <b class="body-text">{{ 'Compliance workers: Access and groups' | translate }}</b>
+    <b class="body-text compliance-dialog-section">{{ 'Compliance workers: Access and groups' | translate }}</b>
     <div class="d-flex flex-column gap-4" role="group" id="complianceWorkerTags"
          aria-labelledby="complianceWorkerTagsLegend">
       <span class="body-text" id="complianceWorkerTagsLegend">{{ 'Compliance workers: Worker groups' | translate }}</span>
@@ -189,19 +189,19 @@
         </button>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-12 p-2" id="complianceWorkerPropertyGroups"
-           style="border: 1px solid var(--md-outline-variant); border-radius: var(--radius-sm, 4px)">
+           style="border: 1px solid var(--md-surface-variant); border-radius: var(--radius-sm, 4px)">
         @for (group of propertyGroups; track group.town) {
           @let townSelection = townState(group);
           <div class="d-flex flex-wrap align-items-center gap-12 complianceWorkerPropertyTown">
             <label class="d-flex align-items-center gap-4">
-              <input type="checkbox" class="complianceWorkerPropertyTownToggle"
+              <input type="checkbox" class="complianceWorkerPropertyTownToggle compliance-tick"
                      [checked]="townSelection === 'all'" [indeterminate]="townSelection === 'some'"
                      (change)="toggleTown(group)">
               <b class="body-text">{{ group.town ?? ('Compliance workers: No town' | translate) }}</b>
             </label>
             @for (property of group.properties; track property.id) {
               <label class="d-flex align-items-center gap-4">
-                <input type="checkbox" [id]="'complianceWorkerProperty-' + property.id"
+                <input type="checkbox" class="compliance-tick" [id]="'complianceWorkerProperty-' + property.id"
                        [checked]="propertyIds.has(property.id)" (change)="toggle(propertyIds, property.id)">
                 <span class="body-text">{{ property.name }}</span>
               </label>
@@ -220,7 +220,7 @@
       }
     </div>
 
-    <b class="body-text">{{ 'Compliance workers: Time' | translate }}</b>
+    <b class="body-text compliance-dialog-section">{{ 'Compliance workers: Time' | translate }}</b>
     <div class="d-flex flex-column gap-4" role="radiogroup" id="complianceWorkerPeriod"
          aria-labelledby="complianceWorkerPeriodLegend">
       <span class="body-text" id="complianceWorkerPeriodLegend">

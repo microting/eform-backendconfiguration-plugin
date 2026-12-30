@@ -1,7 +1,7 @@
 <h3 mat-dialog-title id="complianceWorkerImportTitle">{{ 'Compliance import: Import workers' | translate }}</h3>
 <div mat-dialog-content>
-  <div class="d-flex flex-column gap-12" id="complianceWorkerImportDialog" [attr.data-step]="step">
-    <div class="d-flex flex-wrap gap-12" role="list" id="complianceWorkerImportSteps">
+  <div class="d-flex flex-column gap-12 compliance-dialog" id="complianceWorkerImportDialog" [attr.data-step]="step">
+    <div class="d-flex flex-wrap gap-4 compliance-steps" role="list" id="complianceWorkerImportSteps">
       @for (s of steps; track s.step) {
         <span role="listitem" class="badge complianceWorkerImportStep" [attr.data-step]="s.step"
               [class.badge-success]="isDone(s.step)" [class.badge-neutral]="!isDone(s.step)"
@@ -25,7 +25,7 @@
         <div class="d-flex flex-column align-items-center gap-12 p-4 text-center" id="complianceWorkerImportDrop"
              [class.complianceWorkerImportDragging]="dragging"
              style="border-width: 2px; border-style: dashed; border-radius: var(--md-radius, 12px)"
-             [style.border-color]="dragging ? 'var(--md-primary)' : 'var(--md-outline-variant)'"
+             [style.border-color]="dragging ? 'var(--md-primary)' : 'var(--md-surface-variant)'"
              [style.background]="dragging ? 'var(--md-primary-container)' : null"
              (dragover)="onDragOver($event)" (dragleave)="dragging = false" (drop)="onDrop($event)">
           <mat-icon aria-hidden="true" style="font-size: 40px; width: 40px; height: 40px; color: var(--md-primary)">upload_file</mat-icon>

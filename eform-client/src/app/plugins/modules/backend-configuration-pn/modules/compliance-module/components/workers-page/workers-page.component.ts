@@ -90,7 +90,8 @@ export const WORKER_LIST_FUNCTIONS = WORKER_FUNCTION_COLUMNS.filter(c => c.mode 
   ],
   templateUrl: './workers-page.component.html',
   // Aktive / Ophørte as the Egenkontrol tabs (P1: Material's tab tokens, blue label and underline), the initials avatar
-  // and the function icons (MM-1). The tab tokens are the same as ComplianceModuleTabsComponent's: keep them in sync.
+  // and the function icons' colours (MM-1; their 16 px size is the theme's .compliance-fn-icons). The tab tokens are
+  // the same as ComplianceModuleTabsComponent's: keep them in sync.
   styles: [`
     #complianceWorkersTabs {
       --mat-tab-active-indicator-color: var(--md-primary);
@@ -126,10 +127,7 @@ export const WORKER_LIST_FUNCTIONS = WORKER_FUNCTION_COLUMNS.filter(c => c.mode 
       color: var(--md-primary);
     }
     .complianceWorkerFunctionIcon {
-      width: 18px;
-      height: 18px;
-      font-size: 18px;
-      color: var(--md-outline);
+      color: var(--md-surface-variant);
     }
     .complianceWorkerFunctionIcon--on {
       color: var(--md-primary);

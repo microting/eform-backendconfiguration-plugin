@@ -170,7 +170,8 @@ test.describe('Medarbejdere (P2): the Miljøteam card, the filters and Opret', (
     const row = (await workerRows(page.request, token, 'active')).find(r => r.siteId === siteId);
     expect(row?.languageCode, 'the worker is saved with the SDK code').toBe('uk-UA');
     expect(row?.referencePeriodMonths, '4 måneder by default').toBe(4);
-    await expect(workerRow(page, siteId).locator('.complianceWorkerLanguage')).toHaveText('Ukrainsk UK', {
+    // René, 30.12.2026: the Sprog cell shows only the code.
+    await expect(workerRow(page, siteId).locator('.complianceWorkerLanguageCode')).toHaveText('UK', {
       timeout: UI_TIMEOUT,
     });
 

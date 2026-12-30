@@ -68,7 +68,7 @@ describe('ComplianceWorkerImportDialogComponent (MM-4)', () => {
 
     const drop = q<HTMLElement>('#complianceWorkerImportDrop')!;
     expect(drop.style.borderStyle).toBe('dashed');
-    expect(drop.style.borderColor).toBe('var(--md-outline-variant)');
+    expect(drop.style.borderColor).toBe('var(--md-surface-variant)');
     expect(drop.querySelector('mat-icon')?.textContent?.trim()).toBe('upload_file');
     expect(text('#complianceWorkerImportDrop')).toContain('Træk filen hertil, eller Vælg fil');
     expect(text('#complianceWorkerImportDrop')).toContain('XLSX eller CSV');

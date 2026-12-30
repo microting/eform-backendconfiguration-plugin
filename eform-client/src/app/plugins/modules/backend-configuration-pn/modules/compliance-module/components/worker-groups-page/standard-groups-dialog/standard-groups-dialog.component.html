@@ -10,7 +10,7 @@
     <ul class="mb-0" id="complianceStandardGroupsList" style="list-style: none; padding-left: 0">
       @for (row of rows; track row.name; let i = $index) {
         <li class="body-text d-flex align-items-center gap-12">
-          <input type="checkbox" [id]="'complianceStandardGroup-' + i" [disabled]="row.exists"
+          <input type="checkbox" class="compliance-tick" [id]="'complianceStandardGroup-' + i" [disabled]="row.exists"
                  [checked]="ticked.has(row.name)" (change)="toggle(row.name, $any($event.target).checked)">
           <label [for]="'complianceStandardGroup-' + i">{{ row.name }}</label>
           @if (row.exists) {
