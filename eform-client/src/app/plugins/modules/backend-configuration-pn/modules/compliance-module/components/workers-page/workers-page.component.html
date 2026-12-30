@@ -242,9 +242,10 @@
                 @if (propertyCell.kind === 'count') {
                   {{ 'Compliance module: {{n}} properties' | translate: {n: propertyCell.count} }}
                 } @else {
-                  @for (town of propertyCell.towns; track town.town; let last = $last) {
-                    {{ town.town ?? ('Compliance workers: No town' | translate) }}&nbsp;<b>{{ town.count }}</b>@if (!last) { · }
-                  }
+                  <!-- One span, so the chip's flex layout keeps the spaces between town, count and "·". -->
+                  <span>@for (town of propertyCell.towns; track town.town; let last = $last) {
+                    {{ town.town ?? ('Compliance workers: No town' | translate) }} <b>{{ town.count }}</b>@if (!last) { · }
+                  }</span>
                 }
               </a>
               <mat-menu #propertiesMenu="matMenu">
