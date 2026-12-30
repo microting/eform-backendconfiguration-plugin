@@ -1,12 +1,6 @@
-/*
-The MIT License (MIT)
-
-Copyright (c) 2007 - 2026 Microting A/S
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction.
-*/
+// Copyright (c) 2007 - 2026 Microting A/S
+// Licensed under the Microting Noncommercial License 1.0.0. Companies and public bodies need a contract.
+// See LICENSE and COMMERCIAL-LICENSE.md.
 
 namespace BackendConfiguration.Pn.Integration.Test;
 
