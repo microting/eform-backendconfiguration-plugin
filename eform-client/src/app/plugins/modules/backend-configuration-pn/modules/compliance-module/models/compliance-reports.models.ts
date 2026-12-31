@@ -193,7 +193,7 @@ export interface ControlReportPreviewDocumentModel {
   setName: string;
   propertyName: string;
   chr: string | null;
-  /** "yyyy-MM-ddT00:00:00" */
+  /** "yyyy-MM-dd" (a DateOnly: the host DateInterceptor would turn a date-time string into a Date) */
   from: string;
   to: string;
   keyFigures: {done: number; due: number; percent: number | null; notDone: number};

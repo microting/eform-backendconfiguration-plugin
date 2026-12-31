@@ -41,13 +41,14 @@ const FORM: ControlReportFormModel = {
   templates: [{id: 13, name: 'Diverse'}],
 };
 
+// Dates as the server writes them: "yyyy-MM-dd" (the host DateInterceptor would turn a date-time string into a Date).
 const PREVIEW: ControlReportPreviewDocumentModel = {
-  propertyId: 21, setName: 'Miljøtilsyn', propertyName: 'Ejendom A', chr: '12345', from: '2026-01-01T00:00:00',
-  to: '2026-12-20T00:00:00', keyFigures: {done: 1, due: 2, percent: 50, notDone: 1},
-  notDone: [{controlName: 'Vandsystem', areaName: 'Stald', date: '2026-02-01T00:00:00'}],
+  propertyId: 21, setName: 'Miljøtilsyn', propertyName: 'Ejendom A', chr: '12345', from: '2026-01-01',
+  to: '2026-12-20', keyFigures: {done: 1, due: 2, percent: 50, notDone: 1},
+  notDone: [{controlName: 'Vandsystem', areaName: 'Stald', date: '2026-02-01'}],
   controls: [{name: 'Vandsystem', groupName: 'G', areaName: 'Stald', rounds: [
-    {date: '2026-01-03T00:00:00', done: true, doneDate: '2026-01-04T00:00:00', initials: 'AB'},
-    {date: '2026-02-01T00:00:00', done: false, doneDate: null, initials: null},
+    {date: '2026-01-03', done: true, doneDate: '2026-01-04', initials: 'AB'},
+    {date: '2026-02-01', done: false, doneDate: null, initials: null},
   ]}],
   deviationCount: 3,
 };
@@ -206,7 +207,8 @@ describe('ComplianceReportsPageComponent', () => {
     expect(service.preview).toHaveBeenCalledTimes(1);
     expect(service.preview.mock.calls[0][0]).toMatchObject({setId: 1, propertyIds: null, excludedTemplateIds: [], content: 31});
     expect(clean(q('#complianceReportsPreview h3'))).toBe('Ejendom A – CHR 12345');
-    expect(clean(q('.complianceReportsPreviewFigures'))).toBe('Udført 1 / 2 Ikke udført 1');
+    // The figures are block divs: the markup drops the whitespace between them, so each is read on its own.
+    expect(all('.complianceReportsPreviewFigures > div').map(clean)).toEqual(['Udført 1 / 2', 'Ikke udført 1']);
     expect(clean(q('.complianceReportsPreviewNotDone'))).toBe('Vandsystem · 1. feb.');
     expect(clean(q('.complianceReportsPreviewDeviations'))).toBe('3');
     // Dates in columns: a row per control, a column per date, initials where done.
