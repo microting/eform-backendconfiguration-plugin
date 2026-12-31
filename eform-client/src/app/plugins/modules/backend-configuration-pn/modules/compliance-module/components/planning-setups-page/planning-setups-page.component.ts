@@ -4,7 +4,7 @@ import {MatCard} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
-import {danishDate} from '../../models/compliance-rollouts.models';
+import {danishDateTime} from '../../models/compliance-rollouts.models';
 import {PlanningSetupModel} from '../../models/compliance-planning.models';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
@@ -61,7 +61,7 @@ export class CompliancePlanningSetupsPageComponent implements OnInit {
   private route = inject(ActivatedRoute);
 
   readonly statusChips = statusChips;
-  readonly danishDate = danishDate;
+  readonly danishDateTime = danishDateTime;
 
   /** The property table (an address with a property or a setup) instead of the list. */
   showProperty = false;

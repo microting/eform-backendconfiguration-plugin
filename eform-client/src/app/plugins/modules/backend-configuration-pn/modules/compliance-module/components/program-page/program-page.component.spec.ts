@@ -12,6 +12,7 @@ import {ControlAppliesTo, ControlSetListItemModel, ControlSetModel} from '../../
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
+import {ComplianceConfirmDialogComponent} from '../confirm-dialog/confirm-dialog.component';
 import {ComplianceControlEditorDialogComponent} from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceProgramPageComponent} from './program-page.component';
 
@@ -39,7 +40,7 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
   let fixture: ComponentFixture<ComplianceProgramPageComponent>;
   let sets: Record<string, ReturnType<typeof vi.fn>>;
   let dialog: {open: ReturnType<typeof vi.fn>};
-  let closeWith: number | undefined;
+  let closeWith: number | boolean | undefined;
   let router: {navigate: ReturnType<typeof vi.fn>};
   let planning: {resetSetup: ReturnType<typeof vi.fn>};
 
@@ -110,7 +111,10 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     expect(text('#complianceNewControlBtn')).toContain('Ny kontrol');
 
     expect(text('#complianceControlRow-1')).toContain('Gemmes i Planlægning som Miljøtilsyn');
-    expect(q('#complianceControlName-1 .archive-lock')).not.toBeNull();
+    // Skallen shows no lock on the row: Miljøtilsyn is told by having no Redigér and Slet.
+    expect(q('#complianceControlName-1 .archive-lock')).toBeNull();
+    expect(text('#complianceControlRow-1 .compliance-tile')).toBe('eco');
+    expect(text('#complianceControlRow-2 .compliance-tile')).toBe('dynamic_feed');
     expect(text('#complianceControlCreates-1'))
       .toBe('Kontrolplan, miljøteknologi, gyllebeholdere og staldafsnit med gylleudslusning');
     expect(text('#complianceControlLastSaved-1')).toBe('Ikke kørt endnu');
@@ -171,67 +175,81 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     expect(sets.getSets).toHaveBeenCalledTimes(2);
   });
 
-  it('Slet asks first and says the setup stays when the control has run', async () => {
+  /** The data of the confirm dialog the page opened last. */
+  const confirmData = () => {
+    const call = dialog.open.mock.lastCall!;
+    expect(call[0]).toBe(ComplianceConfirmDialogComponent);
+    return call[1].data as {
+      idPrefix: string; title: {key: string; params: Record<string, unknown>};
+      lines: {helper?: boolean; parts: {key: string}[]}[]; confirmIcon: string; confirmLabel: string;
+    };
+  };
+
+  it('Slet asks in a dialog first and says the setup stays when the control has run', async () => {
     await render();
 
     await click('#complianceControlDelete-3');
-    expect(text('#complianceControlDeleteConfirm')).not.toContain('Planlægning');
-    await click('#complianceControlDeleteCancelBtn');
-    expect(q('#complianceControlDeleteConfirm')).toBeNull();
+    let data = confirmData();
+    expect(data.idPrefix).toBe('complianceControlDelete');
+    expect(data.title).toEqual({key: 'Compliance module: Delete "{{name}}"?', params: {name: 'Foderrunde'}});
+    expect(data.confirmIcon).toBe('delete');
+    expect(data.lines.flatMap(l => l.parts.map(p => p.key)))
+      .toEqual(['Compliance module: The control is removed. The templates in Checklists are not changed.']);
+    // Annullér (closes with nothing) sends nothing.
     expect(sets.deleteSet).not.toHaveBeenCalled();
 
+    closeWith = undefined;
     await click('#complianceControlDelete-2');
-    expect(text('#complianceControlDeleteConfirm')).toContain('Slet "Vandrunde"?');
-    expect(text('#complianceControlDeleteConfirm')).toContain('Dens opsætning i Planlægning bliver stående');
-    await click('#complianceControlDeleteConfirmBtn');
+    data = confirmData();
+    expect(data.title.params).toEqual({name: 'Vandrunde'});
+    expect(data.lines.flatMap(l => l.parts.map(p => p.key)))
+      .toContain('Compliance module: Its setup in Planlægning stays until it is reset.');
+    expect(sets.deleteSet).not.toHaveBeenCalled();
+
+    closeWith = true;
+    await click('#complianceControlDelete-2');
     expect(sets.deleteSet).toHaveBeenCalledWith(2);
     expect(sets.getSets).toHaveBeenCalledTimes(2);
   });
 
-  it('Nulstil kørsel asks with Skallen\'s text, Annuller sends nothing, Nulstil resets the setup and reads the list again',
+  it('Nulstil kørsel asks with Skallen\'s text in a dialog, Annullér sends nothing, Nulstil resets the setup and reads the list again',
     async () => {
       await render();
       expect(q<HTMLButtonElement>('#complianceControlReset-3')!.disabled, 'not run: nothing to reset').toBe(true);
       expect(q<HTMLButtonElement>('#complianceControlReset-2')!.disabled).toBe(false);
 
       await click('#complianceControlReset-2');
-      expect(text('#complianceControlResetConfirm .confirm-title')).toBe('Nulstil kørsel af "Vandrunde"?');
-      expect(text('#complianceControlResetConfirm .confirm-text')).toBe('Opsætningen Vandrunde slettes i Planlægning med '
+      const data = confirmData();
+      const translate = TestBed.inject(TranslateService);
+      const say = (part: {key: string; params?: Record<string, unknown>}) => translate.instant(part.key, part.params);
+      expect(data.idPrefix).toBe('complianceControlReset');
+      expect(data.confirmIcon).toBe('restart_alt');
+      expect(translate.instant(data.confirmLabel)).toBe('Nulstil kørsel');
+      expect(say(data.title)).toBe('Nulstil kørsel af "Vandrunde"?');
+      const [body, small] = data.lines as {helper?: boolean; parts: {key: string; params?: Record<string, unknown>}[]}[];
+      expect(body.helper).toBeUndefined();
+      expect(body.parts.map(say).join(' ')).toBe('Opsætningen Vandrunde slettes i Planlægning med '
         + '4 ejendomme, opgaver, startdatoer, tildelinger og driftslederens tilpasninger af tjeklisterne. Opgaver, der '
         + 'ikke er startet, slettes; opgaver, der kører eller er sat på pause, lukkes, og deres udførte runder og '
         + 'rapporter bevares.');
-      expect(text('#complianceControlResetConfirm .helper-text')).toBe('Kontrollen og dens valg af opgaver bliver '
+      expect(small.helper).toBe(true);
+      expect(small.parts.map(say).join(' ')).toBe('Kontrollen og dens valg af opgaver bliver '
         + 'stående. Skabelonerne i Compliance › Skabeloner ændres ikke. Næste kørsel starter forfra som kørsel 1.');
-      await click('#complianceControlResetCancelBtn');
-      expect(q('#complianceControlResetConfirm')).toBeNull();
       expect(planning.resetSetup).not.toHaveBeenCalled();
 
+      closeWith = true;
       await click('#complianceControlReset-2');
-      await click('#complianceControlResetConfirmBtn');
       expect(planning.resetSetup).toHaveBeenCalledWith(9);
-      expect(q('#complianceControlResetConfirm')).toBeNull();
       expect(text('#complianceProgramNotice')).toBe('Kørslen af "Vandrunde" er nulstillet.');
       expect(sets.getSets).toHaveBeenCalledTimes(2);
     });
-
-  it('Slet and Nulstil kørsel never ask at the same time', async () => {
-    await render();
-
-    await click('#complianceControlReset-2');
-    await click('#complianceControlDelete-2');
-    expect(q('#complianceControlResetConfirm')).toBeNull();
-    expect(q('#complianceControlDeleteConfirm')).not.toBeNull();
-    await click('#complianceControlReset-2');
-    expect(q('#complianceControlDeleteConfirm')).toBeNull();
-    expect(q('#complianceControlResetConfirm')).not.toBeNull();
-  });
 
   it('shows the server\'s reason when Nulstil kørsel is refused', async () => {
     planning.resetSetup.mockReturnValue(of({success: false, message: 'Opsætningen er ikke slettet'}));
     await render();
 
+    closeWith = true;
     await click('#complianceControlReset-2');
-    await click('#complianceControlResetConfirmBtn');
     expect(text('#complianceProgramError')).toContain('Opsætningen er ikke slettet');
     expect(q('#complianceProgramNotice')).toBeNull();
   });

@@ -5,14 +5,19 @@
   <app-compliance-module-tabs active="calendar"></app-compliance-module-tabs>
 </mat-card>
 
-<p class="helper-text mb-3" id="complianceSharedCalendarsLead" style="max-width: 900px">{{ 'Compliance module: Calendar lead' | translate }}</p>
+<p class="compliance-lead mb-3" id="complianceSharedCalendarsLead">{{ 'Compliance module: Calendar lead' | translate }}</p>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarsError">{{ error | translate }}</div>
 }
 
+@if (loaded && !error && !rows.length) {
+  <mat-card class="compliance-empty" id="complianceSharedCalendarsEmpty">
+    {{ 'Compliance module: No planned properties yet' | translate }}
+  </mat-card>
+} @else {
 <div class="table-scroll">
-  <table class="table" id="complianceSharedCalendarsTable">
+  <table class="table compliance-table compliance-calendars-table" id="complianceSharedCalendarsTable">
     <thead>
       <tr>
         <th>{{ 'Property' | translate }}</th>
@@ -23,11 +28,12 @@
     </thead>
     <tbody>
       @for (row of rows; track row.propertyId) {
+        @let shown = shownSets(row);
         <tr [attr.data-property-id]="row.propertyId">
           <td>
-            {{ row.propertyName }}
+            <b>{{ row.propertyName }}</b>
             @if (row.chr) {
-              · {{ 'Compliance module: CHR {{chr}}' | translate: {chr: row.chr} }}
+              <div class="helper-text">{{ 'Compliance module: CHR {{chr}}' | translate: {chr: row.chr} }}</div>
             }
           </td>
           <td>
@@ -35,7 +41,7 @@
             @if (running.length) {
               <div class="chip-row">
                 @for (set of running; track set.controlSetId) {
-                  <span class="chip">{{ set.name }}</span>
+                  <span class="chip"><i class="compliance-set-dot" [attr.data-dot]="dotOf(set)" aria-hidden="true"></i>{{ set.name }}</span>
                 }
               </div>
             } @else {
@@ -43,21 +49,29 @@
             }
           </td>
           <td>
-            <div class="chip-row">
-              @for (name of shownSets(row); track name) {
-                <span class="chip chip-selected">✓ {{ name }}</span>
-              }
-            </div>
+            @if (shown.length) {
+              <div class="chip-row">
+                @for (name of shown; track name) {
+                  <span class="chip chip-selected">✓ {{ name }}</span>
+                }
+              </div>
+            } @else {
+              <span class="helper-text">{{ 'Compliance module: None – the calendar is empty' | translate }}</span>
+            }
           </td>
           <td class="actions-cell">
-            <button type="button" class="btn-secondary" [id]="'complianceSharedCalendarSetUp-' + row.propertyId"
-                    [attr.aria-expanded]="settingUpId === row.propertyId" (click)="toggleSetUp(row)">
-              {{ 'Compliance module: Set up calendar' | translate }}
-            </button>
-            <button type="button" class="btn-secondary" [id]="'complianceSharedCalendarShow-' + row.propertyId"
-                    (click)="openCalendar(row)">
-              {{ 'Compliance module: Show calendar' | translate }}
-            </button>
+            <span class="d-flex flex-wrap align-items-center justify-content-end gap-4">
+              <button type="button" class="btn-secondary d-flex align-items-center gap-4"
+                      [id]="'complianceSharedCalendarSetUp-' + row.propertyId"
+                      [attr.aria-expanded]="settingUpId === row.propertyId" (click)="toggleSetUp(row)">
+                <mat-icon>{{ settingUpId === row.propertyId ? 'expand_less' : 'tune' }}</mat-icon>{{ 'Compliance module: Set up calendar' | translate }}
+              </button>
+              <button type="button" class="btn-secondary d-flex align-items-center gap-4"
+                      [id]="'complianceSharedCalendarShow-' + row.propertyId"
+                      [disabled]="!shown.length" (click)="openCalendar(row)">
+                <mat-icon>calendar_month</mat-icon>{{ 'Compliance module: Show calendar' | translate }}
+              </button>
+            </span>
           </td>
         </tr>
         @if (settingUpId === row.propertyId) {
@@ -68,13 +82,8 @@
             </td>
           </tr>
         }
-      } @empty {
-        @if (loaded && !error) {
-          <tr><td colspan="4" class="helper-text" id="complianceSharedCalendarsEmpty">
-            {{ 'Compliance module: No properties with controls' | translate }}
-          </td></tr>
-        }
       }
     </tbody>
   </table>
 </div>
+}

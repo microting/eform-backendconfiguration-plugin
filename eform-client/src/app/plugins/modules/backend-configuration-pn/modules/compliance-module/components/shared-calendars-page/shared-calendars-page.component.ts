@@ -1,5 +1,6 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {MatCard} from '@angular/material/card';
+import {MatIcon} from '@angular/material/icon';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {finalize} from 'rxjs';
@@ -26,7 +27,7 @@ export const SHARED_CALENDARS_LOAD_ERROR = 'Compliance module: The calendars cou
 @Component({
   selector: 'app-compliance-shared-calendars-page',
   imports: [
-    MatCard, TranslatePipe, ComplianceModuleTabsComponent, CompliancePageTitleComponent,
+    MatCard, MatIcon, TranslatePipe, ComplianceModuleTabsComponent, CompliancePageTitleComponent,
     ComplianceSharedCalendarSetsPanelComponent,
   ],
   templateUrl: './shared-calendars-page.component.html',
@@ -38,6 +39,8 @@ export class ComplianceSharedCalendarsPageComponent implements OnInit {
   rows: SharedCalendarRowModel[] = [];
   loaded = false;
   error: string | null = null;
+  /** A colour for each set (its position among all the sets of the page, locked first, then by name). */
+  private dots = new Map<number, number>();
   /** The property whose "Opsæt kalender" panel is open under its row. */
   settingUpId: number | null = null;
 
@@ -46,6 +49,7 @@ export class ComplianceSharedCalendarsPageComponent implements OnInit {
       next: result => {
         if (result?.success) {
           this.rows = result.model ?? [];
+          this.dots = this.dotsOf(this.rows);
         } else {
           this.fail(result);
         }
@@ -64,6 +68,11 @@ export class ComplianceSharedCalendarsPageComponent implements OnInit {
     return sharedCalendarSetNames(row, row.shownSetIds);
   }
 
+  /** Which of the ten set colours (`data-dot`, Skallen's FARVE) a set's chip carries. */
+  dotOf(set: SharedCalendarSetCountModel): number {
+    return (this.dots.get(set.controlSetId) ?? 0) % 10;
+  }
+
   openCalendar(row: SharedCalendarRowModel): void {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/calendar`, row.propertyId]);
   }
@@ -75,6 +84,14 @@ export class ComplianceSharedCalendarsPageComponent implements OnInit {
   /** The saved choice is what the row shows from now on. */
   onSetsSaved(row: SharedCalendarRowModel, shownSetIds: number[]): void {
     row.shownSetIds = shownSetIds;
+  }
+
+  private dotsOf(rows: SharedCalendarRowModel[]): Map<number, number> {
+    const all = new Map<number, SharedCalendarSetCountModel>();
+    rows.forEach(r => r.sets.forEach(set => all.set(set.controlSetId, set)));
+    const ordered = [...all.values()].sort((a, b) =>
+      Number(b.isLocked) - Number(a.isLocked) || a.name.localeCompare(b.name, 'da'));
+    return new Map(ordered.map((set, index) => [set.controlSetId, index]));
   }
 
   private fail(e: unknown): void {

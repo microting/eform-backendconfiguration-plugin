@@ -299,13 +299,15 @@ test.describe.serial('The shared calendar, switched on', () => {
     const row = sharedCalendarRow(page, propertyId);
     await expect(row.locator('td').nth(0)).toContainText(property.name, { timeout: UI_TIMEOUT });
     await expectTabRowChips(page, propertyId, [MILJOETILSYN, ownSetName], [MILJOETILSYN, ownSetName]);
-    await expect(row.locator(`#complianceSharedCalendarSetUp-${propertyId}`)).toHaveText(exactText(CALENDAR_TEXT.setUp),
+    // The buttons carry an icon (tune / calendar_month) before their text, as Skallen's.
+    await expect(row.locator(`#complianceSharedCalendarSetUp-${propertyId}`)).toHaveText(
+      exactText(`tune${CALENDAR_TEXT.setUp}`),
       { timeout: UI_TIMEOUT });
     await captureState(page, '20-shared-calendars-tab');
 
     // "Vis kalender": the month of today, with both controls on today, the day the week calendar has their round.
     await expect(row.locator(`#complianceSharedCalendarShow-${propertyId}`))
-      .toHaveText(exactText(CALENDAR_TEXT.showCalendar), { timeout: UI_TIMEOUT });
+      .toHaveText(exactText(`calendar_month${CALENDAR_TEXT.showCalendar}`), { timeout: UI_TIMEOUT });
     const { calendar, range } = await clickShowCalendar(page, propertyId);
     expect(range.from <= today() && today() <= range.to, 'the viewer asks for a range holding today').toBe(true);
     expect(calendar.property, 'the calendar is the property\'s').toBe(property.name);

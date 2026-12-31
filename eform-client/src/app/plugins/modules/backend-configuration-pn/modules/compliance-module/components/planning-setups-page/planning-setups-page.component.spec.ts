@@ -12,12 +12,18 @@ import {CompliancePlanningService} from '../../services/compliance-planning.serv
 import {CompliancePlanningSetupsPageComponent, statusChips} from './planning-setups-page.component';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 
+// A pinned instant (UTC, as the server stores it); the expected text is built with local getters, so the spec holds in any zone.
+const SAVED_AT = '2026-12-28T10:15:00';
+const SAVED_DATE = new Date(`${SAVED_AT}Z`);
+const SAVED_TEXT = `${SAVED_DATE.getDate()}. dec. 2026 kl. ${String(SAVED_DATE.getHours()).padStart(2, '0')}.`
+  + String(SAVED_DATE.getMinutes()).padStart(2, '0');
+
 function setup(rolloutId: number, name: string, extra: Partial<PlanningSetupModel> = {}): PlanningSetupModel {
   return {
     rolloutId, name, controlSetId: rolloutId * 10, isMiljoetilsyn: false, controlRemoved: false,
     properties: [{propertyId: 11, propertyName: 'Ejendom A'}, {propertyId: 12, propertyName: 'Ejendom B'}],
     taskCount: 2, ownPointsCount: 0, notStartedCount: 2, plannedCount: 2, runningCount: 0, pausedCount: 0,
-    runCount: 1, savedAt: '2026-12-28T10:15:00', ...extra,
+    runCount: 1, savedAt: SAVED_AT, ...extra,
   };
 }
 
@@ -107,8 +113,8 @@ describe('CompliancePlanningSetupsPageComponent', () => {
         .map((tr: any) => tr.getAttribute('data-rollout-id'))).toEqual(['1', '2']);
       expect(q('tr[data-rollout-id="1"] .planning-setup-lock')).not.toBeNull();
       expect(q('tr[data-rollout-id="2"] .planning-setup-lock')).toBeNull();
-      expect(cells(1)).toEqual(['lockMiljøtilsyn', '1', '1 + 0 egne punkter', 'Ikke startet', '28.12.2026']);
-      expect(cells(2)).toEqual(['Vandrunde', '2', '2 + 2 egne punkter', '3 kører1 på pause2 ikke startet', '28.12.2026']);
+      expect(cells(1)).toEqual(['Miljøtilsynlock', '1', '1 + 0 egne punkter', 'Ikke startet', SAVED_TEXT]);
+      expect(cells(2)).toEqual(['Vandrunde', '2', '2 + 2 egne punkter', '3 kører1 på pause2 ikke startet', SAVED_TEXT]);
       expect(Array.from(fixture.nativeElement.querySelectorAll('tr[data-rollout-id="2"] .badge'))
         .map((b: any) => [b.textContent.trim(), b.className])).toEqual([
         ['3 kører', 'badge badge-success'], ['1 på pause', 'badge badge-warning'], ['2 ikke startet', 'badge badge-neutral']]);

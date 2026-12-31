@@ -16,7 +16,6 @@ import {MatIcon} from '@angular/material/icon';
       margin: 0;
       color: var(--text-header, #0F1316);
       font-size: var(--Header-size-md, 24px);
-      font-weight: 600;
       line-height: var(--Header-line-height-md, 32px);
     }
     .compliance-page-title__icon { color: var(--md-primary); flex: none; }

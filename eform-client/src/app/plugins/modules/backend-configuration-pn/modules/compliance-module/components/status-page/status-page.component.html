@@ -26,7 +26,6 @@
     </div>
   </div>
   <app-compliance-module-tabs active="status"></app-compliance-module-tabs>
-  <p class="body-text mb-0" id="complianceStatusLead" style="max-width: 900px" [innerHTML]="'Compliance module: Status lead' | translate"></p>
 </mat-card>
 
 @if (error) {
@@ -34,6 +33,9 @@
 }
 
 <div class="status-layout">
+  <mat-card class="status-main-card p-3">
+  <h2 class="status-heading"><mat-icon aria-hidden="true">account_tree</mat-icon>{{ 'Compliance module: Status' | translate }}</h2>
+  <p class="compliance-lead" id="complianceStatusLead" [innerHTML]="'Compliance module: Status lead' | translate"></p>
   <div class="table-scroll">
     <table class="table status-table" id="complianceStatusTable">
       <thead>
@@ -65,6 +67,7 @@
       }
     </table>
   </div>
+  </mat-card>
   @if (rounds) {
     <mat-card class="status-panel-card p-3">
       @if (registration) {

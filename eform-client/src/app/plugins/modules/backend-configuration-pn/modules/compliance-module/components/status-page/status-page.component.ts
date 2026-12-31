@@ -2,6 +2,7 @@ import {Component, Injector, OnDestroy, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {MatDialog} from '@angular/material/dialog';
 import {MatCard} from '@angular/material/card';
+import {MatIcon} from '@angular/material/icon';
 import {RouterLink} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Observable, Subscription, finalize} from 'rxjs';
@@ -71,7 +72,7 @@ export function resolvePeriod(preset: StatusPeriodPreset, today: Date): {from: s
 @Component({
   selector: 'app-compliance-status-page',
   imports: [
-    FormsModule, MatCard, RouterLink, TranslatePipe, ComplianceLogbookStatusPanelComponent,
+    FormsModule, MatCard, MatIcon, RouterLink, TranslatePipe, ComplianceLogbookStatusPanelComponent,
     ComplianceModuleTabsComponent, CompliancePageTitleComponent, ComplianceStatusSetTreeComponent,
     ComplianceStatusRoundsPanelComponent,
   ],

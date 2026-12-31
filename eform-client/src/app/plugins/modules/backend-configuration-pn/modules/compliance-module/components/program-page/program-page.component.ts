@@ -16,6 +16,7 @@ import {
   ComplianceControlEditorDialogComponent,
   ControlEditorDialogData,
 } from '../control-editor-dialog/control-editor-dialog.component';
+import {ComplianceConfirmDialogComponent, ComplianceConfirmDialogData} from '../confirm-dialog/confirm-dialog.component';
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
 import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
 import {ComplianceMiljoetilsynVersionBannerComponent} from '../miljoetilsyn-version-banner/miljoetilsyn-version-banner.component';
@@ -47,10 +48,6 @@ export class ComplianceProgramPageComponent implements OnInit {
   readonly flags = inject(ComplianceFeatureFlagsStore);
 
   sets: ControlSetListItemModel[] = [];
-  /** The control whose Slet waits for its confirmation. */
-  deleting: ControlSetListItemModel | null = null;
-  /** The control whose "Nulstil kørsel" waits for its confirmation. */
-  resetting: ControlSetListItemModel | null = null;
   notice: {key: string; params: Record<string, unknown>} | null = null;
   error: string | null = null;
 
@@ -104,7 +101,6 @@ export class ComplianceProgramPageComponent implements OnInit {
   }
 
   confirmDelete(set: ControlSetListItemModel): void {
-    this.deleting = null;
     this.error = null;
     this.service.deleteSet(set.id).pipe(requireSuccess()).subscribe({
       next: () => this.loadSets(),
@@ -117,17 +113,55 @@ export class ComplianceProgramPageComponent implements OnInit {
     this.router.navigate([MILJOETILSYN_URL]);
   }
 
-  /** One confirmation at a time: Slet and "Nulstil kørsel" close each other's. */
+  /** Slet asks in a dialog (Skallen's `.dlg`); the control is deleted on its red "Slet". */
   askDelete(set: ControlSetListItemModel): void {
-    this.resetting = null;
     this.notice = null;
-    this.deleting = set;
+    this.confirm({
+      idPrefix: 'complianceControlDelete',
+      title: {key: 'Compliance module: Delete "{{name}}"?', params: {name: set.name}},
+      lines: [{
+        helper: true,
+        parts: [
+          {key: 'Compliance module: The control is removed. The templates in Checklists are not changed.'},
+          ...(set.rolloutId !== null ? [{key: 'Compliance module: Its setup in Planlægning stays until it is reset.'}] : []),
+        ],
+      }],
+      confirmIcon: 'delete',
+      confirmLabel: 'Delete',
+    }, () => this.confirmDelete(set));
   }
 
+  /** "Nulstil kørsel" asks in a dialog; the setup is deleted on its red "Nulstil kørsel". */
   askReset(set: ControlSetListItemModel): void {
-    this.deleting = null;
     this.notice = null;
-    this.resetting = set;
+    this.confirm({
+      idPrefix: 'complianceControlReset',
+      title: {key: 'Compliance module: Reset run of "{{name}}"?', params: {name: set.name}},
+      lines: [
+        {parts: [
+          {
+            key: set.propertyCount === 1 ? 'Compliance module: Reset text one' : 'Compliance module: Reset text',
+            params: {name: set.name, n: set.propertyCount},
+          },
+          {key: 'Compliance module: Reset history note'},
+        ]},
+        {helper: true, parts: [
+          ...(this.isMiljoetilsyn(set) ? [] : [{key: 'Compliance module: Reset own note'}]),
+          {key: 'Compliance module: Reset templates note'},
+        ]},
+      ],
+      confirmIcon: 'restart_alt',
+      confirmLabel: 'Compliance module: Reset run',
+    }, () => this.confirmReset(set));
+  }
+
+  private confirm(data: ComplianceConfirmDialogData, onConfirm: () => void): void {
+    this.dialog.open(ComplianceConfirmDialogComponent, {data, width: '560px', maxWidth: '95vw'})
+      .afterClosed().subscribe(confirmed => {
+        if (confirmed) {
+          onConfirm();
+        }
+      });
   }
 
   /** Deletes the control's setup (POST rollouts/{id}/reset); the control stays, its next run is run 1. */
@@ -136,7 +170,6 @@ export class ComplianceProgramPageComponent implements OnInit {
       return;
     }
 
-    this.resetting = null;
     this.error = null;
     this.planning.resetSetup(set.rolloutId).pipe(requireSuccess()).subscribe({
       next: () => {

@@ -13,7 +13,7 @@
     </button>
   </div>
   <app-compliance-module-tabs active="planning"></app-compliance-module-tabs>
-  <p class="body-text mb-0" id="compliancePlanningLead" style="max-width: 900px" [innerHTML]="'Compliance module: Planning lead' | translate"></p>
+  <p class="compliance-lead" id="compliancePlanningLead" [innerHTML]="'Compliance module: Planning lead' | translate"></p>
 </mat-card>
 
 @if (error) {
@@ -88,10 +88,10 @@
             </td>
             <td>
               <span class="d-flex align-items-center gap-4">
+                <b class="planning-setup-name">{{ setup.name }}</b>
                 @if (setup.isMiljoetilsyn) {
                   <mat-icon aria-hidden="true" class="planning-setup-lock">lock</mat-icon>
                 }
-                <b class="planning-setup-name">{{ setup.name }}</b>
               </span>
               @if (setup.controlRemoved) {
                 <div class="helper-text planning-setup-removed">{{ 'Compliance setups: Control deleted' | translate }}</div>
@@ -109,7 +109,7 @@
                 }
               </span>
             </td>
-            <td class="planning-setup-saved">{{ danishDate(setup.savedAt) }}</td>
+            <td class="planning-setup-saved">{{ danishDateTime(setup.savedAt) }}</td>
             <td class="actions-cell">
               <span class="d-flex align-items-center gap-4 justify-content-end">
                 <button type="button" mat-icon-button [id]="'compliancePlanningSetupDelete-' + setup.rolloutId"
