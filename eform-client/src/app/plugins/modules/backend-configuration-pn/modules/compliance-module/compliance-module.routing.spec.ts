@@ -7,6 +7,7 @@ import {ComplianceSharedCalendarsPageComponent} from './components/shared-calend
 import {ComplianceReportsPageComponent} from './components/reports-page/reports-page.component';
 import {ComplianceRunPageComponent} from './components/run-page/run-page.component';
 import {ComplianceStatusPageComponent} from './components/status-page/status-page.component';
+import {ComplianceStatusSetPageComponent} from './components/status-set-page/status-set-page.component';
 import {ComplianceTemplateEditorComponent} from './components/template-editor/template-editor.component';
 import {ComplianceTemplatesPageComponent} from './components/templates-page/templates-page.component';
 import {routes} from './compliance-module.routing';
@@ -30,6 +31,7 @@ describe('compliance-module routes', () => {
       ['calendar', ComplianceSharedCalendarsPageComponent],
       ['calendar/:propertyId', ComplianceSharedCalendarViewerComponent],
       ['status', ComplianceStatusPageComponent],
+      ['status/:setId', ComplianceStatusSetPageComponent],
       ['reports', ComplianceReportsPageComponent],
     ]);
   });

@@ -9,14 +9,18 @@ import {
   ControlStatusPropertyModel,
   ControlStatusSetModel,
   ControlStatusSetRowModel,
+  percentText,
   statusTone,
   toneBadge,
 } from '../../models/compliance-status.models';
 
+/** The Status table's column count (the header of both pages). */
+export const STATUS_COLUMNS = 9;
+
 /**
- * One set in the Status table, as that table's <tbody> (so every row shares the table's columns): the set's row and,
- * while it is open, "Træ pr. ejendom": property (name · CHR) → group → area → control. The set row opens and closes
- * the tree (`toggle`); property and group rows fold; a control's "Udført" opens its rounds (`openRounds`). Each row
+ * The Status table's rows, as a <tbody> (so every row shares the table's columns). With `row`: the set's row, which
+ * drills into the set's page (`choose`). With `tree`, on the set's page: "Træ pr. ejendom": property (name · CHR)
+ * → group → area → control. Property and group rows fold (`expandAll` / `collapseAll` fold them all); a control's "Udført" opens its rounds (`openRounds`). Each row
  * carries its tone (`data-tone`) and depth (`data-depth`), which the workspace styles colour and indent. An area the
  * set expects but the property lacks is grey dashed and comes last in its group.
  */
@@ -26,15 +30,19 @@ import {
   templateUrl: './status-set-tree.component.html',
 })
 export class ComplianceStatusSetTreeComponent {
-  @Input({required: true}) row!: ControlStatusSetRowModel;
-  /** The set's tree, once loaded; shown while `open`. */
+  /** The set's row (the list of sets); give `row` or `tree`, not both. */
+  @Input() row: ControlStatusSetRowModel | null = null;
+  /** The open set's tree (the set's own page), once loaded. */
   @Input() tree: ControlStatusSetModel | null = null;
-  @Input() open = false;
-  @Output() toggle = new EventEmitter<void>();
+  /** The set row (or its chevron) was chosen: the list drills into the set's page. */
+  @Output() choose = new EventEmitter<void>();
   @Output() openRounds = new EventEmitter<ControlStatusControlModel>();
 
   readonly tone = statusTone;
   readonly toneBadge = toneBadge;
+  readonly percentText = percentText;
+  /** The table's columns (name plus the seven number columns plus the chevron). */
+  readonly columns = STATUS_COLUMNS;
 
   /** Folded property and group rows, by propertyKey / groupKey. */
   private folded = new Set<string>();
@@ -45,6 +53,18 @@ export class ComplianceStatusSetTreeComponent {
 
   groupKey(property: ControlStatusPropertyModel, group: ControlStatusGroupModel): string {
     return `g:${property.id}:${group.folderId}`;
+  }
+
+  /** "Fold alle ud": every property and group row open. */
+  expandAll(): void {
+    this.folded.clear();
+  }
+
+  /** "Fold alle sammen": every property row folded (its groups and controls go with it). */
+  collapseAll(): void {
+    for (const property of this.tree?.properties ?? []) {
+      this.folded.add(this.propertyKey(property));
+    }
   }
 
   isOpen(key: string): boolean {

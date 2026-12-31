@@ -258,10 +258,9 @@ test.describe('The Status tab and "Udfør fra kontoret", switched on', () => {
     let after!: StatusSet;
     let rounds!: StatusRounds;
     await test.step('register: one follow-up, and the page reads the numbers and the panel again', async () => {
-      // One POST (the follow-up in Adhoc is made through the SDK), then the table, the open set and the panel.
+      // One POST (the follow-up in Adhoc is made through the SDK), then the set and the panel.
       const post = armApiCall<OfficeResult>(page, `POST office-registration of round ${missedRoundId}`,
         r => isApi(r, 'POST', officeRegistrationApi(missedRoundId)), SLOW_API_TIMEOUT * 2);
-      const list = armApiCall(page, 'GET control-status after the registration', isStatusList);
       const set = armApiCall<StatusSet>(page, 'GET control-status/sets/{id} after the registration',
         r => isStatusSet(r, s.setId));
       const roundsCall = armApiCall<StatusRounds>(page, 'GET the rounds after the registration',
@@ -272,7 +271,6 @@ test.describe('The Status tab and "Udfør fra kontoret", switched on', () => {
       expect(result.warnings, 'nothing went wrong after the registration').toEqual([]);
       expect(result.followUpTaskIds, 'one deviation, one follow-up').toHaveLength(1);
       await expect(dialog, 'the dialog closes').toHaveCount(0, { timeout: UI_TIMEOUT });
-      await list();
       after = (await set()).model;
       rounds = (await roundsCall()).model;
     });

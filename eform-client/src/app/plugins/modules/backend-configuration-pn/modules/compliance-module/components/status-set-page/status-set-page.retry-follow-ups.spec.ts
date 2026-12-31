@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
+import {ActivatedRoute, Router, convertToParamMap, provideRouter} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {EMPTY, Subject, of, throwError} from 'rxjs';
 import {da} from '../../../../i18n/da';
@@ -9,7 +9,8 @@ import {ControlRoundsModel, ControlStatusSetModel, ControlStatusSetRowModel} fro
 import {ComplianceOfficeRegistrationService} from '../../services/compliance-office-registration.service';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
 import {COMPLIANCE_GENERIC_ERROR} from '../../services/compliance-templates.service';
-import {ComplianceStatusPageComponent, STATUS_LOAD_ERROR} from './status-page.component';
+import {STATUS_LOAD_ERROR} from '../status-page/status-page.component';
+import {ComplianceStatusSetPageComponent} from './status-set-page.component';
 
 const NUMBERS = {done: 1, due: 1, percent: 100, notDone: 0, openFollowUps: 0, controlPoints: 1};
 
@@ -40,8 +41,8 @@ const ROUNDS: ControlRoundsModel = {
 
 const WARNING = 'Opfølgningen kunne ikke oprettes – den oprettes ved næste forsøg';
 
-describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed reads', () => {
-  let fixture: ComponentFixture<ComplianceStatusPageComponent>;
+describe('ComplianceStatusSetPageComponent – Opret opfølgninger igen and failed reads', () => {
+  let fixture: ComponentFixture<ComplianceStatusSetPageComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let office: {retryFollowUps: ReturnType<typeof vi.fn>};
 
@@ -49,15 +50,17 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
     vi.useFakeTimers({toFake: ['Date']});
     vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0));
     service = {
-      getSets: vi.fn(() => of({success: true, message: '', model: structuredClone(SETS)})),
       getSet: vi.fn(() => of({success: true, message: '', model: structuredClone(SET)})),
       getRounds: vi.fn(() => of({success: true, message: '', model: structuredClone(ROUNDS)})),
     };
     office = {retryFollowUps: vi.fn()};
     TestBed.configureTestingModule({
-      imports: [ComplianceStatusPageComponent, TranslateModule.forRoot()],
+      imports: [ComplianceStatusSetPageComponent, TranslateModule.forRoot()],
       providers: [
         provideRouter([]),
+        {provide: ActivatedRoute, useValue: {
+          snapshot: {paramMap: convertToParamMap({setId: '1'}), queryParamMap: convertToParamMap({})},
+        }},
         {provide: ComplianceStatusService, useValue: service},
         {provide: ComplianceOfficeRegistrationService, useValue: office},
       ],
@@ -65,6 +68,7 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', da);
     translate.use('da');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -78,13 +82,11 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
   const clean = (el: Element | null) => el?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
   const retryButton = () => q<HTMLButtonElement>('#complianceStatusRetryFollowUps-501');
 
-  /** The Status tab with set 1 open and control 21's rounds in the panel. */
+  /** Set 1's page with control 21's rounds in the panel. */
   async function openPanel(): Promise<void> {
-    fixture = TestBed.createComponent(ComplianceStatusPageComponent);
+    fixture = TestBed.createComponent(ComplianceStatusSetPageComponent);
     detectChanges(fixture);
     await fixture.whenStable();
-    detectChanges(fixture);
-    q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
     detectChanges(fixture);
     q<HTMLButtonElement>('#complianceStatusDone-21')!.click();
     detectChanges(fixture);
@@ -94,7 +96,7 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
     const answer = new Subject<unknown>();
     office.retryFollowUps.mockReturnValue(answer);
     await openPanel();
-    expect(service.getSets).toHaveBeenCalledTimes(1);
+    expect(service.getSet).toHaveBeenCalledTimes(1);
     expect(service.getRounds).toHaveBeenCalledTimes(1);
 
     retryButton()!.click();
@@ -115,7 +117,7 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
     answer.complete();
     detectChanges(fixture);
 
-    expect(service.getSets).toHaveBeenCalledTimes(2);
+    expect(service.getSet).toHaveBeenCalledTimes(2);
     expect(service.getSet).toHaveBeenLastCalledWith(1, '2026-01-01', '2026-12-20');
     expect(service.getRounds).toHaveBeenCalledTimes(2);
     expect(service.getRounds).toHaveBeenLastCalledWith(21, '2026-01-01', '2026-12-20');
@@ -136,7 +138,7 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
 
       expect(clean(q('#complianceStatusError'))).toBe(da[COMPLIANCE_GENERIC_ERROR]);
       expect(retryButton()!.disabled).toBe(false);
-      expect(service.getSets).toHaveBeenCalledTimes(1);
+      expect(service.getSet).toHaveBeenCalledTimes(1);
       expect(service.getRounds).toHaveBeenCalledTimes(1);
       expect(q('#complianceStatusRegistered')).toBeNull();
     });
@@ -155,24 +157,22 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
   // ------------------------------------------------------------------ a read without an answer
   // The host's HttpErrorInterceptor retries a 404, 409 or 5xx and then completes without a value (EMPTY).
 
-  it('shows the error, not an empty table, when the first read of the sets never answers', async () => {
-    service.getSets.mockReturnValue(EMPTY);
-    fixture = TestBed.createComponent(ComplianceStatusPageComponent);
+  it('shows the error, not an empty page, when the first read of the set never answers', async () => {
+    service.getSet.mockReturnValue(EMPTY);
+    fixture = TestBed.createComponent(ComplianceStatusSetPageComponent);
     detectChanges(fixture);
     await fixture.whenStable();
     detectChanges(fixture);
 
     expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);
-    expect(q('#complianceStatusEmpty')).toBeNull();
-    expect(all('#complianceStatusTable tr[data-set-id]')).toEqual([]);
+    expect(q('#complianceStatusKpis')).toBeNull();
+    expect(all('#complianceStatusTable tr[data-level]')).toEqual([]);
   });
 
   it('gives feedback when "Udført" opens a control that has since closed (its rounds never answer)', async () => {
-    fixture = TestBed.createComponent(ComplianceStatusPageComponent);
+    fixture = TestBed.createComponent(ComplianceStatusSetPageComponent);
     detectChanges(fixture);
     await fixture.whenStable();
-    detectChanges(fixture);
-    q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
     detectChanges(fixture);
     service.getRounds.mockReturnValue(EMPTY);
 
@@ -188,9 +188,7 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
       caseId: 9001, followUpTaskIds: [41], alreadyRegistered: true, warnings: [],
     }}));
     await openPanel();
-    const sets = new Subject<unknown>();
     const set = new Subject<unknown>();
-    service.getSets.mockReturnValue(sets);
     service.getSet.mockReturnValue(set);
     service.getRounds.mockReturnValue(EMPTY);
 
@@ -198,8 +196,7 @@ describe('ComplianceStatusPageComponent – Opret opfølgninger igen and failed 
     detectChanges(fixture);
     expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);
 
-    // The table and the open set answer after the panel's read failed: the failure stays shown.
-    sets.next({success: true, message: '', model: structuredClone(SETS)});
+    // The set answers after the panel's read failed: the failure stays shown.
     set.next({success: true, message: '', model: structuredClone(SET)});
     detectChanges(fixture);
     expect(clean(q('#complianceStatusError'))).toBe(da[STATUS_LOAD_ERROR]);

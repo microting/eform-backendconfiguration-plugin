@@ -446,8 +446,8 @@ export async function openStatusPage(page: Page): Promise<{ sets: StatusSetRow[]
 
 /**
  * From the opened Status page: the period from 2000 (so the backdated rounds are in it whatever the day), the seeded
- * set opened (its property and group rows open by themselves), and the control's rounds in the panel. Returns the
- * rounds the page read.
+ * set's own page opened (a child route `status/<setId>`, carrying the period; its property and group rows are open
+ * by themselves), and the control's rounds in the panel. Returns the rounds the page read.
  */
 export async function drillDownToRounds(page: Page, s: StatusSeed, propertyName: string): Promise<StatusRounds> {
   await page.locator('#complianceStatusPeriod').selectOption('custom', { timeout: UI_TIMEOUT });
@@ -458,8 +458,14 @@ export async function drillDownToRounds(page: Page, s: StatusSeed, propertyName:
 
   const toggle = page.locator(`#complianceStatusToggle-${s.setId}`);
   const { model: tree } = await expectApiCall<StatusSet>(page, `GET control-status/sets/${s.setId}`,
-    r => isStatusSet(r, s.setId), () => toggle.click({ timeout: UI_TIMEOUT }));
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: UI_TIMEOUT });
+    r => isStatusSet(r, s.setId) && periodOf(r).from === EARLIEST_FROM, () => toggle.click({ timeout: UI_TIMEOUT }));
+  await expect(page, 'the set opens on its own page').toHaveURL(new RegExp(`${STATUS_URL}/${s.setId}\\?`),
+    { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceStatusBack'), 'with the way back to all controls').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceStatusKpiDone'), 'the KPI tile: controls done').toHaveText(String(tree.numbers.done),
+    { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceStatusKpiNotDone'), 'the KPI tile: missing').toHaveText(String(tree.numbers.notDone),
+    { timeout: UI_TIMEOUT });
   const mine = tree.properties.find(p => p.id === s.propertyId);
   expect(mine, `the set lists ${propertyName}`).toBeTruthy();
   const group = mine!.groups.find(g => g.controls.some(c => c.linkId === s.linkId));

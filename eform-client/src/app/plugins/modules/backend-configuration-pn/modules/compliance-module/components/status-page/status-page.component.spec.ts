@@ -1,19 +1,15 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {Router, provideRouter} from '@angular/router';
-import {MatDialog} from '@angular/material/dialog';
+import {ActivatedRoute, Router, convertToParamMap, provideRouter} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {
-  ControlRoundsModel,
   ControlStatusNumbers,
-  ControlStatusSetModel,
   ControlStatusSetRowModel,
 } from '../../models/compliance-status.models';
 import {ComplianceStatusService} from '../../services/compliance-status.service';
-import {ComplianceOfficeRegistrationDialogComponent} from '../office-registration-dialog/office-registration-dialog.component';
 import {ComplianceStatusPageComponent} from './status-page.component';
 
 function numbers(extra: Partial<ControlStatusNumbers> = {}): ControlStatusNumbers {
@@ -29,22 +25,6 @@ const SETS: ControlStatusSetRowModel[] = [
   {setId: 2, name: 'Egne kontroller', isLocked: false, propertyCount: 3, numbers: numbers({controlPoints: 9})},
 ];
 
-const SET: ControlStatusSetModel = {
-  ...SETS[0],
-  properties: [{
-    id: 11, name: 'Ejendom A', chr: '12345', numbers: numbers({done: 5, due: 7, percent: 71}),
-    groups: [{
-      folderId: 3, name: 'Kontrolplan', numbers: numbers({done: 5, due: 7, percent: 71}), areas: [],
-      controls: [{linkId: 21, name: 'Gyllebeholder – Tank 2', stateText: 'Kører',
-        numbers: numbers({done: 5, due: 7, percent: 71, notDone: 2, openFollowUps: 1})}],
-    }],
-  }],
-};
-
-const ROUNDS: ControlRoundsModel = {
-  linkId: 21, controlName: 'Gyllebeholder – Tank 2', propertyName: 'Ejendom A', subControls: [], rounds: [],
-};
-
 describe('ComplianceStatusPageComponent', () => {
   let fixture: ComponentFixture<ComplianceStatusPageComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
@@ -54,8 +34,7 @@ describe('ComplianceStatusPageComponent', () => {
     vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0));
     service = {
       getSets: vi.fn(() => of({success: true, message: '', model: structuredClone(SETS)})),
-      getSet: vi.fn(() => of({success: true, message: '', model: structuredClone(SET)})),
-      getRounds: vi.fn(() => of({success: true, message: '', model: structuredClone(ROUNDS)})),
+      getSet: vi.fn(),
     };
     TestBed.configureTestingModule({
       imports: [ComplianceStatusPageComponent, TranslateModule.forRoot()],
@@ -157,71 +136,50 @@ describe('ComplianceStatusPageComponent', () => {
       expect(service.getSets).toHaveBeenLastCalledWith('2026-03-01', '2026-04-30');
     });
 
-  it('opens a set into its tree, and the rounds of a control in the side panel, for the chosen period', async () => {
+  it('says "Ikke kørt endnu" for a set with properties but no control point, and the number for the others', async () => {
+    service.getSets.mockReturnValue(of({success: true, message: '', model: [
+      ...structuredClone(SETS),
+      {setId: 3, name: 'Ny samling', isLocked: false, propertyCount: 2, numbers: numbers()},
+      {setId: 4, name: 'Tom samling', isLocked: false, propertyCount: 0, numbers: numbers()},
+    ]}));
     await render();
 
-    q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
-    detectChanges(fixture);
-    expect(service.getSet).toHaveBeenCalledWith(1, '2026-01-01', '2026-12-20');
-    expect(clean(q('tr[data-property-id="11"]'))).toContain('Ejendom A · CHR 12345');
-
-    q<HTMLButtonElement>('#complianceStatusDone-21')!.click();
-    detectChanges(fixture);
-    expect(service.getRounds).toHaveBeenCalledWith(21, '2026-01-01', '2026-12-20');
-    expect(clean(q('#complianceStatusRoundsPanel'))).toContain('Gyllebeholder – Tank 2');
-
-    // Another period reloads the open set and closes the panel: its rounds belong to the old period.
-    await change('#complianceStatusPeriod', 'lastYear');
-    expect(service.getSet).toHaveBeenLastCalledWith(1, '2025-01-01', '2025-12-31');
-    expect(q('#complianceStatusRoundsPanel')).toBeNull();
+    expect(cells(3).slice(1, 3)).toEqual(['2', 'Ikke kørt endnu']);
+    expect(clean(q('tr[data-set-id="3"] .status-not-run'))).toBe('Ikke kørt endnu');
+    expect(cells(4).slice(1, 3)).toEqual(['0', '']);
+    expect(q('tr[data-set-id="1"] .status-not-run')).toBeNull();
+    // A set with control points shows the number, never the notice.
+    expect(cells(2).slice(1, 3)).toEqual(['3', '9']);
   });
 
-  it('opens Udfør fra kontoret from a round\'s red chip, then reloads the set and the panel and shows the follow-ups and warnings',
-    async () => {
-      const round = {
-        complianceId: 501, date: '2026-12-06', due: true, done: false, doneDate: null, workerInitials: null,
-        registeredByOffice: false, registeredByName: null, deviations: [], remindOn: null, canRegister: true,
-      };
-      service.getRounds.mockReturnValue(of({success: true, message: '', model: {...structuredClone(ROUNDS), rounds: [round]}}));
-      let dialogResult: unknown;
-      const dialog = {open: vi.spyOn(TestBed.inject(MatDialog), 'open')
-        .mockImplementation(() => ({afterClosed: () => of(dialogResult)}) as never)};
-      await render();
-      q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
-      detectChanges(fixture);
-      q<HTMLButtonElement>('#complianceStatusDone-21')!.click();
-      detectChanges(fixture);
+  it('drills into a set\'s own page, carrying the period, from the name and from the chevron', async () => {
+    await render();
+    const navigate = vi.mocked(TestBed.inject(Router).navigate);
 
-      // Annuller: nothing is reloaded.
-      dialogResult = undefined;
-      q<HTMLButtonElement>('#complianceStatusRegister-501')!.click();
-      detectChanges(fixture);
-      expect(dialog.open).toHaveBeenCalledWith(ComplianceOfficeRegistrationDialogComponent,
-        expect.objectContaining({data: {complianceId: 501}}));
-      expect(service.getSets).toHaveBeenCalledTimes(1);
-      expect(service.getRounds).toHaveBeenCalledTimes(1);
-      expect(q('#complianceStatusRegistered')).toBeNull();
+    q<HTMLButtonElement>('#complianceStatusToggle-1')!.click();
+    expect(navigate).toHaveBeenLastCalledWith(
+      ['/plugins/backend-configuration-pn/compliance-module', 'status', 1],
+      {queryParams: {preset: 'ytd', from: '2026-01-01', to: '2026-12-20'}});
 
-      dialogResult = {
-        caseId: 9001, followUpTaskIds: [41], alreadyRegistered: false,
-        warnings: ['Opfølgningen kunne ikke oprettes – den oprettes ved næste forsøg'],
-      };
-      q<HTMLButtonElement>('#complianceStatusRegister-501')!.click();
-      detectChanges(fixture);
-      expect(service.getSets).toHaveBeenCalledTimes(2);
-      expect(service.getSet).toHaveBeenLastCalledWith(1, '2026-01-01', '2026-12-20');
-      expect(service.getRounds).toHaveBeenCalledTimes(2);
-      expect(service.getRounds).toHaveBeenLastCalledWith(21, '2026-01-01', '2026-12-20');
-      expect(q('#complianceStatusRoundsPanel')).not.toBeNull();
-      expect(clean(q('#complianceStatusRegistered'))).toBe('#41 Åbn i Adhoc');
-      expect(q('#complianceStatusRegisteredAdhoc-41')).not.toBeNull();
-      expect(all('.complianceStatusRegisteredWarning').map(clean))
-        .toEqual(['Opfølgningen kunne ikke oprettes – den oprettes ved næste forsøg']);
+    await change('#complianceStatusPeriod', 'lastYear');
+    q<HTMLButtonElement>('#complianceStatusDrill-2')!.click();
+    expect(navigate).toHaveBeenLastCalledWith(
+      ['/plugins/backend-configuration-pn/compliance-module', 'status', 2],
+      {queryParams: {preset: 'lastYear', from: '2025-01-01', to: '2025-12-31'}});
 
-      // Closing the panel takes the notice with it.
-      q<HTMLButtonElement>('#complianceStatusPanelClose')!.click();
-      detectChanges(fixture);
-      expect(q('#complianceStatusRegistered')).toBeNull();
-      expect(q('.complianceStatusRegisteredWarning')).toBeNull();
-    });
+    // The list no longer unfolds a tree inline, and has no rounds panel.
+    expect(q('tr[data-level="property"]')).toBeNull();
+    expect(q('#complianceStatusRoundsPanel')).toBeNull();
+    expect(service.getSet).not.toHaveBeenCalled();
+  });
+
+  it('opens with the period the set\'s page sent back in the query', async () => {
+    TestBed.overrideProvider(ActivatedRoute, {useValue: {snapshot: {
+      queryParamMap: convertToParamMap({preset: 'custom', from: '2026-03-01', to: '2026-04-30'}),
+    }}});
+    await render();
+
+    expect(service.getSets).toHaveBeenLastCalledWith('2026-03-01', '2026-04-30');
+    expect(q<HTMLSelectElement>('#complianceStatusPeriod')!.value).toBe('custom');
+  });
 });

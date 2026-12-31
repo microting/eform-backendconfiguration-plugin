@@ -1,0 +1,151 @@
+<mat-card class="eform-sub-header status-sub-header d-flex flex-column gap-12 mb-3 p-3">
+  <div class="d-flex flex-row flex-wrap align-items-end gap-12">
+    <h1 appCompliancePageTitle icon="verified" class="status-title">
+      <span id="complianceStatusTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
+    </h1>
+  </div>
+  <app-compliance-module-tabs active="status"></app-compliance-module-tabs>
+</mat-card>
+
+<div class="status-set-top mb-3">
+  <a mat-button id="complianceStatusBack" class="status-set-back" [routerLink]="listUrl" [queryParams]="period">
+    <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'Compliance module: All controls' | translate }}
+  </a>
+  @if (openSet) {
+    <h2 class="status-set-name" id="complianceStatusSetName">
+      @if (openSet.isLocked) {
+        <mat-icon inline class="status-lock">lock</mat-icon>
+      }
+      {{ openSet.name }}
+    </h2>
+  }
+  <span class="helper-text">{{ 'Compliance module: Status' | translate }}</span>
+  <div class="d-flex flex-wrap align-items-end gap-12 ml-auto">
+    <app-compliance-status-period [preset]="period.preset" [from]="period.from" [to]="period.to"
+                                  (presetChange)="setPreset($event)" (dateChange)="setDate($event.field, $event.value)"></app-compliance-status-period>
+  </div>
+</div>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceStatusError">{{ error | translate }}</div>
+}
+
+@if (!validPeriod) {
+  <p class="helper-text" id="complianceStatusPickPeriod">{{ 'Compliance module: Pick a valid period' | translate }}</p>
+}
+
+@if (openSet) {
+  <div class="kpi-grid status-kpis" id="complianceStatusKpis">
+    <div class="kpi-card" [attr.data-tone]="tone(openSet.numbers.percent)">
+      <b class="kpi-card__value" id="complianceStatusKpiPercent">{{ percentText(openSet.numbers.percent) }}</b>
+      <span class="kpi-card__label">{{ 'Compliance module: Status kpi done' | translate }}</span>
+    </div>
+    <div class="kpi-card">
+      <b class="kpi-card__value" id="complianceStatusKpiDone">{{ openSet.numbers.done }}</b>
+      <span class="kpi-card__label">{{ 'Compliance module: Status kpi controls done' | translate }}</span>
+    </div>
+    <div class="kpi-card">
+      <b class="kpi-card__value" id="complianceStatusKpiNotDone">{{ openSet.numbers.notDone }}</b>
+      <span class="kpi-card__label">{{ 'Compliance module: Status kpi not done' | translate }}</span>
+    </div>
+    <div class="kpi-card">
+      <b class="kpi-card__value" id="complianceStatusKpiFollowUps">{{ openSet.numbers.openFollowUps }}</b>
+      <span class="kpi-card__label">{{ 'Compliance module: Status kpi open follow-ups' | translate }}</span>
+    </div>
+  </div>
+
+  @if (summary.length) {
+    <div class="status-areas" id="complianceStatusAreas">
+      @for (group of summary; track group.name) {
+        <div class="status-area-card" [attr.data-tone]="tone(group.percent)">
+          <b class="status-area-card__name">{{ group.name }}</b>
+          <div class="status-area-card__figure">
+            <b>{{ percentText(group.percent) }}</b>
+            @if (group.percent != null) {
+              <span class="progress status-bar"><span [style.width.%]="group.percent"></span></span>
+            }
+          </div>
+          @if (group.areas.length) {
+            <div class="helper-text status-area-card__areas">
+              @for (area of group.areas; track area.name) {
+                <span>{{ area.name }} <b>{{ percentText(area.percent) }}</b></span>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+}
+
+<div class="status-layout">
+  <mat-card class="status-main-card p-3">
+    <div class="status-tree-head">
+      <h2 class="status-heading">
+        <mat-icon aria-hidden="true">account_tree</mat-icon>
+        {{ openSet?.name }}
+        @if (openSet) {
+          · {{ 'Compliance module: {{count}} properties' | translate: {count: openSet.properties.length} }}
+        }
+      </h2>
+      <div class="status-tree-folds">
+        <button type="button" mat-stroked-button id="complianceStatusExpandAll" (click)="tree?.expandAll()">
+          <mat-icon aria-hidden="true">unfold_more</mat-icon>{{ 'Compliance module: Expand all' | translate }}
+        </button>
+        <button type="button" mat-stroked-button id="complianceStatusCollapseAll" (click)="tree?.collapseAll()">
+          <mat-icon aria-hidden="true">unfold_less</mat-icon>{{ 'Compliance module: Collapse all' | translate }}
+        </button>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table class="table status-table status-table--tree" id="complianceStatusTable">
+        <thead>
+          <tr>
+            <th>{{ 'Compliance module: Status tree heading' | translate }}</th>
+            <th>{{ 'Compliance module: Properties' | translate }}</th>
+            <th>{{ 'Compliance module: Control points' | translate }}</th>
+            <th>{{ 'Compliance module: Done' | translate }}</th>
+            <th>{{ 'Compliance module: Done %' | translate }}</th>
+            <th>{{ 'Compliance module: Not done' | translate }}</th>
+            <th>{{ 'Compliance module: Done from the office' | translate }}</th>
+            <th>{{ 'Compliance module: Open follow-ups' | translate }}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody app-compliance-status-set-tree [tree]="openSet" (openRounds)="loadRounds($event.linkId)"></tbody>
+      </table>
+    </div>
+    <div class="status-legend" id="complianceStatusLegend">
+      <span><i class="status-legend__dot status-legend__dot--success"></i>{{ 'Compliance module: Legend success' | translate }}</span>
+      <span><i class="status-legend__dot status-legend__dot--warning"></i>{{ 'Compliance module: Legend warning' | translate }}</span>
+      <span><i class="status-legend__dot status-legend__dot--error"></i>{{ 'Compliance module: Legend error' | translate }}</span>
+    </div>
+  </mat-card>
+  @if (rounds) {
+    <mat-card class="status-panel-card p-3">
+      @if (registration) {
+        @if (registration.alreadyRegistered) {
+          <div class="alert alert--info mb-3" role="status" id="complianceStatusAlreadyRegistered">
+            {{ 'Compliance module: The round is already registered' | translate }}
+          </div>
+        }
+        @if (registration.followUpTaskIds.length) {
+          <div class="alert alert--success d-flex flex-wrap gap-12 mb-3" role="status" id="complianceStatusRegistered">
+            @for (taskId of registration.followUpTaskIds; track taskId) {
+              <span>#{{ taskId }} <a [routerLink]="adhocUrl" [queryParams]="{task: taskId}"
+                                     [id]="'complianceStatusRegisteredAdhoc-' + taskId">{{ 'Compliance module: Open in Adhoc' | translate }}</a></span>
+            }
+          </div>
+        }
+        @for (warning of registration.warnings; track $index) {
+          <div class="alert alert--warning mb-3 complianceStatusRegisteredWarning" role="alert">{{ warning }}</div>
+        }
+      }
+      <app-compliance-status-rounds-panel id="complianceStatusRoundsPanel" [rounds]="rounds"
+                                          [retryingId]="retryingId"
+                                          (register)="registerFromOffice($event)"
+                                          (retryFollowUps)="retryFollowUps($event)"
+                                          (closed)="closeRounds()"></app-compliance-status-rounds-panel>
+    </mat-card>
+  }
+</div>

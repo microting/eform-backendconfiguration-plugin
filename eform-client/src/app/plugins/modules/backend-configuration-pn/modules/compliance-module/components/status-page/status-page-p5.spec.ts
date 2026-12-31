@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
+import {Router, provideRouter} from '@angular/router';
 import {MatDialog} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
@@ -67,19 +67,15 @@ describe('ComplianceStatusPageComponent (P5)', () => {
     expect(clean(q('#complianceStatusToggle-1'))).toBe('lockMiljøtilsyn');
   });
 
-  it('the chevron opens the drill-in and turns down; again closes it', () => {
+  it('the chevron drills into the set\'s own page', () => {
     render(false);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-    q('#complianceStatusDrill-1')!.click();
-    detectChanges(fixture);
-    expect(getSet).toHaveBeenCalledTimes(1);
-    expect(q('#complianceStatusDrill-1')!.getAttribute('aria-expanded')).toBe('true');
-    expect(clean(q('#complianceStatusDrill-1'))).toBe('expand_more');
-
-    q('#complianceStatusDrill-1')!.click();
-    detectChanges(fixture);
-    expect(q('#complianceStatusDrill-1')!.getAttribute('aria-expanded')).toBe('false');
     expect(clean(q('#complianceStatusDrill-1'))).toBe('chevron_right');
+    q('#complianceStatusDrill-1')!.click();
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls[0][0]).toEqual(['/plugins/backend-configuration-pn/compliance-module', 'status', 1]);
+    expect(getSet).not.toHaveBeenCalled();
   });
 
   it('logbooks on: the logbook row is in the same table, below the sets, with the same nine columns', () => {

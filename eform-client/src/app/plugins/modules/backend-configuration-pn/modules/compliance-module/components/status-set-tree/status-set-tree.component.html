@@ -3,9 +3,15 @@
   rounds), Udført %, Ikke udført, Udført fra kontoret, Åbne opf. `properties` and `points` are left empty where the
   row has none. The last column (the set row's chevron) is each row's own.
 -->
-<ng-template #numberCells let-n let-properties="properties" let-points="points" let-control="control">
+<ng-template #numberCells let-n let-properties="properties" let-points="points" let-control="control" let-notRun="notRun">
   <td>{{ properties ?? '' }}</td>
-  <td>{{ points ?? '' }}</td>
+  <td>
+    @if (notRun) {
+      <span class="helper-text status-not-run">{{ 'Compliance module: Not run yet' | translate }}</span>
+    } @else {
+      {{ points ?? '' }}
+    }
+  </td>
   <td>
     @if (control) {
       <button type="button" class="status-plain-button status-done" [id]="'complianceStatusDone-' + control.linkId"
@@ -18,7 +24,7 @@
   </td>
   <td>
     @if (n.percent != null) {
-      <span [class]="'badge status-percent ' + toneBadge(n.percent)">{{ n.percent }} %</span>
+      <span [class]="'badge status-percent ' + toneBadge(n.percent)">{{ percentText(n.percent) }}</span>
     } @else {
       –
     }
@@ -66,10 +72,10 @@
   </tr>
 </ng-template>
 
-<tr data-level="set" data-depth="0" [attr.data-set-id]="row.setId" [attr.data-tone]="tone(row.numbers.percent)">
+@if (row) {
+<tr class="status-set-row" data-level="set" data-depth="0" (click)="choose.emit()" [attr.data-set-id]="row.setId" [attr.data-tone]="tone(row.numbers.percent)">
   <td>
-    <button type="button" class="status-plain-button status-name" [id]="'complianceStatusToggle-' + row.setId"
-            [attr.aria-expanded]="open" (click)="toggle.emit()">
+    <button type="button" class="status-plain-button status-name" [id]="'complianceStatusToggle-' + row.setId">
       @if (row.isLocked) {
         <mat-icon inline class="status-lock mr-2">lock</mat-icon>
       }
@@ -77,16 +83,18 @@
     </button>
   </td>
   <ng-container *ngTemplateOutlet="numberCells;
-    context: {$implicit: row.numbers, properties: row.propertyCount, points: row.numbers.controlPoints}"></ng-container>
+    context: {$implicit: row.numbers, properties: row.propertyCount, points: row.numbers.controlPoints,
+              notRun: row.propertyCount > 0 && row.numbers.controlPoints === 0}"></ng-container>
   <td>
     <button type="button" class="status-plain-button" [id]="'complianceStatusDrill-' + row.setId"
-            [attr.aria-expanded]="open" [attr.aria-label]="row.name" (click)="toggle.emit()">
-      <mat-icon class="text-primary">{{ open ? 'expand_more' : 'chevron_right' }}</mat-icon>
+            [attr.aria-label]="row.name">
+      <mat-icon class="text-primary">chevron_right</mat-icon>
     </button>
   </td>
 </tr>
+}
 
-@if (open && tree) {
+@if (tree) {
   @for (property of tree.properties; track property.id) {
     <tr data-level="property" data-depth="1" [attr.data-property-id]="property.id"
         [attr.data-tone]="tone(property.numbers.percent)">
@@ -133,7 +141,7 @@
                     {{ 'Compliance module: Not on the property' | translate }}
                   </span>
                 </td>
-                <td colspan="8"></td>
+                <td [attr.colspan]="columns - 1"></td>
               </tr>
             } @else {
               <tr data-level="area" data-depth="3" [attr.data-location-id]="area.propertyLocationId"
