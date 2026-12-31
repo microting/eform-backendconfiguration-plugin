@@ -308,5 +308,9 @@ public partial class ControlFollowUpLogbookTests
         public Task<RenderedControlReport> RenderPropertyAsync(ControlReportSpecModel spec, int propertyId,
             DateTime from, DateTime to, Language language, CancellationToken ct) =>
             throw new InvalidOperationException("a logbook spec never reaches the set renderer");
+
+        public Task<ControlReportData> ReadDataAsync(ControlReportSpecModel spec, int propertyId, DateTime from,
+            DateTime to, Language language, CancellationToken ct) =>
+            throw new InvalidOperationException("a logbook spec never reaches the set renderer");
     }
 }

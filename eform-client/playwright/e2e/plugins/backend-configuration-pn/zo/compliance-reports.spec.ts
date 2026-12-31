@@ -17,6 +17,7 @@ import { expectRunnerDayIsCopenhagenDay, nextDayBoundary } from '../zn/complianc
 import { pickRounds, registerRoundViaApi, seedRunningControl } from '../zn/compliance-status.helpers';
 import {
   ARCHIVE_FILES_URL,
+  PREVIEW_API,
   REPORTS_TEXT,
   RENDER_TIMEOUT,
   REPORT_PDF_DIR,
@@ -208,8 +209,16 @@ test.describe('The Rapporter tab, switched on', () => {
 
       await test.step('one property: one PDF named after the set, the CHR and the year', async () => {
         const [first] = properties;
+        // The live preview reads after a rest and shows one document per CHR: the chosen property's heading.
+        const preview = waitForApiResponse(page, 'POST compliance-module/reports/preview for the chosen property',
+          r => isApi(r, 'POST', PREVIEW_API) && r.request().postDataJSON()?.propertyIds?.[0] === propertyIds[0], API_TIMEOUT);
+        ignoreUnhandledRejections(preview);
         await page.locator('#complianceReportsProperty').selectOption({ label: propertyLabel(first.name, first.chrNumber) },
           { timeout: UI_TIMEOUT });
+        await okBody(await preview, 'the preview of the chosen property');
+        await expect(page.locator('#complianceReportsPreview .compliance-rap-doc h3'),
+          'one preview document, headed by the property and its CHR')
+          .toHaveText(propertyLabel(first.name, first.chrNumber), { timeout: UI_TIMEOUT });
         const pdf = await savePdf(page, first.name);
         expect(pdf.spec, 'the page posts the one property, År til dato and every content box').toMatchObject({
           setId: form.sets[0].id, propertyIds: [propertyIds[0]], periodKind: 1, content: 31,

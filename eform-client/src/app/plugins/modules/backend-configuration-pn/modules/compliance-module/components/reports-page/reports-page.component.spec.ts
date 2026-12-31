@@ -11,11 +11,12 @@ import {useFixedUtcOffset} from '../../../calendar/services/fixed-offset-date.te
 import {
   ControlReportFile,
   ControlReportFormModel,
+  ControlReportPreviewDocumentModel,
   SavedControlReportModel,
 } from '../../models/compliance-reports.models';
 import {ComplianceReportsService} from '../../services/compliance-reports.service';
 import {ComplianceReportSaveDialogComponent} from '../report-save-dialog/report-save-dialog.component';
-import {ComplianceReportsPageComponent} from './reports-page.component';
+import {ComplianceReportsPageComponent, REPORT_PREVIEW_DEBOUNCE_MS} from './reports-page.component';
 
 const SETS = [
   {id: 1, name: 'Miljøtilsyn', isLocked: true},
@@ -40,6 +41,17 @@ const FORM: ControlReportFormModel = {
   templates: [{id: 13, name: 'Diverse'}],
 };
 
+const PREVIEW: ControlReportPreviewDocumentModel = {
+  propertyId: 21, setName: 'Miljøtilsyn', propertyName: 'Ejendom A', chr: '12345', from: '2026-01-01T00:00:00',
+  to: '2026-12-20T00:00:00', keyFigures: {done: 1, due: 2, percent: 50, notDone: 1},
+  notDone: [{controlName: 'Vandsystem', areaName: 'Stald', date: '2026-02-01T00:00:00'}],
+  controls: [{name: 'Vandsystem', groupName: 'G', areaName: 'Stald', rounds: [
+    {date: '2026-01-03T00:00:00', done: true, doneDate: '2026-01-04T00:00:00', initials: 'AB'},
+    {date: '2026-02-01T00:00:00', done: false, doneDate: null, initials: null},
+  ]}],
+  deviationCount: 3,
+};
+
 const SAVED: SavedControlReportModel = {
   id: 9, name: 'Kontrolrapport 2026', setName: 'Miljøtilsyn', archiveFolderId: 7, archiveFolderName: 'Rapporter',
   periodText: 'År til dato', autoUpdate: true, mayAutoUpdate: true, nextRunOn: '2027-01-01T00:00:00', stopped: false, stoppedText: null,
@@ -62,6 +74,7 @@ describe('ComplianceReportsPageComponent', () => {
         model: setId == null ? {sets: SETS, setId: null, properties: [], folders: [], templates: []} : structuredClone(FORM),
       })),
       render: vi.fn(),
+      preview: vi.fn(() => of({success: true, message: '', model: {documents: [PREVIEW]}})),
       getSaved: vi.fn(() => of({success: true, message: '', model: []})),
       save: vi.fn(),
       setAutoUpdate: vi.fn(),
@@ -98,6 +111,12 @@ describe('ComplianceReportsPageComponent', () => {
     detectChanges(fixture);
     await fixture.whenStable();
     detectChanges(fixture);
+  }
+
+  /** Past the preview's debounce (real timers: only Date is faked), then the read has landed. */
+  async function rest(): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve, REPORT_PREVIEW_DEBOUNCE_MS + 50));
+    await settle();
   }
 
   async function settle(): Promise<void> {
@@ -175,6 +194,57 @@ describe('ComplianceReportsPageComponent', () => {
     } finally {
       saveAs.restore();
     }
+  });
+
+  it('shows "Byg rapport" beside a preview read from the server after a rest, and reads again only when the data choices change', async () => {
+    await render();
+    expect(clean(q('#complianceReportsForm h2'))).toContain('Byg rapport');
+    expect(clean(q('#complianceReportsPreview .compliance-card__title'))).toContain('Forhåndsvisning');
+    expect(service.preview).not.toHaveBeenCalled();
+
+    await rest();
+    expect(service.preview).toHaveBeenCalledTimes(1);
+    expect(service.preview.mock.calls[0][0]).toMatchObject({setId: 1, propertyIds: null, excludedTemplateIds: [], content: 31});
+    expect(clean(q('#complianceReportsPreview h3'))).toBe('Ejendom A – CHR 12345');
+    expect(clean(q('.complianceReportsPreviewFigures'))).toBe('Udført 1 / 2 Ikke udført 1');
+    expect(clean(q('.complianceReportsPreviewNotDone'))).toBe('Vandsystem · 1. feb.');
+    expect(clean(q('.complianceReportsPreviewDeviations'))).toBe('3');
+    // Dates in columns: a row per control, a column per date, initials where done.
+    expect(all('.compliance-rap-doc__table thead th').map(clean)).toEqual(['', '3. jan.', '1. feb.']);
+    expect(all('.complianceReportsPreviewRow td').map(clean)).toEqual(['Vandsystem', 'AB', '✗']);
+
+    // Layout choices re-draw from the data already read.
+    await click('#complianceReportsTable-rows');
+    expect(all('.compliance-rap-doc__table thead th').map(clean)).toEqual(['', 'Vandsystem']);
+    expect(all('.complianceReportsPreviewRow').map(r => Array.from(r.querySelectorAll('td')).map(clean))).toEqual([['3. jan.', 'AB'], ['1. feb.', '✗']]);
+    await click('#complianceReportsDateFormat-3');
+    expect(all('.complianceReportsPreviewRow td').map(clean)[0]).toBe('03.01.2026');
+    await click('#complianceReportsOrientation-portrait');
+    await rest();
+    expect(service.preview).toHaveBeenCalledTimes(1);
+    expect(q('.compliance-rap-doc').classList.contains('compliance-rap-doc--portrait')).toBe(true);
+
+    // A data choice reads again.
+    await click('#complianceReportsContent-2');
+    await rest();
+    expect(service.preview).toHaveBeenCalledTimes(2);
+    expect(service.preview.mock.calls[1][0].content).toBe(29);
+    expect(all('.compliance-rap-doc__table').length).toBe(0);
+  });
+
+  it('shows the server\'s reason when the preview is refused', async () => {
+    service.preview.mockReturnValue(of({success: false, message: 'Ingen kontroller', model: null}));
+    await render();
+    await rest();
+    expect(clean(q('#complianceReportsPreviewError'))).toBe('Ingen kontroller');
+  });
+
+  it('labels the PDF and archive buttons with their own spans beside aria-hidden icons', async () => {
+    await render();
+    expect(clean(q('#complianceReportsPdfLabel'))).toBe('Gem som PDF');
+    expect(clean(q('#complianceReportsArchiveLabel'))).toBe('Gem i Arkivet');
+    expect(q('#complianceReportsPdfBtn mat-icon').getAttribute('aria-hidden')).toBe('true');
+    expect(q('#complianceReportsArchiveBtn mat-icon').getAttribute('aria-hidden')).toBe('true');
   });
 
   it('posts the chosen spec on Gem som PDF and saves the returned blob under its server name; disables the button in flight', async () => {

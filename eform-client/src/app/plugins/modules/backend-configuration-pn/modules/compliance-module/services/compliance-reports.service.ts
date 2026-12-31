@@ -9,6 +9,7 @@ import {parseContentDispositionFileName} from '../../../services/backend-configu
 import {
   ControlReportFile,
   ControlReportFormModel,
+  ControlReportPreviewModel,
   ControlReportSpecModel,
   SaveControlReportModel,
   SavedControlReportAutoUpdateModel,
@@ -20,6 +21,7 @@ import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 export const ComplianceReportsMethods = {
   Form: `${COMPLIANCE_API_ROOT}/reports/form`,
   Render: `${COMPLIANCE_API_ROOT}/reports/render`,
+  Preview: `${COMPLIANCE_API_ROOT}/reports/preview`,
   Saved: `${COMPLIANCE_API_ROOT}/reports/saved`,
 };
 
@@ -72,6 +74,11 @@ export class ComplianceReportsService {
       })),
       catchError((err: unknown) => refusal(err).pipe(switchMap(error => throwError(() => error)))),
     );
+  }
+
+  /** The data the PDFs are built from (same body as render), for the live preview; nothing is converted. */
+  preview(spec: ControlReportSpecModel): Observable<OperationDataResult<ControlReportPreviewModel>> {
+    return this.apiBaseService.post(ComplianceReportsMethods.Preview, spec);
   }
 
   /** "Gemt i Arkivet": newest first. */

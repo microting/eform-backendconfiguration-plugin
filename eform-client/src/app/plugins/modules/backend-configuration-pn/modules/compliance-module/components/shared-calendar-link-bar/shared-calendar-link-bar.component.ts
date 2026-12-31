@@ -1,4 +1,6 @@
-import {Component, DOCUMENT, DestroyRef, Input, OnChanges, inject, signal} from '@angular/core';
+import {Component, DOCUMENT, DestroyRef, OnInit, inject, signal} from '@angular/core';
+import {MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle} from '@angular/material/dialog';
+import {MatIcon} from '@angular/material/icon';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {format} from 'date-fns';
@@ -12,6 +14,11 @@ import {COMPLIANCE_GENERIC_ERROR} from '../../services/compliance-templates.serv
 export const SHARED_CALENDAR_LINK_LOAD_ERROR = 'Compliance module: The link could not be loaded';
 export const SHARED_CALENDAR_LINK_COPY_ERROR = 'Compliance module: The link could not be copied';
 
+export interface SharedCalendarLinkDialogData {
+  propertyId: number;
+  propertyName: string | null;
+}
+
 /** How long "Kopieret" shows before the button reads "Kopiér link" again. */
 const COPIED_MS = 3000;
 
@@ -21,23 +28,25 @@ export function sharedCalendarUrl(origin: string, code: string): string {
 }
 
 /**
- * The link bar of "Vis kalender": "Del med link" with an optional "Slutdato" while the property has no live link,
- * else the URL read-only with its end date, "Kopiér link", "Nyt link" (keeps the end date) and "Stop link" after a
- * confirm. A link past its end date reads as no link. The property's link comes from the tab's rows (there is no
- * single-link GET). Every refusal shows the server's reason (complianceErrorText).
+ * The share overlay of "Vis kalender" (Skallen's, opened from the viewer's "Del med link"): "Del med link" with an
+ * optional "Slutdato" while the property has no live link, else the URL read-only with its end date, "Kopiér link",
+ * "Nyt link" (keeps the end date) and "Stop link" after a confirm, and "Luk". A link past its end date reads as no
+ * link. The property's link comes from the tab's rows (there is no single-link GET). Every refusal shows the server's
+ * reason (complianceErrorText).
  */
 @Component({
   selector: 'app-compliance-shared-calendar-link-bar',
-  imports: [TranslatePipe],
+  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, TranslatePipe],
   templateUrl: './shared-calendar-link-bar.component.html',
 })
-export class ComplianceSharedCalendarLinkBarComponent implements OnChanges {
+export class ComplianceSharedCalendarLinkBarComponent implements OnInit {
   private service = inject(ComplianceSharedCalendarsService);
   private document = inject(DOCUMENT);
   private translate = inject(TranslateService);
   private destroyRef = inject(DestroyRef);
 
-  @Input({required: true}) propertyId!: number;
+  private dialogRef = inject<MatDialogRef<ComplianceSharedCalendarLinkBarComponent>>(MatDialogRef);
+  readonly data = inject<SharedCalendarLinkDialogData>(MAT_DIALOG_DATA);
 
   /** The earliest "Slutdato" the server takes: today. */
   readonly todayKey = format(new Date(), 'yyyy-MM-dd');
@@ -56,13 +65,17 @@ export class ComplianceSharedCalendarLinkBarComponent implements OnChanges {
     this.destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
   }
 
-  ngOnChanges(): void {
-    this.loaded.set(false);
-    const propertyId = this.propertyId;
+  ngOnInit(): void {
+    const propertyId = this.data.propertyId;
     this.run(this.service.getSharedCalendars(), result => {
       this.setLink(result.model?.find(row => row.propertyId === propertyId)?.link ?? null);
       this.loaded.set(true);
     }, SHARED_CALENDAR_LINK_LOAD_ERROR);
+  }
+
+  /** "Luk": closes the overlay; the viewer stays. */
+  close(): void {
+    this.dialogRef.close();
   }
 
   url(link: SharedCalendarLinkModel): string {
@@ -80,11 +93,11 @@ export class ComplianceSharedCalendarLinkBarComponent implements OnChanges {
   /** "Del med link" (an empty "Slutdato" is null: no expiry) and "Nyt link": a new code; the old one stops. */
   create(expiresAt: string | null): void {
     this.confirmingStop.set(false);
-    this.run(this.service.createLink(this.propertyId, {expiresAt}), result => this.setLink(result.model ?? null));
+    this.run(this.service.createLink(this.data.propertyId, {expiresAt}), result => this.setLink(result.model ?? null));
   }
 
   stop(): void {
-    this.run(this.service.withdrawLink(this.propertyId), () => this.setLink(null));
+    this.run(this.service.withdrawLink(this.data.propertyId), () => this.setLink(null));
   }
 
   copy(link: SharedCalendarLinkModel): void {

@@ -182,3 +182,29 @@ export interface ControlReportFile {
 
 /** Where the archive page lives; "Åbn i Arkivet" adds `folderId` and `file` (FilesContainerComponent's deep link). */
 export const ARCHIVE_FILES_URL = '/plugins/backend-configuration-pn/files';
+
+/** The live preview of Rapporter (ControlReportPreviewModel): the data each PDF is built from, one document per CHR. */
+export interface ControlReportPreviewModel {
+  documents: ControlReportPreviewDocumentModel[];
+}
+
+export interface ControlReportPreviewDocumentModel {
+  propertyId: number;
+  setName: string;
+  propertyName: string;
+  chr: string | null;
+  /** "yyyy-MM-ddT00:00:00" */
+  from: string;
+  to: string;
+  keyFigures: {done: number; due: number; percent: number | null; notDone: number};
+  notDone: {controlName: string; areaName: string | null; date: string}[];
+  controls: ControlReportPreviewControlModel[];
+  deviationCount: number;
+}
+
+export interface ControlReportPreviewControlModel {
+  name: string;
+  groupName: string;
+  areaName: string | null;
+  rounds: {date: string; done: boolean; doneDate: string | null; initials: string | null}[];
+}

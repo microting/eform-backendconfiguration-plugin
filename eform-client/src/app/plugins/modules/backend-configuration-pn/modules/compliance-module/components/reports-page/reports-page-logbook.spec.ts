@@ -25,6 +25,7 @@ describe('ComplianceReportsPageComponent with logbooks', () => {
           getForm: vi.fn(() => of({success: true, message: '', model})),
           getSaved: vi.fn(() => of({success: true, message: '', model: []})),
           render: vi.fn(),
+          preview: vi.fn(() => of({success: true, message: '', model: {documents: []}})),
         }},
         {provide: MatDialog, useValue: {open: vi.fn()}},
       ],

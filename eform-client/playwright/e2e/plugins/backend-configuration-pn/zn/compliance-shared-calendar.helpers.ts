@@ -322,13 +322,13 @@ export interface ViewerOpen {
 }
 
 /**
- * Waits for the viewer's first calendar read (the month of today) and the link bar's state, after `navigate` has
+ * Waits for the viewer's first calendar read (the month of today) and the share button, after `navigate` has
  * started the navigation to calendar/:propertyId ("Vis kalender" or the URL).
  */
 async function awaitViewer(page: Page, propertyId: number, navigate: () => Promise<void>): Promise<ViewerOpen> {
   const read = waitForApiResponse(page, `GET compliance-module/shared-calendars/${propertyId} in the viewer`,
     r => isSharedCalendarGet(r, propertyId), SLOW_API_TIMEOUT);
-  // The viewer and its link bar both read the tab's rows; the first answer is enough to know the call works.
+  // The viewer reads the tab's rows (the share overlay reads them again when it opens); the first answer is enough to know the call works.
   const rows = waitForApiResponse(page, 'GET compliance-module/shared-calendars in the viewer',
     r => isApi(r, 'GET', SHARED_CALENDARS_API), API_TIMEOUT);
   ignoreUnhandledRejections(read, rows);
@@ -339,8 +339,8 @@ async function awaitViewer(page: Page, propertyId: number, navigate: () => Promi
   const url = new URL(answer.url());
   const range = { from: url.searchParams.get('from') ?? '', to: url.searchParams.get('to') ?? '' };
   await expect(page.locator('#sharedCalendarProperty')).toHaveText(calendar.property, { timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceSharedCalendarStopBtn, #complianceSharedCalendarShareBtn'),
-    'the link bar has read the property\'s link').toHaveCount(1, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#complianceSharedCalendarOpenShareBtn'), '"Del med link" is offered on the viewer')
+    .toBeVisible({ timeout: UI_TIMEOUT });
   return { calendar, range };
 }
 
@@ -357,6 +357,28 @@ export async function clickShowCalendar(page: Page, propertyId: number): Promise
   return awaitViewer(page, propertyId, async () => {
     await page.locator(`#complianceSharedCalendarShow-${propertyId}`).click({ timeout: UI_TIMEOUT });
   });
+}
+
+/** The share overlay ("Del med link" on the viewer): a MatDialog, so it lives in the CDK overlay container. */
+export function shareOverlay(page: Page): Locator {
+  return page.locator('.cdk-overlay-container mat-dialog-container').filter({
+    has: page.locator('#complianceSharedCalendarLinkPanel'),
+  });
+}
+
+/** Clicks "Del med link" on the viewer and waits for the overlay's panel. */
+export async function openShareOverlay(page: Page): Promise<Locator> {
+  await page.locator('#complianceSharedCalendarOpenShareBtn').click({ timeout: UI_TIMEOUT });
+  const overlay = shareOverlay(page);
+  await expect(overlay.locator('#complianceSharedCalendarLinkPanel')).toBeVisible({ timeout: UI_TIMEOUT });
+  return overlay;
+}
+
+/** "Luk": the overlay closes and the viewer stays. */
+export async function closeShareOverlay(page: Page): Promise<void> {
+  await shareOverlay(page).locator('#complianceSharedCalendarCloseBtn').click({ timeout: UI_TIMEOUT });
+  await expect(shareOverlay(page), 'the overlay closes').toHaveCount(0, { timeout: UI_TIMEOUT });
+  await expect(page.locator('#sharedCalendarGrid'), '"Luk" leaves the viewer open').toBeVisible({ timeout: UI_TIMEOUT });
 }
 
 /** A day cell of the calendar grid. */

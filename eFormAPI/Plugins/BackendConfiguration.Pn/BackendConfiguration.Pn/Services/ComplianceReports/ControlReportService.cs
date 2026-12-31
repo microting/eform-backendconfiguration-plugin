@@ -15,6 +15,7 @@ using BackendConfiguration.Pn.Services.ComplianceRollouts;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
 using Microsoft.EntityFrameworkCore;
+using Microting.eForm.Infrastructure.Data.Entities;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data;
@@ -115,15 +116,7 @@ internal sealed class ControlReportService(
                 ComplianceFutureTaskGuard.TodayInCopenhagen(UtcNow()), ct).ConfigureAwait(false);
         }
 
-        var propertyIds = await renderer.ResolvePropertiesAsync(spec, ct).ConfigureAwait(false);
-        if (propertyIds.Count > MaxPropertiesPerRender)
-        {
-            throw ComplianceRequestException.BadRequest(ControlReportErrors.TooManyProperties);
-        }
-
-        var (from, to) = ControlReportPeriods.Resolve(spec.PeriodKind, spec.PeriodYear, spec.PeriodFrom,
-            spec.PeriodTo, ComplianceFutureTaskGuard.TodayInCopenhagen(UtcNow()));
-        var language = await userService.GetCurrentUserLanguage().ConfigureAwait(false);
+        var (propertyIds, from, to, language) = await ResolveAsync(spec, ct).ConfigureAwait(false);
 
         // Every PDF is made before anything is answered: one that fails fails the request, never a partial zip.
         var reports = new List<RenderedControlReport>();
@@ -149,6 +142,40 @@ internal sealed class ControlReportService(
             .Select(x => x.Name).FirstAsync(ct).ConfigureAwait(false);
         return Ok(await ZipAsync(reports.Select(x => (x.FileName, x.Pdf)).ToList(), ct).ConfigureAwait(false), ControlReportFileNames.ZipName(setName, ControlReportFileNames.PeriodText(spec.PeriodKind,
             from, to)), MimeZip);
+    }
+
+    /// <summary>
+    /// What a render and a preview share, so their refusals are identical: the properties of the spec (validated; at
+    /// most <see cref="MaxPropertiesPerRender"/>), the resolved period and the user's language.
+    /// </summary>
+    private async Task<(IReadOnlyList<int> PropertyIds, DateTime From, DateTime To, Language Language)> ResolveAsync(
+        ControlReportSpecModel spec, CancellationToken ct)
+    {
+        var propertyIds = await renderer.ResolvePropertiesAsync(spec, ct).ConfigureAwait(false);
+        if (propertyIds.Count > MaxPropertiesPerRender)
+        {
+            throw ComplianceRequestException.BadRequest(ControlReportErrors.TooManyProperties);
+        }
+
+        var (from, to) = ControlReportPeriods.Resolve(spec.PeriodKind, spec.PeriodYear, spec.PeriodFrom,
+            spec.PeriodTo, ComplianceFutureTaskGuard.TodayInCopenhagen(UtcNow()));
+        var language = await userService.GetCurrentUserLanguage().ConfigureAwait(false);
+        return (propertyIds, from, to, language);
+    }
+
+    public async Task<OperationDataResult<ControlReportPreviewModel>> PreviewAsync(ControlReportSpecModel spec,
+        CancellationToken ct = default)
+    {
+        await RequireOnAsync(ct).ConfigureAwait(false);
+        var (propertyIds, from, to, language) = await ResolveAsync(spec, ct).ConfigureAwait(false);
+        var preview = new ControlReportPreviewModel();
+        foreach (var propertyId in propertyIds)
+        {
+            var data = await renderer.ReadDataAsync(spec, propertyId, from, to, language, ct).ConfigureAwait(false);
+            preview.Documents.Add(ControlReportPreviewDocumentModel.FromData(propertyId, data));
+        }
+
+        return new OperationDataResult<ControlReportPreviewModel>(true, preview);
     }
 
     /// <summary>One entry per report, named by <see cref="UniqueNames"/>; rewound and ready to answer.</summary>

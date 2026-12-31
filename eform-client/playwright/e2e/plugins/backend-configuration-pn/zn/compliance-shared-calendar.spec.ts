@@ -49,7 +49,10 @@ import {
   mondayOf,
   nextDayBoundary,
   openPublicCalendar,
+  closeShareOverlay,
   openSharedCalendarViewer,
+  openShareOverlay,
+  shareOverlay,
   openSharedCalendarsTab,
   publicNextMonth,
   recordRequestUrls,
@@ -326,8 +329,8 @@ test.describe.serial('The shared calendar, switched on', () => {
     await expectTodaysEntries(page, CONTROLS);
     await expect(calendarDay(page, today())).toHaveAttribute('aria-current', 'date', { timeout: UI_TIMEOUT });
     await expect(page.locator('#sharedCalendarSets .chip')).toHaveCount(2, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceSharedCalendarShareBtn')).toHaveText(exactText(CALENDAR_TEXT.shareWithLink),
-      { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceSharedCalendarOpenShareLabel')).toHaveText(
+      exactText(CALENDAR_TEXT.shareWithLink), { timeout: UI_TIMEOUT });
     await captureState(page, '21-shared-calendar-viewer');
     expectNoAngularErrors(browserErrors, 'the tab and the viewer');
   });
@@ -341,10 +344,11 @@ test.describe.serial('The shared calendar, switched on', () => {
     await signIn(page);
     const urls = recordRequestUrls(page);
     await openSharedCalendarViewer(page, propertyId);
-    await expect(page.locator('#complianceSharedCalendarExpiresAt'), '"Slutdato" starts empty')
+    const overlay = await openShareOverlay(page);
+    await expect(overlay.locator('#complianceSharedCalendarExpiresAt'), '"Slutdato" starts empty')
       .toHaveValue('', { timeout: UI_TIMEOUT });
 
-    const created = await clickAndAwaitApi(page, page.locator('#complianceSharedCalendarShareBtn'),
+    const created = await clickAndAwaitApi(page, overlay.locator('#complianceSharedCalendarShareBtn'),
       `POST compliance-module/shared-calendars/${propertyId}/link`,
       r => isApi(r, 'POST', sharedCalendarLinkApi(propertyId)), API_TIMEOUT);
     expect(created.request().postDataJSON(), 'an empty "Slutdato" is a link without an end date')
@@ -358,7 +362,7 @@ test.describe.serial('The shared calendar, switched on', () => {
     // after the viewer is opened anew, which reads the link back from the tab's list.
     const expected = `${new URL(page.url()).origin}/p/kalender#${shareCode}`;
     const expectLiveBar = async (when: string) => {
-      const bar = page.locator('#complianceSharedCalendarLinkBar');
+      const bar = shareOverlay(page).locator('#complianceSharedCalendarLinkBar');
       const input = bar.locator('#complianceSharedCalendarLinkUrl');
       await expect(input, `the URL is shown read-only ${when}`).toHaveAttribute('readonly', '', { timeout: UI_TIMEOUT });
       const shown = await input.inputValue({ timeout: UI_TIMEOUT });
@@ -368,8 +372,11 @@ test.describe.serial('The shared calendar, switched on', () => {
       await expect(bar.locator('#complianceSharedCalendarShareBtn')).toHaveCount(0, { timeout: UI_TIMEOUT });
     };
     await expectLiveBar('after "Del med link"');
+    await closeShareOverlay(page);
     await openSharedCalendarViewer(page, propertyId);
+    await openShareOverlay(page);
     await expectLiveBar('after reopening the viewer');
+    await closeShareOverlay(page);
 
     // The tab's list carries the link to the admin; the API agrees. No URL the session sent, the reopened viewer's
     // reads included, holds the code.
@@ -437,8 +444,9 @@ test.describe.serial('The shared calendar, switched on', () => {
       // "Stop link" asks first, then withdraws the link; the bar offers "Del med link" again.
       const adminUrls = recordRequestUrls(page);
       await openSharedCalendarViewer(page, propertyId);
-      await page.locator('#complianceSharedCalendarStopBtn').click({ timeout: UI_TIMEOUT });
-      const confirm = page.locator('#complianceSharedCalendarStopConfirm');
+      const overlay = await openShareOverlay(page);
+      await overlay.locator('#complianceSharedCalendarStopBtn').click({ timeout: UI_TIMEOUT });
+      const confirm = overlay.locator('#complianceSharedCalendarStopConfirm');
       await expect(confirm).toContainText(CALENDAR_TEXT.stopConfirm, { timeout: UI_TIMEOUT });
       // No screenshot here: the bar still shows the live link's URL.
       const stop = await clickAndAwaitApi(page, confirm.locator('#complianceSharedCalendarStopConfirmBtn'),
@@ -446,9 +454,10 @@ test.describe.serial('The shared calendar, switched on', () => {
         r => isApi(r, 'DELETE', sharedCalendarLinkApi(propertyId)), API_TIMEOUT);
       await okBody(stop, 'stopping the link');
       await expect(confirm).toHaveCount(0, { timeout: UI_TIMEOUT });
-      await expect(page.locator('#complianceSharedCalendarShareBtn')).toHaveText(exactText(CALENDAR_TEXT.shareWithLink),
-        { timeout: UI_TIMEOUT });
-      await expect(page.locator('#complianceSharedCalendarLinkUrl')).toHaveCount(0, { timeout: UI_TIMEOUT });
+      await expect(overlay.locator('#complianceSharedCalendarShareBtn')).toHaveText(
+        exactText(CALENDAR_TEXT.shareWithLink), { timeout: UI_TIMEOUT });
+      await expect(overlay.locator('#complianceSharedCalendarLinkUrl')).toHaveCount(0, { timeout: UI_TIMEOUT });
+      await closeShareOverlay(page);
 
       // The anonymous page's next navigation: 404, and the calendar is replaced by "Linket virker ikke".
       const after = await publicNextMonth(anonymous, shareCode, 'after the stop');

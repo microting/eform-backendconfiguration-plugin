@@ -35,7 +35,7 @@ describe('ComplianceReportsPageComponent list (P5)', () => {
       providers: [
         provideRouter([]),
         {provide: ComplianceReportsService, useValue: {
-          getForm, getSaved: vi.fn(() => of({success: true, message: '', model: []})), render: vi.fn(),
+          getForm, getSaved: vi.fn(() => of({success: true, message: '', model: []})), render: vi.fn(), preview: vi.fn(() => of({success: true, message: '', model: {documents: []}})),
         }},
         {provide: MatDialog, useValue: {open: vi.fn()}},
         // 28 December 2026, noon in Copenhagen.

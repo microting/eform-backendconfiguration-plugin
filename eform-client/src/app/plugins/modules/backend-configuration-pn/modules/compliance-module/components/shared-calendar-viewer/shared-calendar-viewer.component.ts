@@ -1,13 +1,15 @@
 import {Component, DestroyRef, OnInit, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
+import {MatDialog} from '@angular/material/dialog';
+import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Subject, catchError, finalize, map, of, switchMap} from 'rxjs';
 import {SharedCalendarViewComponent} from '../../../../public/shared-calendar/components/shared-calendar-view/shared-calendar-view.component';
 import {SharedCalendarModel, SharedCalendarRange, SharedCalendarRowModel} from '../../../../public/shared-calendar/shared-calendar.models';
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
 import {ComplianceSharedCalendarSetsPanelComponent} from '../shared-calendar-sets-panel/shared-calendar-sets-panel.component';
-import {ComplianceSharedCalendarLinkBarComponent} from '../shared-calendar-link-bar/shared-calendar-link-bar.component';
+import {ComplianceSharedCalendarLinkBarComponent, SharedCalendarLinkDialogData} from '../shared-calendar-link-bar/shared-calendar-link-bar.component';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {SHARED_CALENDARS_LOAD_ERROR} from '../shared-calendars-page/shared-calendars-page.component';
 import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
@@ -27,12 +29,11 @@ function failure(e: unknown): Loaded {
 /**
  * "Vis kalender": a property's shared calendar as everyone with the link sees it, full screen, fed by the admin
  * endpoint in the admin's language. The view asks for each range it shows; a newer range cancels an older load. A
- * property id that is not a positive number shows the load error. The link bar above the calendar shares it.
+ * property id that is not a positive number shows the load error. "Del med link" opens the share overlay.
  */
 @Component({
   selector: 'app-compliance-shared-calendar-viewer',
-  imports: [TranslatePipe, SharedCalendarViewComponent, ComplianceSharedCalendarLinkBarComponent,
-    ComplianceSharedCalendarSetsPanelComponent],
+  imports: [MatIcon, TranslatePipe, SharedCalendarViewComponent, ComplianceSharedCalendarSetsPanelComponent],
   templateUrl: './shared-calendar-viewer.component.html',
 })
 export class ComplianceSharedCalendarViewerComponent implements OnInit {
@@ -40,6 +41,7 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  private dialog = inject(MatDialog);
 
   readonly today = new Date();
   readonly calendar = signal<SharedCalendarModel | null>(null);
@@ -94,6 +96,16 @@ export class ComplianceSharedCalendarViewerComponent implements OnInit {
       row.shownSetIds = shownSetIds;
     }
     this.reload();
+  }
+
+  /** "Del med link": the share overlay (link, Kopiér link, Nyt link, Stop link, Slutdato, Luk) over the calendar. */
+  openShare(): void {
+    const propertyId = this.propertyId();
+    if (propertyId == null) {
+      return;
+    }
+    const data: SharedCalendarLinkDialogData = {propertyId, propertyName: this.row()?.propertyName ?? null};
+    this.dialog.open(ComplianceSharedCalendarLinkBarComponent, {data, width: '720px', maxWidth: '95vw'});
   }
 
   back(): void {
