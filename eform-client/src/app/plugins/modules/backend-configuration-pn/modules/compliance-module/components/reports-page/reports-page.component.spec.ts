@@ -139,20 +139,20 @@ describe('ComplianceReportsPageComponent', () => {
       const ticked = () => all<HTMLInputElement>('.complianceReportsTemplate input[type="checkbox"]')
         .map(i => [Number(i.dataset['templateId']), i.checked]);
       expect(ticked()).toEqual([[10, true], [11, true], [12, true], [13, true]]);
-      expect(clean(q('#complianceReportsNote'))).toBe('Der laves en rapport pr. CHR. Rapporterne bruger kun initialer.');
+      expect(clean(q('#complianceReportsNote'))).toBe('Der laves én rapport pr. CHR. Rapporterne bruger kun initialer.');
 
       // The defaults: År til dato, dates in columns, "3. jan", landscape, every content box ticked.
       expect(q<HTMLSelectElement>('#complianceReportsPeriod').value).toBe('ytd');
       expect(q<HTMLInputElement>('#complianceReportsTable-columns').checked).toBe(true);
       expect(q<HTMLInputElement>('#complianceReportsDateFormat-1').checked).toBe(true);
-      expect(clean(q('label[for="complianceReportsDateFormat-1"]'))).toBe('3. jan');
-      expect(clean(q('label[for="complianceReportsDateFormat-2"]'))).toBe('fr 03.01');
-      expect(clean(q('label[for="complianceReportsDateFormat-3"]'))).toBe('03.01.2026');
+      expect(clean(q('label[for="complianceReportsDateFormat-1"]'))).toBe('Som nu (3. jan)');
+      expect(clean(q('label[for="complianceReportsDateFormat-2"]'))).toBe('Navn på dag (fr 03.01)');
+      expect(clean(q('label[for="complianceReportsDateFormat-3"]'))).toBe('dd.mm.åååå (03.01.2026)');
       expect(q<HTMLInputElement>('#complianceReportsOrientation-landscape').checked).toBe(true);
       expect(all<HTMLInputElement>('.complianceReportsContent input').map(i => [clean(i.parentElement), i.checked]))
         .toEqual([
-          ['Nøgletal', true], ['Delkontroller', true], ['Kommentarer og påmindelser', true], ['Afvigelser', true],
-          ['Billedbilag', true],
+          ['Nøgletal og mangler', true], ['Delkontroller (hvad, hvornår, af hvem)', true], ['Kommentarer og påmindelser', true],
+          ['Afvigelser og opfølgning', true], ['Billedbilag med henvisning', true],
         ]);
 
       // One folder: only its controls (its subfolder's included); untick one.

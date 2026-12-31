@@ -169,6 +169,26 @@ export function danishDate(value: string | Date | null | undefined): string {
   return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
 }
 
+const DANISH_MONTHS = ['jan.', 'feb.', 'mar.', 'apr.', 'maj', 'jun.', 'jul.', 'aug.', 'sep.', 'okt.', 'nov.', 'dec.'];
+
+/**
+ * A moment as Skallen writes it: "30. dec. 2026 kl. 18.40" (browser time). The host's DateInterceptor reads a
+ * zone-less server time as UTC, so a string without a zone is read as UTC too (a Date and its string agree). ''
+ * when it cannot be read.
+ */
+export function danishDateTime(value: string | Date | null | undefined): string {
+  if (value == null || value === '') {
+    return '';
+  }
+  const date = value instanceof Date ? value : new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getDate()}. ${DANISH_MONTHS[date.getMonth()]} ${date.getFullYear()} `
+    + `kl. ${pad(date.getHours())}.${pad(date.getMinutes())}`;
+}
+
 /** The date a rollout starts as "yyyy-MM-dd", whether it arrives as text or as a Date the interceptor made. */
 export function rolloutStartDate(value: string | Date | null | undefined): string {
   return serverDate(value);

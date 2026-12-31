@@ -1,0 +1,23 @@
+<div [id]="data.idPrefix + 'Confirm'" class="compliance-confirm">
+  <h3 mat-dialog-title class="confirm-title">{{ data.title.key | translate: data.title.params }}</h3>
+  <div mat-dialog-content>
+    <div class="d-flex flex-column gap-12">
+      @for (line of data.lines; track $index) {
+        <p class="mb-0" [class.helper-text]="line.helper" [class.confirm-text]="!line.helper">
+          @for (part of line.parts; track $index; let last = $last) {
+            {{ part.key | translate: part.params }}{{ last ? '' : ' ' }}
+          }
+        </p>
+      }
+    </div>
+  </div>
+  <div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+    <button type="button" class="btn-cancel" [id]="data.idPrefix + 'CancelBtn'" mat-dialog-close>
+      {{ 'Compliance module: Cancel' | translate }}
+    </button>
+    <button type="button" class="btn-delete d-flex align-items-center gap-4" [id]="data.idPrefix + 'ConfirmBtn'"
+            [mat-dialog-close]="true">
+      <mat-icon>{{ data.confirmIcon }}</mat-icon>{{ data.confirmLabel | translate }}
+    </button>
+  </div>
+</div>

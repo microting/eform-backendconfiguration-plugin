@@ -44,7 +44,7 @@ export interface ReportTemplateRow extends ControlReportTemplateOptionModel {
 /** The "Indhold" boxes, in the order the form shows them. */
 export const REPORT_CONTENT_OPTIONS: {flag: ControlReportContent; label: string}[] = [
   {flag: ControlReportContent.KeyFigures, label: 'Compliance module: Key figures'},
-  {flag: ControlReportContent.SubControls, label: 'Compliance module: Sub-controls'},
+  {flag: ControlReportContent.SubControls, label: 'Compliance module: Report sub-controls'},
   {flag: ControlReportContent.CommentsAndReminders, label: 'Compliance module: Comments and reminders'},
   {flag: ControlReportContent.Deviations, label: 'Compliance module: Deviations'},
   {flag: ControlReportContent.ImageAppendix, label: 'Compliance module: Image appendix'},

@@ -1,4 +1,4 @@
-<nav mat-tab-nav-bar id="complianceModuleTabs" [tabPanel]="tabPanel" mat-stretch-tabs="false"
+<nav mat-tab-nav-bar class="egenkontrol-tabs" id="complianceModuleTabs" [tabPanel]="tabPanel" mat-stretch-tabs="false"
      [attr.aria-label]="'Compliance module: Egenkontrol' | translate">
   @for (t of tabs; track t.tab) {
     <a mat-tab-link class="compliance-module-tab" [id]="'complianceModuleTab-' + t.tab" [href]="href(t.tab)"

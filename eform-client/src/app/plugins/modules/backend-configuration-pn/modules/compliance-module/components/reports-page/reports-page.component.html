@@ -3,7 +3,7 @@
     <span id="complianceReportsTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
   </h1>
   <app-compliance-module-tabs active="reports"></app-compliance-module-tabs>
-  <p class="body-text mb-0" id="complianceReportsLead" style="max-width: 900px" [innerHTML]="'Compliance module: Reports lead' | translate"></p>
+  <p class="compliance-lead" id="complianceReportsLead" [innerHTML]="'Compliance module: Reports lead' | translate"></p>
 </mat-card>
 
 @if (error) {
@@ -208,13 +208,13 @@
       </div>
 
       <div class="d-flex flex-row justify-content-end gap-12">
-        <button type="button" class="btn-secondary" id="complianceReportsPdfBtn" [disabled]="rendering || !canRun"
+        <button type="button" class="btn-secondary d-flex align-items-center gap-4" id="complianceReportsPdfBtn" [disabled]="rendering || !canRun"
                 (click)="savePdf()">
-          {{ 'Compliance module: Save as PDF' | translate }}
+          <mat-icon>picture_as_pdf</mat-icon>{{ 'Compliance module: Save as PDF' | translate }}
         </button>
-        <button type="button" class="btn-primary" id="complianceReportsArchiveBtn" [disabled]="!canRun"
+        <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceReportsArchiveBtn" [disabled]="!canRun"
                 (click)="saveToArchive()">
-          {{ 'Compliance module: Save to the archive' | translate }}
+          <mat-icon>drive_folder_upload</mat-icon>{{ 'Compliance module: Save to the archive' | translate }}
         </button>
       </div>
     </mat-card>

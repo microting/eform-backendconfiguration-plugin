@@ -30,11 +30,11 @@
         } @else if (round.due && round.canRegister) {
           <button type="button" class="badge badge-error status-round__chip"
                   [id]="'complianceStatusRegister-' + round.complianceId" (click)="register.emit(round.complianceId)">
-            <mat-icon inline>phone_android</mat-icon> {{ 'Compliance module: Not done' | translate }}
+            <mat-icon inline>smartphone</mat-icon> {{ 'Compliance module: Not done' | translate }}
           </button>
         } @else if (round.due) {
           <span class="badge badge-error status-round__chip">
-            <mat-icon inline>phone_android</mat-icon> {{ 'Compliance module: Not done' | translate }}
+            <mat-icon inline>smartphone</mat-icon> {{ 'Compliance module: Not done' | translate }}
           </span>
         } @else {
           <span class="badge badge-neutral status-round__chip">–</span>

@@ -298,9 +298,11 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     expect(sets[0].id, 'Miljøtilsyn is the first row').toBe(lockedId);
     const lockedRow = await selectSet(page, sets, lockedId);
 
-    // Locked: the lock, Start, Nulstil kørsel (disabled until E2) and Kopiér til egen, but no Redigér and no Slet.
-    await expect(lockedRow.locator(`mat-icon.archive-lock[aria-label="${TEXT.lockedSet}"]`),
-      'the list marks the set locked').toHaveCount(1, { timeout: UI_TIMEOUT });
+    // Locked: Start, Nulstil kørsel (disabled until E2) and Kopiér til egen, but no Redigér and no Slet. As in Skallen
+    // the row has no lock: the missing Redigér and Slet say it, and the icon sits in a primary-tinted tile.
+    await expect(lockedRow.locator('.archive-lock'), 'the row has no lock').toHaveCount(0, { timeout: UI_TIMEOUT });
+    await expect(lockedRow.locator('.compliance-tile'), 'the row\'s icon sits in a tile').toHaveCount(1,
+      { timeout: UI_TIMEOUT });
     await expect(lockedRow).toContainText('Gemmes i Planlægning som Miljøtilsyn', { timeout: UI_TIMEOUT });
     await expect(page.locator(`#complianceControlStart-${lockedId}`)).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(page.locator(`#complianceControlReset-${lockedId}`)).toBeDisabled({ timeout: UI_TIMEOUT });

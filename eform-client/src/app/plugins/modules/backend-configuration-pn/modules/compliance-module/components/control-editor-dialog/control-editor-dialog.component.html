@@ -24,7 +24,7 @@
     </div>
 
     <div class="d-flex flex-column gap-4">
-      <span class="card-title">{{ 'Compliance module: Choose tasks from Checklists' | translate }}</span>
+      <span class="card-title">{{ 'Compliance module: Choose tasks heading' | translate }}</span>
       <div class="alert alert--info" role="note" id="complianceControlEditorNote">
         {{ 'Compliance module: Each chosen template becomes a task in the control. The templates in Miljøtilsyn are not shown here – they run under Miljøtilsyn.' | translate }}
       </div>
@@ -70,10 +70,10 @@
 </div>
 <div mat-dialog-actions class="d-flex justify-content-end gap-12">
   <button type="button" class="btn-cancel" id="complianceControlEditorCancelBtn" (click)="cancel()">
-    {{ 'Cancel' | translate }}
+    {{ 'Compliance module: Cancel' | translate }}
   </button>
-  <button type="button" class="btn-primary" id="complianceControlEditorSaveBtn" [disabled]="saving || loading"
+  <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceControlEditorSaveBtn" [disabled]="saving || loading"
           (click)="save()">
-    {{ 'Compliance module: Save setup' | translate }}
+    <mat-icon>check</mat-icon>{{ 'Compliance module: Save setup' | translate }}
   </button>
 </div>

@@ -82,7 +82,7 @@ describe('ComplianceStatusRoundsPanelComponent', () => {
       const link = deviations[0].querySelector('a')!;
       expect(link.getAttribute('href')).toBe('/plugins/backend-configuration-pn/adhoc-tasks?task=77');
 
-      expect(clean(row(3).querySelector('.status-round__chip'))).toBe('phone_android Ikke udført');
+      expect(clean(row(3).querySelector('.status-round__chip'))).toBe('smartphone Ikke udført');
       expect(row(3).querySelector('.status-round__chip')!.className).toContain('badge-error');
       expect(row(3).querySelector('.status-round__office')).toBeNull();
       expect(row(3).querySelector('.status-round__reminder')).toBeNull();

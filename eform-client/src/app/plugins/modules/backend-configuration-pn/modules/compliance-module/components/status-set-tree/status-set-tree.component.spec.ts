@@ -90,7 +90,7 @@ describe('ComplianceStatusSetTreeComponent', () => {
         .toContain('badge-error');
 
       const control = Array.from(fixture.nativeElement.querySelectorAll('tr[data-link-id="22"] td')).map(clean);
-      expect(control.slice(1)).toEqual(['', '', '47/50', '94 %', '3 phone_android', '–', 'pending 1', '']);
+      expect(control.slice(1)).toEqual(['', '', '47/50', '94 %', '3 smartphone', '–', 'pending 1', '']);
 
       const missing = rows()[7];
       expect(missing.getAttribute('data-tone')).toBe('missing');

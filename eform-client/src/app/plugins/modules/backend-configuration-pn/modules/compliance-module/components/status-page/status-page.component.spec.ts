@@ -112,7 +112,7 @@ describe('ComplianceStatusPageComponent', () => {
     expect(q('tr[data-set-id="2"] mat-icon.status-lock')).toBeNull();
 
     expect(clean(q('tr[data-set-id="1"] .status-name b'))).toBe('Miljøtilsyn');
-    expect(cells(1).slice(1)).toEqual(['12', '184', '412/431', '96 %', '19 phone_android', '–', 'pending 4', 'chevron_right']);
+    expect(cells(1).slice(1)).toEqual(['12', '184', '412/431', '96 %', '19 smartphone', '–', 'pending 4', 'chevron_right']);
     expect(q<HTMLElement>('tr[data-set-id="1"] .progress > span')!.style.width).toBe('96%');
     expect(clean(q('tr[data-set-id="2"] .status-name b'))).toBe('Egne kontroller');
     expect(cells(2).slice(1)).toEqual(['3', '9', 'Ingen udførte endnu', '–', '–', '–', '–', 'chevron_right']);

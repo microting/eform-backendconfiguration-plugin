@@ -67,7 +67,6 @@ export const LOCATION_OUTDOOR = 3;
 
 /** The Danish UI texts the part 3 specs read (i18n/da.ts). */
 export const TEXT = {
-  lockedSet: 'Microting-sæt, kan ikke redigeres',
   theProperty: 'Ejendommen',
   eachOutdoor: 'Hver udendørs',
   everyMonth: 'Hver måned',

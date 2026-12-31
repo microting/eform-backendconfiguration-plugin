@@ -9,7 +9,7 @@
     </button>
   </div>
   <app-compliance-module-tabs active="program"></app-compliance-module-tabs>
-  <p class="body-text mb-0" id="complianceProgramLead" style="max-width: 900px" [innerHTML]="'Compliance module: Program lead' | translate"></p>
+  <p class="compliance-lead" id="complianceProgramLead" [innerHTML]="'Compliance module: Program lead' | translate"></p>
 </mat-card>
 
 <app-compliance-miljoetilsyn-version-banner (run)="runMiljoetilsyn()"></app-compliance-miljoetilsyn-version-banner>
@@ -20,56 +20,9 @@
 @if (notice) {
   <div class="alert alert--success mb-3" role="status" id="complianceProgramNotice">{{ notice.key | translate: notice.params }}</div>
 }
-@if (resetting; as set) {
-  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert"
-       id="complianceControlResetConfirm">
-    <span class="d-flex flex-column">
-      <b class="confirm-title">{{ 'Compliance module: Reset run of "{{name}}"?' | translate: {name: set.name} }}</b>
-      <span class="confirm-text">
-        {{ (set.propertyCount === 1 ? 'Compliance module: Reset text one' : 'Compliance module: Reset text')
-          | translate: {name: set.name, n: set.propertyCount} }}
-        {{ 'Compliance module: Reset history note' | translate }}
-      </span>
-      <span class="helper-text">
-        @if (!isMiljoetilsyn(set)) {
-          {{ 'Compliance module: Reset own note' | translate }}
-        }
-        {{ 'Compliance module: Reset templates note' | translate }}
-      </span>
-    </span>
-    <button type="button" class="btn-cancel ml-auto" id="complianceControlResetCancelBtn" (click)="resetting = null">
-      {{ 'Cancel' | translate }}
-    </button>
-    <button type="button" class="btn-delete d-flex align-items-center gap-4" id="complianceControlResetConfirmBtn"
-            (click)="confirmReset(set)">
-      <mat-icon>restart_alt</mat-icon>{{ 'Compliance module: Reset run' | translate }}
-    </button>
-  </div>
-}
-@if (deleting; as set) {
-  <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alert"
-       id="complianceControlDeleteConfirm">
-    <span class="d-flex flex-column">
-      <b>{{ 'Compliance module: Delete "{{name}}"?' | translate: {name: set.name} }}</b>
-      <span>
-        {{ 'Compliance module: The control is removed. The templates in Checklists are not changed.' | translate }}
-        @if (set.rolloutId !== null) {
-          {{ 'Compliance module: Its setup in Planlægning stays until it is reset.' | translate }}
-        }
-      </span>
-    </span>
-    <button type="button" class="btn-cancel ml-auto" id="complianceControlDeleteCancelBtn" (click)="deleting = null">
-      {{ 'Cancel' | translate }}
-    </button>
-    <button type="button" class="btn-delete" id="complianceControlDeleteConfirmBtn" (click)="confirmDelete(set)">
-      {{ 'Delete' | translate }}
-    </button>
-  </div>
-}
-
 <mat-card class="mb-3" id="complianceProgramWorkspace">
   <div class="table-scroll">
-    <table class="table" id="complianceControlList">
+    <table class="table compliance-table compliance-program-table" id="complianceControlList">
       <thead>
         <tr>
           <th>{{ 'Compliance module: Controls' | translate }}</th>
@@ -83,14 +36,11 @@
           <tr [id]="'complianceControlRow-' + set.id" [attr.data-set-id]="set.id" [attr.data-kind]="set.kind">
             <td>
               <span class="d-flex align-items-center gap-12">
-                <mat-icon fontSet="material-symbols-outlined">{{ isMiljoetilsyn(set) ? 'eco' : 'dynamic_feed' }}</mat-icon>
+                <span class="compliance-tile" aria-hidden="true">
+                  <mat-icon fontSet="material-symbols-outlined">{{ isMiljoetilsyn(set) ? 'eco' : 'dynamic_feed' }}</mat-icon>
+                </span>
                 <span class="d-flex flex-column">
-                  <b class="d-flex align-items-center gap-4" [id]="'complianceControlName-' + set.id">
-                    {{ set.name }}
-                    @if (set.isLocked) {
-                      <mat-icon class="archive-lock" [attr.aria-label]="'Compliance module: Microting set, cannot be edited' | translate">lock</mat-icon>
-                    }
-                  </b>
+                  <b [id]="'complianceControlName-' + set.id">{{ set.name }}</b>
                   @if (isMiljoetilsyn(set)) {
                     <span class="helper-text">{{ 'Compliance module: Saved in Planlægning as {{name}}' | translate: {name: set.name} }}</span>
                   }

@@ -65,7 +65,7 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
     expect(service.getSharedCalendars).toHaveBeenCalledTimes(1);
     expect(text(el().querySelector('#complianceSharedCalendarsLead'))).toBe(
       'Hver ejendom har én fælles kalender over frister for de opgaver, der kører. Vælg, hvilke kontrolsamlinger den ' +
-      'viser. Kalenderen kan deles med et link og ses uden login. Den viser kun opgaver, frister og om de er ' +
+      'viser. Kalenderen kan deles med et link og ses uden login – den viser kun opgaver, frister og om de er ' +
       'udført, ingen navne.');
     const heads = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable thead th')).map(text);
     expect(heads.slice(0, 3)).toEqual(['Ejendom', 'Kontrolsamlinger med opgaver, der kører', 'Vises i den fælles kalender']);
@@ -74,8 +74,14 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
     const rows = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable tbody tr')) as HTMLElement[];
     expect(rows).toHaveLength(2);
     const [a, b] = rows.map(r => Array.from(r.querySelectorAll('td')));
-    expect(text(a[0])).toBe('Ejendom A · CHR 12345');
+    // Name and CHR are two blocks (bold name, CHR line below), so the cell text has no space between them.
+    expect(text(a[0])).toBe('Ejendom ACHR 12345');
+    expect(text(a[0].querySelector('b'))).toBe('Ejendom A');
+    expect(text(a[0].querySelector('.helper-text'))).toBe('CHR 12345');
     expect(Array.from(a[1].querySelectorAll('.chip')).map(text)).toEqual(['Miljøtilsyn', 'Egen']);
+    // A colour square before each name, the same colour for the same set on every row.
+    expect(Array.from(a[1].querySelectorAll('.chip .compliance-set-dot')).map(d => d.getAttribute('data-dot')))
+      .toEqual(['0', '1']);
     expect(Array.from(a[2].querySelectorAll('.chip')).map(text)).toEqual(['✓ Miljøtilsyn']);
     expect(text(b[0])).toBe('Ejendom B');
     expect(b[1].querySelectorAll('.chip')).toHaveLength(0);
@@ -83,6 +89,29 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
 
     (rows[1].querySelector('#complianceSharedCalendarShow-12') as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith([`${COMPLIANCE_MODULE_URL}/calendar`, 12]);
+  });
+
+  it('has icons on the buttons, and "Vis kalender" is off while the calendar shows nothing', () => {
+    service.getSharedCalendars.mockReturnValue(of({
+      success: true, message: '', model: [{...structuredClone(ROWS[0]), shownSetIds: []}, structuredClone(ROWS[1])],
+    }));
+    detectChanges(fixture);
+
+    const setUp = el().querySelector('#complianceSharedCalendarSetUp-11')!;
+    expect(text(setUp)).toBe('tuneOpsæt kalender');
+    expect(text(el().querySelector('#complianceSharedCalendarShow-11'))).toBe('calendar_monthVis kalender');
+    expect((el().querySelector('#complianceSharedCalendarShow-11') as HTMLButtonElement).disabled).toBe(true);
+    expect((el().querySelector('#complianceSharedCalendarShow-12') as HTMLButtonElement).disabled).toBe(false);
+    expect(text(el().querySelector('tr[data-property-id="11"] td:nth-child(3)'))).toBe('Ingen – kalenderen er tom');
+  });
+
+  it('says so outside the table when no property has a planned control', () => {
+    service.getSharedCalendars.mockReturnValue(of({success: true, message: '', model: []}));
+    detectChanges(fixture);
+
+    expect(text(el().querySelector('#complianceSharedCalendarsEmpty')))
+      .toBe('Der er ingen planlagte ejendomme endnu. Opsæt og start opgaver under Program og Planlægning.');
+    expect(el().querySelector('#complianceSharedCalendarsTable')).toBeNull();
   });
 
   it('opens "Opsæt kalender" under the row and shows the saved choice in the row', () => {
