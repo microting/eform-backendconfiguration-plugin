@@ -1,23 +1,18 @@
 <div id="complianceMiljoetilsynPage">
-<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <nav class="breadcrumbs mb-0" id="complianceMiljoetilsynBreadcrumb">
-    <a href="" id="complianceMiljoetilsynBack" (click)="backToProgram($event)">{{ 'Compliance module: Program' | translate }}</a>
-    <span aria-hidden="true">›</span>
-    <span aria-current="page">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}</span>
-  </nav>
-  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+<div class="compliance-pagehead">
+  <div class="d-flex flex-wrap align-items-center gap-12 mb-2" id="complianceMiljoetilsynHead">
+    <a href="" class="compliance-backlink" id="complianceMiljoetilsynBack" (click)="backToProgram($event)">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+      <span>{{ 'Compliance module: Program' | translate }}</span>
+    </a>
     <h1 class="d-flex align-items-center gap-12" style="margin: 0">
       <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">eco</mat-icon>
       <span id="complianceMiljoetilsynTitle">{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}</span>
     </h1>
-    <button type="button" class="btn-primary ml-auto" id="complianceMiljoetilsynSetUpSelected"
-            [disabled]="!selected.size" (click)="setUpSelected()">
-      {{ 'Compliance miljoetilsyn: Set up selected' | translate }}
-    </button>
   </div>
-  <p class="body-text mb-0" id="complianceMiljoetilsynLead" [innerHTML]="'Compliance miljoetilsyn: List lead' | translate"></p>
+  <p class="body-text mb-3" id="complianceMiljoetilsynLead" style="max-width: 900px" [innerHTML]="'Compliance miljoetilsyn: List lead' | translate"></p>
 
-  <div class="d-flex flex-wrap align-items-end gap-12" id="complianceMiljoetilsynFilters">
+  <div class="compliance-toolbar mb-3" id="complianceMiljoetilsynFilters">
     <div class="field">
       <input type="search" id="complianceMiljoetilsynSearch" style="width: 250px"
              [attr.aria-label]="'Search' | translate"
@@ -41,8 +36,21 @@
         <option ngValue="setUp">{{ 'Compliance miljoetilsyn: Set up' | translate }}</option>
       </select>
     </div>
+    <span class="compliance-toolbar__count" id="complianceMiljoetilsynShownCount">
+      {{ 'Compliance miljoetilsyn: Showing {{n}} of {{total}} properties' | translate: {n: shown.length, total: rows.length} }}
+    </span>
+    <div class="compliance-toolbar__end">
+      <span class="compliance-toolbar__count" id="complianceMiljoetilsynSelectedCount">
+        {{ selected.size ? ('Compliance miljoetilsyn: {{n}} selected' | translate: {n: selected.size}) : ('Compliance miljoetilsyn: Choose properties to set them up' | translate) }}
+      </span>
+      <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceMiljoetilsynSetUpSelected"
+              [disabled]="!selected.size" (click)="setUpSelected()">
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">tune</mat-icon>
+        {{ 'Compliance miljoetilsyn: Set up selected' | translate }}@if (selected.size) { ({{ selected.size }})}
+      </button>
+    </div>
   </div>
-</mat-card>
+</div>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceMiljoetilsynError">{{ error | translate }}</div>
@@ -54,7 +62,7 @@
 }
 
 <div class="table-scroll">
-  <table class="table" id="complianceMiljoetilsynTable">
+  <table class="table compliance-table" id="complianceMiljoetilsynTable">
     <thead>
       <tr>
         <th style="width: 40px">
@@ -73,7 +81,7 @@
     </thead>
     <tbody>
       @for (row of shown; track row.id) {
-        <tr [attr.data-property-id]="row.id">
+        <tr [attr.data-property-id]="row.id" [class.compliance-row--selected]="selected.has(row.id)">
           <td>
             <input type="checkbox" class="complianceMiljoetilsynSelect" [id]="'complianceMiljoetilsynSelect-' + row.id"
                    [attr.aria-label]="'Compliance miljoetilsyn: Select {{name}}' | translate: {name: row.name}"
@@ -86,10 +94,11 @@
           </td>
           <td class="complianceMiljoetilsynControlPlan">{{ row.controlPlanCount || '–' }}</td>
           <td class="complianceMiljoetilsynTechnology">{{ row.technologyCount || '–' }}</td>
-          <td class="complianceMiljoetilsynTanks">{{ row.tankCount || '–' }}</td>
+          <!-- A ternary, not @if: a control-flow block leaves <!--container--> comment nodes in the cell. -->
+          <td class="complianceMiljoetilsynTanks">{{ row.tankCount ? (tankKey(row) | translate: {count: row.tankCount}) : '–' }}</td>
           <td class="complianceMiljoetilsynSections">{{ row.stallSectionCount || '–' }}</td>
           <td>
-            <span class="badge complianceMiljoetilsynStatus" [class.badge-success]="row.isSetUp" [class.badge-neutral]="!row.isSetUp">
+            <span class="status-chip compliance-chip-square complianceMiljoetilsynStatus" [class.tag-green]="row.isSetUp" [class.tag-grey]="!row.isSetUp">
               {{ (row.isSetUp ? 'Compliance miljoetilsyn: Set up' : 'Compliance miljoetilsyn: Not set up') | translate }}
             </span>
           </td>

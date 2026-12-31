@@ -6,7 +6,8 @@ import {CompliancePreviewFieldModel} from '../../models/compliance-templates.mod
 /**
  * "Sådan ser den ud i appen": the saved form drawn as a phone with the app's card per field type (flutter-eform
  * form_fields_block). Shows what the server sends, so unsaved edits appear after "Gem". Cards and texts reuse the
- * workspace classes; only the phone frame is styled here, as no host style draws one.
+ * workspace classes; only the phone frame is styled here, as no host style draws one (its status bar and title bar
+ * are in the host's compliance styles).
  */
 @Component({
   selector: 'app-compliance-template-preview',
@@ -26,6 +27,8 @@ import {CompliancePreviewFieldModel} from '../../models/compliance-templates.mod
 })
 export class CompliancePreviewComponent {
   @Input() fields: CompliancePreviewFieldModel[] = [];
+  /** The checklist's name, shown in the phone's title bar under its status bar. */
+  @Input() title = '';
 
   label(field: CompliancePreviewFieldModel): string {
     return field.displayLabel || field.label;

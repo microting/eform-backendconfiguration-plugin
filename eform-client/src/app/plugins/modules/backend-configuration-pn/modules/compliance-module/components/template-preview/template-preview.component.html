@@ -1,4 +1,13 @@
 <div class="compliance-preview-phone d-flex flex-column gap-12" id="compliancePreview">
+  <div class="compliance-preview-phone__status" aria-hidden="true">
+    <span>08:14</span>
+    <span>M6</span>
+    <mat-icon fontSet="material-symbols-outlined" style="width: 14px; height: 14px; font-size: 14px">signal_cellular_alt</mat-icon>
+  </div>
+  <div class="compliance-preview-phone__title" id="compliancePreviewTitle">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">close</mat-icon>
+    <span>{{ title }}</span>
+  </div>
   @for (field of fields; track field.id) {
     <div class="card d-flex flex-column gap-4" [attr.data-field-type]="field.fieldType" [id]="'compliancePreviewField-' + field.id">
       @switch (field.fieldType) {

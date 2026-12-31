@@ -1,5 +1,22 @@
 <div id="complianceMiljoetilsynSetupPage">
-<app-compliance-miljoetilsyn-steps [step]="1" [subtitle]="loaded ? subtitle : null" [propertyIds]="propertyIds"></app-compliance-miljoetilsyn-steps>
+<app-compliance-miljoetilsyn-steps [step]="1" [subtitle]="loaded ? subtitle : null" [propertyIds]="propertyIds">
+  <ng-container stepsBack>
+    @if (loaded) {
+      <button type="button" class="btn-cancel compliance-topbar__back" id="complianceMiljoetilsynSetupCancel" (click)="cancel()">
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+        {{ 'Compliance miljoetilsyn: Back to properties' | translate }}
+      </button>
+    }
+  </ng-container>
+  <ng-container stepsActions>
+    @if (loaded) {
+      <button type="button" class="btn-primary" id="complianceMiljoetilsynSetupSave" [disabled]="saving || busyTank" (click)="save()">
+        <span id="complianceMiljoetilsynSetupNextLabel">{{ 'Compliance module: Next' | translate }}</span>
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_forward</mat-icon>
+      </button>
+    }
+  </ng-container>
+</app-compliance-miljoetilsyn-steps>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceMiljoetilsynSetupError">{{ error | translate }}</div>
@@ -131,14 +148,5 @@
       </div>
     </section>
   }
-
-  <div class="d-flex justify-content-end gap-12">
-    <button type="button" class="btn-cancel" id="complianceMiljoetilsynSetupCancel" (click)="cancel()">
-      {{ 'Compliance miljoetilsyn: Cancel' | translate }}
-    </button>
-    <button type="button" class="btn-primary" id="complianceMiljoetilsynSetupSave" [disabled]="saving || busyTank" (click)="save()">
-      {{ 'Compliance miljoetilsyn: Next: Stall sections' | translate }}
-    </button>
-  </div>
 }
 </div>

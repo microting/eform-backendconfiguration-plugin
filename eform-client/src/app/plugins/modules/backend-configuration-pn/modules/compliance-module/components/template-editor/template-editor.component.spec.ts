@@ -121,6 +121,14 @@ describe('ComplianceTemplateEditorComponent', () => {
     expect(text('#complianceEditorField-0')).toContain('Ja/Nej');
     expect(text('#complianceEditorField-1')).toContain('Tal');
     expect(text('#complianceEditorField-1')).toContain('Hver måned');
+    // Skallen's top bar and field rows: Annullér, check Gem tjekliste, the "klik for at redigere" count, the arrows.
+    expect(text('#complianceEditorCancelBtn')).toBe('Annullér');
+    expect(text('#complianceEditorSaveLabel')).toBe('Gem tjekliste');
+    expect(text('#complianceEditorFieldCount')).toContain('klik for at redigere');
+    expect(q<HTMLButtonElement>('#complianceEditorFieldUp-0')!.disabled).toBe(true);
+    await click('#complianceEditorFieldDown-0');
+    expect(text('#complianceEditorField-0')).toContain('Tal');
+    expect(text('#complianceEditorField-1')).toContain('Drikkenipler virker');
     expect(Array.from(q<HTMLSelectElement>('#complianceEditorLanguage')!.options).map(o => o.textContent!.trim()))
       .toEqual(['Dansk', 'English']);
     expect(service.getPreview).toHaveBeenCalledWith(7, DANISH);

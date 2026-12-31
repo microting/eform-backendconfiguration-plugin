@@ -28,6 +28,8 @@ import {
   ComplianceFolderTreeComponent,
   WITHOUT_FOLDER,
   flattenFolders,
+  folderPathOf,
+  foldersById,
   folderAndBelow,
   folderIndent,
 } from '../folder-tree/folder-tree.component';
@@ -104,6 +106,7 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   readonly folderIndent = folderIndent;
 
   folders: ComplianceFolderModel[] = [];
+  private folderById = new Map<number, ComplianceFolderModel>();
   templates: ComplianceTemplateListItemModel[] = [];
   allCount = 0;
   withoutFolderCount = 0;
@@ -165,6 +168,7 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
     forkJoin([this.service.getFolders(), this.service.getTemplates({})]).subscribe(([folders, all]) => {
       if (folders?.success) {
         this.folders = folders.model ?? [];
+        this.folderById = foldersById(this.folders);
       }
       if (all?.success) {
         const allTemplates = all.model ?? [];
@@ -329,7 +333,12 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
 
   firstFields(row: ComplianceTemplateListItemModel): string {
     const labels = row.firstFieldLabels.filter(Boolean);
-    return labels.length ? labels.join(', ') + (row.fieldCount > labels.length ? ' …' : '') : '';
+    return labels.length ? labels.join(' · ') + (row.fieldCount > labels.length ? ' …' : '') : '';
+  }
+
+  /** The Mappe column: the folder's whole path, or its name when the tree lacks it. */
+  folderPath(row: ComplianceTemplateListItemModel): string {
+    return folderPathOf(this.folderById, row.folderId) || (row.folderName ?? '');
   }
 
   /** A new or copied template goes into the selected folder, unless that is a locked Microting folder. */

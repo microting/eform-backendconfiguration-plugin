@@ -100,7 +100,9 @@ describe('ComplianceMiljoetilsynTemplatesPageComponent', () => {
     expect(service.templates).toHaveBeenCalledWith([5]);
     expect(text(q('#complianceMiljoetilsynTemplatesLead'))).toBe(
       'Vælg tjekliste pr. opgave. En ejendom kan afvige fra standarden. Beholdernes tjekliste følger beholdertypen.');
-    expect(all('.complianceMiljoetilsynTask td:first-child').map(text)).toEqual(['Vandsystem', 'Gylleudslusning (4 afsnit)']);
+    expect(text(q('#complianceMiljoetilsynPropBar'))).toContain('Tjeklister til');
+    expect(all('.complianceMiljoetilsynTask .complianceMiljoetilsynTaskCount').map(text)).toEqual(['1 ejendom', '1 ejendom']);
+    expect(all('.complianceMiljoetilsynTask td:first-child b').map(text)).toEqual(['Vandsystem', 'Gylleudslusning (4 afsnit)']);
     const forAll = all('.complianceMiljoetilsynForAll') as HTMLSelectElement[];
     expect(forAll.map(selected)).toEqual(['Vandsystem', 'Gylleudslusning']);
     expect(Array.from(forAll[1].options).map(text)).toEqual(['Gylleudslusning', 'Vandsystem', 'Eget vandtjek', 'Ingen skabelon – opgaven oprettes ikke']);

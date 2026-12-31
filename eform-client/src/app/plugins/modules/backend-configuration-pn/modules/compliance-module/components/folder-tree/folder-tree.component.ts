@@ -26,6 +26,21 @@ export function flattenFolders(folders: ComplianceFolderModel[], collapsed: Read
   ]);
 }
 
+/** The folders by id, for `folderPathOf`. */
+export function foldersById(folders: ComplianceFolderModel[]): Map<number, ComplianceFolderModel> {
+  return new Map(flattenFolders(folders).map(r => [r.folder.id, r.folder]));
+}
+
+/** A folder's whole path ("Miljøtilsyn › Kontrolplan"), top folder first; empty when the folder is unknown. */
+export function folderPathOf(byId: ReadonlyMap<number, ComplianceFolderModel>, folderId: number | null | undefined): string {
+  const parts: string[] = [];
+  for (let folder = byId.get(folderId ?? -1); folder && parts.length < 10;
+       folder = folder.parentId === null ? undefined : byId.get(folder.parentId)) {
+    parts.unshift(folder.name);
+  }
+  return parts.join(' › ');
+}
+
 /** The folder and every folder below it. */
 export function folderAndBelow(folder: ComplianceFolderModel): ComplianceFolderModel[] {
   return [folder, ...flattenFolders(folder.children ?? []).map(r => r.folder)];

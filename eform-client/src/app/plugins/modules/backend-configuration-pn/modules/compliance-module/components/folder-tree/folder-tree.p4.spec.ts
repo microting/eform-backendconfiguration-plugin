@@ -66,13 +66,15 @@ describe('ComplianceFolderTreeComponent, P4', () => {
   const names = (): string[] => Array.from(fixture.nativeElement.querySelectorAll('[data-folder-id] .archive-folder-row__name'))
     .map((e: any) => e.textContent.trim());
 
-  it('shows Fold alle ud, Fold alle sammen and the drag hint above the tree', () => {
+  it('shows Fold alle ud, Fold alle sammen and the drag hint under the tree', () => {
     expect(q('#complianceFolderExpandAll')!.textContent).toContain('Fold alle ud');
     expect(q('#complianceFolderCollapseAll')!.textContent).toContain('Fold alle sammen');
     expect(q('#complianceFolderDragHint')!.textContent!.trim()).toBe('Træk en mappe eller tjekliste for at flytte den.');
-    // The tools come before the tree, as in Skallen.
+    // The tools come after the tree, and "Uden mappe" is its last row, as in Skallen.
     const tools = q('#complianceFolderTreeTools')!;
-    expect(tools.compareDocumentPosition(q('#complianceFolderTree')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tools.compareDocumentPosition(q('#complianceFolderTree')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    const rows = Array.from(fixture.nativeElement.querySelectorAll('#complianceFolderTree .archive-folder-row')) as HTMLElement[];
+    expect(rows[rows.length - 1].id).toBe('complianceFolderNone');
   });
 
   it('folds every folder with subfolders, and opens them all again', () => {

@@ -135,8 +135,12 @@ describe('ComplianceRunPageComponent', () => {
     expect(text('#complianceRunTitle')).toBe('Miljøtilsyn');
     expect(text('#complianceRunStep1')).toBe('1 Vælg ejendomme');
     expect(text('#complianceRunStep2')).toBe('2 Planlæg');
-    expect(text('#complianceRunLead1')).toBe(
-      'Vælg de ejendomme, Miljøtilsyn skal køre på. Næste trin sætter startdato og medarbejdergruppe pr. opgave.');
+    // Skallen has no lead on step 1; the buttons sit in the top bar with the step chips; the icon follows the control.
+    expect(q('#complianceRunLead1')).toBeNull();
+    expect(text('#complianceRunIcon')).toBe('dynamic_feed');
+    expect(text('#complianceRunCancelBtn')).toBe('Annullér');
+    expect(text('#complianceRunNextLabel')).toBe('Næste');
+    expect(q('#complianceRunTopBar #complianceRunNextBtn')).not.toBeNull();
     expect(q<HTMLInputElement>('#complianceRunSearch')!.placeholder).toBe('Søg adresse, CHR eller ejer');
     expect(all('.complianceRunPropertyName').map(x => x.textContent)).toEqual(['abc', 'Lerhøjgaard I/S', 'Lokation 1']);
     expect(text('#complianceRunSelectedCount')).toBe('0 af 3 valgt');
@@ -168,9 +172,14 @@ describe('ComplianceRunPageComponent', () => {
     expect(all('.complianceRunTaskName').map(x => x.textContent)).toEqual(['Vandsystem', 'Silo']);
     expect(text('.complianceRunExistsVia')).toBe('Findes allerede via Stald på 1 ejendomme');
     expect(Array.from(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.options).map(o => o.textContent!.trim()))
-      .toEqual(['Vælg medarbejdergruppe', 'Miljøteam (1/2)', 'Staldfolk (2/2)']);
+      .toEqual(['Vælg medarbejdergruppe', 'Miljøteam (1 af 2)', 'Staldfolk (2 af 2)']);
     expect(q('.complianceRunNoAccess')).toBeNull();
     expect(q('#complianceRunRerunInfo')).toBeNull();
+    expect(text('#complianceRunPlanCount')).toBe('2 opgaver på 2 ejendomme');
+    expect(q<HTMLButtonElement>('#complianceRunCancelBtn')!.disabled).toBe(false);
+    expect(text('#complianceRunFooter')).toBe('Ejendomme: abc · Lokation 1');
+    expect(all('#complianceRunTasksTable th').slice(2).map(x => x.textContent!.trim()))
+      .toEqual(['Startdato*', 'Medarbejdergruppe*']);
 
     await choose('#complianceRunTaskGroup-0', 'Miljøteam');
     expect(text('.complianceRunNoAccess span')).toBe(

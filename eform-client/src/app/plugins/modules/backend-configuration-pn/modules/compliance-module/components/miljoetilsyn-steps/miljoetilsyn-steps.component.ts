@@ -1,6 +1,4 @@
 import {Component, Input, inject} from '@angular/core';
-import {MatCard} from '@angular/material/card';
-import {MatIcon} from '@angular/material/icon';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {MILJOETILSYN_SETUP_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
@@ -24,12 +22,13 @@ export function openMiljoetilsynStep(router: Router, step: MiljoetilsynStep, pro
 }
 
 /**
- * The head of the three Miljøtilsyn steps: "Miljøtilsyn · ‹ejendom›" and the step buttons. A step done before the
- * current one is green and opens it again; the steps after it wait for "Næste".
+ * The top bar of the three Miljøtilsyn steps (Skallen's): "Miljøtilsyn · ‹ejendom›" and the step chips, with a slot
+ * for Tilbage on the left (`stepsBack`) and one for the actions on the right (`stepsActions`). A step done before the
+ * current one is pale green and opens it again; the steps after it wait for "Næste".
  */
 @Component({
   selector: 'app-compliance-miljoetilsyn-steps',
-  imports: [MatCard, MatIcon, TranslatePipe],
+  imports: [TranslatePipe],
   templateUrl: './miljoetilsyn-steps.component.html',
 })
 export class ComplianceMiljoetilsynStepsComponent {

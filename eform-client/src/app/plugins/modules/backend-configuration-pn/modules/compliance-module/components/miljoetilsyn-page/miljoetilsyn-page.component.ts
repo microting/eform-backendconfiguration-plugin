@@ -1,6 +1,5 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {MatCard} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -35,7 +34,7 @@ export interface MiljoetilsynZip {
  */
 @Component({
   selector: 'app-compliance-miljoetilsyn-page',
-  imports: [FormsModule, MatCard, MatIcon, TranslatePipe],
+  imports: [FormsModule, MatIcon, TranslatePipe],
   templateUrl: './miljoetilsyn-page.component.html',
 })
 export class ComplianceMiljoetilsynPageComponent implements OnInit {
@@ -101,6 +100,10 @@ export class ComplianceMiljoetilsynPageComponent implements OnInit {
   }
 
   /** "‹postnr.› ‹by› (n)" in the postcode select. */
+  tankKey(row: MiljoetilsynPropertyRow): string {
+    return row.tankCount === 1 ? 'Compliance miljoetilsyn: 1 tank' : 'Compliance miljoetilsyn: {{count}} tanks';
+  }
+
   zipLabel(zip: MiljoetilsynZip): string {
     return [zip.zip, zip.city].filter(x => !!x).join(' ') + ` (${zip.count})`;
   }

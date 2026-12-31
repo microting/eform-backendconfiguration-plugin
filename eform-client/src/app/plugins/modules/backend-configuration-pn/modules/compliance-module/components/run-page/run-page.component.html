@@ -1,10 +1,21 @@
 <div id="complianceRunPage">
-<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
-  <h2 class="d-flex align-items-center gap-12" style="margin: 0">
-    <mat-icon aria-hidden="true">eco</mat-icon>
+<div class="compliance-topbar" id="complianceRunTopBar">
+  @if (step === 1) {
+    <button type="button" class="btn-cancel compliance-topbar__back" id="complianceRunBackArrow"
+            [attr.aria-label]="'Cancel' | translate" (click)="cancel()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+    </button>
+  } @else if (step === 2) {
+    <button type="button" class="btn-cancel compliance-topbar__back" id="complianceRunBackBtn" [disabled]="busy"
+            [attr.aria-label]="'Back' | translate" (click)="back()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+    </button>
+  }
+  <h1>
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true" id="complianceRunIcon">{{ setIcon }}</mat-icon>
     <span id="complianceRunTitle">{{ setName }}</span>
-  </h2>
-  <div class="d-flex flex-wrap gap-12" id="complianceRunSteps">
+  </h1>
+  <div class="compliance-steps compliance-topbar__steps" id="complianceRunSteps">
     <span id="complianceRunStep1" [class]="step === 1 ? 'badge' : 'badge badge-success'"
           [attr.aria-current]="step === 1 ? 'step' : null">
       1 {{ 'Compliance run: Choose properties' | translate }}
@@ -14,7 +25,24 @@
       2 {{ 'Compliance run: Plan' | translate }}
     </span>
   </div>
-</mat-card>
+  @if (step === 1 || step === 2) {
+    <button type="button" class="btn-cancel" id="complianceRunCancelBtn" [disabled]="busy" (click)="cancel()">
+      {{ 'Compliance module: Cancel' | translate }}
+    </button>
+  }
+  @if (step === 1 && !loading) {
+    <button type="button" class="btn-primary" id="complianceRunNextBtn" [disabled]="busy" (click)="next()">
+      <span id="complianceRunNextLabel">{{ 'Compliance module: Next' | translate }}</span>
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_forward</mat-icon>
+    </button>
+  } @else if (step === 2) {
+    <button type="button" class="btn-primary" id="complianceRunSaveBtn" [disabled]="busy || !rows.length"
+            (click)="save()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">check</mat-icon>
+      {{ 'Compliance run: Save in Planning' | translate }}
+    </button>
+  }
+</div>
 
 @if (error) {
   <div class="alert alert--error mb-3" role="alert" id="complianceRunError">{{ error | translate }}</div>
@@ -23,18 +51,20 @@
 @if (loading) {
   <p class="helper-text" id="complianceRunLoading">{{ 'Loading' | translate }}…</p>
 } @else if (step === 1) {
-  <p id="complianceRunLead1">
-    {{ 'Compliance run: Step 1 lead' | translate: {name: setName} }}
-  </p>
-  <div class="d-flex flex-wrap align-items-end gap-12 mb-3">
+  <div class="compliance-card" id="complianceRunPropertiesCard">
+  <h2 class="compliance-card__title">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">home_work</mat-icon>
+    {{ 'Compliance run: Choose properties' | translate }}
+    <span class="compliance-card__aside" id="complianceRunSelectedCount">
+      {{ 'Compliance run: {{n}} of {{total}} selected' | translate: {n: selected.size, total: properties.length} }}
+    </span>
+  </h2>
+  <div class="d-flex flex-wrap align-items-end gap-12">
     <div class="field">
       <input type="search" id="complianceRunSearch" style="width: 280px"
              [attr.aria-label]="'Search' | translate"
              [placeholder]="'Compliance run: Search address, CHR or owner' | translate" [(ngModel)]="search">
     </div>
-    <span class="helper-text ml-auto" id="complianceRunSelectedCount">
-      {{ 'Compliance run: {{n}} of {{total}} selected' | translate: {n: selected.size, total: properties.length} }}
-    </span>
   </div>
   <div class="table-scroll">
     <table class="table" id="complianceRunPropertiesTable">
@@ -83,22 +113,27 @@
       </tbody>
     </table>
   </div>
-  <div class="d-flex justify-content-end gap-12 mt-3">
-    <button type="button" class="btn-cancel" id="complianceRunCancelBtn" (click)="cancel()">
-      {{ 'Cancel' | translate }}
-    </button>
-    <button type="button" class="btn-primary" id="complianceRunNextBtn" [disabled]="busy" (click)="next()">
-      {{ 'Compliance run: Next: Plan' | translate }}
-    </button>
   </div>
 } @else if (step === 2) {
-  <p id="complianceRunLead2"
-     [innerHTML]="'Compliance run: Step 2 lead' | translate"></p>
-  @if (isRerun) {
-    <div class="alert alert--info mb-3" role="status" id="complianceRunRerunInfo">
-      {{ 'Compliance run: Rerun info' | translate }}
-    </div>
-  }
+  <div class="compliance-card" id="complianceRunPlanCard">
+  <h2 class="compliance-card__title">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">event</mat-icon>
+    {{ 'Compliance run: Plan' | translate }}
+    <span class="compliance-card__aside" id="complianceRunPlanCount">
+      {{ (rows.length === 1 ? 'Compliance run: 1 task' : 'Compliance run: {{count}} tasks') | translate: {count: rows.length} }}
+      {{ (selected.size === 1 ? 'Compliance run: on 1 property' : 'Compliance run: on {{count}} properties') | translate: {count: selected.size} }}
+    </span>
+  </h2>
+  <div class="compliance-info" id="complianceRunLead2">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">info</mat-icon>
+    <span>
+      @if (isRerun) {
+        <b id="complianceRunRerunInfo">{{ 'Compliance run: Rerun lead' | translate }}</b>
+        {{ 'Compliance run: Rerun detail' | translate }}
+      }
+      <span [innerHTML]="'Compliance run: Step 2 lead' | translate"></span>
+    </span>
+  </div>
   @for (property of propertiesWithoutAccess; track property.id) {
     <div class="alert alert--warning mb-3 d-flex align-items-center gap-12 complianceRunNoAccess" role="status"
          [attr.data-property-id]="property.id">
@@ -113,8 +148,8 @@
         <tr>
           <th>{{ 'Compliance run: Task' | translate }}</th>
           <th>{{ 'Compliance run: Rhythm' | translate }}</th>
-          <th>{{ 'Compliance module: Start date' | translate }}</th>
-          <th>{{ 'Compliance run: Worker group' | translate }}</th>
+          <th>{{ 'Compliance module: Start date' | translate }}<span class="compliance-required">*</span></th>
+          <th>{{ 'Compliance run: Worker group' | translate }}<span class="compliance-required">*</span></th>
         </tr>
       </thead>
       <tbody>
@@ -147,7 +182,7 @@
                       (ngModelChange)="error = null">
                 <option [ngValue]="null">{{ 'Compliance run: Choose worker group' | translate }}</option>
                 @for (group of groups; track group.id) {
-                  <option [ngValue]="group.id">{{ group.name }} ({{ group.propertyCount }}/{{ selected.size }})</option>
+                  <option [ngValue]="group.id">{{ group.name }} ({{ 'Compliance run: {{n}} of {{total}}' | translate: {n: group.propertyCount, total: selected.size} }})</option>
                 }
               </select>
               @if (missingAccess(row)) {
@@ -169,14 +204,11 @@
       <span class="helper-text">{{ 'Compliance run: Start date and group from the first row on all tasks' | translate }}</span>
     </div>
   }
-  <div class="d-flex justify-content-end gap-12 mt-3">
-    <button type="button" class="btn-cancel" id="complianceRunBackBtn" [disabled]="busy" (click)="back()">
-      {{ 'Back' | translate }}
-    </button>
-    <button type="button" class="btn-primary" id="complianceRunSaveBtn" [disabled]="busy || !rows.length"
-            (click)="save()">
-      {{ 'Compliance run: Save in Planning' | translate }}
-    </button>
+  <div class="helper-text" id="complianceRunFooter">
+    {{ 'Compliance run: Properties: {{names}}' | translate: {names: selectedNames} }}@if (selected.size > footerLimit) {
+      {{ 'Compliance module: and {{n}} more' | translate: {n: selected.size - footerLimit} }}
+    }
+  </div>
   </div>
 } @else if (run && rollout) {
   <app-compliance-rollout-run-progress #progress [rolloutId]="rollout.id" [run]="run"
