@@ -297,7 +297,7 @@ test.describe.serial('The new Compliance module, switched on', () => {
 
     // Field 1: a yes/no.
     await page.locator('#complianceEditorAddField').click({ timeout: UI_TIMEOUT });
-    await page.locator('#complianceField-1Type').selectOption({ label: TEXT.yesNo }, { timeout: UI_TIMEOUT });
+    await page.locator('#complianceField-1Type').selectOption({ label: TEXT.checkpoint }, { timeout: UI_TIMEOUT });
     await page.locator('#complianceField-1Label').fill(checkBoxLabel, { timeout: UI_TIMEOUT });
 
     const saved = await saveInEditor(page, createdId);
@@ -350,6 +350,7 @@ test.describe.serial('The new Compliance module, switched on', () => {
       r => isApi(r, 'GET', `${TEMPLATES_API}/${templateId}/preview`)
         && new URL(r.url()).searchParams.get('languageId') === String(ENGLISH_LANGUAGE_ID), SLOW_API_TIMEOUT);
     ignoreUnhandledRejections(preview);
+    await page.locator('#complianceEditorChangeLanguage').click({ timeout: UI_TIMEOUT });
     await page.locator('#complianceEditorLanguage').selectOption({ label: TEXT.english }, { timeout: UI_TIMEOUT });
     await okBody(await preview, 'the English preview');
     await expect(page.locator('#complianceEditorName')).toHaveValue(ciEnglish(templateName), { timeout: UI_TIMEOUT });

@@ -48,7 +48,7 @@ export const COMPLIANCE_FIELD_TYPES: string[] = [
 export const FIELD_TYPE_LABELS: Record<string, string> = {
   Text: 'Compliance module: Text',
   Number: 'Compliance module: Number',
-  CheckBox: 'Compliance module: Yes/No',
+  CheckBox: 'Compliance module: Checkpoint',
   SingleSelect: 'Compliance module: Single choice',
   MultiSelect: 'Compliance module: Multiple choice',
   Date: 'Date',

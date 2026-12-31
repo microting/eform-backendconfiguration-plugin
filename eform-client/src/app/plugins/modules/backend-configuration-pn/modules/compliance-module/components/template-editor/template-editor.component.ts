@@ -182,6 +182,8 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
   languages: {id: number; name: string}[] = [];
   danishLanguageId = 0;
   selectedLanguageId = 0;
+  /** "Skift sprog" opens the language select; it stays closed until asked for. */
+  languageOpen = false;
   /** The field whose editor is open. */
   expandedIndex: number | null = null;
   saving = false;

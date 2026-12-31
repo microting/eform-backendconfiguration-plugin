@@ -118,7 +118,7 @@ describe('ComplianceTemplateEditorComponent', () => {
     expect(text('#complianceEditorTitle')).toBe('Vandsystem');
     expect(q<HTMLInputElement>('#complianceEditorName')!.value).toBe('Vandsystem');
     expect(text('#complianceEditorField-0')).toContain('Drikkenipler virker');
-    expect(text('#complianceEditorField-0')).toContain('Ja/Nej');
+    expect(text('#complianceEditorField-0')).toContain('Tjekpunkt');
     expect(text('#complianceEditorField-1')).toContain('Tal');
     expect(text('#complianceEditorField-1')).toContain('Hver måned');
     // Skallen's top bar and field rows: Annullér, check Gem tjekliste, the "klik for at redigere" count, the arrows.
@@ -129,6 +129,11 @@ describe('ComplianceTemplateEditorComponent', () => {
     await click('#complianceEditorFieldDown-0');
     expect(text('#complianceEditorField-0')).toContain('Tal');
     expect(text('#complianceEditorField-1')).toContain('Drikkenipler virker');
+    // Sprog sits behind "Skift sprog" until asked for.
+    expect(q('#complianceEditorLanguage')).toBeNull();
+    expect(text('#complianceEditorChangeLanguage')).toBe('Skift sprog');
+    await click('#complianceEditorChangeLanguage');
+    expect(q('#complianceEditorChangeLanguage')).toBeNull();
     expect(Array.from(q<HTMLSelectElement>('#complianceEditorLanguage')!.options).map(o => o.textContent!.trim()))
       .toEqual(['Dansk', 'English']);
     expect(service.getPreview).toHaveBeenCalledWith(7, DANISH);
@@ -175,6 +180,7 @@ describe('ComplianceTemplateEditorComponent', () => {
   it('edits the texts of the chosen language', async () => {
     setUp(vandsystem());
     await render();
+    await click('#complianceEditorChangeLanguage');
     const language = q<HTMLSelectElement>('#complianceEditorLanguage')!;
     language.selectedIndex = 1;
     language.dispatchEvent(new Event('change'));
