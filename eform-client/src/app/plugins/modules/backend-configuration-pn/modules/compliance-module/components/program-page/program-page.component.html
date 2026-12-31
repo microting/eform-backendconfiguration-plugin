@@ -4,7 +4,7 @@
       <span id="complianceProgramTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
     </h1>
     <button type="button" class="btn-primary ml-auto d-flex align-items-center gap-4" id="complianceNewControlBtn"
-            (click)="openEditor(null)">
+            (click)="newControl()">
       <mat-icon>add</mat-icon>{{ 'Compliance module: New control' | translate }}
     </button>
   </div>
@@ -78,6 +78,11 @@
                     </span>
                   }
                 </span>
+              } @else if (set.rolloutId !== null) {
+                <!-- A setup was saved but never run (Miljøtilsyn step 1 creates the rollout): say so and offer to go on. -->
+                <button type="button" class="adhoc-link-btn" [id]="'complianceControlUnfinished-' + set.id" (click)="start(set)">
+                  {{ 'Compliance module: Setup not finished – continue' | translate }}
+                </button>
               } @else {
                 <span class="helper-text">{{ 'Compliance module: Not run yet' | translate }}</span>
               }
@@ -90,14 +95,9 @@
                 </button>
                 <!-- "Nulstil kørsel" (E2b): deletes the control's setup in Planlægning; off until the control has one. -->
                 <button type="button" class="btn-secondary d-flex align-items-center gap-4" [id]="'complianceControlReset-' + set.id"
-                        [disabled]="set.rolloutId === null" (click)="askReset(set)" [title]="(set.runCount ? 'Compliance module: Delete the setup in Planlægning, so the next run starts over' : 'Compliance module: Not run yet') | translate">
+                        [disabled]="set.rolloutId === null" (click)="askReset(set)" [title]="resetTitle(set) | translate">
                   <mat-icon>restart_alt</mat-icon>{{ 'Compliance module: Reset run' | translate }}
                 </button>
-                @if (isMiljoetilsyn(set)) {
-                  <button type="button" class="btn-secondary" [id]="'complianceControlCopy-' + set.id" (click)="copy(set)">
-                    {{ 'Compliance module: Copy to own' | translate }}
-                  </button>
-                }
                 @if (!set.isLocked) {
                   <button type="button" class="btn-secondary d-flex align-items-center gap-4" [id]="'complianceControlEdit-' + set.id"
                           (click)="edit(set)">

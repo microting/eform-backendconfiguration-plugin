@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
+import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
@@ -13,7 +13,7 @@ import {
 } from '../../models/compliance-templates.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
-import {ComplianceControlEditorDialogComponent, rowsFor, templateGroups} from './control-editor-dialog.component';
+import {ComplianceControlEditorPageComponent, rowsFor, templateGroups} from './control-editor-page.component';
 
 const folder = (id: number, name: string, isLocked: boolean, children: ComplianceFolderModel[] = []): ComplianceFolderModel =>
   ({id, name, parentId: null, sortOrder: 0, isLocked, templateCount: 0, children});
@@ -66,33 +66,35 @@ describe('rowsFor', () => {
   });
 });
 
-describe('ComplianceControlEditorDialogComponent', () => {
-  let fixture: ComponentFixture<ComplianceControlEditorDialogComponent>;
+describe('ComplianceControlEditorPageComponent', () => {
+  let fixture: ComponentFixture<ComplianceControlEditorPageComponent>;
   let sets: Record<string, ReturnType<typeof vi.fn>>;
-  let close: ReturnType<typeof vi.fn>;
+  let router: {navigate: ReturnType<typeof vi.fn>};
 
-  function render(set: ControlSetModel | null): void {
+  function render(set: ControlSetModel | null, routeId?: string): void {
+    const id = routeId ?? (set ? String(set.id) : null);
     sets = {
       createSet: vi.fn(() => of({success: true, message: '', model: 7})),
       updateSet: vi.fn(() => of({success: true, message: ''})),
+      getSet: vi.fn(() => of({success: true, message: '', model: structuredClone(set)})),
     };
-    close = vi.fn();
+    router = {navigate: vi.fn(() => Promise.resolve(true))};
     TestBed.configureTestingModule({
-      imports: [ComplianceControlEditorDialogComponent, TranslateModule.forRoot()],
+      imports: [ComplianceControlEditorPageComponent, TranslateModule.forRoot()],
       providers: [
         {provide: ComplianceControlSetsService, useValue: sets},
         {provide: ComplianceTemplatesService, useValue: {
           getFolders: vi.fn(() => of({success: true, message: '', model: FOLDERS})),
           getTemplates: vi.fn(() => of({success: true, message: '', model: TEMPLATES})),
         }},
-        {provide: MatDialogRef, useValue: {close}},
-        {provide: MAT_DIALOG_DATA, useValue: {set}},
+        {provide: Router, useValue: router},
+        {provide: ActivatedRoute, useValue: {snapshot: {paramMap: convertToParamMap(id ? {id} : {})}}},
       ],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', da);
     translate.use('da');
-    fixture = TestBed.createComponent(ComplianceControlEditorDialogComponent);
+    fixture = TestBed.createComponent(ComplianceControlEditorPageComponent);
     detectChanges(fixture);
   }
 
@@ -124,7 +126,12 @@ describe('ComplianceControlEditorDialogComponent', () => {
     render(null);
 
     expect(text('#complianceControlEditorTitle')).toBe('Ny kontrol');
-    expect(text('#complianceControlEditorSteps')).toBe('1 Navngiv 2 Vælg opgaver · 0 valgt');
+    expect(text('#complianceControlEditorStep1')).toContain('1 Navngiv');
+    expect(text('#complianceControlEditorStep2')).toContain('2 Vælg opgaver');
+    expect(text('#complianceControlEditorChosen')).toBe('0 valgt');
+    expect(text('#complianceControlEditorCancelBtn')).toBe('Annullér');
+    expect(text('#complianceControlEditorSaveBtn')).toContain('Gem opsætning');
+    expect(q('#complianceControlEditorBackBtn')).not.toBeNull();
     expect(text('#complianceControlEditorNote')).toContain('Skabelonerne i Miljøtilsyn vises ikke her');
     expect(q('#complianceControlTemplate-10')).toBeNull();
     expect(text('#complianceControlGroup-2')).toContain('Uden mappe');
@@ -148,7 +155,7 @@ describe('ComplianceControlEditorDialogComponent', () => {
     tick('#complianceControlGroupAll-1');
     expect(text('#complianceControlGroup-1')).toContain('2 af 2 valgt');
     expect(q<HTMLInputElement>('#complianceControlGroupAll-2')!.indeterminate).toBe(true);
-    expect(text('#complianceControlEditorStep2')).toBe('2 Vælg opgaver · 3 valgt');
+    expect(text('#complianceControlEditorChosen')).toBe('3 valgt');
 
     save();
     expect(sets.createSet).toHaveBeenCalledTimes(1);
@@ -156,7 +163,7 @@ describe('ComplianceControlEditorDialogComponent', () => {
     expect(model.name).toBe('Årshjul – efterår');
     expect(model.templates.map((r: {controlTemplateId: number; appliesTo: number}) => [r.controlTemplateId, r.appliesTo]))
       .toEqual([[30, 0], [20, 0], [21, 0]]);
-    expect(close).toHaveBeenCalledWith(7);
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program']);
   });
 
   it('Redigér: opens ticked, shows a per-area row read only and keeps it on save', () => {
@@ -170,6 +177,7 @@ describe('ComplianceControlEditorDialogComponent', () => {
       ],
     });
 
+    expect(sets.getSet).toHaveBeenCalledWith(4);
     expect(text('#complianceControlEditorTitle')).toBe('Redigér kontrol');
     expect(q<HTMLInputElement>('#complianceControlTemplate-20')!.checked).toBe(true);
     expect(q<HTMLInputElement>('#complianceControlTemplate-10')!.checked).toBe(true);
@@ -183,6 +191,32 @@ describe('ComplianceControlEditorDialogComponent', () => {
       name: 'Vandrunde', description: 'Egen',
       templates: [expect.objectContaining({controlTemplateId: 20, appliesTo: ControlAppliesTo.EachOutdoor, sortOrder: 0})],
     }));
-    expect(close).toHaveBeenCalledWith(4);
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program']);
+  });
+
+  it('an id that is not a number goes back to Program instead of opening the new form', () => {
+    render(null, 'abc');
+
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program']);
+    expect(sets.getSet).not.toHaveBeenCalled();
+    expect(q('#complianceControlName')).toBeNull();
+  });
+
+  it('a locked control (Miljøtilsyn) is not opened for editing: back to Program', () => {
+    render({id: 1, name: 'Miljøtilsyn', description: null, isLocked: true, templates: []});
+
+    expect(sets.getSet).toHaveBeenCalledWith(1);
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program']);
+    expect(q('#complianceControlName')).toBeNull();
+  });
+
+  it('Annullér and the back arrow go back to Program without saving', () => {
+    render(null);
+
+    q<HTMLButtonElement>('#complianceControlEditorCancelBtn')!.click();
+    q<HTMLButtonElement>('#complianceControlEditorBackBtn')!.click();
+    expect(router.navigate).toHaveBeenCalledTimes(2);
+    expect(sets.createSet).not.toHaveBeenCalled();
+    expect(sets.updateSet).not.toHaveBeenCalled();
   });
 });

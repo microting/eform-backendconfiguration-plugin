@@ -16,7 +16,8 @@ export const RUN_TEXT = {
   step2: '2 Planlæg',
   noProperty: 'Vælg mindst én ejendom.',
   missingBoth: 'Sæt startdato og medarbejdergruppe på alle opgaver.',
-  noAccess: 'har ingen medarbejder i den valgte gruppe. Opgaven kommer ikke ud, før nogen får adgang.',
+  // A task whose group has no worker on 1 of the 2 chosen properties (the plan's "Har ikke adgang" line under the group).
+  taskNoAccessOneOfTwo: 'Har ikke adgang til 1 af 2 ejendomme – tildeles dér i Planlægning',
   rerun: 'Kørslen er kørt før.',
 };
 
@@ -67,18 +68,17 @@ export async function nextToPlan(page: Page): Promise<{ sent: any; plan: any }> 
 }
 
 /**
- * Gives the first task the start date and group, then "Sæt på alle" copies them to the other tasks. `groupLabel` is
- * the option's whole text, "<group> (n af M)".
+ * Step 2's bulk rows: "Startdato på alle" + "Sæt på alle", then "Medarbejdergruppe på alle" + "Sæt på alle" fill every
+ * task. `groupLabel` is the task option's whole text, "<group> (n af M)"; the bulk list shows the group's name alone.
  */
 export async function planAllTasks(page: Page, date: string, groupLabel: string): Promise<void> {
-  const date0 = page.locator('#complianceRunTasksTable #complianceRunTaskDate-0');
-  await date0.fill(date, { timeout: UI_TIMEOUT });
-  await expect(date0).toHaveValue(date, { timeout: UI_TIMEOUT });
-  await page.locator('#complianceRunTasksTable #complianceRunTaskGroup-0')
-    .selectOption({ label: groupLabel }, { timeout: UI_TIMEOUT });
-  if (await page.locator('#complianceRunTasksTable .complianceRunTaskRow').count() > 1) {
-    await page.locator('#complianceRunSetAllBtn').click({ timeout: UI_TIMEOUT });
-  }
+  const bulkDate = page.locator('#complianceRunBulkRow #complianceRunBulkDate');
+  await bulkDate.fill(date, { timeout: UI_TIMEOUT });
+  await expect(bulkDate).toHaveValue(date, { timeout: UI_TIMEOUT });
+  await page.locator('#complianceRunSetDateAllBtn').click({ timeout: UI_TIMEOUT });
+  await page.locator('#complianceRunBulkRow #complianceRunBulkGroup')
+    .selectOption({ label: groupLabel.replace(/ \(\d+ af \d+\)$/, '') }, { timeout: UI_TIMEOUT });
+  await page.locator('#complianceRunSetGroupAllBtn').click({ timeout: UI_TIMEOUT });
   await expectAllTaskDates(page, date);
 }
 

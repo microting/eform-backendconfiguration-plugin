@@ -1,6 +1,7 @@
 import {Routes} from '@angular/router';
 import {ComplianceAreasPageComponent} from './components/areas-page/areas-page.component';
 import {CompliancePlanningSetupsPageComponent} from './components/planning-setups-page/planning-setups-page.component';
+import {ComplianceControlEditorPageComponent} from './components/control-editor-page/control-editor-page.component';
 import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
 import {ComplianceSharedCalendarViewerComponent} from './components/shared-calendar-viewer/shared-calendar-viewer.component';
 import {ComplianceSharedCalendarsPageComponent} from './components/shared-calendars-page/shared-calendars-page.component';
@@ -26,6 +27,8 @@ export const routes: Routes = [
       {path: 'templates', component: ComplianceTemplatesPageComponent},
       {path: 'templates/:id', component: ComplianceTemplateEditorComponent},
       {path: 'program', component: ComplianceProgramPageComponent},
+      {path: 'program/new', component: ComplianceControlEditorPageComponent},
+      {path: 'program/:id/edit', component: ComplianceControlEditorPageComponent},
       {path: 'program/run/:setId', component: ComplianceRunPageComponent},
       {path: 'planning', component: CompliancePlanningSetupsPageComponent},
       {path: 'areas', component: ComplianceAreasPageComponent},

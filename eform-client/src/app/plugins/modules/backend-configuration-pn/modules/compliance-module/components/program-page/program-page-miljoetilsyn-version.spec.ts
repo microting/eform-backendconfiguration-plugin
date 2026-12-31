@@ -1,6 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {MatDialog} from '@angular/material/dialog';
 import {Router} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
@@ -34,7 +33,6 @@ describe('ComplianceProgramPageComponent with the Miljøtilsyn version banner', 
         {provide: ApiBaseService, useValue: {
           get: vi.fn(() => of({success: true, model: {show: true, version: 2, newTemplateNames: []}})),
         }},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
         {provide: Router, useValue: router},
       ],
     });

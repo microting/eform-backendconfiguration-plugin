@@ -33,7 +33,6 @@ describe('ComplianceControlSetsService', () => {
     service.createSet({name: 'Egne', description: null}).subscribe();
     service.updateSet(2, {name: 'Egne 2', description: null}).subscribe();
     service.deleteSet(2).subscribe();
-    service.copySet(1).subscribe();
     service.replaceTemplates(2, []).subscribe();
     service.getDraft(7).subscribe();
     service.saveDraft({id: 7} as any).subscribe();
@@ -43,7 +42,6 @@ describe('ComplianceControlSetsService', () => {
     expect(api.get.mock.calls).toEqual([[`${root}/sets`], [`${root}/sets/2`], [`${root}/templates/7/draft`]]);
     expect(api.post.mock.calls).toEqual([
       [`${root}/sets`, {name: 'Egne', description: null}],
-      [`${root}/sets/1/copy`, {}],
       [`${root}/templates/7/publish`, {}],
     ]);
     expect(api.put.mock.calls).toEqual([

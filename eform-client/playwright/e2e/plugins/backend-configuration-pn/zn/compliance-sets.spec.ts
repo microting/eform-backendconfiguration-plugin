@@ -298,7 +298,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     expect(sets[0].id, 'Miljøtilsyn is the first row').toBe(lockedId);
     const lockedRow = await selectSet(page, sets, lockedId);
 
-    // Locked: Start, Nulstil kørsel (disabled until E2) and Kopiér til egen, but no Redigér and no Slet. As in Skallen
+    // Locked: Start and Nulstil kørsel (disabled until it has a setup), but no Kopiér til egen, Redigér or Slet. As in Skallen
     // the row has no lock: the missing Redigér and Slet say it, and the icon sits in a primary-tinted tile.
     await expect(lockedRow.locator('.archive-lock'), 'the row has no lock').toHaveCount(0, { timeout: UI_TIMEOUT });
     await expect(lockedRow.locator('.compliance-tile'), 'the row\'s icon sits in a tile').toHaveCount(1,
@@ -312,15 +312,16 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await call(page.request, 'PUT', `${SETS_API}/${lockedId}/templates`, token, 'changing "Miljøtilsyn" (expecting 409)',
       { data: [], status: 409 });
 
-    // "Kopiér til egen": the copy is an own control in the list.
-    const copy = waitForApiResponse(page, `POST compliance-module/sets/${lockedId}/copy`,
-      r => isApi(r, 'POST', `${SETS_API}/${lockedId}/copy`), API_TIMEOUT);
+    // Program has no "Kopiér til egen" on Miljøtilsyn (copying is a Tjeklister task): no button, but the API still copies.
+    await expect(page.locator(`#complianceControlCopy-${lockedId}`)).toHaveCount(0, { timeout: UI_TIMEOUT });
+    const copyAnswer = await callOk(page.request, 'POST', `${SETS_API}/${lockedId}/copy`, token, 'copying "Miljøtilsyn"',
+      { data: {} });
+    copySetId = copyAnswer.model;
+    expect(copySetId, 'the copy is a set of its own').not.toBe(lockedId);
     const list = waitForApiResponse(page, 'GET compliance-module/sets after the copy', r => isApi(r, 'GET', SETS_API),
       API_TIMEOUT);
-    ignoreUnhandledRejections(copy, list);
-    await page.locator(`#complianceControlCopy-${lockedId}`).click({ timeout: UI_TIMEOUT });
-    copySetId = (await okBody(await copy, 'copying "Miljøtilsyn"')).model;
-    expect(copySetId, 'the copy is a set of its own').not.toBe(lockedId);
+    ignoreUnhandledRejections(list);
+    await page.reload({ timeout: API_TIMEOUT });
     const afterCopy: ControlSetListItem[] = (await okBody(await list, 'the set list after the copy')).model ?? [];
     expect(afterCopy.filter(s => s.id === copySetId).map(s => ({ name: s.name, isLocked: s.isLocked, kind: s.kind })),
       'the copy is listed, unlocked and own').toEqual([{ name: MILJOETILSYN_COPY, isLocked: false, kind: 'own' }]);
@@ -334,17 +335,17 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const copied: number[] = editor.set.templates.map((t: any) => t.controlTemplateId);
     expect(copied, 'the copy has the 16 Miljøtilsyn checklists, Vandsystem among them').toHaveLength(16);
     expect(copied, 'Vandsystem is in the copy').toContain(vandsystem[0].id);
-    await expect(editor.dialog.locator(`#complianceControlTemplate-${vandsystem[0].id}`)).toBeChecked({ timeout: UI_TIMEOUT });
-    await expect(editor.dialog.locator(`#complianceControlTemplate-${templateId}`)).not.toBeChecked({ timeout: UI_TIMEOUT });
-    await expect(editor.dialog.locator('#complianceControlEditorNote')).toContainText('Skabelonerne i Miljøtilsyn vises ikke her',
+    await expect(editor.root.locator(`#complianceControlTemplate-${vandsystem[0].id}`)).toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(editor.root.locator(`#complianceControlTemplate-${templateId}`)).not.toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(editor.root.locator('#complianceControlEditorNote')).toContainText('Skabelonerne i Miljøtilsyn vises ikke her',
       { timeout: UI_TIMEOUT });
-    await editor.dialog.locator(`#complianceControlTemplate-${templateId}`).check({ timeout: UI_TIMEOUT });
+    await editor.root.locator(`#complianceControlTemplate-${templateId}`).check({ timeout: UI_TIMEOUT });
     const save = waitForApiResponse(page, `PUT compliance-module/sets/${copySetId}`,
       r => isApi(r, 'PUT', `${SETS_API}/${copySetId}`), API_TIMEOUT);
     const relist = waitForApiResponse(page, 'GET compliance-module/sets after the save', r => isApi(r, 'GET', SETS_API),
       API_TIMEOUT);
     ignoreUnhandledRejections(save, relist);
-    await editor.dialog.locator('#complianceControlEditorSaveBtn').click({ timeout: UI_TIMEOUT });
+    await editor.root.locator('#complianceControlEditorSaveBtn').click({ timeout: UI_TIMEOUT });
     const sent = (await save).request().postDataJSON();
     await okBody(await save, 'saving the control');
     const sentRows: [number, number][] = sent.templates.map((t: any) => [t.controlTemplateId, t.appliesTo]);
@@ -353,7 +354,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     expect(sentRows.slice(0, -1), 'one request with the 16 copied checklists, all on the property')
       .toEqual(expect.arrayContaining(copied.map(id => [id, APPLIES_TO_PROPERTY])));
     expect(sentRows, 'the 16 copied checklists and the own template, nothing else').toHaveLength(17);
-    await expect(editor.dialog).toBeHidden({ timeout: UI_TIMEOUT });
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(PROGRAM_URL)}$`), { timeout: UI_TIMEOUT });
     await okBody(await relist, 'the set list after the save');
     // 17 tasks: the list names the first 4 and says "og 13 mere".
     const creates = page.locator(`#complianceControlCreates-${copySetId}`);
@@ -382,13 +383,13 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
         { controlTemplateId: templateId, appliesTo: APPLIES_TO_EACH_OUTDOOR, fallbackRepeatType: REPEAT_MONTH,
           fallbackRepeatEvery: 1 },
       ]);
-    await expect(editor.dialog.locator(`[data-applies-to-readonly="${templateId}"]`)).toHaveText(exactText(TEXT.eachOutdoor),
+    await expect(editor.root.locator(`[data-applies-to-readonly="${templateId}"]`)).toHaveText(exactText(TEXT.eachOutdoor),
       { timeout: UI_TIMEOUT });
-    await expect(editor.dialog.locator(`[data-applies-to-readonly="${vandsystem[0].id}"], select`)).toHaveCount(0,
+    await expect(editor.root.locator(`[data-applies-to-readonly="${vandsystem[0].id}"], select`)).toHaveCount(0,
       { timeout: UI_TIMEOUT });
     await captureState(page, '03b-program-edit');
-    await editor.dialog.locator('#complianceControlEditorCancelBtn').click({ timeout: UI_TIMEOUT });
-    await expect(editor.dialog).toBeHidden({ timeout: UI_TIMEOUT });
+    await editor.root.locator('#complianceControlEditorCancelBtn').click({ timeout: UI_TIMEOUT });
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(PROGRAM_URL)}$`), { timeout: UI_TIMEOUT });
   });
 
   test('a non-admin cannot reach "Program" or "Planlægning"; the URLs redirect', async ({ page, browser }) => {
@@ -453,11 +454,14 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await page.locator('#complianceRunSaveBtn').click({ timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceRunError')).toHaveText(RUN_TEXT.missingBoth, { timeout: UI_TIMEOUT });
 
-    // A group without a worker on a chosen property: the property is named in the warning.
+    // A group without a worker on a chosen property: every task row says it has no access to 1 of 2 properties.
     await planAllTasks(page, today(), `${group1} (1 af 2)`);
-    const warning = page.locator(`.complianceRunNoAccess[data-property-id="${p2}"]`);
-    await expect(warning).toContainText(`${property2.name} ${RUN_TEXT.noAccess}`, { timeout: UI_TIMEOUT });
-    await expect(page.locator(`.complianceRunNoAccess[data-property-id="${p1}"]`)).toHaveCount(0, { timeout: UI_TIMEOUT });
+    const taskCount = await page.locator('#complianceRunTasksTable .complianceRunTaskRow').count();
+    expect(taskCount, 'step 2 lists tasks').toBeGreaterThan(0);
+    await expect(page.locator('#complianceRunTasksTable .complianceRunTaskNoAccess'))
+      .toHaveText(Array(taskCount).fill(RUN_TEXT.taskNoAccessOneOfTwo), { timeout: UI_TIMEOUT });
+    await expect(page.locator('.complianceRunNoAccess'), 'no alert per property above the table')
+      .toHaveCount(0, { timeout: UI_TIMEOUT });
     await captureState(page, '05-run-step2');
 
     // "Tilbage" keeps the ticked properties.

@@ -1,6 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {MatDialog} from '@angular/material/dialog';
 import {Router} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
@@ -29,7 +28,6 @@ describe('ComplianceProgramPageComponent with logbooks', () => {
         {provide: ComplianceControlSetsService, useValue: {getSets: vi.fn(() => of({success: true, message: '', model: []}))}},
         {provide: ComplianceTemplatesService, useValue: {getTemplates: vi.fn(() => of({success: true, message: '', model: []}))}},
         {provide: ComplianceLogbooksService, useValue: {getLogbooks}},
-        {provide: MatDialog, useValue: {open: vi.fn()}},
         {provide: Router, useValue: {navigate: vi.fn()}},
         // E5: the Miljøtilsyn version banner reads its own route; hidden here.
         {provide: ApiBaseService, useValue: {get: vi.fn(() => of({success: true, model: {show: false, version: 1, newTemplateNames: []}}))}},

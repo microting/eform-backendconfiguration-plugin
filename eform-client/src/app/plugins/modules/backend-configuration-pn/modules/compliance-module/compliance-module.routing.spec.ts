@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {ComplianceAreasPageComponent} from './components/areas-page/areas-page.component';
 import {CompliancePlanningSetupsPageComponent} from './components/planning-setups-page/planning-setups-page.component';
+import {ComplianceControlEditorPageComponent} from './components/control-editor-page/control-editor-page.component';
 import {ComplianceProgramPageComponent} from './components/program-page/program-page.component';
 import {ComplianceSharedCalendarViewerComponent} from './components/shared-calendar-viewer/shared-calendar-viewer.component';
 import {ComplianceSharedCalendarsPageComponent} from './components/shared-calendars-page/shared-calendars-page.component';
@@ -25,6 +26,8 @@ describe('compliance-module routes', () => {
       ['templates', ComplianceTemplatesPageComponent],
       ['templates/:id', ComplianceTemplateEditorComponent],
       ['program', ComplianceProgramPageComponent],
+      ['program/new', ComplianceControlEditorPageComponent],
+      ['program/:id/edit', ComplianceControlEditorPageComponent],
       ['program/run/:setId', ComplianceRunPageComponent],
       ['planning', CompliancePlanningSetupsPageComponent],
       ['areas', ComplianceAreasPageComponent],
