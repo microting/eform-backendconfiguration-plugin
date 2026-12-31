@@ -100,6 +100,10 @@ export class ComplianceMiljoetilsynPageComponent implements OnInit {
   }
 
   /** "‹postnr.› ‹by› (n)" in the postcode select. */
+  tankKey(row: MiljoetilsynPropertyRow): string {
+    return row.tankCount === 1 ? 'Compliance miljoetilsyn: 1 tank' : 'Compliance miljoetilsyn: {{count}} tanks';
+  }
+
   zipLabel(zip: MiljoetilsynZip): string {
     return [zip.zip, zip.city].filter(x => !!x).join(' ') + ` (${zip.count})`;
   }

@@ -94,13 +94,8 @@
           </td>
           <td class="complianceMiljoetilsynControlPlan">{{ row.controlPlanCount || '–' }}</td>
           <td class="complianceMiljoetilsynTechnology">{{ row.technologyCount || '–' }}</td>
-          <td class="complianceMiljoetilsynTanks">
-            @if (row.tankCount) {
-              {{ (row.tankCount === 1 ? 'Compliance miljoetilsyn: 1 tank' : 'Compliance miljoetilsyn: {{count}} tanks') | translate: {count: row.tankCount} }}
-            } @else {
-              –
-            }
-          </td>
+          <!-- A ternary, not @if: a control-flow block leaves <!--container--> comment nodes in the cell. -->
+          <td class="complianceMiljoetilsynTanks">{{ row.tankCount ? (tankKey(row) | translate: {count: row.tankCount}) : '–' }}</td>
           <td class="complianceMiljoetilsynSections">{{ row.stallSectionCount || '–' }}</td>
           <td>
             <span class="status-chip compliance-chip-square complianceMiljoetilsynStatus" [class.tag-green]="row.isSetUp" [class.tag-grey]="!row.isSetUp">
