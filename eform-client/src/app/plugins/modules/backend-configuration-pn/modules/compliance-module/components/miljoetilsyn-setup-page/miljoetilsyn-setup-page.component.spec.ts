@@ -90,17 +90,61 @@ describe('ComplianceMiljoetilsynSetupPageComponent', () => {
     expect(service.setup).toHaveBeenCalledWith([5]);
     expect(text(q('#complianceMiljoetilsynSetupTitle'))).toBe('Miljøtilsyn · Lerhøjgaard I/S');
     expect(q<HTMLButtonElement>('#complianceMiljoetilsynStep2')!.disabled).toBe(true);
-    expect(all('.complianceMiljoetilsynGroup h3').map(text)).toEqual(['Kontrolplan', 'Miljøteknologi']);
+    // One matrix: the group headers span their elements, the elements are the columns of one row per property.
+    expect(all('#complianceMiljoetilsynSetupMatrix th.complianceMiljoetilsynGroup').map(text)).toEqual(['Kontrolplan', 'Miljøteknologi']);
+    expect(all('#complianceMiljoetilsynSetupMatrix th.complianceMiljoetilsynGroup').map(x => x.getAttribute('colspan'))).toEqual(['2', '1']);
+    expect(all('#complianceMiljoetilsynSetupMatrix th.compliance-mt-vert').map(text)).toEqual(['Vandsystem', 'Foderanlæg', 'Gyllekøling']);
+    expect(all('.complianceMiljoetilsynProperty')).toHaveLength(1);
     expect(all('.complianceMiljoetilsynElement').map(x => (x as HTMLInputElement).checked)).toEqual([false, true, false]);
+    expect(all('.complianceMiljoetilsynElement').map(x => x.getAttribute('aria-label'))).toEqual(['Vandsystem', 'Foderanlæg', 'Gyllekøling']);
+    const rowBox = q<HTMLInputElement>('#complianceMiljoetilsynRowAll-5')!;
+    expect(rowBox.checked).toBe(false);
+    expect(rowBox.indeterminate).toBe(true);
 
     const open = q('.complianceMiljoetilsynTank[data-tank-id="70"]')!;
-    expect((open.querySelector('.complianceMiljoetilsynTankOpen') as HTMLInputElement).disabled).toBe(true);
+    expect((open.querySelector('.complianceMiljoetilsynTankType') as HTMLSelectElement).disabled).toBe(true);
+    expect((open.querySelector('.complianceMiljoetilsynTankType') as HTMLSelectElement).selectedOptions[0].textContent!.trim()).toBe('Åben');
     expect(text(q('.complianceMiljoetilsynClosedTank'))).toContain('Nedlagt 3.1.2027 · Revet ned');
-    expect(all('.complianceMiljoetilsynOldTank td').map(text)).toEqual(['Beholder A', 'Åben', 'check', 'Kører i den gamle opsætning']);
+    expect(all('.complianceMiljoetilsynOldTank > *').map(text)).toEqual(['Beholder A', 'Åben', 'notifications_active', 'Kører i den gamle opsætning']);
     expect(q('.complianceMiljoetilsynOldTank input')).toBeNull();
     expect(text(q('#complianceMiljoetilsynSetupNextLabel'))).toBe('Næste');
     expect(q('#complianceMiljoetilsynTopBar #complianceMiljoetilsynSetupSave')).not.toBeNull();
     expect(text(q('#complianceMiljoetilsynStep1'))).toBe('1 Kontrolplan, miljøteknologi og beholdere');
+  });
+
+  it('the row box ticks every element of the row, or clears them', async () => {
+    await render();
+    q<HTMLInputElement>('#complianceMiljoetilsynRowAll-5')!.click();
+    await settle();
+    expect(all('.complianceMiljoetilsynElement').map(x => (x as HTMLInputElement).checked)).toEqual([true, true, true]);
+    expect(q<HTMLInputElement>('#complianceMiljoetilsynRowAll-5')!.checked).toBe(true);
+    expect(q<HTMLInputElement>('#complianceMiljoetilsynRowAll-5')!.indeterminate).toBe(false);
+
+    q<HTMLInputElement>('#complianceMiljoetilsynRowAll-5')!.click();
+    await settle();
+    expect(all('.complianceMiljoetilsynElement').map(x => (x as HTMLInputElement).checked)).toEqual([false, false, false]);
+  });
+
+  it('the row box never newly ticks the retired Fodersystem, but clears it where it is ticked', async () => {
+    const model = structuredClone(SETUP);
+    model.groups[0].elements.push({setTemplateId: 13, name: 'Fodersystem', retired: true});
+    const second = {...structuredClone(SETUP.properties[0]), propertyId: 6, name: 'Bedriften I/S', elementIds: [13], tanks: [], oldTanks: []};
+    model.properties.push(second);
+    service.setup.mockReturnValue(ok(model));
+    propertyIds = '5,6';
+    await render();
+
+    all('.complianceMiljoetilsynProperty').forEach(row => (row.querySelector('.complianceMiljoetilsynRowAll') as HTMLInputElement).click());
+    await settle();
+    const ticks = (id: number) => all(`.complianceMiljoetilsynProperty[data-property-id="${id}"] .complianceMiljoetilsynElement`)
+      .map(x => (x as HTMLInputElement).checked);
+    // Columns: Vandsystem, Foderanlæg, Fodersystem (retired), Gyllekøling.
+    expect(ticks(5)).toEqual([true, true, false, true]);
+    expect(ticks(6)).toEqual([true, true, true, true]);
+
+    all('.complianceMiljoetilsynProperty').forEach(row => (row.querySelector('.complianceMiljoetilsynRowAll') as HTMLInputElement).click());
+    await settle();
+    expect(ticks(6)).toEqual([false, false, false, false]);
   });
 
   it('"Næste: Staldafsnit" sends the ticks in set order and the open tanks, then opens step 2', async () => {
@@ -162,7 +206,7 @@ describe('ComplianceMiljoetilsynSetupPageComponent', () => {
     await render();
 
     expect(text(q('#complianceMiljoetilsynSetupTitle'))).toBe('Miljøtilsyn · 2 ejendomme');
-    expect(all('.complianceMiljoetilsynProperty h2').map(text)).toEqual(['Lerhøjgaard I/S', 'Bedriften I/S']);
+    expect(all('.complianceMiljoetilsynPropertyName').map(text)).toEqual(['Lerhøjgaard I/S', 'Bedriften I/S']);
     q<HTMLButtonElement>('#complianceMiljoetilsynSetupSave')!.click();
     await settle();
     expect(text(q('#complianceMiljoetilsynSetupError'))).toBe('Elementet hører ikke til Miljøtilsyn.');

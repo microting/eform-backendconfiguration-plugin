@@ -40,90 +40,167 @@
     </p>
   }
 
-  @for (property of properties; track property.propertyId) {
-    @let draft = draftOf(property);
-    <section class="mb-3 complianceMiljoetilsynSectionsProperty" [attr.data-property-id]="property.propertyId">
-      @if (propertyIds.length > 1) {
-        <h2>{{ property.name }}</h2>
-      }
-      <div class="card d-flex flex-wrap align-items-end gap-12 mb-3 complianceMiljoetilsynCreateSections">
-        <h3 class="card-title" style="margin: 0 0 8px">{{ 'Compliance miljoetilsyn: Create several' | translate }}</h3>
-        <label class="d-flex flex-column gap-4">
-          <b>{{ 'Compliance miljoetilsyn: Count' | translate }}</b>
-          <span class="field"><input type="number" min="1" max="50" style="width: 80px" class="complianceMiljoetilsynSectionCount"
-                 [(ngModel)]="draft.count"></span>
-        </label>
+  @if (properties.length) {
+    <p class="helper-text mb-3" id="complianceMiljoetilsynSectionsCount">
+      {{ 'Compliance miljoetilsyn: {{count}} of the chosen properties have {{task}}' | translate: {count: properties.length, task: taskName} }}
+    </p>
+
+    <!-- Skallen's "Opret mange med fortløbende numre": Navn, Fra, Til on the marked properties. -->
+    <div class="compliance-card compliance-mt-bulk complianceMiljoetilsynCreateSections" id="complianceMiljoetilsynBulk">
+      <b id="complianceMiljoetilsynBulkTitle">
+        {{ (marked.size === 1 ? 'Compliance miljoetilsyn: Create many with consecutive numbers on 1 marked property'
+          : 'Compliance miljoetilsyn: Create many with consecutive numbers on {{count}} marked properties')
+          | translate: {count: marked.size} }}
+      </b>
+      <div class="compliance-mt-bulk__row">
         <label class="d-flex flex-column gap-4">
           <b>{{ 'Compliance miljoetilsyn: Name' | translate }}</b>
-          <span class="field"><input type="text" maxlength="240" style="width: 200px" class="complianceMiljoetilsynSectionName"
-                 [placeholder]="'Compliance miljoetilsyn: Section name placeholder' | translate" [(ngModel)]="draft.name"></span>
+          <span class="field"><input type="text" maxlength="240" style="width: 160px" id="complianceMiljoetilsynBulkName"
+                 class="complianceMiljoetilsynSectionName" [(ngModel)]="bulk.name"></span>
         </label>
-        @if (property.stables.length) {
-          <label class="d-flex flex-column gap-4">
-            <b>{{ 'Compliance miljoetilsyn: Stable' | translate }}</b>
-            <span class="field">
-              <select class="complianceMiljoetilsynSectionStable" [(ngModel)]="draft.stableId">
-                <option [ngValue]="null">{{ 'Compliance miljoetilsyn: No stable' | translate }}</option>
-                @for (stable of property.stables; track stable.id) {
-                  <option [ngValue]="stable.id">{{ stable.name }}</option>
-                }
-              </select>
-            </span>
-          </label>
-        }
         <label class="d-flex flex-column gap-4">
-          <b>{{ taskName }}</b>
-          <span class="field">
-            <select class="complianceMiljoetilsynSectionOn" [(ngModel)]="draft.isOn">
-              <option [ngValue]="true">{{ 'Compliance miljoetilsyn: Yes' | translate }}</option>
-              <option [ngValue]="false">{{ 'Compliance miljoetilsyn: No' | translate }}</option>
-            </select>
-          </span>
+          <b>{{ 'Compliance miljoetilsyn: From' | translate }}</b>
+          <span class="field"><input type="number" min="1" style="width: 80px" id="complianceMiljoetilsynBulkFrom"
+                 [placeholder]="'Compliance miljoetilsyn: Empty' | translate" [(ngModel)]="bulk.from"></span>
         </label>
-        <button type="button" class="btn-primary btn-small complianceMiljoetilsynCreateSectionsBtn"
-                [disabled]="busy || !draft.name.trim() || !(draft.count >= 1 && draft.count <= 50)" (click)="create(property)">
-          {{ 'Compliance miljoetilsyn: Create' | translate }}
+        <label class="d-flex flex-column gap-4">
+          <b>{{ 'Compliance miljoetilsyn: To' | translate }}</b>
+          <span class="field"><input type="number" min="1" style="width: 80px" id="complianceMiljoetilsynBulkTo"
+                 [placeholder]="'Compliance miljoetilsyn: Empty' | translate" [(ngModel)]="bulk.to"></span>
+        </label>
+        <button type="button" class="btn-primary complianceMiljoetilsynCreateSectionsBtn" id="complianceMiljoetilsynBulkCreate"
+                [disabled]="busy || !marked.size || !bulkNames.length" (click)="createBulk()">
+          <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">add</mat-icon>
+          <span id="complianceMiljoetilsynBulkCreateLabel">{{ 'Compliance miljoetilsyn: Create {{count}} on {{properties}}' | translate: {count: bulkNames.length, properties: marked.size} }}</span>
+        </button>
+        @if (confirmDeleteAll) {
+          <button type="button" class="btn-delete" id="complianceMiljoetilsynBulkDeleteYes" [disabled]="busy" (click)="deleteMarked()">
+            <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">delete</mat-icon>
+            {{ 'Compliance miljoetilsyn: Yes, delete {{count}} on {{properties}}' | translate: {count: markedSectionCount, properties: marked.size} }}
+          </button>
+          <button type="button" class="btn-cancel" id="complianceMiljoetilsynBulkDeleteNo" (click)="confirmDeleteAll = false">
+            {{ 'Compliance miljoetilsyn: Undo' | translate }}
+          </button>
+        } @else {
+          <button type="button" class="btn-cancel" id="complianceMiljoetilsynBulkDelete" [disabled]="busy || !markedSectionCount"
+                  (click)="confirmDeleteAll = true">
+            <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">delete</mat-icon>
+            {{ 'Compliance miljoetilsyn: Delete all created' | translate }}
+          </button>
+        }
+      </div>
+      <span class="helper-text" id="complianceMiljoetilsynBulkPreview">{{ preview }}</span>
+      <div class="compliance-mt-bulk__quick">
+        <span class="helper-text">{{ 'Compliance miljoetilsyn: Quick' | translate }}</span>
+        @for (quick of quickNames; track quick.name) {
+          <button type="button" class="compliance-mt-quick complianceMiljoetilsynQuick" (click)="useQuick(quick)">
+            {{ quick.name }} {{ quick.from }}–{{ quick.to }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (emptyProperties.length) {
+      <div class="alert alert--warning mb-3 complianceMiljoetilsynSectionsEmptyWarning" role="status" id="complianceMiljoetilsynSectionsEmptyWarning">
+        {{ 'Compliance miljoetilsyn: {{task}} is chosen, but there are no stall sections, so no control is made' | translate: {task: taskName} }}:
+        {{ emptyNames }}
+      </div>
+    }
+    @if (confirmEmpty) {
+      <div class="alert alert--warning mb-3 d-flex flex-wrap align-items-center gap-12" role="alertdialog" id="complianceMiljoetilsynSectionsConfirmEmpty">
+        <span>{{ 'Compliance miljoetilsyn: No control is made for {{names}}. Continue anyway?' | translate: {names: emptyNames} }}</span>
+        <button type="button" class="btn-primary" id="complianceMiljoetilsynSectionsConfirmYes" [disabled]="busy" (click)="proceed()">
+          {{ 'Compliance miljoetilsyn: Continue anyway' | translate }}
+        </button>
+        <button type="button" class="btn-cancel" id="complianceMiljoetilsynSectionsConfirmNo" (click)="confirmEmpty = false">
+          {{ 'Compliance miljoetilsyn: Add sections first' | translate }}
         </button>
       </div>
+    }
 
-      <table class="table m-0" [id]="'complianceMiljoetilsynSectionTable-' + property.propertyId">
+    <div class="table-scroll">
+      <table class="table compliance-table complianceMiljoetilsynSectionTable" id="complianceMiljoetilsynSectionTable">
         <thead>
           <tr>
-            <th>{{ 'Compliance miljoetilsyn: Stall section' | translate }}</th>
-            <th>{{ 'Compliance miljoetilsyn: Stable' | translate }}</th>
-            <th>{{ taskName }}</th>
-            <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
+            <th class="compliance-mt-mark">
+              <input type="checkbox" class="compliance-tick" id="complianceMiljoetilsynMarkAll"
+                     [checked]="marked.size === properties.length" [indeterminate]="marked.size > 0 && marked.size < properties.length"
+                     [attr.aria-label]="'Compliance miljoetilsyn: Mark all' | translate"
+                     (change)="markAll($any($event.target).checked)">
+            </th>
+            <th>{{ 'Compliance miljoetilsyn: Property' | translate }}</th>
+            <th>{{ 'Compliance miljoetilsyn: Stall sections with slurry sluicing' | translate }}</th>
           </tr>
         </thead>
         <tbody>
-          @for (section of property.sections; track section.id) {
-            <tr class="complianceMiljoetilsynSection" [attr.data-section-id]="section.id">
-              <td>{{ section.name }}</td>
-              <td>{{ section.stableName ?? '–' }}</td>
-              <td>
-                <input type="checkbox" class="complianceMiljoetilsynSectionTick"
-                       [attr.aria-label]="taskName + ': ' + section.name"
-                       [checked]="section.isOn" (change)="section.isOn = $any($event.target).checked">
+          @for (property of properties; track property.propertyId) {
+            <tr class="complianceMiljoetilsynSectionsProperty" [class.compliance-mt-unmarked]="!marked.has(property.propertyId)"
+                [attr.data-property-id]="property.propertyId">
+              <td class="compliance-mt-mark">
+                <input type="checkbox" class="compliance-tick complianceMiljoetilsynSectionsMark"
+                       [checked]="marked.has(property.propertyId)"
+                       [attr.aria-label]="('Compliance miljoetilsyn: Mark {{name}}' | translate: {name: property.name})"
+                       (change)="mark(property.propertyId, $any($event.target).checked)">
               </td>
-              <td class="actions-cell">
-                <button type="button" mat-icon-button class="complianceMiljoetilsynSectionDelete" [disabled]="busy"
-                        [attr.aria-label]="'Compliance miljoetilsyn: Remove {{name}}' | translate: {name: section.name}"
-                        [matTooltip]="(section.hasHadControl ? 'Compliance miljoetilsyn: Closes the section; its controls keep their history' : 'Compliance miljoetilsyn: Deletes the section') | translate"
-                        (click)="remove(section)">
-                  <mat-icon fontSet="material-symbols-outlined">delete</mat-icon>
-                </button>
+              <td class="compliance-mt-propcell">
+                <b>{{ property.name }}</b>
+                <div class="helper-text complianceMiljoetilsynSectionCount">
+                  {{ 'Compliance miljoetilsyn: {{count}} stall sections' | translate: {count: property.sections.length} }}
+                </div>
               </td>
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="4" class="helper-text complianceMiljoetilsynNoSections">
-                {{ 'Compliance miljoetilsyn: No stall sections yet' | translate }}
+              <td [id]="'complianceMiljoetilsynSectionTable-' + property.propertyId">
+                <div class="compliance-mt-chips">
+                  @for (section of property.sections; track section.id) {
+                    <span class="compliance-mt-chip complianceMiljoetilsynSection" [class.compliance-mt-chip--off]="!section.isOn"
+                          [attr.data-section-id]="section.id">
+                      <button type="button" class="complianceMiljoetilsynSectionTick compliance-mt-chip__label"
+                              [attr.aria-pressed]="section.isOn"
+                              [attr.aria-label]="taskName + ': ' + section.name"
+                              [matTooltip]="section.isOn ? '' : ('Compliance miljoetilsyn: Not part of {{task}}' | translate: {task: taskName})"
+                              (click)="section.isOn = !section.isOn">
+                        @if (section.stableName) { {{ section.stableName }} › }{{ section.name }}
+                      </button>
+                      <button type="button" class="complianceMiljoetilsynSectionDelete" [disabled]="busy"
+                              [attr.aria-label]="'Compliance miljoetilsyn: Delete {{name}}' | translate: {name: section.name}"
+                              [matTooltip]="(section.hasHadControl ? 'Compliance miljoetilsyn: Closes the section; its controls keep their history' : 'Compliance miljoetilsyn: Deletes the section') | translate"
+                              (click)="remove(section)">
+                        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">close</mat-icon>
+                      </button>
+                    </span>
+                  } @empty {
+                    <span class="helper-text complianceMiljoetilsynNoSections">{{ 'Compliance miljoetilsyn: None yet' | translate }}</span>
+                  }
+                </div>
+                @if (!onCount(property)) {
+                  <div class="compliance-mt-warn complianceMiljoetilsynSectionsRowWarning">
+                    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">warning</mat-icon>
+                    {{ 'Compliance miljoetilsyn: No stall sections, no control' | translate }}
+                  </div>
+                }
+                <div class="compliance-mt-single">
+                  <span class="field">
+                    <input type="text" maxlength="240" class="complianceMiljoetilsynSingleName" style="width: 230px"
+                           [placeholder]="'Compliance miljoetilsyn: Single stall section placeholder' | translate"
+                           [ngModel]="singleName(property)" (ngModelChange)="singles.set(property.propertyId, $event)"
+                           (keydown.enter)="addOne(property)">
+                  </span>
+                  <button type="button" class="btn-cancel complianceMiljoetilsynSingleAdd" [disabled]="busy || !singleName(property).trim()"
+                          (click)="addOne(property)">
+                    {{ 'Compliance miljoetilsyn: Add' | translate }}
+                  </button>
+                  @if (property.sections.length) {
+                    <button type="button" class="adhoc-link-btn complianceMiljoetilsynDeleteAllOne" [disabled]="busy"
+                            (click)="deleteAllOf(property)">
+                      {{ 'Compliance miljoetilsyn: Delete all' | translate }}
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           }
         </tbody>
       </table>
-    </section>
+    </div>
   }
 }
 </div>

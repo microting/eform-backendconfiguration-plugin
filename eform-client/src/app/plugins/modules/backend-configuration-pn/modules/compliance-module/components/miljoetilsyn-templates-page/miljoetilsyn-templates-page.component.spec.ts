@@ -14,10 +14,14 @@ import {MILJOETILSYN_SECTIONS_URL} from '../miljoetilsyn-steps/miljoetilsyn-step
 import {ComplianceMiljoetilsynTemplatesPageComponent} from './miljoetilsyn-templates-page.component';
 
 const TEMPLATES: MiljoetilsynTemplatesModel = {
-  options: [{id: 1, name: 'Vandsystem'}, {id: 2, name: 'Gylleudslusning'}, {id: 3, name: 'Eget vandtjek'}],
+  options: [
+    {id: 1, name: 'Vandsystem', folder: 'Miljøtilsyn › Kontrolplan', points: ['Er vandet rent?', 'Er trykket i orden?']},
+    {id: 2, name: 'Gylleudslusning', folder: 'Miljøtilsyn › Miljøteknologi', points: ['Punkt A', 'Punkt B', 'Punkt C', 'Punkt D']},
+    {id: 3, name: 'Eget vandtjek', folder: null, points: ['Tjek 1']},
+  ],
   tasks: [
-    {setTemplateId: 11, name: 'Vandsystem', ownTemplateId: 1, perSection: false, controlTemplateId: null, noTemplate: false},
-    {setTemplateId: 21, name: 'Gylleudslusning', ownTemplateId: 2, perSection: true, controlTemplateId: null, noTemplate: false},
+    {setTemplateId: 11, name: 'Vandsystem', group: 'Kontrolplan', ownTemplateId: 1, perSection: false, controlTemplateId: null, noTemplate: false},
+    {setTemplateId: 21, name: 'Gylleudslusning', group: 'Miljøteknologi', ownTemplateId: 2, perSection: true, controlTemplateId: null, noTemplate: false},
   ],
   properties: [{
     propertyId: 5,
@@ -31,6 +35,15 @@ const TEMPLATES: MiljoetilsynTemplatesModel = {
       {id: 70, name: 'Gyllebeholder 1', isOpen: true, hasAlarm: false, templateName: 'Gyllebeholder: flydelag'},
       {id: 71, name: 'Gyllebeholder 2', isOpen: false, hasAlarm: true, templateName: null},
     ],
+  }, {
+    propertyId: 6,
+    name: 'Bedriften I/S',
+    choices: [
+      {setTemplateId: 11, controlTemplateId: null, noTemplate: false},
+      {setTemplateId: 21, controlTemplateId: null, noTemplate: false},
+    ],
+    sectionCount: 0,
+    tanks: [],
   }],
 };
 
@@ -54,7 +67,7 @@ describe('ComplianceMiljoetilsynTemplatesPageComponent', () => {
       providers: [
         {provide: ComplianceMiljoetilsynService, useValue: service},
         {provide: Router, useValue: router},
-        {provide: ActivatedRoute, useValue: {snapshot: {queryParamMap: convertToParamMap({propertyIds: '5'})}}},
+        {provide: ActivatedRoute, useValue: {snapshot: {queryParamMap: convertToParamMap({propertyIds: '5,6'})}}},
       ],
     });
     // Replaces the page's own ComplianceRolloutsService provider.
@@ -94,47 +107,104 @@ describe('ComplianceMiljoetilsynTemplatesPageComponent', () => {
     select.dispatchEvent(new Event('change'));
   }
 
-  it('shows a checklist per task with the own first, "Afviger" where the property differs, and the tanks fixed by type', async () => {
+  it('groups the tasks per area, with Skallen\'s optgroups, "N punkter", the sectionless warning and the tanks fixed by type', async () => {
     await render();
 
-    expect(service.templates).toHaveBeenCalledWith([5]);
+    expect(service.templates).toHaveBeenCalledWith([5, 6]);
     expect(text(q('#complianceMiljoetilsynTemplatesLead'))).toBe(
       'Vælg tjekliste pr. opgave. En ejendom kan afvige fra standarden. Beholdernes tjekliste følger beholdertypen.');
     expect(text(q('#complianceMiljoetilsynPropBar'))).toContain('Tjeklister til');
-    expect(all('.complianceMiljoetilsynTask .complianceMiljoetilsynTaskCount').map(text)).toEqual(['1 ejendom', '1 ejendom']);
-    expect(all('.complianceMiljoetilsynTask td:first-child b').map(text)).toEqual(['Vandsystem', 'Gylleudslusning (4 afsnit)']);
+    expect(all('.complianceMiljoetilsynTaskGroup h3').map(text)).toEqual(['Kontrolplan', 'Miljøteknologi']);
+    expect(all('.complianceMiljoetilsynTaskTitle').map(text)).toEqual(['Kontrol af vandsystem', 'Gylleudslusning pr. staldafsnit']);
+    expect(all('.complianceMiljoetilsynTaskCount').map(text)).toEqual(['Vandsystem · 2 ejendomme', 'Gylleudslusning · 2 ejendomme · 4 afsnit']);
+
     const forAll = all('.complianceMiljoetilsynForAll') as HTMLSelectElement[];
     expect(forAll.map(selected)).toEqual(['Vandsystem', 'Gylleudslusning']);
-    expect(Array.from(forAll[1].options).map(text)).toEqual(['Gylleudslusning', 'Vandsystem', 'Eget vandtjek', 'Ingen skabelon – opgaven oprettes ikke']);
-    const shown = all('.complianceMiljoetilsynThisProperty') as HTMLSelectElement[];
-    expect(shown.map(selected)).toEqual(['Eget vandtjek', 'Standard']);
-    expect(all('.complianceMiljoetilsynDiffers')).toHaveLength(1);
-    expect(all('.complianceMiljoetilsynTankTask').map(r => Array.from(r.querySelectorAll('td')).map(text))).toEqual([
-      ['Gyllebeholder 1 (åben)', 'Gyllebeholder: flydelag lock fast efter type', '–'],
-      ['Gyllebeholder 2 (lukket, med alarm)', 'Ingen skabelon – ingen kontrol', '–'],
-    ]);
+    expect(Array.from(forAll[0].querySelectorAll('optgroup')).map(g => g.label))
+      .toEqual(['Til vandsystem', 'Miljøtilsyn › Miljøteknologi', 'Uden mappe']);
+    expect(Array.from(forAll[0].options).map(text))
+      .toEqual(['Vandsystem', 'Gylleudslusning', 'Eget vandtjek', 'Ingen skabelon – opgaven oprettes ikke']);
+    expect(all('.complianceMiljoetilsynPoints').map(text)).toEqual(['2 punkter: Er vandet rent? · Er trykket i orden?', '4 punkter: Punkt A · Punkt B · Punkt C …']);
+    expect(text(q('.complianceMiljoetilsynNoSectionsChip'))).toContain('Ingen afsnit – ingen kontrol: Bedriften I/S');
+
+    expect(all('.complianceMiljoetilsynExpand').map(text)).toEqual([
+      'expand_more Anden skabelon på enkelte ejendomme 1 afviger', 'expand_more Anden skabelon på enkelte ejendomme']);
+    expect(all('.complianceMiljoetilsynDiffers').map(text)).toEqual(['1 afviger']);
+    expect(all('.complianceMiljoetilsynExceptions')).toHaveLength(0);
+
+    expect(all('.complianceMiljoetilsynTankTask').map(r => text(r.querySelector('.complianceMiljoetilsynTankLabel')))).toEqual([
+      'Gyllebeholder 1 (åben)', 'Gyllebeholder 2 (lukket, med alarm)']);
+    expect(all('.complianceMiljoetilsynTankTask').map(r => text(r.lastElementChild))).toEqual([
+      'lock Gyllebeholder: flydelag', 'Ingen skabelon – ingen kontrol']);
     expect(all('.complianceMiljoetilsynTankTask select')).toHaveLength(0);
+  });
+
+  it('one property with an override still shows the expander and badge; a checklist without points shows no "0 punkter"', async () => {
+    const single = structuredClone(TEMPLATES);
+    single.tasks.push({setTemplateId: 31, name: 'Luftrensning', group: 'Miljøteknologi', isTechnology: true, ownTemplateId: 9,
+      perSection: false, controlTemplateId: null, noTemplate: false});
+    single.properties = [{...single.properties[0], tanks: [],
+      choices: [...single.properties[0].choices, {setTemplateId: 31, controlTemplateId: null, noTemplate: false}]}];
+    service.templates.mockReturnValue(ok(single));
+    await render();
+
+    // Vandsystem differs on the only property: its expander and "1 afviger" stay; the others have none to show.
+    expect(all('.complianceMiljoetilsynExpand').map(text)).toEqual(['expand_more Anden skabelon på enkelte ejendomme 1 afviger']);
+    q<HTMLButtonElement>('.complianceMiljoetilsynExpand')!.click();
+    await settle();
+    choose(q<HTMLSelectElement>('.complianceMiljoetilsynThisProperty')!, 'Som alle (Vandsystem)');
+    await settle();
+    expect(all('.complianceMiljoetilsynDiffers')).toHaveLength(0);
+
+    // Luftrensning's own checklist is not among the options: no points, so no line.
+    expect(all('.complianceMiljoetilsynTask[data-set-template-id="31"] .complianceMiljoetilsynPoints')).toHaveLength(0);
+    expect(all('.complianceMiljoetilsynPoints').map(text)).toEqual(['2 punkter: Er vandet rent? · Er trykket i orden?', '4 punkter: Punkt A · Punkt B · Punkt C …']);
+  });
+
+  it('"Anden skabelon på enkelte ejendomme" opens a row per property; the one that differs is tinted', async () => {
+    await render();
+    q<HTMLButtonElement>('.complianceMiljoetilsynTask[data-set-template-id="11"] .complianceMiljoetilsynExpand')!.click();
+    await settle();
+
+    const rows = all('.complianceMiljoetilsynExceptionRow');
+    expect(rows.map(r => text(r.querySelector('td')))).toEqual(['Lerhøjgaard I/S', 'Bedriften I/S']);
+    expect((all('.complianceMiljoetilsynThisProperty') as HTMLSelectElement[]).map(selected)).toEqual(['Eget vandtjek', 'Som alle (Vandsystem)']);
+    expect(rows[0].classList).toContain('compliance-mt-differs-row');
+    expect(rows[1].classList).not.toContain('compliance-mt-differs-row');
+    expect(text(q('.complianceMiljoetilsynExpand'))).toContain('Skjul ejendomme');
+
+    choose(all('.complianceMiljoetilsynThisProperty')[0] as HTMLSelectElement, 'Som alle (Vandsystem)');
+    await settle();
+    expect(all('.complianceMiljoetilsynDiffers')).toHaveLength(0);
   });
 
   it('"Gemmes som Miljøtilsyn" sends the choices for all and per property, then starts a run', async () => {
     await render();
     choose(all('.complianceMiljoetilsynForAll')[0] as HTMLSelectElement, 'Ingen skabelon – opgaven oprettes ikke');
-    choose(all('.complianceMiljoetilsynThisProperty')[0] as HTMLSelectElement, 'Standard');
+    q<HTMLButtonElement>('.complianceMiljoetilsynTask[data-set-template-id="11"] .complianceMiljoetilsynExpand')!.click();
+    await settle();
+    choose(all('.complianceMiljoetilsynThisProperty')[0] as HTMLSelectElement, 'Som alle (ingen)');
     choose(all('.complianceMiljoetilsynThisProperty')[1] as HTMLSelectElement, 'Eget vandtjek');
     await settle();
     q<HTMLButtonElement>('#complianceMiljoetilsynTemplatesSave')!.click();
     await settle();
 
     expect(service.saveTemplates).toHaveBeenCalledWith({
-      propertyIds: [5],
+      propertyIds: [5, 6],
       forAll: [
         {setTemplateId: 11, controlTemplateId: null, noTemplate: true},
         {setTemplateId: 21, controlTemplateId: 2, noTemplate: false},
       ],
-      properties: [{propertyId: 5, choices: [
-        {setTemplateId: 11, controlTemplateId: null, noTemplate: false},
-        {setTemplateId: 21, controlTemplateId: 3, noTemplate: false},
-      ]}],
+      properties: [
+        {propertyId: 5, choices: [
+          {setTemplateId: 11, controlTemplateId: null, noTemplate: false},
+          {setTemplateId: 21, controlTemplateId: null, noTemplate: false},
+        ]},
+        {propertyId: 6, choices: [
+          {setTemplateId: 11, controlTemplateId: 3, noTemplate: false},
+          {setTemplateId: 21, controlTemplateId: null, noTemplate: false},
+        ]},
+      ],
     });
     expect(rollouts.startRun).toHaveBeenCalledWith(9);
     expect(text(q('#complianceMiljoetilsynTemplatesError'))).toBe('Kontrollen er slettet');
@@ -150,7 +220,7 @@ describe('ComplianceMiljoetilsynTemplatesPageComponent', () => {
     expect(fixture.componentInstance.runFailed).toBe(true);
 
     q<HTMLButtonElement>('#complianceMiljoetilsynTemplatesBack')!.click();
-    expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_SECTIONS_URL], {queryParams: {propertyIds: '5'}});
+    expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_SECTIONS_URL], {queryParams: {propertyIds: '5,6'}});
   });
 });
 

@@ -390,7 +390,7 @@ public class MiljoetilsynContentRunTests : ComplianceRolloutRerunTestBase
     }
 
     [Test]
-    public async Task StepOne_ShowsEightKontrolplanAndFourMiljoeteknologiElements()
+    public async Task StepOne_ShowsSevenKontrolplanAndFourMiljoeteknologiElements_WithoutTheGeneralFodersystem()
     {
         var propertyId = await PropertyAsync();
 
@@ -398,7 +398,7 @@ public class MiljoetilsynContentRunTests : ComplianceRolloutRerunTestBase
 
         Assert.That(setup.Success, Is.True, setup.Message);
         Assert.That(setup.Model.Groups.Select(g => (g.Name, g.Elements.Count)),
-            Is.EqualTo(new[] { ("Kontrolplan", 8), ("Miljøteknologi", 4) }));
+            Is.EqualTo(new[] { ("Kontrolplan", 7), ("Miljøteknologi", 4) }));
     }
 
     [Test]

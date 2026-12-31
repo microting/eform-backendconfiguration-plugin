@@ -187,6 +187,55 @@ public class MiljoetilsynStepsTests : ComplianceRolloutRerunTestBase
         Assert.That(MiljoetilsynSetupService.NextSectionNumber(taken, name), Is.EqualTo(expected));
 
     [Test]
+    public void ResolveSectionNames_NamesPath_CollapsesDuplicates_SkipsTaken()
+    {
+        var names = MiljoetilsynSetupService.ResolveSectionNames(
+            new MiljoetilsynSectionsCreateModel { Names = [" Klima 1", "klima 1", "Klima 2", "Klima 3", " "] },
+            ["Klima 2 "]);
+        Assert.That(names, Is.EqualTo(new[] { "Klima 1", "Klima 3" }));
+    }
+
+    [Test]
+    public void ResolveSectionNames_CountPath_GoesOnAfterTheHighest() =>
+        Assert.That(MiljoetilsynSetupService.ResolveSectionNames(
+            new MiljoetilsynSectionsCreateModel { Count = 2, Name = "Afsnit" }, ["Afsnit 4"]),
+            Is.EqualTo(new[] { "Afsnit 5", "Afsnit 6" }));
+
+    [Test]
+    public void ResolveSectionNames_RefusesEmptyTooManyAndTooLong()
+    {
+        var empty = Assert.Throws<ComplianceRequestException>(() => MiljoetilsynSetupService.ResolveSectionNames(
+            new MiljoetilsynSectionsCreateModel { Names = [" ", ""] }, []))!;
+        var many = Assert.Throws<ComplianceRequestException>(() => MiljoetilsynSetupService.ResolveSectionNames(
+            new MiljoetilsynSectionsCreateModel { Names = Enumerable.Range(1, 101).Select(n => $"Klima {n}").ToList() }, []))!;
+        var tooLong = Assert.Throws<ComplianceRequestException>(() => MiljoetilsynSetupService.ResolveSectionNames(
+            new MiljoetilsynSectionsCreateModel { Names = [new string('x', 241)] }, []))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(empty.ErrorKeys, Is.EqualTo(new[] { MiljoetilsynErrors.SectionCountInvalid }));
+            Assert.That(many.ErrorKeys, Is.EqualTo(new[] { MiljoetilsynErrors.SectionCountInvalid }));
+            Assert.That(tooLong.ErrorKeys, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Templates_TasksCarryTheirArea_OptionsTheirFolderAndPoints()
+    {
+        var propertyId = await PropertyAsync();
+        await StepOneAsync(propertyId, _s.WaterRow, _s.SlurryRow);
+        var view = (await StepsAsync(x => x.GetTemplatesAsync([propertyId]))).Model;
+        var water = view.Options.Single(x => x.Id == _s.Water);
+        Assert.Multiple(() =>
+        {
+            Assert.That(view.Tasks.Select(x => (x.Group, x.IsTechnology)),
+                Is.EqualTo(new[] { ("Kontrolplan", false), ("Miljøteknologi", true) }));
+            Assert.That(water.Folder, Is.EqualTo("Miljøtilsyn › Kontrolplan"));
+            Assert.That(water.Points, Is.Not.Null);
+            Assert.That(view.Options.Single(x => x.Id == _s.Alternative).Folder, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Sections_CreateMany_InAStable_NumbersGoOn_AndTheTaskIsOnForThem()
     {
         var propertyId = await PropertyAsync();

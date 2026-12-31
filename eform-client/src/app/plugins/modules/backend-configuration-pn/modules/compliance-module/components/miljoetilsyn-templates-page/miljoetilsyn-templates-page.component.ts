@@ -34,10 +34,23 @@ interface TaskDraft {
   perProperty: Map<number, MiljoetilsynChoiceValue>;
 }
 
+/** A group of tasks under its area heading (Kontrolplan, Miljøteknologi, ...), as Skallen shows step 3. */
+interface TaskGroup {
+  name: string;
+  tasks: TaskDraft[];
+}
+
+/** An optgroup of a checklist select. */
+export interface OptionGroup {
+  label: string;
+  options: MiljoetilsynTemplateOption[];
+}
+
 /**
- * Miljøtilsyn step 3, "Tjeklister" (E4, spec section 6): a checklist per task for all chosen properties (the set row's
- * own first, any scheduled checklist, or "Ingen skabelon"), and per property where it differs ("Afviger"). The tanks'
- * checklist follows their type and is only shown. "Gemmes som Miljøtilsyn" saves the choices, runs the setup and
+ * Miljøtilsyn step 3, "Tjeklister" (E4, spec section 6), grouped per area like Skallen: a checklist per task for all
+ * chosen properties (optgroups: the task's own first, then the folders; "N punkter: ..." under the choice, or "Ingen
+ * skabelon"), and, in "Anden skabelon på enkelte ejendomme" under the task, per property where it differs ("N afviger").
+ * The tanks' checklist follows their type and is only shown. "Gemmes som Miljøtilsyn" saves the choices, runs the setup and
  * then opens it in Planlægning.
  */
 @Component({
@@ -58,8 +71,8 @@ export class ComplianceMiljoetilsynTemplatesPageComponent implements OnInit {
   options: MiljoetilsynTemplateOption[] = [];
   tasks: TaskDraft[] = [];
   properties: MiljoetilsynPropertyTemplates[] = [];
-  /** The property the "Denne ejendom" column shows. */
-  shownId: number | null = null;
+  /** The tasks whose "Anden skabelon på enkelte ejendomme" is open. */
+  expanded = new Set<number>();
   loaded = false;
   busy = false;
   error: string | null = null;
@@ -78,7 +91,6 @@ export class ComplianceMiljoetilsynTemplatesPageComponent implements OnInit {
         const model = result.model;
         this.options = model?.options ?? [];
         this.properties = model?.properties ?? [];
-        this.shownId = this.properties[0]?.propertyId ?? null;
         this.tasks = (model?.tasks ?? []).map(task => ({
           task,
           forAll: choiceValue(task, task.ownTemplateId),
@@ -102,38 +114,136 @@ export class ComplianceMiljoetilsynTemplatesPageComponent implements OnInit {
       : this.translate.instant('Compliance miljoetilsyn: {{count}} properties', {count: this.properties.length});
   }
 
-  get shown(): MiljoetilsynPropertyTemplates | undefined {
-    return this.properties.find(p => p.propertyId === this.shownId);
+  /** The tasks by their area, in set order. */
+  get taskGroups(): TaskGroup[] {
+    const groups: TaskGroup[] = [];
+    for (const draft of this.tasks) {
+      const name = draft.task.group || this.translate.instant('Compliance miljoetilsyn: Miljøtilsyn');
+      let group = groups.find(g => g.name === name);
+      if (!group) {
+        group = {name, tasks: []};
+        groups.push(group);
+      }
+      group.tasks.push(draft);
+    }
+    return groups;
+  }
+
+  /** The chosen properties that have an open tank. */
+  get tankProperties(): MiljoetilsynPropertyTemplates[] {
+    return this.properties.filter(p => p.tanks.length > 0);
+  }
+
+  /** Skallen's task name: "Kontrol af vandsystem", "Drift af gyllekøling", "Gylleudslusning pr. staldafsnit". */
+  taskTitle(draft: TaskDraft): string {
+    const name = draft.task.name;
+    if (draft.task.perSection) {
+      return this.translate.instant('Compliance miljoetilsyn: {{name}} per stall section', {name});
+    }
+    return this.translate.instant(
+      draft.task.isTechnology ? 'Compliance miljoetilsyn: Operation of {{name}}' : 'Compliance miljoetilsyn: Check of {{name}}',
+      {name: name.toLocaleLowerCase('da')});
+  }
+
+  /** The chosen properties the task is on for. */
+  propertiesOf(draft: TaskDraft): MiljoetilsynPropertyTemplates[] {
+    return this.properties.filter(p => draft.perProperty.has(p.propertyId));
+  }
+
+  /** The stall sections the per-section task has on the chosen properties, together. */
+  sectionTotal(draft: TaskDraft): number {
+    return this.propertiesOf(draft).reduce((sum, p) => sum + p.sectionCount, 0);
+  }
+
+  /** The properties with the per-section task and no section: it builds no control there. */
+  sectionlessNames(draft: TaskDraft): string[] {
+    return this.propertiesOf(draft).filter(p => p.sectionCount === 0).map(p => p.name);
+  }
+
+  /** The task's own checklist (the set row's, named after the task when the list lacks it) and the other checklists. */
+  private ownAndRest(task: MiljoetilsynTaskTemplate): {own: MiljoetilsynTemplateOption; rest: MiljoetilsynTemplateOption[]} {
+    return {
+      own: this.options.find(o => o.id === task.ownTemplateId) ?? {id: task.ownTemplateId, name: task.name},
+      rest: this.options.filter(o => o.id !== task.ownTemplateId),
+    };
+  }
+
+  /** The checklists for a task as Skallen groups its select: "Til <opgave>" first, then the folders, then the rest. */
+  optionGroups(task: MiljoetilsynTaskTemplate): OptionGroup[] {
+    const {own, rest} = this.ownAndRest(task);
+    const groups: OptionGroup[] = [{
+      label: this.translate.instant('Compliance miljoetilsyn: For {{name}}', {name: task.name.toLocaleLowerCase('da')}),
+      options: [own],
+    }];
+    for (const folder of [...new Set(rest.map(o => o.folder ?? ''))].filter(f => f).sort((a, b) => a.localeCompare(b, 'da'))) {
+      groups.push({label: folder, options: rest.filter(o => o.folder === folder)});
+    }
+    const loose = rest.filter(o => !o.folder);
+    if (loose.length) {
+      groups.push({label: this.translate.instant('Compliance miljoetilsyn: No folder'), options: loose});
+    }
+    return groups;
+  }
+
+  /** "5 punkter: a · b · c …"; "Opgaven oprettes ikke" without a checklist; nothing when the checklist has no points. */
+  pointsText(value: MiljoetilsynChoiceValue): string {
+    if (typeof value !== 'number') {
+      return this.translate.instant('Compliance miljoetilsyn: The task is not made');
+    }
+    return this.pointsPreview(this.options.find(o => o.id === value)?.points ?? []);
+  }
+
+  private pointsPreview(points: string[]): string {
+    if (!points.length) {
+      return '';
+    }
+    return this.translate.instant(points.length === 1
+      ? 'Compliance miljoetilsyn: 1 point: {{list}}' : 'Compliance miljoetilsyn: {{count}} points: {{list}}',
+      {count: points.length, list: points.slice(0, 3).join(' · ') + (points.length > 3 ? ' …' : '')});
+  }
+
+  /** The exceptions are offered for several properties, and for one that already has an override (to see or clear it). */
+  canExpand(draft: TaskDraft): boolean {
+    return this.propertiesOf(draft).length > 1 || this.differCount(draft) > 0;
+  }
+
+  isExpanded(draft: TaskDraft): boolean {
+    return this.expanded.has(draft.task.setTemplateId);
+  }
+
+  toggleExpanded(draft: TaskDraft): void {
+    const id = draft.task.setTemplateId;
+    if (!this.expanded.delete(id)) {
+      this.expanded.add(id);
+    }
+  }
+
+  /** The properties that use another checklist than the one for all. */
+  differCount(draft: TaskDraft): number {
+    return this.propertiesOf(draft).filter(p => this.valueFor(draft, p) !== 'standard').length;
+  }
+
+  valueFor(draft: TaskDraft, property: MiljoetilsynPropertyTemplates): MiljoetilsynChoiceValue {
+    return draft.perProperty.get(property.propertyId) ?? 'standard';
+  }
+
+  setFor(draft: TaskDraft, property: MiljoetilsynPropertyTemplates, value: MiljoetilsynChoiceValue): void {
+    draft.perProperty.set(property.propertyId, value);
+  }
+
+  /** "Som alle (Vandsystem)" or "Som alle (ingen)". */
+  asAll(draft: TaskDraft): string {
+    const name = typeof draft.forAll === 'number'
+      ? this.optionsFor(draft.task).find(o => o.id === draft.forAll)?.name
+      : null;
+    return this.translate.instant('Compliance miljoetilsyn: As all ({{name}})',
+      {name: name ?? this.translate.instant('Compliance miljoetilsyn: none')});
   }
 
   /** The set row's own checklist first, then the others. */
   optionsFor(task: MiljoetilsynTaskTemplate): MiljoetilsynTemplateOption[] {
-    const own = this.options.find(o => o.id === task.ownTemplateId) ?? {id: task.ownTemplateId, name: task.name};
-    return [own, ...this.options.filter(o => o.id !== task.ownTemplateId)];
-  }
-
-  /** "Opgave": "Gylleudslusning (4 afsnit)" for the task per stall section. */
-  taskLabel(draft: TaskDraft): string {
-    if (!draft.task.perSection) {
-      return draft.task.name;
-    }
-    const count = this.shown?.sectionCount ?? 0;
-    return `${draft.task.name} (${this.translate.instant('Compliance miljoetilsyn: {{count}} sections', {count})})`;
-  }
-
-  /** The task is on for the shown property (ticked in step 1). */
-  isOnShown(draft: TaskDraft): boolean {
-    return this.shownId !== null && draft.perProperty.has(this.shownId);
-  }
-
-  shownValue(draft: TaskDraft): MiljoetilsynChoiceValue {
-    return this.shownId === null ? 'standard' : draft.perProperty.get(this.shownId) ?? 'standard';
-  }
-
-  setShown(draft: TaskDraft, value: MiljoetilsynChoiceValue): void {
-    if (this.shownId !== null) {
-      draft.perProperty.set(this.shownId, value);
-    }
+    const {own, rest} = this.ownAndRest(task);
+    return [own, ...rest];
   }
 
   tankLabel(tank: MiljoetilsynTankTemplate): string {

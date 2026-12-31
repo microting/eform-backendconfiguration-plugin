@@ -140,11 +140,11 @@ test.describe.serial('Miljøtilsyn list and step 1 (Compliance (ny), E3)', () =>
     await expect(page).toHaveURL(new RegExp(`${SETUP_PATH}\\?propertyIds=${propertyId}$`), { timeout: UI_TIMEOUT });
 
     const block = page.locator(`.complianceMiljoetilsynProperty[data-property-id="${propertyId}"]`);
-    const kontrolplan = block.locator('.complianceMiljoetilsynGroup', { hasText: 'Kontrolplan' });
-    await expect(kontrolplan, 'Kontrolplan is a group').toHaveCount(1, { timeout: UI_TIMEOUT });
-    const vandsystem = kontrolplan.locator('label', { hasText: VANDSYSTEM.name }).locator('input');
+    await expect(page.locator('#complianceMiljoetilsynSetupMatrix th.complianceMiljoetilsynGroup', { hasText: 'Kontrolplan' }),
+      'Kontrolplan is a group header of the matrix').toHaveCount(1, { timeout: UI_TIMEOUT });
+    const vandsystem = block.locator(`.complianceMiljoetilsynElement[aria-label="${VANDSYSTEM.name}"]`);
     await expect(vandsystem).not.toBeChecked({ timeout: UI_TIMEOUT });
-    await expect(block.locator('.complianceMiljoetilsynNoTanks')).toHaveText('Ingen gyllebeholdere endnu', {
+    await expect(block.locator('.complianceMiljoetilsynNoTanks')).toHaveText('Ingen', {
       timeout: UI_TIMEOUT,
     });
     await expect(page.locator('#complianceMiljoetilsynStep2')).toBeDisabled({ timeout: UI_TIMEOUT });
@@ -177,8 +177,8 @@ test.describe.serial('Miljøtilsyn list and step 1 (Compliance (ny), E3)', () =>
     await captureNewPage(page, 'e3-03-list-set-up');
 
     const again = await openStep1(page);
-    await expect(again.locator('.complianceMiljoetilsynGroup', { hasText: 'Kontrolplan' })
-      .locator('label', { hasText: VANDSYSTEM.name }).locator('input')).toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(again.locator(`.complianceMiljoetilsynElement[aria-label="${VANDSYSTEM.name}"]`))
+      .toBeChecked({ timeout: UI_TIMEOUT });
     await expect(again.locator('.complianceMiljoetilsynTankName')).toHaveValue(TANK, { timeout: UI_TIMEOUT });
     await expect(again.locator('.complianceMiljoetilsynTankAlarm')).toBeChecked({ timeout: UI_TIMEOUT });
   });

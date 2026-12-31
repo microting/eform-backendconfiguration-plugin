@@ -174,7 +174,7 @@ test.describe.serial('Ejendomskort › Stalde og områder (Compliance (ny), EM-4
     const matrixRow = page.locator(`.complianceMiljoetilsynProperty[data-property-id="${propertyId}"] ` +
       `.complianceMiljoetilsynTank[data-tank-id="${tankId}"]`);
     await expect(matrixRow.locator('.complianceMiljoetilsynTankName')).toHaveValue('Gyllebeholder 1', { timeout: UI_TIMEOUT });
-    await expect(matrixRow.locator('.complianceMiljoetilsynTankClosed')).toBeChecked({ timeout: UI_TIMEOUT });
+    await expect(matrixRow.locator('.complianceMiljoetilsynTankType option:checked')).toHaveText('Lukket', { timeout: UI_TIMEOUT });
     await expect(matrixRow.locator('.complianceMiljoetilsynTankAlarm')).toBeChecked({ timeout: UI_TIMEOUT });
   });
 
