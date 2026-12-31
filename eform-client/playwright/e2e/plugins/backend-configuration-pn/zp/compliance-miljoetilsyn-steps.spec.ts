@@ -143,7 +143,10 @@ test.describe.serial('Miljøtilsyn steps 2 and 3 (Compliance (ny), E4)', () => {
     await expect(page.locator('#complianceMiljoetilsynTemplatesLead')).toHaveText(
       'Vælg tjekliste pr. opgave. En ejendom kan afvige fra standarden. Beholdernes tjekliste følger beholdertypen.',
       { timeout: UI_TIMEOUT });
-    const task = page.locator('#complianceMiljoetilsynTemplateTable .complianceMiljoetilsynTask', { hasText: VANDSYSTEM.name });
+    // Matched on the task's own sub-line ("Vandsystem · 1 ejendom"), not on hasText over the whole block: every task's
+    // checklist select lists the other checklists too, so the name alone would match more than one task.
+    const task = page.locator('#complianceMiljoetilsynTemplatesPage .complianceMiljoetilsynTaskGroup .complianceMiljoetilsynTask')
+      .filter({ has: page.locator('.complianceMiljoetilsynTaskCount', { hasText: `${VANDSYSTEM.name} ·` }) });
     await expect(task).toHaveCount(1, { timeout: UI_TIMEOUT });
     await expect(task.locator('.complianceMiljoetilsynForAll option:checked')).toHaveText(VANDSYSTEM.name, { timeout: UI_TIMEOUT });
     // "Anden skabelon på enkelte ejendomme": a row per property, "Som alle" until one differs.
