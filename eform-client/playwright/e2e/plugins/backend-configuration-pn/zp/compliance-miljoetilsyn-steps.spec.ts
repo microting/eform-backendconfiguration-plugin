@@ -37,6 +37,19 @@ const TEMPLATES_API = `${MODULE_API}/miljoetilsyn/templates`;
 const SETUP_PATH = `/plugins/${PLUGIN}/compliance-module/program/miljoetilsyn/setup`;
 const PLANNING_PATH = `/plugins/${PLUGIN}/compliance-module/planning`;
 
+/** Opens step 1 for one property and waits for the setup read. */
+async function openStep1(page: Page, propertyId: number, why: string): Promise<void> {
+  await leaveCurrentDocument(page);
+  const setup = waitForApiResponse(page, `GET miljoetilsyn/setup (${why})`, r => isApi(r, 'GET', SETUP_API), API_TIMEOUT);
+  ignoreUnhandledRejections(setup);
+  await page.goto(`${BASE_URL}${SETUP_PATH}?propertyIds=${propertyId}`, { timeout: API_TIMEOUT });
+  await okBody(await setup, why);
+}
+
+/** The Gylleudslusning tick of one property in step 1. */
+const gylleudslusning = (page: Page, propertyId: number) => page.locator(
+  `.complianceMiljoetilsynProperty[data-property-id="${propertyId}"] .complianceMiljoetilsynElement[aria-label="Gylleudslusning"]`);
+
 // This run's own names: the shard's database is shared by every zp spec.
 const STAMP = `${Date.now()}`.slice(-6);
 const PROPERTY = { street: `Staldvej ${STAMP}`, zipCode: '6740', city: 'Bramming' };
@@ -182,14 +195,8 @@ test.describe.serial('Miljøtilsyn steps 2 and 3 (Compliance (ny), E4)', () => {
   });
   test('step 2: the Navn / Fra / Til tool makes numbered sections, "Slet alle oprettede" removes them, "Næste" asks while there are none', async ({ page }) => {
     test.setTimeout(BUDGET.STEPS);
-    await leaveCurrentDocument(page);
-    const setup = waitForApiResponse(page, 'GET miljoetilsyn/setup (step 1 opens)',
-      r => isApi(r, 'GET', SETUP_API), API_TIMEOUT);
-    ignoreUnhandledRejections(setup);
-    await page.goto(`${BASE_URL}${SETUP_PATH}?propertyIds=${propertyIdB}`, { timeout: API_TIMEOUT });
-    await okBody(await setup, 'step 1');
-    await page.locator(`.complianceMiljoetilsynProperty[data-property-id="${propertyIdB}"] ` +
-      '.complianceMiljoetilsynElement[aria-label="Gylleudslusning"]').check({ timeout: UI_TIMEOUT });
+    await openStep1(page, propertyIdB, 'step 1');
+    await gylleudslusning(page, propertyIdB).check({ timeout: UI_TIMEOUT });
     const saved = waitForApiResponse(page, 'PUT miljoetilsyn/setup (Næste)',
       r => isApi(r, 'PUT', SETUP_API), SLOW_API_TIMEOUT);
     ignoreUnhandledRejections(saved);
@@ -235,5 +242,15 @@ test.describe.serial('Miljøtilsyn steps 2 and 3 (Compliance (ny), E4)', () => {
     await page.locator('#complianceMiljoetilsynBulkDeleteYes').click({ timeout: UI_TIMEOUT });
     await expect(row.locator('.complianceMiljoetilsynSection')).toHaveCount(0, { timeout: SLOW_API_TIMEOUT * 3 });
     await expect(row.locator('.complianceMiljoetilsynNoSections')).toHaveText('Ingen endnu', { timeout: UI_TIMEOUT });
+
+    // Leave the tenant as found: Gylleudslusning is a version-2 row, and the version banner spec (which runs next) shows
+    // only while no property has a version-2 row switched on.
+    await openStep1(page, propertyIdB, 'step 1 (cleanup)');
+    await gylleudslusning(page, propertyIdB).uncheck({ timeout: UI_TIMEOUT });
+    const cleaned = waitForApiResponse(page, 'PUT miljoetilsyn/setup (cleanup)',
+      r => isApi(r, 'PUT', SETUP_API), SLOW_API_TIMEOUT);
+    ignoreUnhandledRejections(cleaned);
+    await page.locator('#complianceMiljoetilsynSetupSave').click({ timeout: UI_TIMEOUT });
+    await okBody(await cleaned, 'Gylleudslusning unticked again');
   });
 });
