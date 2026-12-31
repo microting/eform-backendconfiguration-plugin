@@ -2228,7 +2228,6 @@ export const da = {
   'Compliance workers: The workers could not be loaded': 'Medarbejderne kunne ikke hentes',
   'Compliance workers: Time': 'Tid',
   'Compliance workers: What happens on resignation': 'Det sker ved ophør',
-  'Compliance workers: Without a photo the initials {{initials}} are shown': 'Uden billede vises initialerne {{initials}}',
   'Compliance workers: Photo': 'Billede',
   'Compliance workers: Choose file': 'Vælg fil',
   'Compliance workers: Remove photo': 'Fjern billede',

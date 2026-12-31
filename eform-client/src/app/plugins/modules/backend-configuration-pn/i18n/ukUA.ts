@@ -1943,7 +1943,6 @@ export const ukUA = {
   'Compliance workers: The workers could not be loaded': 'Не вдалося завантажити працівників',
   'Compliance workers: Time': 'Час',
   'Compliance workers: What happens on resignation': 'Що відбувається при завершенні роботи',
-  'Compliance workers: Without a photo the initials {{initials}} are shown': 'Без фото показуються ініціали {{initials}}',
   'Compliance workers: Photo': 'Фото',
   'Compliance workers: Choose file': 'Вибрати файл',
   'Compliance workers: Remove photo': 'Видалити фото',

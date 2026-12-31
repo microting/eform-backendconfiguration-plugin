@@ -2246,7 +2246,6 @@ export const deDE = {
   'Compliance workers: The workers could not be loaded': 'Die Mitarbeiter konnten nicht geladen werden',
   'Compliance workers: Time': 'Zeit',
   'Compliance workers: What happens on resignation': 'Was beim Ausscheiden passiert',
-  'Compliance workers: Without a photo the initials {{initials}} are shown': 'Ohne Foto werden die Initialen {{initials}} angezeigt',
   'Compliance workers: Photo': 'Foto',
   'Compliance workers: Choose file': 'Datei wählen',
   'Compliance workers: Remove photo': 'Foto entfernen',

@@ -90,9 +90,12 @@ describe('ComplianceWorkerDialogComponent photo', () => {
     expect(q('#complianceWorkerPhotoBox')).toBeNull();
   });
 
-  it('Redigér without a photo shows the initials, "Vælg fil" and no "Fjern billede"', async () => {
+  it('Redigér without a photo shows the Gravatar default (never initials), "Vælg fil" and no "Fjern billede"', async () => {
     await render(row());
-    expect(q('#complianceWorkerAvatar')?.textContent?.trim()).toBe('MLU');
+    const avatar = q<HTMLImageElement>('img#complianceWorkerAvatar')!;
+    expect(avatar.getAttribute('src')).toBe('https://www.gravatar.com/avatar/?d=retro&s=32');
+    expect(q('#complianceWorkerPhotoBox .badge')).toBeNull();
+    expect(q('#complianceWorkerPhotoBox')?.textContent).not.toContain('MLU');
     expect(q('#complianceWorkerPhotoChoose')?.textContent?.trim()).toBe('Vælg fil');
     expect(q('#complianceWorkerPhotoRemove')).toBeNull();
     expect(service.photo).not.toHaveBeenCalled();
@@ -125,7 +128,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
     expect(q('#complianceWorkerDialogError')?.textContent?.trim()).toBe('Billedet kunne ikke læses');
   });
 
-  it('"Fjern billede" removes at once and brings the initials back; Ophør carries the change', async () => {
+  it('"Fjern billede" removes at once and brings the login avatar back; Ophør carries the change', async () => {
     await render(row({photoKey: 'worker-photo-42-a.jpg'}));
     expect(service.photo).toHaveBeenCalledWith(42);
     expect(q('#complianceWorkerPhotoBox .complianceWorkerPhoto')).not.toBeNull();
@@ -135,7 +138,7 @@ describe('ComplianceWorkerDialogComponent photo', () => {
 
     expect(service.removePhoto).toHaveBeenCalledWith(42);
     expect(q('#complianceWorkerPhotoRemove')).toBeNull();
-    expect(q('#complianceWorkerAvatar')?.textContent?.trim()).toBe('MLU');
+    expect(q<HTMLImageElement>('img#complianceWorkerAvatar')?.getAttribute('src')).toContain('gravatar.com/avatar/');
     q<HTMLButtonElement>('#complianceWorkerResignBtn')!.click();
     expect(dialogRef.close).toHaveBeenCalledWith({resign: true, photoChanged: true});
   });

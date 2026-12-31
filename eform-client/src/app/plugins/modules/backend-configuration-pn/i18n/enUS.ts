@@ -2330,7 +2330,6 @@ export const enUS= {
   'Compliance workers: The workers could not be loaded': 'The workers could not be loaded',
   'Compliance workers: Time': 'Time',
   'Compliance workers: What happens on resignation': 'What happens when employment ends',
-  'Compliance workers: Without a photo the initials {{initials}} are shown': 'Without a photo the initials {{initials}} are shown',
   'Compliance workers: Photo': 'Photo',
   'Compliance workers: Choose file': 'Choose file',
   'Compliance workers: Remove photo': 'Remove photo',

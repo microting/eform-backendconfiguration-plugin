@@ -129,8 +129,7 @@ describe('ComplianceWorkerDialogComponent', () => {
     await render(row({hireDate: null, hireDateMissing: true, phone: ''}));
 
     expect(text('#complianceWorkerDialogTitle')).toBe('Redigér Mette Lund');
-    expect(text('#complianceWorkerAvatar')).toBe('MLU');
-    expect(text('#complianceWorkerAvatarNote')).toBe('Uden billede vises initialerne MLU');
+    expect(q<HTMLImageElement>('img#complianceWorkerAvatar')?.getAttribute('src')).toContain('gravatar.com/avatar/');
     expect(text('#complianceWorkerHireDateMissing')).toBe('Ansættelsesdato mangler');
     expect(text('label[for="complianceWorkerHireDate"]')).toBe('Ansættelsesdato');
     expect(q<HTMLInputElement>('#complianceWorkerFirstName')!.value).toBe('Mette');

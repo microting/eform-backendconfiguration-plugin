@@ -21,17 +21,12 @@
       <div class="d-flex align-items-center gap-12" id="complianceWorkerPhotoBox">
         <app-compliance-worker-photo [siteId]="worker.siteId" [photoKey]="photoKey" [large]="true"
                                      [alt]="'Compliance workers: Photo of {{name}}' | translate: {name: fullName}">
-          @if (worker.initials) {
-            <span class="badge badge-neutral" id="complianceWorkerAvatar">{{ worker.initials }}</span>
-          }
+          <!-- Without a photo: the same login avatar as the list row (profile picture or Gravatar); never initials. -->
+          <img class="complianceWorkerAvatar" id="complianceWorkerAvatar" alt="" width="64" height="64"
+               [src]="worker.avatarUrl ?? defaultAvatar">
         </app-compliance-worker-photo>
         <div class="d-flex flex-column gap-4">
           <b class="body-text">{{ 'Compliance workers: Photo' | translate }}</b>
-          @if (worker.initials && !photoKey) {
-            <span class="helper-text" id="complianceWorkerAvatarNote">
-              {{ 'Compliance workers: Without a photo the initials {{initials}} are shown' | translate: {initials: worker.initials} }}
-            </span>
-          }
           <div class="d-flex flex-wrap gap-12">
             <button type="button" class="btn-secondary" id="complianceWorkerPhotoChoose" [disabled]="photoBusy"
                     (click)="photoInput.click()">

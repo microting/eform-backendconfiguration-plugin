@@ -24,6 +24,7 @@ import {
   WorkerSaveResultModel,
   WorkerTakeoverChoice,
   WorkerTakeoverModel,
+  DEFAULT_WORKER_AVATAR,
   applyRefusal,
   isReferencePeriod,
   languageShortCode,
@@ -141,6 +142,7 @@ export class ComplianceWorkerDialogComponent {
   /** Redigér's photo (N7): uploaded and removed at once, not on Gem. */
   photoKey = this.row?.photoKey ?? null;
   photoBusy = false;
+  readonly defaultAvatar = DEFAULT_WORKER_AVATAR;
   private photoChanged = false;
   /** The crop and scale before upload; a spec swaps it, since jsdom cannot decode images. */
   scalePhoto: (file: Blob) => Promise<Blob> = squareJpeg;

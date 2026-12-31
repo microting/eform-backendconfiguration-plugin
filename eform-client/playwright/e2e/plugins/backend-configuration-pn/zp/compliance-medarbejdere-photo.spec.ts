@@ -144,7 +144,7 @@ test.describe('Medarbejdere: the worker photo', () => {
     await call(request, 'GET', photoPath(), token, 'the photo of a worker without one', { status: 404 });
   });
 
-  test('without a photo the list shows the default Gravatar and Redigér the initials', async ({ page }) => {
+  test('without a photo the list and Redigér show the default Gravatar, no initials', async ({ page }) => {
     const rows = await openWorkersPage(page);
     expect(rows.find(r => r.siteId === siteId)?.photoKey ?? null, 'no photo key yet').toBeNull();
     await expect(listAvatar(page)).toHaveAttribute('src', DEFAULT_AVATAR, { timeout: UI_TIMEOUT });
@@ -152,7 +152,10 @@ test.describe('Medarbejdere: the worker photo', () => {
     await captureNewPage(page, 'medarbejdere-foto-uden-liste');
 
     await openEditDialog(page, siteId);
-    await expect(page.locator('#complianceWorkerAvatar')).toHaveText(WORKER.initials, { timeout: UI_TIMEOUT });
+    // The same picture as the list row (the login's avatar or Gravatar), never an initials badge.
+    await expect(page.locator('img#complianceWorkerAvatar')).toHaveAttribute('src', DEFAULT_AVATAR, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkerPhotoBox .badge')).toHaveCount(0);
+    await expect(page.locator('#complianceWorkerPhotoBox')).not.toContainText(WORKER.initials);
     await expect(page.locator('#complianceWorkerPhotoChoose')).toHaveText('Vælg fil', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceWorkerPhotoRemove')).toHaveCount(0, { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceWorkerPhotoBox')).not.toContainText('Tag billede med mobil');
@@ -193,7 +196,7 @@ test.describe('Medarbejdere: the worker photo', () => {
     expect(read.headers()['content-type']).toContain('image/jpeg');
   });
 
-  test('"Fjern billede" brings the initials back, and the photo is gone', async ({ page, request }) => {
+  test('"Fjern billede" brings the avatar back, and the photo is gone', async ({ page, request }) => {
     const rows = await openWorkersPage(page);
     expect(rows.find(r => r.siteId === siteId)?.photoKey, 'the list row carries the key').toBeTruthy();
     await openEditDialog(page, siteId);
@@ -206,7 +209,10 @@ test.describe('Medarbejdere: the worker photo', () => {
 
     await okBody(await remove, 'the photo removal');
     await expect(dialogPhoto(page)).toHaveCount(0, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceWorkerAvatar')).toHaveText(WORKER.initials, { timeout: UI_TIMEOUT });
+    // The same picture as the list row (the login's avatar or Gravatar), never an initials badge.
+    await expect(page.locator('img#complianceWorkerAvatar')).toHaveAttribute('src', DEFAULT_AVATAR, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceWorkerPhotoBox .badge')).toHaveCount(0);
+    await expect(page.locator('#complianceWorkerPhotoBox')).not.toContainText(WORKER.initials);
     await expect(page.locator('#complianceWorkerPhotoRemove')).toHaveCount(0, { timeout: UI_TIMEOUT });
     await closeDialog(page);
     await expect(listPhoto(page)).toHaveCount(0, { timeout: UI_TIMEOUT });

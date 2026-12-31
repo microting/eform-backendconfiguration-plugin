@@ -4,7 +4,7 @@ import {ComplianceWorkerPhotoBlobs} from './worker-photo-blobs.service';
 
 /**
  * A worker's photo (N7) as a round image; without one, or while it loads, or when it cannot be read, the projected
- * content (the initials badge) is shown instead. The object URL is this component's own: made from the Blob, revoked
+ * content (the login avatar image) is shown instead. The object URL is this component's own: made from the Blob, revoked
  * when the photo changes and on destroy.
  */
 @Component({
@@ -59,7 +59,7 @@ export class ComplianceWorkerPhotoComponent implements OnChanges, OnDestroy {
     }
     this.sub = this.blobs.get(this.siteId, this.photoKey).subscribe({
       next: blob => (this.url = URL.createObjectURL(blob)),
-      // The initials stay; the list is not toasted once per row.
+      // The avatar image stays; the list is not toasted once per row.
       error: () => this.revoke(),
     });
   }
