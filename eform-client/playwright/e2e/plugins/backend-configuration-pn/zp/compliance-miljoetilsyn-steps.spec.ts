@@ -214,8 +214,9 @@ test.describe.serial('Miljøtilsyn steps 2 and 3 (Compliance (ny), E4)', () => {
     await page.locator('#complianceMiljoetilsynBulkFrom').fill('1', { timeout: UI_TIMEOUT });
     await page.locator('#complianceMiljoetilsynBulkTo').fill('3', { timeout: UI_TIMEOUT });
     await expect(page.locator('#complianceMiljoetilsynBulkCreateLabel')).toHaveText('Opret 3 på 1', { timeout: UI_TIMEOUT });
+    // Skallen's msVis: two names in full, else the first two, "…" and the last, even for three.
     await expect(page.locator('#complianceMiljoetilsynBulkPreview')).toHaveText(
-      'Bliver til: Klima 1, Klima 2, Klima 3. Navne, der findes i forvejen, springes over.', { timeout: UI_TIMEOUT });
+      'Bliver til: Klima 1, Klima 2 … Klima 3. Navne, der findes i forvejen, springes over.', { timeout: UI_TIMEOUT });
     const created = waitForApiResponse(page, 'POST miljoetilsyn/properties/{id}/sections (Opret 3 på 1)',
       r => isApi(r, 'POST', `${MODULE_API}/miljoetilsyn/properties/${propertyIdB}/sections`), SLOW_API_TIMEOUT * 2);
     ignoreUnhandledRejections(created);
