@@ -1,6 +1,5 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {MatCard} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -35,7 +34,7 @@ export interface MiljoetilsynZip {
  */
 @Component({
   selector: 'app-compliance-miljoetilsyn-page',
-  imports: [FormsModule, MatCard, MatIcon, TranslatePipe],
+  imports: [FormsModule, MatIcon, TranslatePipe],
   templateUrl: './miljoetilsyn-page.component.html',
 })
 export class ComplianceMiljoetilsynPageComponent implements OnInit {

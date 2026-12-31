@@ -1,4 +1,4 @@
-<mat-card class="eform-sub-header d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
+<mat-card class="eform-sub-header compliance-checklists d-flex flex-column gap-12 mb-3 p-3" style="align-items: stretch;">
   <div class="d-flex flex-row flex-wrap align-items-center gap-12">
     <h1 appCompliancePageTitle icon="library_books">
       <span id="complianceTemplatesTitle">{{ 'Compliance module: Templates' | translate }}</span>
@@ -13,9 +13,10 @@
           : 'Compliance module: Translate {{count}} templates') | translate: {count: status.templateCount} }}</span>
       </button>
     }
-    <button type="button" class="btn-primary" id="complianceNewTemplateBtn" [class.ml-auto]="!showTranslateAll"
-            (click)="startCreate()">
-      {{ 'Compliance module: + New checklist' | translate }}
+    <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceNewTemplateBtn"
+            [class.ml-auto]="!showTranslateAll" (click)="startCreate()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">add</mat-icon>
+      {{ 'Compliance module: New checklist' | translate }}
     </button>
   </div>
   <p class="body-text mb-0" id="complianceTemplatesLead" style="max-width: 900px" [innerHTML]="'Compliance module: Checklists lead' | translate"></p>
@@ -81,7 +82,7 @@
   </div>
 }
 
-<div class="adhoc-workspace" id="complianceTemplatesWorkspace">
+<div class="adhoc-workspace compliance-checklists" id="complianceTemplatesWorkspace">
   <app-compliance-folder-tree
     [folders]="folders"
     [allCount]="allCount"
@@ -173,7 +174,14 @@
               </td>
               <td>
                 <span class="d-flex align-items-center gap-4">
-                  {{ row.folderName ?? ('No folder' | translate) }}
+                  @if (folderPath(row); as path) {
+                    <span class="compliance-folder-path">
+                      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">folder</mat-icon>
+                      {{ path }}
+                    </span>
+                  } @else {
+                    {{ 'No folder' | translate }}
+                  }
                   @if (row.isLocked) {
                     <mat-icon class="archive-lock" [id]="'complianceTemplateLocked-' + i"
                               [matTooltip]="'Compliance module: Microting template, cannot be edited' | translate"

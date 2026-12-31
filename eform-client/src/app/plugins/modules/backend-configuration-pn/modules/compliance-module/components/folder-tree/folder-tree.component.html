@@ -1,17 +1,4 @@
 <div class="d-flex flex-column gap-12">
-<!-- As in Skallen: fold every folder, and the drag hint, above the tree. -->
-<div class="d-flex flex-column gap-4" id="complianceFolderTreeTools">
-  <div class="d-flex flex-wrap gap-12">
-    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderExpandAll" (click)="expandAll()">
-      <mat-icon aria-hidden="true">unfold_more</mat-icon><span>{{ 'Expand all' | translate }}</span>
-    </button>
-    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderCollapseAll" (click)="collapseAll()">
-      <mat-icon aria-hidden="true">unfold_less</mat-icon><span>{{ 'Collapse all' | translate }}</span>
-    </button>
-  </div>
-  <span class="helper-text" id="complianceFolderDragHint">{{ 'Compliance module: Drag a folder or checklist to move it.' | translate }}</span>
-</div>
-
 <nav class="archive-rail" id="complianceFolderTree" [attr.aria-label]="'Folders' | translate">
   <!-- A folder dropped here goes to the top level. -->
   <div class="archive-folder-row adhoc-folder-row" id="complianceFolderAll"
@@ -24,21 +11,6 @@
       <mat-icon class="archive-folder-row__icon">library_books</mat-icon>
       <span class="archive-folder-row__name">{{ 'Compliance module: All templates' | translate }}</span>
       <span class="archive-folder-row__count">{{ allCount }}</span>
-    </button>
-  </div>
-
-  <div class="archive-folder-row adhoc-folder-row" id="complianceFolderNone"
-       [class.archive-folder-row--selected]="selectedFolderId === withoutFolder"
-       [class.archive-folder-row--empty]="withoutFolderCount === 0"
-       [class.archive-folder-row--drop]="dropTarget === 'none'"
-       (dragover)="onDragOver($event, 'none')" (dragleave)="onDragLeave('none')" (drop)="onDrop($event, 'none')">
-    <!-- Checklists dropped here leave their folder. -->
-    <span class="archive-folder-row__toggle"></span>
-    <button type="button" class="archive-folder-row__main"
-            [attr.aria-current]="selectedFolderId === withoutFolder ? 'true' : null" (click)="select(withoutFolder)">
-      <mat-icon class="archive-folder-row__icon">folder_open</mat-icon>
-      <span class="archive-folder-row__name">{{ 'No folder' | translate }}</span>
-      <span class="archive-folder-row__count">{{ withoutFolderCount }}</span>
     </button>
   </div>
 
@@ -100,10 +72,26 @@
     }
   }
 
+  <div class="archive-folder-row adhoc-folder-row" id="complianceFolderNone"
+       [class.archive-folder-row--selected]="selectedFolderId === withoutFolder"
+       [class.archive-folder-row--empty]="withoutFolderCount === 0"
+       [class.archive-folder-row--drop]="dropTarget === 'none'"
+       (dragover)="onDragOver($event, 'none')" (dragleave)="onDragLeave('none')" (drop)="onDrop($event, 'none')">
+    <!-- Checklists dropped here leave their folder. -->
+    <span class="archive-folder-row__toggle"></span>
+    <button type="button" class="archive-folder-row__main"
+            [attr.aria-current]="selectedFolderId === withoutFolder ? 'true' : null" (click)="select(withoutFolder)">
+      <mat-icon class="archive-folder-row__icon">folder_open</mat-icon>
+      <span class="archive-folder-row__name">{{ 'No folder' | translate }}</span>
+      <span class="archive-folder-row__count">{{ withoutFolderCount }}</span>
+    </button>
+  </div>
+
   @if (!creating) {
     <div class="adhoc-folder-tree__bar">
       <button type="button" class="adhoc-link-btn" id="complianceNewFolderBtn" (click)="startCreate()">
-        {{ 'Compliance module: + New folder' | translate }}
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">create_new_folder</mat-icon>
+        {{ 'Compliance module: New folder' | translate }}
       </button>
     </div>
   } @else {
@@ -120,4 +108,17 @@
     </div>
   }
 </nav>
+<!-- As in Skallen: fold every folder, and the drag hint, under the tree. -->
+<div class="compliance-folder-tools" id="complianceFolderTreeTools">
+  <div class="d-flex flex-wrap gap-12">
+    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderExpandAll" (click)="expandAll()">
+      <mat-icon aria-hidden="true">unfold_more</mat-icon><span>{{ 'Expand all' | translate }}</span>
+    </button>
+    <button type="button" class="btn-secondary btn-secondary--icon-left" id="complianceFolderCollapseAll" (click)="collapseAll()">
+      <mat-icon aria-hidden="true">unfold_less</mat-icon><span>{{ 'Collapse all' | translate }}</span>
+    </button>
+  </div>
+  <span class="helper-text" id="complianceFolderDragHint">{{ 'Compliance module: Drag a folder or checklist to move it.' | translate }}</span>
+</div>
+
 </div>

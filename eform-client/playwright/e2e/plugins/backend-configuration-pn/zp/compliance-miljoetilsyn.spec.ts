@@ -173,7 +173,7 @@ test.describe.serial('Miljøtilsyn list and step 1 (Compliance (ny), E3)', () =>
     row = await openListRow(page);
     await expect(row.locator('.complianceMiljoetilsynStatus')).toHaveText('Opsat', { timeout: UI_TIMEOUT });
     await expect(row.locator('.complianceMiljoetilsynControlPlan')).toHaveText('1', { timeout: UI_TIMEOUT });
-    await expect(row.locator('.complianceMiljoetilsynTanks')).toHaveText('1', { timeout: UI_TIMEOUT });
+    await expect(row.locator('.complianceMiljoetilsynTanks')).toHaveText('1 tank', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'e3-03-list-set-up');
 
     const again = await openStep1(page);

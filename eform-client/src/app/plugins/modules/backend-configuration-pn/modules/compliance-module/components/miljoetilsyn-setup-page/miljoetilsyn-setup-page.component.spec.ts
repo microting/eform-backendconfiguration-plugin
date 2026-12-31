@@ -98,7 +98,9 @@ describe('ComplianceMiljoetilsynSetupPageComponent', () => {
     expect(text(q('.complianceMiljoetilsynClosedTank'))).toContain('Nedlagt 3.1.2027 · Revet ned');
     expect(all('.complianceMiljoetilsynOldTank td').map(text)).toEqual(['Beholder A', 'Åben', 'check', 'Kører i den gamle opsætning']);
     expect(q('.complianceMiljoetilsynOldTank input')).toBeNull();
-    expect(text(q('#complianceMiljoetilsynSetupSave'))).toBe('Næste: Staldafsnit');
+    expect(text(q('#complianceMiljoetilsynSetupNextLabel'))).toBe('Næste');
+    expect(q('#complianceMiljoetilsynTopBar #complianceMiljoetilsynSetupSave')).not.toBeNull();
+    expect(text(q('#complianceMiljoetilsynStep1'))).toBe('1 Kontrolplan, miljøteknologi og beholdere');
   });
 
   it('"Næste: Staldafsnit" sends the ticks in set order and the open tanks, then opens step 2', async () => {

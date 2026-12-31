@@ -36,6 +36,15 @@ describe('CompliancePreviewComponent', () => {
   const icons = (id: number): string[] =>
     Array.from(card(id).querySelectorAll('mat-icon')).map(i => i.textContent!.trim());
 
+  it('draws the phone with a status bar and the checklist name as its title', () => {
+    render([previewField(1, 'Text')]);
+    fixture.componentRef.setInput('title', 'Fodersystem');
+    detectChanges(fixture);
+
+    expect(fixture.nativeElement.querySelector('.compliance-preview-phone__status').textContent).toContain('M6');
+    expect(fixture.nativeElement.querySelector('#compliancePreviewTitle').textContent).toContain('Fodersystem');
+  });
+
   it('draws a card for each of the eight types', () => {
     render([
       previewField(1, 'Text'),

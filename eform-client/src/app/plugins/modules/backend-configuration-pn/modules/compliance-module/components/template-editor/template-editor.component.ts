@@ -2,6 +2,7 @@ import {Component, Injector, OnDestroy, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute, Router} from '@angular/router';
 import {CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray} from '@angular/cdk/drag-drop';
+import {MatIconButton} from '@angular/material/button';
 import {MatCard} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
@@ -32,7 +33,7 @@ import {
   normalizeLimit,
 } from '../field-editor/field-editor.component';
 import {WorkerTagOption} from '../field-rules/field-rules.component';
-import {ComplianceFolderRow, flattenFolders, folderIndent} from '../folder-tree/folder-tree.component';
+import {ComplianceFolderRow, flattenFolders, folderIndent, folderPathOf, foldersById} from '../folder-tree/folder-tree.component';
 import {CompliancePreviewComponent} from '../template-preview/template-preview.component';
 import {BackendConfigurationPnWorkerTagsService} from '../../../../services/backend-configuration-pn-worker-tags.service';
 import {COMPLIANCE_TEMPLATES_URL, TEMPLATE_TYPE_LABELS} from '../templates-page/templates-page.component';
@@ -42,6 +43,21 @@ import {
   TemplateTypeCard,
   openTemplateTypeDialog,
 } from '../template-type-dialog/template-type-dialog.component';
+
+/** The tile icon of each field type in the field list. */
+const FIELD_TYPE_ICONS: Record<string, string> = {
+  Text: 'text_fields',
+  Number: '123',
+  CheckBox: 'check_box',
+  SingleSelect: 'radio_button_checked',
+  MultiSelect: 'checklist',
+  Date: 'calendar_today',
+  Comment: 'notes',
+  Picture: 'photo_camera',
+  Signature: 'draw',
+  ShowPdf: 'menu_book',
+  None: 'info',
+};
 
 /** The editor's lock line once the template is in use (the server's ComplianceTemplateTypeLocked). */
 export const TYPE_LOCKED_TEXT =
@@ -132,7 +148,7 @@ export function toSaveModel(model: ComplianceTemplateModel): ComplianceTemplateM
 @Component({
   selector: 'app-compliance-template-editor',
   imports: [
-    FormsModule, CdkDropList, CdkDrag, CdkDragHandle, MatCard, MatIcon, TranslatePipe,
+    FormsModule, CdkDropList, CdkDrag, CdkDragHandle, MatCard, MatIcon, MatIconButton, TranslatePipe,
     ComplianceFieldEditorComponent, CompliancePreviewComponent,
   ],
   templateUrl: './template-editor.component.html',
@@ -380,6 +396,32 @@ export class ComplianceTemplateEditorComponent implements OnInit, OnDestroy {
 
   fieldTypeLabel(field: ComplianceFieldModel): string {
     return FIELD_TYPE_LABELS[field.fieldType] ?? field.fieldType;
+  }
+
+  /** The tile icon of a field row, by field type (Skallen's `.tjr` rows). */
+  fieldIcon(field: ComplianceFieldModel): string {
+    return FIELD_TYPE_ICONS[field.fieldType] ?? 'edit_note';
+  }
+
+  /** "N betingelser": the field's rules, as a chip when it has any. */
+  conditionCount(field: ComplianceFieldModel): number {
+    return field.rules?.length ?? 0;
+  }
+
+  /** The chosen folder's whole path ("Miljøtilsyn › Kontrolplan › Foder og vand"), shown under the select. */
+  get folderPath(): string {
+    return folderPathOf(foldersById(this.folderRows.map(r => r.folder)), this.model?.folderId);
+  }
+
+  /** The up / down arrows of a field row: one place earlier or later. */
+  moveField(index: number, delta: -1 | 1): void {
+    const fields = this.model!.fields;
+    const target = index + delta;
+    if (target < 0 || target >= fields.length) {
+      return;
+    }
+    moveItemInArray(fields, index, target);
+    this.expandedIndex = null;
   }
 
   frequencyLabel(field: ComplianceFieldModel): FrequencyLabel {

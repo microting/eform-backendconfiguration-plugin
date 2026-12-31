@@ -1,6 +1,5 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {MatCard} from '@angular/material/card';
 import {MatIcon} from '@angular/material/icon';
 import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -68,13 +67,13 @@ interface TaskRow {
 
 /**
  * The run of an own control (E2, Skallen `koersel()`): step 1 "Vælg ejendomme" (search, sort, tick), step 2
- * "Planlæg" (a start date and a worker group per task, "Sæt på alle" copying the first row's date and group to every task), then "Gem i
+ * "Planlæg" (a start date and a worker group per task, "Sæt på alle" copying the first row's date and group to every task; the buttons sit in the top bar), then "Gem i
  * Planlægning": the set's one rollout is created or updated with the plan per task, a run goes over every property,
  * and the page opens Planlægning. A rerun starts with the last run's properties and plan.
  */
 @Component({
   selector: 'app-compliance-run-page',
-  imports: [FormsModule, MatCard, MatIcon, TranslatePipe, ComplianceRolloutRunProgressComponent],
+  imports: [FormsModule, MatIcon, TranslatePipe, ComplianceRolloutRunProgressComponent],
   templateUrl: './run-page.component.html',
 })
 export class ComplianceRunPageComponent implements OnInit {
@@ -88,6 +87,8 @@ export class ComplianceRunPageComponent implements OnInit {
 
   setId = 0;
   setName = '';
+  /** Microting's locked Miljøtilsyn is an eco leaf, an own control the dynamic_feed icon (as in Program). */
+  setIcon = 'dynamic_feed';
   step: 1 | 2 | 3 = 1;
   loading = true;
   busy = false;
@@ -117,6 +118,7 @@ export class ComplianceRunPageComponent implements OnInit {
     ]).pipe(
       switchMap(([set, properties, rollouts]) => {
         this.setName = set?.model?.name ?? '';
+        this.setIcon = set?.model?.isLocked ? 'eco' : 'dynamic_feed';
         this.properties = [...(properties?.success ? properties.model?.items ?? [] : [])]
           .sort((a, b) => a.name.localeCompare(b.name, 'da', {numeric: true}));
         const newest = (rollouts?.success ? rollouts.model ?? [] : [])
@@ -138,6 +140,14 @@ export class ComplianceRunPageComponent implements OnInit {
 
   get today(): string {
     return localDateString(new Date());
+  }
+
+  /** Step 2's footer names this many of the chosen properties, then "og N mere". */
+  readonly footerLimit = 5;
+
+  /** "Ejendomme: …" under step 2: the first chosen properties, in list order. */
+  get selectedNames(): string {
+    return this.properties.filter(p => this.selected.has(p.id)).slice(0, this.footerLimit).map(p => p.name).join(' · ');
   }
 
   get isRerun(): boolean {

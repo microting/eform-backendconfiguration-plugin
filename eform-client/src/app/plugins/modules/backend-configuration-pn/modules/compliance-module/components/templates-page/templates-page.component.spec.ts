@@ -85,14 +85,14 @@ describe('ComplianceTemplatesPageComponent', () => {
     await render();
 
     expect(q('#complianceTemplatesTitle')!.textContent!.trim()).toBe('Tjeklister');
-    expect(q('#complianceNewTemplateBtn')!.textContent!.trim()).toBe('+ Ny tjekliste');
+    expect(q('#complianceNewTemplateBtn')!.textContent!.trim().replace(/\s+/g, ' ')).toBe('add Ny tjekliste');
     expect(q('#complianceFolderAll')!.textContent).toContain('Alle skabeloner');
     expect(q('#complianceFolderAll .archive-folder-row__count')!.textContent!.trim()).toBe('2');
     expect(Array.from(fixture.nativeElement.querySelectorAll('[data-folder-id] .archive-folder-row__name'))
       .map((e: any) => e.textContent.trim())).toEqual(['Miljøtilsyn', 'Kontrolplan', 'Egne']);
     expect(q('[data-folder-id="2"] .archive-lock')).not.toBeNull();
     expect(q('[data-folder-id="5"] .archive-lock')).toBeNull();
-    expect(q('#complianceNewFolderBtn')!.textContent!.trim()).toBe('+ Ny mappe');
+    expect(q('#complianceNewFolderBtn')!.textContent!.trim().replace(/\s+/g, ' ')).toBe('create_new_folder Ny mappe');
 
     const rows = Array.from(fixture.nativeElement.querySelectorAll('#complianceTemplatesTable tbody tr')) as HTMLElement[];
     // Cell 2 reads "name | first fields" (its two lines).
@@ -101,8 +101,8 @@ describe('ComplianceTemplatesPageComponent', () => {
       : td.textContent!.trim().replace(/\s+/g, ' ');
     expect(rows.map(r => Array.from(r.querySelectorAll('td')).slice(0, 4).map(cellText)))
       .toEqual([
-        ['event_repeat Planlagt kontrol', 'Ugetjek stald | Foder, Vand …', 'Egne', '5'],
-        ['event_repeat Planlagt kontrol', 'Vandsystem | Drikkenipler virker', 'Kontrolplan lock', '1'],
+        ['event_repeat Planlagt kontrol', 'Ugetjek stald | Foder · Vand …', 'folder Egne', '5'],
+        ['event_repeat Planlagt kontrol', 'Vandsystem | Drikkenipler virker', 'folder Miljøtilsyn › Kontrolplan lock', '1'],
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('#complianceTypeChips .chip'))
       .map((e: any) => e.textContent.trim().replace(/\s+/g, ' ')))

@@ -80,18 +80,22 @@ describe('ComplianceMiljoetilsynPageComponent', () => {
     await render();
 
     expect(text('#complianceMiljoetilsynTitle')).toBe('Miljøtilsyn');
-    expect(text('#complianceMiljoetilsynBack')).toBe('Program');
+    expect(text('#complianceMiljoetilsynBack span')).toBe('Program');
+    expect(text('#complianceMiljoetilsynShownCount')).toBe('Viser 3 af 3 ejendomme');
+    expect(text('#complianceMiljoetilsynSelectedCount')).toBe('Vælg ejendomme for at opsætte dem');
     // The lead is bound through [innerHTML] for its bold words; the test DOM's sanitizer leaves it empty, so its text
     // is read from the translation.
     expect(q('#complianceMiljoetilsynLead')).not.toBeNull();
     expect(TestBed.inject(TranslateService).instant('Compliance miljoetilsyn: List lead'))
       .toContain('Trin 1 er <b>Kontrolplan</b>, <b>Miljøteknologi</b> og <b>Gyllebeholdere</b>');
+    expect(TestBed.inject(TranslateService).instant('Compliance miljoetilsyn: List lead'))
+      .toContain('Kontrollerne oprettes ud fra opsætningen.');
     const headers = Array.from(fixture.nativeElement.querySelectorAll('#complianceMiljoetilsynTable th'))
       .map((th: any) => th.textContent.trim()).filter(x => x);
     expect(headers).toEqual(['Ejendom', 'Kontrolplan', 'Miljøteknologi', 'Gyllebeholdere', 'Staldafsnit', 'Status']);
     expect(cells()).toEqual([
       ['Bedriften I/S –', '–', '–', '–', '–', 'Ikke opsat'],
-      ['Lerhøjgaard I/S Terpagervej 3, Bramming', '3', '1', '2', '–', 'Opsat'],
+      ['Lerhøjgaard I/S Terpagervej 3, Bramming', '3', '1', '2 tanke', '–', 'Opsat'],
       ['Lokation 1 Adresse 1', '–', '–', '–', '–', 'Ikke opsat'],
     ]);
     expect(q<HTMLButtonElement>('#complianceMiljoetilsynSetUpSelected')!.disabled).toBe(true);
@@ -124,6 +128,8 @@ describe('ComplianceMiljoetilsynPageComponent', () => {
     q<HTMLInputElement>('#complianceMiljoetilsynSelect-1')!.click();
     await settle();
     expect(q<HTMLInputElement>('#complianceMiljoetilsynSelectAll')!.indeterminate).toBe(true);
+    expect(text('#complianceMiljoetilsynSelectedCount')).toBe('2 valgt');
+    expect(text('#complianceMiljoetilsynSetUpSelected')).toContain('Opsæt valgte (2)');
     q<HTMLButtonElement>('#complianceMiljoetilsynSetUpSelected')!.click();
     expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_SETUP_URL], {queryParams: {propertyIds: '1,3'}});
 

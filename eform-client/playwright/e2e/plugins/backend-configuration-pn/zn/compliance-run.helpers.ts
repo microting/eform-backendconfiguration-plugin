@@ -68,7 +68,7 @@ export async function nextToPlan(page: Page): Promise<{ sent: any; plan: any }> 
 
 /**
  * Gives the first task the start date and group, then "Sæt på alle" copies them to the other tasks. `groupLabel` is
- * the option's whole text, "<group> (n/M)".
+ * the option's whole text, "<group> (n af M)".
  */
 export async function planAllTasks(page: Page, date: string, groupLabel: string): Promise<void> {
   const date0 = page.locator('#complianceRunTasksTable #complianceRunTaskDate-0');

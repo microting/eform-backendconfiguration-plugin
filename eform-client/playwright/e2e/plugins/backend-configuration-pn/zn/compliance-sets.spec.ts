@@ -452,7 +452,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await expect(page.locator('#complianceRunError')).toHaveText(RUN_TEXT.missingBoth, { timeout: UI_TIMEOUT });
 
     // A group without a worker on a chosen property: the property is named in the warning.
-    await planAllTasks(page, today(), `${group1} (1/2)`);
+    await planAllTasks(page, today(), `${group1} (1 af 2)`);
     const warning = page.locator(`.complianceRunNoAccess[data-property-id="${p2}"]`);
     await expect(warning).toContainText(`${property2.name} ${RUN_TEXT.noAccess}`, { timeout: UI_TIMEOUT });
     await expect(page.locator(`.complianceRunNoAccess[data-property-id="${p1}"]`)).toHaveCount(0, { timeout: UI_TIMEOUT });
@@ -484,7 +484,7 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const { plan } = await nextToPlan(page);
     // Today, so the controls show in this week's calendar. The first property's group, which has no worker on the
     // second: its Vandsystem goes out unassigned ("Ikke tildelt") and is assigned there in Planlægning.
-    await planAllTasks(page, today(), `${group1} (1/2)`);
+    await planAllTasks(page, today(), `${group1} (1 af 2)`);
 
     const saved = await saveInPlanning(page, 0, [p1, p2]);
     rolloutId = saved.rolloutId;

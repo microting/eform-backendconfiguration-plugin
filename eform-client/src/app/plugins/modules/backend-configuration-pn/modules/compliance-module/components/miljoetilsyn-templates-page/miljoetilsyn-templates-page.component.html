@@ -1,5 +1,36 @@
 <div id="complianceMiljoetilsynTemplatesPage">
-<app-compliance-miljoetilsyn-steps [step]="3" [subtitle]="subtitle" [propertyIds]="propertyIds"></app-compliance-miljoetilsyn-steps>
+<app-compliance-miljoetilsyn-steps [step]="3" [subtitle]="subtitle" [propertyIds]="propertyIds">
+  <ng-container stepsBack>
+    @if (loaded && !run) {
+      <button type="button" class="btn-cancel compliance-topbar__back" id="complianceMiljoetilsynTemplatesBack" (click)="back()">
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+        {{ 'Compliance miljoetilsyn: Back' | translate }}
+      </button>
+    }
+  </ng-container>
+  <ng-container stepsActions>
+    @if (loaded && !run) {
+      <span class="compliance-saveas" id="complianceMiljoetilsynSaveAs">
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">lock</mat-icon>
+        {{ 'Compliance miljoetilsyn: Saved as' | translate }} <b>{{ 'Compliance miljoetilsyn: Miljøtilsyn' | translate }}</b>
+      </span>
+      <button type="button" class="btn-primary" id="complianceMiljoetilsynTemplatesSave" [disabled]="busy" (click)="save()">
+        <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">check</mat-icon>
+        {{ 'Compliance module: Save setup' | translate }}
+      </button>
+    }
+  </ng-container>
+</app-compliance-miljoetilsyn-steps>
+
+@if (loaded && !run) {
+  <div class="compliance-propbar" id="complianceMiljoetilsynPropBar">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{ properties.length === 1 ? 'home_work' : 'holiday_village' }}</mat-icon>
+    <div>
+      <div class="helper-text">{{ 'Compliance miljoetilsyn: Checklists for' | translate }}</div>
+      <b id="complianceMiljoetilsynPropBarName">{{ subtitle }}</b>
+    </div>
+  </div>
+}
 
 <p class="mb-3" id="complianceMiljoetilsynTemplatesLead">{{ 'Compliance miljoetilsyn: Templates lead' | translate }}</p>
 
@@ -43,7 +74,13 @@
     <tbody>
       @for (draft of tasks; track draft.task.setTemplateId) {
         <tr class="complianceMiljoetilsynTask" [attr.data-set-template-id]="draft.task.setTemplateId">
-          <td><b>{{ taskLabel(draft) }}</b></td>
+          <td>
+            <b>{{ taskLabel(draft) }}</b>
+            <div class="helper-text complianceMiljoetilsynTaskCount">
+              {{ (draft.perProperty.size === 1 ? 'Compliance miljoetilsyn: 1 property' : 'Compliance miljoetilsyn: {{count}} properties')
+                | translate: {count: draft.perProperty.size} }}
+            </div>
+          </td>
           <td>
             <span class="field">
               <select class="complianceMiljoetilsynForAll" style="min-width: 220px"
@@ -108,16 +145,5 @@
       }
     </tbody>
   </table>
-
-  <div class="d-flex justify-content-end gap-12">
-    <button type="button" class="btn-cancel" id="complianceMiljoetilsynTemplatesBack" (click)="back()">
-      {{ 'Compliance miljoetilsyn: Back' | translate }}
-    </button>
-    <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceMiljoetilsynTemplatesSave"
-            [disabled]="busy" (click)="save()">
-      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">save</mat-icon>
-      {{ 'Compliance miljoetilsyn: Save as Miljøtilsyn' | translate }}
-    </button>
-  </div>
 }
 </div>

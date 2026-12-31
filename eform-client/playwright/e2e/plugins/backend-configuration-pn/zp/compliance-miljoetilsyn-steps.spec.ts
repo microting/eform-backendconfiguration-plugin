@@ -90,7 +90,7 @@ test.describe.serial('Miljøtilsyn steps 2 and 3 (Compliance (ny), E4)', () => {
     await block.locator('.complianceMiljoetilsynGroup', { hasText: 'Kontrolplan' })
       .locator('label', { hasText: VANDSYSTEM.name }).locator('input').check({ timeout: UI_TIMEOUT });
     await expect(block.locator('.complianceMiljoetilsynTank')).toHaveCount(1, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#complianceMiljoetilsynSetupSave')).toHaveText('Næste: Staldafsnit', { timeout: UI_TIMEOUT });
+    await expect(page.locator('#complianceMiljoetilsynSetupNextLabel')).toHaveText('Næste', { timeout: UI_TIMEOUT });
     await captureNewPage(page, 'e4-01-step1');
 
     const saved = waitForApiResponse(page, 'PUT miljoetilsyn/setup (Næste: Staldafsnit)',
