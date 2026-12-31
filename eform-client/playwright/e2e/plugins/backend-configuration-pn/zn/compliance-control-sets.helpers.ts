@@ -530,10 +530,10 @@ export async function selectSet(page: Page, sets: ControlSetListItem[], id: numb
 }
 
 /**
- * "Redigér" on an own control: the page reads the set, then the editor reads the folders and the scheduled
- * templates. Returns the dialog and the set as it was read.
+ * "Redigér" on an own control opens the editor page (program/:id/edit): it reads the set, then the folders and the
+ * scheduled templates. Returns the page's root and the set as it was read.
  */
-export async function openControlEditor(page: Page, id: number): Promise<{ dialog: Locator; set: any }> {
+export async function openControlEditor(page: Page, id: number): Promise<{ root: Locator; set: any }> {
   const read = waitForApiResponse(page, `GET compliance-module/sets/${id} for Redigér`,
     r => isApi(r, 'GET', `${SETS_API}/${id}`), API_TIMEOUT);
   const folders = waitForApiResponse(page, 'GET compliance-module/folders in the editor',
@@ -542,13 +542,14 @@ export async function openControlEditor(page: Page, id: number): Promise<{ dialo
     r => isApi(r, 'GET', TEMPLATES_API) && new URL(r.url()).searchParams.get('type') === '1', API_TIMEOUT);
   ignoreUnhandledRejections(read, folders, templates);
   await page.locator(`#complianceControlEdit-${id}`).click({ timeout: UI_TIMEOUT });
+  await expect(page).toHaveURL(new RegExp(`${escapeRegExp(PROGRAM_URL)}/${id}/edit$`), { timeout: UI_TIMEOUT });
   const set = (await okBody(await read, `set ${id}`)).model;
   await okBody(await folders, 'the folders');
   await okBody(await templates, 'the scheduled templates');
-  const dialog = page.locator('mat-dialog-container');
-  await expect(dialog.locator('#complianceControlEditor')).toBeVisible({ timeout: UI_TIMEOUT });
-  await expect(dialog.locator('#complianceControlEditorLoading')).toHaveCount(0, { timeout: UI_TIMEOUT });
-  return { dialog, set };
+  const root = page.locator('#complianceControlEditorPage');
+  await expect(root.locator('#complianceControlEditorTopBar')).toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(root.locator('#complianceControlEditorLoading')).toHaveCount(0, { timeout: UI_TIMEOUT });
+  return { root, set };
 }
 
 /** The text of the selected option of a <select>. */

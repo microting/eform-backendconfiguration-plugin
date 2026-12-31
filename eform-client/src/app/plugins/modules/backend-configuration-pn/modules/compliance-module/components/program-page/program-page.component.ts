@@ -1,5 +1,5 @@
 import {DatePipe} from '@angular/common';
-import {Component, Injector, OnInit, inject} from '@angular/core';
+import {Component, OnInit, inject} from '@angular/core';
 import {MatIconButton} from '@angular/material/button';
 import {MatCard} from '@angular/material/card';
 import {MatDialog} from '@angular/material/dialog';
@@ -7,15 +7,11 @@ import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
-import {ControlSetListItemModel, ControlSetModel, isMiljoetilsyn} from '../../models/compliance-control-sets.models';
+import {ControlSetListItemModel, isMiljoetilsyn} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
-import {
-  ComplianceControlEditorDialogComponent,
-  ControlEditorDialogData,
-} from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceConfirmDialogComponent, ComplianceConfirmDialogData} from '../confirm-dialog/confirm-dialog.component';
 import {ComplianceLogbookRailComponent} from '../logbook-rail/logbook-rail.component';
 import {MILJOETILSYN_URL} from '../miljoetilsyn-page/miljoetilsyn-page.component';
@@ -24,11 +20,12 @@ import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-ta
 import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 
 /**
- * "Program": the Kontroller list (Skallen `liste()`): Miljøtilsyn first (locked, "Kopiér til egen"), then the
- * customer's own controls with "Redigér" and Slet. Each row says what it creates and when it last ran. "Start" opens
- * the run of the control; "Nulstil kørsel" deletes its setup in Planlægning (E2b, decision E0-reset A). "Ny
- * kontrol" and "Redigér" open the two-step editor. While logbooks are on, "Logbøger" sits under the list; off, it is
- * never created.
+ * "Program": the Kontroller list (Skallen `liste()`): Miljøtilsyn first (locked, only Start and Nulstil), then the
+ * customer's own controls with "Redigér" and Slet. Each row says what it creates and when it last ran.
+ *
+ * "Start" opens the run of the control; "Nulstil kørsel" deletes its setup in Planlægning (E2b, decision E0-reset A).
+ * A setup saved but never run is shown as unfinished, with a link on to it. "Ny kontrol" and "Redigér" open the editor
+ * page (program/new, program/:id/edit). While logbooks are on, "Logbøger" sits under the list; off, it is never created.
  */
 @Component({
   selector: 'app-compliance-program-page',
@@ -41,9 +38,8 @@ import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 })
 export class ComplianceProgramPageComponent implements OnInit {
   private service = inject(ComplianceControlSetsService);
-  private dialog = inject(MatDialog);
-  private injector = inject(Injector);
   private router = inject(Router);
+  private dialog = inject(MatDialog);
   private planning = inject(CompliancePlanningService);
   readonly flags = inject(ComplianceFeatureFlagsStore);
 
@@ -73,31 +69,22 @@ export class ComplianceProgramPageComponent implements OnInit {
     this.router.navigate([COMPLIANCE_MODULE_URL, 'program', 'run', set.id]);
   }
 
+  /** "Ny kontrol": the editor page (program/new). */
+  newControl(): void {
+    this.router.navigate([COMPLIANCE_MODULE_URL, 'program', 'new']);
+  }
+
+  /** "Redigér": the editor page of the control (program/:id/edit). */
   edit(set: ControlSetListItemModel): void {
-    this.error = null;
-    this.service.getSet(set.id).pipe(requireSuccess()).subscribe({
-      next: result => this.openEditor(result.model),
-      error: e => this.showError(e),
-    });
+    this.router.navigate([COMPLIANCE_MODULE_URL, 'program', set.id, 'edit']);
   }
 
-  openEditor(set: ControlSetModel | null): void {
-    const data: ControlEditorDialogData = {set};
-    // The page's injector: the set service is provided by the module's routes, which a dialog does not see.
-    this.dialog.open(ComplianceControlEditorDialogComponent, {data, injector: this.injector, width: '720px', maxWidth: '95vw'})
-      .afterClosed().subscribe(id => {
-        if (id) {
-          this.loadSets();
-        }
-      });
-  }
-
-  copy(set: ControlSetListItemModel): void {
-    this.error = null;
-    this.service.copySet(set.id).pipe(requireSuccess()).subscribe({
-      next: () => this.loadSets(),
-      error: e => this.showError(e),
-    });
+  /** The tooltip of "Nulstil kørsel": a setup saved but never run is "unfinished" (it is not a run to reset). */
+  resetTitle(set: ControlSetListItemModel): string {
+    if (set.runCount) {
+      return 'Compliance module: Delete the setup in Planlægning, so the next run starts over';
+    }
+    return set.rolloutId === null ? 'Compliance module: Not run yet' : 'Compliance module: Delete the unfinished setup';
   }
 
   confirmDelete(set: ControlSetListItemModel): void {
@@ -146,7 +133,7 @@ export class ComplianceProgramPageComponent implements OnInit {
           {key: 'Compliance module: Reset history note'},
         ]},
         {helper: true, parts: [
-          ...(this.isMiljoetilsyn(set) ? [] : [{key: 'Compliance module: Reset own note'}]),
+          ...(isMiljoetilsyn(set) ? [] : [{key: 'Compliance module: Reset own note'}]),
           {key: 'Compliance module: Reset templates note'},
         ]},
       ],

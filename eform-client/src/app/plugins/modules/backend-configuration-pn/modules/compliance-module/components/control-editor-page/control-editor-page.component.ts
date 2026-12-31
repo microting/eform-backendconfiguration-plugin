@@ -1,9 +1,9 @@
 import {Component, OnInit, inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
+import {ActivatedRoute, Router} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
-import {Observable, forkJoin, map} from 'rxjs';
+import {Observable, forkJoin, map, of} from 'rxjs';
 import {ControlAppliesTo, ControlSetModel, ControlSetTemplateModel} from '../../models/compliance-control-sets.models';
 import {
   ComplianceFolderModel,
@@ -13,11 +13,7 @@ import {
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {complianceErrorText, requireSuccess} from '../../services/compliance-errors';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
-
-/** "Redigér kontrol" opens on the set; "Ny kontrol" on nothing. */
-export interface ControlEditorDialogData {
-  set: ControlSetModel | null;
-}
+import {COMPLIANCE_MODULE_URL} from '../module-tabs/module-tabs.component';
 
 /** One folder of "Vælg opgaver": its path ("Mappe › Undermappe"), or null for "Uden mappe", and its templates. */
 export interface TemplateGroup {
@@ -97,39 +93,66 @@ export function rowsFor(selected: number[], existing: ControlSetTemplateModel[],
 }
 
 /**
- * "Ny kontrol" and "Redigér kontrol" (Skallen `editor()`): "1 Navngiv" (Navn på kontrollen *) and "2 Vælg opgaver"
+ * "Ny kontrol" (program/new) and "Redigér kontrol" (program/:id/edit), a full page as Skallen's `editor()`: a top bar
+ * with back, "Annullér" and "Gem opsætning", then the cards "1 Navngiv" (Navn på kontrollen *) and "2 Vælg opgaver"
  * (N valgt), the scheduled templates grouped by folder with "Vælg alle i <mappe>". "Gem opsætning" saves the name and
- * the templates in one request; the dialog closes with the set's id.
+ * the templates in one request and goes back to Program.
  */
 @Component({
-  selector: 'app-compliance-control-editor-dialog',
-  imports: [FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, TranslatePipe],
-  templateUrl: './control-editor-dialog.component.html',
+  selector: 'app-compliance-control-editor-page',
+  imports: [FormsModule, MatIcon, TranslatePipe],
+  templateUrl: './control-editor-page.component.html',
 })
-export class ComplianceControlEditorDialogComponent implements OnInit {
+export class ComplianceControlEditorPageComponent implements OnInit {
   private sets = inject(ComplianceControlSetsService);
   private templatesService = inject(ComplianceTemplatesService);
-  private dialogRef = inject(MatDialogRef<ComplianceControlEditorDialogComponent, number>);
-  readonly data = inject<ControlEditorDialogData>(MAT_DIALOG_DATA);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
 
-  name = this.data.set?.name ?? '';
+  /** The control being edited, or null for "Ny kontrol". */
+  set: ControlSetModel | null = null;
+  isEdit = false;
+  name = '';
   /** The ticked template ids, in the order ticked. */
-  selected: number[] = [...new Set((this.data.set?.templates ?? []).map(r => r.controlTemplateId))];
+  selected: number[] = [];
   groups: TemplateGroup[] = [];
   templates: ComplianceTemplateListItemModel[] = [];
   loading = true;
   saving = false;
   error: string | null = null;
+  /**
+   * The "Gælder for" of the set's rows of a template when one of them is not the property (made before E1 or by
+   * API): shown read only, and kept on save. Templates without such a row are not in the map.
+   */
+  appliesToOf: ReadonlyMap<number, string[]> = new Map();
 
   ngOnInit(): void {
+    const rawId = this.route.snapshot.paramMap.get('id');
+    const id = Number(rawId);
+    this.isEdit = rawId !== null;
+    // program/:id/edit with an id that is no control is not the "new" form.
+    if (this.isEdit && !(Number.isInteger(id) && id > 0)) {
+      this.goToProgram();
+      return;
+    }
     forkJoin([
+      this.isEdit ? this.sets.getSet(id).pipe(requireSuccess()) : of(null),
       this.templatesService.getFolders().pipe(requireSuccess()),
       this.templatesService.getTemplates({type: ControlTemplateType.ScheduledControl}).pipe(requireSuccess()),
     ]).subscribe({
-      next: ([folders, templates]) => {
+      next: ([set, folders, templates]) => {
+        // Microting's locked Miljøtilsyn is never edited here (Program shows no Redigér for it).
+        if (set?.model?.isLocked) {
+          this.goToProgram();
+          return;
+        }
+        this.set = set?.model ?? null;
+        this.name = this.set?.name ?? '';
+        this.appliesToOf = readOnlyAppliesTo(this.set);
         this.templates = templates.model ?? [];
         // A row whose template is no longer a usable scheduled control has no box to untick: it goes on save.
-        this.selected = this.selected.filter(id => this.templates.some(t => t.id === id));
+        this.selected = [...new Set((this.set?.templates ?? []).map(r => r.controlTemplateId))]
+          .filter(tid => this.templates.some(t => t.id === tid));
         this.groups = templateGroups(folders.model ?? [], this.templates, new Set(this.selected));
         this.loading = false;
       },
@@ -139,12 +162,6 @@ export class ComplianceControlEditorDialogComponent implements OnInit {
       },
     });
   }
-
-  /**
-   * The "Gælder for" of the set's rows of a template when one of them is not the property (made before E1 or by
-   * API): shown read only, and kept on save. Templates without such a row are not in the map.
-   */
-  readonly appliesToOf = readOnlyAppliesTo(this.data.set);
 
   isSelected(id: number): boolean {
     return this.selected.includes(id);
@@ -184,7 +201,7 @@ export class ComplianceControlEditorDialogComponent implements OnInit {
       this.error = CHOOSE_A_TASK;
       return;
     }
-    const set = this.data.set;
+    const set = this.set;
     const model = {
       name, description: set?.description ?? null,
       templates: rowsFor(this.selected, set?.templates ?? [], this.templates),
@@ -195,7 +212,7 @@ export class ComplianceControlEditorDialogComponent implements OnInit {
       ? this.sets.updateSet(set.id, model).pipe(requireSuccess(), map(() => set.id))
       : this.sets.createSet(model).pipe(requireSuccess(), map(result => result.model));
     save$.subscribe({
-      next: id => this.dialogRef.close(id),
+      next: () => this.goToProgram(),
       error: e => {
         this.saving = false;
         this.error = complianceErrorText(e);
@@ -203,7 +220,13 @@ export class ComplianceControlEditorDialogComponent implements OnInit {
     });
   }
 
+  /** Annullér and the back arrow. */
   cancel(): void {
-    this.dialogRef.close();
+    this.goToProgram();
+  }
+
+  /** Back to Program: Annullér, the back arrow, after a save, and for an id that cannot be edited. */
+  private goToProgram(): void {
+    void this.router.navigate([COMPLIANCE_MODULE_URL, 'program']);
   }
 }

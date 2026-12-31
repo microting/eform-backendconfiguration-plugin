@@ -50,10 +50,6 @@ export class ComplianceControlSetsService {
     return this.apiBaseService.delete(`${ComplianceControlSetsMethods.Sets}/${id}`);
   }
 
-  copySet(id: number): Observable<OperationDataResult<number>> {
-    return this.apiBaseService.post(`${ComplianceControlSetsMethods.Sets}/${id}/copy`, {});
-  }
-
   /** The whole list, in order: the server keeps, revives and removes rows to match it. */
   replaceTemplates(id: number, templates: ControlSetTemplateModel[]): Observable<OperationResult> {
     return this.apiBaseService.put(`${ComplianceControlSetsMethods.Sets}/${id}/templates`, templates);

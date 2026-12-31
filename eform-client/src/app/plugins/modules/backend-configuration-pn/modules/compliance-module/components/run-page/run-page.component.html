@@ -59,12 +59,16 @@
       {{ 'Compliance run: {{n}} of {{total}} selected' | translate: {n: selected.size, total: properties.length} }}
     </span>
   </h2>
-  <div class="d-flex flex-wrap align-items-end gap-12">
+  <div class="compliance-bulk-row">
     <div class="field">
       <input type="search" id="complianceRunSearch" style="width: 280px"
              [attr.aria-label]="'Search' | translate"
              [placeholder]="'Compliance run: Search address, CHR or owner' | translate" [(ngModel)]="search">
     </div>
+    <button type="button" class="adhoc-link-btn" id="complianceRunSelectAllShownBtn" [disabled]="!visible.length"
+            (click)="selectVisible(true)">{{ 'Compliance run: Select all shown' | translate }}</button>
+    <button type="button" class="adhoc-link-btn" id="complianceRunSelectNoneBtn" [disabled]="!selected.size"
+            (click)="selectNone()">{{ 'Compliance run: Select none' | translate }}</button>
   </div>
   <div class="table-scroll">
     <table class="table" id="complianceRunPropertiesTable">
@@ -76,11 +80,16 @@
                    [attr.aria-label]="'Compliance run: Select all shown' | translate"
                    (change)="selectVisible($any($event.target).checked)">
           </th>
-          <th>{{ 'Compliance run: Address' | translate }}</th>
-          <th>{{ 'Compliance run: Postcode' | translate }}</th>
-          <th>{{ 'Compliance run: Town' | translate }}</th>
-          <th>CHR</th>
-          <th>{{ 'Compliance run: Owner' | translate }}</th>
+          @for (column of sortColumns; track column.key) {
+            <th [attr.aria-sort]="ariaSort(column.key)">
+              <button type="button" class="table-sort-btn" [id]="'complianceRunSort-' + column.key" (click)="sortBy(column.key)">
+                {{ column.label | translate }}
+                @if (sortIcon(column.key); as icon) {
+                  <mat-icon class="sort-indicator" fontSet="material-symbols-outlined" aria-hidden="true">{{ icon }}</mat-icon>
+                }
+              </button>
+            </th>
+          }
         </tr>
       </thead>
       <tbody>
@@ -134,20 +143,43 @@
       <span [innerHTML]="'Compliance run: Step 2 lead' | translate"></span>
     </span>
   </div>
-  @for (property of propertiesWithoutAccess; track property.id) {
-    <div class="alert alert--warning mb-3 d-flex align-items-center gap-12 complianceRunNoAccess" role="status"
-         [attr.data-property-id]="property.id">
-      <mat-icon aria-hidden="true">warning_amber</mat-icon>
-      <span><b>{{ property.name }}</b>
-        {{ 'Compliance run: No access warning' | translate }}</span>
+  <div class="compliance-bulk-row" id="complianceRunBulkRow">
+    <div class="field">
+      <label for="complianceRunBulkDate">{{ 'Compliance run: Start date on all' | translate }}</label>
+      <input type="date" id="complianceRunBulkDate" [min]="today" [(ngModel)]="bulkDate">
     </div>
-  }
+    <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceRunSetDateAllBtn"
+            [disabled]="!bulkDate || bulkDate < today" (click)="setDateOnAll()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">event</mat-icon>{{ 'Compliance run: Set on all' | translate }}
+    </button>
+    <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceRunResetDatesBtn"
+            [disabled]="!hasAny('startDate')" (click)="clearField('startDate')">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">event_busy</mat-icon>{{ 'Compliance run: Reset start dates' | translate }}
+    </button>
+    <div class="field compliance-bulk-row__group">
+      <label for="complianceRunBulkGroup">{{ 'Compliance run: Worker group on all' | translate }}</label>
+      <select id="complianceRunBulkGroup" [(ngModel)]="bulkGroup">
+        <option [ngValue]="null">{{ 'Compliance run: Choose worker group' | translate }}</option>
+        @for (group of groups; track group.id) {
+          <option [ngValue]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </div>
+    <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceRunSetGroupAllBtn"
+            [disabled]="bulkGroup === null" (click)="setGroupOnAll()">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">groups</mat-icon>{{ 'Compliance run: Set on all' | translate }}
+    </button>
+    <button type="button" class="btn-cancel d-flex align-items-center gap-4" id="complianceRunResetGroupsBtn"
+            [disabled]="!hasAny('workerTagId')" (click)="clearField('workerTagId')">
+      <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">group_off</mat-icon>{{ 'Compliance run: Reset worker groups' | translate }}
+    </button>
+  </div>
   <div class="table-scroll">
     <table class="table" id="complianceRunTasksTable">
       <thead>
         <tr>
           <th>{{ 'Compliance run: Task' | translate }}</th>
-          <th>{{ 'Compliance run: Rhythm' | translate }}</th>
+          <th>{{ 'Compliance run: Folder' | translate }}</th>
           <th>{{ 'Compliance module: Start date' | translate }}<span class="compliance-required">*</span></th>
           <th>{{ 'Compliance run: Worker group' | translate }}<span class="compliance-required">*</span></th>
         </tr>
@@ -158,9 +190,7 @@
             <td>
               <div class="d-flex flex-column">
                 <b class="complianceRunTaskName">{{ row.task.name }}</b>
-                @if (row.task.folderPath) {
-                  <span class="helper-text">{{ row.task.folderPath }}</span>
-                }
+                <span class="helper-text">{{ 'Compliance module: {{n}} fields' | translate: {n: row.task.fieldCount} }}</span>
                 @for (via of row.task.existsVia; track via.rolloutName) {
                   <span class="helper-text complianceRunExistsVia">
                     {{ 'Compliance run: Already exists via {{name}} on {{n}} properties' | translate: {name: via.rolloutName, n: via.propertyCount} }}
@@ -168,7 +198,7 @@
                 }
               </div>
             </td>
-            <td>{{ row.task.rhythmText || '–' }}</td>
+            <td class="complianceRunTaskFolder helper-text">{{ row.task.folderPath || '–' }}</td>
             <td>
               <input type="date" class="complianceRunTaskDate" [id]="'complianceRunTaskDate-' + i" [min]="today"
                      [attr.aria-label]="'Compliance module: Start date' | translate"
@@ -196,14 +226,6 @@
       </tbody>
     </table>
   </div>
-  @if (rows.length > 1) {
-    <div class="d-flex align-items-center gap-12 mt-2">
-      <button type="button" class="btn-cancel" id="complianceRunSetAllBtn" (click)="setAll()">
-        {{ 'Compliance run: Set on all' | translate }}
-      </button>
-      <span class="helper-text">{{ 'Compliance run: Start date and group from the first row on all tasks' | translate }}</span>
-    </div>
-  }
   <div class="helper-text" id="complianceRunFooter">
     {{ 'Compliance run: Properties: {{names}}' | translate: {names: selectedNames} }}@if (selected.size > footerLimit) {
       {{ 'Compliance module: and {{n}} more' | translate: {n: selected.size - footerLimit} }}

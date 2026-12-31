@@ -1,0 +1,86 @@
+<div id="complianceControlEditorPage">
+<div class="compliance-topbar" id="complianceControlEditorTopBar">
+  <button type="button" class="btn-cancel compliance-topbar__back" id="complianceControlEditorBackBtn"
+          [attr.aria-label]="'Back' | translate" (click)="cancel()">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+  </button>
+  <h1 id="complianceControlEditorTitle">
+    {{ (isEdit ? 'Compliance module: Edit control' : 'Compliance module: New control') | translate }}
+  </h1>
+  <button type="button" class="btn-cancel" id="complianceControlEditorCancelBtn" [disabled]="saving" (click)="cancel()">
+    {{ 'Compliance module: Cancel' | translate }}
+  </button>
+  <button type="button" class="btn-primary" id="complianceControlEditorSaveBtn" [disabled]="saving || loading"
+          (click)="save()">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">check</mat-icon>
+    {{ 'Compliance module: Save setup' | translate }}
+  </button>
+</div>
+
+@if (error) {
+  <div class="alert alert--error mb-3" role="alert" id="complianceControlEditorError">{{ error | translate }}</div>
+}
+
+@if (loading) {
+  <div class="helper-text" id="complianceControlEditorLoading">{{ 'Loading' | translate }}</div>
+} @else {
+<div class="compliance-card mb-3" id="complianceControlEditorNameCard">
+  <h2 class="compliance-card__title" id="complianceControlEditorStep1">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">badge</mat-icon>
+    {{ 'Compliance module: 1 Name it' | translate }}
+  </h2>
+  <div class="field">
+    <label for="complianceControlName">{{ 'Compliance module: Name of the control' | translate }} *</label>
+    <input type="text" id="complianceControlName" maxlength="250" [(ngModel)]="name"
+           [placeholder]="'Compliance module: E.g. Annual round – autumn' | translate">
+  </div>
+</div>
+
+<div class="compliance-card" id="complianceControlEditorTasksCard">
+  <h2 class="compliance-card__title" id="complianceControlEditorStep2">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">checklist</mat-icon>
+    {{ 'Compliance module: 2 Choose tasks' | translate }}
+    <span class="compliance-card__aside" id="complianceControlEditorChosen">
+      {{ 'Compliance module: {{n}} chosen' | translate: {n: selected.length} }}
+    </span>
+  </h2>
+  <div class="compliance-info" id="complianceControlEditorNote" role="note">
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">info</mat-icon>
+    <span>{{ 'Compliance module: Each chosen template becomes a task in the control. The templates in Miljøtilsyn are not shown here – they run under Miljøtilsyn.' | translate }}</span>
+  </div>
+
+  @for (group of groups; track group.path; let g = $index) {
+      <div class="compliance-editor-group" [id]="'complianceControlGroup-' + g">
+        <label class="compliance-editor-group__head">
+          <input type="checkbox" [id]="'complianceControlGroupAll-' + g"
+                 [checked]="selectedIn(group) === group.templates.length"
+                 [indeterminate]="selectedIn(group) > 0 && selectedIn(group) < group.templates.length"
+                 [attr.aria-label]="'Compliance module: Choose all in {{folder}}' | translate: {folder: group.path ?? ('No folder' | translate)}"
+                 (change)="toggleGroup(group, $any($event.target).checked)">
+          <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">folder</mat-icon>
+          <b>{{ group.path ?? ('No folder' | translate) }}</b>
+          <span class="helper-text">
+            {{ 'Compliance module: {{n}} of {{total}} chosen' | translate: {n: selectedIn(group), total: group.templates.length} }}
+          </span>
+        </label>
+        @for (template of group.templates; track template.id) {
+          <label class="compliance-editor-group__item" [attr.data-template-id]="template.id">
+            <input type="checkbox" [id]="'complianceControlTemplate-' + template.id" [checked]="isSelected(template.id)"
+                   (change)="toggle(template.id, $any($event.target).checked)">
+            <span>{{ template.name }}</span>
+            <span class="helper-text">· {{ 'Compliance module: {{n}} fields' | translate: {n: template.fieldCount} }}</span>
+            @for (label of appliesToOf.get(template.id) ?? []; track $index) {
+              <span class="badge badge-neutral" [attr.data-applies-to-readonly]="template.id"
+                    [title]="'Compliance module: Applies to' | translate">{{ label | translate }}</span>
+            }
+          </label>
+        }
+      </div>
+    } @empty {
+      <div class="helper-text" id="complianceControlEditorEmpty">
+        {{ 'Compliance module: There are no templates outside Miljøtilsyn yet. Create them under Checklists.' | translate }}
+      </div>
+  }
+</div>
+}
+</div>

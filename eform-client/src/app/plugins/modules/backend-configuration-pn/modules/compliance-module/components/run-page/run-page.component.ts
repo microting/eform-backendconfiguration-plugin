@@ -58,6 +58,19 @@ export function missingText(dates: (string | null)[], groups: (number | null)[])
   return noGroup ? RUN_TEXTS.noGroup : null;
 }
 
+/** Step 1's sortable columns (Skallen `ksort`): the address column sorts by the property's name. */
+export type PropertySortKey = 'name' | 'zipCode' | 'city' | 'chr' | 'ownerName';
+
+/** The sorted copy of the properties: the text of the column, Danish and numeric, ties by name. */
+export function sortProperties(rows: PropertyOverviewRow[], key: PropertySortKey, dir: 1 | -1): PropertyOverviewRow[] {
+  const text = (r: PropertyOverviewRow) => r[key] ?? '';
+  return [...rows].sort((a, b) =>
+    dir * text(a).localeCompare(text(b), 'da', {numeric: true}) || a.name.localeCompare(b.name, 'da', {numeric: true}));
+}
+
+/** The two fields of a step 2 row the bulk rows fill and clear. */
+type BulkField = 'startDate' | 'workerTagId';
+
 /** One row of step 2. */
 interface TaskRow {
   task: ControlRolloutPlanTaskModel;
@@ -67,7 +80,7 @@ interface TaskRow {
 
 /**
  * The run of an own control (E2, Skallen `koersel()`): step 1 "Vælg ejendomme" (search, sort, tick), step 2
- * "Planlæg" (a start date and a worker group per task, "Sæt på alle" copying the first row's date and group to every task; the buttons sit in the top bar), then "Gem i
+ * "Planlæg" (a start date and a worker group per task; "Startdato på alle" and "Medarbejdergruppe på alle" fill the tasks that have none, "Nulstil" clears them; the buttons sit in the top bar), then "Gem i
  * Planlægning": the set's one rollout is created or updated with the plan per task, a run goes over every property,
  * and the page opens Planlægning. A rerun starts with the last run's properties and plan.
  */
@@ -85,6 +98,15 @@ export class ComplianceRunPageComponent implements OnInit {
 
   readonly addressOf = addressOf;
 
+  /** Step 1's column heads, in Skallen's order. */
+  readonly sortColumns: {key: PropertySortKey; label: string}[] = [
+    {key: 'name', label: 'Compliance run: Address'},
+    {key: 'zipCode', label: 'Compliance run: Postcode'},
+    {key: 'city', label: 'Compliance run: Town'},
+    {key: 'chr', label: 'CHR'},
+    {key: 'ownerName', label: 'Compliance run: Owner'},
+  ];
+
   setId = 0;
   setName = '';
   /** Microting's locked Miljøtilsyn is an eco leaf, an own control the dynamic_feed icon (as in Program). */
@@ -99,10 +121,15 @@ export class ComplianceRunPageComponent implements OnInit {
 
   properties: PropertyOverviewRow[] = [];
   search = '';
+  sortKey: PropertySortKey = 'name';
+  sortDir: 1 | -1 = 1;
   selected = new Set<number>();
 
   rows: TaskRow[] = [];
   groups: ControlRolloutPlanGroupModel[] = [];
+  /** The "på alle" fields of step 2. */
+  bulkDate = '';
+  bulkGroup: number | null = null;
   /** Set when "Gem i Planlægning" found a task without a date or group, to mark those fields. */
   showMissing = false;
 
@@ -155,7 +182,7 @@ export class ComplianceRunPageComponent implements OnInit {
   }
 
   get visible(): PropertyOverviewRow[] {
-    return this.properties.filter(p => matchesSearch(p, this.search));
+    return sortProperties(this.properties.filter(p => matchesSearch(p, this.search)), this.sortKey, this.sortDir);
   }
 
   get allVisibleSelected(): boolean {
@@ -181,6 +208,37 @@ export class ComplianceRunPageComponent implements OnInit {
     this.visible.forEach(p => this.toggle(p.id, checked));
   }
 
+  /** "Fravælg alle": every property cleared, shown or not (Skallen `kingen`; "Vælg alle viste" is `selectVisible(true)`). */
+  selectNone(): void {
+    this.selected.clear();
+    this.error = null;
+  }
+
+  /** A click on a column head sorts by it; a second click turns the direction. */
+  sortBy(key: PropertySortKey): void {
+    if (this.sortKey === key) {
+      this.sortDir = this.sortDir === 1 ? -1 : 1;
+    } else {
+      this.sortKey = key;
+      this.sortDir = 1;
+    }
+  }
+
+  ariaSort(key: PropertySortKey): 'ascending' | 'descending' | null {
+    if (this.sortKey !== key) {
+      return null;
+    }
+    return this.sortDir === 1 ? 'ascending' : 'descending';
+  }
+
+  /** The arrow of the column sorted by; null for the others. */
+  sortIcon(key: PropertySortKey): string | null {
+    if (this.sortKey !== key) {
+      return null;
+    }
+    return this.sortDir === 1 ? 'arrow_upward' : 'arrow_downward';
+  }
+
   /** "Næste": the plan's tasks and the groups on the chosen properties. */
   next(): void {
     if (!this.selected.size) {
@@ -200,6 +258,8 @@ export class ComplianceRunPageComponent implements OnInit {
           this.groups = result.model.groups;
           this.rows = result.model.tasks.map(task => this.rowOf(task));
           this.showMissing = false;
+          this.clearBulk('startDate');
+          this.clearBulk('workerTagId');
           this.step = 2;
         },
         error: e => this.fail(e),
@@ -251,20 +311,60 @@ export class ComplianceRunPageComponent implements OnInit {
     return this.groupOf(row.workerTagId)?.propertyIdsWithout.length ?? 0;
   }
 
-  /** The no-access warning above the table: each chosen property where a chosen group has no member. */
-  get propertiesWithoutAccess(): PropertyOverviewRow[] {
-    const ids = new Set(this.rows.flatMap(r => this.groupOf(r.workerTagId)?.propertyIdsWithout ?? []));
-    return this.properties.filter(p => ids.has(p.id));
+  /** A row's date is filled when not empty; its group when not null (a group id is never falsy otherwise). */
+  private isFilled(row: TaskRow, field: BulkField): boolean {
+    return field === 'startDate' ? !!row.startDate : row.workerTagId !== null;
   }
 
-  /** "Sæt på alle": the first row's start date and group on every task (the plan's E2 mock). */
-  setAll(): void {
-    const [first, ...rest] = this.rows;
-    this.error = null;
-    rest.forEach(r => {
-      r.startDate = first.startDate;
-      r.workerTagId = first.workerTagId;
+  hasAny(field: BulkField): boolean {
+    return this.rows.some(r => this.isFilled(r, field));
+  }
+
+  /** "Sæt på alle": the value on every task that has none (Skallen `kfaelles`/`kfgrp`). */
+  private fillEmpty<F extends BulkField>(field: F, value: TaskRow[F]): void {
+    this.rows.filter(r => !this.isFilled(r, field)).forEach(r => r[field] = value);
+    this.afterBulk();
+  }
+
+  /** "Nulstil …": the field of every task cleared, and the bulk field with it. */
+  clearField(field: BulkField): void {
+    this.rows.forEach(r => {
+      if (field === 'startDate') {
+        r.startDate = '';
+      } else {
+        r.workerTagId = null;
+      }
     });
+    this.clearBulk(field);
+    this.afterBulk();
+  }
+
+  private clearBulk(field: BulkField): void {
+    if (field === 'startDate') {
+      this.bulkDate = '';
+    } else {
+      this.bulkGroup = null;
+    }
+  }
+
+  setDateOnAll(): void {
+    if (this.bulkDate && this.bulkDate >= this.today) {
+      this.fillEmpty('startDate', this.bulkDate);
+    }
+  }
+
+  setGroupOnAll(): void {
+    if (this.bulkGroup !== null) {
+      this.fillEmpty('workerTagId', this.bulkGroup);
+    }
+  }
+
+  /** Skallen clears the refusal once every task has its date and group, and the red marks with it. */
+  private afterBulk(): void {
+    this.error = null;
+    if (this.rows.every(r => r.startDate && r.workerTagId !== null)) {
+      this.showMissing = false;
+    }
   }
 
   /** "Gem i Planlægning": save the rollout with the plan per task, start a run, then the run goes property by property. */

@@ -10,7 +10,7 @@ import {ControlRolloutModel, ControlRolloutPlanModel} from '../../models/complia
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {CompliancePropertiesService} from '../../services/compliance-properties.service';
 import {ComplianceRolloutsService} from '../../services/compliance-rollouts.service';
-import {ComplianceRunPageComponent, matchesSearch, missingText} from './run-page.component';
+import {ComplianceRunPageComponent, matchesSearch, missingText, sortProperties} from './run-page.component';
 
 const row = (id: number, name: string, extra: Partial<PropertyOverviewRow> = {}): PropertyOverviewRow => ({
   id, name, address: null, street: null, zipCode: null, city: null, chr: null, cvr: null, ownerName: null,
@@ -121,6 +121,14 @@ describe('ComplianceRunPageComponent', () => {
     await refresh();
   }
 
+  /** Step 2's bulk rows: the date and the group on every task that has none. */
+  async function fillAll(date: string, group: string): Promise<void> {
+    await input('#complianceRunBulkDate', date);
+    await click('#complianceRunSetDateAllBtn');
+    await choose('#complianceRunBulkGroup', group);
+    await click('#complianceRunSetGroupAllBtn');
+  }
+
   /** Step 1 with properties 1 and 3 ticked, then "Næste: Planlæg". */
   async function toStep2(): Promise<void> {
     await render();
@@ -153,6 +161,30 @@ describe('ComplianceRunPageComponent', () => {
     expect(text('#complianceRunSelectedCount')).toBe('0 af 3 valgt');
   });
 
+  it('step 1 has "Vælg alle viste" (only the shown ones) and "Fravælg alle", and sortable columns', async () => {
+    await render();
+
+    expect(text('#complianceRunSelectAllShownBtn')).toBe('Vælg alle viste');
+    expect(text('#complianceRunSelectNoneBtn')).toBe('Fravælg alle');
+    await input('#complianceRunSearch', 'terpager');
+    await click('#complianceRunSelectAllShownBtn');
+    expect(text('#complianceRunSelectedCount')).toBe('1 af 3 valgt');
+    await input('#complianceRunSearch', '');
+    await click('#complianceRunSelectAllShownBtn');
+    expect(text('#complianceRunSelectedCount')).toBe('3 af 3 valgt');
+    await click('#complianceRunSelectNoneBtn');
+    expect(text('#complianceRunSelectedCount')).toBe('0 af 3 valgt');
+
+    expect(all('#complianceRunPropertiesTable th button').map(b => b.textContent!.trim().replace(/\s+/g, ' ')))
+      .toEqual(['Adresse arrow_upward', 'Postnr.', 'By', 'CHR', 'Ejer']);
+    await click('#complianceRunSort-name');
+    expect(all('.complianceRunPropertyName').map(x => x.textContent)).toEqual(['Lokation 1', 'Lerhøjgaard I/S', 'abc']);
+    await click('#complianceRunSort-chr');
+    expect(all('.complianceRunPropertyName').map(x => x.textContent)).toEqual(['Lerhøjgaard I/S', 'Lokation 1', 'abc']);
+    await click('#complianceRunSort-chr');
+    expect(all('.complianceRunPropertyName').map(x => x.textContent)).toEqual(['abc', 'Lokation 1', 'Lerhøjgaard I/S']);
+  });
+
   it('refuses Næste without a property and searches address, CHR and owner', async () => {
     await render();
     await click('#complianceRunNextBtn');
@@ -174,18 +206,56 @@ describe('ComplianceRunPageComponent', () => {
     expect(Array.from(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.options).map(o => o.textContent!.trim()))
       .toEqual(['Vælg medarbejdergruppe', 'Miljøteam (1 af 2)', 'Staldfolk (2 af 2)']);
     expect(q('.complianceRunNoAccess')).toBeNull();
+    expect(all('.complianceRunTaskFolder').map(x => x.textContent!.trim())).toEqual(['Miljøtilsyn › Kontrolplan', '–']);
     expect(q('#complianceRunRerunInfo')).toBeNull();
     expect(text('#complianceRunPlanCount')).toBe('2 opgaver på 2 ejendomme');
     expect(q<HTMLButtonElement>('#complianceRunCancelBtn')!.disabled).toBe(false);
     expect(text('#complianceRunFooter')).toBe('Ejendomme: abc · Lokation 1');
-    expect(all('#complianceRunTasksTable th').slice(2).map(x => x.textContent!.trim()))
-      .toEqual(['Startdato*', 'Medarbejdergruppe*']);
+    expect(all('#complianceRunTasksTable th').map(x => x.textContent!.trim()))
+      .toEqual(['Opgave', 'Mappe', 'Startdato*', 'Medarbejdergruppe*']);
 
     await choose('#complianceRunTaskGroup-0', 'Miljøteam');
-    expect(text('.complianceRunNoAccess span')).toBe(
-      'Lokation 1 har ingen medarbejder i den valgte gruppe. Opgaven kommer ikke ud, før nogen får adgang.');
+    // Only the row says it (Skallen has no alert per property above the table).
+    expect(q('.complianceRunNoAccess')).toBeNull();
     expect(text('.complianceRunTaskNoAccess')).toBe(
       'Har ikke adgang til 1 af 2 ejendomme – tildeles dér i Planlægning');
+  });
+
+  it('step 2 bulk rows fill only the tasks without a value and reset them (Skallen kfaelles/kfgrp)', async () => {
+    await toStep2();
+
+    expect(text('label[for="complianceRunBulkDate"]')).toBe('Startdato på alle');
+    expect(text('label[for="complianceRunBulkGroup"]')).toBe('Medarbejdergruppe på alle');
+    expect(text('#complianceRunSetDateAllBtn')).toContain('Sæt på alle');
+    expect(text('#complianceRunResetDatesBtn')).toContain('Nulstil startdatoer');
+    expect(text('#complianceRunResetGroupsBtn')).toContain('Nulstil medarbejdergrupper');
+    expect(q<HTMLButtonElement>('#complianceRunSetDateAllBtn')!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>('#complianceRunResetDatesBtn')!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>('#complianceRunResetGroupsBtn')!.disabled).toBe(true);
+
+    await input('#complianceRunBulkDate', '2026-12-01');
+    expect(q<HTMLButtonElement>('#complianceRunSetDateAllBtn')!.disabled, 'a past date cannot be set').toBe(true);
+    await input('#complianceRunBulkDate', '');
+    await input('#complianceRunTaskDate-0', '2027-01-04');
+    expect(q<HTMLButtonElement>('#complianceRunResetDatesBtn')!.disabled).toBe(false);
+    await input('#complianceRunBulkDate', '2027-02-01');
+    await click('#complianceRunSetDateAllBtn');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-0')!.value).toBe('2027-01-04');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('2027-02-01');
+
+    await choose('#complianceRunBulkGroup', 'Staldfolk');
+    await click('#complianceRunSetGroupAllBtn');
+    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.selectedOptions[0].textContent).toContain('Staldfolk');
+    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-1')!.selectedOptions[0].textContent).toContain('Staldfolk');
+
+    await click('#complianceRunResetDatesBtn');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-0')!.value).toBe('');
+    expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('');
+    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.selectedOptions[0].textContent).toContain('Staldfolk');
+    await click('#complianceRunResetGroupsBtn');
+    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.selectedOptions[0].textContent!.trim())
+      .toBe('Vælg medarbejdergruppe');
+    expect(q<HTMLButtonElement>('#complianceRunResetGroupsBtn')!.disabled).toBe(true);
   });
 
   it('Gem i Planlægning refuses missing fields, then saves the plan per task, runs and opens Planlægning', async () => {
@@ -196,8 +266,7 @@ describe('ComplianceRunPageComponent', () => {
 
     await input('#complianceRunTaskDate-0', '2027-01-04');
     expect(q('#complianceRunError')).toBeNull();
-    await choose('#complianceRunTaskGroup-0', 'Staldfolk');
-    await click('#complianceRunSetAllBtn');
+    await fillAll('2027-01-04', 'Staldfolk');
     expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('2027-01-04');
     await input('#complianceRunTaskDate-1', '2027-01-11');
     await click('#complianceRunSaveBtn');
@@ -240,7 +309,7 @@ describe('ComplianceRunPageComponent', () => {
     expect(q<HTMLInputElement>('#complianceRunTaskDate-0')!.value).toBe('2027-01-04');
     expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('');
 
-    await click('#complianceRunSetAllBtn');
+    await fillAll('2027-01-04', 'Staldfolk');
     await click('#complianceRunSaveBtn');
     expect(rollouts['updateRollout']).toHaveBeenCalledWith(expect.objectContaining({id: 40, startHour: 8, duration: 2}));
     expect(rollouts['createRollout']).not.toHaveBeenCalled();
@@ -250,9 +319,7 @@ describe('ComplianceRunPageComponent', () => {
   it('a run that fails to start is retried on the saved rollout, never a second one', async () => {
     rollouts['startRun'].mockReturnValueOnce(of({success: false, message: 'Udrulningen kører allerede'}));
     await toStep2();
-    await input('#complianceRunTaskDate-0', '2027-01-04');
-    await choose('#complianceRunTaskGroup-0', 'Staldfolk');
-    await click('#complianceRunSetAllBtn');
+    await fillAll('2027-01-04', 'Staldfolk');
     await click('#complianceRunSaveBtn');
     expect(text('#complianceRunError')).toBe('Udrulningen kører allerede');
 
@@ -266,15 +333,19 @@ describe('ComplianceRunPageComponent', () => {
     rollouts['runProperty'].mockReturnValue(of({success: true, message: '', model: {
       new: 0, changed: 0, unchanged: 0, leftOut: 0, skipped: 0, failed: 1, messages: ['Opgaven kunne ikke oprettes']}}));
     await toStep2();
-    await input('#complianceRunTaskDate-0', '2027-01-04');
-    await choose('#complianceRunTaskGroup-0', 'Staldfolk');
-    await click('#complianceRunSetAllBtn');
+    await fillAll('2027-01-04', 'Staldfolk');
     await click('#complianceRunSaveBtn');
 
     expect(router.navigate).not.toHaveBeenCalled();
     expect(text('#complianceRunFailed')).toBe('2');
     await click('#complianceRunOpenPlanningBtn');
     expect(router.navigate).toHaveBeenCalled();
+  });
+
+  it('sortProperties sorts by a column, Danish and numeric, ties by name', () => {
+    expect(sortProperties(PROPERTIES, 'chr', 1).map(p => p.id)).toEqual([2, 3, 1]);
+    expect(sortProperties(PROPERTIES, 'chr', -1).map(p => p.id)).toEqual([1, 3, 2]);
+    expect(sortProperties(PROPERTIES, 'name', 1).map(p => p.id)).toEqual([1, 2, 3]);
   });
 
   it('missingText and matchesSearch', () => {

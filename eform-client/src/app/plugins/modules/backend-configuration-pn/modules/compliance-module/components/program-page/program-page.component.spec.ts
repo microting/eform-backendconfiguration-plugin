@@ -8,12 +8,11 @@ import {of} from 'rxjs';
 import {ApiBaseService} from 'src/app/common/services';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
-import {ControlAppliesTo, ControlSetListItemModel, ControlSetModel} from '../../models/compliance-control-sets.models';
+import {ControlSetListItemModel} from '../../models/compliance-control-sets.models';
 import {ComplianceControlSetsService} from '../../services/compliance-control-sets.service';
 import {CompliancePlanningService} from '../../services/compliance-planning.service';
 import {ComplianceTemplatesService} from '../../services/compliance-templates.service';
 import {ComplianceConfirmDialogComponent} from '../confirm-dialog/confirm-dialog.component';
-import {ComplianceControlEditorDialogComponent} from '../control-editor-dialog/control-editor-dialog.component';
 import {ComplianceProgramPageComponent} from './program-page.component';
 
 const MILJOETILSYN: ControlSetListItemModel = {
@@ -30,12 +29,6 @@ const NEW_OWN: ControlSetListItemModel = {
   rolloutId: null, runCount: 0, lastRunAt: null, propertyCount: 0, taskNames: ['Fodersystem'],
 };
 
-const OWN_MODEL: ControlSetModel = {
-  id: 2, name: 'Vandrunde', description: null, isLocked: false,
-  templates: [{controlTemplateId: 10, templateName: 'Vandsystem', sortOrder: 0, appliesTo: ControlAppliesTo.Property,
-    fallbackRepeatType: null, fallbackRepeatEvery: null, rhythmText: '', fieldCount: 3}],
-};
-
 describe('ComplianceProgramPageComponent (Kontroller)', () => {
   let fixture: ComponentFixture<ComplianceProgramPageComponent>;
   let sets: Record<string, ReturnType<typeof vi.fn>>;
@@ -45,23 +38,21 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
   let planning: {resetSetup: ReturnType<typeof vi.fn>};
 
   beforeEach(() => {
-    closeWith = undefined;
     sets = {
       getSets: vi.fn(() => of({success: true, message: '', model: structuredClone([MILJOETILSYN, NEW_OWN, OWN])})),
-      getSet: vi.fn(() => of({success: true, message: '', model: structuredClone(OWN_MODEL)})),
-      copySet: vi.fn(() => of({success: true, message: '', model: 4})),
       deleteSet: vi.fn(() => of({success: true, message: ''})),
     };
-    dialog = {open: vi.fn(() => ({afterClosed: () => of(closeWith)}))};
     router = {navigate: vi.fn()};
+    closeWith = undefined;
+    dialog = {open: vi.fn(() => ({afterClosed: () => of(closeWith)}))};
     planning = {resetSetup: vi.fn(() => of({success: true, message: ''}))};
     TestBed.configureTestingModule({
       imports: [ComplianceProgramPageComponent, TranslateModule.forRoot()],
       providers: [
         {provide: ComplianceControlSetsService, useValue: sets},
         {provide: ComplianceTemplatesService, useValue: {}},
-        {provide: MatDialog, useValue: dialog},
         {provide: Router, useValue: router},
+        {provide: MatDialog, useValue: dialog},
         // E5: the Miljøtilsyn version banner reads its own route; hidden here.
         {provide: ApiBaseService, useValue: {get: vi.fn(() => of({success: true, model: {show: false, version: 1, newTemplateNames: []}}))}},
         {provide: CompliancePlanningService, useValue: planning},
@@ -125,22 +116,18 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     expect(text('#complianceControlCreates-3')).toBe('Egen kontrol · 1 opgave Fodersystem');
   });
 
-  it('Miljøtilsyn has Start, a disabled Nulstil kørsel and Kopiér til egen; no Redigér or Slet', async () => {
+  it('Miljøtilsyn has Start and a disabled Nulstil kørsel only; no Kopiér til egen, Redigér or Slet', async () => {
     await render();
 
     expect(q('#complianceControlStart-1')).not.toBeNull();
     expect(q<HTMLButtonElement>('#complianceControlReset-1')!.disabled).toBe(true);
-    expect(text('#complianceControlCopy-1')).toBe('Kopiér til egen');
+    expect(q('#complianceControlCopy-1')).toBeNull();
     expect(q('#complianceControlEdit-1')).toBeNull();
     expect(q('#complianceControlDelete-1')).toBeNull();
-    // Own controls: no copy, but Redigér and Slet.
+    // Own controls: Redigér and Slet.
     expect(q('#complianceControlCopy-2')).toBeNull();
     expect(text('#complianceControlEdit-2')).toContain('Redigér');
     expect(q('#complianceControlDelete-2')).not.toBeNull();
-
-    await click('#complianceControlCopy-1');
-    expect(sets.copySet).toHaveBeenCalledWith(1);
-    expect(sets.getSets).toHaveBeenCalledTimes(2);
   });
 
   it('Start opens the run page of the control', async () => {
@@ -158,21 +145,28 @@ describe('ComplianceProgramPageComponent (Kontroller)', () => {
     expect(router.navigate).toHaveBeenCalledTimes(1);
   });
 
-  it('Ny kontrol opens the editor empty; Redigér reads the set and opens it; a save reads the list again', async () => {
+  it('Ny kontrol opens the editor page program/new; Redigér opens program/:id/edit', async () => {
     await render();
 
-    closeWith = 5;
     await click('#complianceNewControlBtn');
-    expect(dialog.open).toHaveBeenCalledWith(ComplianceControlEditorDialogComponent,
-      expect.objectContaining({data: {set: null}}));
-    expect(sets.getSets).toHaveBeenCalledTimes(2);
+    expect(router.navigate).toHaveBeenLastCalledWith(['/plugins/backend-configuration-pn/compliance-module', 'program', 'new']);
 
-    closeWith = undefined;
     await click('#complianceControlEdit-2');
-    expect(sets.getSet).toHaveBeenCalledWith(2);
-    expect(dialog.open).toHaveBeenLastCalledWith(ComplianceControlEditorDialogComponent,
-      expect.objectContaining({data: {set: OWN_MODEL}}));
-    expect(sets.getSets).toHaveBeenCalledTimes(2);
+    expect(router.navigate).toHaveBeenLastCalledWith(
+      ['/plugins/backend-configuration-pn/compliance-module', 'program', 2, 'edit']);
+  });
+
+  it('a setup saved but never run says so, links on to the setup and offers to delete it (bug 1)', async () => {
+    sets.getSets.mockReturnValue(of({success: true, message: '', model: [{...MILJOETILSYN, rolloutId: 2}, NEW_OWN]}));
+    await render();
+
+    expect(text('#complianceControlLastSaved-1')).toBe('Opsætning ikke færdig – fortsæt');
+    expect(q<HTMLButtonElement>('#complianceControlReset-1')!.disabled).toBe(false);
+    expect(q('#complianceControlReset-1')!.getAttribute('title')).toBe('Slet den ufærdige opsætning');
+    expect(text('#complianceControlLastSaved-3')).toBe('Ikke kørt endnu');
+
+    await click('#complianceControlUnfinished-1');
+    expect(router.navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/program/miljoetilsyn']);
   });
 
   /** The data of the confirm dialog the page opened last. */
