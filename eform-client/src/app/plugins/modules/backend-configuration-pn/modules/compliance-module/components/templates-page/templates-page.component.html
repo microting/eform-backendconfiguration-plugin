@@ -127,12 +127,17 @@
       <table class="table" id="complianceTemplatesTable">
         <thead>
           <tr>
-            <th>
+            <th [attr.aria-sort]="ariaSort[typeSort]">
               <span class="d-flex align-items-center gap-4">
                 <mat-checkbox id="complianceSelectAll" [checked]="allSelected" [disabled]="!movableRows.length"
                               [indeterminate]="selected.size > 0 && !allSelected"
                               [aria-label]="'Select all' | translate" (change)="toggleAll($event.checked)"></mat-checkbox>
-                {{ 'Type' | translate }}
+                <button type="button" class="adhoc-link-btn d-inline-flex align-items-center" id="complianceTemplatesSortType"
+                        [attr.aria-label]="'Type' | translate"
+                        (click)="toggleTypeSort()">
+                  {{ 'Type' | translate }}
+                  <mat-icon inline fontSet="material-symbols-outlined" aria-hidden="true">{{ sortIcons[typeSort] }}</mat-icon>
+                </button>
               </span>
             </th>
             <th>{{ 'Compliance module: Template' | translate }}</th>

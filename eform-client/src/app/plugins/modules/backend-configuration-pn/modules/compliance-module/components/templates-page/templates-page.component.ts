@@ -8,7 +8,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
-import {TranslatePipe} from '@ngx-translate/core';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {EMPTY, Subject, Subscription, debounceTime, distinctUntilChanged, expand, finalize, forkJoin, switchMap} from 'rxjs';
 import {
   ComplianceFolderModel,
@@ -54,6 +54,11 @@ export const TEMPLATE_TYPE_ICONS: Record<ControlTemplateType, string> = {
   [ControlTemplateType.BoardTask]: 'view_kanban',
 };
 
+export type TypeSort = 'off' | 'asc' | 'desc';
+const NEXT_SORT: Record<TypeSort, TypeSort> = {off: 'asc', asc: 'desc', desc: 'off'};
+const SORT_ICONS: Record<TypeSort, string> = {off: 'swap_vert', asc: 'arrow_upward', desc: 'arrow_downward'};
+const ARIA_SORT: Record<TypeSort, string | null> = {off: null, asc: 'ascending', desc: 'descending'};
+
 export const SEARCH_DEBOUNCE_MS = 300;
 
 /** "Bruges på N ejendomme · M med egne punkter" as translation keys with their values; null when on no property. */
@@ -92,6 +97,7 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
   private service = inject(ComplianceTemplatesService);
   private router = inject(Router);
   private dialog = inject(MatDialog);
+  private translate = inject(TranslateService);
   /** Logbooks on: "+ Ny tjekliste" asks for the type first, and rows get "Kopiér som …". */
   readonly flags = inject(ComplianceFeatureFlagsStore);
 
@@ -107,7 +113,14 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
 
   folders: ComplianceFolderModel[] = [];
   private folderById = new Map<number, ComplianceFolderModel>();
+  /** The list as the server sent it; `templates` is it in the shown order. */
+  private loaded: ComplianceTemplateListItemModel[] = [];
+  /** The Type column sort: off (server order), ascending or descending. */
+  typeSort: TypeSort = 'off';
+  /** The rows as shown: `loaded` in the Type order. */
   templates: ComplianceTemplateListItemModel[] = [];
+  readonly sortIcons = SORT_ICONS;
+  readonly ariaSort = ARIA_SORT;
   allCount = 0;
   withoutFolderCount = 0;
   /** The ticked rows ("N valgt"), by template id. */
@@ -147,7 +160,8 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
       }),
     ).subscribe(result => {
       if (result?.success) {
-        this.templates = result.model ?? [];
+        this.loaded = result.model ?? [];
+        this.applyTypeSort();
         // A ticked row that left the list is no longer ticked.
         const shown = new Set(this.templates.map(t => t.id));
         this.selected = new Set([...this.selected].filter(id => shown.has(id)));
@@ -156,6 +170,24 @@ export class ComplianceTemplatesPageComponent implements OnInit, OnDestroy {
     this.subscriptions.add(this.searchChanges.pipe(debounceTime(SEARCH_DEBOUNCE_MS), distinctUntilChanged())
       .subscribe(() => this.reloads.next()));
     this.refreshAll();
+  }
+
+  /** `templates` from `loaded`: the server's order, or a stable sort on the type's label (translated once). */
+  private applyTypeSort(): void {
+    if (this.typeSort === 'off') {
+      this.templates = this.loaded;
+      return;
+    }
+    const sign = this.typeSort === 'asc' ? 1 : -1;
+    const labels = new Map(Object.entries(TEMPLATE_TYPE_LABELS)
+      .map(([type, key]) => [Number(type), this.translate.instant(key) as string]));
+    this.templates = [...this.loaded].sort((x, y) => sign * (labels.get(x.type) ?? '').localeCompare(labels.get(y.type) ?? ''));
+  }
+
+  /** Click on the Type header: off, then ascending, then descending, then off again. */
+  toggleTypeSort(): void {
+    this.typeSort = NEXT_SORT[this.typeSort];
+    this.applyTypeSort();
   }
 
   ngOnDestroy(): void {

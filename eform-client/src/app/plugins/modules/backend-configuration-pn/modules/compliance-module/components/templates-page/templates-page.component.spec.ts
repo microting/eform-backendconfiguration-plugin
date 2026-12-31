@@ -109,6 +109,24 @@ describe('ComplianceTemplatesPageComponent', () => {
       .toEqual(['Alle', 'event_repeat Planlagt kontrol', 'edit_note Logbog', 'view_kanban eBoard-opgave']);
   });
 
+  it('sorts by the Type column: off, ascending, descending', async () => {
+    service.getTemplates.mockImplementation(() => of({success: true, message: '', model: structuredClone([
+      {...ROWS[0], id: 32, type: ControlTemplateType.ScheduledControl, name: 'A tjek'},
+      {...ROWS[0], id: 31, type: ControlTemplateType.Logbook, name: 'B logbog'},
+    ])}));
+    await render();
+    const names = () => Array.from(fixture.nativeElement.querySelectorAll('#complianceTemplatesTable tbody tr td:nth-child(2) b'))
+      .map((e: any) => e.textContent.trim());
+    expect(names()).toEqual(['A tjek', 'B logbog']);
+
+    click('#complianceTemplatesSortType');
+    expect(names()).toEqual(['B logbog', 'A tjek']); // "Logbog" before "Planlagt kontrol"
+    click('#complianceTemplatesSortType');
+    expect(names()).toEqual(['A tjek', 'B logbog']);
+    click('#complianceTemplatesSortType');
+    expect(names()).toEqual(['A tjek', 'B logbog']); // sort off: the server order again
+  });
+
   it('filters by type chip, folder and search', async () => {
     vi.useFakeTimers();
     await render();

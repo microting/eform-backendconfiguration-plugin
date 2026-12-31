@@ -52,7 +52,7 @@ describe('ComplianceFieldEditorComponent', () => {
 
     expect(COMPLIANCE_FIELD_TYPES).toEqual(['Text', 'Number', 'CheckBox', 'SingleSelect', 'MultiSelect', 'Date',
       'Comment', 'Picture', 'Signature', 'ShowPdf', 'None']);
-    expect(optionTexts('#fType')).toEqual(['Tekst', 'Tal', 'Ja/Nej', 'Enkeltvalg', 'Flervalg', 'Dato', 'Kommentar',
+    expect(optionTexts('#fType')).toEqual(['Tekst', 'Tal', 'Tjekpunkt', 'Enkeltvalg', 'Flervalg', 'Dato', 'Kommentar',
       'Billede', 'Underskrift', 'SOP (PDF)', 'Infotekst']);
   });
 

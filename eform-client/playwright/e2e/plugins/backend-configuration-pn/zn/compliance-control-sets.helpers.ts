@@ -79,7 +79,7 @@ export const TEXT = {
   closeTitle: 'Luk kontrollerne?',
   closeOne: '1 kontrol lukkes. Medarbejderne får ikke flere runder. Du kan oprette den igen med Opret igen.',
   stable: 'Stald',
-  yesNo: 'Ja/Nej',
+  checkpoint: 'Tjekpunkt',
   draft: 'Kladde',
   savedAsDraft: 'Skabelonen er i brug, så ændringen er gemt som kladde. Medarbejderne ser den, når du udgiver den',
 };
@@ -677,7 +677,7 @@ export async function openEditorWithDraft(page: Page, id: number): Promise<{ tem
 /** Adds a yes/no field with a label in the open editor, as field `index`. */
 export async function addYesNoField(page: Page, index: number, label: string): Promise<void> {
   await page.locator('#complianceEditorAddField').click({ timeout: UI_TIMEOUT });
-  await page.locator(`#complianceField-${index}Type`).selectOption({ label: TEXT.yesNo }, { timeout: UI_TIMEOUT });
+  await page.locator(`#complianceField-${index}Type`).selectOption({ label: TEXT.checkpoint }, { timeout: UI_TIMEOUT });
   await page.locator(`#complianceField-${index}Label`).fill(label, { timeout: UI_TIMEOUT });
 }
 

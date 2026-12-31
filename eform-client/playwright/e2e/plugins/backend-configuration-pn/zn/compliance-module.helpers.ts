@@ -73,7 +73,7 @@ export const TEXT = {
   templatesTitle: 'Tjeklister',
   lockedNotice: 'Microting-skabelon, kan ikke redigeres',
   number: 'Tal',
-  yesNo: 'Ja/Nej',
+  checkpoint: 'Tjekpunkt',
   everyMonth: 'Hver måned',
   aboveMax: 'Over maks',
   createFollowUp: 'Opret opfølgning',

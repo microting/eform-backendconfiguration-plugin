@@ -10,14 +10,20 @@
         <span class="badge badge-warning" id="complianceEditorDraftBadge">{{ 'Compliance module: Draft' | translate }}</span>
       }
     </h1>
-    <div class="field">
-      <label for="complianceEditorLanguage">{{ 'Compliance module: Language' | translate }}</label>
-      <select id="complianceEditorLanguage" [ngModel]="selectedLanguageId" (ngModelChange)="onLanguageChange($event)">
-        @for (language of languages; track language.id) {
-          <option [ngValue]="language.id">{{ language.name }}</option>
-        }
-      </select>
-    </div>
+    @if (!languageOpen) {
+      <button type="button" class="adhoc-link-btn" id="complianceEditorChangeLanguage" (click)="languageOpen = true">
+        {{ 'Compliance module: Change language' | translate }}
+      </button>
+    } @else {
+      <div class="field">
+        <label for="complianceEditorLanguage">{{ 'Compliance module: Language' | translate }}</label>
+        <select id="complianceEditorLanguage" [ngModel]="selectedLanguageId" (ngModelChange)="onLanguageChange($event)">
+          @for (language of languages; track language.id) {
+            <option [ngValue]="language.id">{{ language.name }}</option>
+          }
+        </select>
+      </div>
+    }
     <button type="button" class="btn-cancel" id="complianceEditorCancelBtn" (click)="cancel()">
       {{ 'Compliance module: Cancel' | translate }}
     </button>
