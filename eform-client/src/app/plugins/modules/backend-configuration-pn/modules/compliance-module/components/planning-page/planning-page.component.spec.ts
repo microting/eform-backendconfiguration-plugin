@@ -112,6 +112,16 @@ describe('CompliancePlanningPageComponent', () => {
 
   const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
   const text = (selector: string) => q(selector)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+  /** The visible label: the element's text without its <mat-icon> ligature names. */
+  const labelOf = (el: Element | null): string | null => {
+    if (!el) {
+      return null;
+    }
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll('mat-icon').forEach(icon => icon.remove());
+    return copy.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+  };
+  const label = (selector: string) => labelOf(q(selector));
   const card = (linkId: number) => q<HTMLElement>(`#compliancePlanningCard-${linkId}`)!;
   const overlay = (): HTMLElement => document.querySelector('.cdk-overlay-container') as HTMLElement;
   const cardText = (linkId: number, selector: string) =>
@@ -149,7 +159,7 @@ describe('CompliancePlanningPageComponent', () => {
       expect(cardText(2, '.planning-task-place')).toBe('Tank 2');
       expect(cardText(2, '.planning-task-rhythm')).toBe('Hver 3. md.');
       expect(cardText(2, '.planning-task-change')).toBe('Ny');
-      expect(text('#compliancePlanningAssigned-1')).toBe('group Staldfolk');
+      expect(label('#compliancePlanningAssigned-1')).toBe('Staldfolk');
       expect(q<HTMLInputElement>('#compliancePlanningStartDate-1')!.value).toBe('2027-01-06');
       expect(q<HTMLInputElement>('#compliancePlanningStartDate-3')!.value).toBe('');
       expect(text('#compliancePlanningCard-1 .planning-state')).toBe('Kører');
@@ -172,12 +182,12 @@ describe('CompliancePlanningPageComponent', () => {
   it('the head counts what runs, is paused and is planned, and starts the planned ones', async () => {
     await render();
 
-    expect(text('#compliancePlanningBackToSetups')).toBe('arrow_back Planlægning');
+    expect(label('#compliancePlanningBackToSetups')).toBe('Planlægning');
     expect(text('#compliancePlanningHeadChipRunning')).toBe('1 kører');
     expect(text('#compliancePlanningHeadChipPaused')).toBe('1 på pause');
     // Planned = a start date and a group: 1 (running), 2 (not started) and the closed rows without a date do not count.
     expect(text('#compliancePlanningPlannedChip')).toBe('2 af 7 planlagt');
-    expect(text('#compliancePlanningStartPlannedBtn')).toBe('play_arrow Start 1 planlagte');
+    expect(label('#compliancePlanningStartPlannedBtn')).toBe('Start 1 planlagte');
 
     click('#compliancePlanningStartPlannedBtn');
     expect(service.applyAction).toHaveBeenCalledTimes(1);
@@ -192,14 +202,14 @@ describe('CompliancePlanningPageComponent', () => {
     await render();
 
     expect(text('#compliancePlanningPlannedChip')).toBe('Alle planlagt');
-    expect(text('#compliancePlanningStartPlannedBtn')).toBe('play_arrow Start planlagte');
+    expect(label('#compliancePlanningStartPlannedBtn')).toBe('Start planlagte');
     expect(q<HTMLButtonElement>('#compliancePlanningStartPlannedBtn')!.disabled).toBe(true);
   });
 
   it('"Start opgave" is off until the card has a start date and a group, and starts that card only', async () => {
     await render();
 
-    expect(text('#compliancePlanningStart-2')).toBe('play_arrow Start opgave');
+    expect(label('#compliancePlanningStart-2')).toBe('Start opgave');
     expect(q<HTMLButtonElement>('#compliancePlanningStart-3')!.disabled).toBe(true);
     expect(q('#compliancePlanningStart-3')!.getAttribute('title')).toBe('Sæt startdato og tildel en medarbejdergruppe først');
     expect(q('#compliancePlanningStart-1')).toBeNull();
@@ -274,7 +284,6 @@ describe('CompliancePlanningPageComponent', () => {
       expect(q('#compliancePlanningCloseConfirm')).toBeNull();
       expect(service.applyAction).not.toHaveBeenCalled();
 
-      document.querySelector('.cdk-overlay-container')?.replaceChildren();
       menu(2, 'Close');
       click('#compliancePlanningCloseConfirmBtn');
       expect(service.applyAction).toHaveBeenCalledTimes(1);
@@ -302,7 +311,10 @@ describe('CompliancePlanningPageComponent', () => {
     click('#compliancePlanningAssign-2');
     expect(text('#compliancePlanningGroups-2')).toContain('Medarbejdergrupper med adgang til ejendommen');
     expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningGroups-2 button'))
-      .map((b: any) => b.textContent.trim().replace(/\s+/g, ' '))).toEqual(['check Staldfolk (1)', 'group Malkere (2)']);
+      .map((b: any) => labelOf(b))).toEqual(['Staldfolk (1)', 'Malkere (2)']);
+    // The icon marks the assigned group: check on it, group on the others.
+    expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningGroups-2 button mat-icon'))
+      .map((i: any) => i.textContent.trim())).toEqual(['check', 'group']);
 
     click('#compliancePlanningGroup-2-9');
     expect(service.applyAction).toHaveBeenCalledTimes(1);

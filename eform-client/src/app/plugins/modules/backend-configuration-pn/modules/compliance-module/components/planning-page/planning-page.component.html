@@ -121,7 +121,7 @@
           <div class="d-flex flex-wrap align-items-center gap-4">
             @if (row.workerTagId > 0 && row.workerTagName) {
               <span class="badge tag-blue planning-task-chip" [id]="'compliancePlanningAssigned-' + row.linkId">
-                <mat-icon aria-hidden="true">group</mat-icon>{{ row.workerTagName }}
+                <mat-icon aria-hidden="true">group</mat-icon><span class="planning-task-chip-name">{{ row.workerTagName }}</span>
               </span>
             }
             @if (canAddOwnPoints(row)) {

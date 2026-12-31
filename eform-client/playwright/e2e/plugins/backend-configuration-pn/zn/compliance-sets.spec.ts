@@ -571,8 +571,8 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await captureState(page, '06-planning');
 
     // "Start opgave": the card keeps the group and the date the setup gave it and starts straight, with no dialog.
-    await expect(page.locator(`#compliancePlanningAssigned-${control.linkId}`)).toHaveText(new RegExp(`${escapeRegExp(group1)}$`),
-      { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#compliancePlanningAssigned-${control.linkId}`).locator('.planning-task-chip-name'),
+      'the group name without the chip icon').toHaveText(group1, { timeout: UI_TIMEOUT });
     await expect(page.locator(`#compliancePlanningStartDate-${control.linkId}`)).toHaveValue(today(), { timeout: UI_TIMEOUT });
     await expect(page.locator(`#compliancePlanningStart-${control.linkId}`)).toBeEnabled({ timeout: UI_TIMEOUT });
     await captureState(page, '07-start-card');

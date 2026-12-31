@@ -97,9 +97,13 @@ describe('CompliancePlanningSetupsPageComponent', () => {
 
   const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
   const text = (selector: string) => q(selector)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+  const labelOf = (el: Element): string => {
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll('mat-icon').forEach(icon => icon.remove());
+    return copy.textContent!.trim().replace(/\s+/g, ' ');
+  };
   const cells = (rolloutId: number) => Array.from(
-    q<HTMLTableRowElement>(`tr[data-rollout-id="${rolloutId}"]`)!.querySelectorAll('td')).slice(0, 6)
-    .map(td => td.textContent!.trim().replace(/\s+/g, ' '));
+    q<HTMLTableRowElement>(`tr[data-rollout-id="${rolloutId}"]`)!.querySelectorAll('td')).slice(0, 6).map(labelOf);
 
   function click(selector: string): void {
     q<HTMLButtonElement>(selector)!.click();
@@ -129,10 +133,18 @@ describe('CompliancePlanningSetupsPageComponent', () => {
       expect(q('tr[data-rollout-id="1"] .planning-setup-lock')).not.toBeNull();
       expect(q('tr[data-rollout-id="2"] .planning-setup-lock')).toBeNull();
       // The Kører cell (index 4) is checked chip by chip below.
-      const without = (cs: string[]) => cs.filter((_, i) => i !== 4);
-      expect(without(cells(1))).toEqual(['Miljøtilsynlock', '1', '1', 'checkAlle', SAVED_TEXT]);
-      expect(without(cells(2))).toEqual(['Vandrunde Kørt 3 gange', '2', '6 + 2 egne punkter', '5 af 6', SAVED_TEXT]);
-      expect(without(cells(3))).toEqual(['Ikke kørt Ikke kørt endnu', '0', '0', '0 af 0', SAVED_TEXT]);
+      // The name cell holds the name and a block line under it: each is checked on its own element.
+      const without = (cs: string[]) => cs.filter((_, i) => i !== 0 && i !== 4);
+      const part = (id: number, selector: string) => text(`tr[data-rollout-id="${id}"] ${selector}`);
+      expect(part(1, '.planning-setup-name')).toBe('Miljøtilsyn');
+      expect(part(2, '.planning-setup-name')).toBe('Vandrunde');
+      expect(part(2, '.planning-setup-run-count')).toBe('Kørt 3 gange');
+      expect(part(3, '.planning-setup-name')).toBe('Ikke kørt');
+      expect(part(3, '.planning-setup-not-run')).toBe('Ikke kørt endnu');
+      expect(q('tr[data-rollout-id="1"] .planning-setup-planned mat-icon')!.textContent!.trim()).toBe('check');
+      expect(without(cells(1))).toEqual(['1', '1', 'Alle', SAVED_TEXT]);
+      expect(without(cells(2))).toEqual(['2', '6 + 2 egne punkter', '5 af 6', SAVED_TEXT]);
+      expect(without(cells(3))).toEqual(['0', '0', '0 af 0', SAVED_TEXT]);
       const chip = (id: number, state: string) =>
         q(`tr[data-rollout-id="${id}"] .planning-setup-running [data-state="${state}"]`);
       // Compact: the running count alone, no "kører" text; "0" and no badge when nothing runs.
