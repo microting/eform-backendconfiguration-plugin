@@ -53,7 +53,6 @@ import {
   expectRefusedByRouter,
   expectTimeLeftBefore,
   hasPath,
-  isPlanningOf,
   nextUtcMidnight,
   openCalendarOn,
   openEditorWithDraft,
@@ -650,14 +649,9 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
       .toHaveValue(stablePlace, { timeout: UI_TIMEOUT });
     await captureState(page, '08-places');
 
-    // Back on "Planlægning" (P3: from the property card, through Back; the page wrote the property to its address
-    // first): the page opens on it and reads its controls.
-    const back = waitForApiResponse(page, `GET compliance-module/planning for ${property1.name} after "Områder"`,
-      r => isPlanningOf(r, p1), API_TIMEOUT);
-    ignoreUnhandledRejections(back);
-    await page.goBack({ timeout: API_TIMEOUT });
-    await expect(page.locator('#compliancePlanningTitle')).toHaveText('Egenkontrol', { timeout: UI_TIMEOUT });
-    await okBody(await back, 'the controls after "Områder"');
+    // Back on "Planlægning": the places editor is a page of its own now, so the property page is opened again by its
+    // address (the browser's Back would land on the blank page the helper left through).
+    await openPlanning(page, p1, property1.name);
 
     // "+ Egne punkter (0)" makes the control's own-points template and opens it in the template editor.
     const button = page.locator(`#complianceOwnPoints-${control.linkId}`);
