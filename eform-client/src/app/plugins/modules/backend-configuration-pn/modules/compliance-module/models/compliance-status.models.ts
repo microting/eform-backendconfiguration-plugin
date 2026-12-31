@@ -136,3 +136,8 @@ export function toneBadge(percent: number | null | undefined): string {
 
 /** Where "Åbn i Adhoc" goes; the Adhoc page opens the task given as ?task=<id>. */
 export const ADHOC_TASKS_URL = '/plugins/backend-configuration-pn/adhoc-tasks';
+
+/** A percentage as shown ("97 %"), or a dash while nothing has fallen due. */
+export function percentText(percent: number | null | undefined): string {
+  return percent == null ? '–' : `${percent} %`;
+}

@@ -1,0 +1,19 @@
+<div class="field">
+  <label for="complianceStatusPeriod">{{ 'Compliance module: Period' | translate }}</label>
+  <select id="complianceStatusPeriod" [ngModel]="preset" (ngModelChange)="presetChange.emit($event)">
+    <option value="ytd">{{ 'Compliance module: Year to date' | translate }}</option>
+    <option value="thisYear">{{ 'Compliance module: Calendar year {{year}}' | translate: {year: year} }}</option>
+    <option value="lastYear">{{ 'Compliance module: Calendar year {{year}}' | translate: {year: year - 1} }}</option>
+    <option value="custom">{{ 'Compliance module: Custom period' | translate }}</option>
+  </select>
+</div>
+@if (preset === 'custom') {
+  <div class="field">
+    <label for="complianceStatusFrom">{{ 'Compliance module: From' | translate }}</label>
+    <input type="date" id="complianceStatusFrom" [ngModel]="from" (ngModelChange)="dateChange.emit({field: 'from', value: $event})">
+  </div>
+  <div class="field">
+    <label for="complianceStatusTo">{{ 'Compliance module: To' | translate }}</label>
+    <input type="date" id="complianceStatusTo" [ngModel]="to" (ngModelChange)="dateChange.emit({field: 'to', value: $event})">
+  </div>
+}

@@ -57,10 +57,7 @@ describe('ComplianceStatusSetTreeComponent', () => {
     translate.setTranslation('da', da);
     translate.use('da');
     fixture = TestBed.createComponent(ComplianceStatusSetTreeComponent);
-    const {properties, ...row} = structuredClone(SET);
-    fixture.componentRef.setInput('row', row);
-    fixture.componentRef.setInput('tree', {...row, properties});
-    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('tree', structuredClone(SET));
     detectChanges(fixture);
   });
 
@@ -99,19 +96,52 @@ describe('ComplianceStatusSetTreeComponent', () => {
       expect(missing.querySelector('.progress')).toBeNull();
     });
 
-  it('renders the set row and opens the tree from it', () => {
-    const toggled: number[] = [];
-    fixture.componentInstance.toggle.subscribe(() => toggled.push(1));
+  it('in list mode renders only the set row, and drills in from the name and the chevron', () => {
+    const {properties, ...row} = structuredClone(SET);
+    fixture.componentRef.setInput('tree', null);
+    fixture.componentRef.setInput('row', row);
+    detectChanges(fixture);
+
+    const selected: number[] = [];
+    fixture.componentInstance.choose.subscribe(() => selected.push(1));
     const setRow = fixture.nativeElement.querySelector('tr[data-set-id="1"]');
     expect(setRow.getAttribute('data-level')).toBe('set');
     expect(setRow.getAttribute('data-tone')).toBe('warning');
-    expect(fixture.nativeElement.querySelector('#complianceStatusToggle-1').getAttribute('aria-expanded')).toBe('true');
-    fixture.nativeElement.querySelector('#complianceStatusToggle-1').click();
-    expect(toggled).toEqual([1]);
-
-    fixture.componentRef.setInput('open', false);
-    detectChanges(fixture);
     expect(rows()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('#complianceStatusToggle-1').getAttribute('aria-expanded')).toBeNull();
+    // Each target emits once: the buttons' clicks bubble to the row, which alone emits.
+    fixture.nativeElement.querySelector('#complianceStatusToggle-1').click();
+    fixture.nativeElement.querySelector('#complianceStatusDrill-1').click();
+    expect(selected).toEqual([1, 1]);
+    // A click anywhere on the row drills in.
+    setRow.querySelector('td:nth-child(4)').click();
+    expect(selected).toEqual([1, 1, 1]);
+  });
+
+  it('shows "Ikke kørt endnu" only on a set row with properties and no control point', () => {
+    const {properties, ...row} = structuredClone(SET);
+    fixture.componentRef.setInput('tree', null);
+    fixture.componentRef.setInput('row', {...row, propertyCount: 2});
+    detectChanges(fixture);
+    expect(clean(fixture.nativeElement.querySelector('tr[data-set-id="1"] .status-not-run'))).toBe('Ikke kørt endnu');
+
+    fixture.componentRef.setInput('row', {...row, propertyCount: 2, numbers: {...row.numbers, controlPoints: 5}});
+    detectChanges(fixture);
+    expect(fixture.nativeElement.querySelector('.status-not-run')).toBeNull();
+
+    fixture.componentRef.setInput('row', {...row, propertyCount: 0});
+    detectChanges(fixture);
+    expect(fixture.nativeElement.querySelector('.status-not-run')).toBeNull();
+  });
+
+  it('"Fold alle sammen" folds every property, "Fold alle ud" opens them all again', () => {
+    fixture.componentInstance.collapseAll();
+    detectChanges(fixture);
+    expect(rows().map(first)).toEqual(['Ejendom A · CHR 12345']);
+
+    fixture.componentInstance.expandAll();
+    detectChanges(fixture);
+    expect(rows().length).toBe(10);
   });
 
   it('collapses a property and a group, and opens the rounds from a control\'s Udført', () => {

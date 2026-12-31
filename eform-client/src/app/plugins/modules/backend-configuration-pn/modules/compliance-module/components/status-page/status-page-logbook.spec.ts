@@ -54,7 +54,7 @@ describe('ComplianceStatusPageComponent with logbooks', () => {
     expect(q('#complianceStatusTable > tbody#complianceLogbookStatus[app-compliance-logbook-status-panel]'))
       .not.toBeNull();
     const component = fixture.componentInstance;
-    expect(getLogbooks).toHaveBeenCalledWith(component.from, component.to);
+    expect(getLogbooks).toHaveBeenCalledWith(component.period.from, component.period.to);
     expect(q('#complianceLogbookStatusToggle-7')!.textContent!.trim()).toBe('Skadedyr');
   });
 });
