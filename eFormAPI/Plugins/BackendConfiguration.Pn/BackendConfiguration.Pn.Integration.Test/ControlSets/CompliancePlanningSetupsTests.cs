@@ -102,10 +102,13 @@ public class CompliancePlanningSetupsTests : ComplianceRolloutRerunTestBase
             Assert.That(setup.IsMiljoetilsyn, Is.False);
             Assert.That(setup.ControlRemoved, Is.False);
             Assert.That(setup.Properties.Select(x => x.PropertyName), Is.EqualTo(new[] { "Liste A", "Liste B" }));
-            Assert.That(setup.TaskCount, Is.EqualTo(2), "the control's tasks, not one per property");
+            Assert.That(setup.TaskCount, Is.EqualTo(4), "the live controls the setup made: two tasks on two properties");
+            Assert.That(setup.Properties.Select(x => (x.TaskCount, x.NotStartedCount, x.RunningCount, x.PausedCount)),
+                Is.EqualTo(new[] { (2, 1, 1, 0), (2, 2, 0, 0) }));
             Assert.That(setup.OwnPointsCount, Is.Zero);
             Assert.That((setup.RunningCount, setup.PausedCount, setup.NotStartedCount), Is.EqualTo((1, 0, 3)));
-            Assert.That(setup.PlannedCount, Is.EqualTo(1), "only the not started control with a group");
+            Assert.That(setup.PlannedCount, Is.EqualTo(2),
+                "the controls with a start date and a group in any state: the running one and the not started one on the first property");
             Assert.That(setup.RunCount, Is.EqualTo(1));
             Assert.That(setup.SavedAt, Is.GreaterThan(DateTime.UtcNow.AddHours(-1)));
         });

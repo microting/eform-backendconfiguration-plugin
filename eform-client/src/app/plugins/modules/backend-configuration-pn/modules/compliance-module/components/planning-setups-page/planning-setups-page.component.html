@@ -7,10 +7,6 @@
     <h1 appCompliancePageTitle icon="verified">
       <span id="compliancePlanningTitle">{{ 'Compliance module: Egenkontrol' | translate }}</span>
     </h1>
-    <button type="button" class="btn-primary ml-auto" id="compliancePlanningStartPlannedBtn"
-            [disabled]="!selected.size || busy" (click)="startPlanned()">
-      {{ 'Compliance setups: Start planned' | translate }}
-    </button>
   </div>
   <app-compliance-module-tabs active="planning"></app-compliance-module-tabs>
   <p class="compliance-lead" id="compliancePlanningLead" [innerHTML]="'Compliance module: Planning lead' | translate"></p>
@@ -26,14 +22,6 @@
     }
   </div>
 }
-@if (failures.length) {
-  <div class="alert alert--error mb-3" role="alert" id="compliancePlanningSetupsFailures">
-    @for (failure of failures; track $index) {
-      <div>{{ failure }}</div>
-    }
-  </div>
-}
-
 @if (deleting) {
   <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alertdialog"
        id="compliancePlanningSetupDeleteConfirm">
@@ -62,30 +50,21 @@
   </div>
 } @else if (setups.length) {
   <div class="table-scroll">
-    <table class="table" id="compliancePlanningSetupsTable">
+    <table class="table planning-setups-table" id="compliancePlanningSetupsTable">
       <thead>
         <tr>
-          <th class="select-cell">
-            <input type="checkbox" id="compliancePlanningSetupsSelectAll" [checked]="allSelected"
-                   [attr.aria-label]="'Compliance setups: Select all' | translate" (change)="toggleAll()">
-          </th>
-          <th>{{ 'Compliance setups: Setup' | translate }}</th>
+          <th>{{ 'Compliance setups: Name' | translate }}</th>
           <th>{{ 'Compliance setups: Properties' | translate }}</th>
           <th>{{ 'Compliance setups: Tasks' | translate }}</th>
-          <th>{{ 'Compliance setups: Status' | translate }}</th>
-          <th>{{ 'Compliance setups: Last saved' | translate }}</th>
+          <th>{{ 'Compliance setups: Planned' | translate }}</th>
+          <th>{{ 'Compliance setups: Running' | translate }}</th>
+          <th>{{ 'Compliance setups: Saved' | translate }}</th>
           <th class="actions-cell" [attr.aria-label]="'Actions' | translate"></th>
         </tr>
       </thead>
       <tbody>
         @for (setup of setups; track setup.rolloutId) {
-          <tr [attr.data-rollout-id]="setup.rolloutId">
-            <td class="select-cell">
-              <input type="checkbox" [id]="'compliancePlanningSetupSelect-' + setup.rolloutId"
-                     [checked]="selected.has(setup.rolloutId)"
-                     [attr.aria-label]="'Compliance setups: Select {{name}}' | translate: {name: setup.name}"
-                     (change)="toggle(setup)">
-            </td>
+          <tr class="planning-setup-row" [attr.data-rollout-id]="setup.rolloutId" (click)="toggleOpen(setup)">
             <td>
               <span class="d-flex align-items-center gap-4">
                 <b class="planning-setup-name">{{ setup.name }}</b>
@@ -96,21 +75,31 @@
               @if (setup.controlRemoved) {
                 <div class="helper-text planning-setup-removed">{{ 'Compliance setups: Control deleted' | translate }}</div>
               }
+              @if (setup.runCount === 0) {
+                <div class="helper-text planning-setup-not-run">{{ 'Compliance setups: Not run yet' | translate }}</div>
+              } @else if (setup.runCount > 1) {
+                <div class="helper-text planning-setup-run-count">{{ 'Compliance setups: Run {{n}} times' | translate: {n: setup.runCount} }}</div>
+              }
             </td>
             <td class="planning-setup-properties">{{ setup.properties.length }}</td>
             <td class="planning-setup-tasks">
               {{ setup.taskCount }}
-              <span class="helper-text">{{ 'Compliance setups: + {{n}} own points' | translate: {n: setup.ownPointsCount} }}</span>
+              @if (setup.ownPointsCount) {
+                <span class="helper-text">{{ 'Compliance setups: + {{n}} own points' | translate: {n: setup.ownPointsCount} }}</span>
+              }
             </td>
-            <td class="planning-setup-status">
-              <span class="d-flex flex-wrap gap-4">
-                @for (chip of statusChips(setup); track chip.key) {
-                  <span [class]="'badge ' + chip.badge">{{ chip.key | translate: {n: chip.n} }}</span>
-                }
-              </span>
+            <td class="planning-setup-planned">
+              @if (allPlanned(setup)) {
+                <span class="badge badge-success"><mat-icon aria-hidden="true">check</mat-icon>{{ 'Compliance setups: All' | translate }}</span>
+              } @else {
+                {{ 'Compliance setups: {{done}} of {{n}}' | translate: {done: setup.plannedCount, n: setup.taskCount} }}
+              }
+            </td>
+            <td class="planning-setup-running">
+              <app-compliance-state-chips [running]="setup.runningCount" [paused]="setup.pausedCount" [compact]="true"></app-compliance-state-chips>
             </td>
             <td class="planning-setup-saved">{{ danishDateTime(setup.savedAt) }}</td>
-            <td class="actions-cell">
+            <td class="actions-cell" (click)="$event.stopPropagation()">
               <span class="d-flex align-items-center gap-4 justify-content-end">
                 <button type="button" mat-icon-button [id]="'compliancePlanningSetupDelete-' + setup.rolloutId"
                         [attr.aria-label]="'Compliance setups: Delete {{name}}' | translate: {name: setup.name}"
@@ -118,13 +107,34 @@
                   <mat-icon>delete</mat-icon>
                 </button>
                 <button type="button" mat-icon-button [id]="'compliancePlanningSetupOpen-' + setup.rolloutId"
-                        [attr.aria-label]="'Compliance setups: Open {{name}}' | translate: {name: setup.name}"
-                        [disabled]="!setup.properties.length" (click)="open(setup)">
-                  <mat-icon>chevron_right</mat-icon>
+                        [attr.aria-label]="'Compliance setups: Show the properties of {{name}}' | translate: {name: setup.name}"
+                        [attr.aria-expanded]="openId === setup.rolloutId" (click)="toggleOpen(setup)">
+                  <mat-icon>{{ openId === setup.rolloutId ? 'expand_less' : 'expand_more' }}</mat-icon>
                 </button>
               </span>
             </td>
           </tr>
+          @if (openId === setup.rolloutId) {
+            <tr class="planning-setup-detail" [attr.data-detail-for]="setup.rolloutId">
+              <td colspan="7">
+                <div class="helper-text planning-setup-pick">{{ 'Compliance setups: Pick a property' | translate }}</div>
+                <div class="planning-property-cards">
+                  @for (property of setup.properties; track property.propertyId) {
+                    <button type="button" class="compliance-card planning-property-card"
+                            [id]="'compliancePlanningSetupProperty-' + setup.rolloutId + '-' + property.propertyId"
+                            (click)="openProperty(setup, property.propertyId)">
+                      <b>{{ property.propertyName }}<mat-icon aria-hidden="true">chevron_right</mat-icon></b>
+                      <span class="helper-text">{{ (property.taskCount === 1 ? 'Compliance setups: 1 task' : 'Compliance setups: {{n}} tasks') | translate: {n: property.taskCount} }}</span>
+                      <span class="d-flex flex-wrap gap-4">
+                        <app-compliance-state-chips [running]="property.runningCount" [paused]="property.pausedCount"
+                                                    [notStarted]="property.notStartedCount"></app-compliance-state-chips>
+                      </span>
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
         }
       </tbody>
     </table>

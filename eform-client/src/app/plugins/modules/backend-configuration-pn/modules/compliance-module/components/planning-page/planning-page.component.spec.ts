@@ -7,7 +7,7 @@ import {parseJSON} from 'date-fns';
 import {of} from 'rxjs';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
-import {BackendConfigurationPnPropertiesService} from '../../../../services';
+import {BackendConfigurationPnPropertiesService, BackendConfigurationPnWorkerTagsService} from '../../../../services';
 import {
   CompliancePlanningModel,
   ControlChange,
@@ -52,12 +52,21 @@ describe('CompliancePlanningPageComponent', () => {
   let queryParams: Record<string, string>;
   let dialogResult: unknown;
   let planning: CompliancePlanningModel;
+  let workerTags: {getWorkerTags: ReturnType<typeof vi.fn>};
 
   beforeEach(() => {
     planning = structuredClone(PLANNING);
     dialogResult = undefined;
+    workerTags = {getWorkerTags: vi.fn(() => of({success: true, message: '', model: [
+      {id: 7, name: 'Staldfolk', memberSiteIds: [101]},
+      {id: 9, name: 'Malkere', memberSiteIds: [102, 103]},
+      {id: 12, name: 'Tom gruppe', memberSiteIds: []},
+    ]}))};
     service = {
       getPlanning: vi.fn(() => of({success: true, message: '', model: structuredClone(planning)})),
+      getSetups: vi.fn(() => of({success: true, message: '', model: [{
+        rolloutId: 5, name: 'Vandrunde', properties: [{propertyId: 11, propertyName: 'Ejendom A'}],
+      }]})),
       applyAction: vi.fn((model: {linkIds: number[]}) => of({
         success: true, message: '', model: model.linkIds.map(linkId => ({linkId, success: true, message: ''})),
       })),
@@ -75,6 +84,7 @@ describe('CompliancePlanningPageComponent', () => {
             {id: 11, name: 'Ejendom A'}, {id: 12, name: 'Ejendom B'},
           ]})),
         }},
+        {provide: BackendConfigurationPnWorkerTagsService, useValue: workerTags},
         {provide: MatDialog, useValue: dialog},
         {provide: Router, useValue: router},
         {provide: ActivatedRoute, useValue: {get snapshot() {
@@ -90,6 +100,7 @@ describe('CompliancePlanningPageComponent', () => {
   afterEach(() => {
     fixture?.destroy();
     vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
   });
 
   async function render(): Promise<void> {
@@ -101,40 +112,64 @@ describe('CompliancePlanningPageComponent', () => {
 
   const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
   const text = (selector: string) => q(selector)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
-  const rowEl = (linkId: number) => q<HTMLTableRowElement>(`tr[data-link-id="${linkId}"]`)!;
-  const cells = (linkId: number) => Array.from(rowEl(linkId).querySelectorAll('td')).slice(1, 8)
-    .map(td => td.textContent!.trim().replace(/\s+/g, ' '));
+  /** The visible label: the element's text without its <mat-icon> ligature names. */
+  const labelOf = (el: Element | null): string | null => {
+    if (!el) {
+      return null;
+    }
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll('mat-icon').forEach(icon => icon.remove());
+    return copy.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+  };
+  const label = (selector: string) => labelOf(q(selector));
+  const card = (linkId: number) => q<HTMLElement>(`#compliancePlanningCard-${linkId}`)!;
+  const overlay = (): HTMLElement => document.querySelector('.cdk-overlay-container') as HTMLElement;
+  const cardText = (linkId: number, selector: string) =>
+    card(linkId).querySelector(selector)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
 
   function click(selector: string): void {
     q<HTMLButtonElement>(selector)!.click();
     detectChanges(fixture);
   }
 
-  function select(...linkIds: number[]): void {
-    for (const id of linkIds) {
-      q<HTMLInputElement>(`#compliancePlanningSelect-${id}`)!.click();
-    }
+  /** Opens a card's menu and clicks one of its items (they live in the overlay). */
+  function menu(linkId: number, item: 'Close' | 'Recreate'): void {
+    click(`#compliancePlanningMenu-${linkId}`);
+    (overlay().querySelector(`#compliancePlanning${item}-${linkId}`) as HTMLElement).click();
     detectChanges(fixture);
   }
 
-  it('shows each control with place, rhythm, start, group, effective state and change, and the Udeladt list with Luk',
+  function menuItems(linkId: number): string[] {
+    click(`#compliancePlanningMenu-${linkId}`);
+    return Array.from(overlay().querySelectorAll('button[mat-menu-item]')).map(b => b.id);
+  }
+
+  it('shows one card per control with name, place, rhythm, group, start date and state, and the Udeladt list with Luk',
     async () => {
       await render();
 
       expect(service.getPlanning).toHaveBeenCalledWith(11);
       expect(text('#compliancePlanningTitle')).toBe('Egenkontrol');
-      expect(text('label[for="compliancePlanningProperty"]')).toBe('Ejendom');
-      expect(text('#compliancePlanningLocationsBtn')).toBe('Områder');
-      expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningTable thead th'))
-        .slice(1, 8).map((th: any) => th.textContent.trim()))
-        .toEqual(['Kontrol', 'Sted', 'Rytme', 'Start', 'Gruppe', 'Status', 'Ændring']);
-      expect(cells(1)).toEqual(['Vandsystem', '–', 'Hver måned', '06-01-2027', 'Staldfolk', 'Kører', '–']);
-      expect(cells(2)).toEqual(['Gyllebeholder', 'Tank 2', 'Hver 3. md.', '06-01-2027', 'Staldfolk', 'Ikke startet',
-        'Ny']);
-      expect(cells(3).slice(0, 6)).toEqual(['Fodersystem', 'Stald 1', 'Hver uge', '—', 'Staldfolk', 'Ikke startet']);
-      expect(text(`tr[data-link-id="4"] .planning-state`)).toBe('Lukket');
-      expect(text(`tr[data-link-id="8"] .planning-state`)).toBe('Sat på pause');
-      expect(text(`tr[data-link-id="6"] .planning-state`)).toBe('Ikke oprettet endnu');
+      // The Skallen property page has no STED column, no table and no "Områder".
+      expect(q('#compliancePlanningTable')).toBeNull();
+      expect(q('#compliancePlanningLocationsBtn')).toBeNull();
+      expect(q('#compliancePlanningSelectAll')).toBeNull();
+      expect(cardText(1, '.planning-task-title')).toBe('Vandsystem');
+      expect(cardText(1, '.planning-task-rhythm')).toBe('Hver måned');
+      expect(cardText(2, '.planning-task-place')).toBe('Tank 2');
+      expect(cardText(2, '.planning-task-rhythm')).toBe('Hver 3. md.');
+      expect(cardText(2, '.planning-task-change')).toBe('Ny');
+      expect(label('#compliancePlanningAssigned-1')).toBe('Staldfolk');
+      expect(q<HTMLInputElement>('#compliancePlanningStartDate-1')!.value).toBe('2027-01-06');
+      expect(q<HTMLInputElement>('#compliancePlanningStartDate-3')!.value).toBe('');
+      expect(text('#compliancePlanningCard-1 .planning-state')).toBe('Kører');
+      expect(text('#compliancePlanningCard-2 .planning-state')).toBe('Ikke startet');
+      expect(text('#compliancePlanningCard-4 .planning-state')).toBe('Lukket');
+      expect(text('#compliancePlanningCard-8 .planning-state')).toBe('Sat på pause');
+      expect(text('#compliancePlanningCard-6 .planning-state')).toBe('Ikke oprettet endnu');
+      // A closed control cannot be re-dated or re-assigned.
+      expect(q('#compliancePlanningAssign-4')).toBeNull();
+      expect(text('#compliancePlanningStartDate-4')).toBe('—');
 
       expect(text('#compliancePlanningLeftOut')).toContain('Udeladt');
       expect(text('#compliancePlanningLeftOut-9')).toContain('Ventilation (Kører)');
@@ -144,107 +179,104 @@ describe('CompliancePlanningPageComponent', () => {
       expect(service.getPlanning).toHaveBeenCalledTimes(2);
     });
 
-  it('offers Start valgte, Sæt på pause and Luk for the selection, and Opret igen only for closed or deleted controls',
-    async () => {
-      await render();
-      expect(text('#compliancePlanningStartBtn')).toBe('Start valgte');
-      expect(text('#compliancePlanningPauseBtn')).toBe('Sæt på pause');
-      expect(text('#compliancePlanningResumeBtn')).toBe('Genoptag');
-      expect(text('#compliancePlanningCloseBtn')).toBe('Luk');
-      for (const id of ['Start', 'Pause', 'Resume', 'Close']) {
-        expect(q<HTMLButtonElement>(`#compliancePlanning${id}Btn`)!.disabled).toBe(true);
-      }
-
-      select(1, 2);
-      expect(q<HTMLButtonElement>('#compliancePlanningStartBtn')!.disabled).toBe(false);
-      expect(q<HTMLButtonElement>('#compliancePlanningPauseBtn')!.disabled).toBe(false);
-      expect(q<HTMLButtonElement>('#compliancePlanningResumeBtn')!.disabled).toBe(true);
-      expect(q<HTMLButtonElement>('#compliancePlanningCloseBtn')!.disabled).toBe(false);
-
-      // Pause acts on the running ones of the selection only.
-      click('#compliancePlanningPauseBtn');
-      expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Pause, linkIds: [1]});
-
-      select(1, 6);
-      click('#compliancePlanningCloseBtn');
-      click('#compliancePlanningCloseConfirmBtn');
-      expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Close, linkIds: [1, 6]});
-
-      // "Opret igen": closed and deleted-outside controls only; never the one whose task is not made yet.
-      expect(q('#compliancePlanningRecreate-4')).not.toBeNull();
-      expect(q('#compliancePlanningRecreate-5')).not.toBeNull();
-      for (const id of [1, 2, 3, 6, 8]) {
-        expect(q(`#compliancePlanningRecreate-${id}`)).toBeNull();
-      }
-      expect(text('#compliancePlanningRecreate-4')).toBe('Opret igen');
-      click('#compliancePlanningRecreate-5');
-      expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Recreate, linkIds: [5]});
-    });
-
-  it('starts the not-started ones of the selection from the start dialog, regrouping only rows in another group',
-    async () => {
-      planning.controls[2].workerTagId = 9;
-      await render();
-      select(1, 2, 3);
-      dialogResult = {startDate: '2027-02-01', workerTagId: 9};
-      click('#compliancePlanningStartBtn');
-
-      expect(dialog.open).toHaveBeenCalledWith(ComplianceStartDialogComponent, expect.objectContaining({
-        data: expect.objectContaining({mode: 'start', propertyId: 11}),
-      }));
-      expect(dialog.open.mock.calls[0][1].data.rows.map((r: ControlPlanningRowModel) => r.linkId)).toEqual([2, 3]);
-      expect(service.applyAction.mock.calls.map(c => c[0])).toEqual([
-        {action: ControlPlanningAction.ChangeGroup, linkIds: [2], workerTagId: 9},
-        {action: ControlPlanningAction.Start, linkIds: [2, 3], startDate: '2027-02-01'},
-      ]);
-    });
-
-  it('starts only the controls whose group change was accepted, and stops on a refused request', async () => {
+  it('the head counts what runs, is paused and is planned, and starts the planned ones', async () => {
     await render();
-    service.applyAction.mockReturnValueOnce(of({success: true, message: '', model: [
-      {linkId: 2, success: false, message: 'Gruppen har ingen medarbejdere på ejendommen'},
-      {linkId: 3, success: true, message: ''},
-    ]}));
-    select(2, 3);
-    dialogResult = {startDate: '2027-02-01', workerTagId: 9};
-    click('#compliancePlanningStartBtn');
-    expect(service.applyAction).toHaveBeenLastCalledWith(
-      {action: ControlPlanningAction.Start, linkIds: [3], startDate: '2027-02-01'});
-    expect(text('#compliancePlanningErrors')).toBe('Gyllebeholder: Gruppen har ingen medarbejdere på ejendommen');
 
-    // A refusal of the whole group change: nothing is started, and the server's reason is shown.
-    service.applyAction.mockClear();
-    service.applyAction.mockReturnValueOnce(of({success: false, message: 'Kontrollen findes ikke'}));
-    select(2, 3);
-    click('#compliancePlanningStartBtn');
+    expect(label('#compliancePlanningBackToSetups')).toBe('Planlægning');
+    expect(text('#compliancePlanningHeadChipRunning')).toBe('1 kører');
+    expect(text('#compliancePlanningHeadChipPaused')).toBe('1 på pause');
+    // Planned = a start date and a group: 1 (running), 2 (not started) and the closed rows without a date do not count.
+    expect(text('#compliancePlanningPlannedChip')).toBe('2 af 7 planlagt');
+    expect(label('#compliancePlanningStartPlannedBtn')).toBe('Start 1 planlagte');
+
+    click('#compliancePlanningStartPlannedBtn');
     expect(service.applyAction).toHaveBeenCalledTimes(1);
-    expect(text('#compliancePlanningError')).toBe('Kontrollen findes ikke');
+    expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Start, linkIds: [2]});
   });
 
-  it('resumes the paused ones after the dialog\'s notice, and nothing when it is cancelled', async () => {
+  it('says "Alle planlagt" and turns "Start planlagte" off when nothing waits to start', async () => {
+    planning.controls = [
+      row(1, 'A', ControlEffectiveState.Running, {startDate: '2027-01-06T00:00:00'}),
+      row(2, 'B', ControlEffectiveState.Paused, {startDate: '2027-01-06T00:00:00'}),
+    ];
     await render();
-    select(8);
+
+    expect(text('#compliancePlanningPlannedChip')).toBe('Alle planlagt');
+    expect(label('#compliancePlanningStartPlannedBtn')).toBe('Start planlagte');
+    expect(q<HTMLButtonElement>('#compliancePlanningStartPlannedBtn')!.disabled).toBe(true);
+  });
+
+  it('"Start opgave" is off until the card has a start date and a group, and starts that card only', async () => {
+    await render();
+
+    expect(label('#compliancePlanningStart-2')).toBe('Start opgave');
+    expect(q<HTMLButtonElement>('#compliancePlanningStart-3')!.disabled).toBe(true);
+    expect(q('#compliancePlanningStart-3')!.getAttribute('title')).toBe('Sæt startdato og tildel en medarbejdergruppe først');
+    expect(q('#compliancePlanningStart-1')).toBeNull();
+
+    click('#compliancePlanningStart-2');
+    expect(service.applyAction).toHaveBeenCalledTimes(1);
+    expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Start, linkIds: [2]});
+  });
+
+  it('a card without a group is not planned, even with a start date', async () => {
+    planning.controls = [row(1, 'A', ControlEffectiveState.NotStarted, {startDate: '2027-01-06T00:00:00', workerTagId: 0, workerTagName: ''})];
+    await render();
+
+    expect(q<HTMLButtonElement>('#compliancePlanningStart-1')!.disabled).toBe(true);
+    expect(q('#compliancePlanningAssigned-1')).toBeNull();
+    expect(text('#compliancePlanningPlannedChip')).toBe('0 af 1 planlagt');
+  });
+
+  it('"Sæt på pause" pauses a running card; "Genoptag" resumes a paused one after the dialog\'s notice', async () => {
+    await render();
+    expect(q('#compliancePlanningPause-2')).toBeNull();
+    expect(q('#compliancePlanningResume-1')).toBeNull();
+
+    click('#compliancePlanningPause-1');
+    expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Pause, linkIds: [1]});
+
     dialogResult = undefined;
-    click('#compliancePlanningResumeBtn');
+    click('#compliancePlanningResume-8');
     expect(dialog.open).toHaveBeenLastCalledWith(ComplianceStartDialogComponent, expect.objectContaining({
-      data: expect.objectContaining({mode: 'resume'}),
+      data: expect.objectContaining({rows: [expect.objectContaining({linkId: 8})]}),
     }));
-    expect(service.applyAction).not.toHaveBeenCalled();
+    expect(service.applyAction).toHaveBeenCalledTimes(1);
 
     dialogResult = true;
-    click('#compliancePlanningResumeBtn');
+    click('#compliancePlanningResume-8');
     expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Resume, linkIds: [8]});
   });
 
-  it('asks "Luk kontrollerne?" before Luk closes the selection: Annuller sends nothing, Luk sends the selected ids',
+  it('the card menu has Luk for open controls and Opret igen for closed or deleted ones only', async () => {
+    await render();
+
+    expect(menuItems(1)).toEqual(['compliancePlanningClose-1']);
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    expect(menuItems(4)).toEqual(['compliancePlanningRecreate-4']);
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    expect(menuItems(5)).toEqual(['compliancePlanningRecreate-5', 'compliancePlanningClose-5']);
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    // The control whose task is not made yet can be closed, never re-created.
+    expect(menuItems(6)).toEqual(['compliancePlanningClose-6']);
+  });
+
+  it('"Opret igen" re-creates a closed control', async () => {
+    await render();
+
+    menu(4, 'Recreate');
+
+    expect(service.applyAction).toHaveBeenLastCalledWith({action: ControlPlanningAction.Recreate, linkIds: [4]});
+  });
+
+  it('asks "Luk kontrollerne?" before Luk in the menu closes the card: Annuller sends nothing, Luk sends the id',
     async () => {
       await render();
-      select(1, 2, 4);
-      click('#compliancePlanningCloseBtn');
+      menu(2, 'Close');
       expect(service.applyAction).not.toHaveBeenCalled();
       expect(text('#compliancePlanningCloseConfirm .confirm-title')).toBe('Luk kontrollerne?');
       expect(text('#compliancePlanningCloseConfirm .confirm-text')).toBe(
-        '2 kontroller lukkes. Medarbejderne får ikke flere runder. Du kan oprette dem igen med Opret igen.');
+        '1 kontrol lukkes. Medarbejderne får ikke flere runder. Du kan oprette den igen med Opret igen.');
       expect(text('#compliancePlanningCloseCancelBtn')).toBe('Annuller');
       expect(text('#compliancePlanningCloseConfirmBtn')).toBe('Luk');
 
@@ -252,48 +284,80 @@ describe('CompliancePlanningPageComponent', () => {
       expect(q('#compliancePlanningCloseConfirm')).toBeNull();
       expect(service.applyAction).not.toHaveBeenCalled();
 
-      click('#compliancePlanningCloseBtn');
+      menu(2, 'Close');
       click('#compliancePlanningCloseConfirmBtn');
-      // Row 4 is already closed, so only the two open ones are sent.
       expect(service.applyAction).toHaveBeenCalledTimes(1);
-      expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Close, linkIds: [1, 2]});
+      expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Close, linkIds: [2]});
       expect(q('#compliancePlanningCloseConfirm')).toBeNull();
     });
 
-  it('asks the same before Luk on an Udeladt row, in the singular for one control', async () => {
+  it('asks the same before Luk on an Udeladt row, and drops a waiting Luk when the list is read again', async () => {
     await render();
     click('#compliancePlanningLeftOutClose-9');
     expect(service.applyAction).not.toHaveBeenCalled();
     expect(text('#compliancePlanningCloseConfirm .confirm-title')).toBe('Luk kontrollerne?');
-    expect(text('#compliancePlanningCloseConfirm .confirm-text')).toBe(
-      '1 kontrol lukkes. Medarbejderne får ikke flere runder. Du kan oprette den igen med Opret igen.');
 
-    click('#compliancePlanningCloseCancelBtn');
-    expect(service.applyAction).not.toHaveBeenCalled();
-
-    click('#compliancePlanningLeftOutClose-9');
-    click('#compliancePlanningCloseConfirmBtn');
-    expect(service.applyAction).toHaveBeenCalledTimes(1);
-    expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Close, linkIds: [9]});
-  });
-
-  it('clears a waiting Luk when another action starts or the list is read again', async () => {
-    await render();
-    select(1);
-    click('#compliancePlanningCloseBtn');
-    expect(q('#compliancePlanningCloseConfirm')).not.toBeNull();
-    // Selection stays: Pause is another action, so the frozen ids are dropped.
-    click('#compliancePlanningPauseBtn');
-    expect(q('#compliancePlanningCloseConfirm')).toBeNull();
-    expect(service.applyAction).toHaveBeenCalledTimes(1);
-    expect(service.applyAction).toHaveBeenCalledWith({action: ControlPlanningAction.Pause, linkIds: [1]});
-
-    click('#compliancePlanningLeftOutClose-9');
-    expect(q('#compliancePlanningCloseConfirm')).not.toBeNull();
     fixture.componentInstance.reload();
     detectChanges(fixture);
     expect(q('#compliancePlanningCloseConfirm')).toBeNull();
+    expect(service.applyAction).not.toHaveBeenCalled();
+  });
+
+  it('"Tildel" lists the property\'s groups with members; picking one changes the card\'s group', async () => {
+    await render();
+    expect(workerTags.getWorkerTags).toHaveBeenCalledWith(11);
+    expect(q('#compliancePlanningGroups-2')).toBeNull();
+
+    click('#compliancePlanningAssign-2');
+    expect(text('#compliancePlanningGroups-2')).toContain('Medarbejdergrupper med adgang til ejendommen');
+    expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningGroups-2 button'))
+      .map((b: any) => labelOf(b))).toEqual(['Staldfolk (1)', 'Malkere (2)']);
+    // The icon marks the assigned group: check on it, group on the others.
+    expect(Array.from(fixture.nativeElement.querySelectorAll('#compliancePlanningGroups-2 button mat-icon'))
+      .map((i: any) => i.textContent.trim())).toEqual(['check', 'group']);
+
+    click('#compliancePlanningGroup-2-9');
     expect(service.applyAction).toHaveBeenCalledTimes(1);
+    expect(service.applyAction).toHaveBeenCalledWith(
+      {action: ControlPlanningAction.ChangeGroup, linkIds: [2], workerTagId: 9});
+    expect(q('#compliancePlanningGroups-2')).toBeNull();
+
+    // The group the card already has sends nothing.
+    click('#compliancePlanningAssign-2');
+    click('#compliancePlanningGroup-2-7');
+    expect(service.applyAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('changing the date of a card sends ChangeStartDate for that card; the same or an empty date sends nothing',
+    async () => {
+      await render();
+      const input = q<HTMLInputElement>('#compliancePlanningStartDate-2')!;
+
+      input.value = '2027-02-01';
+      input.dispatchEvent(new Event('change'));
+      expect(service.applyAction).toHaveBeenCalledTimes(1);
+      expect(service.applyAction).toHaveBeenCalledWith(
+        {action: ControlPlanningAction.ChangeStartDate, linkIds: [2], startDate: '2027-02-01'});
+
+      input.value = '2027-01-06';
+      input.dispatchEvent(new Event('change'));
+      input.value = '';
+      input.dispatchEvent(new Event('change'));
+      expect(service.applyAction).toHaveBeenCalledTimes(1);
+    });
+
+  it('shows the server\'s Danish refusal per card', async () => {
+    await render();
+    service.applyAction.mockReturnValueOnce(of({success: true, message: '', model: [
+      {linkId: 2, success: false, message: 'Startdatoen er passeret'},
+    ]}));
+
+    const input = q<HTMLInputElement>('#compliancePlanningStartDate-2')!;
+    input.value = '2020-01-01';
+    input.dispatchEvent(new Event('change'));
+    detectChanges(fixture);
+
+    expect(text('#compliancePlanningErrors')).toBe('Gyllebeholder: Startdatoen er passeret');
   });
 
   it('shows the three "uden for Compliance" states and the two group warnings', async () => {
@@ -305,23 +369,22 @@ describe('CompliancePlanningPageComponent', () => {
     planning.leftOut = [];
     await render();
 
-    expect(text('tr[data-link-id="1"] .planning-state')).toBe('Sat på pause uden for Compliance');
-    expect(text('tr[data-link-id="2"] .planning-state')).toBe('Kører (startet uden for Compliance)');
-    expect(text('tr[data-link-id="3"] .planning-state')).toBe('Slettet uden for Compliance');
-    expect(text('tr[data-link-id="1"] .planning-warning')).toBe('Gruppen har ingen medarbejdere på ejendommen');
-    expect(text('tr[data-link-id="2"] .planning-warning')).toBe('Gruppen findes ikke længere');
+    expect(text('#compliancePlanningCard-1 .planning-state')).toBe('Sat på pause uden for Compliance');
+    expect(text('#compliancePlanningCard-2 .planning-state')).toBe('Kører (startet uden for Compliance)');
+    expect(text('#compliancePlanningCard-3 .planning-state')).toBe('Slettet uden for Compliance');
+    expect(text('#compliancePlanningCard-1 .planning-warning')).toBe('Gruppen har ingen medarbejdere på ejendommen');
+    expect(text('#compliancePlanningCard-2 .planning-warning')).toBe('Gruppen findes ikke længere');
     expect(q('#compliancePlanningLeftOut')).toBeNull();
 
-    // Outside states map to what the next action does: running outside pauses, paused outside resumes.
-    select(1, 2);
-    expect(q<HTMLButtonElement>('#compliancePlanningPauseBtn')!.disabled).toBe(false);
-    expect(q<HTMLButtonElement>('#compliancePlanningResumeBtn')!.disabled).toBe(false);
+    // Outside states map to what the card offers: running outside pauses, paused outside resumes.
+    expect(q('#compliancePlanningPause-2')).not.toBeNull();
+    expect(q('#compliancePlanningResume-1')).not.toBeNull();
   });
 
   it('shows a pending change with Anvend and its notice', async () => {
     await render();
 
-    expect(text('tr[data-link-id="3"] .planning-pending')).toBe('Ændret i skabelonen: Hver uge → Hver måned');
+    expect(text('#compliancePlanningCard-3 .planning-pending')).toContain('Ændret i skabelonen: Hver uge → Hver måned');
     expect(text('#compliancePlanningApply-3')).toBe('Anvend');
     expect(q('#compliancePlanningApply-1')).toBeNull();
 
@@ -333,40 +396,6 @@ describe('CompliancePlanningPageComponent', () => {
     expect(q('#compliancePlanningApplyConfirm')).toBeNull();
   });
 
-  it('shows the server\'s Danish refusal per control, and "Områder" opens the chosen property\'s card with its places tree (P3)', async () => {
-    await render();
-    service.applyAction.mockReturnValueOnce(of({success: true, message: '', model: [
-      {linkId: 6, success: false, message: 'Kontrollens opgave er ikke oprettet endnu. Brug Kør igen'},
-    ]}));
-    select(6);
-    click('#compliancePlanningCloseBtn');
-    click('#compliancePlanningCloseConfirmBtn');
-    expect(text('#compliancePlanningErrors')).toBe('Alarm: Kontrollens opgave er ikke oprettet endnu. Brug Kør igen');
-
-    const opened = dialog.open.mock.calls.length;
-    click('#compliancePlanningLocationsBtn');
-    await new Promise(resolve => setTimeout(resolve)); // the second navigation waits for the first
-    // The property goes into this page's address first (Back from the card returns to it), then the card opens.
-    expect(router.navigate.mock.calls).toEqual([
-      [[], {queryParams: {propertyId: 11}, replaceUrl: true}],
-      [[COMPLIANCE_MODULE_URL, 'properties', 11], {queryParams: {tab: 'areas', places: 'edit'}}],
-    ]);
-    expect(dialog.open, 'no dialog: the tree lives on the property card').toHaveBeenCalledTimes(opened);
-
-    const propertySelect = q<HTMLSelectElement>('#compliancePlanningProperty')!;
-    propertySelect.value = propertySelect.options[1].value;
-    propertySelect.dispatchEvent(new Event('change'));
-    detectChanges(fixture);
-    expect(service.getPlanning).toHaveBeenLastCalledWith(12);
-    router.navigate.mockClear();
-    click('#compliancePlanningLocationsBtn');
-    await new Promise(resolve => setTimeout(resolve)); // the second navigation waits for the first
-    expect(router.navigate.mock.calls).toEqual([
-      [[], {queryParams: {propertyId: 12}, replaceUrl: true}],
-      [[COMPLIANCE_MODULE_URL, 'properties', 12], {queryParams: {tab: 'areas', places: 'edit'}}],
-    ]);
-  });
-
   it('opens the first property when no propertyId is given, as before', async () => {
     await render();
     expect(service.getPlanning).toHaveBeenCalledTimes(1);
@@ -374,7 +403,7 @@ describe('CompliancePlanningPageComponent', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it('opens the property of ?propertyId= (the way back from "Områder")', async () => {
+  it('opens the property of ?propertyId= (a page opened without a setup keeps its select)', async () => {
     queryParams = {propertyId: '12'};
     await render();
     expect(service.getPlanning).toHaveBeenCalledTimes(1);
@@ -383,6 +412,20 @@ describe('CompliancePlanningPageComponent', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('opened from a setup it reads that setup\'s controls, shows the property and setup names and goes back to the list',
+    async () => {
+      queryParams = {rolloutId: '5', propertyId: '11'};
+      await render();
+
+      expect(service.getPlanning).toHaveBeenCalledWith(11, 5);
+      expect(text('#compliancePlanningPropertyName')).toBe('Ejendom A');
+      expect(text('#compliancePlanningSetupName')).toBe('Vandrunde');
+      expect(q('#compliancePlanningProperty')).toBeNull();
+
+      click('#compliancePlanningBackToSetups');
+      expect(router.navigate).toHaveBeenCalledWith([COMPLIANCE_MODULE_URL + '/planning']);
+    });
+
   it('opens the first property when ?propertyId= names an unknown one', async () => {
     queryParams = {propertyId: '99'};
     await render();
@@ -390,7 +433,7 @@ describe('CompliancePlanningPageComponent', () => {
     expect(service.getPlanning).toHaveBeenCalledWith(11);
   });
 
-  it('leaves the address alone when a property is picked, and the Områder tab carries it', async () => {
+  it('leaves the address alone when a property is picked, and the tab carries it', async () => {
     await render();
     const propertySelect = q<HTMLSelectElement>('#compliancePlanningProperty')!;
     propertySelect.value = propertySelect.options[1].value;
@@ -398,6 +441,7 @@ describe('CompliancePlanningPageComponent', () => {
     detectChanges(fixture);
     await fixture.whenStable();
     expect(service.getPlanning).toHaveBeenLastCalledWith(12);
+    expect(workerTags.getWorkerTags).toHaveBeenLastCalledWith(12);
     expect(router.navigate).not.toHaveBeenCalled();
 
     const planningTab = q<HTMLAnchorElement>('#complianceModuleTab-planning')!;
@@ -444,13 +488,13 @@ describe('CompliancePlanningPageComponent', () => {
     expect(links.map(a => a.classList.contains('mdc-tab--active'))).toEqual([false, true, false, false, false]);
   });
 
-  // The host's DateInterceptor turns "2027-01-06T00:00:00" into a Date (date-fns parseJSON): "Start" still shows it.
+  // The host's DateInterceptor turns "2027-01-06T00:00:00" into a Date (date-fns parseJSON): the card still shows it.
   it('shows a start date that the host\'s DateInterceptor made a Date', async () => {
     expect(formatStartDate(parseJSON('2027-01-06T00:00:00'))).toBe('06-01-2027');
     expect(formatStartDate('2027-01-06T00:00:00')).toBe('06-01-2027');
     expect(formatStartDate(null)).toBe('—');
     planning.controls[0].startDate = parseJSON('2027-01-06T00:00:00');
     await render();
-    expect(rowEl(1).textContent).toContain('06-01-2027');
+    expect(q<HTMLInputElement>('#compliancePlanningStartDate-1')!.value).toBe('2027-01-06');
   });
 });

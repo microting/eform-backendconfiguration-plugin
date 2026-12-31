@@ -11,47 +11,20 @@ import {CompliancePlanningService} from '../../services/compliance-planning.serv
 import {COMPLIANCE_MODULE_URL, ComplianceModuleTabsComponent} from '../module-tabs/module-tabs.component';
 import {CompliancePageTitleComponent} from '../page-title/page-title.component';
 import {CompliancePlanningPageComponent} from '../planning-page/planning-page.component';
-
-/** A status chip of a setup's row: its translation key, count and workspace badge colour. */
-export interface SetupChip {
-  key: string;
-  n: number;
-  badge: string;
-}
+import {ComplianceStateChipsComponent} from '../state-chips/state-chips.component';
 
 /**
- * The chips of the "Status" column: "n kører", "n på pause", and the not started ones ("Ikke startet" when nothing
- * else is going on); "Ingen opgaver" for a setup without live controls.
- */
-export function statusChips(setup: PlanningSetupModel): SetupChip[] {
-  const chips: SetupChip[] = [];
-  if (setup.runningCount) {
-    chips.push({key: 'Compliance setups: {{n}} running', n: setup.runningCount, badge: 'badge-success'});
-  }
-  if (setup.pausedCount) {
-    chips.push({key: 'Compliance setups: {{n}} paused', n: setup.pausedCount, badge: 'badge-warning'});
-  }
-  if (setup.notStartedCount) {
-    chips.push({
-      key: chips.length ? 'Compliance setups: {{n}} not started' : 'Compliance setups: Not started',
-      n: setup.notStartedCount, badge: 'badge-neutral',
-    });
-  }
-  return chips.length ? chips : [{key: 'Compliance setups: No controls', n: 0, badge: 'badge-neutral'}];
-}
-
-/**
- * "Planlægning" (E2, Skallen `kontroller_mine.html`): the saved setups, Miljøtilsyn first, with their properties,
- * tasks, status and when they were last saved. A row opens the setup's controls one property at a time (today's
- * property table, `?rolloutId=`); the ticked setups are started with "Start planlagte"; a setup is deleted (the same
- * action as "Nulstil kørsel") after its question. An address that names a property or a setup (`?propertyId=`,
- * `?rolloutId=`: the way back from "Områder", or the run's "Gem i Planlægning") opens the property table, as before.
+ * "Planlægning" (Skallen `kontroller_mine.html`): the saved setups, Miljøtilsyn first, with Navn | Ejendomme |
+ * Opgaver | Planlagt | Kører | Gemt. A row folds out its property cards ("Vælg din ejendom for at se og planlægge
+ * opgaverne"); a card opens that property's task cards (`?rolloutId=&propertyId=`). A setup is deleted (the same
+ * action as "Nulstil kørsel") after its question. There is no rename: the server has no call for it. An address that
+ * names a property or a setup (`?propertyId=`, `?rolloutId=`: the run's "Gem i Planlægning") opens the property page.
  */
 @Component({
   selector: 'app-compliance-planning-setups-page',
   imports: [
     MatCard, MatIcon, MatIconButton, TranslatePipe, ComplianceModuleTabsComponent, CompliancePageTitleComponent,
-    CompliancePlanningPageComponent,
+    CompliancePlanningPageComponent, ComplianceStateChipsComponent,
   ],
   templateUrl: './planning-setups-page.component.html',
 })
@@ -60,21 +33,20 @@ export class CompliancePlanningSetupsPageComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 
-  readonly statusChips = statusChips;
   readonly danishDateTime = danishDateTime;
 
   /** The property table (an address with a property or a setup) instead of the list. */
   showProperty = false;
   setups: PlanningSetupModel[] = [];
   loaded = false;
-  selected = new Set<number>();
+  /** The setup whose property cards are folded out. */
+  openId: number | null = null;
   /** The setup whose delete waits for its question. */
   deleting: PlanningSetupModel | null = null;
   busy = false;
   error: string | null = null;
-  /** The outcome of the last "Start planlagte" or delete, as translation keys with their values. */
+  /** The outcome of the last delete, as translation keys with their values. */
   notices: {key: string; params?: Record<string, unknown>}[] = [];
-  failures: string[] = [];
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe(params => {
@@ -93,8 +65,9 @@ export class CompliancePlanningSetupsPageComponent implements OnInit {
     this.service.getSetups().pipe(requireSuccess()).subscribe({
       next: result => {
         this.setups = result.model ?? [];
-        const ids = new Set(this.setups.map(s => s.rolloutId));
-        this.selected = new Set([...this.selected].filter(id => ids.has(id)));
+        if (this.openId != null && !this.setups.some(s => s.rolloutId === this.openId)) {
+          this.openId = null;
+        }
         this.loaded = true;
       },
       error: e => {
@@ -104,53 +77,24 @@ export class CompliancePlanningSetupsPageComponent implements OnInit {
     });
   }
 
-  toggle(setup: PlanningSetupModel): void {
-    if (!this.selected.delete(setup.rolloutId)) {
-      this.selected.add(setup.rolloutId);
-    }
+  /** Folds a setup's property cards out, or in again. */
+  toggleOpen(setup: PlanningSetupModel): void {
+    this.openId = this.openId === setup.rolloutId ? null : setup.rolloutId;
   }
 
-  get allSelected(): boolean {
-    return this.setups.length > 0 && this.selected.size === this.setups.length;
-  }
-
-  toggleAll(): void {
-    this.selected = this.allSelected ? new Set() : new Set(this.setups.map(s => s.rolloutId));
-  }
-
-  /** The setup's controls, on its first property. */
-  open(setup: PlanningSetupModel): void {
-    const propertyId = setup.properties[0]?.propertyId ?? null;
+  /** A property's task cards, within the setup. */
+  openProperty(setup: PlanningSetupModel, propertyId: number): void {
     this.router.navigate([`${COMPLIANCE_MODULE_URL}/planning`], {queryParams: {rolloutId: setup.rolloutId, propertyId}})
       .catch(() => false);
   }
 
-  openProgram(): void {
-    this.router.navigate([`${COMPLIANCE_MODULE_URL}/program`]).catch(() => false);
+  /** Every control has a start date and a group. */
+  allPlanned(setup: PlanningSetupModel): boolean {
+    return setup.taskCount > 0 && setup.plannedCount >= setup.taskCount;
   }
 
-  startPlanned(): void {
-    const rolloutIds = this.setups.filter(s => this.selected.has(s.rolloutId)).map(s => s.rolloutId);
-    if (!rolloutIds.length || this.busy) {
-      return;
-    }
-    this.begin();
-    this.service.startPlanned(rolloutIds).pipe(requireSuccess()).subscribe({
-      next: result => {
-        const model = result.model ?? {started: 0, notPlanned: 0, failures: []};
-        this.notices.push({
-          key: model.started === 1 ? 'Compliance setups: 1 task started' : 'Compliance setups: {{n}} tasks started',
-          params: {n: model.started},
-        });
-        if (model.notPlanned) {
-          this.notices.push({key: 'Compliance setups: {{n}} without a group not started', params: {n: model.notPlanned}});
-        }
-        this.failures = model.failures ?? [];
-        this.selected.clear();
-        this.end();
-      },
-      error: e => this.fail(e),
-    });
+  openProgram(): void {
+    this.router.navigate([`${COMPLIANCE_MODULE_URL}/program`]).catch(() => false);
   }
 
   askDelete(setup: PlanningSetupModel): void {
@@ -177,7 +121,6 @@ export class CompliancePlanningSetupsPageComponent implements OnInit {
     this.busy = true;
     this.error = null;
     this.notices = [];
-    this.failures = [];
   }
 
   private end(): void {

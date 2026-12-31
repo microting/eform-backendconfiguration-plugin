@@ -9,7 +9,7 @@ import { customerDatabase, runMariadbSql } from '../db-helpers';
 import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
 import { TailBitePage } from '../za/tail-bite.page';
 import { MODULE_API, isApi, okBody, setComplianceModule, waitForSidebar } from './compliance-module.helpers';
-import { openPlanning, propertyIdByName, propertyLocationsApi } from './compliance-control-sets.helpers';
+import { openPropertyPlaces, propertyIdByName, propertyLocationsApi } from './compliance-control-sets.helpers';
 
 /**
  * Shared areas ("Områder" with "Bruges i") of part 6a, switched ON (shard zn): a Halebid stable made on the Halebid
@@ -115,17 +115,16 @@ async function addHalebidArea(page: Page, tailBite: TailBitePage, parent: string
 }
 
 /**
- * Opens "Planlægning" on the property and clicks "Områder", which opens the property card on "Stalde og områder" (P3);
+ * Opens the property card on "Stalde og områder" by its address (Planlægning has no "Områder" button);
  * returns its table (EM-4) once the areas are read.
  */
 async function openAreasPage(page: Page) {
-  await openPlanning(page, propertyId, property.name);
   const tree = waitForApiResponse(page, `GET the places of ${property.name}`,
     r => isApi(r, 'GET', propertyLocationsApi(propertyId)), API_TIMEOUT);
   ignoreUnhandledRejections(tree);
-  await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
+  await openPropertyPlaces(page, propertyId);
   await expect(page.locator('#compliancePropertyCardName')).toHaveText(property.name, { timeout: UI_TIMEOUT });
-  // P3: "Områder" opens the property card on "Stalde og områder" (Skallen's table since EM-4).
+  // The property card opens on "Stalde og områder" (Skallen's table since EM-4).
   await okBody(await tree, 'the places');
   const areas = page.locator('app-compliance-property-areas-tab');
   await expect(areas.locator('#compliancePropertyCardAreasTable')).toBeVisible({ timeout: UI_TIMEOUT });
