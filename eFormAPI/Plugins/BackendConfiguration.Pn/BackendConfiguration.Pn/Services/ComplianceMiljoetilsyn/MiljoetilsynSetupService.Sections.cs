@@ -27,6 +27,7 @@ namespace BackendConfiguration.Pn.Services.ComplianceMiljoetilsyn;
 public sealed partial class MiljoetilsynSetupService
 {
     private const int MaxSectionsAtOnce = 50;
+    private const int MaxNamedSectionsAtOnce = 100;
 
     public async Task<OperationDataResult<MiljoetilsynSectionsModel>> GetSectionsAsync(
         IReadOnlyCollection<int> propertyIds, CancellationToken ct = default)
@@ -97,17 +98,6 @@ public sealed partial class MiljoetilsynSetupService
     {
         var set = await RequireSetAsync(ct).ConfigureAwait(false);
         await RequirePropertiesAsync([propertyId], ct).ConfigureAwait(false);
-        if (model.Count is < 1 or > MaxSectionsAtOnce)
-        {
-            throw ComplianceRequestException.BadRequest(MiljoetilsynErrors.SectionCountInvalid);
-        }
-
-        var name = model.Name?.Trim() ?? string.Empty;
-        if (name.Length == 0)
-        {
-            throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameInvalid);
-        }
-
         if (model.StableId is { } stableId
             && !(await StablesAsync(propertyId, ct).ConfigureAwait(false)).Any(x => x.Id == stableId && x.Parent == null))
         {
@@ -119,13 +109,13 @@ public sealed partial class MiljoetilsynSetupService
             .Where(x => x.PropertyId == propertyId && x.ParentId == model.StableId && x.WorkflowState != Removed)
             .Select(x => x.Name)
             .ToListAsync(ct).ConfigureAwait(false);
-        var first = NextSectionNumber(taken, name);
+        var toCreate = ResolveSectionNames(model, taken);
         var created = new List<int>();
-        for (var n = first; n < first + model.Count; n++)
+        foreach (var sectionName in toCreate)
         {
             var made = await shared.CreateAsync(propertyId, new SharedLocationCreateModel
             {
-                Kind = PropertyLocationKind.Stable, ParentId = model.StableId, Name = $"{name} {n}",
+                Kind = PropertyLocationKind.Stable, ParentId = model.StableId, Name = sectionName,
                 Modules = [LocationModule.Compliance]
             }, ct).ConfigureAwait(false);
             created.Add(made.Model);
@@ -217,6 +207,44 @@ public sealed partial class MiljoetilsynSetupService
             ? await shared.DeleteAsync(id, closeControls: false, ct).ConfigureAwait(false)
             : await shared.SetModulesAsync(id, new SharedLocationModulesModel { Modules = others }, ct)
                 .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The names to make. With <see cref="MiljoetilsynSectionsCreateModel.Names"/> exactly those (duplicates collapsed,
+    /// names already taken skipped, 1 to 100); else <c>Count</c> names "‹Navn› N" going on after the highest taken.
+    /// </summary>
+    internal static List<string> ResolveSectionNames(MiljoetilsynSectionsCreateModel model, IReadOnlyCollection<string?> taken)
+    {
+        var have = taken.Select(x => (x ?? string.Empty).Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (model.Names != null)
+        {
+            var names = model.Names.Select(x => x?.Trim() ?? string.Empty).Where(x => x.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (names.Count is < 1 or > MaxNamedSectionsAtOnce)
+            {
+                throw ComplianceRequestException.BadRequest(MiljoetilsynErrors.SectionCountInvalid);
+            }
+
+            if (names.Any(x => x.Length > 240))
+            {
+                throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameInvalid);
+            }
+
+            return names.Where(x => !have.Contains(x)).ToList();
+        }
+
+        if (model.Count is < 1 or > MaxSectionsAtOnce)
+        {
+            throw ComplianceRequestException.BadRequest(MiljoetilsynErrors.SectionCountInvalid);
+        }
+
+        var name = model.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            throw ComplianceRequestException.BadRequest(ComplianceLocationErrors.NameInvalid);
+        }
+
+        return Enumerable.Range(NextSectionNumber(taken, name), model.Count).Select(n => $"{name} {n}").ToList();
     }
 
     /// <summary>"Farestald afsnit" with "Farestald afsnit 2" taken gives 3; nothing taken gives 1. Case is ignored.</summary>

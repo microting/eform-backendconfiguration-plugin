@@ -112,6 +112,15 @@ public sealed partial class MiljoetilsynSetupService(
         var set = await RequireSetAsync(ct).ConfigureAwait(false);
         var properties = await RequirePropertiesAsync(propertyIds, ct).ConfigureAwait(false);
         var rows = await ElementRowsAsync(set.Id, ct).ConfigureAwait(false);
+        var ids = properties.Keys.ToList();
+        var on = await LoadOnSetAsync(set.Id, ids, ct).ConfigureAwait(false);
+
+        // The general "Fodersystem" is no longer offered (Skallen has Tørfoder- and Vådfodersystem); the row stays in the
+        // set, and a property that already has it ticked keeps showing it so saving never drops it.
+        var retired = await RetiredRowIdsAsync(rows, ct).ConfigureAwait(false);
+        var onRows = on.Select(x => x.SetTemplateId).ToHashSet();
+        rows = rows.Where(x => !retired.Contains(x.SetTemplateId) || onRows.Contains(x.SetTemplateId)).ToList();
+
         var names = await DanishTemplateNamesAsync(rows.Select(x => x.TemplateId).ToList(), ct).ConfigureAwait(false);
 
         var model = new MiljoetilsynSetupModel
@@ -123,22 +132,12 @@ public sealed partial class MiljoetilsynSetupService(
                     Name = g.Key.Name,
                     Elements = g.Select(x => new MiljoetilsynElement
                     {
-                        SetTemplateId = x.SetTemplateId, Name = names.GetValueOrDefault(x.TemplateId, string.Empty)
+                        SetTemplateId = x.SetTemplateId, Name = names.GetValueOrDefault(x.TemplateId, string.Empty),
+                        Retired = retired.Contains(x.SetTemplateId)
                     }).ToList()
                 })
                 .ToList()
         };
-
-        var ids = properties.Keys.ToList();
-        var on = new HashSet<(int PropertyId, int SetTemplateId)>();
-        if (await RolloutIdAsync(set.Id, ct).ConfigureAwait(false) is { } rolloutId)
-        {
-            on = (await LiveElements(rolloutId)
-                    .Where(x => ids.Contains(x.PropertyId) && x.LocationKey == 0)
-                    .Select(x => new { x.PropertyId, x.ControlSetTemplateId })
-                    .ToListAsync(ct).ConfigureAwait(false))
-                .Select(x => (x.PropertyId, x.ControlSetTemplateId)).ToHashSet();
-        }
 
         var rowIds = rows.Select(x => x.SetTemplateId).ToList();
         var tanks = (await TanksAsync(ids, ct).ConfigureAwait(false)).ToLookup(x => x.PropertyId, x => x.Tank);
@@ -159,6 +158,30 @@ public sealed partial class MiljoetilsynSetupService(
         return new OperationDataResult<MiljoetilsynSetupModel>(true, model);
     }
 
+    /// <summary>The (property, element row) pairs that are live in the rollout for these properties (empty without one).</summary>
+    private async Task<HashSet<(int PropertyId, int SetTemplateId)>> LoadOnSetAsync(int setId,
+        IReadOnlyCollection<int> propertyIds, CancellationToken ct)
+    {
+        if (await RolloutIdAsync(setId, ct).ConfigureAwait(false) is not { } rolloutId)
+        {
+            return [];
+        }
+
+        return (await LiveElements(rolloutId)
+                .Where(x => propertyIds.Contains(x.PropertyId) && x.LocationKey == 0)
+                .Select(x => new { x.PropertyId, x.ControlSetTemplateId })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .Select(x => (x.PropertyId, x.ControlSetTemplateId)).ToHashSet();
+    }
+
+    /// <summary>The element rows of the retired general Fodersystem: still in the set, no longer offered.</summary>
+    private async Task<HashSet<int>> RetiredRowIdsAsync(IEnumerable<ElementRow> rows, CancellationToken ct)
+    {
+        var legacy = (await db.ControlTemplates.AsNoTracking()
+            .Where(x => x.SourceKey == LegacyFeedSystemKey).Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        return rows.Where(x => legacy.Contains(x.TemplateId)).Select(x => x.SetTemplateId).ToHashSet();
+    }
+
     // ------------------------------------------------------------------ step 1
 
     /// <summary>
@@ -171,7 +194,9 @@ public sealed partial class MiljoetilsynSetupService(
         var set = await RequireSetAsync(ct).ConfigureAwait(false);
         var wanted = (model.Properties ?? []).GroupBy(x => x.PropertyId).Select(g => g.Last()).ToList();
         await RequirePropertiesAsync(wanted.Select(x => x.PropertyId).ToList(), ct).ConfigureAwait(false);
-        var allowed = (await ElementRowsAsync(set.Id, ct).ConfigureAwait(false)).Select(x => x.SetTemplateId).ToHashSet();
+        var elementRows = await ElementRowsAsync(set.Id, ct).ConfigureAwait(false);
+        var allowed = elementRows.Select(x => x.SetTemplateId).ToHashSet();
+        var retired = await RetiredRowIdsAsync(elementRows, ct).ConfigureAwait(false);
         if (wanted.Any(p => (p.ElementIds ?? []).Any(id => !allowed.Contains(id))))
         {
             throw ComplianceRequestException.BadRequest(MiljoetilsynErrors.ElementInvalid);
@@ -207,7 +232,7 @@ public sealed partial class MiljoetilsynSetupService(
             {
                 await EnsureInRolloutAsync(rolloutId, property.PropertyId, ct).ConfigureAwait(false);
                 await WriteElementsAsync(rolloutId, property.PropertyId, (property.ElementIds ?? []).ToHashSet(),
-                    allowed, ct).ConfigureAwait(false);
+                    allowed, retired, ct).ConfigureAwait(false);
             }
         }, ct).ConfigureAwait(false);
         return new OperationResult(true);
@@ -316,6 +341,9 @@ public sealed partial class MiljoetilsynSetupService(
     }
 
     // ------------------------------------------------------------------ reads
+
+    /// <summary>The SourceKey of the general Fodersystem template, which step 1 no longer offers.</summary>
+    private const string LegacyFeedSystemKey = "fodersystem";
 
     internal sealed record ElementGroup(string Name, int SortOrder, bool IsControlPlan, bool IsTechnology);
 
@@ -615,10 +643,10 @@ public sealed partial class MiljoetilsynSetupService(
     /// <summary>
     /// The property's elements (place 0) of the element rows: the wanted ones live, the others removed. A row never
     /// ticked is written removed as well, so every property saved in step 1 has its rows: they mark it as set up in the
-    /// steps, which the Miljøtilsyn build goes by (E4).
+    /// steps, which the Miljøtilsyn build goes by (E4); the retired Fodersystem row is left out unless it exists.
     /// </summary>
     private async Task WriteElementsAsync(int rolloutId, int propertyId, IReadOnlySet<int> wanted,
-        IReadOnlySet<int> elementRows, CancellationToken ct)
+        IReadOnlySet<int> elementRows, IReadOnlySet<int> retired, CancellationToken ct)
     {
         var existing = await db.ControlSetupElements
             .Where(x => x.ControlRolloutId == rolloutId && x.PropertyId == propertyId && x.LocationKey == 0)
@@ -644,6 +672,11 @@ public sealed partial class MiljoetilsynSetupService(
         foreach (var setTemplateId in elementRows.Where(id => !wanted.Contains(id)))
         {
             var row = existing.FirstOrDefault(x => x.ControlSetTemplateId == setTemplateId);
+            if (row == null && retired.Contains(setTemplateId))
+            {
+                continue; // the retired Fodersystem is never written for a property that did not have it
+            }
+
             if (row == null)
             {
                 // Written removed, so the property counts as set up in the steps (E4).

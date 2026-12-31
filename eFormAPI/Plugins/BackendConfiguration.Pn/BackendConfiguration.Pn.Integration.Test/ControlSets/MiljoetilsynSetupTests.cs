@@ -188,6 +188,58 @@ public class MiljoetilsynSetupTests : SharedAreasTestBase
         });
     }
 
+    /// <summary>The retired general Fodersystem row (a set row whose template has the SourceKey "fodersystem").</summary>
+    private async Task<int> LegacyRowAsync()
+    {
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        var existing = await (from row in db.ControlSetTemplates
+                              join template in db.ControlTemplates on row.ControlTemplateId equals template.Id
+                              where row.ControlSetId == _seeded!.SetId && template.SourceKey == "fodersystem"
+                              select (int?)row.Id).FirstOrDefaultAsync();
+        if (existing is { } id)
+        {
+            return id;
+        }
+
+        var folder = await db.ControlFolders.FirstAsync(x => x.SourceKey == "kontrolplan");
+        return await RowAsync(db, _seeded!.SetId, await LockedTemplateAsync(db, "Fodersystem", folder.Id),
+            ControlAppliesTo.Property, 99);
+    }
+
+    [Test]
+    public async Task RetiredFodersystem_IsNotOffered_ButKeptWhereTicked_AndNeverWrittenForOthers()
+    {
+        var legacy = await LegacyRowAsync();
+        var has = await NewPropertyAsync();
+        var hasNot = await NewPropertyAsync();
+        var elementsOf = async (int[] ids) => (await SetupAsync(x => x.GetSetupAsync(ids))).Model;
+
+        var before = await elementsOf([hasNot]);
+        Assert.That(before.Groups.SelectMany(g => g.Elements).Select(e => e.SetTemplateId), Does.Not.Contain(legacy));
+
+        await SaveAsync(has, _seeded!.ControlPlanRow, legacy);
+        await SaveAsync(hasNot, _seeded.ControlPlanRow);
+        var shown = await elementsOf([has, hasNot]);
+        var element = shown.Groups.SelectMany(g => g.Elements).Single(e => e.SetTemplateId == legacy);
+        Assert.Multiple(() =>
+        {
+            Assert.That(element.Retired, Is.True);
+            Assert.That(shown.Properties.Single(p => p.PropertyId == has).ElementIds, Does.Contain(legacy));
+            Assert.That(shown.Properties.Single(p => p.PropertyId == hasNot).ElementIds, Does.Not.Contain(legacy));
+        });
+
+        // Saving again keeps it where it was ticked.
+        await SaveAsync(has, _seeded.ControlPlanRow, legacy);
+        await using var db = CreateFreshBackendConfigurationDbContext();
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await db.ControlSetupElements.CountAsync(x => x.PropertyId == has
+                && x.ControlSetTemplateId == legacy && x.WorkflowState != Removed), Is.EqualTo(1));
+            Assert.That(await db.ControlSetupElements.CountAsync(x => x.PropertyId == hasNot
+                && x.ControlSetTemplateId == legacy), Is.Zero, "no row, not even a removed one");
+        });
+    }
+
     [Test]
     public async Task Save_WritesTheTicks_AddsThePropertyToTheSetup_AndRunsNothing()
     {

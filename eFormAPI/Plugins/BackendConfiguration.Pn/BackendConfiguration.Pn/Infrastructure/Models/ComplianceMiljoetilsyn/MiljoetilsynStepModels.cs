@@ -57,6 +57,12 @@ public sealed class MiljoetilsynSectionsCreateModel
     public int Count { get; set; }
     public string? Name { get; set; }
 
+    /// <summary>
+    /// Skallen's "Navn / Fra / Til": the exact names to make (the client builds "Klima 1" … "Klima 10", or just the name).
+    /// When given, <see cref="Count"/> is ignored and a name the property already has below the stable is skipped.
+    /// </summary>
+    public List<string>? Names { get; set; }
+
     /// <summary>The stable to make them in; null makes them at the top.</summary>
     public int? StableId { get; set; }
 
@@ -94,6 +100,12 @@ public sealed class MiljoetilsynTemplateOption
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The checklist's folder path ("Miljøtilsyn › Kontrolplan"); null when it has none.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>The Danish labels of the checklist's points, in order ("5 punkter: …").</summary>
+    public List<string> Points { get; set; } = [];
 }
 
 public sealed class MiljoetilsynTaskTemplate
@@ -102,6 +114,12 @@ public sealed class MiljoetilsynTaskTemplate
 
     /// <summary>The element's name (Fodersystem, Gylleudslusning, …).</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The area the element sits in (Kontrolplan, Miljøteknologi, …), as step 1 groups it.</summary>
+    public string Group { get; set; } = string.Empty;
+
+    /// <summary>The element sits in Miljøteknologi (its task reads "Drift af ...").</summary>
+    public bool IsTechnology { get; set; }
 
     /// <summary>The set row's own checklist: "Standard" when nothing else is chosen.</summary>
     public int OwnTemplateId { get; set; }

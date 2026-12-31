@@ -34,9 +34,15 @@ public sealed partial class MiljoetilsynSetupService
         var names = await DanishTemplateNamesAsync(
             options.Concat(rows.Select(x => x.TemplateId)).Concat(tankRows.Values).Distinct().ToList(), ct)
             .ConfigureAwait(false);
+        var folders = await FolderPathsAsync(options, ct).ConfigureAwait(false);
+        var points = await PointLabelsAsync(options, ct).ConfigureAwait(false);
         var model = new MiljoetilsynTemplatesModel
         {
-            Options = options.Select(id => new MiljoetilsynTemplateOption { Id = id, Name = names.GetValueOrDefault(id, string.Empty) })
+            Options = options.Select(id => new MiljoetilsynTemplateOption
+                {
+                    Id = id, Name = names.GetValueOrDefault(id, string.Empty), Folder = folders.GetValueOrDefault(id),
+                    Points = points.GetValueOrDefault(id) ?? []
+                })
                 .OrderBy(x => x.Name, DanishNames).ThenBy(x => x.Id).ToList()
         };
 
@@ -56,7 +62,7 @@ public sealed partial class MiljoetilsynSetupService
             .Select(x => new MiljoetilsynTaskTemplate
             {
                 SetTemplateId = x.SetTemplateId, Name = names.GetValueOrDefault(x.TemplateId, string.Empty),
-                OwnTemplateId = x.TemplateId, PerSection = x.AppliesTo == ControlAppliesTo.EachSelectedStable,
+                Group = x.Group.Name, IsTechnology = x.Group.IsTechnology, OwnTemplateId = x.TemplateId, PerSection = x.AppliesTo == ControlAppliesTo.EachSelectedStable,
                 ControlTemplateId = plan.GetValueOrDefault(x.SetTemplateId)?.ControlTemplateId,
                 NoTemplate = plan.GetValueOrDefault(x.SetTemplateId)?.NoTemplate ?? false
             }).ToList();
@@ -217,6 +223,88 @@ public sealed partial class MiljoetilsynSetupService
             }
         }, ct).ConfigureAwait(false);
         return new OperationDataResult<int>(true, rolloutId);
+    }
+
+    /// <summary>Per checklist its folder path ("Miljøtilsyn › Kontrolplan"); a checklist without a folder is left out.</summary>
+    private async Task<Dictionary<int, string>> FolderPathsAsync(IReadOnlyCollection<int> templateIds, CancellationToken ct)
+    {
+        var forms = await db.ControlTemplates.AsNoTracking()
+            .Where(x => templateIds.Contains(x.Id) && x.ControlFolderId != null)
+            .Select(x => new { x.Id, FolderId = x.ControlFolderId!.Value })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var folders = await db.ControlFolders.AsNoTracking().Where(x => x.WorkflowState != Removed)
+            .Select(x => new { x.Id, x.ParentId, x.Name })
+            .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
+
+        string? PathOf(int? folderId)
+        {
+            var parts = new List<string>();
+            var seen = new HashSet<int>();
+            while (folderId is { } id && folders.TryGetValue(id, out var folder) && seen.Add(id))
+            {
+                parts.Insert(0, folder.Name);
+                folderId = folder.ParentId;
+            }
+
+            return parts.Count == 0 ? null : string.Join(" › ", parts);
+        }
+
+        return forms.Select(x => (x.Id, Path: PathOf(x.FolderId))).Where(x => x.Path != null)
+            .ToDictionary(x => x.Id, x => x.Path!);
+    }
+
+    /// <summary>
+    /// Per checklist the Danish labels of its points, in order. A field group counts through its children, not itself
+    /// (the seeded checklists have none; one made in the editor could).
+    /// </summary>
+    private async Task<Dictionary<int, List<string>>> PointLabelsAsync(IReadOnlyCollection<int> templateIds,
+        CancellationToken ct)
+    {
+        var forms = await db.ControlTemplates.AsNoTracking()
+            .Where(x => templateIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.CheckListId })
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (forms.Count == 0)
+        {
+            return new Dictionary<int, List<string>>();
+        }
+
+        var core = await coreHelper.GetCore().ConfigureAwait(false);
+        await using var sdk = core.DbContextHelper.GetDbContext();
+        var formIds = forms.Select(x => x.CheckListId).Distinct().ToList();
+        var pages = await sdk.CheckLists.AsNoTracking()
+            .Where(x => x.ParentId != null && formIds.Contains(x.ParentId.Value) && x.WorkflowState != Removed)
+            .Select(x => new { x.Id, ParentId = x.ParentId!.Value })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var pageIds = pages.Select(x => x.Id).ToList();
+        var topFields = await sdk.Fields.AsNoTracking()
+            .Where(x => x.CheckListId != null && pageIds.Contains(x.CheckListId.Value) && x.ParentFieldId == null
+                        && x.WorkflowState != Removed)
+            .Select(x => new { x.Id, PageId = x.CheckListId!.Value, x.DisplayIndex })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var topIds = topFields.Select(x => x.Id).ToList();
+        var children = (await sdk.Fields.AsNoTracking()
+                .Where(x => x.ParentFieldId != null && topIds.Contains(x.ParentFieldId.Value) && x.WorkflowState != Removed)
+                .Select(x => new { x.Id, ParentId = x.ParentFieldId!.Value, x.DisplayIndex })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(x => x.ParentId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.DisplayIndex).ThenBy(x => x.Id).Select(x => x.Id).ToList());
+        var fieldIds = topIds.Concat(children.Values.SelectMany(x => x)).ToList();
+        var labels = (await (from t in sdk.FieldTranslations.AsNoTracking()
+                             join l in sdk.Languages on t.LanguageId equals l.Id
+                             where fieldIds.Contains(t.FieldId) && l.LanguageCode == "da" && t.WorkflowState != Removed
+                             orderby t.Id
+                             select new { t.FieldId, t.Text })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(x => x.FieldId)
+            .ToDictionary(g => g.Key, g => g.First().Text ?? string.Empty);
+        var pointsByForm = topFields
+            .Join(pages, f => f.PageId, p => p.Id, (f, p) => new { p.ParentId, f.Id, f.DisplayIndex })
+            .GroupBy(x => x.ParentId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.DisplayIndex).ThenBy(x => x.Id)
+                .SelectMany(x => children.TryGetValue(x.Id, out var inside) ? inside : [x.Id])
+                .Select(id => labels.GetValueOrDefault(id, string.Empty)).Where(x => x.Length > 0).ToList());
+        return forms.ToDictionary(x => x.Id, x => pointsByForm.GetValueOrDefault(x.CheckListId) ?? []);
     }
 
     /// <summary>The tank kind of a tank's type, as its set row carries it.</summary>

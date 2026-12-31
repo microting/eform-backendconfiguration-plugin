@@ -151,7 +151,7 @@ test.describe('Miljøtilsyn content (Compliance (ny), S3)', () => {
     await captureNewPage(page, 's3-03-aaben');
   });
 
-  test('Miljøtilsyn step 1 shows 8 Kontrolplan and 4 Miljøteknologi elements', async ({ page }) => {
+  test('Miljøtilsyn step 1 shows 7 Kontrolplan and 4 Miljøteknologi elements, without the general Fodersystem', async ({ page }) => {
     test.setTimeout(BUDGET.STEP1);
     const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
     const name = `${PROPERTY.street}, ${PROPERTY.zipCode} ${PROPERTY.city}`;
@@ -170,10 +170,13 @@ test.describe('Miljøtilsyn content (Compliance (ny), S3)', () => {
     await okBody(await setup, 'step 1');
 
     const block = page.locator(`.complianceMiljoetilsynProperty[data-property-id="${propertyId}"]`);
-    const groups = block.locator('.complianceMiljoetilsynGroup');
-    await expect(groups.locator('.card-title')).toHaveText(['Kontrolplan', 'Miljøteknologi'], { timeout: UI_TIMEOUT });
-    await expect(groups.nth(0).locator('.complianceMiljoetilsynElement')).toHaveCount(8, { timeout: UI_TIMEOUT });
-    await expect(groups.nth(1).locator('.complianceMiljoetilsynElement')).toHaveCount(4, { timeout: UI_TIMEOUT });
+    const groups = page.locator('#complianceMiljoetilsynSetupMatrix th.complianceMiljoetilsynGroup');
+    await expect(groups).toHaveText(['Kontrolplan', 'Miljøteknologi'], { timeout: UI_TIMEOUT });
+    await expect(groups.nth(0)).toHaveAttribute('colspan', '7', { timeout: UI_TIMEOUT });
+    await expect(groups.nth(1)).toHaveAttribute('colspan', '4', { timeout: UI_TIMEOUT });
+    await expect(block.locator('.complianceMiljoetilsynElement')).toHaveCount(11, { timeout: UI_TIMEOUT });
+    await expect(block.locator('.complianceMiljoetilsynElement[aria-label="Fodersystem"]'), 'the general Fodersystem is not offered')
+      .toHaveCount(0, { timeout: UI_TIMEOUT });
     await captureNewPage(page, 's3-04-step1');
   });
 });

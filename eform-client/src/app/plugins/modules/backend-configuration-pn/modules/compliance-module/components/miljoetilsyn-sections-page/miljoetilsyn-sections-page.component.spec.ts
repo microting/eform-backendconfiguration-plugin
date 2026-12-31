@@ -80,7 +80,7 @@ describe('ComplianceMiljoetilsynSectionsPageComponent', () => {
     input.dispatchEvent(new Event('input'));
   }
 
-  it('shows step 2 with step 1 done, the lead, "Opret flere" and the sections with their ticks', async () => {
+  it('shows step 2 with step 1 done, the lead, Skallen\'s bulk tool and the sections as chips', async () => {
     await render();
 
     expect(service.sections).toHaveBeenCalledWith([5]);
@@ -90,28 +90,71 @@ describe('ComplianceMiljoetilsynSectionsPageComponent', () => {
     expect(q<HTMLButtonElement>('#complianceMiljoetilsynStep3')!.disabled).toBe(true);
     expect(text(q('#complianceMiljoetilsynSectionsLead'))).toBe(
       'Staldafsnit med gylleudslusning får kontrollen af udslusningen. Opret mange på én gang.');
-    expect(all('#complianceMiljoetilsynSectionTable-5 th').map(text).slice(0, 3)).toEqual(['Staldafsnit', 'Stald', 'Gylleudslusning']);
-    expect(all('.complianceMiljoetilsynSection').map(r => Array.from(r.querySelectorAll('td')).slice(0, 2).map(text)))
-      .toEqual([['Farestald afsnit 1', 'Farestald'], ['Farestald afsnit 2', 'Farestald']]);
-    expect(all('.complianceMiljoetilsynSectionTick').map(x => (x as HTMLInputElement).checked)).toEqual([true, false]);
+    expect(text(q('#complianceMiljoetilsynSectionsCount'))).toBe('1 af de valgte ejendomme har Gylleudslusning.');
+    expect(text(q('#complianceMiljoetilsynBulkTitle'))).toBe('Opret mange med fortløbende numre på 1 markeret ejendom');
+    expect(q<HTMLInputElement>('#complianceMiljoetilsynBulkName')!.value).toBe('Alle sektioner');
+    expect(text(q('#complianceMiljoetilsynBulkCreateLabel'))).toBe('Opret 1 på 1');
+    expect(text(q('#complianceMiljoetilsynBulkPreview')))
+      .toBe('Bliver til: Alle sektioner. Fra og Til er tomme, så navnet sættes på hver ejendom. Navne, der findes i forvejen, springes over.');
+    expect(all('.complianceMiljoetilsynQuick').map(text)).toEqual(['Klima 1–10', 'Slagte 1–12', 'Fare 1–6', 'Løbe 1–4', 'Smågrise 1–8']);
+    expect(all('#complianceMiljoetilsynSectionTable th').map(text)).toEqual(['', 'Ejendom', 'Staldafsnit med gylleudslusning']);
+    expect(all('.complianceMiljoetilsynSectionTick').map(text)).toEqual(['Farestald › Farestald afsnit 1', 'Farestald › Farestald afsnit 2']);
+    expect(all('.complianceMiljoetilsynSectionTick').map(x => x.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(text(q('.complianceMiljoetilsynSectionCount'))).toBe('2 staldafsnit');
   });
 
-  it('"Opret" makes the sections at once and keeps the ticks not yet saved', async () => {
+  it('a quick name fills Navn / Fra / Til; "Opret N på M" sends the numbered names to every marked property', async () => {
+    const two = structuredClone(SECTIONS);
+    two.properties.push({propertyId: 6, name: 'Bedriften I/S', stables: [], sections: []});
+    service.sections.mockReturnValue(ok(two));
+    propertyIds = '5,6';
     await render();
-    (all('.complianceMiljoetilsynSectionTick')[1] as HTMLInputElement).click();
-    type(q<HTMLInputElement>('.complianceMiljoetilsynSectionCount')!, '2');
-    type(q<HTMLInputElement>('.complianceMiljoetilsynSectionName')!, ' Farestald afsnit ');
+
+    q<HTMLButtonElement>('.complianceMiljoetilsynQuick')!.click();
     await settle();
-    const stable = q<HTMLSelectElement>('.complianceMiljoetilsynSectionStable')!;
-    stable.value = stable.options[1].value;
-    stable.dispatchEvent(new Event('change'));
+    expect(q<HTMLInputElement>('#complianceMiljoetilsynBulkName')!.value).toBe('Klima');
+    expect(q<HTMLInputElement>('#complianceMiljoetilsynBulkFrom')!.value).toBe('1');
+    expect(q<HTMLInputElement>('#complianceMiljoetilsynBulkTo')!.value).toBe('10');
+    expect(text(q('#complianceMiljoetilsynBulkCreateLabel'))).toBe('Opret 10 på 2');
+    expect(text(q('#complianceMiljoetilsynBulkPreview'))).toBe('Bliver til: Klima 1, Klima 2 … Klima 10. Navne, der findes i forvejen, springes over.');
+
+    // Only the marked properties get them.
+    (q<HTMLInputElement>('.complianceMiljoetilsynSectionsProperty[data-property-id="6"] .complianceMiljoetilsynSectionsMark')!).click();
     await settle();
-    q<HTMLButtonElement>('.complianceMiljoetilsynCreateSectionsBtn')!.click();
+    expect(text(q('#complianceMiljoetilsynBulkCreateLabel'))).toBe('Opret 10 på 1');
+    q<HTMLButtonElement>('#complianceMiljoetilsynBulkCreate')!.click();
     await settle();
 
-    expect(service.createSections).toHaveBeenCalledWith(5, {count: 2, name: 'Farestald afsnit', stableId: 40, isOn: true});
+    const names = Array.from({length: 10}, (_, i) => `Klima ${i + 1}`);
+    expect(service.createSections).toHaveBeenCalledTimes(1);
+    expect(service.createSections).toHaveBeenCalledWith(5, {count: 10, name: 'Klima 1', names, stableId: null, isOn: true});
     expect(service.sections).toHaveBeenCalledTimes(2);
-    expect(all('.complianceMiljoetilsynSectionTick').map(x => (x as HTMLInputElement).checked)).toEqual([true, true]);
+  });
+
+  it('"Slet alle oprettede" asks "Ja, slet N på M" first, then deletes every section of the marked properties', async () => {
+    await render();
+    q<HTMLButtonElement>('#complianceMiljoetilsynBulkDelete')!.click();
+    await settle();
+    expect(service.deleteSection).not.toHaveBeenCalled();
+    expect(text(q('#complianceMiljoetilsynBulkDeleteYes'))).toContain('Ja, slet 2 på 1');
+
+    q<HTMLButtonElement>('#complianceMiljoetilsynBulkDeleteYes')!.click();
+    await settle();
+    expect(service.deleteSection.mock.calls.map(c => c[0])).toEqual([41, 42]);
+    expect(service.sections).toHaveBeenCalledTimes(2);
+  });
+
+  it('adds one section by its name, and "Slet alle" on a property deletes its sections', async () => {
+    await render();
+    type(q<HTMLInputElement>('.complianceMiljoetilsynSingleName')!, ' Sygesti ');
+    await settle();
+    q<HTMLButtonElement>('.complianceMiljoetilsynSingleAdd')!.click();
+    await settle();
+    expect(service.createSections).toHaveBeenCalledWith(5, {count: 1, name: 'Sygesti', names: ['Sygesti'], stableId: null, isOn: true});
+
+    q<HTMLButtonElement>('.complianceMiljoetilsynDeleteAllOne')!.click();
+    await settle();
+    expect(service.deleteSection.mock.calls.map(c => c[0])).toEqual([41, 42]);
   });
 
   it('× removes the section and reloads', async () => {
@@ -123,18 +166,53 @@ describe('ComplianceMiljoetilsynSectionsPageComponent', () => {
     expect(service.sections).toHaveBeenCalledTimes(2);
   });
 
-  it('"Næste: Tjeklister" saves the ticked sections, then opens step 3; "Tilbage" opens step 1', async () => {
+  it('"Næste" saves the sections that are on, then opens step 3; "Tilbage" opens step 1', async () => {
     await render();
-    (all('.complianceMiljoetilsynSectionTick')[0] as HTMLInputElement).click();
-    (all('.complianceMiljoetilsynSectionTick')[1] as HTMLInputElement).click();
+    (all('.complianceMiljoetilsynSectionTick')[0] as HTMLButtonElement).click();
+    (all('.complianceMiljoetilsynSectionTick')[1] as HTMLButtonElement).click();
+    await settle();
+    // Section 41 is off now, 42 on: the property still has a section on, so no question is asked.
     q<HTMLButtonElement>('#complianceMiljoetilsynSectionsNext')!.click();
     await settle();
 
+    expect(q('#complianceMiljoetilsynSectionsConfirmEmpty')).toBeNull();
     expect(service.saveSections).toHaveBeenCalledWith({properties: [{propertyId: 5, sectionIds: [42]}]});
     expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_TEMPLATES_URL], {queryParams: {propertyIds: '5'}});
 
     q<HTMLButtonElement>('#complianceMiljoetilsynSectionsBack')!.click();
     expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_SETUP_URL], {queryParams: {propertyIds: '5'}});
+  });
+
+  it('warns when a property has the task but no sections, and "Næste" asks before going on', async () => {
+    const model = structuredClone(SECTIONS);
+    model.properties.push({propertyId: 6, name: 'Bedriften I/S', stables: [], sections: []});
+    service.sections.mockReturnValue(ok(model));
+    propertyIds = '5,6';
+    await render();
+
+    expect(text(q('#complianceMiljoetilsynSectionsEmptyWarning')))
+      .toBe('Gylleudslusning er valgt, men ingen staldafsnit – der oprettes ingen kontrol: Bedriften I/S');
+    expect(text(q('.complianceMiljoetilsynSectionsProperty[data-property-id="6"] .complianceMiljoetilsynSectionsRowWarning')))
+      .toContain('Ingen staldafsnit – ingen kontrol');
+    expect(q('.complianceMiljoetilsynSectionsProperty[data-property-id="5"] .complianceMiljoetilsynSectionsRowWarning')).toBeNull();
+
+    q<HTMLButtonElement>('#complianceMiljoetilsynSectionsNext')!.click();
+    await settle();
+    expect(service.saveSections).not.toHaveBeenCalled();
+    expect(text(q('#complianceMiljoetilsynSectionsConfirmEmpty'))).toContain('Der oprettes ingen kontrol for: Bedriften I/S. Fortsæt alligevel?');
+
+    q<HTMLButtonElement>('#complianceMiljoetilsynSectionsConfirmNo')!.click();
+    await settle();
+    expect(q('#complianceMiljoetilsynSectionsConfirmEmpty')).toBeNull();
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    q<HTMLButtonElement>('#complianceMiljoetilsynSectionsNext')!.click();
+    await settle();
+    q<HTMLButtonElement>('#complianceMiljoetilsynSectionsConfirmYes')!.click();
+    await settle();
+    expect(service.saveSections).toHaveBeenCalledWith({properties: [
+      {propertyId: 5, sectionIds: [41]}, {propertyId: 6, sectionIds: []}]});
+    expect(router.navigate).toHaveBeenCalledWith([MILJOETILSYN_TEMPLATES_URL], {queryParams: {propertyIds: '5,6'}});
   });
 
   it('names the properties without the task, and says so when the set has none', async () => {

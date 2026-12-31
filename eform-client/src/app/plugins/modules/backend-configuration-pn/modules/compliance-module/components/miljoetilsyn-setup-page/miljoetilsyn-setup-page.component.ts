@@ -1,4 +1,5 @@
 import {Component, OnInit, inject} from '@angular/core';
+import {LowerCasePipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
@@ -36,14 +37,15 @@ export interface MiljoetilsynPropertyDraft {
 }
 
 /**
- * Miljøtilsyn step 1 (E3, spec section 5): per chosen property the elements of the locked set by group (Kontrolplan,
- * Miljøteknologi) and the slurry tanks (name, Åben / Lukket, alarm, Nedlæg, Genopret, "+ Tilføj beholder"). The old
+ * Miljøtilsyn step 1 (E3, spec section 5), as Skallen's one matrix: a row per chosen property, the elements of the
+ * locked set as columns under their group (Kontrolplan, Miljøteknologi), a row box that ticks the whole row, and the
+ * slurry tanks (name, Åben / Lukket, alarm, Nedlæg, Genopret, "+ Tilføj beholder"). The old
  * "03. Flydelag" tanks are shown read only, "Kører i den gamle opsætning" (R3 A). "Næste: Staldafsnit" writes the ticks
  * and the tank edits and opens step 2 (E4); adding, closing and reopening a tank is written at once.
  */
 @Component({
   selector: 'app-compliance-miljoetilsyn-setup-page',
-  imports: [FormsModule, MatIcon, MatTooltip, TranslatePipe, ComplianceMiljoetilsynStepsComponent],
+  imports: [FormsModule, LowerCasePipe, MatIcon, MatTooltip, TranslatePipe, ComplianceMiljoetilsynStepsComponent],
   templateUrl: './miljoetilsyn-setup-page.component.html',
 })
 export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
@@ -55,6 +57,9 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
 
   propertyIds: number[] = [];
   groups: MiljoetilsynElementGroup[] = [];
+  /** The element columns in set order, read once per load; the retired ones are the row box's exception. */
+  private elementIds: number[] = [];
+  private retiredIds = new Set<number>();
   properties: MiljoetilsynPropertyDraft[] = [];
   loaded = false;
   saving = false;
@@ -72,6 +77,9 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
     this.service.setup(ids).pipe(requireSuccess()).subscribe({
       next: result => {
         this.groups = result.model?.groups ?? [];
+        const elements = this.groups.flatMap(g => g.elements);
+        this.elementIds = elements.map(e => e.setTemplateId);
+        this.retiredIds = new Set(elements.filter(e => e.retired).map(e => e.setTemplateId));
         this.properties = (result.model?.properties ?? []).map(p => ({
           propertyId: p.propertyId,
           name: p.name,
@@ -98,6 +106,37 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
     } else {
       property.on.delete(setTemplateId);
     }
+  }
+
+  /** What the row box governs: every column, but the retired Fodersystem only where the property already has it. */
+  private rowIds(property: MiljoetilsynPropertyDraft): number[] {
+    return this.retiredIds.size
+      ? this.elementIds.filter(id => !this.retiredIds.has(id) || property.on.has(id))
+      : this.elementIds;
+  }
+
+  /** Every element of the row is ticked. */
+  rowFull(property: MiljoetilsynPropertyDraft): boolean {
+    const ids = this.rowIds(property);
+    return ids.length > 0 && ids.every(id => property.on.has(id));
+  }
+
+  /** Some, not all: the row box shows the dash. */
+  rowPartial(property: MiljoetilsynPropertyDraft): boolean {
+    return !this.rowFull(property) && this.elementIds.some(id => property.on.has(id));
+  }
+
+  /** The row box: every element of the property on, or none (the retired one is only cleared, never newly ticked). */
+  toggleRow(property: MiljoetilsynPropertyDraft, on: boolean): void {
+    property.on = new Set(on ? this.rowIds(property) : []);
+  }
+
+  openTanks(property: MiljoetilsynPropertyDraft): number {
+    return property.tanks.filter(t => !t.closedAt).length;
+  }
+
+  closedTanks(property: MiljoetilsynPropertyDraft): number {
+    return property.tanks.filter(t => t.closedAt).length;
   }
 
   /** "+ Tilføj beholder": an open tank without alarm named "Gyllebeholder N", written at once. */
@@ -143,7 +182,7 @@ export class ComplianceMiljoetilsynSetupPageComponent implements OnInit {
     this.saving = true;
     this.error = null;
     // In the set's order, as the columns.
-    const order = this.groups.flatMap(g => g.elements).map(e => e.setTemplateId);
+    const order = this.elementIds;
     this.service.save({
       properties: this.properties.map(p => ({
         propertyId: p.propertyId,

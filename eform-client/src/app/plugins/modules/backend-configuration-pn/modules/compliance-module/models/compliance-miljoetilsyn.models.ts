@@ -28,6 +28,8 @@ export type MiljoetilsynStatusFilter = 'all' | 'notSetUp' | 'setUp';
 export interface MiljoetilsynElement {
   setTemplateId: number;
   name: string;
+  /** The retired general Fodersystem: shown only because a property already has it, never ticked by the row box. */
+  retired?: boolean;
 }
 
 export interface MiljoetilsynElementGroup {
@@ -126,6 +128,8 @@ export interface MiljoetilsynSectionsModel {
 export interface MiljoetilsynSectionsCreateModel {
   count: number;
   name: string;
+  /** Skallen's Navn / Fra / Til: the exact names to make; names the property already has are skipped. */
+  names?: string[];
   stableId: number | null;
   isOn: boolean;
 }
@@ -139,11 +143,19 @@ export interface MiljoetilsynSectionsSaveModel {
 export interface MiljoetilsynTemplateOption {
   id: number;
   name: string;
+  /** The checklist's folder path ("Miljøtilsyn › Kontrolplan"); null without a folder. */
+  folder?: string | null;
+  /** The Danish labels of the checklist's points. */
+  points?: string[];
 }
 
 export interface MiljoetilsynTaskTemplate {
   setTemplateId: number;
   name: string;
+  /** The area the element sits in in step 1 (Kontrolplan, Miljøteknologi, ...). */
+  group?: string;
+  /** The task sits in Miljøteknologi ("Drift af ..."). */
+  isTechnology?: boolean;
   /** The set row's own checklist ("Standard"). */
   ownTemplateId: number;
   perSection: boolean;
@@ -224,4 +236,27 @@ export function nextTankName(taken: string[], base: string): string {
     n++;
   }
   return `${base} ${n}`;
+}
+
+/**
+ * Skallen's names for "Opret mange": Fra and Til both empty is just the name; otherwise "Navn Fra" … "Navn Til"
+ * (Til below Fra becomes Fra, at most 100 names).
+ */
+export function sectionNames(name: string, from: number | null, to: number | null): string[] {
+  const prefix = name.trim();
+  if (!prefix) {
+    return [];
+  }
+  const hasFrom = from !== null && Number.isFinite(from);
+  const hasTo = to !== null && Number.isFinite(to);
+  if (!hasFrom && !hasTo) {
+    return [prefix];
+  }
+  const first = hasFrom ? Math.max(1, Math.trunc(from as number)) : 1;
+  const last = Math.max(first, Math.min(first + 99, hasTo ? Math.trunc(to as number) : first));
+  const names: string[] = [];
+  for (let n = first; n <= last; n++) {
+    names.push(`${prefix} ${n}`);
+  }
+  return names;
 }

@@ -60,6 +60,9 @@ public sealed class MiljoetilsynElement
 {
     public int SetTemplateId { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The retired general Fodersystem: shown only where a property already has it ticked.</summary>
+    public bool Retired { get; set; }
 }
 
 public sealed class MiljoetilsynPropertySetup
