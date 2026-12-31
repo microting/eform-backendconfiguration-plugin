@@ -9,7 +9,7 @@ import {
 } from '../wait-helpers';
 import { MODULE_API, isApi, okBody, setComplianceModule, waitForSidebar } from './compliance-module.helpers';
 import {
-  expectRefusedByRouter, openPlanning, propertyIdByName, propertyLocationsApi,
+  expectRefusedByRouter, openPropertyPlaces, propertyIdByName, propertyLocationsApi,
 } from './compliance-control-sets.helpers';
 
 /**
@@ -41,7 +41,7 @@ const BUDGET = {
   TEARDOWN: 180000,
   // Sign-in (a minute), the "Områder" page and up to two changes with their rereads (about 20 s), three calls: 3 min.
   UI_TEST: 180000,
-  // Sign-in (a minute), "Planlægning" and the "Områder" page, two creates with their rereads (about 30 s), three calls:
+  // Sign-in (a minute), the property card's "Stalde og områder", two creates with their rereads (about 30 s), three calls:
   // 3 min.
   PLACES_TEST: 180000,
   // A security group with its user (about ten calls), the user's own sign-in (a minute), one refused navigation and
@@ -150,11 +150,10 @@ async function readPlaces(page: Page, what: string, act: () => Promise<void>): P
   return page.locator('app-compliance-property-areas-tab');
 }
 
-/** Opens "Planlægning" on the property and clicks "Områder", which opens the card on "Stalde og områder" (P3). */
+/** Opens the property card on "Stalde og områder" by its address (Planlægning has no "Områder" button). */
 async function openPlacesFromPlanning(page: Page): Promise<Locator> {
-  await openPlanning(page, propertyId, property.name);
   return readPlaces(page, 'on "Steder"', async () => {
-    await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
+    await openPropertyPlaces(page, propertyId);
     await expect(page.locator('#compliancePropertyCardAreasTable')).toBeVisible({ timeout: UI_TIMEOUT });
   });
 }

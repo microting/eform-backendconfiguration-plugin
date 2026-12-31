@@ -34,7 +34,7 @@ internal sealed class CompliancePlanningSetupsService(
 
     /// <summary>The live controls of the rollouts (not closed), with their task's state and group.</summary>
     private sealed record LiveControl(int Id, int RolloutId, int PropertyId, ControlTaskPart Part, string Name,
-        ControlEffectiveState State, bool HasGroup);
+        ControlEffectiveState State, bool HasGroup, bool HasDate);
 
     // ------------------------------------------------------------------ the list
 
@@ -59,11 +59,6 @@ internal sealed class CompliancePlanningSetupsService(
             .Where(x => setIds.Contains(x.Id))
             .Select(x => new { x.Id, x.IsLocked, x.SourceKey, Live = x.WorkflowState != Removed })
             .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var taskCounts = await dbContext.ControlSetTemplates.AsNoTracking()
-            .Where(x => setIds.Contains(x.ControlSetId) && x.WorkflowState != Removed)
-            .GroupBy(x => x.ControlSetId)
-            .Select(g => new { SetId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.SetId, x => x.Count, ct).ConfigureAwait(false);
         var properties = (await dbContext.ControlRolloutProperties.AsNoTracking()
                 .Where(x => rolloutIds.Contains(x.ControlRolloutId) && x.WorkflowState != Removed)
                 .Join(dbContext.Properties, x => x.PropertyId, p => p.Id,
@@ -103,6 +98,22 @@ internal sealed class CompliancePlanningSetupsService(
             {
                 var set = sets.GetValueOrDefault(rollout.ControlSetId);
                 var main = controls[rollout.Id].Where(x => x.Part == ControlTaskPart.Main).ToList();
+                var setupProperties = (properties.GetValueOrDefault(rollout.Id) ?? [])
+                    .Select(property =>
+                    {
+                        var onProperty = main.Where(x => x.PropertyId == property.PropertyId).ToList();
+                        return new PlanningSetupPropertyModel
+                        {
+                            PropertyId = property.PropertyId,
+                            PropertyName = property.PropertyName,
+                            TaskCount = onProperty.Count,
+                            NotStartedCount = onProperty.Count(x => x.State == ControlEffectiveState.NotStarted),
+                            RunningCount = onProperty.Count(IsRunning),
+                            PausedCount = onProperty.Count(IsPaused)
+                        };
+                    })
+                    .ToList();
+
                 return new PlanningSetupModel
                 {
                     RolloutId = rollout.Id,
@@ -110,15 +121,15 @@ internal sealed class CompliancePlanningSetupsService(
                     ControlSetId = rollout.ControlSetId,
                     IsMiljoetilsyn = set is { IsLocked: true, SourceKey: MiljoetilsynKey },
                     ControlRemoved = set is not { Live: true },
-                    Properties = properties.GetValueOrDefault(rollout.Id) ?? [],
-                    TaskCount = taskCounts.GetValueOrDefault(rollout.ControlSetId),
+                    Properties = setupProperties,
+                    // The live controls the setup made, as the property pages list them (not the set's rows: a setup that
+                    // was not run, or only partly, would otherwise promise tasks no property page shows).
+                    TaskCount = main.Count,
                     OwnPointsCount = controls[rollout.Id].Count(x => x.Part == ControlTaskPart.OwnPoints),
                     NotStartedCount = main.Count(x => x.State == ControlEffectiveState.NotStarted),
-                    PlannedCount = main.Count(IsPlanned),
-                    RunningCount = main.Count(x => x.State is ControlEffectiveState.Running
-                        or ControlEffectiveState.RunningOutside),
-                    PausedCount = main.Count(x => x.State is ControlEffectiveState.Paused
-                        or ControlEffectiveState.PausedOutside),
+                    PlannedCount = main.Count(IsScheduled),
+                    RunningCount = main.Count(IsRunning),
+                    PausedCount = main.Count(IsPaused),
                     RunCount = runCounts.GetValueOrDefault(rollout.Id),
                     SavedAt = rollout.SavedAt
                 };
@@ -129,8 +140,18 @@ internal sealed class CompliancePlanningSetupsService(
         return new OperationDataResult<List<PlanningSetupModel>>(true, items);
     }
 
+    private static bool IsRunning(LiveControl control) =>
+        control.State is ControlEffectiveState.Running or ControlEffectiveState.RunningOutside;
+
+    private static bool IsPaused(LiveControl control) =>
+        control.State is ControlEffectiveState.Paused or ControlEffectiveState.PausedOutside;
+
+    /// <summary>A start date and a group: what the property page counts as planned, in any state.</summary>
+    private static bool IsScheduled(LiveControl control) => control is { HasGroup: true, HasDate: true };
+
+    /// <summary>Not started and scheduled: what "Start planlagte" starts.</summary>
     private static bool IsPlanned(LiveControl control) =>
-        control is { State: ControlEffectiveState.NotStarted, HasGroup: true };
+        control.State == ControlEffectiveState.NotStarted && IsScheduled(control);
 
     /// <summary>One query per table: the links, their tasks and the tasks' groups.</summary>
     private async Task<List<LiveControl>> LiveControlsAsync(List<int> rolloutIds, CancellationToken ct)
@@ -146,8 +167,8 @@ internal sealed class CompliancePlanningSetupsService(
         var taskIds = links.Where(x => x.AreaRulePlanningId != 0).Select(x => x.AreaRulePlanningId).ToList();
         var tasks = await dbContext.AreaRulePlannings.AsNoTracking()
             .Where(x => taskIds.Contains(x.Id) && x.WorkflowState != Removed)
-            .Select(x => new { x.Id, x.Status })
-            .ToDictionaryAsync(x => x.Id, x => x.Status, ct).ConfigureAwait(false);
+            .Select(x => new { x.Id, x.Status, HasDate = x.StartDate != null })
+            .ToDictionaryAsync(x => x.Id, x => new { x.Status, x.HasDate }, ct).ConfigureAwait(false);
         var withGroup = (await dbContext.AreaRulePlanningWorkerTags.AsNoTracking()
                 .Where(x => taskIds.Contains(x.AreaRulePlanningId) && x.WorkflowState != Removed)
                 .Select(x => x.AreaRulePlanningId)
@@ -156,9 +177,10 @@ internal sealed class CompliancePlanningSetupsService(
             .ToHashSet();
         return links.Select(x => new LiveControl(x.Id, x.ControlRolloutId, x.PropertyId, x.Part, x.WrittenName,
                 ControlEffectiveStateReader.Read(x.State,
-                    tasks.TryGetValue(x.AreaRulePlanningId, out var active) ? active : null,
+                    tasks.TryGetValue(x.AreaRulePlanningId, out var task) ? task.Status : null,
                     x.AreaRulePlanningId != 0),
-                withGroup.Contains(x.AreaRulePlanningId)))
+                withGroup.Contains(x.AreaRulePlanningId),
+                tasks.TryGetValue(x.AreaRulePlanningId, out var dated) && dated.HasDate))
             .ToList();
     }
 

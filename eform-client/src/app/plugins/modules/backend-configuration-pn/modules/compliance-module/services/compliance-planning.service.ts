@@ -7,7 +7,6 @@ import {
   ControlActionResultModel,
   ControlPlanningActionModel,
   PlanningSetupModel,
-  PlanningStartPlannedResultModel,
 } from '../models/compliance-planning.models';
 import {COMPLIANCE_API_ROOT} from './compliance-templates.service';
 import {ComplianceRolloutsMethods} from './compliance-rollouts.service';
@@ -18,7 +17,6 @@ export const CompliancePlanningMethods = {
   Actions: `${COMPLIANCE_API_ROOT}/planning/actions`,
   Controls: `${COMPLIANCE_API_ROOT}/controls`,
   Setups: `${COMPLIANCE_API_ROOT}/planning/setups`,
-  StartPlanned: `${COMPLIANCE_API_ROOT}/planning/setups/start`,
 };
 
 /**
@@ -38,11 +36,6 @@ export class CompliancePlanningService {
   /** The saved setups, Miljøtilsyn first (E2). */
   getSetups(): Observable<OperationDataResult<PlanningSetupModel[]>> {
     return this.apiBaseService.get(CompliancePlanningMethods.Setups);
-  }
-
-  /** "Start planlagte": every not started control of the setups that has a group, on its planned date. */
-  startPlanned(rolloutIds: number[]): Observable<OperationDataResult<PlanningStartPlannedResultModel>> {
-    return this.apiBaseService.post(CompliancePlanningMethods.StartPlanned, {rolloutIds});
   }
 
   /**

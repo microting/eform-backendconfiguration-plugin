@@ -7,13 +7,13 @@ import {
 import { isApi, okBody, setComplianceModule, waitForSidebar } from './compliance-module.helpers';
 import {
   MILJOETILSYN, PLANNING_API, PLANNING_URL, ROLLOUTS_API, SETS_API, STATE_CLOSED, STATE_RUNNING, captureState,
-  escapeRegExp, hasPath, openProgram, planningOf, propertyIdByName, seedPropertiesAndWorkers, today, workerGroupByName,
+  escapeRegExp, hasPath, openProgram, planningOf, propertyIdByName, runPlanningAction, seedPropertiesAndWorkers, today, workerGroupByName,
 } from './compliance-control-sets.helpers';
 
 /**
- * "Planlægning" as Skallen's list of saved setups (E2), switched ON (shard zn): the Miljøtilsyn setup is listed with
- * its properties, tasks, status and "Senest gemt"; "Start planlagte" starts its planned controls; a row opens the
- * setup's controls on its first property; Program's "Nulstil kørsel" asks first; and deleting the setup (the same
+ * "Planlægning" as Skallen's list of saved setups, switched ON (shard zn): the Miljøtilsyn setup is listed with
+ * Navn | Ejendomme | Opgaver | Planlagt | Kører | Gemt; a row folds out its property cards, a card opens the property's
+ * task cards, where "Start N planlagte" starts the planned controls; Program's "Nulstil kørsel" asks first; and deleting the setup (the same
  * action as "Nulstil kørsel", decision E0-reset A) closes the running controls, keeping their history, and removes
  * the setup from the list.
  *
@@ -34,6 +34,9 @@ const BUDGET = {
   TEARDOWN: 120000,
   // Sign-in (a minute), the list, and at most one action with its reread (SLOW_API_TIMEOUT): 4 minutes.
   TEST: 240000,
+  // Sign-in (a minute), and on each of two properties the page, one start (SLOW_API_TIMEOUT) with its reread and the
+  // setups list: 8 minutes.
+  START: 480000,
 } as const;
 
 const rand = generateRandmString(6);
@@ -50,15 +53,13 @@ const worker = (letter: string) => ({
 });
 
 const SETUPS_API = `${PLANNING_API}/setups`;
-const START_PLANNED_API = `${SETUPS_API}/start`;
 
 /** The Danish UI texts the spec reads (i18n/da.ts). */
 const TEXT = {
   title: 'Egenkontrol',
-  headers: ['Opsætning', 'Ejendomme', 'Opgaver', 'Status', 'Senest gemt'],
-  notStarted: 'Ikke startet',
-  running: (n: number) => `${n} kører`,
-  started: (n: number) => `${n} opgaver er startet.`,
+  headers: ['Navn', 'Ejendomme', 'Opgaver', 'Planlagt', 'Kører', 'Gemt'],
+  pick: 'Vælg din ejendom for at se og planlægge opgaverne.',
+  startPlanned: (n: number) => `Start ${n} planlagte`,
   deleteTitle: `Slet "${MILJOETILSYN}"?`,
   deleted: `Opsætningen "${MILJOETILSYN}" er slettet i Planlægning.`,
   resetTitle: `Nulstil kørsel af "${MILJOETILSYN}"?`,
@@ -67,8 +68,7 @@ const TEXT = {
 let p1 = 0;
 let p2 = 0;
 let rolloutId = 0;
-/** Miljøtilsyn's tasks, and the controls its run made on each (new) property: one per task on the property itself. */
-let taskCount = 0;
+/** The controls its run made on each (new) property: one per Miljøtilsyn task on the property itself. */
 let miljoetilsynSetId = 0;
 let perProperty = 0;
 
@@ -120,7 +120,6 @@ test.describe.serial('"Planlægning": the saved setups, switched on', () => {
       const sets = (await callOk(page.request, 'GET', SETS_API, token, 'listing the controls')).model ?? [];
       const miljoetilsyn = sets.find((s: any) => s.isLocked && s.name === MILJOETILSYN);
       expect(miljoetilsyn, 'the switch published Microting\'s Miljøtilsyn').toBeTruthy();
-      taskCount = miljoetilsyn.templateCount;
       miljoetilsynSetId = miljoetilsyn.id;
       // Saved without a plan per task, as before E2: each property with its own group, so both are planned.
       rolloutId = (await callOk(page.request, 'POST', ROLLOUTS_API, token, 'saving the Miljøtilsyn setup', {
@@ -165,38 +164,57 @@ test.describe.serial('"Planlægning": the saved setups, switched on', () => {
 
     expect(setups[0]?.rolloutId, 'Miljøtilsyn står altid øverst').toBe(rolloutId);
     expect(setups[0], 'the setup as the server counts it').toMatchObject({
-      name: MILJOETILSYN, isMiljoetilsyn: true, taskCount, notStartedCount: 2 * perProperty,
+      name: MILJOETILSYN, isMiljoetilsyn: true, taskCount: 2 * perProperty, notStartedCount: 2 * perProperty,
       plannedCount: 2 * perProperty, runningCount: 0,
       runCount: 1,
     });
+    // The live controls on both properties, not the control's task rows; each property's card counts its own.
+    expect(setups[0].properties.map((x: any) => x.taskCount), 'the controls on each property').toEqual(
+      [perProperty, perProperty]);
     for (const [i, header] of TEXT.headers.entries()) {
-      await expect(page.locator('#compliancePlanningSetupsTable thead th').nth(i + 1)).toHaveText(header,
+      await expect(page.locator('#compliancePlanningSetupsTable thead th').nth(i)).toHaveText(header,
         { timeout: UI_TIMEOUT });
     }
     const row = setupRow(page);
     await expect(row.locator('.planning-setup-name')).toHaveText(MILJOETILSYN, { timeout: UI_TIMEOUT });
     await expect(row.locator('.planning-setup-lock')).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(row.locator('.planning-setup-properties')).toHaveText('2', { timeout: UI_TIMEOUT });
-    await expect(row.locator('.planning-setup-status')).toHaveText(TEXT.notStarted, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#compliancePlanningStartPlannedBtn'), 'nothing ticked yet').toBeDisabled(
+    await expect(row.locator('.planning-setup-tasks')).toHaveText(String(2 * perProperty), { timeout: UI_TIMEOUT });
+    await expect(row.locator('.planning-setup-planned')).toContainText('Alle', { timeout: UI_TIMEOUT });
+    await expect(row.locator('.planning-setup-running')).toHaveText('0', { timeout: UI_TIMEOUT });
+    await expect(row.locator('.planning-setup-running [data-state="running"]'), 'nothing runs yet').toHaveCount(0,
+      { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePlanningStartPlannedBtn'), 'Skallen starts on the property page').toHaveCount(0,
+      { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePlanningSetupsTable input[type="checkbox"]'), 'no row checkboxes').toHaveCount(0,
       { timeout: UI_TIMEOUT });
     await captureState(page, '10-planning-setups');
   });
 
-  test('a row opens the setup\'s controls on its first property, and "← Planlægning" goes back', async ({ page }) => {
+  test('a row folds its property cards out; a card opens the property\'s task cards, and "← Planlægning" goes back', async ({ page }) => {
     seeded();
     await openSetups(page);
+    await page.locator(`#compliancePlanningSetupOpen-${rolloutId}`).click({ timeout: UI_TIMEOUT });
+    await expect(page.locator('.planning-setup-pick')).toHaveText(TEXT.pick, { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#compliancePlanningSetupProperty-${rolloutId}-${p2}`)).toContainText(property2.name,
+      { timeout: UI_TIMEOUT });
+    await captureState(page, '10a-planning-setup-cards');
     const planning = waitForApiResponse(page, 'GET compliance-module/planning of the setup',
       r => isApi(r, 'GET', PLANNING_API) && new URL(r.url()).searchParams.get('rolloutId') === String(rolloutId),
       API_TIMEOUT);
     ignoreUnhandledRejections(planning);
-    await page.locator(`#compliancePlanningSetupOpen-${rolloutId}`).click({ timeout: UI_TIMEOUT });
+    await page.locator(`#compliancePlanningSetupProperty-${rolloutId}-${p1}`).click({ timeout: UI_TIMEOUT });
     const controls = (await okBody(await planning, 'the setup\'s controls')).model.controls;
-    expect(controls, 'the setup\'s controls on its first property').toHaveLength(perProperty);
+    expect(controls, 'the setup\'s controls on the property').toHaveLength(perProperty);
     await expect(page).toHaveURL(new RegExp(`${escapeRegExp(PLANNING_URL)}\\?.*rolloutId=${rolloutId}`),
       { timeout: UI_TIMEOUT });
     await expect(page.locator('#compliancePlanningSetupName')).toHaveText(MILJOETILSYN, { timeout: UI_TIMEOUT });
-    await expect(page.locator('#compliancePlanningTable tbody tr[data-link-id]')).toHaveCount(perProperty, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePlanningPropertyName')).toHaveText(property1.name, { timeout: UI_TIMEOUT });
+    await expect(page.locator('#compliancePlanningTasks .planning-task-card[data-link-id]')).toHaveCount(perProperty,
+      { timeout: UI_TIMEOUT });
+    // Skallen's property page has no property select, no "Områder" and no bulk table.
+    await expect(page.locator('#compliancePlanningProperty, #compliancePlanningLocationsBtn, #compliancePlanningTable'))
+      .toHaveCount(0, { timeout: UI_TIMEOUT });
     await captureState(page, '11-planning-setup-open');
 
     const back = waitForSetups(page, 'after "← Planlægning"');
@@ -205,29 +223,34 @@ test.describe.serial('"Planlægning": the saved setups, switched on', () => {
     await expect(setupRow(page)).toBeVisible({ timeout: UI_TIMEOUT });
   });
 
-  test('"Start planlagte" starts the ticked setup\'s planned controls on both properties', async ({ page }) => {
+  test('"Start N planlagte" on each property starts the setup\'s planned controls', async ({ page }) => {
+    test.setTimeout(BUDGET.START);
     seeded();
-    await openSetups(page);
-    await page.locator(`#compliancePlanningSetupSelect-${rolloutId}`).check({ timeout: UI_TIMEOUT });
-    const start = waitForApiResponse(page, 'POST compliance-module/planning/setups/start',
-      r => isApi(r, 'POST', START_PLANNED_API), SLOW_API_TIMEOUT * 2);
-    const reread = waitForSetups(page, 'after "Start planlagte"');
-    ignoreUnhandledRejections(start, reread);
-    await page.locator('#compliancePlanningStartPlannedBtn').click({ timeout: UI_TIMEOUT });
-    const started = await start;
-    expect(started.request().postDataJSON(), 'the ticked setup').toEqual({ rolloutIds: [rolloutId] });
-    const result = (await okBody(started, 'starting the planned controls')).model;
-    expect(result, 'both controls started, none refused').toEqual({ started: 2 * perProperty, notPlanned: 0, failures: [] });
-    await okBody(await reread, 'the setups after the start');
-    await expect(page.locator('#compliancePlanningSetupsNotice')).toHaveText(TEXT.started(2 * perProperty), { timeout: UI_TIMEOUT });
-    await expect(setupRow(page).locator('.planning-setup-status')).toHaveText(TEXT.running(2 * perProperty), { timeout: UI_TIMEOUT });
+    for (const propertyId of [p1, p2]) {
+      const opened = waitForApiResponse(page, `GET compliance-module/planning of the setup on ${propertyId}`,
+        r => isApi(r, 'GET', PLANNING_API) && new URL(r.url()).searchParams.get('rolloutId') === String(rolloutId)
+          && new URL(r.url()).searchParams.get('propertyId') === String(propertyId), API_TIMEOUT);
+      ignoreUnhandledRejections(opened);
+      await leaveCurrentDocument(page);
+      await page.goto(`${BASE_URL}${PLANNING_URL}?rolloutId=${rolloutId}&propertyId=${propertyId}`, { timeout: API_TIMEOUT });
+      await okBody(await opened, `the setup's controls on ${propertyId}`);
+      const startAll = page.locator('#compliancePlanningStartPlannedBtn');
+      await expect(startAll).toContainText(TEXT.startPlanned(perProperty), { timeout: UI_TIMEOUT });
+      await expect(page.locator('#compliancePlanningPlannedChip')).toHaveText('Alle planlagt', { timeout: UI_TIMEOUT });
+      const after = await runPlanningAction(page, propertyId, async () => {
+        await startAll.click({ timeout: UI_TIMEOUT });
+      }, `starting the planned controls on ${propertyId}`);
+      expect(after.controls.map(c => c.state), `every control runs on property ${propertyId}`)
+        .toEqual(Array(perProperty).fill(STATE_RUNNING));
+      await expect(startAll).toBeDisabled({ timeout: UI_TIMEOUT });
+    }
     await captureState(page, '12-planning-setups-started');
 
-    const token = await apiToken(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
-    for (const propertyId of [p1, p2]) {
-      expect((await planningOf(page.request, token, propertyId)).controls.map(c => c.state),
-        `every control runs on property ${propertyId}`).toEqual(Array(perProperty).fill(STATE_RUNNING));
-    }
+    await openSetups(page);
+    await expect(setupRow(page).locator('.planning-setup-running [data-state="running"]')).toHaveText(
+      String(2 * perProperty), { timeout: UI_TIMEOUT });
+    await expect(setupRow(page).locator('.planning-setup-running [data-state="paused"]')).toHaveCount(0,
+      { timeout: UI_TIMEOUT });
   });
 
   test('Program: "Nulstil kørsel" of Miljøtilsyn is on while its setup exists, asks first, and Annuller keeps it', async ({

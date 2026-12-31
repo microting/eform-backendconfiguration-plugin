@@ -41,7 +41,6 @@ import {
   STATE_PAUSED,
   STATE_RUNNING,
   TEXT,
-  WORKER_TAGS_API,
   addYesNoField,
   blockTitleText,
   calendarBlocks,
@@ -59,6 +58,7 @@ import {
   openCalendarOn,
   openEditorWithDraft,
   openPlanning,
+  openPropertyPlaces,
   openControlEditor,
   openProgram,
   openTaskListOn,
@@ -67,17 +67,13 @@ import {
   planningRow,
   propertyIdByName,
   propertyLocationsApi,
-  recordBrowserErrors,
   runPlanningAction,
   saveToForm,
   seedPropertiesAndWorkers,
-  selectControl,
   selectSet,
-  selectedOption,
   taskListOf,
   taskListRow,
   today,
-  withBrowserErrors,
   workerGroupByName,
 } from './compliance-control-sets.helpers';
 import {
@@ -574,44 +570,29 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     await expect(state).toHaveText(exactText(TEXT.notStarted), { timeout: UI_TIMEOUT });
     await captureState(page, '06-planning');
 
-    // "Start valgte": the dialog offers the property's groups with members and keeps the control's own.
-    await selectControl(page, control.linkId);
-    const groups = waitForApiResponse(page, `GET worker-tags for ${property1.name} in the start dialog`,
-      r => isApi(r, 'GET', WORKER_TAGS_API) && new URL(r.url()).searchParams.get('propertyId') === String(p1),
-      API_TIMEOUT);
-    ignoreUnhandledRejections(groups);
-    // CI run 50317771989: after this click no dialog appeared and the dialog never asked for its groups, while the
-    // same dialog opens in a TestBed with the real MatDialog. A failure here names the browser's errors.
-    const browserErrors = recordBrowserErrors(page);
-    await page.locator('#compliancePlanningStartBtn').click({ timeout: UI_TIMEOUT });
-    const dialog = page.locator('mat-dialog-container');
-    await withBrowserErrors(browserErrors, 'after "Start valgte"', async () => {
-      await expect(dialog, 'the start dialog opens').toHaveCount(1, { timeout: UI_TIMEOUT });
-      await expect(dialog.locator('#complianceStartControls li')).toHaveText([VANDSYSTEM.name], { timeout: UI_TIMEOUT });
-    });
-    await okBody(await groups, 'the groups with members on the property');
-    await expect(selectedOption(page, 'mat-dialog-container #complianceStartGroup')).toHaveText(exactText(group1),
+    // "Start opgave": the card keeps the group and the date the setup gave it and starts straight, with no dialog.
+    await expect(page.locator(`#compliancePlanningAssigned-${control.linkId}`)).toHaveText(new RegExp(`${escapeRegExp(group1)}$`),
       { timeout: UI_TIMEOUT });
-    await expect(dialog.locator('#complianceStartDate')).toHaveValue(today(), { timeout: UI_TIMEOUT });
-    await captureState(page, '07-start-dialog');
+    await expect(page.locator(`#compliancePlanningStartDate-${control.linkId}`)).toHaveValue(today(), { timeout: UI_TIMEOUT });
+    await expect(page.locator(`#compliancePlanningStart-${control.linkId}`)).toBeEnabled({ timeout: UI_TIMEOUT });
+    await captureState(page, '07-start-card');
     let after = await runPlanningAction(page, p1, async () => {
-      await dialog.locator('#complianceStartConfirmBtn').click({ timeout: UI_TIMEOUT });
+      await page.locator(`#compliancePlanningStart-${control.linkId}`).click({ timeout: UI_TIMEOUT });
     }, 'starting the control');
     await expect(page.locator('mat-dialog-container')).toHaveCount(0, { timeout: UI_TIMEOUT });
     expect(controlAt(after, null).state, 'the control runs').toBe(STATE_RUNNING);
     await expect(state).toHaveText(exactText(TEXT.running), { timeout: UI_TIMEOUT });
 
     // "Sæt på pause".
-    await selectControl(page, control.linkId);
     after = await runPlanningAction(page, p1, async () => {
-      await page.locator('#compliancePlanningPauseBtn').click({ timeout: UI_TIMEOUT });
+      await page.locator(`#compliancePlanningPause-${control.linkId}`).click({ timeout: UI_TIMEOUT });
     }, 'pausing the control');
     expect(controlAt(after, null).state, 'the control is paused').toBe(STATE_PAUSED);
     await expect(state).toHaveText(exactText(TEXT.paused), { timeout: UI_TIMEOUT });
 
-    // "Luk" asks "Luk kontrollerne?" first.
-    await selectControl(page, control.linkId);
-    await page.locator('#compliancePlanningCloseBtn').click({ timeout: UI_TIMEOUT });
+    // "Luk" is in the card's menu and asks "Luk kontrollerne?" first.
+    await page.locator(`#compliancePlanningMenu-${control.linkId}`).click({ timeout: UI_TIMEOUT });
+    await page.locator(`.cdk-overlay-container #compliancePlanningClose-${control.linkId}`).click({ timeout: UI_TIMEOUT });
     const confirm = page.locator('#compliancePlanningCloseConfirm');
     await expect(confirm.locator('.confirm-title')).toHaveText(TEXT.closeTitle, { timeout: UI_TIMEOUT });
     await expect(confirm.locator('.confirm-text')).toHaveText(TEXT.closeOne, { timeout: UI_TIMEOUT });
@@ -641,11 +622,12 @@ test.describe.serial('Control sets, rollouts and "Planlægning", switched on', (
     const control = controlAt(planning, outdoorPlace);
     expect(control.ownPointsCount, 'the control has no own points yet').toBe(0);
 
-    // "Områder": the button opens the property card on "Stalde og områder" (P3); a stable at the top of its table.
+    // The property card on "Stalde og områder" (opened by its address: the property page has no "Områder" button);
+    // a stable at the top of its table.
     const tree = waitForApiResponse(page, `GET the places of ${property1.name}`,
       r => isApi(r, 'GET', propertyLocationsApi(p1)), API_TIMEOUT);
     ignoreUnhandledRejections(tree);
-    await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
+    await openPropertyPlaces(page, p1);
     await expect(page.locator('#compliancePropertyCardName')).toHaveText(property1.name, { timeout: UI_TIMEOUT });
     // EM-4: Skallen's table on the tab, with "+ Nyt område" above it.
     const areas = page.locator('app-compliance-property-areas-tab');

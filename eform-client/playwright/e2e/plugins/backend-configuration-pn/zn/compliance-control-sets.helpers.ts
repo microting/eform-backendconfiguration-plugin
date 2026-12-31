@@ -342,7 +342,7 @@ export async function expectRefusedByRouter(page: Page, path: string,
     window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
   }, path);
   await expect(page, `the rejected navigation to ${path} puts the URL back`).toHaveURL(landing, { timeout: UI_TIMEOUT });
-  await expect(page.locator('#complianceModuleTabs, #complianceProgramWorkspace, #compliancePlanningTable'))
+  await expect(page.locator('#complianceModuleTabs, #complianceProgramWorkspace, #compliancePlanningHead'))
     .toHaveCount(0, { timeout: UI_TIMEOUT });
 }
 
@@ -357,7 +357,7 @@ export async function expectRedirectedToStartPage(page: Page, path: string): Pro
   await expect(page, `${path} redirects to the start page`).toHaveURL(`${BASE_URL}/`, { timeout: UI_TIMEOUT });
   await expect(page.locator('#mainPageEFormsTableBody'), 'the start page is Mine eForms')
     .toBeVisible({ timeout: API_TIMEOUT });
-  await expect(page.locator('#complianceModuleTabs, #complianceProgramWorkspace, #compliancePlanningTable'))
+  await expect(page.locator('#complianceModuleTabs, #complianceProgramWorkspace, #compliancePlanningHead'))
     .toHaveCount(0, { timeout: UI_TIMEOUT });
 }
 
@@ -626,8 +626,18 @@ export async function openPlanning(page: Page, propertyId: number, propertyName:
   return (await okBody(await mine, `the controls of ${propertyName}`)).model;
 }
 
+/** A property page's task card (Skallen's card per control). */
 export function planningRow(page: Page, linkId: number): Locator {
-  return page.locator(`#compliancePlanningTable tbody tr[data-link-id="${linkId}"]`);
+  return page.locator(`#compliancePlanningCard-${linkId}`);
+}
+
+/**
+ * Opens the property card on "Stalde og områder" with its places editor, by URL: the Planlægning property page has no
+ * "Områder" button any more (EGK-plan-sted), the places live on the property card.
+ */
+export async function openPropertyPlaces(page: Page, propertyId: number): Promise<void> {
+  await leaveCurrentDocument(page);
+  await page.goto(`${BASE_URL}${MODULE_URL}/properties/${propertyId}?tab=areas&places=edit`, { timeout: API_TIMEOUT });
 }
 
 /**
@@ -646,13 +656,6 @@ export async function runPlanningAction(page: Page, propertyId: number, click: (
     (await okBody(await action, what)).model ?? [];
   expect(results.filter(r => !r.success), `no control refused ${what}`).toEqual([]);
   return (await okBody(await reload, `the controls after ${what}`)).model;
-}
-
-/** Ticks a control's row (the selection is cleared after every action). */
-export async function selectControl(page: Page, linkId: number): Promise<void> {
-  const box = page.locator(`#compliancePlanningSelect-${linkId}`);
-  await box.check({ timeout: UI_TIMEOUT });
-  await expect(box).toBeChecked({ timeout: UI_TIMEOUT });
 }
 
 /** The template editor by URL, with the draft state it reads; returns both. */

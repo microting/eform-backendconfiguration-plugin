@@ -6,7 +6,7 @@ import { BackendConfigurationPropertiesPage } from '../BackendConfigurationPrope
 import { seedRegisterChemical } from '../chemical-register-seed';
 import { API_TIMEOUT, UI_TIMEOUT, ignoreUnhandledRejections, waitForApiResponse } from '../wait-helpers';
 import { MODULE_API, isApi, okBody, setComplianceModule } from './compliance-module.helpers';
-import { captureState, openPlanning, propertyIdByName, propertyLocationsApi } from './compliance-control-sets.helpers';
+import { captureState, openPropertyPlaces, propertyIdByName, propertyLocationsApi } from './compliance-control-sets.helpers';
 
 /**
  * Kemi on the shared areas (roadmap step R15, Kemi 6b), switched ON (shard zn): a place made on the Kemi page shows in
@@ -70,14 +70,13 @@ async function areaIdByName(page: Page, name: string): Promise<number> {
   return matches[0].id;
 }
 
-/** Opens "Planlægning" on the property and clicks "Områder"; returns the card's areas table once it is read. */
+/** Opens the property card on "Stalde og områder" by its address; returns the card's areas table once it is read. */
 async function openAreasPage(page: Page) {
-  await openPlanning(page, propertyId, property.name);
   const tree = waitForApiResponse(page, `GET the places of ${property.name}`,
     r => isApi(r, 'GET', propertyLocationsApi(propertyId)), API_TIMEOUT);
   ignoreUnhandledRejections(tree);
-  await page.locator('#compliancePlanningLocationsBtn').click({ timeout: UI_TIMEOUT });
-  // P3: "Områder" opens the property card on "Stalde og områder" (Skallen's table since EM-4).
+  await openPropertyPlaces(page, propertyId);
+  // The property card opens on "Stalde og områder" (Skallen's table since EM-4).
   await okBody(await tree, 'the places');
   const areas = page.locator('app-compliance-property-areas-tab');
   await expect(areas.locator('#compliancePropertyCardAreasTable')).toBeVisible({ timeout: UI_TIMEOUT });

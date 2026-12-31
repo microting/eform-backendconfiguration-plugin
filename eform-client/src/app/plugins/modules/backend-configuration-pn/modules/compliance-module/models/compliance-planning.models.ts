@@ -46,6 +46,10 @@ export enum ControlChange {
   LeftOut = 4,
 }
 
+/** The states that count as running / paused (a task started or paused outside Compliance counts too). */
+export const RUNNING_STATES: ControlEffectiveState[] = [ControlEffectiveState.Running, ControlEffectiveState.RunningOutside];
+export const PAUSED_STATES: ControlEffectiveState[] = [ControlEffectiveState.Paused, ControlEffectiveState.PausedOutside];
+
 /** One control (its main task) as the tab lists it. */
 export interface ControlPlanningRowModel {
   linkId: number;
@@ -99,6 +103,11 @@ export interface ControlActionResultModel {
 export interface PlanningSetupPropertyModel {
   propertyId: number;
   propertyName: string;
+  /** The setup's live controls on this property, and how many of them run or are paused (the property's card). */
+  taskCount: number;
+  notStartedCount: number;
+  runningCount: number;
+  pausedCount: number;
 }
 
 /** One saved setup in Planlægning (CompliancePlanningSetupModels.cs PlanningSetupModel, E2). */
@@ -111,23 +120,15 @@ export interface PlanningSetupModel {
   /** The control was deleted after it ran; the setup stays until it is deleted here. */
   controlRemoved: boolean;
   properties: PlanningSetupPropertyModel[];
-  /** The control's tasks. */
+  /** The live controls the setup made (not closed), over all its properties. */
   taskCount: number;
   ownPointsCount: number;
   notStartedCount: number;
-  /** Not started, with a task and a group: what "Start planlagte" starts. */
+  /** Controls with a start date and a group, in any state: the property page's "planlagt". */
   plannedCount: number;
   runningCount: number;
   pausedCount: number;
   runCount: number;
   /** "Senest gemt"; the server's date time, or the interceptor's Date. */
   savedAt: string | Date;
-}
-
-/** What "Start planlagte" did. */
-export interface PlanningStartPlannedResultModel {
-  started: number;
-  notPlanned: number;
-  /** "<ejendom>: <opgave>: <the server's reason>" per refused control. */
-  failures: string[];
 }

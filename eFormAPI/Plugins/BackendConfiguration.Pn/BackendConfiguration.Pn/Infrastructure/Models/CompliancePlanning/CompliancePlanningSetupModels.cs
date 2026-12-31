@@ -23,7 +23,7 @@ public sealed class PlanningSetupModel
     /// <summary>The setup's live properties, by name.</summary>
     public List<PlanningSetupPropertyModel> Properties { get; set; } = new();
 
-    /// <summary>The control's live tasks (set rows).</summary>
+    /// <summary>The setup's live controls (not closed), as the property pages list them.</summary>
     public int TaskCount { get; set; }
 
     /// <summary>The setup's own-points controls that are not closed.</summary>
@@ -31,7 +31,7 @@ public sealed class PlanningSetupModel
 
     public int NotStartedCount { get; set; }
 
-    /// <summary>Not started, with a task and a group: what "Start planlagte" starts.</summary>
+    /// <summary>Controls with a start date and a group, in any state (the property page's "planlagt").</summary>
     public int PlannedCount { get; set; }
 
     public int RunningCount { get; set; }
@@ -48,6 +48,15 @@ public sealed class PlanningSetupPropertyModel
 {
     public int PropertyId { get; set; }
     public string PropertyName { get; set; } = string.Empty;
+
+    /// <summary>The setup's live controls on this property (its card in the list).</summary>
+    public int TaskCount { get; set; }
+
+    public int NotStartedCount { get; set; }
+
+    public int RunningCount { get; set; }
+
+    public int PausedCount { get; set; }
 }
 
 /// <summary>"Start planlagte" of the chosen setups.</summary>
