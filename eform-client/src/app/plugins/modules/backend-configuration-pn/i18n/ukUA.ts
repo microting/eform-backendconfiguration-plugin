@@ -1514,7 +1514,6 @@ export const ukUA = {
   'Compliance module: Every week': 'Щотижня',
   'Compliance module: Field type': 'Тип поля',
   'Compliance module: Fields': 'Поля',
-  'Compliance module: Cancel': 'Скасувати',
   'Compliance module: Next': 'Далі',
   'Compliance run: 1 task': '1 завдання',
   'Compliance run: {{count}} tasks': '{{count}} завдань',

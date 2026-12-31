@@ -1817,7 +1817,6 @@ export const deDE = {
   'Compliance module: Every week': 'Jede Woche',
   'Compliance module: Field type': 'Feldtyp',
   'Compliance module: Fields': 'Felder',
-  'Compliance module: Cancel': 'Abbrechen',
   'Compliance module: Next': 'Weiter',
   'Compliance run: 1 task': '1 Aufgabe',
   'Compliance run: {{count}} tasks': '{{count}} Aufgaben',

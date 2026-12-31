@@ -1799,7 +1799,6 @@ export const da = {
   'Compliance module: Every week': 'Hver uge',
   'Compliance module: Field type': 'Felttype',
   'Compliance module: Fields': 'Felter',
-  'Compliance module: Cancel': 'Annullér',
   'Compliance module: Next': 'Næste',
   'Compliance run: 1 task': '1 opgave',
   'Compliance run: {{count}} tasks': '{{count}} opgaver',

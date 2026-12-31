@@ -1901,7 +1901,6 @@ export const enUS= {
   'Compliance module: Every week': 'Every week',
   'Compliance module: Field type': 'Field type',
   'Compliance module: Fields': 'Fields',
-  'Compliance module: Cancel': 'Cancel',
   'Compliance module: Next': 'Next',
   'Compliance run: 1 task': '1 task',
   'Compliance run: {{count}} tasks': '{{count}} tasks',
