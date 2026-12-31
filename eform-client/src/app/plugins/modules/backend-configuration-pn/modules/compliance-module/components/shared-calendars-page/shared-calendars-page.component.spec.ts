@@ -74,7 +74,8 @@ describe('ComplianceSharedCalendarsPageComponent', () => {
     const rows = Array.from(el().querySelectorAll('#complianceSharedCalendarsTable tbody tr')) as HTMLElement[];
     expect(rows).toHaveLength(2);
     const [a, b] = rows.map(r => Array.from(r.querySelectorAll('td')));
-    expect(text(a[0])).toBe('Ejendom A CHR 12345');
+    // Name and CHR are two blocks (bold name, CHR line below), so the cell text has no space between them.
+    expect(text(a[0])).toBe('Ejendom ACHR 12345');
     expect(text(a[0].querySelector('b'))).toBe('Ejendom A');
     expect(text(a[0].querySelector('.helper-text'))).toBe('CHR 12345');
     expect(Array.from(a[1].querySelectorAll('.chip')).map(text)).toEqual(['Miljøtilsyn', 'Egen']);
