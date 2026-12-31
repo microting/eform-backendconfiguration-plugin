@@ -94,6 +94,11 @@ describe('ComplianceRunPageComponent', () => {
   const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
   const all = (selector: string): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll(selector));
   const text = (selector: string): string => q(selector)!.textContent!.trim().replace(/\s+/g, ' ');
+  /** The label of the option the select shows; read through selectedIndex because jsdom's selectedOptions collection can lag behind a programmatic value change. */
+  const selectedLabel = (selector: string): string => {
+    const select = q<HTMLSelectElement>(selector)!;
+    return select.options[select.selectedIndex].textContent!;
+  };
 
   async function click(selector: string): Promise<void> {
     q<HTMLButtonElement>(selector)!.click();
@@ -245,15 +250,15 @@ describe('ComplianceRunPageComponent', () => {
 
     await choose('#complianceRunBulkGroup', 'Staldfolk');
     await click('#complianceRunSetGroupAllBtn');
-    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.selectedOptions[0].textContent).toContain('Staldfolk');
-    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-1')!.selectedOptions[0].textContent).toContain('Staldfolk');
+    expect(selectedLabel('#complianceRunTaskGroup-0')).toContain('Staldfolk');
+    expect(selectedLabel('#complianceRunTaskGroup-1')).toContain('Staldfolk');
 
     await click('#complianceRunResetDatesBtn');
     expect(q<HTMLInputElement>('#complianceRunTaskDate-0')!.value).toBe('');
     expect(q<HTMLInputElement>('#complianceRunTaskDate-1')!.value).toBe('');
-    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.selectedOptions[0].textContent).toContain('Staldfolk');
+    expect(selectedLabel('#complianceRunTaskGroup-0')).toContain('Staldfolk');
     await click('#complianceRunResetGroupsBtn');
-    expect(q<HTMLSelectElement>('#complianceRunTaskGroup-0')!.selectedOptions[0].textContent!.trim())
+    expect(selectedLabel('#complianceRunTaskGroup-0').trim())
       .toBe('Vælg medarbejdergruppe');
     expect(q<HTMLButtonElement>('#complianceRunResetGroupsBtn')!.disabled).toBe(true);
   });
