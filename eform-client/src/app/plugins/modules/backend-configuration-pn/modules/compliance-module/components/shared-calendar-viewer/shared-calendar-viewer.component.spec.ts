@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {MatDialog} from '@angular/material/dialog';
 import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {EMPTY, of} from 'rxjs';
@@ -7,6 +8,7 @@ import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {SharedCalendarModel, SharedCalendarRange} from '../../../../public/shared-calendar/shared-calendar.models';
 import {ComplianceSharedCalendarsService} from '../../services/compliance-shared-calendars.service';
+import {ComplianceSharedCalendarLinkBarComponent} from '../shared-calendar-link-bar/shared-calendar-link-bar.component';
 import {ComplianceSharedCalendarViewerComponent} from './shared-calendar-viewer.component';
 
 function answer(range: SharedCalendarRange): SharedCalendarModel {
@@ -30,6 +32,7 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
     saveSets: ReturnType<typeof vi.fn>;
   };
   let propertyId: string;
+  let dialog: {open: ReturnType<typeof vi.fn>};
 
   const el = (): HTMLElement => fixture.nativeElement;
 
@@ -37,10 +40,11 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
     propertyId = '11';
     vi.useFakeTimers({toFake: ['Date']});
     vi.setSystemTime(new Date(2026, 11, 19, 10, 0));
+    dialog = {open: vi.fn()};
     service = {
       getSharedCalendar: vi.fn((_id: number, range: SharedCalendarRange) =>
         of({success: true, message: '', model: answer(range)})),
-      // The link bar (its own spec) loads the property's link from the tab's rows.
+      // The share overlay (its own spec) loads the property's link from the tab's rows.
       getSharedCalendars: vi.fn(() => of({success: true, message: '', model: []})),
       saveSets: vi.fn(() => of({success: true, message: '', model: [1]})),
     };
@@ -52,6 +56,7 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
           return of(convertToParamMap({propertyId}));
         }}},
         {provide: Router, useValue: {navigate: vi.fn()}},
+        {provide: MatDialog, useValue: dialog},
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -111,6 +116,24 @@ describe('ComplianceSharedCalendarViewerComponent', () => {
     expect(service.saveSets).toHaveBeenCalledWith(11, []);
     expect(service.getSharedCalendar.mock.calls.length).toBe(loadsBefore + 1);
     expect(service.getSharedCalendar.mock.calls.at(-1)).toEqual([11, {from: '2026-11-30', to: '2027-01-10'}]);
+  });
+
+  it('opens the share overlay from "Del med link" and keeps the calendar where it is', () => {
+    service.getSharedCalendars.mockReturnValue(of({success: true, message: '', model: [{
+      propertyId: 11, propertyName: 'Ejendom A', chr: null, link: null, shownSetIds: [1], sets: [],
+    }]}));
+    fixture = TestBed.createComponent(ComplianceSharedCalendarViewerComponent);
+    detectChanges(fixture);
+    detectChanges(fixture);
+    expect(el().querySelector('#complianceSharedCalendarOpenShareLabel')!.textContent!.trim()).toBe('Del med link');
+    expect(el().querySelector('#complianceSharedCalendarOpenShareBtn mat-icon')!.getAttribute('aria-hidden')).toBe('true');
+    expect(el().querySelector('#complianceSharedCalendarLinkPanel')).toBeNull();
+
+    (el().querySelector('#complianceSharedCalendarOpenShareBtn') as HTMLButtonElement).click();
+
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(dialog.open.mock.calls[0][0]).toBe(ComplianceSharedCalendarLinkBarComponent);
+    expect(dialog.open.mock.calls[0][1].data).toEqual({propertyId: 11, propertyName: 'Ejendom A'});
   });
 
   it('shows the generic error when the property row load completes with no value', () => {

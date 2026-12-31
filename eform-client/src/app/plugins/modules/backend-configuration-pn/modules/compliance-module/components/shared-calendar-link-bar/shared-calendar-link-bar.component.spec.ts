@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {EMPTY, of, throwError} from 'rxjs';
 import {da} from '../../../../i18n/da';
@@ -26,6 +27,7 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
     createLink: ReturnType<typeof vi.fn>;
     withdrawLink: ReturnType<typeof vi.fn>;
   };
+  let dialogRef: {close: ReturnType<typeof vi.fn>};
   let writeText: ReturnType<typeof vi.fn>;
 
   const el = (): HTMLElement => fixture.nativeElement;
@@ -35,7 +37,6 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
 
   function open(): void {
     fixture = TestBed.createComponent(ComplianceSharedCalendarLinkBarComponent);
-    fixture.componentRef.setInput('propertyId', 11);
     detectChanges(fixture);
   }
 
@@ -47,6 +48,7 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
   beforeEach(() => {
     vi.useFakeTimers({toFake: ['Date', 'setTimeout', 'clearTimeout']});
     vi.setSystemTime(new Date(2026, 11, 19, 10, 0));
+    dialogRef = {close: vi.fn()};
     writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true});
     service = {
@@ -56,7 +58,11 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
     };
     TestBed.configureTestingModule({
       imports: [ComplianceSharedCalendarLinkBarComponent, TranslateModule.forRoot()],
-      providers: [{provide: ComplianceSharedCalendarsService, useValue: service}],
+      providers: [
+        {provide: ComplianceSharedCalendarsService, useValue: service},
+        {provide: MatDialogRef, useValue: dialogRef},
+        {provide: MAT_DIALOG_DATA, useValue: {propertyId: 11, propertyName: 'Ejendom A'}},
+      ],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('da', da);
@@ -94,7 +100,7 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
       button('complianceSharedCalendarCopyBtn').click();
       await settle();
       expect(writeText.mock.calls).toEqual([[`${location.origin}/p/kalender#${CODE}`]]);
-      expect(button('complianceSharedCalendarCopyBtn').textContent!.trim()).toBe('Kopieret');
+      expect(el().querySelector('#complianceSharedCalendarCopyLabel')!.textContent!.trim()).toBe('Kopieret');
 
       // "Nyt link": a new code, the old one is withdrawn by the server; "Kopieret" is reset.
       service.createLink.mockReturnValueOnce(of({success: true, message: '', model: link(CODE2, null)}));
@@ -103,7 +109,7 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
       detectChanges(fixture);
       expect(service.createLink.mock.calls.at(-1)).toEqual([11, {expiresAt: null}]);
       expect(urlInput()!.value).toBe(`${location.origin}/p/kalender#${CODE2}`);
-      expect(button('complianceSharedCalendarCopyBtn').textContent!.trim()).toBe('Kopiér link');
+      expect(el().querySelector('#complianceSharedCalendarCopyLabel')!.textContent!.trim()).toBe('Kopiér link');
 
       // "Stop link" asks first; "Annuller" keeps the link.
       button('complianceSharedCalendarStopBtn').click();
@@ -139,6 +145,28 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
       detectChanges(fixture);
       expect(service.createLink.mock.calls.at(-1)).toEqual([11, {expiresAt: '2026-12-31'}]);
     });
+
+  it('titles the overlay with the property and closes it with "Luk"', () => {
+    open();
+    expect(el().querySelector('#complianceSharedCalendarLinkTitleText')!.textContent!.replace(/\s+/g, ' ').trim())
+      .toBe('Fælles kalender · Ejendom A');
+    expect(el().querySelector('#complianceSharedCalendarLinkTitle mat-icon')!.getAttribute('aria-hidden')).toBe('true');
+    expect(button('complianceSharedCalendarCloseBtn').textContent!.trim()).toBe('Luk');
+    button('complianceSharedCalendarCloseBtn').click();
+    expect(dialogRef.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the copy button with an aria-hidden icon beside its own label', async () => {
+    service.getSharedCalendars.mockReturnValue(of({success: true, message: '', model: [row(link(CODE, null))]}));
+    open();
+    const icon = () => button('complianceSharedCalendarCopyBtn').querySelector('mat-icon')!;
+    expect(icon().getAttribute('aria-hidden')).toBe('true');
+    expect(icon().textContent!.trim()).toBe('content_copy');
+    button('complianceSharedCalendarCopyBtn').click();
+    await settle();
+    expect(icon().textContent!.trim()).toBe('check');
+    expect(el().querySelector('#complianceSharedCalendarCopyLabel')!.textContent!.trim()).toBe('Kopieret');
+  });
 
   it('shows the live link of the property and reads an expired one as no link', () => {
     service.getSharedCalendars.mockReturnValue(of({success: true, message: '', model: [row(link(CODE, '2026-12-19'))]}));
@@ -181,10 +209,10 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
     open();
     button('complianceSharedCalendarCopyBtn').click();
     await settle();
-    expect(button('complianceSharedCalendarCopyBtn').textContent!.trim()).toBe('Kopieret');
+    expect(el().querySelector('#complianceSharedCalendarCopyLabel')!.textContent!.trim()).toBe('Kopieret');
     vi.advanceTimersByTime(3000);
     detectChanges(fixture);
-    expect(button('complianceSharedCalendarCopyBtn').textContent!.trim()).toBe('Kopiér link');
+    expect(el().querySelector('#complianceSharedCalendarCopyLabel')!.textContent!.trim()).toBe('Kopiér link');
 
     writeText.mockReturnValueOnce(Promise.reject(new Error('denied')));
     button('complianceSharedCalendarCopyBtn').click();
@@ -198,7 +226,7 @@ describe('ComplianceSharedCalendarLinkBarComponent', () => {
     detectChanges(fixture);
     expect(el().querySelector('#complianceSharedCalendarLinkError')!.textContent!.trim())
       .toBe('Linket kunne ikke kopieres');
-    expect(button('complianceSharedCalendarCopyBtn').textContent!.trim()).toBe('Kopiér link');
+    expect(el().querySelector('#complianceSharedCalendarCopyLabel')!.textContent!.trim()).toBe('Kopiér link');
   });
 
   it('shows the load error and no buttons when the link call completes without an answer', () => {

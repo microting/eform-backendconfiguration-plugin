@@ -22,4 +22,11 @@ public interface IControlReportService
     /// </summary>
     Task<OperationDataResult<ComplianceExportFileModel>> RenderAsync(ControlReportSpecModel spec,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// The data behind the PDFs, one document per property, for the live preview: the same spec, the same refusals and
+    /// the same cap as <see cref="RenderAsync"/>, but nothing is converted to PDF.
+    /// </summary>
+    Task<OperationDataResult<ControlReportPreviewModel>> PreviewAsync(ControlReportSpecModel spec,
+        CancellationToken ct = default);
 }

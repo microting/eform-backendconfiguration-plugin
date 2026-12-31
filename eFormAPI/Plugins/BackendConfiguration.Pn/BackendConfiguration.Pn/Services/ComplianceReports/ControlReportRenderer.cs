@@ -78,16 +78,22 @@ internal sealed class ControlReportRenderer(
         return properties;
     }
 
-    public async Task<RenderedControlReport> RenderPropertyAsync(ControlReportSpecModel spec, int propertyId,
-        DateTime from, DateTime to, Language language, CancellationToken ct)
+    public async Task<ControlReportData> ReadDataAsync(ControlReportSpecModel spec, int propertyId, DateTime from,
+        DateTime to, Language language, CancellationToken ct)
     {
         var today = Today();
         var reportScope = new ControlReportScope(spec.SetId, spec.PropertyIds, spec.ControlFolderId,
             spec.ExcludedTemplateIds.ToHashSet());
         // A round not yet due never appears: the rounds are read up to today at the latest.
         var readTo = to < today ? to : today;
-        var data = await reader.ReadAsync(reportScope, propertyId, language, from, readTo, today, ct)
+        return await reader.ReadAsync(reportScope, propertyId, language, from, readTo, today, ct)
             .ConfigureAwait(false);
+    }
+
+    public async Task<RenderedControlReport> RenderPropertyAsync(ControlReportSpecModel spec, int propertyId,
+        DateTime from, DateTime to, Language language, CancellationToken ct)
+    {
+        var data = await ReadDataAsync(spec, propertyId, from, to, language, ct).ConfigureAwait(false);
         var document = ComplianceExportDocumentBuilder.BuildControlReport(data,
             new ControlReportLayout(spec.DateFormat, spec.TableLayout, spec.Orientation, spec.Content));
 

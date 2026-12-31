@@ -29,6 +29,7 @@ import { MODULE_API, PLUGIN, isApi, okBody } from '../zn/compliance-module.helpe
 const REPORTS_API = `${MODULE_API}/reports`;
 export const FORM_API = `${REPORTS_API}/form`;
 export const RENDER_API = `${REPORTS_API}/render`;
+export const PREVIEW_API = `${REPORTS_API}/preview`;
 export const SAVED_API = `${REPORTS_API}/saved`;
 export const REPORTS_URL = `/plugins/${PLUGIN}/compliance-module/reports`;
 /** ARCHIVE_FILES_URL (compliance-reports.models.ts): "Åbn i Arkivet" adds `folderId` and `file`. */

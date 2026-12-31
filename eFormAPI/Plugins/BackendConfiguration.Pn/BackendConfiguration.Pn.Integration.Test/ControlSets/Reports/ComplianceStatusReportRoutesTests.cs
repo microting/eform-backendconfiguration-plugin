@@ -151,7 +151,7 @@ internal static class ControlReportRoutes
 {
     internal static readonly string[] NewRoutes =
     [
-        "GET reports/form", "POST reports/render", "GET reports/saved", "POST reports/saved",
+        "GET reports/form", "POST reports/preview", "POST reports/render", "GET reports/saved", "POST reports/saved",
         "PUT reports/saved/{id}/auto-update", "DELETE reports/saved/{id}"
     ];
 

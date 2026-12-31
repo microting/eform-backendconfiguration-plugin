@@ -5,7 +5,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {saveAs} from 'file-saver';
-import {Subscription, finalize} from 'rxjs';
+import {EMPTY, Subject, Subscription, catchError, finalize, of, switchMap, takeUntil, tap, timer} from 'rxjs';
 import {
   CONTROL_REPORT_ALL_CONTENT,
   ControlReportContent,
@@ -13,12 +13,15 @@ import {
   ControlReportFolderOptionModel,
   ControlReportFormModel,
   ControlReportOrientation,
+  ControlReportPreviewDocumentModel,
+  ControlReportPreviewModel,
   ControlReportPeriodKind,
   ControlReportSpecModel,
   ControlReportTableLayout,
   ControlReportTemplateOptionModel,
   SavedControlReportModel,
 } from '../../models/compliance-reports.models';
+import {OperationDataResult} from 'src/app/common/models';
 import {copenhagenDateKey} from '../../../../helpers';
 import {complianceErrorMessage} from '../../services/compliance-templates.service';
 import {ComplianceFeatureFlagsStore} from '../../services/compliance-feature-flags.store';
@@ -77,6 +80,20 @@ function folderTemplates(folder: ControlReportFolderOptionModel): ReportTemplate
   ];
 }
 
+/** How long the form rests before the preview reads again. */
+export const REPORT_PREVIEW_DEBOUNCE_MS = 400;
+
+/** Shown when the preview cannot be read, without a reason of its own. */
+export const REPORT_PREVIEW_ERROR = 'Compliance module: The preview could not be made';
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** One preview table: its column heads and its rows (a cell is null where the control has no round on that date). */
+export interface ReportPreviewMatrix {
+  heads: string[];
+  rows: {name: string; area: string | null; cells: ({done: boolean; initials: string | null} | null)[]}[];
+}
+
 /** What Rapporter shows: the list of controls and logbooks, a set's builder or a logbook's report. */
 type ReportsView = 'list' | 'builder' | 'logbook';
 
@@ -115,6 +132,7 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
   readonly dateFormatOptions = REPORT_DATE_FORMAT_OPTIONS;
   readonly tableLayoutOptions = REPORT_TABLE_LAYOUT_OPTIONS;
   readonly orientationOptions = REPORT_ORIENTATION_OPTIONS;
+  readonly contentFlags = ControlReportContent;
   readonly earliestFrom = EARLIEST_FROM;
 
   view: ReportsView = 'list';
@@ -142,15 +160,82 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
   rendering = false;
   error: string | null = null;
 
+  /** The live preview: the data the PDFs are built from; null until it has been read. */
+  previewDocuments: ControlReportPreviewDocumentModel[] | null = null;
+  previewLoading = false;
+  previewError: string | null = null;
+  /** The tables of the documents above, built once per read and per Tabel / Datoformat choice. */
+  previewMatrices = new Map<number, ReportPreviewMatrix>();
+  private previewKey = '';
+  /** The spec to read after a rest; null cancels the pending and the running read. */
+  private previewRequests = new Subject<ControlReportSpecModel | null>();
+  private destroyed = new Subject<void>();
+
   private formSub?: Subscription;
   private renderSub?: Subscription;
 
   ngOnInit(): void {
     this.setPreset('ytd');
+    this.previewRequests.pipe(
+      switchMap(spec => {
+        if (!spec) {
+          this.previewLoading = false;
+          return EMPTY;
+        }
+        // The rest, then the read; a newer request cancels both.
+        return timer(REPORT_PREVIEW_DEBOUNCE_MS).pipe(
+          tap(() => (this.previewLoading = true)),
+          switchMap(() => this.service.preview(spec).pipe(
+            requireAnswer(),
+            catchError(e => of({success: false, message: complianceErrorMessage(e) ?? REPORT_PREVIEW_ERROR} as OperationDataResult<ControlReportPreviewModel>)),
+            finalize(() => (this.previewLoading = false)),
+          )),
+        );
+      }),
+      takeUntil(this.destroyed),
+    ).subscribe(result => {
+      if (result?.success) {
+        this.previewDocuments = result.model.documents;
+        this.previewError = null;
+      } else {
+        this.previewDocuments = null;
+        this.previewError = complianceErrorMessage(result) ?? REPORT_PREVIEW_ERROR;
+      }
+      this.rebuildMatrices();
+    });
     this.loadForm(null);
   }
 
+  /**
+   * Called by every handler that changes a choice of the data (not the layout). A changed key clears the documents
+   * and asks for a new read after a rest; a form that cannot run cancels the read and clears them.
+   */
+  refreshPreview(): void {
+    if (this.view !== 'builder' || !this.canRun) {
+      this.previewKey = '';
+      this.previewError = null;
+      this.clearPreview();
+      this.previewRequests.next(null);
+      return;
+    }
+    const {orientation, dateFormat, tableLayout, ...data} = this.spec;
+    const key = JSON.stringify(data);
+    if (key === this.previewKey) {
+      return;
+    }
+    this.previewKey = key;
+    this.previewError = null;
+    this.clearPreview();
+    this.previewRequests.next(this.spec);
+  }
+
+  private clearPreview(): void {
+    this.previewDocuments = null;
+    this.previewMatrices = new Map();
+  }
+
   ngOnDestroy(): void {
+    this.destroyed.next();
     this.formSub?.unsubscribe();
     this.renderSub?.unsubscribe();
   }
@@ -204,12 +289,14 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
     this.propertyId = null;
     this.folderId = null;
     this.excluded = new Set();
+    this.refreshPreview();
   }
 
   /** A logbook's row: "Logbogsrapport" for it. */
   openLogbook(logbookId: number): void {
     this.view = 'logbook';
     this.logbookId = logbookId;
+    this.refreshPreview();
   }
 
   /** The breadcrumb's last part: the open set's or logbook's name. */
@@ -224,6 +311,7 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
   backToList(): void {
     this.view = 'list';
     this.logbookId = null;
+    this.refreshPreview();
   }
 
   /** The set's folders and properties apply to the set they came with only. */
@@ -253,6 +341,79 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
       ...form.folders.flatMap(f => folderTemplates(f)),
       ...form.templates.map(t => ({...t, folderName: null})),
     ];
+  }
+
+  get portrait(): boolean {
+    return this.orientation === ControlReportOrientation.Portrait;
+  }
+
+  /** "3. jan", "fr 03.01" or "03.01.2026" as the chosen Datoformat writes the date (an ISO date or date-time). */
+  previewDate(iso: string): string {
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    const locales = this.previewLocales;
+    switch (this.dateFormat) {
+      case ControlReportDateFormat.WeekdayDate:
+        return `${new Intl.DateTimeFormat(locales, {weekday: 'short'}).format(date).replace('.', '')} ${pad2(d)}.${pad2(m)}`;
+      case ControlReportDateFormat.Date:
+        return `${pad2(d)}.${pad2(m)}.${y}`;
+      default:
+        return new Intl.DateTimeFormat(locales, {day: 'numeric', month: 'short'}).format(date);
+    }
+  }
+
+  private get previewLocales(): string[] {
+    return [this.translate.getCurrentLang(), 'da'].filter((x): x is string => !!x);
+  }
+
+  previewPeriod(doc: ControlReportPreviewDocumentModel): string {
+    return `${this.previewDate(doc.from)} – ${this.previewDate(doc.to)}`;
+  }
+
+  /** A cell's text: the initials of who did the round (a tick without), a cross when not done, nothing without a round. */
+  previewCellText(cell: ReportPreviewMatrix['rows'][number]['cells'][number]): string {
+    if (!cell) {
+      return '';
+    }
+    if (!cell.done) {
+      return '✗';
+    }
+    return cell.initials || '✓';
+  }
+
+  /** Tabel and Datoformat: the tables are drawn again from the data already read. */
+  setTableLayout(layout: ControlReportTableLayout): void {
+    this.tableLayout = layout;
+    this.rebuildMatrices();
+  }
+
+  setDateFormat(format: ControlReportDateFormat): void {
+    this.dateFormat = format;
+    this.rebuildMatrices();
+  }
+
+  private rebuildMatrices(): void {
+    this.previewMatrices = new Map((this.previewDocuments ?? []).map(doc => [doc.propertyId, this.buildMatrix(doc)]));
+  }
+
+  /** Tabel: dates in columns (a row per control) or dates in rows (a row per date, a column per control). */
+  private buildMatrix(doc: ControlReportPreviewDocumentModel): ReportPreviewMatrix {
+    const byDate = doc.controls.map(c => new Map(c.rounds.map(r => [r.date.slice(0, 10), r])));
+    const dates = [...new Set(byDate.flatMap(m => [...m.keys()]))].sort();
+    const cell = (index: number, date: string) => {
+      const round = byDate[index].get(date);
+      return round ? {done: round.done, initials: round.initials} : null;
+    };
+    if (this.tableLayout === ControlReportTableLayout.DatesInColumns) {
+      return {
+        heads: dates.map(d => this.previewDate(d)),
+        rows: doc.controls.map((c, i) => ({name: c.name, area: c.areaName, cells: dates.map(d => cell(i, d))})),
+      };
+    }
+    return {
+      heads: doc.controls.map(c => c.name),
+      rows: dates.map(d => ({name: this.previewDate(d), area: null, cells: doc.controls.map((_, i) => cell(i, d))})),
+    };
   }
 
   /** A period the server takes: Valgfri periode from 2000, Fra not after today and not after Til. */
@@ -318,6 +479,7 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
     this.propertyId = null;
     this.folderId = null;
     this.excluded = new Set();
+    this.refreshPreview();
     this.loadForm(setId);
   }
 
@@ -329,12 +491,35 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
       this.from = period.from;
       this.to = period.to;
     }
+    this.refreshPreview();
+  }
+
+  /** Ejendomme, Kontrolområde, Fra and Til: a choice of the data. */
+  setProperty(id: number | null): void {
+    this.propertyId = id;
+    this.refreshPreview();
+  }
+
+  setFolder(id: number | null): void {
+    this.folderId = id;
+    this.refreshPreview();
+  }
+
+  setFrom(value: string): void {
+    this.from = value;
+    this.refreshPreview();
+  }
+
+  setTo(value: string): void {
+    this.to = value;
+    this.refreshPreview();
   }
 
   toggleTemplate(id: number): void {
     if (!this.excluded.delete(id)) {
       this.excluded.add(id);
     }
+    this.refreshPreview();
   }
 
   hasContent(flag: ControlReportContent): boolean {
@@ -343,6 +528,7 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
 
   toggleContent(flag: ControlReportContent): void {
     this.content ^= flag;
+    this.refreshPreview();
   }
 
   /** "Gem som PDF": one call at a time; the file is saved under the server's name. */
@@ -387,6 +573,7 @@ export class ComplianceReportsPageComponent implements OnInit, OnDestroy {
         }
         this.error = null;
         this.form = result.model;
+        this.refreshPreview();
         if (setId == null && result.model.sets.length) {
           this.selectSet(result.model.sets[0].id);
         }

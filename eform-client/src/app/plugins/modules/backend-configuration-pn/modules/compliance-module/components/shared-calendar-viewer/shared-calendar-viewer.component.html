@@ -6,8 +6,15 @@
       <span aria-current="page">{{ current.propertyName }}</span>
     }
   </nav>
+  @if (propertyId()) {
+    <button type="button" class="btn-primary ml-auto d-flex align-items-center gap-4"
+            id="complianceSharedCalendarOpenShareBtn" (click)="openShare()">
+      <mat-icon aria-hidden="true">share</mat-icon>
+      <span id="complianceSharedCalendarOpenShareLabel">{{ 'Compliance module: Share with link' | translate }}</span>
+    </button>
+  }
   @if (row()) {
-    <button type="button" class="btn-secondary ml-auto" id="complianceSharedCalendarSetUpBtn"
+    <button type="button" class="btn-secondary" id="complianceSharedCalendarSetUpBtn"
             [attr.aria-expanded]="settingUp()" (click)="settingUp.set(!settingUp())">
       {{ 'Compliance module: Set up calendar' | translate }}
     </button>
@@ -21,10 +28,6 @@
 
 @if (rowError(); as message) {
   <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarSetsLoadError">{{ message | translate }}</div>
-}
-
-@if (propertyId(); as id) {
-  <app-compliance-shared-calendar-link-bar [propertyId]="id"></app-compliance-shared-calendar-link-bar>
 }
 
 @if (error(); as message) {

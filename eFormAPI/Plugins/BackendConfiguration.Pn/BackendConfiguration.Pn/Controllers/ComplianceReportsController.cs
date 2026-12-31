@@ -35,6 +35,11 @@ public class ComplianceReportsController(
     public Task<OperationDataResult<ControlReportFormModel>> GetForm([FromQuery] int? setId) =>
         Run(() => reportService.GetFormAsync(setId, HttpContext.RequestAborted));
 
+    /// <summary>The data the PDFs are built from (same body as render), for the live preview; nothing is converted.</summary>
+    [HttpPost("reports/preview")]
+    public Task<OperationDataResult<ControlReportPreviewModel>> Preview([FromBody] ControlReportSpecModel? spec) =>
+        Run(() => reportService.PreviewAsync(ComplianceModuleResponses.Required(spec), HttpContext.RequestAborted));
+
     /// <summary>
     /// The PDF (one property) or the zip (several), as <see cref="ComplianceReportController.Export"/> answers a file:
     /// <c>Content-Disposition</c> with an ASCII fallback and an RFC 5987 name. A refusal answers its status (404 or

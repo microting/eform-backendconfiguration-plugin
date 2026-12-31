@@ -59,6 +59,14 @@ describe('ComplianceReportsService', () => {
     expect(api.delete).toHaveBeenCalledWith(`${root}/reports/saved/9`);
   });
 
+  it('posts the preview with the same spec as the render', async () => {
+    api.post.mockReturnValue(of({success: true, message: '', model: {documents: []}}));
+
+    await firstValueFrom(service.preview(SPEC));
+
+    expect(api.post).toHaveBeenCalledWith(`${root}/reports/preview`, SPEC);
+  });
+
   it('posts a render with the bearer token and answers the blob under the RFC 5987 name', async () => {
     const blob = new Blob(['%PDF']);
     backend.handle.mockReturnValue(of(new HttpResponse({status: 200, body: blob, headers: new HttpHeaders({

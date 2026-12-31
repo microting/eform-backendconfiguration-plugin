@@ -1,8 +1,14 @@
-<p class="helper-text mb-2" id="complianceSharedCalendarLinkNote">{{ 'Compliance module: Link note' | translate }}</p>
-<div class="d-flex flex-wrap align-items-end gap-12 mb-3" id="complianceSharedCalendarLinkBar">
+<h3 mat-dialog-title id="complianceSharedCalendarLinkTitle" class="compliance-card__title">
+  <mat-icon aria-hidden="true">calendar_month</mat-icon>
+  <span id="complianceSharedCalendarLinkTitleText">{{ 'Compliance module: Shared calendar' | translate }}@if (data.propertyName) { · {{ data.propertyName }}}</span>
+</h3>
+<div mat-dialog-content>
+<div class="compliance-card compliance-kalbar" id="complianceSharedCalendarLinkPanel">
+<p class="helper-text compliance-kalbar__note" id="complianceSharedCalendarLinkNote">{{ 'Compliance module: Link note' | translate }}</p>
+<div class="compliance-kalbar__bar d-flex flex-wrap align-items-end gap-12" id="complianceSharedCalendarLinkBar">
   @if (loaded()) {
     @if (link(); as live) {
-      <div class="field flex-grow-1 shared-calendar-link-url">
+      <div class="field flex-grow-1 shared-calendar-link-url compliance-kalbar__url">
         <div class="d-flex flex-wrap gap-12">
           <label for="complianceSharedCalendarLinkUrl">{{ 'Compliance module: Public link' | translate }}</label>
           @if (live.expiresAt) {
@@ -13,8 +19,10 @@
         </div>
         <input type="text" id="complianceSharedCalendarLinkUrl" readonly [value]="url(live)">
       </div>
-      <button type="button" class="btn-secondary" id="complianceSharedCalendarCopyBtn" (click)="copy(live)">
-        {{ (copied() ? 'Copied' : 'Compliance module: Copy link') | translate }}
+      <button type="button" class="btn-secondary d-flex align-items-center gap-4" id="complianceSharedCalendarCopyBtn"
+              (click)="copy(live)">
+        <mat-icon aria-hidden="true">{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+        <span id="complianceSharedCalendarCopyLabel">{{ (copied() ? 'Copied' : 'Compliance module: Copy link') | translate }}</span>
       </button>
       <button type="button" class="btn-secondary" id="complianceSharedCalendarRenewBtn" [disabled]="busy()"
               (click)="create(live.expiresAt)">
@@ -36,6 +44,7 @@
     }
   }
 </div>
+</div>
 
 @if (confirmingStop() && link()) {
   <div class="alert alert--warning d-flex flex-wrap align-items-center gap-12 mb-3" role="alertdialog"
@@ -55,3 +64,9 @@
 @if (error(); as message) {
   <div class="alert alert--error mb-3" role="alert" id="complianceSharedCalendarLinkError">{{ message | translate }}</div>
 }
+</div>
+<div mat-dialog-actions class="d-flex flex-row justify-content-end gap-12">
+  <button type="button" class="btn-primary" id="complianceSharedCalendarCloseBtn" (click)="close()">
+    {{ 'Compliance module: Close' | translate }}
+  </button>
+</div>

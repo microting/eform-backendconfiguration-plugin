@@ -83,8 +83,10 @@
     }
   </nav>
   @if (view === 'builder') {
-    <mat-card class="d-flex flex-column gap-12 mb-3 p-3" id="complianceReportsForm">
-      <div class="d-flex flex-wrap align-items-end gap-12">
+    <div class="compliance-rap-grid mb-3">
+    <mat-card class="compliance-rap-form d-flex flex-column gap-12 p-3" id="complianceReportsForm">
+      <h2 class="compliance-card__title"><mat-icon>tune</mat-icon>{{ 'Compliance module: Build report' | translate }}</h2>
+      <div class="d-flex flex-column gap-12">
         <div class="field">
           <label for="complianceReportsSet">{{ 'Compliance module: Control set' | translate }}</label>
           <select id="complianceReportsSet" [ngModel]="setId" (ngModelChange)="selectSet($event)">
@@ -95,7 +97,7 @@
         </div>
         <div class="field">
           <label for="complianceReportsProperty">{{ 'Compliance module: Properties' | translate }}</label>
-          <select id="complianceReportsProperty" [(ngModel)]="propertyId">
+          <select id="complianceReportsProperty" [ngModel]="propertyId" (ngModelChange)="setProperty($event)">
             <option [ngValue]="null">{{ 'All properties' | translate }}</option>
             @for (property of properties; track property.id) {
               <option [ngValue]="property.id">
@@ -110,7 +112,7 @@
         </div>
         <div class="field">
           <label for="complianceReportsFolder">{{ 'Compliance module: Control area' | translate }}</label>
-          <select id="complianceReportsFolder" [(ngModel)]="folderId">
+          <select id="complianceReportsFolder" [ngModel]="folderId" (ngModelChange)="setFolder($event)">
             <option [ngValue]="null">{{ 'Compliance module: All control areas' | translate }}</option>
             @for (folder of folders; track folder.id) {
               <option [ngValue]="folder.id">{{ folder.name }}</option>
@@ -134,7 +136,7 @@
         }
       </div>
 
-      <div class="d-flex flex-wrap align-items-end gap-12">
+      <div class="d-flex flex-column gap-12">
         <div class="field">
           <label for="complianceReportsPeriod">{{ 'Compliance module: Period' | translate }}</label>
           <select id="complianceReportsPeriod" [ngModel]="preset" (ngModelChange)="setPreset($event)">
@@ -147,23 +149,23 @@
         @if (preset === 'custom') {
           <div class="field">
             <label for="complianceReportsFrom">{{ 'Compliance module: From' | translate }}</label>
-            <input type="date" id="complianceReportsFrom" [min]="earliestFrom" [max]="today" [(ngModel)]="from"
+            <input type="date" id="complianceReportsFrom" [min]="earliestFrom" [max]="today" [ngModel]="from" (ngModelChange)="setFrom($event)"
                    [attr.aria-invalid]="!validPeriod">
           </div>
           <div class="field">
             <label for="complianceReportsTo">{{ 'Compliance module: To' | translate }}</label>
-            <input type="date" id="complianceReportsTo" [min]="from" [(ngModel)]="to" [attr.aria-invalid]="!validPeriod">
+            <input type="date" id="complianceReportsTo" [min]="from" [ngModel]="to" (ngModelChange)="setTo($event)" [attr.aria-invalid]="!validPeriod">
           </div>
         }
       </div>
 
-      <div class="d-flex flex-wrap gap-12">
+      <div class="d-flex flex-column gap-12">
         <div class="d-flex flex-column gap-4" role="group" id="complianceReportsTable" aria-labelledby="complianceReportsTableLegend">
           <span class="body-text" id="complianceReportsTableLegend">{{ 'Compliance module: Table' | translate }}</span>
           @for (option of tableLayoutOptions; track option.layout) {
             <label class="d-flex align-items-center gap-4">
               <input type="radio" name="complianceReportsTable" [id]="'complianceReportsTable-' + option.id"
-                     [checked]="tableLayout === option.layout" (change)="tableLayout = option.layout">
+                     [checked]="tableLayout === option.layout" (change)="setTableLayout(option.layout)">
               <span class="body-text">{{ option.label | translate }}</span>
             </label>
           }
@@ -174,22 +176,12 @@
           @for (option of dateFormatOptions; track option.format) {
             <div class="d-flex align-items-center gap-4">
               <input type="radio" name="complianceReportsDateFormat" [id]="'complianceReportsDateFormat-' + option.format"
-                     [checked]="dateFormat === option.format" (change)="dateFormat = option.format">
+                     [checked]="dateFormat === option.format" (change)="setDateFormat(option.format)">
               <label class="body-text" [attr.for]="'complianceReportsDateFormat-' + option.format">{{ option.label | translate }}</label>
             </div>
           }
         </div>
 
-        <div class="d-flex flex-column gap-4" role="group" id="complianceReportsOrientation" aria-labelledby="complianceReportsOrientationLegend">
-          <span class="body-text" id="complianceReportsOrientationLegend">{{ 'Compliance module: Page' | translate }}</span>
-          @for (option of orientationOptions; track option.orientation) {
-            <label class="d-flex align-items-center gap-4">
-              <input type="radio" name="complianceReportsOrientation" [id]="'complianceReportsOrientation-' + option.id"
-                     [checked]="orientation === option.orientation" (change)="orientation = option.orientation">
-              <span class="body-text">{{ option.label | translate }}</span>
-            </label>
-          }
-        </div>
 
         <div class="d-flex flex-column gap-4" role="group" id="complianceReportsContent" aria-labelledby="complianceReportsContentLegend">
           <span class="body-text" id="complianceReportsContentLegend">{{ 'Compliance module: Content' | translate }}</span>
@@ -207,17 +199,98 @@
         {{ 'Compliance module: One report is made per CHR. The reports only use initials.' | translate }}
       </div>
 
-      <div class="d-flex flex-row justify-content-end gap-12">
+      <div class="compliance-rap-actions d-flex flex-column gap-8">
         <button type="button" class="btn-secondary d-flex align-items-center gap-4" id="complianceReportsPdfBtn" [disabled]="rendering || !canRun"
                 (click)="savePdf()">
-          <mat-icon>picture_as_pdf</mat-icon>{{ 'Compliance module: Save as PDF' | translate }}
+          <mat-icon aria-hidden="true">picture_as_pdf</mat-icon><span id="complianceReportsPdfLabel">{{ 'Compliance module: Save as PDF' | translate }}</span>
         </button>
         <button type="button" class="btn-primary d-flex align-items-center gap-4" id="complianceReportsArchiveBtn" [disabled]="!canRun"
                 (click)="saveToArchive()">
-          <mat-icon>drive_folder_upload</mat-icon>{{ 'Compliance module: Save to the archive' | translate }}
+          <mat-icon aria-hidden="true">drive_folder_upload</mat-icon><span id="complianceReportsArchiveLabel">{{ 'Compliance module: Save to the archive' | translate }}</span>
         </button>
       </div>
     </mat-card>
+
+    <mat-card class="compliance-rap-preview p-3" id="complianceReportsPreview" aria-live="polite">
+      <div class="compliance-rap-preview__bar d-flex flex-wrap align-items-center gap-12">
+        <b class="compliance-card__title"><mat-icon>description</mat-icon>{{ 'Compliance module: Report preview' | translate }}</b>
+        <div class="d-flex flex-wrap gap-12 ml-auto" role="group" id="complianceReportsOrientation" aria-labelledby="complianceReportsOrientationLegend">
+          <span class="body-text" id="complianceReportsOrientationLegend">{{ 'Compliance module: Page' | translate }}</span>
+          @for (option of orientationOptions; track option.orientation) {
+            <label class="d-flex align-items-center gap-4">
+              <input type="radio" name="complianceReportsOrientation" [id]="'complianceReportsOrientation-' + option.id"
+                     [checked]="orientation === option.orientation" (change)="orientation = option.orientation">
+              <span class="body-text">{{ option.label | translate }}</span>
+            </label>
+          }
+        </div>
+      </div>
+      @if (previewError) {
+        <div class="alert alert--error" role="alert" id="complianceReportsPreviewError">{{ previewError | translate }}</div>
+      }
+      @if (previewLoading && !previewDocuments) {
+        <p class="helper-text" id="complianceReportsPreviewLoading">{{ 'Compliance module: Loading preview' | translate }}</p>
+      }
+      @for (doc of previewDocuments ?? []; track doc.propertyId) {
+        <article class="compliance-card compliance-rap-doc" [class.compliance-rap-doc--portrait]="portrait" [attr.data-property-id]="doc.propertyId">
+          <div class="helper-text">{{ 'Compliance module: Control report' | translate }} · {{ doc.setName }}</div>
+          <h3>
+            @if (doc.chr) {
+              {{ 'Compliance module: {{name}} – CHR {{chr}}' | translate: {name: doc.propertyName, chr: doc.chr} }}
+            } @else {
+              {{ doc.propertyName }}
+            }
+          </h3>
+          <div class="compliance-rap-doc__meta">
+            <div><b>{{ 'Compliance module: Period' | translate }}</b> {{ previewPeriod(doc) }}</div>
+            <div><b>{{ 'Compliance module: Controls' | translate }}</b> {{ doc.controls.length }}</div>
+          </div>
+          @if (hasContent(contentFlags.KeyFigures)) {
+            <h4 class="compliance-rap-doc__section">{{ 'Compliance module: Key figures' | translate }}</h4>
+            <div class="compliance-rap-doc__meta complianceReportsPreviewFigures">
+              <div><b>{{ 'Compliance module: Done' | translate }}</b> {{ doc.keyFigures.done }} / {{ doc.keyFigures.due }}</div>
+              <div><b>{{ 'Compliance module: Not done' | translate }}</b> {{ doc.keyFigures.notDone }}</div>
+            </div>
+            @for (item of doc.notDone; track $index) {
+              <div class="helper-text complianceReportsPreviewNotDone">{{ item.controlName }} · {{ previewDate(item.date) }}</div>
+            }
+          }
+          @if (hasContent(contentFlags.SubControls)) {
+            <h4 class="compliance-rap-doc__section">{{ 'Compliance module: Report sub-controls' | translate }}</h4>
+            @let matrix = previewMatrices.get(doc.propertyId);
+            @if (matrix) {
+            <div class="table-scroll">
+              <table class="table compliance-rap-doc__table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    @for (head of matrix.heads; track $index) {
+                      <th>{{ head }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of matrix.rows; track $index) {
+                    <tr class="complianceReportsPreviewRow">
+                      <td>{{ row.name }}</td>
+                      @for (cell of row.cells; track $index) {
+                        <td>{{ previewCellText(cell) }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            }
+          }
+          @if (hasContent(contentFlags.Deviations)) {
+            <h4 class="compliance-rap-doc__section">{{ 'Compliance module: Deviations' | translate }}</h4>
+            <div class="helper-text complianceReportsPreviewDeviations">{{ doc.deviationCount }}</div>
+          }
+        </article>
+      }
+    </mat-card>
+    </div>
   } @else if (flags.logbooks() && form?.logbooks) {
     <app-compliance-logbook-report-panel [logbooks]="form!.logbooks!" [logbookId]="logbookId"></app-compliance-logbook-report-panel>
   }

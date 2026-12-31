@@ -38,4 +38,11 @@ internal interface IControlReportRenderer
     /// </summary>
     Task<RenderedControlReport> RenderPropertyAsync(ControlReportSpecModel spec, int propertyId, DateTime from,
         DateTime to, Language language, CancellationToken ct);
+
+    /// <summary>
+    /// One property's report data for the period (rounds read up to today at the latest): what
+    /// <see cref="RenderPropertyAsync"/> builds the PDF from, and what the live preview shows.
+    /// </summary>
+    Task<ControlReportData> ReadDataAsync(ControlReportSpecModel spec, int propertyId, DateTime from, DateTime to,
+        Language language, CancellationToken ct);
 }
