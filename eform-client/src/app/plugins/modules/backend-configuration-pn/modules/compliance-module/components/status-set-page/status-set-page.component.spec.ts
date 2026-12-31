@@ -67,10 +67,13 @@ describe('ComplianceStatusSetPageComponent', () => {
   let fixture: ComponentFixture<ComplianceStatusSetPageComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let navigate: ReturnType<typeof vi.fn>;
+  // What the route carries; a test sets it before render() (the module is already built by then, so no overrideProvider).
+  let route: {setId: string; query: Record<string, string>};
 
   beforeEach(() => {
     vi.useFakeTimers({toFake: ['Date']});
     vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0));
+    route = {setId: '1', query: {}};
     service = {
       getSet: vi.fn(() => of({success: true, message: '', model: structuredClone(SET)})),
       getRounds: vi.fn(() => of({success: true, message: '', model: structuredClone(ROUNDS)})),
@@ -80,7 +83,10 @@ describe('ComplianceStatusSetPageComponent', () => {
       providers: [
         provideRouter([]),
         {provide: ActivatedRoute, useValue: {
-          snapshot: {paramMap: convertToParamMap({setId: '1'}), queryParamMap: convertToParamMap({})},
+          snapshot: {
+            get paramMap() { return convertToParamMap({setId: route.setId}); },
+            get queryParamMap() { return convertToParamMap(route.query); },
+          },
         }},
         {provide: ComplianceStatusService, useValue: service},
       ],
@@ -107,6 +113,16 @@ describe('ComplianceStatusSetPageComponent', () => {
   const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
   const all = <T extends HTMLElement>(selector: string): T[] => Array.from(fixture.nativeElement.querySelectorAll(selector));
   const clean = (el: Element | null) => el?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+  /** The text of an element without its mat-icon ligatures: Angular drops the whitespace between icon and label. */
+  const label = (el: Element | null) => {
+    if (!el) {
+      return null;
+    }
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll('mat-icon').forEach(icon => icon.remove());
+    return clean(copy);
+  };
+  const icon = (selector: string) => clean(q(`${selector} mat-icon`));
 
   async function change(selector: string, value: string): Promise<void> {
     const el = q<HTMLSelectElement>(selector)!;
@@ -118,9 +134,7 @@ describe('ComplianceStatusSetPageComponent', () => {
   }
 
   it('goes back to the list for an id that is not a set id, without reading', async () => {
-    TestBed.overrideProvider(ActivatedRoute, {useValue: {
-      snapshot: {paramMap: convertToParamMap({setId: 'abc'}), queryParamMap: convertToParamMap({})},
-    }});
+    route.setId = 'abc';
     await render();
 
     expect(navigate).toHaveBeenCalledWith(['/plugins/backend-configuration-pn/compliance-module/status']);
@@ -129,9 +143,7 @@ describe('ComplianceStatusSetPageComponent', () => {
 
   it('keeps the preset in the URL when "Valgfri periode" is chosen, reading nothing; "Pick a period" while it is empty',
     async () => {
-      TestBed.overrideProvider(ActivatedRoute, {useValue: {
-        snapshot: {paramMap: convertToParamMap({setId: '1'}), queryParamMap: convertToParamMap({preset: 'custom'})},
-      }});
+      route.query = {preset: 'custom'};
       await render();
       expect(service.getSet).not.toHaveBeenCalled();
       expect(clean(q('#complianceStatusPickPeriod'))).toBe('Vælg en gyldig periode');
@@ -154,9 +166,11 @@ describe('ComplianceStatusSetPageComponent', () => {
     await render();
 
     expect(service.getSet).toHaveBeenCalledWith(1, '2026-01-01', '2026-12-20');
-    expect(clean(q('#complianceStatusBack'))).toBe('arrow_back Alle kontroller');
+    expect(icon('#complianceStatusBack')).toBe('arrow_back');
+    expect(label(q('#complianceStatusBack'))).toBe('Alle kontroller');
     expect(q('#complianceStatusBack')!.getAttribute('href')).toContain('/plugins/backend-configuration-pn/compliance-module/status');
-    expect(clean(q('#complianceStatusSetName'))).toBe('lock Miljøtilsyn');
+    expect(icon('#complianceStatusSetName')).toBe('lock');
+    expect(label(q('#complianceStatusSetName'))).toBe('Miljøtilsyn');
     expect(q('#complianceModuleTab-status')!.classList.contains('mdc-tab--active')).toBe(true);
     expect(clean(q('label[for="complianceStatusPeriod"]'))).toBe('Periode');
 
@@ -171,11 +185,17 @@ describe('ComplianceStatusSetPageComponent', () => {
   it('shows one summary card per control area and the tree with its fold buttons and legend', async () => {
     await render();
 
-    expect(all('#complianceStatusAreas .status-area-card').map(clean)).toEqual(['Kontrolplan 80 % Tank 2 80 %']);
+    // Each card is its name, its percentage and its areas, each in its own element.
+    const cards = all('#complianceStatusAreas .status-area-card');
+    expect(cards.map(c => clean(c.querySelector('.status-area-card__name')))).toEqual(['Kontrolplan']);
+    expect(cards.map(c => clean(c.querySelector('.status-area-card__figure b')))).toEqual(['80 %']);
+    expect(cards.map(c => clean(c.querySelector('.status-area-card__areas')))).toEqual(['Tank 2 80 %']);
     expect(all('#complianceStatusTable tr[data-level="property"]').map(r => clean(r.querySelector('.status-name'))))
       .toEqual(['Ejendom A · CHR 12345', 'Ejendom B']);
-    expect(clean(q('#complianceStatusExpandAll'))).toBe('unfold_more Fold alle ud');
-    expect(clean(q('#complianceStatusCollapseAll'))).toBe('unfold_less Fold alle sammen');
+    expect(icon('#complianceStatusExpandAll')).toBe('unfold_more');
+    expect(label(q('#complianceStatusExpandAll'))).toBe('Fold alle ud');
+    expect(icon('#complianceStatusCollapseAll')).toBe('unfold_less');
+    expect(label(q('#complianceStatusCollapseAll'))).toBe('Fold alle sammen');
     expect(all('#complianceStatusLegend > span').length).toBe(3);
 
     q<HTMLButtonElement>('#complianceStatusCollapseAll')!.click();
@@ -187,12 +207,7 @@ describe('ComplianceStatusSetPageComponent', () => {
   });
 
   it('reads the period from the query, and puts a new period in the URL and reloads the set', async () => {
-    TestBed.overrideProvider(ActivatedRoute, {useValue: {
-      snapshot: {
-        paramMap: convertToParamMap({setId: '1'}),
-        queryParamMap: convertToParamMap({preset: 'lastYear', from: '2025-01-01', to: '2025-12-31'}),
-      },
-    }});
+    route.query = {preset: 'lastYear', from: '2025-01-01', to: '2025-12-31'};
     await render();
     expect(service.getSet).toHaveBeenLastCalledWith(1, '2025-01-01', '2025-12-31');
     expect(q<HTMLSelectElement>('#complianceStatusPeriod')!.value).toBe('lastYear');

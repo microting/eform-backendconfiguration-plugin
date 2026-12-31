@@ -28,10 +28,13 @@ const SETS: ControlStatusSetRowModel[] = [
 describe('ComplianceStatusPageComponent', () => {
   let fixture: ComponentFixture<ComplianceStatusPageComponent>;
   let service: Record<string, ReturnType<typeof vi.fn>>;
+  // The query the route carries; a test sets it before render() (the module is already built by then).
+  let query: Record<string, string>;
 
   beforeEach(() => {
     vi.useFakeTimers({toFake: ['Date']});
     vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0));
+    query = {};
     service = {
       getSets: vi.fn(() => of({success: true, message: '', model: structuredClone(SETS)})),
       getSet: vi.fn(),
@@ -40,6 +43,7 @@ describe('ComplianceStatusPageComponent', () => {
       imports: [ComplianceStatusPageComponent, TranslateModule.forRoot()],
       providers: [
         provideRouter([]),
+        {provide: ActivatedRoute, useValue: {snapshot: {get queryParamMap() { return convertToParamMap(query); }}}},
         {provide: ComplianceStatusService, useValue: service},
       ],
     });
@@ -146,7 +150,7 @@ describe('ComplianceStatusPageComponent', () => {
 
     expect(cells(3).slice(1, 3)).toEqual(['2', 'Ikke kørt endnu']);
     expect(clean(q('tr[data-set-id="3"] .status-not-run'))).toBe('Ikke kørt endnu');
-    expect(cells(4).slice(1, 3)).toEqual(['0', '']);
+    expect(cells(4).slice(1, 3)).toEqual(['0', '0']);
     expect(q('tr[data-set-id="1"] .status-not-run')).toBeNull();
     // A set with control points shows the number, never the notice.
     expect(cells(2).slice(1, 3)).toEqual(['3', '9']);
@@ -174,9 +178,7 @@ describe('ComplianceStatusPageComponent', () => {
   });
 
   it('opens with the period the set\'s page sent back in the query', async () => {
-    TestBed.overrideProvider(ActivatedRoute, {useValue: {snapshot: {
-      queryParamMap: convertToParamMap({preset: 'custom', from: '2026-03-01', to: '2026-04-30'}),
-    }}});
+    query = {preset: 'custom', from: '2026-03-01', to: '2026-04-30'};
     await render();
 
     expect(service.getSets).toHaveBeenLastCalledWith('2026-03-01', '2026-04-30');

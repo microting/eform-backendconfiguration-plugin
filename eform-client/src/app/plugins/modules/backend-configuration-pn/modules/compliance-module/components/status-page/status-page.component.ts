@@ -115,7 +115,7 @@ export class ComplianceStatusPageComponent implements OnInit, OnDestroy {
   setPreset(preset: StatusPeriodPreset): void {
     // "Valgfri periode" starts from the period shown so far.
     const resolved = resolvePeriod(preset, new Date());
-    this.period = {preset, ...(resolved ?? this.period)};
+    this.period = {...(resolved ?? this.period), preset};
     if (resolved) {
       this.reload();
     }
