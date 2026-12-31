@@ -16,6 +16,7 @@ import {CommonDictionaryModel} from 'src/app/common/models';
 import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
 import {BackendConfigurationPnPropertiesService} from '../../../../services/backend-configuration-pn-properties.service';
 import {
+  DEFAULT_WORKER_AVATAR,
   WorkerBulkKind,
   WorkerBulkWorkerResultModel,
   WorkerLanguageOption,
@@ -64,9 +65,6 @@ export const WORKERS_SEARCH_DEBOUNCE_MS = 300;
 
 /** Shown when the list did not arrive (a refusal without a reason, or no answer at all). */
 export const WORKERS_LOAD_ERROR = 'Compliance workers: The workers could not be loaded';
-
-/** A worker without a login gets Gravatar's default picture, as time planning's Planlægning. */
-export const DEFAULT_WORKER_AVATAR = 'https://www.gravatar.com/avatar/?d=retro&s=32';
 
 /** "Funktioner": "n af 6", and "n af 6 · standard" for a worker with the role's standard (Skallen), as a key and params. */
 export function functionsText(row: Pick<WorkerListRow, 'functionsOn' | 'functionsTotal' | 'followsRoleStandard'>): {
@@ -119,13 +117,6 @@ export const WORKER_LIST_FUNCTIONS = WORKER_FUNCTION_COLUMNS.filter(c => c.mode 
     .mdc-tab--active .complianceWorkersTabCount {
       background: var(--md-primary-container);
       color: var(--md-primary);
-    }
-    .complianceWorkerAvatar {
-      display: block;
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      object-fit: cover;
     }
     .complianceWorkerFunctionIcon {
       color: var(--md-surface-variant);

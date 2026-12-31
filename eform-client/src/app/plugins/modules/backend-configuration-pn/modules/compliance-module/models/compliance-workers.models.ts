@@ -519,3 +519,6 @@ export function importUnknownGroups(rows: WorkerImportRowModel[]): string[] {
   }
   return names;
 }
+
+/** A worker without a login gets Gravatar's default picture, as time planning's Planlægning. */
+export const DEFAULT_WORKER_AVATAR = 'https://www.gravatar.com/avatar/?d=retro&s=32';
