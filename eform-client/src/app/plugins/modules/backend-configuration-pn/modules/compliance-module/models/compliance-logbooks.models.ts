@@ -50,6 +50,15 @@ export interface LogbookStatusEntryModel {
   status: LogbookEntryStatus;
   comment: string | null;
   answers: LogbookEntryAnswerModel[];
+  /** The free photos ("Tilføj kommentar eller billede"), oldest first; absent from a server before LB-G5. */
+  photos?: LogbookEntryPhotoModel[];
+}
+
+/** A free photo of an entry, by its get-image names; both null when the upload has no stored file. */
+export interface LogbookEntryPhotoModel {
+  uploadedDataId: number;
+  fileName: string | null;
+  thumbnailFileName: string | null;
 }
 
 /** An answered field, as text ("✔" for a ticked box). */

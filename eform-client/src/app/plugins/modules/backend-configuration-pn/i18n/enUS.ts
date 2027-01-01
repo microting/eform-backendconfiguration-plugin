@@ -2765,6 +2765,7 @@ export const enUS= {
   'Compliance logbook: Registered': 'Registered',
   'Compliance logbook: No answers': 'No answers',
   'Compliance logbook: Comment': 'Comment',
+  'Compliance logbook: Photos': 'Photos',
   'Compliance logbook: No registrations in the period': 'No registrations in the period',
   'Compliance logbook: The logbooks could not be loaded': 'The logbooks could not be loaded',
   'Compliance logbook: Logbook report': 'Logbook report',

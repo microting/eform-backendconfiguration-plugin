@@ -108,6 +108,22 @@
                             <span class="body-text">{{ entry.comment }}</span>
                           </div>
                         }
+                        @if (shownPhotos(entry); as photos) {
+                          <div class="d-flex gap-12" [id]="'complianceLogbookEntryPhotos-' + entry.entryId">
+                            <span class="helper-text">{{ 'Compliance logbook: Photos' | translate }}</span>
+                            <span class="d-flex gap-4">
+                              @for (photo of photos; track photo.uploadedDataId; let i = $index) {
+                                <button type="button" class="status-plain-button complianceLogbookEntryPhoto"
+                                        [id]="'complianceLogbookEntryPhoto-' + entry.entryId + '-' + i"
+                                        [attr.aria-label]="photoLabelKey | translate: {index: i + 1}"
+                                        (click)="openPhotos(entry, i)">
+                                  <img [src]="imageUrl(photo.thumbnailFileName ?? photo.fileName) | authImage | async"
+                                       alt="" width="64" height="64" />
+                                </button>
+                              }
+                            </span>
+                          </div>
+                        }
                       </div>
                     </td>
                   </tr>

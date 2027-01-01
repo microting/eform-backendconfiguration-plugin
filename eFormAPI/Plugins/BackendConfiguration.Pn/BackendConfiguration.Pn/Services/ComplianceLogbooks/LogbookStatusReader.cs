@@ -126,6 +126,7 @@ internal sealed class LogbookStatusReader(
         var initials = await LogbookEntryReads.InitialsAsync(sdk,
             entries.Select(x => x.SdkSiteId).Distinct().ToList(), ct).ConfigureAwait(false);
         var comments = await LogbookEntryReads.CommentsAsync(sdk, caseIds, ct).ConfigureAwait(false);
+        var freePhotos = await LogbookFreePhotos.ImagesAsync(sdk, caseIds, ct).ConfigureAwait(false);
 
         var models = entries.Select(entry =>
         {
@@ -153,6 +154,13 @@ internal sealed class LogbookStatusReader(
                     {
                         FieldId = x.column.FieldId, Label = x.column.Label ?? string.Empty, Value = x.text!,
                         Deviation = deviating.Contains(x.column.FieldId)
+                    })
+                    .ToList(),
+                Photos = freePhotos.GetValueOrDefault(entry.MicrotingSdkCaseId, [])
+                    .Select(x => new LogbookEntryPhotoModel
+                    {
+                        UploadedDataId = x.UploadedDataId, FileName = x.FileName,
+                        ThumbnailFileName = x.ThumbnailFileName
                     })
                     .ToList()
             };

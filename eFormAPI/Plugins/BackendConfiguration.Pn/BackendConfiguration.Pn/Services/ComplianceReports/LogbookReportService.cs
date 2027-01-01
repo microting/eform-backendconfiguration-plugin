@@ -169,6 +169,7 @@ internal sealed class LogbookReportService(
         var initials = await LogbookEntryReads.InitialsAsync(sdk, entries.Select(x => x.SdkSiteId).Distinct().ToList(),
             ct).ConfigureAwait(false);
         var comments = await LogbookEntryReads.CommentsAsync(sdk, caseIds, ct).ConfigureAwait(false);
+        var freePhotos = await LogbookFreePhotos.ImagesAsync(sdk, caseIds, ct).ConfigureAwait(false);
         var columns = projection.Schema.Columns;
         var labels = columns.ToDictionary(x => x.FieldId, x => x.Label ?? "");
         // A deviation on a field the form no longer has keeps its label.
@@ -197,7 +198,9 @@ internal sealed class LogbookReportService(
                 notes.Add(new ControlReportNote(noteNo.Value, when, logbookName, comment, null));
             }
 
-            var images = projection.ImagesByCaseId.GetValueOrDefault(entry.MicrotingSdkCaseId) ?? [];
+            // The field photos, then the free photos (LB-G5).
+            var images = (projection.ImagesByCaseId.GetValueOrDefault(entry.MicrotingSdkCaseId) ?? [])
+                .Concat(freePhotos.GetValueOrDefault(entry.MicrotingSdkCaseId, [])).ToList();
             var cells = projection.CellsByCaseId.GetValueOrDefault(entry.MicrotingSdkCaseId);
             reportEntries.Add(new LogbookReportEntry(entry.Id, when, initials.GetValueOrDefault(entry.SdkSiteId),
                 columns.Select(c => (c.FieldId, Text: LogbookEntryReads.Text(c.FieldType, cells?.GetValueOrDefault(c.Key))))

@@ -326,12 +326,16 @@ public sealed class LogbookEntryService(
 
     // ------------------------------------------------------------------ UploadEntryPhoto
 
-    /// <summary>What <see cref="AuthorizeUploadAsync"/> allowed: the photo's entry, field and format.</summary>
+    /// <summary>
+    /// What <see cref="AuthorizeUploadAsync"/> allowed: the photo's entry, field and format. A free photo (LB-G5) has
+    /// field 0, the form's page as <paramref name="FieldCheckListId"/> and the client's time as
+    /// <paramref name="FreeAt"/> (null for a field photo).
+    /// </summary>
     public sealed record LogbookUpload(LogbookEntry Entry, int FieldId, int? FieldCheckListId, string Extension,
-        string RequestId, Wire.UploadEntryPhotoResponse? Replay);
+        string RequestId, Wire.UploadEntryPhotoResponse? Replay, DateTime? FreeAt = null);
 
     /// <summary>
-    /// One photo of an entry's Picture (or Signature) field: <see cref="AuthorizeUploadAsync"/> then
+    /// One photo of an entry's Picture (or Signature) field, or a free photo: <see cref="AuthorizeUploadAsync"/> then
     /// <see cref="StoreUploadAsync"/>. <paramref name="bytes"/> holds the image. For tests: the RPC calls the two
     /// steps itself, so it authorises before it reads any byte.
     /// </summary>
@@ -342,14 +346,16 @@ public sealed class LogbookEntryService(
 
     /// <summary>
     /// Every check of an upload that needs no image byte, run on the meta chunk before the RPC reads the bytes:
-    /// the switch, the caller, the caller's own Open entry with a finished create, the property, the content type,
-    /// the field, the photo cap. A repeated request_id comes back as <see cref="LogbookUpload.Replay"/>.
+    /// the switch, the caller, free and field_id, the caller's own Open entry with a finished create, the property, the
+    /// content type, the field (none for a free photo), the photo cap. A repeated request_id comes back as
+    /// <see cref="LogbookUpload.Replay"/>.
     /// </summary>
     public async Task<LogbookUpload> AuthorizeUploadAsync(int sdkSiteId, Wire.UploadEntryPhotoMeta meta,
         CancellationToken ct = default)
     {
         await RequireSwitchAsync(ct).ConfigureAwait(false);
         RequireCaller(sdkSiteId);
+        var free = LogbookEntrySteps.FreePhoto(meta.Free, meta.FieldId);
         var entry = await OwnEntryAsync(sdkSiteId, meta.EntryKey, ct).ConfigureAwait(false);
         await RequireAccessAsync(sdkSiteId, entry.PropertyId, ct).ConfigureAwait(false);
         RequireOpen(entry);
@@ -369,6 +375,17 @@ public sealed class LogbookEntryService(
         if (ReplayOf(custom, requestId) is { } replay)
         {
             return new LogbookUpload(entry, meta.FieldId, null, extension, requestId, replay);
+        }
+
+        if (free)
+        {
+            var now = DateTime.UtcNow;
+            var freeAt = LogbookEntrySteps.ClientTime(meta.ClientTsUnix, now, "client_ts_unix") ?? now;
+            // The form's page: the SDK's case read shows a page's extras.
+            var pageId = await ComplianceTemplates.ComplianceFormWriter.PageIdAsync(sdk, entry.CheckListId, ct)
+                .ConfigureAwait(false);
+            await RequirePhotoRoomAsync(sdk, entry, ct).ConfigureAwait(false);
+            return new LogbookUpload(entry, 0, pageId, extension, requestId, null, freeAt);
         }
 
         var field = await sdk.Fields.AsNoTracking()
@@ -432,15 +449,23 @@ public sealed class LogbookEntryService(
             }
 
             await RequirePhotoRoomAsync(sdk, entry, ct).ConfigureAwait(false);
-            await new Microting.eForm.Infrastructure.Data.Entities.FieldValue
+            if (upload.FreeAt is { } freeAt)
             {
-                FieldId = upload.FieldId,
-                CaseId = sdkCase.Id,
-                CheckListId = upload.FieldCheckListId,
-                WorkerId = sdkCase.WorkerId,
-                DoneAt = DateTime.UtcNow,
-                UploadedDataId = uploaded.Id
-            }.Create(sdk).ConfigureAwait(false);
+                await LogbookFreePhotos.AddAsync(sdk, sdkCase, upload.FieldCheckListId!.Value, uploaded.Id, freeAt, ct)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                await new Microting.eForm.Infrastructure.Data.Entities.FieldValue
+                {
+                    FieldId = upload.FieldId,
+                    CaseId = sdkCase.Id,
+                    CheckListId = upload.FieldCheckListId,
+                    WorkerId = sdkCase.WorkerId,
+                    DoneAt = DateTime.UtcNow,
+                    UploadedDataId = uploaded.Id
+                }.Create(sdk).ConfigureAwait(false);
+            }
 
             if (upload.RequestId.Length > 0)
             {
@@ -461,13 +486,18 @@ public sealed class LogbookEntryService(
             ? new Wire.UploadEntryPhotoResponse { StorageId = applied.Result, Replayed = true }
             : null;
 
-    /// <summary>RESOURCE_EXHAUSTED once the entry holds <see cref="LogbookEntrySteps.MaxPhotosPerEntry"/> photos.</summary>
+    /// <summary>
+    /// RESOURCE_EXHAUSTED once the entry holds <see cref="LogbookEntrySteps.MaxPhotosPerEntry"/> photos, its field
+    /// photos and its free photos together.
+    /// </summary>
     private static async Task RequirePhotoRoomAsync(MicrotingDbContext sdk, LogbookEntry entry, CancellationToken ct)
     {
         var photos = await sdk.FieldValues.AsNoTracking()
             .CountAsync(x => x.CaseId == entry.MicrotingSdkCaseId && x.UploadedDataId != null
                              && x.WorkflowState != Removed, ct).ConfigureAwait(false);
-        if (photos >= LogbookEntrySteps.MaxPhotosPerEntry)
+        var freePhotos = await LogbookFreePhotos.Live(sdk, [entry.MicrotingSdkCaseId]).CountAsync(ct)
+            .ConfigureAwait(false);
+        if (photos + freePhotos >= LogbookEntrySteps.MaxPhotosPerEntry)
         {
             throw new RpcException(new Status(StatusCode.ResourceExhausted,
                 $"An entry takes at most {LogbookEntrySteps.MaxPhotosPerEntry} photos."));

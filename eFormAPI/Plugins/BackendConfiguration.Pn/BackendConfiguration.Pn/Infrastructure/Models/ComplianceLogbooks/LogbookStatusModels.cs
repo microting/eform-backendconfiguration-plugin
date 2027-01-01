@@ -54,6 +54,21 @@ public class LogbookStatusEntryModel
 
     /// <summary>The answered fields, in the form's order.</summary>
     public List<LogbookEntryAnswerModel> Answers { get; set; } = [];
+
+    /// <summary>The free photos ("Tilføj kommentar eller billede", LB-G5), oldest first.</summary>
+    public List<LogbookEntryPhotoModel> Photos { get; set; } = [];
+}
+
+/// <summary>A free photo of an entry, by its get-image names; both null when the upload has no stored file.</summary>
+public class LogbookEntryPhotoModel
+{
+    public int UploadedDataId { get; set; }
+
+    /// <summary>The 700 px image.</summary>
+    public string? FileName { get; set; }
+
+    /// <summary>The 300 px thumbnail.</summary>
+    public string? ThumbnailFileName { get; set; }
 }
 
 /// <summary>An answered field of an entry, as text ("✔" for a ticked box, dates as dd.MM.yyyy, decimal comma).</summary>
