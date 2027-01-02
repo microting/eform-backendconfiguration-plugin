@@ -1,7 +1,6 @@
 #nullable enable
 namespace BackendConfiguration.Pn.Services.ComplianceRoleRights;
 
-using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,39 +34,7 @@ public static class ComplianceRoleRightsSwitch
         return bool.TryParse(value, out var enabled) && enabled;
     }
 
-    /// <summary>
-    /// As <see cref="ComplianceModuleSwitchService"/> writes its flag: on inserts the row at most once (one INSERT ... WHERE NOT
-    /// EXISTS, as Name has no unique index) and then makes it live and true, in one transaction inside the execution
-    /// strategy; off only updates, so a tenant that never turned it on keeps having no row.
-    /// </summary>
-    public static Task SetAsync(BackendConfigurationPnDbContext db, bool enabled, CancellationToken ct = default)
-    {
-        if (!enabled)
-        {
-            return db.Database.ExecuteSqlRawAsync(
-                "UPDATE `PluginConfigurationValues` SET `Value` = 'false', `UpdatedAt` = {1} WHERE `Name` = {0}",
-                [SettingName, DateTime.UtcNow], ct);
-        }
-
-        object[] parameters = [SettingName, DateTime.UtcNow, Constants.WorkflowStates.Created];
-
-        return db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.Database.ExecuteSqlRawAsync(
-                @"INSERT INTO `PluginConfigurationValues`
-                      (`Name`, `Value`, `CreatedAt`, `UpdatedAt`, `Version`,
-                       `WorkflowState`, `CreatedByUserId`, `UpdatedByUserId`)
-                  SELECT {0}, 'true', {1}, {1}, 1, {2}, 0, 0 FROM DUAL
-                  WHERE NOT EXISTS (
-                      SELECT 1 FROM `PluginConfigurationValues` `existing`
-                      WHERE `existing`.`Name` = {0})",
-                parameters, ct);
-            await db.Database.ExecuteSqlRawAsync(
-                "UPDATE `PluginConfigurationValues` SET `Value` = 'true', `WorkflowState` = {2}, `UpdatedAt` = {1} "
-                + "WHERE `Name` = {0}",
-                parameters, ct);
-            await transaction.CommitAsync(ct);
-        });
-    }
+    /// <summary>Written by <see cref="PluginSwitchRow"/>.</summary>
+    public static Task SetAsync(BackendConfigurationPnDbContext db, bool enabled, CancellationToken ct = default) =>
+        PluginSwitchRow.SetAsync(db, SettingName, enabled, ct);
 }

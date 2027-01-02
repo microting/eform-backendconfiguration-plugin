@@ -2400,6 +2400,10 @@ export const ukUA = {
   'Plugin settings: Switch off Compliance (new)?': 'Вимкнути Відповідність (нова)?',
   'Plugin settings: Removes the menu entry': 'Видаляє пункт меню',
   'Plugin settings: Switch off': 'Вимкнути',
+  'Plugin settings: Logbooks hint': 'Вмикає або вимикає журнали в модулі «Відповідність (нова)». Коли увімкнено, працівники можуть створювати журнали в застосунку через + › Створити журнал.',
+  'Plugin settings: Turn on Compliance (new) first to switch logbooks': 'Спершу увімкніть модуль «Відповідність (нова)», щоб вмикати або вимикати журнали.',
+  'Plugin settings: Logbooks are on.': 'Журнали увімкнено.',
+  'Plugin settings: Logbooks are off.': 'Журнали вимкнено.',
   // Run of a control (E2): step 1 "Vælg ejendomme", step 2 "Planlæg"
   'Compliance run: Address': 'Адреса',
   'Compliance run: Already exists via {{name}} on {{n}} properties': 'Уже існує через {{name}} на {{n}} об’єктах',

@@ -12,7 +12,8 @@ using Constants = Microting.eForm.Infrastructure.Constants.Constants;
 /// <summary>
 /// The per-tenant logbook switch (phase 10, "Logbog"), a PluginConfigurationValues row read like
 /// <see cref="SharedAreas.SharedAreasSwitch"/>: a missing, removed or unparsable row is off, and it counts only while
-/// the compliance module is on. Nothing in the UI writes it: Microting sets the row for a pilot tenant.
+/// the compliance module is on. The first user writes it with the "Logbøger" toggle of the plugin settings page
+/// (PUT compliance-module/logbooks-switch); turning the module off leaves the row, so turning it on again restores it.
 /// </summary>
 public static class LogbooksSwitch
 {
@@ -32,4 +33,8 @@ public static class LogbooksSwitch
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return bool.TryParse(value, out var enabled) && enabled;
     }
+
+    /// <summary>Written by <see cref="PluginSwitchRow"/>.</summary>
+    public static Task SetAsync(BackendConfigurationPnDbContext db, bool enabled, CancellationToken ct = default) =>
+        PluginSwitchRow.SetAsync(db, SettingName, enabled, ct);
 }

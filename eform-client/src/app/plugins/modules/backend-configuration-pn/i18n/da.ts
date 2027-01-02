@@ -2685,6 +2685,10 @@ export const da = {
   'Plugin settings: Switch off Compliance (new)?': 'Slå Compliance (ny) fra?',
   'Plugin settings: Removes the menu entry': 'Fjerner menupunktet',
   'Plugin settings: Switch off': 'Slå fra',
+  'Plugin settings: Logbooks hint': 'Slår logbøger til eller fra i Compliance (ny). Når de er slået til, kan medarbejderne oprette logbøger i appen under + › Opret logbog.',
+  'Plugin settings: Turn on Compliance (new) first to switch logbooks': 'Slå Compliance (ny) til først for at kunne slå logbøger til eller fra.',
+  'Plugin settings: Logbooks are on.': 'Logbøger er slået til.',
+  'Plugin settings: Logbooks are off.': 'Logbøger er slået fra.',
   // Run of a control (E2): step 1 "Vælg ejendomme", step 2 "Planlæg"
   'Compliance run: Address': 'Adresse',
   'Compliance run: Already exists via {{name}} on {{n}} properties': 'Findes allerede via {{name}} på {{n}} ejendomme',

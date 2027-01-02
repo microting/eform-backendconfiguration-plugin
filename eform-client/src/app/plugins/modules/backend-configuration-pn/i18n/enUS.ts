@@ -2787,6 +2787,10 @@ export const enUS= {
   'Plugin settings: Switch off Compliance (new)?': 'Switch off Compliance (new)?',
   'Plugin settings: Removes the menu entry': 'Removes the menu entry',
   'Plugin settings: Switch off': 'Switch off',
+  'Plugin settings: Logbooks hint': 'Switches logbooks on or off in Compliance (new). While on, workers can create logbooks in the app under + › Create logbook.',
+  'Plugin settings: Turn on Compliance (new) first to switch logbooks': 'Turn on Compliance (new) first to switch logbooks on or off.',
+  'Plugin settings: Logbooks are on.': 'Logbooks are on.',
+  'Plugin settings: Logbooks are off.': 'Logbooks are off.',
   // Run of a control (E2): step 1 "Vælg ejendomme", step 2 "Planlæg"
   'Compliance run: Address': 'Address',
   'Compliance run: Already exists via {{name}} on {{n}} properties': 'Already exists via {{name}} on {{n}} properties',

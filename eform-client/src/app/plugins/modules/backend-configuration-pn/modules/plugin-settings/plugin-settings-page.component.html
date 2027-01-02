@@ -19,6 +19,24 @@
         <p id="pluginSettingsComplianceModuleHint" class="mt-2 mb-0">
           {{ 'Plugin settings: Compliance (new) hint' | translate }}
         </p>
+        <div class="mt-3">
+          <mat-slide-toggle
+            id="pluginSettingsLogbooksToggle"
+            color="primary"
+            [checked]="logbooksEnabled"
+            [disabled]="!canSwitchLogbooks"
+            (change)="onLogbooksToggle($event)"
+          >{{ 'Compliance logbook: Logbooks' | translate }}</mat-slide-toggle>
+        </div>
+        @if (enabled) {
+          <p id="pluginSettingsLogbooksHint" class="mt-2 mb-0">
+            {{ 'Plugin settings: Logbooks hint' | translate }}
+          </p>
+        } @else {
+          <p id="pluginSettingsLogbooksNeedsModule" class="mt-2 mb-0">
+            {{ 'Plugin settings: Turn on Compliance (new) first to switch logbooks' | translate }}
+          </p>
+        }
         @if (loaded && !isFirstUser) {
           <p id="pluginSettingsFirstUserOnly" class="d-flex align-items-center gap-12 mt-2 mb-0">
             <mat-icon aria-hidden="true">lock</mat-icon>
@@ -27,7 +45,7 @@
         }
       }
 
-      @if (busy) {
+      @if (switchingTo !== null) {
         <div id="pluginSettingsSwitching" role="status" class="mt-3">
           <p class="mt-0 mb-2">
             {{ (switchingTo ? 'Plugin settings: Switching on, this can take a minute' : 'Plugin settings: Switching off') | translate }}
@@ -47,6 +65,18 @@
           <p id="pluginSettingsSwitchedOff" role="status" class="d-flex align-items-center gap-12 mt-3 mb-0">
             <mat-icon color="primary" aria-hidden="true">check_circle</mat-icon>
             <span>{{ 'Plugin settings: Compliance (new) is off. The menu entry has been removed.' | translate }}</span>
+          </p>
+        }
+        @case ('logbooksOn') {
+          <p id="pluginSettingsLogbooksSwitchedOn" role="status" class="d-flex align-items-center gap-12 mt-3 mb-0">
+            <mat-icon color="primary" aria-hidden="true">check_circle</mat-icon>
+            <span>{{ 'Plugin settings: Logbooks are on.' | translate }}</span>
+          </p>
+        }
+        @case ('logbooksOff') {
+          <p id="pluginSettingsLogbooksSwitchedOff" role="status" class="d-flex align-items-center gap-12 mt-3 mb-0">
+            <mat-icon color="primary" aria-hidden="true">check_circle</mat-icon>
+            <span>{{ 'Plugin settings: Logbooks are off.' | translate }}</span>
           </p>
         }
         @case ('forbidden') {
