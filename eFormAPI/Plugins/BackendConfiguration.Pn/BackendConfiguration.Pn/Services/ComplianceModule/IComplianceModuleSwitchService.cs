@@ -17,4 +17,7 @@ public interface IComplianceModuleSwitchService
     /// fails the flag stays on.
     /// </summary>
     Task<OperationResult> SetAsync(bool enabled, CancellationToken ct = default);
+
+    /// <summary>Writes <see cref="ComplianceLogbooks.LogbooksSwitch"/> via <see cref="PluginSwitchRow"/>; the module switch is not touched.</summary>
+    Task<OperationResult> SetLogbooksAsync(bool enabled, CancellationToken ct = default);
 }

@@ -14,11 +14,11 @@ import {BackendConfigurationPluginSettingsPageComponent} from './plugin-settings
 
 describe('BackendConfigurationPluginSettingsPageComponent', () => {
   let isFirstUser$: BehaviorSubject<boolean>;
-  let moduleService: {getStatus: Mock; setStatus: Mock};
+  let moduleService: {getStatus: Mock; setStatus: Mock; setLogbooks: Mock};
   let dispatch: Mock;
   let dialogOpen: Mock;
 
-  const status = (enabled: boolean) => of({success: true, model: {enabled}});
+  const status = (enabled: boolean, logbooksEnabled = false) => of({success: true, model: {enabled, logbooksEnabled}});
 
   /** A toggle change asking for `checked`, with a source the page resets to the stored state. */
   function toggle(checked: boolean): MatSlideToggleChange {
@@ -57,6 +57,7 @@ describe('BackendConfigurationPluginSettingsPageComponent', () => {
     moduleService = {
       getStatus: vi.fn().mockReturnValue(status(false)),
       setStatus: vi.fn().mockReturnValue(of({success: true})),
+      setLogbooks: vi.fn().mockReturnValue(of({success: true})),
     };
   });
 
@@ -204,5 +205,130 @@ describe('BackendConfigurationPluginSettingsPageComponent', () => {
 
     expect(page.loadFailed).toBe(true);
     expect(page.canSwitch).toBe(false);
+  });
+
+  describe('the Logbøger switch', () => {
+    it('reads the logbook switch and lets the first user switch it while the module is on', () => {
+      moduleService.getStatus.mockReturnValue(status(true, true));
+      const page = build();
+
+      expect(page.logbooksEnabled).toBe(true);
+      expect(page.canSwitchLogbooks).toBe(true);
+    });
+
+    it('is disabled while the module is off and sends nothing', () => {
+      const page = build();
+      const change = toggle(true);
+
+      expect(page.canSwitchLogbooks).toBe(false);
+      page.onLogbooksToggle(change);
+
+      expect(moduleService.setLogbooks).not.toHaveBeenCalled();
+      expect(change.source.checked).toBe(false);
+    });
+
+    it('is read only to an admin who is not the first user', () => {
+      isFirstUser$.next(false);
+      moduleService.getStatus.mockReturnValue(status(true));
+      const page = build();
+
+      expect(page.canSwitchLogbooks).toBe(false);
+      page.onLogbooksToggle(toggle(true));
+      expect(moduleService.setLogbooks).not.toHaveBeenCalled();
+    });
+
+    it('switches on and off without asking and leaves the module and the menu alone', () => {
+      moduleService.getStatus.mockReturnValue(status(true));
+      const page = build();
+
+      const on = toggle(true);
+      page.onLogbooksToggle(on);
+      expect(on.source.checked).toBe(false);
+      expect(moduleService.setLogbooks).toHaveBeenCalledWith(true);
+      expect(page.logbooksEnabled).toBe(true);
+      expect(page.outcome).toBe('logbooksOn');
+
+      page.onLogbooksToggle(toggle(false));
+      expect(moduleService.setLogbooks).toHaveBeenLastCalledWith(false);
+      expect(page.logbooksEnabled).toBe(false);
+      expect(page.outcome).toBe('logbooksOff');
+
+      expect(dialogOpen).not.toHaveBeenCalled();
+      expect(moduleService.setStatus).not.toHaveBeenCalled();
+      expect(page.enabled).toBe(true);
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it('blocks both switches while the logbook switch is in flight', () => {
+      const answer = new Subject<{success: boolean}>();
+      moduleService.setLogbooks.mockReturnValue(answer);
+      moduleService.getStatus.mockReturnValue(status(true));
+      const page = build();
+
+      page.onLogbooksToggle(toggle(true));
+      expect(page.busy).toBe(true);
+      expect(page.canSwitch).toBe(false);
+      expect(page.canSwitchLogbooks).toBe(false);
+      expect(page.switchingTo).toBeNull();
+
+      answer.next({success: true});
+      answer.complete();
+      expect(page.busy).toBe(false);
+      expect(page.canSwitchLogbooks).toBe(true);
+    });
+
+    it('names the first-user rule when the server answers 403', () => {
+      moduleService.getStatus.mockReturnValue(status(true));
+      const page = build();
+      moduleService.setLogbooks.mockReturnValue(throwError(() => new HttpErrorResponse({status: 403})));
+
+      page.onLogbooksToggle(toggle(true));
+
+      expect(page.outcome).toBe('forbidden');
+      expect(page.logbooksEnabled).toBe(false);
+      expect(page.busy).toBe(false);
+    });
+
+    it('shows the server message of a refused switch and reads the state back', () => {
+      moduleService.getStatus.mockReturnValue(status(true));
+      const page = build();
+      moduleService.setLogbooks.mockReturnValue(of({success: false, message: 'Writing the logbook switch failed; try again.'}));
+
+      page.onLogbooksToggle(toggle(true));
+
+      expect(page.outcome).toBe('failed');
+      expect(page.failureMessage).toBe('Writing the logbook switch failed; try again.');
+      expect(moduleService.getStatus).toHaveBeenCalledTimes(2);
+      expect(page.logbooksEnabled).toBe(false);
+    });
+
+    it('settles a switch the host interceptor ends without an answer as failed', () => {
+      moduleService.getStatus.mockReturnValue(status(true));
+      const page = build();
+      moduleService.setLogbooks.mockReturnValue(EMPTY);
+
+      page.onLogbooksToggle(toggle(true));
+
+      expect(page.outcome).toBe('failed');
+      expect(page.busy).toBe(false);
+    });
+
+    it('shows logbooks off while the module is off, and the module on again reads the earlier state back', () => {
+      moduleService.getStatus.mockReturnValue(status(true, true));
+      const page = build();
+      const {confirmed} = mockConfirmDialog();
+
+      page.onToggle(toggle(false));
+      confirmed.emit();
+      expect(page.enabled).toBe(false);
+      expect(page.logbooksEnabled).toBe(false);
+      expect(page.canSwitchLogbooks).toBe(false);
+      expect(moduleService.setLogbooks).not.toHaveBeenCalled();
+
+      page.onToggle(toggle(true));
+      expect(page.enabled).toBe(true);
+      expect(page.logbooksEnabled).toBe(true);
+      expect(page.canSwitchLogbooks).toBe(true);
+    });
   });
 });

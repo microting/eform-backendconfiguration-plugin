@@ -45,6 +45,19 @@ public class ComplianceModuleSwitchService(
     public async Task<OperationResult> SetAsync(bool enabled, CancellationToken ct = default) =>
         enabled ? await TurnOnAsync(ct) : await TurnOffAsync(ct);
 
+    public async Task<OperationResult> SetLogbooksAsync(bool enabled, CancellationToken ct = default)
+    {
+        try
+        {
+            await LogbooksSwitch.SetAsync(dbContext, enabled, ct);
+            return new OperationResult(true);
+        }
+        catch (Exception e)
+        {
+            return Failure("Writing the logbook switch failed; try again.", e);
+        }
+    }
+
     private async Task<OperationResult> TurnOnAsync(CancellationToken ct)
     {
         try

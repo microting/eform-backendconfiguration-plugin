@@ -2703,6 +2703,10 @@ export const deDE = {
   'Plugin settings: Switch off Compliance (new)?': 'Compliance (neu) ausschalten?',
   'Plugin settings: Removes the menu entry': 'Entfernt den Menüeintrag',
   'Plugin settings: Switch off': 'Ausschalten',
+  'Plugin settings: Logbooks hint': 'Schaltet Logbücher in Compliance (neu) ein oder aus. Wenn eingeschaltet, können Mitarbeiter in der App unter + › Logbuch erstellen Logbücher anlegen.',
+  'Plugin settings: Turn on Compliance (new) first to switch logbooks': 'Schalten Sie zuerst Compliance (neu) ein, um Logbücher ein- oder auszuschalten.',
+  'Plugin settings: Logbooks are on.': 'Logbücher sind eingeschaltet.',
+  'Plugin settings: Logbooks are off.': 'Logbücher sind ausgeschaltet.',
   // Run of a control (E2): step 1 "Vælg ejendomme", step 2 "Planlæg"
   'Compliance run: Address': 'Adresse',
   'Compliance run: Already exists via {{name}} on {{n}} properties': 'Existiert bereits über {{name}} auf {{n}} Liegenschaften',
