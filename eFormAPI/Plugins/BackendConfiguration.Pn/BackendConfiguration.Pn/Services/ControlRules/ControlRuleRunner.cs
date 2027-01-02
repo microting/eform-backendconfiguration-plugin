@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BackendConfiguration.Pn.Services.BackendConfigurationAdhocService;
+using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using BackendConfiguration.Pn.Services.ComplianceModule;
 using BackendConfiguration.Pn.Services.ComplianceStatus;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
@@ -262,9 +263,11 @@ public sealed class ControlRuleRunner(
             var answers = await AnswersAsync(sdk, caseId, ruleFields.Select(x => x.FieldId).ToList(), ct)
                 .ConfigureAwait(false);
             var comment = EventsGrpcService.CommentTextOf(sdkCase.Custom);
+            // LB-G5: the entry's free photos count as a photo too.
             var hasPhoto = await HasPhotoAsync(sdk, caseId, fieldIds, ct).ConfigureAwait(false)
                            || await ControlCaseEvidence.HasFreePhotoAsync(sdk, sdkCase.Custom, ct)
-                               .ConfigureAwait(false);
+                               .ConfigureAwait(false)
+                           || await LogbookFreePhotos.AnyAsync(sdk, caseId, ct).ConfigureAwait(false);
             var fired = ControlRuleEvaluator.Evaluate(ruleFields.Select(ToRuleField).ToList(), answers,
                 new RuleEvidence(hasPhoto, !string.IsNullOrWhiteSpace(comment)));
             if (fired.Count == 0)

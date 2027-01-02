@@ -1,9 +1,22 @@
+import {Overlay} from '@angular/cdk/overlay';
+import {AsyncPipe} from '@angular/common';
 import {Component, Input, OnChanges, OnDestroy, inject} from '@angular/core';
+import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
 import {RouterLink} from '@angular/router';
 import {TranslatePipe} from '@ngx-translate/core';
 import {Subscription} from 'rxjs';
-import {LogbookStatusEntryModel, LogbookStatusRowModel} from '../../models/compliance-logbooks.models';
+import {dialogConfigHelper} from 'src/app/common/helpers';
+import {AuthImagePipe} from 'src/app/common/pipes';
+import {
+  CalendarImageLightboxComponent,
+  CalendarImageLightboxData,
+} from '../../../calendar/modals/calendar-image-lightbox/calendar-image-lightbox.component';
+import {
+  LogbookEntryPhotoModel,
+  LogbookStatusEntryModel,
+  LogbookStatusRowModel,
+} from '../../models/compliance-logbooks.models';
 import {ADHOC_TASKS_URL} from '../../models/compliance-status.models';
 import {requireAnswer} from '../../services/compliance-errors';
 import {ComplianceLogbookStatusService} from '../../services/compliance-logbook-status.service';
@@ -31,17 +44,20 @@ export function logbookEntryTime(value: string | Date | null | undefined): strin
  * with "Logbog · udfyldes ved behov", Ejendomme, Kontrolpunkter (one per placement: a logbook is one control on each
  * property it is placed on), Udført as "n registreringer", Åbne opf. and the drill-in chevron. A logbook has no due
  * rounds, so Udført %, Ikke udført and Udført fra kontoret are "–". A row opens into one row per registration (Nr.,
- * Dato kl., Ejendom, Oprettet af, Opfølgning, Status), and a registration into its answers. A follow-up links to Adhoc.
+ * Dato kl., Ejendom, Oprettet af, Opfølgning, Status), and a registration into its answers, comment and free photos
+ * (thumbnails that open the shared image lightbox). A follow-up links to Adhoc.
  * Created by status-page only while logbooks are on, so nothing here is injected or fetched for a tenant without them.
  * A new period reloads the rows and closes them.
  */
 @Component({
   selector: 'tbody[app-compliance-logbook-status-panel]',
-  imports: [MatIcon, RouterLink, TranslatePipe],
+  imports: [MatIcon, RouterLink, TranslatePipe, AsyncPipe, AuthImagePipe],
   templateUrl: './logbook-status-panel.component.html',
 })
 export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestroy {
   private service = inject(ComplianceLogbookStatusService);
+  private dialog = inject(MatDialog);
+  private overlay = inject(Overlay);
 
   /** The period, "yyyy-MM-dd" both included; the status page sends only a valid one. */
   @Input({required: true}) from!: string;
@@ -49,6 +65,8 @@ export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestr
 
   readonly adhocUrl = ADHOC_TASKS_URL;
   readonly entryTime = logbookEntryTime;
+  /** A constant: a key with {{…}} cannot be written inside a template binding. */
+  readonly photoLabelKey = 'Image {{index}}';
 
   logbooks: LogbookStatusRowModel[] = [];
   loaded = false;
@@ -112,6 +130,31 @@ export class ComplianceLogbookStatusPanelComponent implements OnChanges, OnDestr
 
   isOpenFollowUp(entry: LogbookStatusEntryModel, taskId: number): boolean {
     return entry.openFollowUpTaskIds.includes(taskId);
+  }
+
+  /** The entry's free photos that have a stored file; null when there is none. */
+  shownPhotos(entry: LogbookStatusEntryModel): LogbookEntryPhotoModel[] | null {
+    const photos = (entry.photos ?? []).filter(photo => photo.fileName);
+    return photos.length ? photos : null;
+  }
+
+  imageUrl(fileName: string | null): string {
+    return `/api/template-files/get-image/${fileName}`;
+  }
+
+  /** The shared image lightbox on the entry's free photos, at the one clicked. */
+  openPhotos(entry: LogbookStatusEntryModel, index: number): void {
+    const photos = this.shownPhotos(entry) ?? [];
+    this.dialog.open(CalendarImageLightboxComponent, {
+      ...dialogConfigHelper(this.overlay, {
+        images: photos.map(photo => photo.fileName!),
+        thumbnails: photos.map(photo => photo.thumbnailFileName),
+        startIndex: index,
+      } as CalendarImageLightboxData),
+      disableClose: false,
+      maxWidth: '95vw',
+      panelClass: 'calendar-lightbox-panel',
+    });
   }
 
   private closeEntries(): void {

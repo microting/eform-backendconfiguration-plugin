@@ -70,6 +70,21 @@ public static class LogbookEntrySteps
         return at > nowUtc ? nowUtc : at;
     }
 
+    /// <summary>
+    /// LB-G5: whether an upload is a free photo (<c>free</c> with field_id 0) rather than a field's. <c>free</c> with a
+    /// field, or field_id 0 without <c>free</c>, is INVALID_ARGUMENT.
+    /// </summary>
+    internal static bool FreePhoto(bool free, int fieldId)
+    {
+        if (free != (fieldId == 0))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument,
+                "A free photo is sent with field_id 0 and free; a field photo names its field."));
+        }
+
+        return free;
+    }
+
     /// <param name="existing">The entry with the key, in any state; null when the key is unknown.</param>
     /// <param name="createDone">The entry's case records the create (its values and comment are written).</param>
     public static LogbookCreateDecision Decide(LogbookEntry? existing, int sdkSiteId, int propertyId,

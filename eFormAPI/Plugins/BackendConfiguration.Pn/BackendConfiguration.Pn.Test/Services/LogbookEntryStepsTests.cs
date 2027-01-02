@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using BackendConfiguration.Pn.Infrastructure.Models.ComplianceTemplates;
 using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using BackendConfiguration.Pn.Services.ComplianceTemplates;
+using Grpc.Core;
 using Microting.EformBackendConfigurationBase.Infrastructure.Const;
 using Microting.EformBackendConfigurationBase.Infrastructure.Data.Entities;
 using NUnit.Framework;
@@ -73,4 +74,16 @@ public class LogbookEntryStepsTests
         };
         Assert.That(others, Has.Count.EqualTo(4).And.No.Member(etag));
     }
+
+    [TestCase(true, 0, true)]
+    [TestCase(false, 42, false)]
+    public void FreePhoto_FreeWithFieldZero_OrAFieldPhoto(bool free, int fieldId, bool expected) =>
+        Assert.That(LogbookEntrySteps.FreePhoto(free, fieldId), Is.EqualTo(expected));
+
+    [TestCase(true, 42)]
+    [TestCase(false, 0)]
+    public void FreePhoto_FreeWithAField_OrFieldZeroWithoutFree_InvalidArgument(bool free, int fieldId) =>
+        Assert.That(() => LogbookEntrySteps.FreePhoto(free, fieldId),
+            Throws.TypeOf<RpcException>().With.Property(nameof(RpcException.StatusCode))
+                .EqualTo(StatusCode.InvalidArgument));
 }

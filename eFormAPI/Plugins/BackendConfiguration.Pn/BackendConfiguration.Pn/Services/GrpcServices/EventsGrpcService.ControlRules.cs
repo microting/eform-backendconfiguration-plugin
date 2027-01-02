@@ -64,6 +64,9 @@ public partial class EventsGrpcService
     /// <summary>The capability GetServerInfo appends while the logbook switch is on (L3).</summary>
     internal const string LogbooksCapability = "logbooks";
 
+    /// <summary>The capability listed right after <see cref="LogbooksCapability"/>: an entry takes free photos (LB-G5).</summary>
+    internal const string LogbookFreePhotosCapability = "logbook_free_photos";
+
     /// <summary>
     /// Whether GetServerInfo lists <see cref="LogbooksCapability"/>: only with the facts service (a logbook's fields
     /// carry the field_rules extensions) and <see cref="LogbooksSwitch"/> on. A failed read answers without it.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BackendConfiguration.Pn.Services.ComplianceLogbooks;
 using BackendConfiguration.Pn.Services.SdkCases;
 using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Infrastructure;
@@ -42,11 +43,12 @@ internal static class ControlCaseEvidence
     /// <summary>
     /// The live photos a follow-up carries, as (storage name, extension): the uploads of the case's Picture fields in
     /// <paramref name="fieldIds"/> and its free photos, each once, in upload order (UploadedData id), at most
-    /// <see cref="MaxFollowUpPhotos"/>.
+    /// <see cref="MaxFollowUpPhotos"/>. <paramref name="withLogbookFreePhotos"/> (a logbook entry's case only, LB-G5)
+    /// adds the entry's free photos, kept as SDK extras.
     /// </summary>
     internal static async Task<IReadOnlyList<(string FileName, string Extension)>> FollowUpPhotosAsync(
         MicrotingDbContext sdk, int caseId, string? customJson, IReadOnlyCollection<int>? fieldIds,
-        CancellationToken ct = default)
+        bool withLogbookFreePhotos = false, CancellationToken ct = default)
     {
         var fieldUploads = await sdk.FieldValues.AsNoTracking()
             .Where(v => v.CaseId == caseId && v.WorkflowState != Removed && v.UploadedDataId != null
@@ -55,7 +57,10 @@ internal static class ControlCaseEvidence
             .OrderBy(v => v.Id)
             .Select(v => v.UploadedDataId!.Value)
             .ToListAsync(ct).ConfigureAwait(false);
-        var ids = fieldUploads.Concat(FreePhotoIds(customJson)).Distinct().Order().ToList();
+        var logbookFree = withLogbookFreePhotos
+            ? await LogbookFreePhotos.UploadIdsAsync(sdk, caseId, ct).ConfigureAwait(false)
+            : [];
+        var ids = fieldUploads.Concat(FreePhotoIds(customJson)).Concat(logbookFree).Distinct().Order().ToList();
         if (ids.Count == 0)
         {
             return [];

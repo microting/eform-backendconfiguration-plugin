@@ -1,8 +1,12 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {Pipe, PipeTransform} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {MatDialog, MatDialogRef} from '@angular/material/dialog';
 import {provideRouter} from '@angular/router';
 import {TranslateModule, TranslateService} from '@ngx-translate/core';
 import {of} from 'rxjs';
+import {AuthImagePipe} from 'src/app/common/pipes';
+import {CalendarImageLightboxComponent} from '../../../calendar/modals/calendar-image-lightbox/calendar-image-lightbox.component';
 import {da} from '../../../../i18n/da';
 import {detectChanges} from '../../../../testing/detect-changes';
 import {LogbookStatusEntryModel, LogbookStatusRowModel} from '../../models/compliance-logbooks.models';
@@ -114,5 +118,90 @@ describe('ComplianceLogbookStatusPanelComponent', () => {
     expect(logbookEntryTime('2026-12-20T14:05:00')).toBe('20.12.2026 kl. 14:05');
     expect(logbookEntryTime(new Date(Date.UTC(2026, 11, 20, 14, 5)))).toBe('20.12.2026 kl. 14:05');
     expect(logbookEntryTime(null)).toBe('');
+  });
+});
+
+/** LB-G5: an entry's free photos show as thumbnails under its comment and open the shared image lightbox. */
+describe('ComplianceLogbookStatusPanelComponent free photos', () => {
+  @Pipe({name: 'authImage'})
+  class FakeAuthImagePipe implements PipeTransform {
+    transform(url: string) {
+      return of(url);
+    }
+  }
+
+  const WITH_PHOTOS: LogbookStatusEntryModel[] = [{
+    entryId: 41, submittedAt: '2026-12-20T14:05:00', propertyId: 11, propertyName: 'Nordgården', workerInitials: 'JH',
+    followUpTaskIds: [], openFollowUpTaskIds: [], status: 'registered', comment: 'Se billedet', answers: [],
+    photos: [
+      {uploadedDataId: 9, fileName: '9_700_abc.png', thumbnailFileName: '9_300_abc.png'},
+      {uploadedDataId: 10, fileName: null, thumbnailFileName: null},
+      {uploadedDataId: 11, fileName: '11_700_def.jpg', thumbnailFileName: '11_300_def.jpg'},
+    ],
+  }, {
+    entryId: 40, submittedAt: '2026-12-18T08:30:00', propertyId: 12, propertyName: 'Sydgården', workerInitials: 'AB',
+    followUpTaskIds: [], openFollowUpTaskIds: [], status: 'registered', comment: null, answers: [], photos: [],
+  }];
+
+  let fixture: ComponentFixture<ComplianceLogbookStatusPanelComponent>;
+  let dialog: MatDialog;
+
+  function render(): void {
+    TestBed.configureTestingModule({
+      imports: [ComplianceLogbookStatusPanelComponent, TranslateModule.forRoot()],
+      providers: [provideRouter([]), {
+        provide: ComplianceLogbookStatusService, useValue: {
+          getLogbooks: vi.fn(() => of({success: true, message: '', model: structuredClone(PACKS)})),
+          getEntries: vi.fn(() => of({success: true, message: '', model: structuredClone(WITH_PHOTOS)})),
+        },
+      }],
+    });
+    TestBed.overrideComponent(ComplianceLogbookStatusPanelComponent,
+      {remove: {imports: [AuthImagePipe]}, add: {imports: [FakeAuthImagePipe]}});
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('da', da);
+    translate.use('da');
+    dialog = TestBed.inject(MatDialog);
+    vi.spyOn(dialog, 'open').mockReturnValue({} as MatDialogRef<unknown>);
+    fixture = TestBed.createComponent(ComplianceLogbookStatusPanelComponent);
+    fixture.componentRef.setInput('from', '2026-01-01');
+    fixture.componentRef.setInput('to', '2026-12-20');
+    detectChanges(fixture);
+    for (const id of ['#complianceLogbookStatusToggle-7', '#complianceLogbookEntryToggle-41',
+      '#complianceLogbookEntryToggle-40']) {
+      (fixture.nativeElement.querySelector(id) as HTMLButtonElement).click();
+      detectChanges(fixture);
+    }
+  }
+
+  afterEach(() => fixture?.destroy());
+
+  const q = <T extends HTMLElement>(selector: string): T | null => fixture.nativeElement.querySelector(selector);
+
+  it('shows the thumbnails of the stored photos, and nothing for an entry without', () => {
+    render();
+
+    const photos = q('#complianceLogbookEntryPhotos-41')!;
+    expect(photos.textContent).toContain('Billeder');
+    expect(Array.from(photos.querySelectorAll('img')).map(img => img.getAttribute('src'))).toEqual([
+      '/api/template-files/get-image/9_300_abc.png', '/api/template-files/get-image/11_300_def.jpg',
+    ]);
+    expect(q('#complianceLogbookEntryPhoto-41-1')!.getAttribute('aria-label')).toBe('Billede 2');
+    expect(q('#complianceLogbookEntryPhotos-40')).toBeNull();
+  });
+
+  it('opens the lightbox on the clicked photo', () => {
+    render();
+
+    q<HTMLButtonElement>('#complianceLogbookEntryPhoto-41-1')!.click();
+
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    const [component, config] = vi.mocked(dialog.open).mock.calls[0];
+    expect(component).toBe(CalendarImageLightboxComponent);
+    expect(config?.data).toEqual({
+      images: ['9_700_abc.png', '11_700_def.jpg'],
+      thumbnails: ['9_300_abc.png', '11_300_def.jpg'],
+      startIndex: 1,
+    });
   });
 });

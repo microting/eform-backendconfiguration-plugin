@@ -156,6 +156,8 @@ public partial class EventsGrpcService
         if (await AdvertisesLogbooksAsync(context.CancellationToken).ConfigureAwait(false))
         {
             response.Capabilities.Add(LogbooksCapability);
+            // LB-G5: UploadEntryPhoto takes free photos; only with "logbooks".
+            response.Capabilities.Add(LogbookFreePhotosCapability);
         }
 
         // C1, last: with field_rules, and only to an app that announced it (an old app's answer is today's).

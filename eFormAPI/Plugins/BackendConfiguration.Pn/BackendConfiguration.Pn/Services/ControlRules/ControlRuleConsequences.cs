@@ -278,7 +278,8 @@ public sealed class ControlRuleConsequences(
             .Select(x => x.Custom).FirstOrDefaultAsync().ConfigureAwait(false);
         var photos = new List<AdhocFollowUpPhotoModel>();
         foreach (var (fileName, extension) in await ControlCaseEvidence
-                     .FollowUpPhotosAsync(sdk, hit.MicrotingSdkCaseId, custom, null).ConfigureAwait(false))
+                     .FollowUpPhotosAsync(sdk, hit.MicrotingSdkCaseId, custom, null,
+                         withLogbookFreePhotos: hit.LogbookEntryId != null).ConfigureAwait(false))
         {
             try
             {

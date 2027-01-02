@@ -2663,6 +2663,7 @@ export const da = {
   'Compliance logbook: Registered': 'Registreret',
   'Compliance logbook: No answers': 'Ingen svar',
   'Compliance logbook: Comment': 'Kommentar',
+  'Compliance logbook: Photos': 'Billeder',
   'Compliance logbook: No registrations in the period': 'Ingen registreringer i perioden',
   'Compliance logbook: The logbooks could not be loaded': 'Logbøgerne kunne ikke hentes',
   'Compliance logbook: Logbook report': 'Logbogsrapport',
